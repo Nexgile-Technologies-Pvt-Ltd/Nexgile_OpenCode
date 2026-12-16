@@ -499,6 +499,10 @@ run "a_runner_image_turns_the_runner_provider_on" {
     error_message = "A runner reaches platform-api's internal listener at api-service's internal_address, over TLS."
   }
   assert {
+    condition     = !contains(keys(module.api.environment), "RUNNER_K8S_GUEST_USER_NAMESPACES") && !module.runner_hosts.runner_settings.guest_user_namespaces
+    error_message = "Production leaves the guest kernel's privileged init container off until OPS-11's owner has reviewed it (#437); its runners' namespace stays at restricted."
+  }
+  assert {
     condition     = module.api.environment["RUNNER_TLS_CA_FILE"] == "/run/secrets/nexgile/RUNNER_TLS_CA" && module.api.environment["RUNNER_TLS_CA_KEY_FILE"] == "/run/secrets/nexgile/RUNNER_TLS_CA_KEY"
     error_message = "platform-api reads the internal CA's certificate and key as files."
   }

@@ -92,11 +92,18 @@ telemetry = false
 
 # D2: EKS Auto Mode's isolated-sandbox, a Nitro Sandbox (microVM) per runner pod.
 runner_hosts = {
-  host_size          = "8-vcpu-32-gb"
-  min_hosts          = 1
-  max_hosts          = 4
-  warm_pool          = 0
-  runtime            = { isolation = "microvm", runtime_class = "isolated-sandbox", user_namespaces = false }
+  host_size = "8-vcpu-32-gb"
+  min_hosts = 1
+  max_hosts = 4
+  warm_pool = 0
+  # guest_user_namespaces (#437, Aryan, 2026-12-16): a Nitro Sandbox's guest
+  # kernel gives bubblewrap no user namespace, so a runner there refused every
+  # connection. Each runner pod now starts with one privileged init container
+  # (privileged inside its own microVM only) and its runner container runs
+  # without the runtime's seccomp profile; the namespace's admission policy
+  # admits that shape alone. Not reviewed by OPS-11's owner yet: production
+  # leaves it off.
+  runtime            = { isolation = "microvm", runtime_class = "isolated-sandbox", user_namespaces = false, guest_user_namespaces = true }
   internal_dns_zones = ["cluster.local", "us-east-2.compute.internal"]
 }
 

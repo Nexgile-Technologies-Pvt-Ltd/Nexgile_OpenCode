@@ -1,0 +1,201 @@
+# OPS-11 M2 (#437): Pod Security for the pods of ${namespace} where each pod
+# has a guest kernel of its own and that kernel gives an unprivileged process
+# no user namespace (runtime.guest_user_namespaces, pod-security.tf): AWS's
+# Nitro Sandbox, whose runtime refuses hostUsers: false. RUN-09's runner then
+# starts with one privileged init container, which raises
+# user.max_user_namespaces in the pod's guest kernel and mounts one whole
+# /proc in a small volume shared with the runner's container, and the runner's
+# container runs without the runtime's seccomp profile (kubernetes-host.ts,
+# GUEST_KERNEL_CONTAINER; the trial on staging of 16 December 2026 is in
+# docs/cloud/runner-hosting.md). "baseline" and "restricted" both refuse a
+# privileged container, and Pod Security takes no exemption by runtime class
+# on a managed control plane, so ${namespace} enforces "privileged" (warn and
+# audit stay "restricted") and this policy holds every pod to "restricted"
+# and to the "baseline" rules under it, with two exceptions, both only in a
+# pod of the runtime class ${runtime_class}, where a privileged container's
+# privileges end at the pod's own guest kernel:
+#   - one init container, the pod's only one, may be privileged if it is the
+#     guest kernel's: its name, its command with no arguments and no
+#     environment, the image of the pod's runner container (an image of
+#     ${image_repository} by digest), a read-only root, one mount, of an
+#     in-memory emptyDir, no probe, hook or port, and never restarted
+#     (restartPolicy unset: not a sidecar);
+#   - in a pod with that init container, the container named runner may set
+#     its seccomp profile to Unconfined. The pod's own level may not.
+# Every other container of such a pod, and every container of every other
+# pod (the egress gateway's), is held to all of it, init containers and
+# ephemeral containers alike:
+#   - volumes of the restricted types only;
+#   - allowPrivilegeEscalation false;
+#   - runAsNonRoot true, at the pod's level or every container's, never false
+#     at the pod's level;
+#   - runAsUser never 0;
+#   - a RuntimeDefault or Localhost seccomp profile;
+#   - every capability dropped (ALL), and none added but NET_BIND_SERVICE;
+#   - procMount Default (this runtime starts no pod with hostUsers: false);
+#   - never privileged;
+#   - no host network, PID or IPC namespace;
+#   - no host port;
+#   - no host named in a probe or a lifecycle hook;
+#   - AppArmor: the runtime's default or a profile on the node;
+#   - SELinux: a container type, and no user or role;
+#   - no Windows HostProcess;
+#   - no sysctl.
+# It judges every identity, on a pod's creation and on an ephemeral container
+# added to one; it fails closed. A refusal is a 403 Forbidden whose message
+# starts as PodSecurity's does ("violates PodSecurity"), which
+# kubernetes-host.ts reports as invalid, like a refusal by a namespace's own
+# level. Kubernetes 1.30 or later.
+# scripts/__tests__/runner-pod-security.test.ts runs it on a real API server.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ${policy}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ${namespace}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+  matchConditions:
+    # A pod's other updates change no field these rules read.
+    - name: new-pod-or-ephemeral-container
+      expression: "request.operation == 'CREATE' || request.subResource == 'ephemeralcontainers'"
+  variables:
+    # The pod's containers by kind, untyped: the kinds are different types.
+    - name: mains
+      expression: "has(object.spec.containers) ? dyn(object.spec.containers) : dyn([])"
+    - name: inits
+      expression: "has(object.spec.initContainers) ? dyn(object.spec.initContainers) : dyn([])"
+    - name: ephemerals
+      expression: "has(object.spec.ephemeralContainers) ? dyn(object.spec.ephemeralContainers) : dyn([])"
+    - name: everyone
+      expression: "variables.mains + variables.inits + variables.ephemerals"
+    - name: pod
+      expression: "has(object.spec.securityContext) ? dyn(object.spec.securityContext) : dyn({})"
+    - name: podNonRoot
+      expression: "has(variables.pod.runAsNonRoot) && variables.pod.runAsNonRoot == true"
+    - name: podSeccomp
+      expression: "has(variables.pod.seccompProfile) && has(variables.pod.seccompProfile.type) && variables.pod.seccompProfile.type in ['RuntimeDefault', 'Localhost']"
+    # The image of the pod's runner container, or nothing.
+    - name: runnerImage
+      expression: "variables.mains.exists(c, c.name == 'runner') ? variables.mains.filter(c, c.name == 'runner')[0].image : ''"
+    - name: guestClass
+      expression: "has(object.spec.runtimeClassName) && object.spec.runtimeClassName == '${runtime_class}'"
+    # The pod's one init container is the guest kernel's, whole, in the runtime
+    # class whose pods have a guest kernel of their own.
+    - name: guestKernel
+      expression: >-
+        variables.guestClass && variables.inits.size() == 1 && variables.inits.all(c,
+        c.name == 'guest-kernel' &&
+        c.image == variables.runnerImage && c.image.startsWith('${image_repository}@sha256:') &&
+        has(c.command) && c.command == ['sh', '-c', 'echo 10000 > /proc/sys/user/max_user_namespaces && mkdir -p /run/nexgile-guest/proc && mount -t proc proc /run/nexgile-guest/proc'] &&
+        !has(c.args) && !has(c.env) && !has(c.envFrom) && !has(c.ports) && !has(c.lifecycle) && !has(c.volumeDevices) &&
+        !has(c.livenessProbe) && !has(c.readinessProbe) && !has(c.startupProbe) && !has(c.restartPolicy) &&
+        has(c.volumeMounts) && c.volumeMounts.size() == 1 &&
+        c.volumeMounts.all(m, m.name == 'guest-proc' && m.mountPath == '/run/nexgile-guest' && !has(m.subPath) && !has(m.subPathExpr)) &&
+        has(c.securityContext) &&
+        has(c.securityContext.privileged) && c.securityContext.privileged == true &&
+        has(c.securityContext.readOnlyRootFilesystem) && c.securityContext.readOnlyRootFilesystem == true &&
+        !has(c.securityContext.capabilities) && !has(c.securityContext.procMount) && !has(c.securityContext.seLinuxOptions) &&
+        !has(c.securityContext.appArmorProfile) && !has(c.securityContext.windowsOptions)) &&
+        has(object.spec.volumes) && object.spec.volumes.exists(v, v.name == 'guest-proc' && has(v.emptyDir) && has(v.emptyDir.medium) && v.emptyDir.medium == 'Memory')
+    # The containers held to every rule: all but the guest kernel's.
+    - name: held
+      expression: "variables.mains + variables.ephemerals + (variables.guestKernel ? dyn([]) : variables.inits)"
+  validations:
+    - expression: >-
+        !has(object.spec.volumes) || object.spec.volumes.all(v,
+        has(v.configMap) || has(v.csi) || has(v.downwardAPI) || has(v.emptyDir) ||
+        has(v.ephemeral) || has(v.persistentVolumeClaim) || has(v.projected) || has(v.secret))
+      message: 'violates PodSecurity "restricted": a volume is of a restricted type (configMap, csi, downwardAPI, emptyDir, ephemeral, persistentVolumeClaim, projected or secret).'
+      reason: Forbidden
+    - expression: >-
+        variables.held.all(c, !(has(c.securityContext) && has(c.securityContext.privileged) && c.securityContext.privileged == true))
+      message: 'violates PodSecurity "restricted": no container is privileged but the guest kernel''s init container, exactly as kubernetes-host.ts writes it, in a pod of the runtime class ${runtime_class}.'
+      reason: Forbidden
+    - expression: >-
+        variables.held.all(c, has(c.securityContext) &&
+        has(c.securityContext.allowPrivilegeEscalation) && c.securityContext.allowPrivilegeEscalation == false)
+      message: 'violates PodSecurity "restricted": every container sets allowPrivilegeEscalation to false.'
+      reason: Forbidden
+    - expression: >-
+        !(has(variables.pod.runAsNonRoot) && variables.pod.runAsNonRoot == false) &&
+        variables.held.all(c, has(c.securityContext) && has(c.securityContext.runAsNonRoot) ?
+        c.securityContext.runAsNonRoot == true : variables.podNonRoot)
+      message: 'violates PodSecurity "restricted": runAsNonRoot is true, on the pod or on every container, and never false.'
+      reason: Forbidden
+    - expression: >-
+        !(has(variables.pod.runAsUser) && variables.pod.runAsUser == 0) &&
+        variables.held.all(c, !(has(c.securityContext) && has(c.securityContext.runAsUser) && c.securityContext.runAsUser == 0))
+      message: 'violates PodSecurity "restricted": runAsUser is never 0.'
+      reason: Forbidden
+    - expression: >-
+        (!has(variables.pod.seccompProfile) || variables.podSeccomp) &&
+        variables.held.all(c, has(c.securityContext) && has(c.securityContext.seccompProfile) ?
+        (has(c.securityContext.seccompProfile.type) && (c.securityContext.seccompProfile.type in ['RuntimeDefault', 'Localhost'] ||
+        (variables.guestKernel && c.name == 'runner' && c.securityContext.seccompProfile.type == 'Unconfined'))) :
+        variables.podSeccomp)
+      message: 'violates PodSecurity "restricted": the seccomp profile is RuntimeDefault or Localhost, on the pod or on every container, and Unconfined only on the runner container of a pod with the guest kernel''s init container.'
+      reason: Forbidden
+    - expression: >-
+        variables.held.all(c, has(c.securityContext) && has(c.securityContext.capabilities) &&
+        has(c.securityContext.capabilities.drop) && 'ALL' in c.securityContext.capabilities.drop &&
+        (!has(c.securityContext.capabilities.add) || c.securityContext.capabilities.add.all(a, a == 'NET_BIND_SERVICE')))
+      message: 'violates PodSecurity "restricted": every container drops ALL capabilities and adds none but NET_BIND_SERVICE.'
+      reason: Forbidden
+    - expression: >-
+        variables.everyone.all(c, !(has(c.securityContext) && has(c.securityContext.procMount)) || c.securityContext.procMount == 'Default')
+      message: 'violates PodSecurity "restricted": procMount is Default.'
+      reason: Forbidden
+    - expression: >-
+        !(has(object.spec.hostNetwork) && object.spec.hostNetwork == true) &&
+        !(has(object.spec.hostPID) && object.spec.hostPID == true) &&
+        !(has(object.spec.hostIPC) && object.spec.hostIPC == true)
+      message: 'violates PodSecurity "restricted": the pod shares no host namespace (hostNetwork, hostPID, hostIPC).'
+      reason: Forbidden
+    - expression: >-
+        variables.everyone.all(c, !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))
+      message: 'violates PodSecurity "restricted": no container takes a host port.'
+      reason: Forbidden
+    - expression: >-
+        variables.everyone.all(c,
+        [has(c.livenessProbe) ? dyn(c.livenessProbe) : dyn({}),
+        has(c.readinessProbe) ? dyn(c.readinessProbe) : dyn({}),
+        has(c.startupProbe) ? dyn(c.startupProbe) : dyn({}),
+        has(c.lifecycle) && has(c.lifecycle.postStart) ? dyn(c.lifecycle.postStart) : dyn({}),
+        has(c.lifecycle) && has(c.lifecycle.preStop) ? dyn(c.lifecycle.preStop) : dyn({})].all(h,
+        (!has(h.httpGet) || !has(h.httpGet.host) || h.httpGet.host == '') &&
+        (!has(h.tcpSocket) || !has(h.tcpSocket.host) || h.tcpSocket.host == '')))
+      message: 'violates PodSecurity "restricted": no probe or lifecycle hook names a host.'
+      reason: Forbidden
+    - expression: >-
+        (!has(variables.pod.appArmorProfile) || (has(variables.pod.appArmorProfile.type) && variables.pod.appArmorProfile.type in ['RuntimeDefault', 'Localhost'])) &&
+        variables.everyone.all(c, !(has(c.securityContext) && has(c.securityContext.appArmorProfile)) ||
+        (has(c.securityContext.appArmorProfile.type) && c.securityContext.appArmorProfile.type in ['RuntimeDefault', 'Localhost'])) &&
+        (!has(object.metadata.annotations) || object.metadata.annotations.all(k,
+        !k.startsWith('container.apparmor.security.beta.kubernetes.io/') ||
+        object.metadata.annotations[k] == 'runtime/default' || object.metadata.annotations[k].startsWith('localhost/')))
+      message: 'violates PodSecurity "restricted": the AppArmor profile is RuntimeDefault or Localhost.'
+      reason: Forbidden
+    - expression: >-
+        ([variables.pod] + variables.everyone.map(c, has(c.securityContext) ? dyn(c.securityContext) : dyn({}))).all(s,
+        !has(s.seLinuxOptions) ||
+        ((!has(s.seLinuxOptions.type) || s.seLinuxOptions.type in ['', 'container_t', 'container_init_t', 'container_kvm_t', 'container_engine_t']) &&
+        (!has(s.seLinuxOptions.user) || s.seLinuxOptions.user == '') &&
+        (!has(s.seLinuxOptions.role) || s.seLinuxOptions.role == '')))
+      message: 'violates PodSecurity "restricted": the SELinux type is a container type, with no user or role.'
+      reason: Forbidden
+    - expression: >-
+        ([variables.pod] + variables.everyone.map(c, has(c.securityContext) ? dyn(c.securityContext) : dyn({}))).all(s,
+        !has(s.windowsOptions) || !has(s.windowsOptions.hostProcess) || s.windowsOptions.hostProcess == false)
+      message: 'violates PodSecurity "restricted": no Windows HostProcess container.'
+      reason: Forbidden
+    - expression: "!has(variables.pod.sysctls) || variables.pod.sysctls.size() == 0"
+      message: 'violates PodSecurity "restricted": the pod sets no sysctl.'
+      reason: Forbidden

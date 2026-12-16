@@ -266,6 +266,10 @@ resource "oci_containerengine_node_pool" "runners" {
       error_message = "On Oracle Cloud, runners run in Kata Containers VMs: runtime = { isolation = \"microvm\", user_namespaces = false }, with runtime_class the RuntimeClass this module makes (#570)."
     }
     precondition {
+      condition     = !var.runtime.guest_user_namespaces
+      error_message = "On Oracle Cloud, runtime.guest_user_namespaces is not offered: the privileged init container it adds was tried in AWS's Nitro Sandbox alone (#437)."
+    }
+    precondition {
       condition     = local.shape != ""
       error_message = "On Oracle Cloud the hosts are bare metal (Kata needs /dev/kvm): host_size must be 128-vcpu-1024-gb (BM.Standard3.64), 256-vcpu-2048-gb (BM.Standard.E4.128) or 384-vcpu-2304-gb (BM.Standard.E5.192)."
     }
@@ -370,7 +374,8 @@ resource "kubernetes_manifest" "snapshot_class" {
 # ── The runners' namespace and network policy ───────────────────────────────
 
 # Its Pod Security level comes from pod-security.tf: "restricted", or
-# "baseline" with the admission policy there where pods get user namespaces.
+# "baseline" with the admission policy there where pods get user namespaces
+# (runtime.guest_user_namespaces, its third level, is refused above).
 resource "kubernetes_namespace_v1" "runners" {
   metadata {
     name   = var.namespace

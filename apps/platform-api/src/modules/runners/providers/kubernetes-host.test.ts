@@ -31,6 +31,9 @@ import {
   gatewayNameOf,
   gatewayPodManifest,
   gatewayServiceManifest,
+  GUEST_KERNEL_COMMAND,
+  GUEST_KERNEL_HANDLERS,
+  guestKernelContainer,
   KubernetesRunnerHost,
   kubernetesConnection,
   labelSelector,
@@ -787,6 +790,9 @@ describe('podManifest', () => {
     expect('appArmorProfile' in vm.spec.containers[0].securityContext).toBe(false)
     expect('nodeSelector' in vm.spec).toBe(false)
     expect('tolerations' in vm.spec).toBe(false)
+    // No guest kernel's init container unless asked for (guestUserNamespaces).
+    expect('initContainers' in vm.spec).toBe(false)
+    expect(vm.spec.volumes.map((v: { name: string }) => v.name)).not.toContain('guest-proc')
     // Everything else is as strict.
     expect(vm.spec.containers[0].securityContext).toMatchObject({ runAsNonRoot: true, privileged: false, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } })
     expect(vm.spec).toMatchObject({ automountServiceAccountToken: false, enableServiceLinks: false, hostNetwork: false, hostPID: false, hostIPC: false })
@@ -1428,6 +1434,182 @@ describe.skipIf(process.platform !== 'linux')('KubernetesRunnerHost: stop order,
     expect((await rejection(strict.startSandbox(req.name, call()))).code).toBe('invalid')
     expect(fake.get('pods', req.name)).toBeUndefined()
     expect(fake.get('pods', gatewayNameOf(req.name))).toBeUndefined()
+  })
+})
+
+// ── A guest kernel's user namespaces (AWS's Nitro Sandbox, #437) ───────────────────────────────────────────
+
+describe('KubernetesRunnerHost: guestUserNamespaces (a microVM whose guest kernel gives bubblewrap no user namespace)', () => {
+  const GUEST: Partial<KubernetesRunnerHostOptions> = { userNamespaces: false, nodeProfiles: 'runtime-default', guestUserNamespaces: true }
+  const GUEST_SETTINGS: PodSettings = { ...SETTINGS, userNamespaces: false, nodeProfiles: 'runtime-default', guestUserNamespaces: true }
+  /** The cluster as runner-hosts makes it on AWS with runtime.guest_user_namespaces: the class, and the namespace's admission. */
+  const CLUSTER: FakeKubernetesApiOptions = { runtimeClasses: { 'isolated-sandbox': 'isolated-sandbox' }, guestKernelClasses: ['isolated-sandbox'] }
+  const guestRequest = (over: Partial<HostSandboxRequest> = {}, id = ids()) => sandboxRequest({ runtimeClass: 'isolated-sandbox', ...over }, id)
+  const COMMAND = ['sh', '-c', 'echo 10000 > /proc/sys/user/max_user_namespaces && mkdir -p /run/nexgile-guest/proc && mount -t proc proc /run/nexgile-guest/proc']
+
+  test("podManifest: the init container the trial on staging ran, one shared /proc, and no seccomp profile on the runner's container alone", () => {
+    const req = guestRequest()
+    const pod = podManifest(req, GUEST_SETTINGS) as Record<string, any>
+    // The init container, whole: nothing of the workspace is mounted in it, and it has no environment.
+    expect(pod.spec.initContainers).toEqual([
+      {
+        name: 'guest-kernel',
+        image: req.image,
+        imagePullPolicy: 'IfNotPresent',
+        command: COMMAND,
+        resources: { requests: { cpu: '100m', memory: '128Mi', 'ephemeral-storage': '64Mi' }, limits: { cpu: '100m', memory: '128Mi', 'ephemeral-storage': '64Mi' } },
+        securityContext: { privileged: true, runAsUser: 0, runAsGroup: 0, runAsNonRoot: false, readOnlyRootFilesystem: true, seccompProfile: { type: 'Unconfined' } },
+        volumeMounts: [{ name: 'guest-proc', mountPath: '/run/nexgile-guest', mountPropagation: 'Bidirectional' }],
+        terminationMessagePolicy: 'File',
+      },
+    ])
+    expect(pod.spec.initContainers[0]).toEqual(guestKernelContainer(req.image))
+    expect([...GUEST_KERNEL_COMMAND]).toEqual(COMMAND)
+    // The shared /proc: a 1 MiB volume in memory, read-only in the runner's container, which sees the init container's mount.
+    expect(pod.spec.volumes.at(-1)).toEqual({ name: 'guest-proc', emptyDir: { medium: 'Memory', sizeLimit: '1Mi' } })
+    const runner = pod.spec.containers[0]
+    expect(runner.volumeMounts.at(-1)).toEqual({ name: 'guest-proc', mountPath: '/run/nexgile-guest', readOnly: true, mountPropagation: 'HostToContainer' })
+    // Seccomp: none on the runner's container; the pod's level keeps the runtime's default.
+    expect(runner.securityContext.seccompProfile).toEqual({ type: 'Unconfined' })
+    expect(pod.spec.securityContext.seccompProfile).toEqual({ type: 'RuntimeDefault' })
+    // The runner's container is otherwise RUN-09's: not root, no capability, no privilege escalation, a read-only root.
+    expect(runner.securityContext).toMatchObject({ runAsUser: security.runAsUser, runAsNonRoot: true, privileged: false, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } })
+    expect('procMount' in runner.securityContext).toBe(false)
+    expect('hostUsers' in pod.spec).toBe(false)
+    expect(pod.spec).toMatchObject({ runtimeClassName: 'isolated-sandbox', automountServiceAccountToken: false, hostNetwork: false, hostPID: false, hostIPC: false })
+    expect(pod.spec.containers).toHaveLength(1)
+    // Nothing else differs from the pod without the setting.
+    const plain = podManifest(req, { ...GUEST_SETTINGS, guestUserNamespaces: false }) as Record<string, any>
+    const { initContainers: _i, ...specWithout } = pod.spec
+    specWithout.volumes = specWithout.volumes.slice(0, -1)
+    specWithout.containers = [{ ...runner, volumeMounts: runner.volumeMounts.slice(0, -1), securityContext: { ...runner.securityContext, seccompProfile: { type: 'RuntimeDefault' } } }]
+    expect({ ...pod, spec: specWithout } as Record<string, any>).toEqual(plain)
+  })
+
+  test("the egress gateway's pod is unchanged: no init container, the runtime's default seccomp profile", () => {
+    const req = guestRequest()
+    const gateway = gatewayPodManifest(req, GUEST_SETTINGS, EGRESS) as Record<string, any>
+    expect(gateway).toEqual(gatewayPodManifest(req, { ...GUEST_SETTINGS, guestUserNamespaces: false }, EGRESS))
+    expect('initContainers' in gateway.spec).toBe(false)
+    expect(gateway.spec.securityContext.seccompProfile).toEqual({ type: 'RuntimeDefault' })
+  })
+
+  test.skipIf(process.platform !== 'linux')("a sandbox runs where runner-hosts admits the init container, and is refused whole in a namespace still at 'restricted'", async () => {
+    const { fake, host } = make(CLUSTER, GUEST)
+    const req = guestRequest()
+    await volumeFor(host, req)
+    await host.createSandbox(req, call())
+    await until(async () => (await host.getSandbox(req.name, call()))?.phase === 'running', 'the sandbox runs')
+    const stored = fake.get('pods', req.name) as Record<string, any>
+    expect(stored.spec.initContainers.map((c: { name: string }) => c.name)).toEqual(['guest-kernel'])
+    expect(stored.status.initContainerStatuses).toEqual([expect.objectContaining({ name: 'guest-kernel', state: { terminated: { reason: 'Completed', exitCode: 0 } } })])
+    // its gateway runs under "restricted" as before
+    expect((fake.get('pods', gatewayNameOf(req.name)) as Record<string, any>).spec.initContainers).toBeUndefined()
+
+    // The same binding on a cluster whose namespace was not opened for it: PodSecurity refuses the pod, which is invalid.
+    const closed = make({ runtimeClasses: { 'isolated-sandbox': 'isolated-sandbox' } }, GUEST)
+    const r = guestRequest()
+    await volumeFor(closed.host, r)
+    const err = await rejection(closed.host.createSandbox(r, call()))
+    expect([err.code, err.message]).toEqual(['invalid', expect.stringContaining('violates PodSecurity')])
+    expect(closed.fake.get('pods', r.name)).toBeUndefined()
+  })
+
+  test.skipIf(process.platform !== 'linux')('the admission the fake models pins the init container: another command, image, mount or class is refused', async () => {
+    const { fake } = make(CLUSTER, GUEST)
+    const req = guestRequest()
+    const post = async (change: (pod: Record<string, any>) => void) => {
+      const pod = structuredClone(podManifest(req, GUEST_SETTINGS)) as Record<string, any>
+      pod.spec.volumes = pod.spec.volumes.filter((v: Record<string, unknown>) => !v.persistentVolumeClaim && !v.projected)
+      for (const c of pod.spec.containers) c.volumeMounts = c.volumeMounts.filter((m: { name: string }) => pod.spec.volumes.some((v: { name: string }) => v.name === m.name))
+      pod.metadata.name = `nexgile-runner-${Bun.randomUUIDv7()}`
+      change(pod)
+      const res = await fetch(`${fake.url}/api/v1/namespaces/${NS}/pods`, { method: 'POST', headers: { authorization: `Bearer ${readFileSync(fake.tokenFile, 'utf-8').trim()}`, 'content-type': 'application/json' }, body: JSON.stringify(pod), tls: { ca: readFileSync(fake.caFile, 'utf-8') } })
+      return res.status
+    }
+    expect(await post(() => {})).toBe(201)
+    const refused: Array<[string, (pod: Record<string, any>) => void]> = [
+      ['another command', (p) => (p.spec.initContainers[0].command = ['sh', '-c', 'mount -t proc proc /run/nexgile-guest/proc; cat /dev/kmsg'])],
+      ['arguments', (p) => (p.spec.initContainers[0].args = ['-x'])],
+      ['another image', (p) => (p.spec.initContainers[0].image = `registry.example/other@sha256:${'cd'.repeat(32)}`)],
+      ['an environment', (p) => (p.spec.initContainers[0].env = [{ name: 'A', value: 'b' }])],
+      ['another name', (p) => (p.spec.initContainers[0].name = 'setup')],
+      ['a second init container', (p) => p.spec.initContainers.push({ ...p.spec.initContainers[0], name: 'guest-kernel-2' })],
+      ['a mount of the workspace', (p) => p.spec.initContainers[0].volumeMounts.push({ name: 'tmp', mountPath: '/tmp' })],
+      ['a writable root', (p) => (p.spec.initContainers[0].securityContext.readOnlyRootFilesystem = false)],
+      ['another runtime class', (p) => (p.spec.runtimeClassName = 'nexgile-runner')],
+      ['no runtime class', (p) => delete p.spec.runtimeClassName],
+      ["a privileged runner's container", (p) => Object.assign(p.spec.containers[0].securityContext, { privileged: true, allowPrivilegeEscalation: true })],
+      ["the runner's container as root", (p) => Object.assign(p.spec.containers[0].securityContext, { runAsUser: 0, runAsNonRoot: false })],
+      ['a second container without a seccomp profile', (p) => p.spec.containers.push({ ...p.spec.containers[0], name: 'side' })],
+      ['a host namespace', (p) => (p.spec.hostPID = true)],
+    ]
+    for (const [what, change] of refused) expect([what, await post(change)]).toEqual([what, 403])
+    // Without the init container nothing is exempt: an unconfined runner alone is refused.
+    expect(await post((p) => delete p.spec.initContainers)).toBe(403)
+  })
+
+  test.skipIf(process.platform !== 'linux')("the class's handler is read on every environment, and only a handler known to keep a privileged container in the guest is taken", async () => {
+    const classCalls = (fake: FakeKubernetesApi) => fake.requests.filter((r) => r.path.startsWith('/apis/node.k8s.io/')).length
+    expect([...GUEST_KERNEL_HANDLERS]).toEqual(['isolated-sandbox'])
+    // development and test read it too (no sandboxedRuntimeOnly here), once
+    const ok = make(CLUSTER, GUEST)
+    for (let i = 0; i < 2; i++) {
+      const req = guestRequest()
+      await volumeFor(ok.host, req)
+      await ok.host.createSandbox(req, call())
+    }
+    expect(classCalls(ok.fake)).toBe(1)
+    // A class of that name with another handler, another microVM handler, the node's own kernel, or no class at all.
+    for (const [handler, why] of [
+      ['kata-qemu', 'which is not known to keep a privileged container inside the pod\'s own guest kernel'],
+      ['gvisor', 'which is not known to keep a privileged container inside the pod\'s own guest kernel'],
+      ['runc', "on the node's own kernel"],
+      [null, 'does not exist on the cluster'],
+    ] as const) {
+      const { fake, host } = make({ runtimeClasses: handler ? { 'isolated-sandbox': handler } : {}, guestKernelClasses: ['isolated-sandbox'] }, GUEST)
+      const req = guestRequest()
+      await volumeFor(host, req)
+      const from = fake.requests.length
+      const err = await rejection(host.createSandbox(req, call()))
+      expect([handler, err.code, err.message]).toEqual([handler, 'invalid', expect.stringContaining(why)])
+      expect(fake.requests.slice(from).filter((r) => r.method !== 'GET')).toEqual([])
+      expect(fake.get('pods', req.name)).toBeUndefined()
+    }
+    // A start checks too: a spec another instance made is not started with the init container on another handler.
+    const { fake, host } = make({ runtimeClasses: { 'isolated-sandbox': 'kata-qemu' } }, { userNamespaces: false, nodeProfiles: 'runtime-default' })
+    const req = guestRequest()
+    await volumeFor(host, req)
+    await host.createSandbox(req, call())
+    await until(async () => (await host.getSandbox(req.name, call()))?.phase === 'running', 'the sandbox runs')
+    await host.stopSandbox(req.name, 1, call())
+    await until(() => fake.get('pods', gatewayNameOf(req.name)) === undefined, 'the gateway goes')
+    const guest = hostOn(fake, GUEST)
+    expect((await rejection(guest.startSandbox(req.name, call()))).code).toBe('invalid')
+    expect(fake.get('pods', req.name)).toBeUndefined()
+  })
+
+  test('not with pod user namespaces, and not with profiles on the nodes', () => {
+    const fake = new FakeKubernetesApi()
+    fakes.push(fake)
+    expect(() => hostOn(fake, { ...GUEST, userNamespaces: true })).toThrow(/guestUserNamespaces is for a runtime that refuses pod user namespaces/)
+    expect(() => hostOn(fake, { ...GUEST, nodeProfiles: 'localhost' })).toThrow(/does not go with nodeProfiles localhost/)
+  })
+
+  test.skipIf(process.platform !== 'linux')('an init container that fails ends the sandbox as failed, named', async () => {
+    const { host } = make({ ...CLUSTER, crashingContainers: ['guest-kernel'] }, GUEST)
+    const req = guestRequest()
+    await volumeFor(host, req)
+    await host.createSandbox(req, call())
+    await until(async () => (await host.getSandbox(req.name, call()))?.phase === 'failed', 'the sandbox fails')
+    expect(await host.getSandbox(req.name, call())).toMatchObject({ phase: 'failed', reason: 'guest-kernel.Error', exitCode: 1 })
+    // read from the pod's status alone
+    const pod = (status: Record<string, unknown>) => ({ metadata: { name: 'p', labels: {} }, spec: { nodeName: 'n1', containers: [{ name: 'runner' }] }, status })
+    const waiting = [{ name: 'runner', ready: false, state: { waiting: { reason: 'PodInitializing' } } }]
+    expect(sandboxOf('p', pod({ phase: 'Failed', containerStatuses: waiting, initContainerStatuses: [{ name: 'guest-kernel', state: { terminated: { exitCode: 32, reason: 'Error' } } }] }), null, null)).toMatchObject({ phase: 'failed', reason: 'guest-kernel.Error', exitCode: 32 })
+    // the runner's own end comes first, and an init container that ended well says nothing
+    expect(sandboxOf('p', pod({ phase: 'Failed', containerStatuses: [{ name: 'runner', state: { terminated: { exitCode: 137, reason: 'OOMKilled' } } }], initContainerStatuses: [{ name: 'guest-kernel', state: { terminated: { exitCode: 0, reason: 'Completed' } } }] }), null, null)).toMatchObject({ phase: 'failed', reason: 'OOMKilled', exitCode: 137 })
+    expect(sandboxOf('p', pod({ phase: 'Failed', reason: 'Evicted', initContainerStatuses: [{ name: 'guest-kernel', state: { terminated: { exitCode: 0, reason: 'Completed' } } }] }), null, null)).toMatchObject({ phase: 'failed', reason: 'Evicted' })
   })
 })
 

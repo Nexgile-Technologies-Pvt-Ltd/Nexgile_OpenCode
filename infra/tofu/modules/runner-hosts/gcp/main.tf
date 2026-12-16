@@ -87,6 +87,10 @@ resource "google_service_account" "runners" {
       error_message = "On GCP, runners run in GKE Sandbox's microVM class: runtime = { isolation = \"microvm\", runtime_class = \"microvm\", user_namespaces = false }. Each pod has its own guest kernel; GKE does not document user namespaces for it (#570)."
     }
     precondition {
+      condition     = !var.runtime.guest_user_namespaces
+      error_message = "On GCP, runtime.guest_user_namespaces is not offered: the privileged init container it adds was tried in AWS's Nitro Sandbox alone (#437)."
+    }
+    precondition {
       condition     = contains(local.n4_vcpus, local.host_vcpus) && contains(keys(local.n4_families), tostring(floor(local.host_gib / local.host_vcpus))) && local.host_gib % local.host_vcpus == 0
       error_message = "On GCP, host_size must be an N4 machine (nested virtualization): 2, 4, 8, 16, 32, 48, 64 or 80 vCPUs with 2, 4 or 8 GB a vCPU, for example 8-vcpu-32-gb."
     }
@@ -313,7 +317,8 @@ resource "kubernetes_manifest" "snapshot_class" {
 # ── The runners' namespace and network policy ───────────────────────────────
 
 # Its Pod Security level comes from pod-security.tf: "restricted", or
-# "baseline" with the admission policy there where pods get user namespaces.
+# "baseline" with the admission policy there where pods get user namespaces
+# (runtime.guest_user_namespaces, its third level, is refused above).
 resource "kubernetes_namespace_v1" "runners" {
   metadata {
     name   = var.namespace

@@ -239,7 +239,11 @@ module "api" {
       RUNNER_K8S_REGION        = var.region
       RUNNER_K8S_VOLUME_KEY_ID = module.kms.key_ids["data"]
       RUNNER_K8S_PLATFORM_URL  = local.api_internal_url
-  }))
+      }), var.api.runner_image != null && coalesce(var.runner_hosts.runtime.guest_user_namespaces, false) ? tomap({
+      # #437: the binding writes the pod runner-hosts' admission policy admits
+      # with runtime.guest_user_namespaces, and no other.
+      RUNNER_K8S_GUEST_USER_NAMESPACES = "on"
+  }) : tomap({}))
   secret_refs = { for name, as in local.api_secrets : name => { ref = module.secrets.secret_refs[name], as = as } }
   internal_tls = {
     cert_ref = module.secrets.secret_refs[local.internal_tls_secrets.cert]

@@ -54,6 +54,10 @@ resource "aws_security_group" "runners" {
       error_message = "On AWS, runners run in a Nitro Sandbox: runtime = { isolation = \"microvm\", runtime_class = \"isolated-sandbox\", user_namespaces = false }. Its runtime does not start a pod with hostUsers: false; each pod has its own guest kernel instead (#437)."
     }
     precondition {
+      condition     = !var.runtime.guest_user_namespaces || var.runtime.runtime_class == "isolated-sandbox"
+      error_message = "On AWS, runtime.guest_user_namespaces goes with runtime_class = \"isolated-sandbox\" alone: the class the privileged init container was tried in, where AWS documents that a privileged container's privileges hold inside the Nitro Sandbox only (#437)."
+    }
+    precondition {
       condition     = alltrue([for i in var.ingress_identities : startswith(i, "sg-")])
       error_message = "On AWS, ingress_identities lists security group ids (sg-...): api-service's service_identity."
     }
@@ -258,7 +262,9 @@ resource "kubernetes_manifest" "snapshot_class" {
 # ── The runners' namespace and network policy ───────────────────────────────
 
 # Its Pod Security level comes from pod-security.tf: "restricted", or
-# "baseline" with the admission policy there where pods get user namespaces.
+# "baseline" with the admission policy there where pods get user namespaces,
+# or "privileged" with the stricter admission policy there where a guest
+# kernel needs a privileged init container (runtime.guest_user_namespaces).
 resource "kubernetes_namespace_v1" "runners" {
   metadata {
     name   = var.namespace

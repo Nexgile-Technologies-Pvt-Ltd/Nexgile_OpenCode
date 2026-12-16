@@ -403,6 +403,63 @@ run "with_user_namespaces_the_namespace_enforces_baseline_and_a_policy_keeps_res
   }
 }
 
+# AWS's Nitro Sandbox gives bubblewrap no user namespace (#437): the runner
+# starts with one privileged init container, and the namespace's admission
+# policy admits that one alone.
+run "with_guest_user_namespaces_the_namespace_enforces_privileged_and_a_policy_keeps_every_rule_but_for_the_guest_kernel" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "isolated-sandbox", user_namespaces = false, guest_user_namespaces = true }
+  }
+
+  assert {
+    condition     = kubernetes_namespace_v1.runners.metadata[0].labels == tomap({ "pod-security.kubernetes.io/enforce" = "privileged", "pod-security.kubernetes.io/warn" = "restricted", "pod-security.kubernetes.io/audit" = "restricted", "app.kubernetes.io/part-of" = "nexgile-cloud" })
+    error_message = "With a guest kernel's init container the namespace enforces privileged, and warns and audits against restricted."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy[0].manifest.kind == "ValidatingAdmissionPolicy" && kubernetes_manifest.pod_security_policy[0].manifest.metadata.name == "nexgile-runner-pod-security" && kubernetes_manifest.pod_security_policy[0].manifest.spec.failurePolicy == "Fail"
+    error_message = "An admission policy that fails closed keeps the rules the namespace's level no longer does."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy[0].manifest.spec.matchConstraints.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "nexgile-runners"
+    error_message = "The policy judges the pods of the runners' namespace only."
+  }
+  assert {
+    condition = toset(flatten([for r in kubernetes_manifest.pod_security_policy[0].manifest.spec.matchConstraints.resourceRules : [for res in r.resources : [for op in r.operations : "${res}:${op}"]]])) == toset([
+      "pods:CREATE", "pods:UPDATE", "pods/ephemeralcontainers:CREATE", "pods/ephemeralcontainers:UPDATE",
+    ])
+    error_message = "It sees a pod's creation and an ephemeral container added to one."
+  }
+  assert {
+    condition     = length(kubernetes_manifest.pod_security_policy[0].manifest.spec.validations) == 15 && alltrue([for v in kubernetes_manifest.pod_security_policy[0].manifest.spec.validations : startswith(v.message, "violates PodSecurity \"restricted\": ") && v.reason == "Forbidden"])
+    error_message = "Each of the fifteen rules (restricted, and baseline under it) refuses as PodSecurity does (403, a message the binding reports as invalid)."
+  }
+  assert {
+    condition     = one([for v in kubernetes_manifest.pod_security_policy[0].manifest.spec.variables : v.expression if v.name == "guestClass"]) == "has(object.spec.runtimeClassName) && object.spec.runtimeClassName == 'isolated-sandbox'"
+    error_message = "The privileged init container is admitted in the microVM class alone, where its privileges end at the pod's own guest kernel."
+  }
+  assert {
+    condition     = strcontains(one([for v in kubernetes_manifest.pod_security_policy[0].manifest.spec.variables : v.expression if v.name == "guestKernel"]), "c.image == variables.runnerImage && c.image.startsWith('111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-runner@sha256:')")
+    error_message = "The init container runs the pod's own runner image, from the runners' repository, by digest."
+  }
+  assert {
+    condition     = kubernetes_manifest.pod_security_policy_binding[0].manifest.spec.policyName == "nexgile-runner-pod-security" && kubernetes_manifest.pod_security_policy_binding[0].manifest.spec.validationActions == ["Deny"]
+    error_message = "The binding denies what the policy refuses."
+  }
+  assert {
+    condition     = output.runner_settings.guest_user_namespaces && !output.runner_settings.user_namespaces
+    error_message = "The runner's settings name the guest kernel's init container."
+  }
+}
+
+run "guest_user_namespaces_in_a_class_they_were_not_tried_in_are_refused_on_aws" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "confidential-sandbox", user_namespaces = false, guest_user_namespaces = true }
+  }
+  expect_failures = [aws_security_group.runners]
+}
+
 run "outputs_after_apply" {
   command = apply
 
@@ -411,8 +468,8 @@ run "outputs_after_apply" {
     error_message = "The pool, the runtime class, the runners' security group and the storage class."
   }
   assert {
-    condition     = !output.runner_settings.user_namespaces && output.runner_settings.runtime_class == "isolated-sandbox"
-    error_message = "OPS-11's provider leaves out hostUsers on AWS's microVM runtime."
+    condition     = !output.runner_settings.user_namespaces && !output.runner_settings.guest_user_namespaces && output.runner_settings.runtime_class == "isolated-sandbox"
+    error_message = "OPS-11's provider leaves out hostUsers on AWS's microVM runtime, and adds no init container unless asked."
   }
 }
 

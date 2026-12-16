@@ -589,6 +589,16 @@ run "a_virtual_machine_size_is_refused" {
   expect_failures = [oci_containerengine_node_pool.runners]
 }
 
+# The privileged init container of runtime.guest_user_namespaces was tried in
+# AWS's Nitro Sandbox alone (#437).
+run "guest_user_namespaces_are_refused_on_this_cloud" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", user_namespaces = false, guest_user_namespaces = true }
+  }
+  expect_failures = [oci_containerengine_node_pool.runners]
+}
+
 run "a_sandboxed_runtime_is_refused" {
   command = plan
   variables {

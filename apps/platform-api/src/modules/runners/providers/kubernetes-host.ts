@@ -137,6 +137,41 @@ const NETWORK_API = '/apis/networking.k8s.io/v1'
 const NODE_API = '/apis/node.k8s.io/v1'
 /** RuntimeClass handlers that run a pod's containers on the node's own kernel (namespaces and cgroups, no sandbox). */
 export const HOST_KERNEL_HANDLERS: readonly string[] = Object.freeze(['runc', 'crun', 'youki'])
+/**
+ * The guest kernel's init container (`guestUserNamespaces`, #437). In AWS's Nitro Sandbox each pod has a guest kernel
+ * of its own, the runtime refuses `hostUsers: false`, and that kernel gives an unprivileged process no user namespace
+ * (`user.max_user_namespaces` is 0) and no /proc of its own (the container's is masked, and Kubernetes takes
+ * `procMount: Unmasked` only with `hostUsers: false`). So bubblewrap cannot start, the runner stays not ready and
+ * refuses every connection (first run on staging, 16 December 2026). AWS's documented way to set a sandbox's kernel is
+ * a privileged init container, whose privileges hold inside that pod's own sandbox and not on the node. This one, the
+ * runner's image run once as root before the runner starts, raises the limit and mounts a procfs in a small volume it
+ * shares with the runner's container: one whole /proc in sight is what the kernel asks for before bubblewrap may
+ * mount its own. The runner's container itself stays as RUN-09 makes it (uid 10001, no capability, no privilege
+ * escalation, a read-only root), except for its seccomp profile (`podManifest`).
+ *
+ * A privileged container on a node's own kernel is root on the node, so the binding writes this only for a runtime
+ * class whose handler is one of `GUEST_KERNEL_HANDLERS`, read from the cluster each time (`checkRuntimeClass`), and
+ * runner-hosts' admission policy (runner-pod-security-guest.yaml.tftpl) admits a privileged container in the
+ * runners' namespace only as this one: this name, this command, the runner's own image, this one mount, in that
+ * runtime class.
+ */
+export const GUEST_KERNEL_CONTAINER = 'guest-kernel'
+export const GUEST_PROC_VOLUME = 'guest-proc'
+export const GUEST_PROC_MOUNT = '/run/nexgile-guest'
+/** `user.max_user_namespaces` in the pod's guest kernel: bubblewrap takes one per command, Chromium a few per page. */
+export const GUEST_USER_NAMESPACES_MAX = 10_000
+export const GUEST_KERNEL_COMMAND: readonly string[] = Object.freeze([
+  'sh',
+  '-c',
+  `echo ${GUEST_USER_NAMESPACES_MAX} > /proc/sys/user/max_user_namespaces && mkdir -p ${GUEST_PROC_MOUNT}/proc && mount -t proc proc ${GUEST_PROC_MOUNT}/proc`,
+])
+const GUEST_KERNEL_RESOURCES = Object.freeze({ cpu: '100m', memory: '128Mi', 'ephemeral-storage': '64Mi' })
+/**
+ * RuntimeClass handlers that give each pod a guest kernel of its own and keep a privileged container inside it:
+ * AWS's `isolated-sandbox` (documented by AWS, and what the trial on staging ran in). No other handler is taken on
+ * its name.
+ */
+export const GUEST_KERNEL_HANDLERS: readonly string[] = Object.freeze(['isolated-sandbox'])
 const CONTAINER = 'runner'
 const GATEWAY_CONTAINER = 'gateway'
 /**
@@ -235,6 +270,13 @@ export interface KubernetesRunnerHostOptions {
   userNamespaces: boolean
   /** `localhost`: RUN-09's seccomp and AppArmor profiles are installed on the nodes; `runtime-default` otherwise. */
   nodeProfiles: 'localhost' | 'runtime-default'
+  /**
+   * Every runner pod gets the guest kernel's init container (`GUEST_KERNEL_CONTAINER`): for a runtime class whose
+   * handler is one of `GUEST_KERNEL_HANDLERS`, where bubblewrap gets no user namespace otherwise. Never with
+   * `userNamespaces` or `nodeProfiles: 'localhost'`. The class's handler is then read on every environment, not only
+   * with `sandboxedRuntimeOnly`.
+   */
+  guestUserNamespaces?: boolean
   /** The runner node pool's label and NoSchedule taint (runner-hosts' `host_pool_label`), or null for any node. */
   hostPool: { key: string; value: string } | null
   /** `retain`: the classes retain, and the binding switches a claim's volume or a snapshot's content to Delete first. */
@@ -371,6 +413,8 @@ export interface PodSettings {
   clusterDomain: string
   userNamespaces: boolean
   nodeProfiles: 'localhost' | 'runtime-default'
+  /** The guest kernel's init container and what goes with it (`GUEST_KERNEL_CONTAINER`). */
+  guestUserNamespaces?: boolean
   hostPool: { key: string; value: string } | null
   terminationGraceSeconds: number
 }
@@ -438,6 +482,11 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
   const sec: RunnerPodSecurity = r.security
   const seccompProfile = s.nodeProfiles === 'localhost' ? { type: 'Localhost', localhostProfile: sec.seccompLocalhostProfile } : { type: 'RuntimeDefault' }
   const appArmor = s.nodeProfiles === 'localhost' ? { appArmorProfile: { type: 'Localhost', localhostProfile: sec.appArmorLocalhostProfile } } : {}
+  // In a guest kernel the init container opened, the runtime's default profile still refuses what bubblewrap does next
+  // (`unshare`, then `pivot_root`, even with SYS_ADMIN in the bounding set): the runner's container goes without a
+  // profile there. The pod's level keeps the runtime's default, which the egress gateway's pod runs under as before.
+  const guest = s.guestUserNamespaces === true
+  const runnerSeccomp = guest ? { type: 'Unconfined' } : seccompProfile
   const env = Object.entries(r.env).map(([name, value]) => ({ name, value }))
   // The runner trusts platform-api's internal listener through the CA file the adapter mounts with the secrets.
   const ca = r.env.NEXGILE_RPC_TLS_CA
@@ -481,6 +530,7 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
         seccompProfile,
         ...appArmor,
       },
+      ...(guest ? { initContainers: [guestKernelContainer(r.image)] } : {}),
       containers: [
         {
           name: CONTAINER,
@@ -502,10 +552,15 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
             readOnlyRootFilesystem: sec.readOnlyRootFilesystem,
             ...(s.userNamespaces ? { procMount: sec.procMount } : {}),
             capabilities: { drop: [...sec.capabilitiesDrop] },
-            seccompProfile,
+            seccompProfile: runnerSeccomp,
             ...appArmor,
           },
-          volumeMounts: [...tmpfs.map((t) => ({ name: t.name, mountPath: t.path })), { name: 'data', mountPath: r.volume.mountPath }, { name: 'bootstrap', mountPath: r.secrets.mountPath, readOnly: true }],
+          volumeMounts: [
+            ...tmpfs.map((t) => ({ name: t.name, mountPath: t.path })),
+            { name: 'data', mountPath: r.volume.mountPath },
+            { name: 'bootstrap', mountPath: r.secrets.mountPath, readOnly: true },
+            ...(guest ? [{ name: GUEST_PROC_VOLUME, mountPath: GUEST_PROC_MOUNT, readOnly: true, mountPropagation: 'HostToContainer' }] : []),
+          ],
           terminationMessagePolicy: 'File',
         },
       ],
@@ -513,8 +568,28 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
         ...tmpfs.map((t) => ({ name: t.name, emptyDir: { medium: 'Memory', sizeLimit: t.sizeLimit } })),
         { name: 'data', persistentVolumeClaim: { claimName: r.volume.name } },
         { name: 'bootstrap', projected: { defaultMode: 0o440, sources: r.secrets.names.map((name) => ({ secret: { name, optional: true } })) } },
+        ...(guest ? [{ name: GUEST_PROC_VOLUME, emptyDir: { medium: 'Memory', sizeLimit: '1Mi' } }] : []),
       ],
     },
+  }
+}
+
+/**
+ * The init container of `guestUserNamespaces` (`GUEST_KERNEL_CONTAINER`): the runner's own image, root and privileged
+ * inside the pod's guest kernel, with nothing of the workspace mounted: no claim, no secret, no environment. Exported
+ * for the tests.
+ */
+export function guestKernelContainer(image: string): Record<string, unknown> {
+  return {
+    name: GUEST_KERNEL_CONTAINER,
+    image,
+    imagePullPolicy: 'IfNotPresent',
+    command: [...GUEST_KERNEL_COMMAND],
+    resources: { requests: { ...GUEST_KERNEL_RESOURCES }, limits: { ...GUEST_KERNEL_RESOURCES } },
+    // privileged, so no profile holds it in any case; named, so the pod is the one the trial on staging ran
+    securityContext: { privileged: true, runAsUser: 0, runAsGroup: 0, runAsNonRoot: false, readOnlyRootFilesystem: true, seccompProfile: { type: 'Unconfined' } },
+    volumeMounts: [{ name: GUEST_PROC_VOLUME, mountPath: GUEST_PROC_MOUNT, mountPropagation: 'Bidirectional' }],
+    terminationMessagePolicy: 'File',
   }
 }
 
@@ -769,6 +844,7 @@ interface PodStatus {
   startTime?: string
   conditions?: Array<{ type: string; status: string; reason?: string }>
   containerStatuses?: Array<{ name: string; ready?: boolean; state?: ContainerState; lastState?: ContainerState }>
+  initContainerStatuses?: Array<{ name: string; state?: ContainerState }>
 }
 type Pod = Obj<{ nodeName?: string; containers?: Array<{ name: string; ports?: Array<{ name?: string; containerPort: number }> }> }, PodStatus>
 interface KubeStatus {
@@ -844,6 +920,10 @@ function runnerSandboxOf(name: string, pod: Pod | null, spec: Obj | null): HostS
       return { ...base, phase: 'stopped', exitCode: state.terminated?.exitCode ?? 0, ...(state.terminated?.reason ? { reason: reasonOf(state.terminated.reason, 'Completed') } : {}) }
     case 'Failed': {
       const t = state.terminated
+      // an init container that failed (the guest kernel's) ends the pod before the runner ever starts
+      const init = t ? undefined : status.initContainerStatuses?.find((c) => (c.state?.terminated?.exitCode ?? 0) !== 0)
+      const failed = init?.state?.terminated
+      if (init && failed) return { ...base, phase: 'failed', reason: reasonOf(`${init.name}.${failed.reason ?? 'Error'}`, 'Failed'), ...(failed.exitCode !== undefined ? { exitCode: failed.exitCode } : {}) }
       return { ...base, phase: 'failed', reason: reasonOf(t?.reason ?? status.reason, 'Failed'), ...(t?.exitCode !== undefined ? { exitCode: t.exitCode } : {}) }
     }
     default:
@@ -1097,6 +1177,8 @@ export class KubernetesRunnerHost implements RunnerHost {
     if (o.hostPool && (!isLabelKey(o.hostPool.key) || !LABEL_NAME.test(o.hostPool.value))) throw new Error('kubernetes: hostPool must be a label key and value')
     const grace = o.terminationGraceSeconds ?? 30
     if (!Number.isInteger(grace) || grace < 1 || grace > 3600) throw new Error('kubernetes: terminationGraceSeconds must be from 1 to 3600')
+    if (o.guestUserNamespaces && o.userNamespaces) throw new Error('kubernetes: guestUserNamespaces is for a runtime that refuses pod user namespaces; it does not go with userNamespaces')
+    if (o.guestUserNamespaces && o.nodeProfiles === 'localhost') throw new Error("kubernetes: guestUserNamespaces runs the runner's container without a seccomp profile; it does not go with nodeProfiles localhost")
     const m = o.egress?.module
     if (!m || typeof m.gatewayEnv !== 'function' || typeof m.runnerProxyEnv !== 'function' || !Number.isInteger(m.GATEWAY_PORT) || m.GATEWAY_PORT < 1 || m.GATEWAY_PORT > 65_535 || !Array.isArray(m.GATEWAY_COMMAND) || typeof m.GATEWAY_WORKDIR !== 'string') {
       throw new Error("kubernetes: egress must hold RUN-09's docker-egress.ts (loadEgressGatewayModule): every runner sits behind its gateway")
@@ -1109,7 +1191,7 @@ export class KubernetesRunnerHost implements RunnerHost {
     this.accessMode = o.volumeAccessMode ?? 'ReadWriteOncePod'
     this.restartWaitMs = o.restartWaitMs ?? 10_000
     this.stopMarginMs = o.stopMarginMs ?? 10_000
-    this.settings = { namespace: o.namespace, service: o.service, clusterDomain, userNamespaces: o.userNamespaces, nodeProfiles: o.nodeProfiles, hostPool: o.hostPool, terminationGraceSeconds: grace }
+    this.settings = { namespace: o.namespace, service: o.service, clusterDomain, userNamespaces: o.userNamespaces, nodeProfiles: o.nodeProfiles, guestUserNamespaces: o.guestUserNamespaces === true, hostPool: o.hostPool, terminationGraceSeconds: grace }
   }
 
   /** The DNS suffix the adapter's runner domain must be: `<service>.<namespace>.svc.<cluster domain>`. */
@@ -1165,17 +1247,23 @@ export class KubernetesRunnerHost implements RunnerHost {
 
   /**
    * With `sandboxedRuntimeOnly`, refuses (`invalid`) a runtime class that is missing or whose handler runs pods on the
-   * node's own kernel. A class found sandboxed is remembered (a RuntimeClass's handler cannot change); the others are
-   * read again next time. A 403 (no `get` on the class) is `unauthorized`, as for any call.
+   * node's own kernel. With `guestUserNamespaces`, on every environment, also one whose handler is not known to keep a
+   * privileged container inside the pod's own guest kernel (`GUEST_KERNEL_HANDLERS`): the pod is about to carry one. A
+   * class found good is remembered (a RuntimeClass's handler cannot change); the others are read again next time. A 403
+   * (no `get` on the class) is `unauthorized`, as for any call.
    */
   private async checkRuntimeClass(runtimeClass: string, what: string, c: HostCall): Promise<void> {
-    if (!this.o.sandboxedRuntimeOnly || this.sandboxedClasses.has(runtimeClass)) return
+    const guest = this.settings.guestUserNamespaces === true
+    if ((!this.o.sandboxedRuntimeOnly && !guest) || this.sandboxedClasses.has(runtimeClass)) return
     const rc = await this.find<{ handler?: unknown }>(`${what}: read runtime class ${runtimeClass}`, `${NODE_API}/runtimeclasses/${encodeURIComponent(runtimeClass)}`, c)
     if (!rc) invalid(`${what}: runtime class ${runtimeClass} does not exist on the cluster (runner-hosts creates it with the runner node pool)`)
     const handler = typeof rc.handler === 'string' ? rc.handler : ''
     if (!DNS_LABEL.test(handler)) invalid(`${what}: runtime class ${runtimeClass} names no valid handler`)
     if (HOST_KERNEL_HANDLERS.includes(handler)) {
       invalid(`${what}: runtime class ${runtimeClass} runs pods with the ${handler} handler, on the node's own kernel, which staging and production do not allow; point RUNNER_K8S_RUNTIME_CLASS at the cloud's sandboxed class (runner-hosts' runtime_class_name)`)
+    }
+    if (guest && !GUEST_KERNEL_HANDLERS.includes(handler)) {
+      invalid(`${what}: runtime class ${runtimeClass} runs pods with the ${handler} handler, which is not known to keep a privileged container inside the pod's own guest kernel; RUNNER_K8S_GUEST_USER_NAMESPACES is for ${GUEST_KERNEL_HANDLERS.join(', ')} only`)
     }
     this.sandboxedClasses.add(runtimeClass)
   }

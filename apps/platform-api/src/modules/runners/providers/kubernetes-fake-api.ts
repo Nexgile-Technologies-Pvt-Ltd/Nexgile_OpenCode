@@ -10,14 +10,17 @@
  * - Services get a cluster address from 10.96.0.0/16 unless headless (`clusterIP: None`), as the API server gives one;
  * - 409 AlreadyExists, 404 NotFound, 409 Conflict for a failed uid precondition, 422 Invalid with causes (bad names,
  *   `procMount: Unmasked` without `hostUsers: false`, `dnsPolicy: None` without a nameserver, a host entry whose
- *   address or name is not one, an immutable ConfigMap changed), 403 for a PodSecurity
- *   "restricted" violation and for an exceeded pod quota, 400 for a label selector it cannot parse, 401 for a token
+ *   address or name is not one, `mountPropagation: Bidirectional` in a container that is not privileged, an immutable
+ *   ConfigMap changed), 403 for a PodSecurity "restricted" violation in any container, init containers included
+ *   (`guestKernelClasses` admits the guest kernel's init container as runner-hosts' admission policy does) and for an
+ *   exceeded pod quota, 400 for a label selector it cannot parse, 401 for a token
  *   it does not know (`rotateToken` writes a new one and forgets the old, as a projected token expires), 409 Conflict
  *   for an update whose resourceVersion is not the object's;
  * - a kubelet: a pod is scheduled, then runs once its "image" is pulled, answering its readiness probe on its own
  *   loopback address (127.x.y.z, so several pods use the same health port; a pod without a `health` port, the egress
  *   gateway, gets the address and no server), and becomes Ready; a deleted pod goes after its grace (shortened by
- *   `maxGraceMs`); `crash` and `evict` end one as an OOM kill or an eviction would; `crashingContainers` back off;
+ *   `maxGraceMs`); `crash` and `evict` end one as an OOM kill or an eviction would; `crashingContainers` back off, and
+ *   an init container among them fails the pod before its containers start;
  * - claims bound at once to a PersistentVolume with the storage class's reclaim policy (Retain by default, as
  *   runner-hosts' class), protected while a pod uses them, released and kept (Retain) or removed (Delete) when deleted;
  *   snapshots cut at once into a VolumeSnapshotContent with the class's deletion policy (Retain by default) holding a
@@ -73,6 +76,22 @@ export interface FakeKubernetesApiOptions {
   crashingContainers?: string[]
   /** RuntimeClasses the cluster has, name → handler (default none). */
   runtimeClasses?: Record<string, string>
+  /**
+   * The namespace as runner-hosts makes it with `runtime.guest_user_namespaces` (runner-pod-security-guest.yaml.tftpl):
+   * in a pod of one of these runtime classes, one init container may be the guest kernel's (privileged, its fixed
+   * name, command, mount and the runner's own image), and the runner's container may then go without a seccomp
+   * profile. Every other container, and every other pod, is held to "restricted" as before (default: none).
+   */
+  guestKernelClasses?: string[]
+}
+
+/** The guest kernel's init container as the admission policy pins it (kubernetes-host.ts writes the same; a test compares them). */
+const GUEST_KERNEL = {
+  name: 'guest-kernel',
+  runner: 'runner',
+  volume: 'guest-proc',
+  mountPath: '/run/nexgile-guest',
+  command: ['sh', '-c', 'echo 10000 > /proc/sys/user/max_user_namespaces && mkdir -p /run/nexgile-guest/proc && mount -t proc proc /run/nexgile-guest/proc'],
 }
 
 export interface RecordedRequest {
@@ -147,6 +166,7 @@ export class FakeKubernetesApi {
       unschedulable: false,
       holdSnapshots: false,
       runtimeClasses: {},
+      guestKernelClasses: [],
       ...options,
     }
     this.namespace = this.o.namespace
@@ -466,24 +486,70 @@ export class FakeKubernetesApi {
     for (const v of spec.volumes ?? []) {
       if (v.projected) for (const s of v.projected.sources ?? []) if (s.secret && s.secret.optional !== true && !this.objects.has(`secrets/${s.secret.name}`)) return invalid('spec.volumes', 'secret not found')
     }
+    const inits: Json[] = spec.initContainers ?? []
+    for (const [kind, list] of [
+      ['initContainers', inits],
+      ['containers', spec.containers as Json[]],
+    ] as const) {
+      for (const [i, each] of list.entries()) {
+        const sc = each.securityContext ?? {}
+        if (sc.privileged === true && sc.allowPrivilegeEscalation === false) return invalid(`spec.${kind}[${i}].securityContext`, 'Invalid value: cannot set `allowPrivilegeEscalation` to false and `privileged` to true')
+        for (const m of each.volumeMounts ?? []) {
+          if (m.mountPropagation === 'Bidirectional' && sc.privileged !== true) return invalid(`spec.${kind}[${i}].volumeMounts.mountPropagation`, 'Forbidden: Bidirectional mount propagation is available only to privileged containers')
+          if (!(spec.volumes ?? []).some((v: Json) => v.name === m.name)) return invalid(`spec.${kind}[${i}].volumeMounts.name`, `Not found: "${m.name}"`)
+        }
+      }
+    }
     if (this.o.podSecurityRestricted) {
-      const violations: string[] = []
       const psc = spec.securityContext ?? {}
-      const csc = c.securityContext ?? {}
-      if (csc.allowPrivilegeEscalation !== false) violations.push('allowPrivilegeEscalation != false')
-      if (!(csc.capabilities?.drop ?? []).includes('ALL')) violations.push('unrestricted capabilities')
-      if (psc.runAsNonRoot !== true && csc.runAsNonRoot !== true) violations.push('runAsNonRoot != true')
-      const seccomp = csc.seccompProfile?.type ?? psc.seccompProfile?.type
-      if (seccomp !== 'RuntimeDefault' && seccomp !== 'Localhost') violations.push('seccompProfile')
+      // runner-hosts' admission policy for a guest kernel: one init container, pinned, in a pod of a named class
+      const guestClass = this.o.guestKernelClasses.includes(spec.runtimeClassName)
+      const guestInit = guestClass && inits.length === 1 && this.isGuestKernelContainer(inits[0], spec) ? inits[0] : null
+      const violations: string[] = []
+      for (const each of [...inits, ...(spec.containers as Json[])]) {
+        if (each === guestInit) continue
+        const csc = each.securityContext ?? {}
+        if (csc.allowPrivilegeEscalation !== false) violations.push('allowPrivilegeEscalation != false')
+        if (!(csc.capabilities?.drop ?? []).includes('ALL')) violations.push('unrestricted capabilities')
+        if (csc.runAsNonRoot === false || (psc.runAsNonRoot !== true && csc.runAsNonRoot !== true)) violations.push('runAsNonRoot != true')
+        if (csc.runAsUser === 0) violations.push('runAsUser=0')
+        const seccomp = csc.seccompProfile?.type ?? psc.seccompProfile?.type
+        const unconfinedRunner = guestInit !== null && each.name === GUEST_KERNEL.runner && csc.seccompProfile?.type === 'Unconfined'
+        if (seccomp !== 'RuntimeDefault' && seccomp !== 'Localhost' && !unconfinedRunner) violations.push('seccompProfile')
+        if (csc.privileged) violations.push('privileged')
+      }
+      if (psc.seccompProfile !== undefined && psc.seccompProfile?.type !== 'RuntimeDefault' && psc.seccompProfile?.type !== 'Localhost') violations.push('seccompProfile')
       if (spec.hostNetwork || spec.hostPID || spec.hostIPC) violations.push('host namespaces')
-      if (csc.privileged) violations.push('privileged')
-      if (violations.length > 0) return status(403, 'Forbidden', `pods "${name}" is forbidden: violates PodSecurity "restricted:latest": ${violations.join(', ')}`)
+      if (violations.length > 0) return status(403, 'Forbidden', `pods "${name}" is forbidden: violates PodSecurity "restricted:latest": ${[...new Set(violations)].join(', ')}`)
     }
     if (this.o.maxPods !== undefined) {
       const used = this.all('pods').filter((p) => p.status?.phase !== 'Succeeded' && p.status?.phase !== 'Failed').length
       if (used >= this.o.maxPods) return status(403, 'Forbidden', `pods "${name}" is forbidden: exceeded quota: runners, requested: pods=1, used: pods=${used}, limited: pods=${this.o.maxPods}`, { name, kind: 'pods' })
     }
     return null
+  }
+
+  /** The one privileged container runner-hosts' guest admission policy admits: its name, command, image, mount and nothing else. */
+  private isGuestKernelContainer(c: Json, spec: Json): boolean {
+    const sc = c.securityContext ?? {}
+    const mounts: Json[] = c.volumeMounts ?? []
+    const runner = (spec.containers as Json[]).find((each) => each.name === GUEST_KERNEL.runner)
+    const volume = (spec.volumes ?? []).find((v: Json) => v.name === GUEST_KERNEL.volume)
+    return (
+      c.name === GUEST_KERNEL.name &&
+      runner !== undefined &&
+      c.image === runner.image &&
+      JSON.stringify(c.command) === JSON.stringify(GUEST_KERNEL.command) &&
+      c.args === undefined &&
+      (c.env ?? []).length === 0 &&
+      (c.envFrom ?? []).length === 0 &&
+      sc.privileged === true &&
+      sc.readOnlyRootFilesystem === true &&
+      mounts.length === 1 &&
+      mounts[0].name === GUEST_KERNEL.volume &&
+      mounts[0].mountPath === GUEST_KERNEL.mountPath &&
+      volume?.emptyDir?.medium === 'Memory'
+    )
   }
 
   private remove(kind: string, name: string, options: Json): Response {
@@ -630,6 +696,20 @@ export class FakeKubernetesApi {
       pod.status.containerStatuses = [{ name: c.name, ready: false, state: { waiting: { reason: 'ImagePullBackOff', message: `Back-off pulling image "${c.image}"` } } }]
       return
     }
+    // an init container that fails ends a pod that never restarts (restartPolicy Never) before its containers start
+    const init = (pod.spec.initContainers ?? []).find((each: Json) => this.o.crashingContainers?.includes(each.name))
+    if (init) {
+      const at = now()
+      pod.status = {
+        ...pod.status,
+        phase: 'Failed',
+        startTime: at,
+        initContainerStatuses: [{ name: init.name, ready: false, restartCount: 0, state: { terminated: { reason: 'Error', exitCode: 1, startedAt: at, finishedAt: at } } }],
+        containerStatuses: [{ name: c.name, ready: false, state: { waiting: { reason: 'PodInitializing' } } }],
+      }
+      return
+    }
+    if ((pod.spec.initContainers ?? []).length > 0) pod.status.initContainerStatuses = pod.spec.initContainers.map((each: Json) => ({ name: each.name, ready: true, restartCount: 0, state: { terminated: { reason: 'Completed', exitCode: 0 } } }))
     if (this.o.crashingContainers?.includes(c.name)) {
       pod.status.containerStatuses = [{ name: c.name, ready: false, restartCount: 3, state: { waiting: { reason: 'CrashLoopBackOff', message: 'back-off restarting failed container' } }, lastState: { terminated: { reason: 'Error', exitCode: 78 } } }]
       return

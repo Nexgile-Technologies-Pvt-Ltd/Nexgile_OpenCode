@@ -176,9 +176,12 @@ order: set `api.runner_image`; create the two entries
 set their values ([Secrets](#secrets)); `tofu apply`. Runners also need the environment's collector, or
 `telemetry = false` where there is none yet ([below](#staging-alone-until-it-is-tested)): a runner pod has no
 resolver, so the provider refuses to start a runner whose collector name does not resolve. A start with no runner
-host up took 195 s on staging, so staging sets `RUNNER_START_TIMEOUT_SECONDS` to 420. On EKS a workspace starts and
-cannot be used yet: the runner's command sandbox gets no user namespace in the Nitro Sandbox's guest
-([runner-hosting.md](runner-hosting.md#what-d2-named)).
+host up took 195 s on staging, so staging sets `RUNNER_START_TIMEOUT_SECONDS` to 420. On EKS the runner's command sandbox gets no user namespace in the Nitro Sandbox's guest, so a workspace started and
+could not be used. `runner_hosts.runtime.guest_user_namespaces = true` gives each runner pod one privileged init
+container that sets the pod's own guest kernel, moves the runners' namespace to the `privileged` Pod Security level
+under an admission policy that admits that container alone, and sets `RUNNER_K8S_GUEST_USER_NAMESPACES` for
+platform-api. Staging sets it; production does not until OPS-11's owner has reviewed it
+([runner-hosting.md](runner-hosting.md#what-d2-named), #437).
 
 ### Staging alone, until it is tested
 

@@ -92,12 +92,19 @@ export const KUBERNETES_RUNNER_SETTINGS = [
   'RUNNER_K8S_IMAGE_REPOSITORY',
   'RUNNER_K8S_USER_NAMESPACES',
   'RUNNER_K8S_NODE_PROFILES',
+  'RUNNER_K8S_GUEST_USER_NAMESPACES',
   'RUNNER_K8S_HOST_POOL',
   'RUNNER_TLS_CA_KEY_FILE',
 ] as const
 
 /** Runtime classes without a sandbox (the node's own kernel): a local cluster only. */
 const UNSANDBOXED_RUNTIME_CLASSES = ['runc', 'crun']
+/**
+ * The runtime classes RUNNER_K8S_GUEST_USER_NAMESPACES goes with: each pod has a guest kernel of its own there, and a
+ * privileged container stays inside it (AWS's Nitro Sandbox). The binding also reads the class's handler from the
+ * cluster before it writes such a pod (kubernetes-host.ts, GUEST_KERNEL_HANDLERS).
+ */
+export const GUEST_KERNEL_RUNTIME_CLASSES: readonly string[] = ['isolated-sandbox']
 
 /** A Kubernetes object name (RFC 1123 label): lower-case letters, digits and `-`, at most 63. */
 const K8S_NAME = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/
@@ -529,6 +536,14 @@ export interface KubernetesRunnerConfig {
   userNamespaces: boolean
   /** RUNNER_K8S_NODE_PROFILES: `runtime-default` (default) or `localhost` (RUN-09's seccomp and AppArmor files on the nodes). */
   nodeProfiles: 'localhost' | 'runtime-default'
+  /**
+   * RUNNER_K8S_GUEST_USER_NAMESPACES (default off): every runner pod starts with a privileged init container that
+   * raises `user.max_user_namespaces` in the pod's own guest kernel and shares one whole /proc with the runner's
+   * container, which then runs without the runtime's default seccomp profile; bubblewrap and Chromium's sandbox get no
+   * user namespace in AWS's Nitro Sandbox otherwise (#437). Only with RUNNER_K8S_RUNTIME_CLASS=isolated-sandbox and
+   * RUNNER_K8S_USER_NAMESPACES off; runner-hosts' `runtime.guest_user_namespaces` sets the namespace's admission to match.
+   */
+  guestUserNamespaces: boolean
   /** RUNNER_K8S_HOST_POOL: the runner pool's label and taint, `key=value`; default `nexgile.com/host-pool=runners`; `none` in development and test. */
   hostPool: { key: string; value: string } | null
   /** RUNNER_TLS_CA_FILE: the runner CA's certificate (required with this provider). */
@@ -1287,6 +1302,7 @@ const EnvSchema = z.object({
   RUNNER_K8S_IMAGE_REPOSITORY: z.string().max(512).optional(),
   RUNNER_K8S_USER_NAMESPACES: z.string().max(10).optional(),
   RUNNER_K8S_NODE_PROFILES: z.string().max(40).optional(),
+  RUNNER_K8S_GUEST_USER_NAMESPACES: z.string().max(10).optional(),
   RUNNER_K8S_HOST_POOL: z.string().max(400).optional(),
   KUBERNETES_SERVICE_HOST: z.string().max(255).optional(),
   KUBERNETES_SERVICE_PORT: z.string().max(10).optional(),
@@ -1592,6 +1608,17 @@ function parseKubernetesRunner(
     if (parsed.success) userNamespaces = parsed.data
     else problems.push('RUNNER_K8S_USER_NAMESPACES: must be on or off')
   }
+  let guestUserNamespaces = false
+  if (e.RUNNER_K8S_GUEST_USER_NAMESPACES !== undefined) {
+    const parsed = bool.safeParse(e.RUNNER_K8S_GUEST_USER_NAMESPACES.trim())
+    if (parsed.success) guestUserNamespaces = parsed.data
+    else problems.push('RUNNER_K8S_GUEST_USER_NAMESPACES: must be on or off')
+  }
+  if (guestUserNamespaces && nodeProfiles === 'localhost') problems.push("RUNNER_K8S_GUEST_USER_NAMESPACES: not with RUNNER_K8S_NODE_PROFILES=localhost; the runner's container runs without a seccomp profile in its guest kernel")
+  if (guestUserNamespaces && userNamespaces) problems.push('RUNNER_K8S_GUEST_USER_NAMESPACES: not with RUNNER_K8S_USER_NAMESPACES=on; it is for a runtime that refuses pod user namespaces and gives each pod a guest kernel instead')
+  if (guestUserNamespaces && (o.runtimeClass === null || !GUEST_KERNEL_RUNTIME_CLASSES.includes(o.runtimeClass))) {
+    problems.push(`RUNNER_K8S_GUEST_USER_NAMESPACES: only with RUNNER_K8S_RUNTIME_CLASS=${GUEST_KERNEL_RUNTIME_CLASSES.join(' or ')}: its init container is privileged, which stays inside the pod only where each pod has a guest kernel of its own`)
+  }
 
   let hostPool: KubernetesRunnerConfig['hostPool'] = { key: 'nexgile.com/host-pool', value: 'runners' }
   if (e.RUNNER_K8S_HOST_POOL !== undefined) {
@@ -1658,6 +1685,7 @@ function parseKubernetesRunner(
     imageRepository,
     userNamespaces,
     nodeProfiles,
+    guestUserNamespaces,
     hostPool,
     caCertFile: o.tlsCaFile,
     caKeyFile,
@@ -2838,10 +2866,16 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
           runner_k8s_reclaim: config.runners.kubernetes.reclaim,
           runner_k8s_user_namespaces: config.runners.kubernetes.userNamespaces,
           runner_k8s_node_profiles: config.runners.kubernetes.nodeProfiles,
+          runner_k8s_guest_user_namespaces: config.runners.kubernetes.guestUserNamespaces,
           // the settings that give runners less than RUN-09's full profile, named so the startup line shows them
           runner_k8s_weaker_isolation: [
             ...(config.runners.kubernetes.userNamespaces ? [] : ['user namespaces off (RUNNER_K8S_USER_NAMESPACES)']),
-            ...(config.runners.kubernetes.nodeProfiles === 'localhost' ? [] : ["the runtime's default seccomp and AppArmor profiles, not RUN-09's (RUNNER_K8S_NODE_PROFILES)"]),
+            ...(config.runners.kubernetes.nodeProfiles === 'localhost'
+              ? []
+              : config.runners.kubernetes.guestUserNamespaces
+                ? ["no seccomp profile on the runner's container in its guest kernel, not RUN-09's (RUNNER_K8S_GUEST_USER_NAMESPACES)"]
+                : ["the runtime's default seccomp and AppArmor profiles, not RUN-09's (RUNNER_K8S_NODE_PROFILES)"]),
+            ...(config.runners.kubernetes.guestUserNamespaces ? ["a privileged init container sets the pod's guest kernel (RUNNER_K8S_GUEST_USER_NAMESPACES)"] : []),
           ],
           runner_k8s_host_pool: config.runners.kubernetes.hostPool ? `${config.runners.kubernetes.hostPool.key}=${config.runners.kubernetes.hostPool.value}` : 'none',
           runner_k8s_platform_url: config.runners.kubernetes.platformUrl,

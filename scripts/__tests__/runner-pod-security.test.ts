@@ -17,6 +17,12 @@
  * (kubernetes-host.ts's podManifest and gatewayPodManifest, with user namespaces on), changed as a case asks. Each
  * rule is broken on its own, with a change "baseline" admits, so the refusal shown is this policy's. Without
  * NEXGILE_K8S_TESTS those cases are skipped with the reason printed.
+ *
+ * The same for runner-pod-security-guest.yaml.tftpl (#437), the policy of a namespace at "privileged" where a guest
+ * kernel gives the runner no user namespace (runtime.guest_user_namespaces, AWS's Nitro Sandbox): it renders, it pins
+ * the one privileged init container to what kubernetes-host.ts writes (its name, command, volume and mount, compared
+ * here), and on a real API server it admits the binding's pods with `guestUserNamespaces` and refuses each pin broken
+ * on its own and each "baseline" and "restricted" rule the namespace's level no longer keeps.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
@@ -26,13 +32,24 @@ import { join, resolve } from 'node:path'
 import * as egressModule from '../../infra/runner/security/docker-egress.ts'
 import { podSecurityFromProfile, type RunnerProfileShape } from '../../apps/platform-api/src/modules/runners/providers/hosted-security.ts'
 import { sandboxNameOf, secretNameOf, tlsSecretNameOf, volumeNameOf } from '../../apps/platform-api/src/modules/runners/providers/hosted.ts'
-import { gatewayPodManifest, podManifest, type KubernetesEgress, type PodSettings } from '../../apps/platform-api/src/modules/runners/providers/kubernetes-host.ts'
+import {
+  gatewayPodManifest,
+  GUEST_KERNEL_COMMAND,
+  GUEST_KERNEL_CONTAINER,
+  GUEST_KERNEL_HANDLERS,
+  GUEST_PROC_MOUNT,
+  GUEST_PROC_VOLUME,
+  podManifest,
+  type KubernetesEgress,
+  type PodSettings,
+} from '../../apps/platform-api/src/modules/runners/providers/kubernetes-host.ts'
 import type { HostSandboxRequest } from '../../apps/platform-api/src/modules/runners/providers/runner-host.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const RUNNER_HOSTS = join(ROOT, 'infra', 'tofu', 'modules', 'runner-hosts')
 const CLOUDS = ['aws', 'gcp', 'azure', 'oci'] as const
 const templateOf = (cloud: string) => readFileSync(join(RUNNER_HOSTS, cloud, 'runner-pod-security.yaml.tftpl'), 'utf-8')
+const guestTemplateOf = (cloud: string) => readFileSync(join(RUNNER_HOSTS, cloud, 'runner-pod-security-guest.yaml.tftpl'), 'utf-8')
 
 /** OpenTofu's templatefile for what this template uses: ${name}. */
 function render(template: string, vars: Record<string, string>): string {
@@ -47,6 +64,10 @@ function render(template: string, vars: Record<string, string>): string {
 
 /** What pod-security.tf passes: the policy's name and the runners' namespace. */
 const MODULE_VARS = { policy: 'nexgile-runner-pod-security', namespace: 'nexgile-runners' }
+/** What pod-security.tf passes the guest template besides: the microVM class and the runners' image repository. */
+const GUEST_MODULE_VARS = { ...MODULE_VARS, runtime_class: 'isolated-sandbox', image_repository: '111111111111.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-runner' }
+/** A CEL string or list of strings as the template writes one. */
+const cel = (v: string | readonly string[]): string => (typeof v === 'string' ? `'${v}'` : `[${v.map((each) => `'${each}'`).join(', ')}]`)
 const PREFIX = 'violates PodSecurity "restricted": '
 
 type Policy = {
@@ -102,6 +123,85 @@ for (const cloud of CLOUDS) {
       try {
         writeFileSync(join(dir, 't.tftpl'), template)
         const expr = `templatefile("t.tftpl", { ${Object.entries(MODULE_VARS).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')} })`
+        const r = spawnSync('tofu', ['console'], { cwd: dir, input: `jsonencode(${expr})\n`, encoding: 'utf-8', env: { ...process.env, TF_IN_AUTOMATION: '1' } })
+        expect(r.status).toBe(0)
+        expect(JSON.parse(JSON.parse(r.stdout.trim()))).toBe(yaml)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+  })
+}
+
+for (const cloud of CLOUDS) {
+  describe(`runner-hosts/${cloud}'s runner-pod-security-guest.yaml.tftpl renders`, () => {
+    const template = guestTemplateOf(cloud)
+    const yaml = render(template, GUEST_MODULE_VARS)
+    const policy = Bun.YAML.parse(yaml) as Policy
+    const variable = (name: string) => policy.spec.variables.find(v => v.name === name)!.expression
+
+    test('to a ValidatingAdmissionPolicy that fails closed, on the same pods as the other policy', () => {
+      expect(policy.kind).toBe('ValidatingAdmissionPolicy')
+      expect(policy.metadata.name).toBe(MODULE_VARS.policy)
+      expect(policy.spec.failurePolicy).toBe('Fail')
+      const other = Bun.YAML.parse(render(templateOf(cloud), MODULE_VARS)) as Policy
+      expect(policy.spec.matchConstraints).toEqual(other.spec.matchConstraints)
+      expect(policy.spec.matchConditions).toEqual(other.spec.matchConditions)
+    })
+
+    test('with every rule of "restricted" and of "baseline" under it, each refused as PodSecurity refuses', () => {
+      expect(policy.spec.validations.length).toBe(15)
+      for (const v of policy.spec.validations) expect({ prefix: v.message?.startsWith(PREFIX), reason: v.reason }).toEqual({ prefix: true, reason: 'Forbidden' })
+      const fields = ['volumes', 'privileged', 'allowPrivilegeEscalation', 'runAsNonRoot', 'runAsUser', 'seccompProfile', 'capabilities', 'procMount', 'hostNetwork', 'hostPID', 'hostIPC', 'hostPort', 'httpGet.host', 'tcpSocket.host', 'appArmorProfile', 'seLinuxOptions', 'windowsOptions', 'sysctls']
+      for (const f of fields) expect({ field: f, checked: policy.spec.validations.some(v => v.expression.includes(f)) }).toEqual({ field: f, checked: true })
+      // every rule the other policy keeps is kept here too, by its message
+      const other = Bun.YAML.parse(render(templateOf(cloud), MODULE_VARS)) as Policy
+      const kept = (m: string | undefined) => m!.slice(PREFIX.length).split(/[ ,]/)[0]
+      for (const v of other.spec.validations) expect(policy.spec.validations.map(g => kept(g.message))).toContain(kept(v.message))
+    })
+
+    test('over containers, init containers and ephemeral containers alike, but for the guest kernel alone', () => {
+      for (const [name, kind] of [['mains', 'containers'], ['inits', 'initContainers'], ['ephemerals', 'ephemeralContainers']] as const) expect(variable(name)).toBe(`has(object.spec.${kind}) ? dyn(object.spec.${kind}) : dyn([])`)
+      expect(variable('everyone')).toBe('variables.mains + variables.inits + variables.ephemerals')
+      expect(variable('held')).toBe('variables.mains + variables.ephemerals + (variables.guestKernel ? dyn([]) : variables.inits)')
+      // what a privileged container could never be excused from is asked of every container; the rest of every container but the guest kernel's
+      for (const v of policy.spec.validations) expect(/variables\.(held|everyone|pod)|object\.spec\.(volumes|host)/.test(v.expression)).toBe(true)
+      for (const f of ['privileged', 'allowPrivilegeEscalation', 'runAsNonRoot', 'runAsUser', 'seccompProfile', 'capabilities']) {
+        const rule = policy.spec.validations.find(v => v.expression.includes(`securityContext.${f}`))!
+        expect({ field: f, held: rule.expression.includes('variables.held.all(c,') }).toEqual({ field: f, held: true })
+      }
+    })
+
+    test("pins the guest kernel's init container to what kubernetes-host.ts writes, in the microVM class alone", () => {
+      expect(GUEST_KERNEL_HANDLERS).toContain(GUEST_MODULE_VARS.runtime_class)
+      expect(variable('guestClass')).toBe(`has(object.spec.runtimeClassName) && object.spec.runtimeClassName == '${GUEST_MODULE_VARS.runtime_class}'`)
+      const pinned = variable('guestKernel')
+      for (const part of [
+        'variables.guestClass && variables.inits.size() == 1 &&',
+        `c.name == ${cel(GUEST_KERNEL_CONTAINER)}`,
+        `c.image == variables.runnerImage && c.image.startsWith('${GUEST_MODULE_VARS.image_repository}@sha256:')`,
+        `has(c.command) && c.command == ${cel(GUEST_KERNEL_COMMAND)}`,
+        '!has(c.args) && !has(c.env) && !has(c.envFrom) && !has(c.ports) && !has(c.lifecycle) && !has(c.volumeDevices)',
+        '!has(c.restartPolicy)',
+        `c.volumeMounts.size() == 1 && c.volumeMounts.all(m, m.name == ${cel(GUEST_PROC_VOLUME)} && m.mountPath == ${cel(GUEST_PROC_MOUNT)} && !has(m.subPath) && !has(m.subPathExpr))`,
+        'c.securityContext.privileged == true',
+        'c.securityContext.readOnlyRootFilesystem == true',
+        `object.spec.volumes.exists(v, v.name == ${cel(GUEST_PROC_VOLUME)} && has(v.emptyDir) && has(v.emptyDir.medium) && v.emptyDir.medium == 'Memory')`,
+      ]) {
+        expect({ part, pinned: pinned.includes(part) }).toEqual({ part, pinned: true })
+      }
+      expect(variable('runnerImage')).toBe("variables.mains.exists(c, c.name == 'runner') ? variables.mains.filter(c, c.name == 'runner')[0].image : ''")
+      // Unconfined: on the runner's container of such a pod, and nowhere else
+      const seccomp = policy.spec.validations.find(v => v.expression.includes('seccompProfile'))!.expression
+      expect(seccomp).toContain("(variables.guestKernel && c.name == 'runner' && c.securityContext.seccompProfile.type == 'Unconfined')")
+      expect(seccomp.startsWith('(!has(variables.pod.seccompProfile) || variables.podSeccomp) &&')).toBe(true)
+    })
+
+    test.skipIf(tofu.status !== 0)("exactly as OpenTofu's templatefile renders it", () => {
+      const dir = mkdtempSync(join(tmpdir(), 'runner-pod-security-guest-'))
+      try {
+        writeFileSync(join(dir, 't.tftpl'), template)
+        const expr = `templatefile("t.tftpl", { ${Object.entries(GUEST_MODULE_VARS).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')} })`
         const r = spawnSync('tofu', ['console'], { cwd: dir, input: `jsonencode(${expr})\n`, encoding: 'utf-8', env: { ...process.env, TF_IN_AUTOMATION: '1' } })
         expect(r.status).toBe(0)
         expect(JSON.parse(JSON.parse(r.stdout.trim()))).toBe(yaml)
@@ -307,4 +407,135 @@ describe.skipIf(!K8S)('on a real API server', () => {
 
   test('leaves the pods of other namespaces alone', () =>
     admitted(create(runner(p => void ((p.metadata.namespace = OTHER_NAMESPACE), (container(p).securityContext.allowPrivilegeEscalation = true))))))
+})
+
+// ── The guest kernel's policy, on a real API server (#437) ───────────────────
+
+const GUEST_NAMESPACE = 'nexgile-runner-pod-security-guest'
+const GUEST_POLICY = 'nexgile-runner-pod-security-guest'
+const GUEST_REPOSITORY = 'registry.stub.invalid/nexgile-test/cloud-runner'
+const GUEST_POLICY_YAML = render(guestTemplateOf('aws'), { policy: GUEST_POLICY, namespace: GUEST_NAMESPACE, runtime_class: RUNTIME_CLASS, image_repository: GUEST_REPOSITORY })
+const GUEST_SETUP_YAML = `
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${GUEST_NAMESPACE}
+  # pod-security.tf's labels with runtime.guest_user_namespaces
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata: { name: ${RUNTIME_CLASS} }
+handler: runc
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: ${GUEST_POLICY} }
+spec: { policyName: ${GUEST_POLICY}, validationActions: [Deny] }
+`
+const GUEST_SETTINGS: PodSettings = { ...SETTINGS, namespace: GUEST_NAMESPACE, userNamespaces: false, nodeProfiles: 'runtime-default', guestUserNamespaces: true }
+
+/** The binding's runner pod with the guest kernel's init container, changed as a case asks. */
+function guestRunner(change?: (p: Pod) => void): Pod {
+  const p = podManifest(request(), GUEST_SETTINGS) as unknown as Pod
+  change?.(p)
+  return p
+}
+const guestInit = (p: Pod) => p.spec.initContainers[0] as Record<string, any>
+
+/**
+ * Each pin of the init container, and each rule the namespace's level no longer keeps, broken on its own: the name of
+ * the case, the change, and how the refusal's message starts. Exported for a run against a cluster that is not a
+ * throwaway one, where nothing is deleted afterwards.
+ */
+export const GUEST_REFUSALS: Array<[string, (p: Pod) => void, string]> = [
+  ['another command', p => void (guestInit(p).command = ['sh', '-c', 'mount -t proc proc /run/nexgile-guest/proc; cat /dev/kmsg']), 'no container is privileged but'],
+  ['arguments', p => void (guestInit(p).args = ['-x']), 'no container is privileged but'],
+  ['an environment', p => void (guestInit(p).env = [{ name: 'A', value: 'b' }]), 'no container is privileged but'],
+  ['another name', p => void (guestInit(p).name = 'prepare'), 'no container is privileged but'],
+  ['another image', p => void (guestInit(p).image = `registry.stub.invalid/other/tool@sha256:${'cd'.repeat(32)}`), 'no container is privileged but'],
+  ["the runner's image from another repository", p => void (guestInit(p).image = container(p).image = `registry.stub.invalid/other/cloud-runner@sha256:${'ab'.repeat(32)}`), 'no container is privileged but'],
+  ['a writable root', p => void (guestInit(p).securityContext.readOnlyRootFilesystem = false), 'no container is privileged but'],
+  ['an added capability list', p => void (guestInit(p).securityContext.capabilities = { add: ['SYS_ADMIN'] }), 'no container is privileged but'],
+  ['a second mount', p => void guestInit(p).volumeMounts.push({ name: 'data', mountPath: '/data' }), 'no container is privileged but'],
+  ['a sub-path of its mount', p => void (guestInit(p).volumeMounts[0].subPath = 'x'), 'no container is privileged but'],
+  ['a restart policy (a sidecar)', p => void (guestInit(p).restartPolicy = 'Always'), 'no container is privileged but'],
+  ['a shared volume that is not in memory', p => void delete p.spec.volumes.find((v: { name: string }) => v.name === 'guest-proc').emptyDir.medium, 'no container is privileged but'],
+  ['a second init container', p => void p.spec.initContainers.push({ ...structuredClone(guestInit(p)), name: 'guest-kernel-2' }), 'no container is privileged but'],
+  ['another runtime class', p => void (p.spec.runtimeClassName = 'runc'), 'no container is privileged but'],
+  ['no runtime class', p => void delete p.spec.runtimeClassName, 'no container is privileged but'],
+  ["a privileged runner container", p => void Object.assign(container(p).securityContext, { privileged: true, allowPrivilegeEscalation: true }), 'no container is privileged but'],
+  ['no init container, and the runner still Unconfined', p => void delete p.spec.initContainers, 'the seccomp profile is RuntimeDefault or Localhost'],
+  ['Unconfined at the pod level', p => void (p.spec.securityContext.seccompProfile = { type: 'Unconfined' }), 'the seccomp profile is RuntimeDefault or Localhost'],
+  ['a second container that is Unconfined', p => void p.spec.containers.push({ ...structuredClone(container(p)), name: 'side', ports: [], readinessProbe: undefined }), 'the seccomp profile is RuntimeDefault or Localhost'],
+  ['allowPrivilegeEscalation true on the runner', p => void (container(p).securityContext.allowPrivilegeEscalation = true), 'every container sets allowPrivilegeEscalation to false'],
+  ['the runner as root', p => void Object.assign(container(p).securityContext, { runAsUser: 0, runAsNonRoot: false }), 'runAsNonRoot is true'],
+  ['runAsUser 0 on the pod', p => void ((p.spec.securityContext.runAsUser = 0), delete container(p).securityContext.runAsUser), 'runAsUser is never 0'],
+  ['capabilities not all dropped', p => void (container(p).securityContext.capabilities.drop = ['NET_RAW']), 'every container drops ALL capabilities'],
+  ['a capability added (SYS_ADMIN)', p => void (container(p).securityContext.capabilities.add = ['SYS_ADMIN']), 'every container drops ALL capabilities'],
+  ['a volume of another type (hostPath)', p => void p.spec.volumes.push({ name: 'host', hostPath: { path: '/' } }), 'a volume is of a restricted type'],
+  ['the host network', p => void (p.spec.hostNetwork = true), 'the pod shares no host namespace'],
+  ['the host PID namespace', p => void (p.spec.hostPID = true), 'the pod shares no host namespace'],
+  ['the host IPC namespace', p => void (p.spec.hostIPC = true), 'the pod shares no host namespace'],
+  ['a host port', p => void (container(p).ports[0].hostPort = 9100), 'no container takes a host port'],
+  ['a probe that names a host', p => void (container(p).readinessProbe.httpGet.host = '169.254.169.254'), 'no probe or lifecycle hook names a host'],
+  ['a lifecycle hook that names a host', p => void (container(p).lifecycle = { preStop: { tcpSocket: { host: '10.0.0.1', port: 80 } } }), 'no probe or lifecycle hook names a host'],
+  ['an Unconfined AppArmor profile', p => void (container(p).securityContext.appArmorProfile = { type: 'Unconfined' }), 'the AppArmor profile is RuntimeDefault or Localhost'],
+  ['an SELinux type that is not a container type', p => void (p.spec.securityContext.seLinuxOptions = { type: 'spc_t' }), 'the SELinux type is a container type'],
+  ['an SELinux user', p => void (container(p).securityContext.seLinuxOptions = { user: 'system_u' }), 'the SELinux type is a container type'],
+  ['a sysctl', p => void (p.spec.securityContext.sysctls = [{ name: 'kernel.shm_rmid_forced', value: '1' }]), 'the pod sets no sysctl'],
+]
+
+describe.skipIf(!K8S)("the guest kernel's policy, on a real API server", () => {
+  const guestCreate = (body: unknown) => kubectl(['create', '--dry-run=server', '--filename', '-', '--output', 'name'], JSON.stringify(body))
+  beforeAll(async () => {
+    kubectl(['delete', 'namespace', GUEST_NAMESPACE, '--ignore-not-found', '--wait=true'])
+    must(kubectl(['apply', '--filename', '-'], GUEST_POLICY_YAML))
+    must(kubectl(['apply', '--filename', '-'], GUEST_SETUP_YAML))
+    // wait until a pod this policy alone refuses is refused
+    const loose = guestRunner(p => void (container(p).securityContext.allowPrivilegeEscalation = true))
+    for (let i = 0; i < 60; i++) {
+      if (guestCreate(loose).out.includes(`ValidatingAdmissionPolicy '${GUEST_POLICY}'`)) break
+      if (i === 59) throw new Error('the policy never took effect')
+      await Bun.sleep(1000)
+    }
+  }, 180_000)
+
+  afterAll(() => {
+    kubectl(['delete', 'namespace', GUEST_NAMESPACE, '--ignore-not-found', '--wait=false'])
+    kubectl(['delete', 'validatingadmissionpolicybinding', GUEST_POLICY, '--ignore-not-found'])
+    kubectl(['delete', 'validatingadmissionpolicy', GUEST_POLICY, '--ignore-not-found'])
+    kubectl(['delete', 'runtimeclass', RUNTIME_CLASS, '--ignore-not-found'])
+  })
+
+  test('the API server type-checks every expression of the policy', async () => {
+    const read = () => JSON.parse(kubectl(['get', 'validatingadmissionpolicy', GUEST_POLICY, '--output', 'json']).out) as { metadata: { generation: number }; status?: { observedGeneration?: number; typeChecking?: unknown } }
+    let policy = read()
+    for (let i = 0; i < 30 && policy.status?.observedGeneration !== policy.metadata.generation; i++) {
+      await Bun.sleep(1000)
+      policy = read()
+    }
+    expect(policy.status).toEqual({ observedGeneration: policy.metadata.generation, typeChecking: {} })
+  }, 60_000)
+
+  test("admits the binding's runner with the guest kernel's init container, and its egress gateway", () => {
+    expect(guestCreate(guestRunner()).status).toBe(0)
+    expect(guestCreate(gatewayPodManifest(request(), GUEST_SETTINGS, EGRESS)).status).toBe(0)
+  }, 30_000)
+
+  test('admits the runner without the init container when it keeps a seccomp profile', () => {
+    expect(guestCreate(podManifest(request(), { ...GUEST_SETTINGS, guestUserNamespaces: false })).status).toBe(0)
+  })
+
+  for (const [what, change, why] of GUEST_REFUSALS) {
+    test(`refuses ${what}`, () => {
+      const r = guestCreate(guestRunner(change))
+      expect(r.status).not.toBe(0)
+      expect(r.out).toContain('Error from server (Forbidden)')
+      expect(r.out).toContain(`ValidatingAdmissionPolicy '${GUEST_POLICY}' with binding '${GUEST_POLICY}' denied request: ${PREFIX}${why}`)
+    })
+  }
 })

@@ -416,6 +416,16 @@ run "a_conformance_run_names_its_rules_and_says_conformance" {
   }
 }
 
+# The privileged init container of runtime.guest_user_namespaces was tried in
+# AWS's Nitro Sandbox alone (#437).
+run "guest_user_namespaces_are_refused_on_this_cloud" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "kata-vm-isolation", user_namespaces = false, guest_user_namespaces = true }
+  }
+  expect_failures = [azurerm_kubernetes_cluster_node_pool.runners]
+}
+
 run "a_runtime_other_than_pod_sandboxing_is_refused" {
   command = plan
   variables {

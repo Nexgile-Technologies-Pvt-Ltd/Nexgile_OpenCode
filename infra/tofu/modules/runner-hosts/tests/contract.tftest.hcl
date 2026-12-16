@@ -181,6 +181,46 @@ run "a_microvm_runtime_may_leave_user_namespaces_to_its_guest_kernel" {
   }
 }
 
+run "a_guest_kernel_that_gives_no_user_namespace_takes_a_privileged_init_container" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "isolated-sandbox", user_namespaces = false, guest_user_namespaces = true }
+  }
+
+  assert {
+    condition     = output.runner_settings.guest_user_namespaces && !output.runner_settings.user_namespaces && output.runner_settings.isolation == "microvm"
+    error_message = "A microVM class whose guest kernel gives an unprivileged process no user namespace (AWS's, #437) is named in the runner's settings: its pods carry a privileged init container."
+  }
+}
+
+run "guest_user_namespaces_are_off_unless_asked_for" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "isolated-sandbox", user_namespaces = false }
+  }
+
+  assert {
+    condition     = !output.runner_settings.guest_user_namespaces
+    error_message = "No runner pod carries a privileged init container unless runtime.guest_user_namespaces asks for it."
+  }
+}
+
+run "guest_user_namespaces_on_a_shared_kernel_are_refused" {
+  command = plan
+  variables {
+    runtime = { isolation = "sandboxed-runtime", guest_user_namespaces = true }
+  }
+  expect_failures = [var.runtime]
+}
+
+run "guest_user_namespaces_with_pod_user_namespaces_are_refused" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "isolated-sandbox", user_namespaces = true, guest_user_namespaces = true }
+  }
+  expect_failures = [var.runtime]
+}
+
 run "runners_keep_to_their_namespace_and_node_pool" {
   command = plan
 

@@ -90,11 +90,12 @@ variable "max_hosts" {
 }
 
 variable "runtime" {
-  description = "The isolation boundary: a sandboxed container runtime (gVisor, Kata) on dedicated hosts, or a microVM per pod (AWS's isolated-sandbox, D2). Never a plain container: tenants must not share a kernel (plan §7.2, RUN-09). user_namespaces is RUN-09's hostUsers: false. Only a microVM runtime may leave it false, since each pod already has its own guest kernel: AWS's isolated-sandbox does not start a pod with hostUsers: false (#437)."
+  description = "The isolation boundary: a sandboxed container runtime (gVisor, Kata) on dedicated hosts, or a microVM per pod (AWS's isolated-sandbox, D2). Never a plain container: tenants must not share a kernel (plan §7.2, RUN-09). user_namespaces is RUN-09's hostUsers: false. Only a microVM runtime may leave it false, since each pod already has its own guest kernel: AWS's isolated-sandbox does not start a pod with hostUsers: false (#437). guest_user_namespaces is for such a class whose guest kernel gives an unprivileged process no user namespace either (AWS's): each runner then starts with one privileged init container that sets the pod's own guest kernel, and the namespace's admission policy admits that container alone (pod-security.tf)."
   type = object({
-    isolation       = string
-    runtime_class   = optional(string, "nexgile-runner")
-    user_namespaces = optional(bool, true)
+    isolation             = string
+    runtime_class         = optional(string, "nexgile-runner")
+    user_namespaces       = optional(bool, true)
+    guest_user_namespaces = optional(bool, false)
   })
   validation {
     condition     = contains(["sandboxed-runtime", "microvm"], var.runtime.isolation)
@@ -103,6 +104,10 @@ variable "runtime" {
   validation {
     condition     = var.runtime.user_namespaces || var.runtime.isolation == "microvm"
     error_message = "runtime.user_namespaces must be true with a sandboxed runtime: RUN-09's profile runs every runner in its own user namespace (hostUsers: false). Only a microVM runtime, where each pod has its own guest kernel, may leave it false."
+  }
+  validation {
+    condition     = !var.runtime.guest_user_namespaces || (var.runtime.isolation == "microvm" && !var.runtime.user_namespaces)
+    error_message = "runtime.guest_user_namespaces is for a microVM runtime without pod user namespaces (isolation = \"microvm\", user_namespaces = false): its init container is privileged, which stays inside the pod only where each pod has a guest kernel of its own."
   }
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{1,62}$", var.runtime.runtime_class))

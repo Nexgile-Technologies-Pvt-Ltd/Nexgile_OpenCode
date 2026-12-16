@@ -869,6 +869,7 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
       imageRepository: 'localhost:5001/nexgile/cloud-runner',
       userNamespaces: true,
       nodeProfiles: 'runtime-default',
+      guestUserNamespaces: false,
       hostPool: { key: 'nexgile.com/host-pool', value: 'runners' },
       caCertFile: caCert,
       caKeyFile: caKey,
@@ -884,6 +885,7 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
       runner_k8s_host_pool: 'nexgile.com/host-pool=runners',
       runner_k8s_user_namespaces: true,
       runner_k8s_node_profiles: 'runtime-default',
+      runner_k8s_guest_user_namespaces: false,
       // the weaker choices are named in the startup line (OPS-11 review)
       runner_k8s_weaker_isolation: ["the runtime's default seccomp and AppArmor profiles, not RUN-09's (RUNNER_K8S_NODE_PROFILES)"],
     })
@@ -925,6 +927,17 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
     expect(weaker({ RUNNER_K8S_NODE_PROFILES: 'localhost', RUNNER_K8S_USER_NAMESPACES: 'on' })).toEqual([])
     expect(weaker({ RUNNER_K8S_NODE_PROFILES: 'localhost', RUNNER_K8S_USER_NAMESPACES: 'off' })).toEqual(['user namespaces off (RUNNER_K8S_USER_NAMESPACES)'])
     expect(weaker({ RUNNER_K8S_NODE_PROFILES: 'runtime-default', RUNNER_K8S_USER_NAMESPACES: 'off' })).toHaveLength(2)
+    // A guest kernel's user namespaces (AWS's Nitro Sandbox, #437): off unless asked for, and named in the startup line.
+    expect(loadConfig({ ...local }).runners.kubernetes?.guestUserNamespaces).toBe(false)
+    const guest = { RUNNER_K8S_RUNTIME_CLASS: 'isolated-sandbox', RUNNER_K8S_USER_NAMESPACES: 'off', RUNNER_K8S_GUEST_USER_NAMESPACES: 'on' }
+    expect(loadConfig({ ...local, ...guest }).runners.kubernetes).toMatchObject({ guestUserNamespaces: true, userNamespaces: false, nodeProfiles: 'runtime-default' })
+    expect(redactedConfig(loadConfig({ ...local, ...guest }))).toMatchObject({ runner_k8s_guest_user_namespaces: true })
+    expect(weaker(guest)).toEqual([
+      'user namespaces off (RUNNER_K8S_USER_NAMESPACES)',
+      "no seccomp profile on the runner's container in its guest kernel, not RUN-09's (RUNNER_K8S_GUEST_USER_NAMESPACES)",
+      "a privileged init container sets the pod's guest kernel (RUNNER_K8S_GUEST_USER_NAMESPACES)",
+    ])
+    expect(loadConfig({ ...local, ...guest, RUNNER_K8S_GUEST_USER_NAMESPACES: 'off' }).runners.kubernetes?.guestUserNamespaces).toBe(false)
     expect(loadConfig({ ...local, RUNNER_K8S_HOST_POOL: 'example.com/pool=gpu-free' }).runners.kubernetes?.hostPool).toEqual({ key: 'example.com/pool', value: 'gpu-free' })
     const refused: Array<[Record<string, string>, string]> = [
       [{ RUNNER_K8S_NAMESPACE: 'Runners_A' }, 'RUNNER_K8S_NAMESPACE: "Runners_A" is not a namespace name'],
@@ -935,6 +948,12 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
       [{ RUNNER_K8S_RECLAIM: 'keep' }, 'RUNNER_K8S_RECLAIM: "keep" is not retain or delete'],
       [{ RUNNER_K8S_NODE_PROFILES: 'unconfined' }, 'RUNNER_K8S_NODE_PROFILES: "unconfined" is not runtime-default or localhost'],
       [{ RUNNER_K8S_USER_NAMESPACES: 'maybe' }, 'RUNNER_K8S_USER_NAMESPACES: must be on or off'],
+      [{ RUNNER_K8S_GUEST_USER_NAMESPACES: 'maybe' }, 'RUNNER_K8S_GUEST_USER_NAMESPACES: must be on or off'],
+      // its init container is privileged: only in the class whose pods have a guest kernel of their own
+      [{ RUNNER_K8S_GUEST_USER_NAMESPACES: 'on', RUNNER_K8S_USER_NAMESPACES: 'off' }, 'RUNNER_K8S_GUEST_USER_NAMESPACES: only with RUNNER_K8S_RUNTIME_CLASS=isolated-sandbox'],
+      [{ RUNNER_K8S_GUEST_USER_NAMESPACES: 'on', RUNNER_K8S_USER_NAMESPACES: 'off', RUNNER_K8S_RUNTIME_CLASS: 'kata-vm-isolation' }, 'RUNNER_K8S_GUEST_USER_NAMESPACES: only with RUNNER_K8S_RUNTIME_CLASS=isolated-sandbox'],
+      [{ RUNNER_K8S_GUEST_USER_NAMESPACES: 'on', RUNNER_K8S_USER_NAMESPACES: 'on', RUNNER_K8S_RUNTIME_CLASS: 'isolated-sandbox' }, 'RUNNER_K8S_GUEST_USER_NAMESPACES: not with RUNNER_K8S_USER_NAMESPACES=on'],
+      [{ RUNNER_K8S_GUEST_USER_NAMESPACES: 'on', RUNNER_K8S_USER_NAMESPACES: 'off', RUNNER_K8S_RUNTIME_CLASS: 'isolated-sandbox', RUNNER_K8S_NODE_PROFILES: 'localhost' }, 'RUNNER_K8S_GUEST_USER_NAMESPACES: not with RUNNER_K8S_NODE_PROFILES=localhost'],
       [{ RUNNER_K8S_HOST_POOL: 'runners' }, 'RUNNER_K8S_HOST_POOL: must be key=value'],
       [{ RUNNER_K8S_HOST_POOL: 'pool=bad value' }, 'RUNNER_K8S_HOST_POOL: must be key=value'],
       [{ RUNNER_K8S_REGION: 'US East' }, 'RUNNER_K8S_REGION: must be a region name'],

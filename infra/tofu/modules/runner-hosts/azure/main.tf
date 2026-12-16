@@ -169,6 +169,10 @@ resource "azurerm_kubernetes_cluster_node_pool" "runners" {
       error_message = "On Azure, runners run in AKS Pod Sandboxing: runtime = { isolation = \"microvm\", runtime_class = \"kata-vm-isolation\", user_namespaces = false }. Each pod has its own kernel in a Kata VM (#570)."
     }
     precondition {
+      condition     = !var.runtime.guest_user_namespaces
+      error_message = "On Azure, runtime.guest_user_namespaces is not offered: the privileged init container it adds was tried in AWS's Nitro Sandbox alone (#437)."
+    }
+    precondition {
       condition     = contains(lookup(local.vcpus, local.gib_a_vcpu, []), local.host_vcpus)
       error_message = "On Azure, host_size must be a Ddsv5 or Edsv5 size (generation 2, nested virtualization): 2, 4, 8, 16, 32, 48, 64 or 96 vCPUs with 4 GB a vCPU, or up to 64 with 8 GB, for example 8-vcpu-32-gb."
     }
@@ -213,7 +217,8 @@ resource "kubernetes_manifest" "snapshot_class" {
 # ── The runners' namespace and network policy ───────────────────────────────
 
 # Its Pod Security level comes from pod-security.tf: "restricted", or
-# "baseline" with the admission policy there where pods get user namespaces.
+# "baseline" with the admission policy there where pods get user namespaces
+# (runtime.guest_user_namespaces, its third level, is refused above).
 resource "kubernetes_namespace_v1" "runners" {
   metadata {
     name   = var.namespace

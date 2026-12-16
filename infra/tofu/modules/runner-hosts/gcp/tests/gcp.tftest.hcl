@@ -441,6 +441,16 @@ run "a_conformance_run_names_its_hosts_and_says_conformance" {
   }
 }
 
+# The privileged init container of runtime.guest_user_namespaces was tried in
+# AWS's Nitro Sandbox alone (#437).
+run "guest_user_namespaces_are_refused_on_this_cloud" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "microvm", user_namespaces = false, guest_user_namespaces = true }
+  }
+  expect_failures = [google_service_account.runners]
+}
+
 run "a_sandboxed_runtime_other_than_gke_s_microvm_is_refused" {
   command = plan
   variables {

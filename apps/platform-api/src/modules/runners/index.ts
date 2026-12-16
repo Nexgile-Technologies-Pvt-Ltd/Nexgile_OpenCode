@@ -181,6 +181,7 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
         volumeAccessMode: k.volumeAccessMode,
         userNamespaces: k.userNamespaces,
         nodeProfiles: k.nodeProfiles,
+        guestUserNamespaces: k.guestUserNamespaces,
         hostPool: k.hostPool,
         reclaim: k.reclaim,
         // a node drain or an eviction gives the runner the same time to flush as a stop

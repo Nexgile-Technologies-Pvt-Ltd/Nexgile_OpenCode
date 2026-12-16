@@ -179,9 +179,10 @@ variable "runner_hosts" {
     max_hosts = number
     warm_pool = number
     runtime = object({
-      isolation       = string
-      runtime_class   = optional(string)
-      user_namespaces = optional(bool)
+      isolation             = string
+      runtime_class         = optional(string)
+      user_namespaces       = optional(bool)
+      guest_user_namespaces = optional(bool)
     })
     internal_dns_zones = list(string)
   })

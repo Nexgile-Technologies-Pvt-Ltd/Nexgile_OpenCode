@@ -54,6 +54,7 @@ locals {
     capabilities_dropped  = ["ALL"]
     no_new_privileges     = true
     user_namespaces       = var.runtime.user_namespaces
+    guest_user_namespaces = var.runtime.guest_user_namespaces
     isolation             = var.runtime.isolation
     runtime_class         = var.runtime.runtime_class
     bootstrap_mount       = "/run/nexgile-bootstrap"
