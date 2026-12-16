@@ -27,6 +27,13 @@ locals {
   node_role_arn             = one(data.aws_eks_cluster.this.compute_config).node_role_arn
   node_role_name            = element(split("/", local.node_role_arn), length(split("/", local.node_role_arn)) - 1)
 
+  # The cluster's DNS. EKS Auto Mode runs CoreDNS on every node and makes no
+  # kube-dns Service or pod in kube-system, so a NetworkPolicy has nothing to
+  # select: pods ask the tenth address of the cluster's service range, which
+  # "stays fixed for the lifetime of the cluster" (AWS, "Use network policies
+  # with EKS Auto Mode"). IPv4, as the rest of this folder's rules.
+  cluster_dns_cidr = "${cidrhost(one(data.aws_eks_cluster.this.kubernetes_network_config).service_ipv4_cidr, 10)}/32"
+
   # The runtime classes Auto Mode installs (Nitro Sandboxes, Kubernetes 1.36+).
   sandbox_runtime_classes = ["isolated-sandbox", "confidential-sandbox"]
   # Instance families Auto Mode does not offer for Nitro Sandboxes at launch.
@@ -366,7 +373,7 @@ resource "kubernetes_network_policy_v1" "runners" {
 
 # The egress gateway (RUN-09): out to the internet on 80 and 443 except every
 # denied range (the contract's egress_denied_cidrs: link-local and metadata, the
-# platform's subnets, other runners), and the cluster's DNS. In: no rule here,
+# platform's subnets, other runners), and the cluster's DNS address. In: no rule here,
 # so every gateway is closed to ingress. NetworkPolicies add up, so a rule
 # letting runners in here would let every runner into every workspace's
 # gateway; platform-api's kubernetes binding instead creates one policy per
@@ -403,13 +410,15 @@ resource "kubernetes_network_policy_v1" "gateway" {
       }
     }
 
+    # The cluster's DNS by its address (local.cluster_dns_cidr) and nothing
+    # else on port 53. A selector of kube-dns pods in kube-system, which this
+    # rule was first, matches nothing on Auto Mode: on staging every gateway
+    # then refused every name as unresolved, and git got a 502 from its CONNECT
+    # (16 December 2026).
     egress {
       to {
-        namespace_selector {
-          match_labels = { "kubernetes.io/metadata.name" = "kube-system" }
-        }
-        pod_selector {
-          match_labels = { "k8s-app" = "kube-dns" }
+        ip_block {
+          cidr = local.cluster_dns_cidr
         }
       }
       ports {

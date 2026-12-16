@@ -19,6 +19,12 @@ mock_provider "aws" {
         node_pools    = ["system"]
         node_role_arn = "arn:aws:iam::111111111111:role/nexgile-staging-node"
       }]
+      kubernetes_network_config = [{
+        elastic_load_balancing = [{ enabled = true }]
+        ip_family              = "ipv4"
+        service_ipv4_cidr      = "172.20.0.0/16"
+        service_ipv6_cidr      = ""
+      }]
     }
   }
   mock_data "aws_subnet" {
@@ -156,6 +162,20 @@ run "the_gateway_reaches_the_internet_but_no_denied_range" {
   assert {
     condition     = contains(kubernetes_network_policy_v1.gateway.spec[0].policy_types, "Egress") && length(kubernetes_network_policy_v1.gateway.spec[0].egress) == 2
     error_message = "The gateway's way out stays as it was: the internet on 80 and 443 outside the denied ranges, and DNS."
+  }
+  assert {
+    condition = (
+      length(kubernetes_network_policy_v1.gateway.spec[0].egress[1].to) == 1 &&
+      kubernetes_network_policy_v1.gateway.spec[0].egress[1].to[0].ip_block[0].cidr == "172.20.0.10/32" &&
+      length(coalesce(kubernetes_network_policy_v1.gateway.spec[0].egress[1].to[0].ip_block[0].except, [])) == 0 &&
+      length(kubernetes_network_policy_v1.gateway.spec[0].egress[1].to[0].pod_selector) == 0 &&
+      length(kubernetes_network_policy_v1.gateway.spec[0].egress[1].to[0].namespace_selector) == 0
+    )
+    error_message = "The gateway asks the cluster's DNS by its address, the tenth of the service range: EKS Auto Mode has no kube-dns pod or Service for a selector to match, and a gateway that resolves nothing refuses every name."
+  }
+  assert {
+    condition     = toset([for p in kubernetes_network_policy_v1.gateway.spec[0].egress[1].ports : "${p.protocol}/${p.port}"]) == toset(["UDP/53", "TCP/53"])
+    error_message = "To the cluster's DNS on port 53 only, UDP and TCP."
   }
 }
 

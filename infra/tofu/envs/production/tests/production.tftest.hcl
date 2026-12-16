@@ -44,6 +44,12 @@ mock_provider "aws" {
         node_pools    = ["system"]
         node_role_arn = "arn:aws:iam::111111111111:role/nexgile-production-node"
       }]
+      kubernetes_network_config = [{
+        elastic_load_balancing = [{ enabled = true }]
+        ip_family              = "ipv4"
+        service_ipv4_cidr      = "172.20.0.0/16"
+        service_ipv6_cidr      = ""
+      }]
     }
   }
   mock_data "aws_subnet" {
