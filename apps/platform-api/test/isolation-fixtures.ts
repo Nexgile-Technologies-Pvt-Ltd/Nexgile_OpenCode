@@ -1156,6 +1156,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'me.sessions.revokeOthers': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.currentOrg.set': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: [] }) },
+  // The caller's own personal space (ADR 0014): nothing of A is read or written.
+  'me.personalSpace.create': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'orgs.create': { setup: async () => ({ input: { body: { name: 'B side', slug: freshSlug() } }, ids: [], expect: 201 }) },
   'orgs.list': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'invitations.accept': {

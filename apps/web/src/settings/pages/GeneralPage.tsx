@@ -42,7 +42,7 @@ export default function GeneralPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { session } = useSession()
-  const controls = generalControls(org.role)
+  const controls = generalControls(org.role, org.personal)
   const [dialog, setDialog] = useState<'leave' | 'delete' | null>(null)
   // Kept here: after a transfer the person is an admin and the Transfer section is gone
   const [transferredTo, setTransferredTo] = useState<string | null>(null)
@@ -52,10 +52,21 @@ export default function GeneralPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.general.title')}>{t('web.settings.general.description')}</SettingsPageHeading>
-      <SettingsSection id="settings-general-details" title={t('web.settings.general.details')}>
-        {controls.canEdit ? <DetailsForm key={`${org.orgId}:${org.name}:${org.slug}`} saved={saved} onSaved={setSaved} /> : <DetailsReadOnly />}
-      </SettingsSection>
+      <SettingsPageHeading title={t('web.settings.general.title')}>{t(org.personal ? 'web.settings.general.personal.description' : 'web.settings.general.description')}</SettingsPageHeading>
+      {org.personal ? (
+        // ADR 0014: nothing to rename, hand over, leave or delete; the page says whose it is and where the rest lives
+        <SettingsSection id="settings-general-personal" title={t('web.settings.general.personal.title')}>
+          <p className="text-label-sm text-foreground/70" data-personal-space="">{t('web.settings.general.personal.onlyYou')}</p>
+          <p className="text-label-sm text-foreground/70">{t('web.settings.general.personal.account')}</p>
+          <div>
+            <SecondaryButton onClick={() => navigateShell('/account')}>{t('web.settings.general.personal.accountAction')}</SecondaryButton>
+          </div>
+        </SettingsSection>
+      ) : (
+        <SettingsSection id="settings-general-details" title={t('web.settings.general.details')}>
+          {controls.canEdit ? <DetailsForm key={`${org.orgId}:${org.name}:${org.slug}`} saved={saved} onSaved={setSaved} /> : <DetailsReadOnly />}
+        </SettingsSection>
+      )}
       {transferredTo && <Notice tone="info">{t('web.settings.general.transferred', { name: transferredTo })}</Notice>}
       {controls.canTransfer && (
         <SettingsSection id="settings-general-transfer" title={t('web.settings.general.transferTitle')}>

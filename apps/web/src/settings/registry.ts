@@ -8,9 +8,13 @@
  * (`@nexgile/platform-client`, kept equal to the server's policy by its own test) gives that action to the role; only
  * a page without one compares the role with `minRole` (viewer < editor < admin < owner). The server still decides
  * every request, and a 403 shows `web.settings.notAllowed`.
+ *
+ * A personal space (ADR 0014) has one member, so it has no page about other people: a page whose `action` a personal
+ * space refuses to everyone (`PERSONAL_SPACE_BLOCKED_ACTIONS`, for example `sso`), or that says `teamOnly`
+ * (`members`), is not listed there.
  */
 import type { ComponentType } from 'react'
-import { ORG_ROLES, roleAllows, type OrgRole } from '@nexgile/platform-client'
+import { ORG_ROLES, personalSpaceAllows, roleAllows, type OrgRole } from '@nexgile/platform-client'
 
 export interface OrgSettingsPageDef {
   /** The `:page` segment, for example `members`: lowercase letters, digits and inner dashes. */
@@ -23,6 +27,8 @@ export interface OrgSettingsPageDef {
   action?: string
   /** Only for a page without an `action`; default `viewer`. */
   minRole?: OrgRole
+  /** A page about the other people of an organisation: not shown in a personal space, which has none. */
+  teamOnly?: boolean
   load: () => Promise<{ default: ComponentType }>
 }
 
@@ -57,8 +63,9 @@ export function pageOrder(def: Pick<OrgSettingsPageDef, 'id' | 'order'>): number
   return def.order ?? KNOWN_PAGE_ORDER[def.id] ?? DEFAULT_PAGE_ORDER
 }
 
-/** Whether `role` may see the page: its action when it has one, else `minRole`. */
-export function pageAllowed(def: Pick<OrgSettingsPageDef, 'action' | 'minRole'>, role: OrgRole): boolean {
+/** Whether `role` may see the page: its action when it has one, else `minRole`; in a personal space, only pages that fit one. */
+export function pageAllowed(def: Pick<OrgSettingsPageDef, 'action' | 'minRole' | 'teamOnly'>, role: OrgRole, personal = false): boolean {
+  if (personal && (def.teamOnly || (def.action !== undefined && !personalSpaceAllows(def.action)))) return false
   if (def.action) return roleAllows(role, def.action)
   return roleRank(role) >= roleRank(def.minRole ?? 'viewer')
 }
@@ -84,9 +91,9 @@ export class OrgSettingsRegistry {
     return [...this.pages.values()].sort((a, b) => pageOrder(a) - pageOrder(b) || a.id.localeCompare(b.id))
   }
 
-  /** The pages `role` may see, in navigation order. */
-  allowedPages(role: OrgRole): OrgSettingsPageDef[] {
-    return this.all().filter(def => pageAllowed(def, role))
+  /** The pages `role` may see, in navigation order (`personal`: in a personal space). */
+  allowedPages(role: OrgRole, personal = false): OrgSettingsPageDef[] {
+    return this.all().filter(def => pageAllowed(def, role, personal))
   }
 }
 
@@ -97,8 +104,8 @@ export function registerOrgSettingsPage(def: OrgSettingsPageDef): void {
   orgSettingsRegistry.register(def)
 }
 
-export function allowedPages(role: OrgRole): OrgSettingsPageDef[] {
-  return orgSettingsRegistry.allowedPages(role)
+export function allowedPages(role: OrgRole, personal = false): OrgSettingsPageDef[] {
+  return orgSettingsRegistry.allowedPages(role, personal)
 }
 
 /**

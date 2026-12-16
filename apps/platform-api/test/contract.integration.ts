@@ -218,6 +218,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     return o.c.call('me.currentOrg.set', { body: { orgId: o.orgId } })
   },
+  'me.personalSpace.create': async () => (await signedIn('personal')).call('me.personalSpace.create', {}),
   // PLT-09
   'secrets.org.put': async () => {
     const o = await shared()

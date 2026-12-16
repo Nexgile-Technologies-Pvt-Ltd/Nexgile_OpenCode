@@ -1,6 +1,6 @@
 /**
  * FND-01 (#378): `docs/adr` holds one Architecture Decision Record per platform
- * decision (D1 to D12, and D13, added when staging was set up), an index (`README.md`) and a template (`TEMPLATE.md`).
+ * decision (D1 to D12, and D13 and D14, added when staging was set up), an index (`README.md`) and a template (`TEMPLATE.md`).
  * `checkAdrs` keeps the index and the ADR files consistent; the fixture cases
  * prove that each check reports exactly its own problem when the documents drift.
  */
@@ -226,6 +226,7 @@ const EXPECTED_ADRS = [
   '0011-workspace-sharing.md',
   '0012-agent-browser-egress.md',
   '0013-email-sign-in.md',
+  '0014-personal-spaces.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -243,9 +244,10 @@ const UNBLOCKS: Record<string, string[]> = {
   D11: ['PLT-07', 'PLT-08', 'PLT-09', 'RUN-01', 'RUN-10', 'RUN-14', 'WEB-04'],
   D12: ['RUN-06', 'RUN-09'],
   D13: ['PLT-03', 'WEB-03', 'OPS-02'],
+  D14: ['PLT-04', 'WEB-03', 'OPS-02'],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 came after the epic: its ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 and D14 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -260,6 +262,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D11: 'One owner; added members are `editor` or `viewer`; organisation admins can stop or delete but not open sessions',
   D12: "RUN-09's allow-list only until a security owner approves wider access",
   D13: 'A code sent by email, built into platform-api, beside the OIDC provider',
+  D14: 'A personal space beside organisations: an organisation marked `personal`, with one member, made when the person asks',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {
@@ -286,7 +289,7 @@ describe('docs/adr (real files)', () => {
     expect(checkAdrs(files, index)).toEqual([])
   })
 
-  it('holds exactly the thirteen ADRs, README.md and TEMPLATE.md', () => {
+  it('holds exactly the fourteen ADRs, README.md and TEMPLATE.md', () => {
     expect(readdirSync(ADR_DIR).sort()).toEqual([...EXPECTED_ADRS, INDEX_NAME, 'TEMPLATE.md'].sort())
   })
 

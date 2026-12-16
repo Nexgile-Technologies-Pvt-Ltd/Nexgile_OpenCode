@@ -18,6 +18,11 @@
  * subject; service tokens and principals a service makes for itself are not. `ssoEnforcementOff` (the kill switch
  * PLATFORM_SSO_ENFORCEMENT_OFF=1) skips it.
  *
+ * Then, in a person's personal space (ADR 0014, `organizations.personal`), the actions of
+ * `PERSONAL_SPACE_BLOCKED_ACTIONS` are refused to everyone, its owner included: `personal_space` (403 `forbidden`,
+ * `details.reason: 'personal_space'`). It has one member and goes with their account, so nobody is invited, removed
+ * or made its owner, it has no single sign-on, and it is not deleted by itself.
+ *
  * The membership row is read in the transaction of the request (no cache), so a removed member loses access on
  * their next request. Routes do not call this themselves: an `org` route declares
  * `authz: { action, orgFrom: 'params.orgId', resource? }` and the binder (http/bind-routes.ts) runs `decide()` and
@@ -25,14 +30,14 @@
  * inside such a handler, on the same transaction.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Action } from './actions.ts'
 import { POLICY, roleAllows } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 
-export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required'
+export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required' | 'personal_space'
 
 export type Decision = Allowed | Denied
 
@@ -138,15 +143,20 @@ function tokenOrgMismatch(principal: Principal, orgId: string): boolean {
 
 const NOT_MEMBER: Denied = Object.freeze({ allow: false, reason: 'not_member', status: 404 })
 const SUSPENDED: Denied = Object.freeze({ allow: false, reason: 'suspended', status: 403 })
+const PERSONAL_SPACE: Denied = Object.freeze({ allow: false, reason: 'personal_space', status: 403 })
+/** ADR 0014: what a space of one person cannot do, whoever asks (the client's list, checked by role-actions.test.ts). */
+const PERSONAL_SPACE_BLOCKED: ReadonlySet<string> = new Set(PERSONAL_SPACE_BLOCKED_ACTIONS)
 
 /**
  * The error a denial is answered with: 404, 403 `org_suspended` for a suspended organisation (OPS-13), 403
- * `sso_required` with `details.signInUrl` (PLT-18), else 403.
+ * `sso_required` with `details.signInUrl` (PLT-18), 403 `forbidden` with `details.reason: 'personal_space'` for what
+ * a personal space cannot do (ADR 0014), else 403.
  */
 export function deniedError(decision: Denied, forbiddenMessage?: string): ApiError {
   if (decision.status === 404) return new ApiError('not_found')
   if (decision.reason === 'suspended') return new ApiError('org_suspended')
   if (decision.reason === 'sso_required') return new ApiError('sso_required', undefined, { details: { signInUrl: decision.signInUrl ?? '/sign-in' } })
+  if (decision.reason === 'personal_space') return new ApiError('forbidden', 'A personal space is yours alone: it has no other members, and it stays with your account.', { details: { reason: 'personal_space' } })
   return new ApiError('forbidden', forbiddenMessage)
 }
 
@@ -189,26 +199,29 @@ export async function decide(
   if (!userId || tokenOrgMismatch(principal, target.orgId)) return NOT_MEMBER
   let role: OrgRole | undefined
   let suspended = false
+  let personal = false
   // OPS-07: `org.restore` is the one action on a deleted organisation (its handler checks hardDeleteAfter); for every
   // other action a deleted organisation is not found.
   const deletedToo = action === 'org.restore'
   let breakGlass: BreakGlass | undefined
   if (principal.kind === 'api_token' && principal.tokenKind === 'service') {
     // A service token acts with its own role, whether or not its creator is still a member (PLT-14 step 3).
-    const org = await tx.named('authz.service_token_org')<{ id: string; suspended: boolean }>`
-      select id, suspended_at is not null as suspended from organizations where id = ${target.orgId} and (deleted_at is null or ${deletedToo})`
+    const org = await tx.named('authz.service_token_org')<{ id: string; suspended: boolean; personal: boolean }>`
+      select id, suspended_at is not null as suspended, personal from organizations where id = ${target.orgId} and (deleted_at is null or ${deletedToo})`
     role = org[0] && principal.serviceRole ? principal.serviceRole : undefined
     suspended = org[0]?.suspended === true
+    personal = org[0]?.personal === true
   } else {
     // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
     // `sso_provider_id`: the organisation's active provider when it is enforced (PLT-18; at most one is active).
-    const rows = await tx.named('authz.membership')<{ role: OrgRole; suspended: boolean; slug: string; sso_provider_id: string | null }>`
-      select m.role, o.suspended_at is not null as suspended, o.slug,
+    const rows = await tx.named('authz.membership')<{ role: OrgRole; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
+      select m.role, o.suspended_at is not null as suspended, o.personal, o.slug,
         (select p.id from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as sso_provider_id
       from memberships m join organizations o on o.id = m.org_id
       where m.org_id = ${target.orgId} and m.user_id = ${userId} and (o.deleted_at is null or ${deletedToo})`
     role = rows[0]?.role
     suspended = rows[0]?.suspended === true
+    personal = rows[0]?.personal === true
     const providerId = rows[0]?.sso_provider_id
     const subject = ssoSubject(principal)
     if (role && !suspended && providerId && subject && subject.identityProviderId !== providerId && !options.ssoEnforcementOff) {
@@ -227,6 +240,8 @@ export async function decide(
   if (!role) return NOT_MEMBER
   // OPS-13: every member and token of a suspended organisation is refused (403 org_suspended).
   if (suspended) return SUSPENDED
+  // ADR 0014: a personal space has one member and goes with their account, so these are refused to its owner too.
+  if (personal && PERSONAL_SPACE_BLOCKED.has(action)) return PERSONAL_SPACE
   const allowed = (r: OrgRole): Allowed => (breakGlass ? { allow: true, role: r, breakGlass } : { allow: true, role: r })
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.

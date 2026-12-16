@@ -107,6 +107,12 @@
  * what desktop apps load), which the library pages and the desktop's publish and sync call, take the own code past
  * 268 KB minified (272,839 before them, 281,222 with them; gzip 67,296 and 68,952, past 67 KB). The budgets are now
  * 280 KB and 69 KB, room for the desktop client's binary bundle body (SAG-03 M2).
+ *
+ * PLT-03 and PLT-04 (ADR 0013, ADR 0014): the sign-in by email's three routes and a person's own name, which the
+ * sign-in and welcome pages call, fit in them (284,341 before them, 286,405 with them; gzip 69,881 and 70,320). The
+ * personal space's route, its mark on an organisation and the list of what it refuses, which the welcome page, the
+ * header menu and the settings pages use, take the own code past 280 KB minified (286,944; gzip 70,461). The budgets
+ * are now 288 KB and 71 KB. These six sizes were measured on Windows, where gzip packs about 5% less (see below).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -122,7 +128,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 280 * 1024, gzipBytes: 69 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 288 * 1024, gzipBytes: 71 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

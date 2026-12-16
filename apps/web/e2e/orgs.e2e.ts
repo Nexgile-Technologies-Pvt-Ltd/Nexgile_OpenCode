@@ -94,12 +94,13 @@ test('the form\'s inline errors send nothing; a reserved URL name, a 429 and the
   // An empty name: its error under the field, linked by aria-describedby, and focused
   await submit.click()
   await expect(name).toHaveAttribute('aria-invalid', 'true')
-  await expect(name).toHaveAccessibleDescription(en('web.orgs.create.nameRequired'))
+  // The description also holds the field's hint (whose name this is: the organisation's, not the person's)
+  await expect(name).toHaveAccessibleDescription(holding(en('web.orgs.create.nameRequired')))
   await expect(name).toBeFocused()
 
   await name.fill('a'.repeat(81))
   await submit.click()
-  await expect(name).toHaveAccessibleDescription(en('web.orgs.create.nameTooLong', { max: 80 }))
+  await expect(name).toHaveAccessibleDescription(holding(en('web.orgs.create.nameTooLong', { max: 80 })))
 
   await name.fill('Acme Testing')
   for (const bad of ['ab', '-acme', 'Acme']) {

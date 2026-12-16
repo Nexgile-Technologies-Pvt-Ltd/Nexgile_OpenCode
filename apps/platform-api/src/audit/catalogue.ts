@@ -410,9 +410,9 @@ export const AUDIT_ACTIONS = {
   },
   'org.created': {
     targetType: ORG,
-    details: z.strictObject({ slug: z.string().max(40) }),
+    details: z.strictObject({ slug: z.string().max(40), personal: z.literal(true).optional() }),
     activity: { verb: 'org.created', visibility: 'org' },
-    description: 'An organisation was created; its creator is its owner.',
+    description: "An organisation was created; its creator is its owner. `personal` marks a person's personal space (ADR 0014).",
     sample: { slug: 'acme' },
   },
   'org.updated': {

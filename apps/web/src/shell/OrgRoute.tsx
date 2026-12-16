@@ -27,6 +27,8 @@ export interface CurrentOrg {
   slug: string
   name: string
   role: OrgRole
+  /** The person's personal space (ADR 0014): theirs alone. Pages show `spaceName()` for it, not `name`. */
+  personal: boolean
 }
 
 const CurrentOrgContext = createContext<CurrentOrg | null>(null)
@@ -86,9 +88,9 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   }, [orgId, current, suspended, round, store])
 
   // One value per organisation and role (the session's array is new after every refresh)
-  const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}` : ''
+  const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}\n${org.personal === true}` : ''
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the membership's fields above
-  const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role } : null), [orgKey])
+  const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, personal: org.personal === true } : null), [orgKey])
 
   if (!org || !value) {
     const restore = typeof window === 'undefined' ? null : restoreTargetOf(window.location)

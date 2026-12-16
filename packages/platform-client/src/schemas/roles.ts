@@ -55,3 +55,16 @@ export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
 export function roleAllows(role: OrgRole, action: string): boolean {
   return ROLE_ACTIONS[role].includes(action)
 }
+
+/**
+ * What nobody may do in a personal space (ADR 0014), whatever their role: it has one member, its owner, so there is
+ * nobody to invite, remove or hand it to, no domain to sign in through, and it is deleted with its owner's account,
+ * not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads
+ * this list; `role-actions.test.ts` checks every name is an action); the web app hides their pages and buttons.
+ */
+export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer']
+
+/** True when `action` is possible in a personal space at all (the role still has to allow it). */
+export function personalSpaceAllows(action: string): boolean {
+  return !PERSONAL_SPACE_BLOCKED_ACTIONS.includes(action)
+}

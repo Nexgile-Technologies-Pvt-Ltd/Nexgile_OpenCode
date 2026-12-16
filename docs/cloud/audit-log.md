@@ -275,7 +275,7 @@ audit rows until retention or OPS-07 removes them.
 | `api_token.expired` | `api_token` | `kind` |  | An API token reached its expiry (recorded by the daily job). |
 | `auth.api_token_rejected` | `api_token` | `kind`, `reason` |  | A known API token that is expired or revoked was sent; at most one row per token an hour. |
 | `authz.denied` | varies | `action`, `reason` |  | A request was refused by authorize(): the action asked for and why (not a member, role, resource). |
-| `org.created` | `organization` | `slug` | `org.created` (org) | An organisation was created; its creator is its owner. |
+| `org.created` | `organization` | `slug`, `personal` | `org.created` (org) | An organisation was created; its creator is its owner. `personal` marks a person's personal space (ADR 0014). |
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |

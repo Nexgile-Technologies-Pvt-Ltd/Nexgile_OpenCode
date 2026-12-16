@@ -17,6 +17,7 @@ import PlaceholderPage from '../shell/PlaceholderPage'
 import { nameProps } from '../shell/display'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
+import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
 import { orgSettingsRegistry } from './pages'
@@ -47,14 +48,14 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const pageId = params.page ?? ''
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org.role), [org.role])
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org.role, org.personal), [org.role, org.personal])
   const def = orgSettingsRegistry.page(pageId)
   // WEB-12: the page's name in the tab's title (a page the role may not see is named too; an unknown one is the
   // not-found page, which sets its own)
   useShellTitle(def ? 'web.titles.settings' : null, def ? { page: t(def.titleKey) } : undefined)
 
   let content
-  if (def && pageAllowed(def, org.role)) {
+  if (def && pageAllowed(def, org.role, org.personal)) {
     const Page = pageComponent(def)
     content = <Page />
   } else if (def) {
@@ -67,12 +68,14 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   }
 
   const go = (id: string) => navigateShell(settingsPath(org.slug, id))
+  // ADR 0014: a personal space is not an organisation, and its settings do not say it is
+  const navLabel = t(org.personal ? 'web.settings.navLabelPersonal' : 'web.settings.navLabel')
 
   return (
     <div className="flex min-h-full flex-col md:flex-row" data-org-settings="">
       <aside className="hidden w-56 shrink-0 border-r border-border/50 px-3 py-6 md:block">
-        <nav aria-label={t('web.settings.navLabel')} className="flex flex-col gap-1">
-          <p className="truncate px-2 pb-2 text-label-sm text-foreground/60" {...nameProps(org.name, 40)} />
+        <nav aria-label={navLabel} className="flex flex-col gap-1">
+          <p className="truncate px-2 pb-2 text-label-sm text-foreground/60" {...nameProps(spaceName(org, t), 40)} />
           <ul className="flex flex-col gap-0.5">
             {pages.map(page => (
               <li key={page.id}>
@@ -95,7 +98,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
         </nav>
       </aside>
       {/* Below 768 px the navigation is this list of the pages at the top (WEB-12: still a navigation landmark) */}
-      <nav aria-label={t('web.settings.navLabel')} className="border-b border-border/50 px-4 py-3 md:hidden">
+      <nav aria-label={navLabel} className="border-b border-border/50 px-4 py-3 md:hidden">
         <label htmlFor="settings-page-picker" className="mr-2 text-label-sm font-medium">{t('web.settings.pickerLabel')}</label>
         <select
           id="settings-page-picker"

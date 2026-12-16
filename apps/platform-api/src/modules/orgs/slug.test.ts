@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { CreateOrgBody, RESERVED_SLUGS } from '@nexgile/platform-client'
-import { isReservedSlug, reservationCutoff, SLUG_RESERVATION_DAYS, SLUG_RESERVATION_MS } from './slug.ts'
+import { CreateOrgBody, OrgSlug, RESERVED_SLUGS } from '@nexgile/platform-client'
+import { isReservedSlug, personalSlug, reservationCutoff, SLUG_RESERVATION_DAYS, SLUG_RESERVATION_MS } from './slug.ts'
 
 describe('organisation slugs', () => {
   test('the reserved words are refused, by the helper and by the request schema', () => {
@@ -21,5 +21,18 @@ describe('organisation slugs', () => {
     expect(reservationCutoff(now).toISOString()).toBe('2026-12-01T12:00:00.000Z')
     const releasedAt = Date.parse('2026-12-01T12:00:01Z')
     expect(releasedAt > reservationCutoff(now).getTime()).toBe(true)
+  })
+
+  test("a personal space's slug is a valid slug made of 60 random bits", () => {
+    expect(personalSlug(() => new Uint8Array(12))).toBe('personal-aaaaaaaaaaaa')
+    expect(personalSlug(() => new Uint8Array(12).fill(255))).toBe('personal-777777777777')
+    const seen = new Set<string>()
+    for (let i = 0; i < 200; i++) {
+      const slug = personalSlug()
+      expect(slug).toMatch(/^personal-[a-z2-7]{12}$/)
+      expect(OrgSlug.safeParse(slug).success).toBe(true)
+      seen.add(slug)
+    }
+    expect(seen.size).toBe(200)
   })
 })

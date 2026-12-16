@@ -21,6 +21,10 @@ describe('controls per role', () => {
       ['viewer', { canEdit: false, canTransfer: false, canDelete: false, canLeave: true }],
     ])
   })
+
+  test('a personal space offers none of them, to its owner either (ADR 0014)', () => {
+    for (const role of ORG_ROLES) expect([role, generalControls(role, true)]).toEqual([role, { canEdit: false, canTransfer: false, canDelete: false, canLeave: false }])
+  })
 })
 
 describe('checkGeneral', () => {

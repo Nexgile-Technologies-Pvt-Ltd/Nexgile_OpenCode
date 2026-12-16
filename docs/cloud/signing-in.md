@@ -48,9 +48,11 @@ no organisation yet you land on **Welcome**.
 your email address and the code sent to it, or with your Nexgile account. When the site is built with
 `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL`, the page also links to the Nexgile account's own registration page.
 
-After the first sign-in you land on **Welcome**, where you create your organisation; its **Members** page then
-invites the people of your team by email ([Organisations](#organisations), [Invitations](#invitations)). Someone you
-invited signs up with the invited address the same way and joins from the invitation's link.
+After the first sign-in you land on **Welcome**. If you signed up with your email address it first asks **What should
+we call you?**: enter your own name, not your company's or team's. Then it asks where you want to work: **On your
+own**, in a personal space, or **With a team**, in an organisation you create; its **Members** page then invites the
+people of your team by email ([You and where you work](#you-and-where-you-work), [Invitations](#invitations)). Someone
+you invited signs up with the invited address the same way and joins from the invitation's link.
 
 ### Signing in again for a sensitive action
 
@@ -58,14 +60,30 @@ Some actions, such as deleting an organisation, need a recent sign-in. When you 
 says "For this action, sign in again" and takes you to the sign-in after a moment; once you have signed in you are back
 on the same page and can try again.
 
-## Organisations
+## You and where you work
 
-**Welcome** (`/welcome`) lists your organisations and offers **Create an organisation**. If a teammate invited you,
-open the invitation link they sent instead.
+Three things have a name, and the web app asks for each in its own place:
 
-**Create an organisation** (`/orgs/new`, also in the organisation menu) asks for:
+- **You.** Your own name, which the people you work with see. **Welcome** asks for it once if you have none, and
+  **Account** has the field (**Your name**).
+- **Your personal space.** A space that is yours alone: nobody else can see it or join it. It is called **Personal**
+  everywhere and has no name of its own to choose. You have at most one.
+- **Your organisations.** An organisation is a shared space for a company or a team. You name it, invite people and
+  give them roles. You can be in several.
 
-- **Name**: 1 to 80 characters.
+**Welcome** (`/welcome`) shows one question at a time. Without a name it shows only **What should we call you?**.
+With a name and no space it offers **On your own** (**Start a personal space**) and **With a team** (**Create an
+organisation**). Once you have spaces it lists them, your personal space first, and offers what you do not have yet.
+If a teammate invited you, open the invitation link they sent instead.
+
+**Start a personal space** makes your personal space and opens its Agents home. Pressing it twice still makes one.
+Everything works there as in an organisation, except what needs other people: its settings have no **Members** and no
+**Single sign-on** page, and it cannot be renamed, handed to someone else or deleted on its own. It is deleted with
+your account.
+
+**Create an organisation** (`/orgs/new`, also in the menu in the header) asks for:
+
+- **Organisation name**: your company's or team's name, not your own; 1 to 80 characters.
 - **URL name**: filled in from the name as you type (lower case, spaces become dashes, other characters are dropped,
   at most 40 characters) and editable. It must be 3 to 40 lower-case letters, digits and dashes, starting and ending
   with a letter or digit. Some names are reserved (`api`, `admin`, `www`, `app`, `auth`, `static`, `docs`, `status`,
@@ -74,10 +92,12 @@ open the invitation link they sent instead.
 One person can be in at most 10 organisations. After **Create organisation** you are on its Agents home
 (`/o/<URL name>/agents`). Pressing the button twice, or again after a lost connection, still creates one organisation.
 
-**The organisation menu** in the header shows the current organisation and your role in it (for example "Acme Dev ·
-Owner"). Open it with a click or with the keyboard (Tab to it, then Enter, Space or the Down arrow; arrows move, Enter
-chooses, Escape closes). It lists your organisations (the current one checked), **Create organisation**, **Account** and
-**Sign out**. Choosing an organisation opens its Agents home and makes it your current one.
+**The menu in the header** shows where you are working: the organisation and your role in it (for example "Acme Dev ·
+Owner"), or "Personal" in your personal space. Open it with a click or with the keyboard (Tab to it, then Enter, Space
+or the Down arrow; arrows move, Enter chooses, Escape closes). It says first who is signed in: your name and your
+email address. Then it lists **Personal**, marked "Only you", and your organisations under **Organisations**, each
+with your role (the current one checked); then **Settings**, **Start a personal space** if you have none, **Create
+organisation**, **Account** and **Sign out**. Choosing one opens its Agents home and makes it your current one.
 
 The address of an organisation you are not a member of shows "Page not found", the same as an address that does not
 exist.

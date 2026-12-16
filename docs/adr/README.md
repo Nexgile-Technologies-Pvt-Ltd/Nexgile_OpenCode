@@ -2,7 +2,7 @@
 
 An Architecture Decision Record (ADR) writes down one decision that shapes the code: the context with evidence from the repository, the options and what each costs, the recommendation, the decision once it is made, and what follows from it. Each ADR also says which issues wait on it and what to build until it is accepted, so work can start before the owner answers. To add one, copy [`TEMPLATE.md`](TEMPLATE.md) to `NNNN-short-name.md` with the next free number, fill every section (at most 150 lines, no em-dashes, no secrets), add a row to the table below, and run `bun test ./scripts/__tests__/adr-index.test.ts`. A proposed ADR becomes `Accepted` when the person named under `Decided by` answers in an issue comment: set `Status`, `Decided by` and `Decision record` (the link to that comment), fill `## Decision` and update this table. An accepted ADR is never rewritten; a changed decision gets a new ADR, and the old one becomes `Superseded by NNNN`.
 
-The decisions D1 to D12 come from the platform plan (`docs/platform-restructure-plan.md` §11) and the FND epic (#368); FND-01 (#378) records them and collects the answers. D13 was added on 2026-12-16, when staging was set up and had no account server to sign in at (ADR 0004 asks for a new ADR in that case).
+The decisions D1 to D12 come from the platform plan (`docs/platform-restructure-plan.md` §11) and the FND epic (#368); FND-01 (#378) records them and collects the answers. D13 was added on 2026-12-16, when staging was set up and had no account server to sign in at (ADR 0004 asks for a new ADR in that case). D14 was added the same day, when the first sign-up on staging showed that a person had nowhere to work without making up an organisation.
 
 | Number | Title | Decision | Status | Date | Decided by |
 |---|---|---|---|---|---|
@@ -19,3 +19,4 @@ The decisions D1 to D12 come from the platform plan (`docs/platform-restructure-
 | 0011 | [Workspace sharing: who may connect to a workspace runner](0011-workspace-sharing.md) | D11 | Accepted | 2026-12-03 | Aryan (owner), delegated to dev209 on 2026-12-02 |
 | 0012 | [Agent browser egress in the cloud](0012-agent-browser-egress.md) | D12 | Accepted | 2026-12-03 | Aryan (owner, acting as security owner), delegated to dev209 on 2026-12-02 |
 | 0013 | [Built-in sign-in by email beside the account server](0013-email-sign-in.md) | D13 | Proposed | 2026-12-16 | Aryan (owner) |
+| 0014 | [A personal space beside organisations](0014-personal-spaces.md) | D14 | Proposed | 2026-12-16 | Aryan (owner) |

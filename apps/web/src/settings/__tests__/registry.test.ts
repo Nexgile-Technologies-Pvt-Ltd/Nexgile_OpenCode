@@ -5,7 +5,7 @@
  * (`pages/index.ts`) are checked per role as the acceptance criteria list them.
  */
 import { describe, expect, test } from 'bun:test'
-import { ORG_ROLES, ROLE_ACTIONS, type OrgRole } from '@nexgile/platform-client'
+import { ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, ROLE_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, roleRank, settingsPath, type OrgSettingsPageDef } from '../registry'
 import { orgSettingsRegistry } from '../pages'
 
@@ -36,6 +36,18 @@ describe('pages per role', () => {
     expect(ORG_ROLES.filter(role => pageAllowed(page('b', { minRole: 'editor' }), role))).toEqual(['owner', 'admin', 'editor'])
     expect(ORG_ROLES.filter(role => pageAllowed(page('c', { minRole: 'admin' }), role))).toEqual(['owner', 'admin'])
     expect(ORG_ROLES.filter(role => pageAllowed(page('d', { minRole: 'owner' }), role))).toEqual(['owner'])
+  })
+
+  test('a personal space has no page about other people (ADR 0014): a teamOnly page, or one whose action it refuses to everyone', () => {
+    expect(pageAllowed(page('members', { teamOnly: true }), 'owner')).toBe(true)
+    expect(pageAllowed(page('members', { teamOnly: true }), 'owner', true)).toBe(false)
+    for (const action of PERSONAL_SPACE_BLOCKED_ACTIONS) {
+      expect([action, pageAllowed(page('x', { action }), 'owner')]).toEqual([action, true])
+      expect([action, pageAllowed(page('x', { action }), 'owner', true)]).toEqual([action, false])
+    }
+    // Everything else follows the role as in an organisation
+    expect(pageAllowed(page('secrets', { action: 'secret.org.manage' }), 'owner', true)).toBe(true)
+    expect(pageAllowed(page('general'), 'owner', true)).toBe(true)
   })
 })
 
@@ -83,6 +95,8 @@ describe("the web app's pages (pages/index.ts)", () => {
     const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity', 'knowledge', 'automations']
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
+    // ADR 0014: the owner of a personal space sees an owner's pages without Members and Single sign-on
+    expect(ids(orgSettingsRegistry.allowedPages('owner', true))).toEqual(owner.filter(id => id !== 'members' && id !== 'sso'))
   })
 
   test('General, Members, Workspaces, Git and Secrets are registered, each with a title key under web.settings and a page module', async () => {

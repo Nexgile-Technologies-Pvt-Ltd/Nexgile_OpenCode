@@ -1,6 +1,9 @@
 /**
  * Organisations (PLT-04): create, list, read, rename, the egress allow list, delete and ownership transfer.
  * Members are in `members.ts`, invitations in `invitations.ts`. docs/cloud/organisations-and-roles.md has the rules.
+ *
+ * A person's personal space (ADR 0014) is an organisation marked `personal: true`: theirs alone, made by
+ * `me.personalSpace.create` (`me.ts`), never by `orgs.create`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -22,11 +25,18 @@ export const OrgName = z
 /** A slug a person may choose: PLT-13's `Slug`, and not one of `RESERVED_SLUGS`. */
 export const OrgSlug = Slug.refine((s) => !(RESERVED_SLUGS as readonly string[]).includes(s), { message: 'this slug is reserved' })
 
+/** The name a personal space is stored with. Clients show their own word for it in the person's language. */
+export const PERSONAL_SPACE_NAME = 'Personal'
+
+/** Present on a person's personal space (ADR 0014), absent on a team's organisation. */
+const Personal = z.literal(true).optional()
+
 export const Org = z.strictObject({
   id: Id,
   slug: Slug,
   name: z.string().max(80),
   createdAt: Timestamp,
+  personal: Personal,
 })
 
 export const OrgParams = z.strictObject({ orgId: Id })
@@ -41,9 +51,10 @@ export const OrgListItem = z.strictObject({
   createdAt: Timestamp,
   /** The caller's role in it. */
   role: OrgRoleSchema,
+  personal: Personal,
 })
 export const OrgListResponse = z.strictObject({
-  /** The caller's organisations, by name. */
+  /** The caller's organisations, by name (their personal space among them, marked `personal`). */
   items: z.array(OrgListItem).max(1000),
 })
 

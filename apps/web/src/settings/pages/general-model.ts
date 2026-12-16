@@ -18,7 +18,12 @@ export interface GeneralControls {
   canLeave: boolean
 }
 
-export function generalControls(role: OrgRole): GeneralControls {
+/**
+ * What the General page offers `role`. A personal space (ADR 0014) offers none of it: it keeps its name and URL name,
+ * has nobody to hand it to, and its one member neither leaves it nor deletes it (it goes with their account).
+ */
+export function generalControls(role: OrgRole, personal = false): GeneralControls {
+  if (personal) return { canEdit: false, canTransfer: false, canDelete: false, canLeave: false }
   return {
     canEdit: roleAllows(role, 'org.update'),
     canTransfer: roleAllows(role, 'org.transfer'),

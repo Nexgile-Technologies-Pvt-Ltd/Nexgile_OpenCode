@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Slug, Timestamp } from './common.ts'
+import { Org } from './orgs.ts'
 import { OrgRoleSchema } from './roles.ts'
 
 export const MembershipItem = z.strictObject({
@@ -14,6 +15,8 @@ export const MembershipItem = z.strictObject({
   role: OrgRoleSchema,
   /** Present while an operator has suspended the organisation (OPS-13): its routes answer 403 `org_suspended`. */
   suspended: z.literal(true).optional(),
+  /** Present on the person's personal space (ADR 0014): theirs alone, and they are its owner. */
+  personal: z.literal(true).optional(),
 })
 
 export const MeResponse = z.strictObject({
@@ -31,7 +34,7 @@ export const MeResponse = z.strictObject({
     /** When the session ends if it is not used before then (the idle limit, never past the absolute limit). */
     expiresAt: Timestamp,
   }),
-  /** The person's organisations, by name (PLT-04). */
+  /** The person's organisations, by name (PLT-04), their personal space among them. */
   memberships: z.array(MembershipItem).max(1000),
   /** The organisation this session last chose (`PUT /api/v1/me/current-org`), or null. */
   currentOrgId: Id.nullable(),
@@ -54,6 +57,11 @@ export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200
 
 export const CurrentOrgBody = z.strictObject({ orgId: Id })
 export const CurrentOrgResponse = z.strictObject({ currentOrgId: Id })
+
+export const PersonalSpaceResponse = z.strictObject({
+  /** The person's personal space: the one they had, or the one this request made. */
+  org: Org,
+})
 
 export const SessionItem = z.strictObject({
   id: Id,
@@ -133,6 +141,18 @@ export const ME_ROUTES = {
     path: '/api/v1/me/current-org',
     body: CurrentOrgBody,
     response: CurrentOrgResponse,
+    auth: 'session',
+    scope: 'user',
+  }),
+  /**
+   * The person's personal space (ADR 0014): a space of their own, with nobody else in it. Answers the one they
+   * have, and makes it when they have none, so asking twice makes one.
+   */
+  'me.personalSpace.create': defineRoute({
+    id: 'me.personalSpace.create',
+    method: 'POST',
+    path: '/api/v1/me/personal-space',
+    response: PersonalSpaceResponse,
     auth: 'session',
     scope: 'user',
   }),

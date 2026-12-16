@@ -1,6 +1,7 @@
 /**
  * The form of a person's own name (`display-name.ts`), on `/welcome` for someone who has none yet and on the account
- * page for everyone. A saved name reads the session again, so the header and every page show it at once.
+ * page for everyone. A saved name reads the session again, so the header and every page show it at once. `/welcome`
+ * asks for it as a step of its own (its button says Continue, and the page moves on once the session has the name).
  */
 import { DISPLAY_NAME_MAX_LENGTH, type PlatformClient } from '@nexgile/platform-client'
 import { useId, useState, type FormEvent } from 'react'
@@ -15,11 +16,15 @@ export interface NameFormProps {
   initial: string
   label: string
   hint?: string
+  /** The button's words; default: "Save name". */
+  submitLabel?: string
+  /** Focus the field when the form shows (a step that asks for nothing else). */
+  autoFocus?: boolean
   /** Tests give a client of their own. */
   client?: Pick<PlatformClient, 'call'>
 }
 
-export function NameForm({ initial, label, hint, client = platform }: NameFormProps) {
+export function NameForm({ initial, label, hint, submitLabel, autoFocus = false, client = platform }: NameFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const [value, setValue] = useState(initial)
@@ -55,6 +60,7 @@ export function NameForm({ initial, label, hint, client = platform }: NameFormPr
         error={error ?? undefined}
         value={value}
         autoComplete="name"
+        autoFocus={autoFocus}
         maxLength={200}
         onChange={event => {
           setValue(event.target.value)
@@ -62,7 +68,7 @@ export function NameForm({ initial, label, hint, client = platform }: NameFormPr
         }}
       />
       <div className="flex items-center gap-3">
-        <PrimaryButton type="submit" disabled={busy || value.trim() === initial.trim()}>{busy ? t('web.account.name.saving') : t('web.account.name.save')}</PrimaryButton>
+        <PrimaryButton type="submit" disabled={busy || value.trim() === initial.trim()}>{busy ? t('web.account.name.saving') : (submitLabel ?? t('web.account.name.save'))}</PrimaryButton>
         {saved && <span role="status" className="text-label-sm text-foreground/70">{t('web.account.name.saved')}</span>}
       </div>
     </form>

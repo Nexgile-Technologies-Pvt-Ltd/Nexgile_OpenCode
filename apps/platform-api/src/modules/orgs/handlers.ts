@@ -19,6 +19,7 @@
  * POST   /api/v1/invitations/lookup                         invitations.lookup        session
  * POST   /api/v1/invitations/accept                         invitations.accept        session, CSRF
  * PUT    /api/v1/me/current-org                             me.currentOrg.set         session, CSRF
+ * POST   /api/v1/me/personal-space                          me.personalSpace.create   session, CSRF
  *
  * Organisation routes declare their action and the binder authorizes them (http/bind-routes.ts); each handler runs
  * on the binder's transaction (`orgScope(ctx).tx`) and writes its audit rows there, so a change and its audit row
@@ -63,7 +64,7 @@ const TOKEN_USE: RateLimitRule[] = [
 const iso = (d: Date) => d.toISOString()
 
 function orgJson(o: OrgRow) {
-  return { id: o.id, slug: o.slug, name: o.name, createdAt: iso(o.createdAt) }
+  return { id: o.id, slug: o.slug, name: o.name, createdAt: iso(o.createdAt), ...(o.personal ? { personal: true as const } : {}) }
 }
 
 /** A member as the caller may see them: emails only for owners and admins (privacy). */
@@ -125,6 +126,7 @@ export function orgHandlers(
   'invitations.lookup': HandlerDef<Routes['invitations.lookup']>
   'invitations.accept': HandlerDef<Routes['invitations.accept']>
   'me.currentOrg.set': HandlerDef<Routes['me.currentOrg.set']>
+  'me.personalSpace.create': HandlerDef<Routes['me.personalSpace.create']>
 } {
   const { config } = deps
   const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
@@ -193,7 +195,7 @@ export function orgHandlers(
         // A token is bound to one organisation (a service token's creator may belong to others, or to none any more).
         const rows = p.kind === 'api_token' ? all.filter((r) => r.orgId === p.orgId) : all
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: rows.map((r) => ({ id: r.orgId, slug: r.slug, name: r.name, createdAt: iso(r.createdAt), role: r.role })) }
+        return { items: rows.map((r) => ({ id: r.orgId, slug: r.slug, name: r.name, createdAt: iso(r.createdAt), role: r.role, ...(r.personal ? { personal: true as const } : {}) })) }
       },
     },
 
@@ -405,6 +407,17 @@ export function orgHandlers(
         return { currentOrgId: body.orgId }
       },
     },
+
+    // ADR 0014: the person's own space. Asking again answers the same one, so it needs no Idempotency-Key.
+    'me.personalSpace.create': {
+      authz: signedIn,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx) {
+        const { org } = await store.ensurePersonalSpace(actorOf(ctx))
+        return { org: orgJson(org) }
+      },
+    },
   }
 }
 
@@ -413,5 +426,15 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
   const session = sessionOf(ctx.principal)
   if (!session) throw new ApiError('unauthenticated')
   const { memberships, currentOrgId } = await store.meOrganisations(session.userId, session.sessionId)
-  return { memberships: memberships.map((m) => ({ orgId: m.orgId, slug: m.slug, name: m.name, role: m.role, ...(m.suspended ? { suspended: true as const } : {}) })), currentOrgId }
+  return {
+    memberships: memberships.map((m) => ({
+      orgId: m.orgId,
+      slug: m.slug,
+      name: m.name,
+      role: m.role,
+      ...(m.suspended ? { suspended: true as const } : {}),
+      ...(m.personal ? { personal: true as const } : {}),
+    })),
+    currentOrgId,
+  }
 }

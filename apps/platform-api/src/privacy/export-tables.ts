@@ -332,7 +332,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
 export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string[]>> = {
   org: {
     // org.json
-    organizations: ['id', 'slug', 'name', 'created_at', 'created_by', 'settings'],
+    organizations: ['id', 'slug', 'name', 'created_at', 'created_by', 'settings', 'personal'],
     // members.json (a member's email address and name with their membership)
     memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by'],
     users: ['id', 'primary_email', 'display_name'],

@@ -1,7 +1,8 @@
 # Organisations, members and roles
 
 Everything in the cloud product belongs to one organisation: repositories, workspaces, secrets, specs and work items.
-A person may be a member of several organisations, with one role in each. This page covers the roles and what they
+A person may be a member of several organisations, with one role in each, and may also have a personal space: an
+organisation of their own with nobody else in it ([Personal spaces](#personal-spaces), ADR 0014). This page covers the roles and what they
 allow, how `authorize()` decides, the organisation, member and invitation endpoints, and the steps for code that adds
 an action, a resource grant or a route (PLT-04, issue #468).
 
@@ -84,8 +85,10 @@ permission path: startup refuses an organisation route with a rule function or `
    with `sso_required`, answered **403** `sso_required` with `details.signInUrl`; an owner is let in instead (the
    break-glass, recorded once per session or token when the request is allowed). Service tokens are not affected,
    and `PLATFORM_SSO_ENFORCEMENT_OFF=1` skips the step ([single-sign-on.md](single-sign-on.md#enforcement));
-4. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
-5. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
+4. in a [personal space](#personal-spaces), what a space of one person cannot have is refused to everyone, its owner
+   included, else `personal_space`, answered **403** `forbidden` with `details.reason: 'personal_space'`;
+5. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
+6. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
    `role` or `resource` (403). A resource the organisation does not have is 404 (`resource`).
 
 Options of `authz`: `action` may be a function of the input (`orgs.members.remove` asks `member.leave` when the
@@ -126,6 +129,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `invitations.lookup` | `POST /api/v1/invitations/lookup` `{ token }` | the token | `{ orgName, inviterName, role, expiresAt, emailMatches }` |
 | `invitations.accept` | `POST /api/v1/invitations/accept` `{ token }` | the token and the verified email | 200 `{ orgId, role }` |
 | `me.currentOrg.set` | `PUT /api/v1/me/current-org` `{ orgId }` | member | stored on the session; `GET /api/v1/me` returns it with `memberships` |
+| `me.personalSpace.create` | `POST /api/v1/me/personal-space` | signed in | 200 `{ org }`: the person's personal space, made when they have none ([Personal spaces](#personal-spaces)) |
 
 Lists take `limit` 1 to 100 (default 25 for invitations, 50 for members) and the opaque `nextCursor` of the previous
 page; members are ordered by `joinedAt`, then `userId`. At 10,000 members, a page of 100 answers in about 13 ms at
@@ -176,6 +180,37 @@ of another organisation included, is 404). The target becomes `owner` and the ca
 egress gateway: exact lower-case host names or `*.` followed by one, at most 253 characters, no scheme, port, path or
 IP address, at most 200 entries, duplicates removed. They are stored in `organizations.settings.egress.allowedHosts`;
 PLT-07 passes them to a workspace when it starts.
+
+### Personal spaces
+
+A personal space is the place of one person (ADR 0014, `packages/db/migrations/0083_personal_spaces.sql`): an
+organisation with `organizations.personal` set, whose creator is its owner and its only member. It holds workspaces,
+repositories, secrets and specs as any organisation does, so every organisation route works in it and tenant isolation
+is the same.
+
+- **Getting one.** `POST /api/v1/me/personal-space` answers the person's personal space and makes it when they have
+  none (`org.created` with `personal: true`). Two requests at once make one: they take the lock of `orgs.create`. It
+  does not count towards `PLATFORM_MAX_ORGS_PER_USER`. `POST /api/v1/orgs` never makes one.
+- **Its name and slug.** The stored name is `Personal` and the slug is `personal-` and 12 random characters of `a–z`
+  and `2–7`. Nobody chooses either and neither changes: `PATCH /api/v1/orgs/:orgId` with another name or slug is 403
+  `personal_space`. Clients show their own word for it, not the stored name.
+- **In the answers.** `personal: true` on the organisation in `GET /api/v1/me` (`memberships`), `GET /api/v1/orgs`
+  and `GET /api/v1/orgs/:orgId`; a team's organisation has no such field.
+- **What it refuses.** `decide()` refuses the actions of `PERSONAL_SPACE_BLOCKED_ACTIONS`
+  (`packages/platform-client/src/schemas/roles.ts`) to everyone, its owner included: `member.invite`,
+  `member.remove`, `member.role.update`, `org.transfer`, `org.sso.manage` and `org.delete`. The answer is 403
+  `forbidden` with `details.reason: 'personal_space'`, and the audit row is `authz.denied` with that reason. Its one
+  member cannot leave either (409 `last_owner`).
+- **How it ends.** With its owner's account: deleting an account deletes every organisation whose only member is that
+  person (OPS-07). Restoring a deleted personal space is 409 `personal_space_exists` while the person has another.
+- **In the database.** A trigger refuses a second member of a personal space (`memberships_personal_guard`), another
+  refuses a change of `personal` on an existing row (`organizations_personal_guard`), and the unique index
+  `organizations_personal_owner_idx` gives a person at most one that is not deleted. The service refuses all three
+  earlier; the database holds them whatever the code does.
+
+The web app's settings show no Members and no Single sign-on page in a personal space, and its General page has
+nothing to rename, hand over, leave or delete (`apps/web/src/settings/registry.ts`, `pages/general-model.ts`).
+`apps/platform-api/test/personal-space.integration.ts` covers all of the above.
 
 ### Invitations
 

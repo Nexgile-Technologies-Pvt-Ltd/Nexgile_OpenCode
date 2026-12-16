@@ -11,7 +11,8 @@ registerOrgSettingsPage({ id: 'general', titleKey: 'web.settings.general.title',
 // OPS-07: Export data and the recent exports, owners and admins (`org.export`); a deleted organisation's address shows
 // the restore page instead (`OrgRoute`)
 registerOrgSettingsPage({ id: 'data', titleKey: 'web.privacy.org.title', order: 15, action: 'org.export', minRole: 'admin', load: () => import('../../privacy/OrgDataPage') })
-registerOrgSettingsPage({ id: 'members', titleKey: 'web.settings.members.title', load: () => import('./MembersPage') })
+// Not in a personal space (ADR 0014): it has one member and nobody is invited to it
+registerOrgSettingsPage({ id: 'members', titleKey: 'web.settings.members.title', teamOnly: true, load: () => import('./MembersPage') })
 registerOrgSettingsPage({ id: 'workspaces', titleKey: 'web.settings.workspaces.title', load: () => import('./WorkspacesPage') })
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
 // install callback lands here with ?installed=1 or ?error=<code>.

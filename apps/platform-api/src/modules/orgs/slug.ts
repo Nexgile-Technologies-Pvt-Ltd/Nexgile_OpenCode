@@ -17,3 +17,13 @@ export function isReservedSlug(slug: string): boolean {
 export function reservationCutoff(nowMs: number): Date {
   return new Date(nowMs - SLUG_RESERVATION_MS)
 }
+
+const PERSONAL_SLUG_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'
+
+/**
+ * The slug of a personal space (ADR 0014): `personal-` and 12 random characters of a to z and 2 to 7 (60 bits).
+ * Nobody chooses it and it never changes; it only makes the space's pages addressable (`/o/<slug>/…`).
+ */
+export function personalSlug(random: (bytes: number) => Uint8Array = (bytes) => crypto.getRandomValues(new Uint8Array(bytes))): string {
+  return `personal-${[...random(12)].map((b) => PERSONAL_SLUG_ALPHABET[b & 31]).join('')}`
+}

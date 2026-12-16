@@ -1,5 +1,6 @@
 /**
- * `/orgs/new` (WEB-03 step 6): Name and URL name (filled from the name until the person edits it),
+ * `/orgs/new` (WEB-03 step 6): the organisation's name (said to be the company's or team's, not the person's own:
+ * ADR 0014) and URL name (filled from the name until the person edits it),
  * checked as the person types and again on Create; the rules and the answers' messages are in
  * `create-org.ts`. After a failed submit, focus goes to the first field in error, under the summary of the errors
  * (WEB-12).
@@ -106,6 +107,7 @@ export default function CreateOrgPage() {
           name="name"
           autoComplete="organization"
           label={t('web.orgs.create.name')}
+          hint={t('web.orgs.create.nameHint')}
           value={name}
           error={nameError}
           onChange={event => {

@@ -103,6 +103,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.update', 'PLT-03'],
   ['me.sessions.*', 'PLT-03'],
   ['me.currentOrg.*', 'PLT-04'],
+  ['me.personalSpace.*', 'PLT-04'],
   ['me.notifications.*', 'PLT-12'],
   ['me.notificationPreferences.*', 'PLT-12'],
   ['me.objects.*', 'PLT-17'],

@@ -6,6 +6,8 @@
  * row-level security hides other organisations' rows even if a query forgot it. Across organisations:
  * - the caller's own organisations and memberships (`GET /api/v1/orgs`, `/me`) run through `Db.withUser`;
  * - creating an organisation runs in `withOrg(<new id>)`, which also shows the caller's own memberships;
+ * - a person's personal space (ADR 0014) is an organisation with `personal` set, made the same way by
+ *   `ensurePersonalSpace`; `decide()` (authz/authorize.ts) refuses what a space of one person cannot have;
  * - finding an invitation by its token, before the person is a member, is the system task `invitations.lookup`;
  * - taking a slug whose 30-day reservation by another organisation has ended deletes that reservation through
  *   `retention.sweep` (row-level security hides it otherwise).
@@ -16,12 +18,12 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import type { InvitableRole, OrgRole } from '@nexgile/platform-client'
+import { PERSONAL_SPACE_NAME, type InvitableRole, type OrgRole } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { runMemberRemovedHooks, runMemberRoleChangedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
-import { reservationCutoff } from './slug.ts'
+import { personalSlug, reservationCutoff } from './slug.ts'
 
 /**
  * The notification channel of membership changes (PLT-08): a member removed or leaving, an organisation role changed
@@ -57,6 +59,8 @@ export interface OrgRow {
   slug: string
   name: string
   createdAt: Date
+  /** A person's personal space (ADR 0014). */
+  personal: boolean
 }
 
 export interface MemberRow {
@@ -84,6 +88,8 @@ export interface MembershipRow {
   createdAt: Date
   /** An operator suspended the organisation (OPS-13). */
   suspended?: true
+  /** The person's personal space (ADR 0014). */
+  personal?: true
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -121,6 +127,9 @@ export function decodeCursor(cursor: string | undefined): Cursor | null {
 // ---- errors ----
 
 export const slugTaken = () => new ApiError('conflict', 'This slug is taken.', { details: { reason: 'slug_taken' } })
+/** What a personal space refuses whoever asks (ADR 0014): 403 `forbidden`, `details.reason: 'personal_space'`. */
+const personalSpaceRefusal = (action: string) =>
+  new AuthzRefusal(action, 'personal_space', 'forbidden', { message: 'A personal space keeps its name and address.', details: { reason: 'personal_space' } })
 const lastOwner = () => new ApiError('conflict', 'An organisation needs at least one owner.', { details: { reason: 'last_owner' } })
 const membersFull = (max: number | null) =>
   new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: max === null ? { limit: 'members' } : { limit: 'members', max } })
@@ -190,7 +199,7 @@ export class OrgStore {
           await lock(tx, `orgs.create:${actor.userId}`)
           const counted = await tx.named('orgs.count_created')<{ n: number }>`
             select count(*)::int as n from memberships m join organizations o on o.id = m.org_id
-            where m.user_id = ${actor.userId} and o.created_by = ${actor.userId} and o.deleted_at is null`
+            where m.user_id = ${actor.userId} and o.created_by = ${actor.userId} and o.deleted_at is null and not o.personal`
           const max = this.limits.maxOrgsPerUser
           if ((counted[0]?.n ?? 0) >= max) {
             throw new ApiError('quota_exceeded', 'You have created as many organisations as allowed.', { details: { limit: 'orgs_per_user', max } })
@@ -201,7 +210,7 @@ export class OrgStore {
           if (slug.length === 0) throw slugTaken()
           await tx.named('orgs.member_insert')`insert into memberships (org_id, user_id, role) values (${id}, ${actor.userId}, 'owner')`
           await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug: input.slug })
-          return { id, slug: input.slug, name: input.name, createdAt: rows[0]?.created_at as Date }
+          return { id, slug: input.slug, name: input.name, createdAt: rows[0]?.created_at as Date, personal: false }
         },
         { userId: actor.userId, name: 'orgs.create' },
       )
@@ -211,19 +220,55 @@ export class OrgStore {
     }
   }
 
+  /**
+   * The person's personal space (ADR 0014): the one they have, else a new one with them as its owner and only member
+   * (`org.created` with `personal: true`). It takes the lock `createOrg` takes, so two requests at once end with one
+   * space, and it does not count towards `maxOrgsPerUser`. Its slug is random; one that is taken is drawn again.
+   */
+  async ensurePersonalSpace(actor: Actor): Promise<{ org: OrgRow; created: boolean }> {
+    for (let attempt = 1; ; attempt++) {
+      const id = Bun.randomUUIDv7()
+      const slug = personalSlug()
+      try {
+        return await this.db.withOrg(
+          id,
+          async (tx) => {
+            await lock(tx, `orgs.create:${actor.userId}`)
+            const mine = await tx.named('orgs.personal_find')<{ id: string; slug: string; name: string; created_at: Date }>`
+              select o.id, o.slug, o.name, o.created_at
+              from memberships m join organizations o on o.id = m.org_id
+              where m.user_id = ${actor.userId} and o.personal and o.deleted_at is null`
+            if (mine[0]) return { org: { id: mine[0].id, slug: mine[0].slug, name: mine[0].name, createdAt: mine[0].created_at, personal: true }, created: false }
+            const rows = await tx.named('orgs.personal_insert')<{ created_at: Date }>`
+              insert into organizations (id, slug, name, created_by, personal) values (${id}, ${slug}, ${PERSONAL_SPACE_NAME}, ${actor.userId}, true) returning created_at`
+            const taken = await tx.named('orgs.slug_insert')`insert into org_slugs (slug, org_id) values (${slug}, ${id}) on conflict (slug) do nothing returning slug`
+            if (taken.length === 0) throw slugTaken()
+            await tx.named('orgs.member_insert')`insert into memberships (org_id, user_id, role) values (${id}, ${actor.userId}, 'owner')`
+            await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug, personal: true })
+            return { org: { id, slug, name: PERSONAL_SPACE_NAME, createdAt: rows[0]?.created_at as Date, personal: true }, created: true }
+          },
+          { userId: actor.userId, name: 'orgs.personal_create' },
+        )
+      } catch (err) {
+        const slugClash = isUniqueViolation(err) || (err instanceof ApiError && err.code === 'conflict')
+        if (!slugClash || attempt >= 3) throw err
+      }
+    }
+  }
+
   /** The person's organisations with their role, by name. */
   async listForUser(userId: string): Promise<MembershipRow[]> {
     const rows = await this.db.withUser(
       userId,
-      (tx) => tx.named('orgs.list')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date }>`
-        select o.id, o.slug, o.name, m.role, o.created_at
+      (tx) => tx.named('orgs.list')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date; personal: boolean }>`
+        select o.id, o.slug, o.name, m.role, o.created_at, o.personal
         from memberships m join organizations o on o.id = m.org_id
         where m.user_id = ${userId} and o.deleted_at is null
         order by o.name, o.id
         limit ${MAX_LISTED_ORGS}`,
       { name: 'orgs.list' },
     )
-    return rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at }))
+    return rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at, ...(r.personal ? { personal: true as const } : {}) }))
   }
 
   /** `/me`: the person's organisations and the organisation their session chose (null when they left it). */
@@ -231,14 +276,22 @@ export class OrgStore {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date; suspended: boolean }>`
-          select o.id, o.slug, o.name, m.role, o.created_at, o.suspended_at is not null as suspended
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date; suspended: boolean; personal: boolean }>`
+          select o.id, o.slug, o.name, m.role, o.created_at, o.suspended_at is not null as suspended, o.personal
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
           limit ${MAX_LISTED_ORGS}`
         const session = await tx.named('orgs.me_current')<{ current_org_id: string | null }>`select current_org_id from user_sessions where id = ${sessionId}`
-        const memberships = rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at, ...(r.suspended ? { suspended: true as const } : {}) }))
+        const memberships = rows.map((r) => ({
+          orgId: r.id,
+          slug: r.slug,
+          name: r.name,
+          role: r.role,
+          createdAt: r.created_at,
+          ...(r.suspended ? { suspended: true as const } : {}),
+          ...(r.personal ? { personal: true as const } : {}),
+        }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
       },
@@ -262,18 +315,21 @@ export class OrgStore {
   }
 
   async getOrg(tx: OrgTx): Promise<OrgRow & { memberCount: number }> {
-    const rows = await tx.named('orgs.get')<{ id: string; slug: string; name: string; created_at: Date; member_count: number }>`
-      select o.id, o.slug, o.name, o.created_at, (select count(*) from memberships m where m.org_id = o.id)::int as member_count
+    const rows = await tx.named('orgs.get')<{ id: string; slug: string; name: string; created_at: Date; personal: boolean; member_count: number }>`
+      select o.id, o.slug, o.name, o.created_at, o.personal, (select count(*) from memberships m where m.org_id = o.id)::int as member_count
       from organizations o where o.id = ${tx.orgId} and o.deleted_at is null`
     const r = rows[0]
     if (!r) throw new ApiError('not_found')
-    return { id: r.id, slug: r.slug, name: r.name, createdAt: r.created_at, memberCount: r.member_count }
+    return { id: r.id, slug: r.slug, name: r.name, createdAt: r.created_at, personal: r.personal, memberCount: r.member_count }
   }
 
-  /** Rename and/or change the slug (`org.updated` with the changed fields); the old slug stays reserved 30 days. */
+  /**
+   * Rename and/or change the slug (`org.updated` with the changed fields); the old slug stays reserved 30 days.
+   * A personal space keeps both (ADR 0014): a change of either is refused, 403 `personal_space`.
+   */
   async updateOrg(tx: OrgTx, actor: Actor, input: { name?: string; slug?: string }): Promise<OrgRow> {
-    const rows = await tx.named('orgs.lock_row')<{ id: string; slug: string; name: string; created_at: Date }>`
-      select id, slug, name, created_at from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const rows = await tx.named('orgs.lock_row')<{ id: string; slug: string; name: string; created_at: Date; personal: boolean }>`
+      select id, slug, name, created_at, personal from organizations where id = ${tx.orgId} and deleted_at is null for update`
     const current = rows[0]
     if (!current) throw new ApiError('not_found')
     const fields: Array<'name' | 'slug'> = []
@@ -281,6 +337,7 @@ export class OrgStore {
     const name = input.name !== undefined && input.name !== current.name ? input.name : current.name
     if (name !== current.name) fields.push('name')
     const slug = input.slug !== undefined && input.slug !== current.slug ? input.slug : current.slug
+    if (current.personal && (name !== current.name || slug !== current.slug)) throw personalSpaceRefusal('org.update')
     if (slug !== current.slug) {
       const now = this.clock()
       const own = await tx.named('orgs.slug_own')<{ released_at: Date | null }>`select released_at from org_slugs where slug = ${slug} and org_id = ${tx.orgId}`
@@ -296,7 +353,7 @@ export class OrgStore {
       fields.push('slug')
       details.slug = { from: current.slug, to: slug }
     }
-    if (fields.length === 0) return { id: current.id, slug: current.slug, name: current.name, createdAt: current.created_at }
+    if (fields.length === 0) return { id: current.id, slug: current.slug, name: current.name, createdAt: current.created_at, personal: current.personal }
     try {
       await tx.named('orgs.update')`update organizations set name = ${name}, slug = ${slug} where id = ${tx.orgId}`
     } catch (err) {
@@ -304,7 +361,7 @@ export class OrgStore {
       throw err
     }
     await this.record(tx, actor, 'org.updated', { type: 'organization', id: tx.orgId }, { fields, ...details })
-    return { id: current.id, slug, name, createdAt: current.created_at }
+    return { id: current.id, slug, name, createdAt: current.created_at, personal: current.personal }
   }
 
   async egressHosts(tx: OrgTx): Promise<string[]> {

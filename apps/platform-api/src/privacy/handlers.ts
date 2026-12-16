@@ -113,9 +113,17 @@ export function privacyHandlers(deps: AppDeps): {
         const { tx } = orgScope(ctx)
         const { userId } = personOf(ctx)
         requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
-        const rows = await tx.named('privacy.restore_org_lock')<{ deleted_at: Date | null }>`select deleted_at from organizations where id = ${tx.orgId} for update`
+        const rows = await tx.named('privacy.restore_org_lock')<{ deleted_at: Date | null; personal: boolean }>`
+          select deleted_at, personal from organizations where id = ${tx.orgId} for update`
         if (!rows[0]) throw new ApiError('not_found')
         if (!rows[0].deleted_at) throw new ApiError('conflict', 'This organisation is not deleted.', { details: { reason: 'not_deleted' } })
+        // ADR 0014: a person has one personal space. One deleted with their account does not come back beside another.
+        if (rows[0].personal) {
+          const other = await tx.named('privacy.restore_personal_other')`
+            select 1 from memberships m join organizations o on o.id = m.org_id
+            where m.user_id = ${userId} and o.personal and o.deleted_at is null and o.id <> ${tx.orgId}`
+          if (other.length > 0) throw new ApiError('conflict', 'You already have a personal space.', { details: { reason: 'personal_space_exists' } })
+        }
         const open = await openRequest(tx, 'org', tx.orgId)
         // After hardDeleteAfter, or once the job started deleting, there is nothing left to restore.
         if (!open || open.status !== 'scheduled' || privacyNow().getTime() >= open.hardDeleteAfter.getTime()) {
