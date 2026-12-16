@@ -13,9 +13,11 @@ tags = {
 }
 
 # D2: production's <domain>, delegated by Aryan to the zone dns-tls creates,
-# and the frames origin on the proposed separate domain, which Aryan registers.
+# and the frames origin on nexgileaicore.com, a separate domain Aryan already
+# owns (chosen 2026-12-16 instead of registering nexgileusercontent.com). Run
+# nothing else on that domain: user scripts on the frames site share it.
 domain        = "cloud.nexgile.com"
-frames_domain = "nexgileusercontent.com"
+frames_domain = "nexgileaicore.com"
 
 cidr  = "10.30.0.0/16"
 zones = ["us-east-2a", "us-east-2b"]

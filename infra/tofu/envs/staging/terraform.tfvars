@@ -11,10 +11,14 @@ tags = {
   "nexgile:cost-center" = "cloud"
 }
 
-# D2: staging's <domain>, delegated by Aryan to the zone dns-tls creates, and
-# the frames origin under the proposed separate domain, which Aryan registers.
-domain        = "staging.cloud.nexgile.com"
-frames_domain = "staging.nexgileusercontent.com"
+# Staging's <domain> is under nexgileaidynamics.com, which Aryan owns (chosen
+# 2026-12-16 instead of D2's staging.cloud.nexgile.com; production keeps
+# cloud.nexgile.com). Aryan delegates it from Cloudflare to the zone dns-tls
+# creates. The frames origin is under nexgileaicore.com, a separate domain he
+# also owns (chosen the same day instead of registering nexgileusercontent.com).
+# Run nothing else on the frames domain: user scripts on the frames site share it.
+domain        = "staging.nexgileaidynamics.com"
+frames_domain = "staging.nexgileaicore.com"
 
 cidr  = "10.20.0.0/16"
 zones = ["us-east-2a", "us-east-2b"]

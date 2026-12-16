@@ -238,7 +238,7 @@ override_resource {
   target = module.dns_frames.aws_acm_certificate.cdn
   values = {
     arn                       = "arn:aws:acm:us-east-1:111111111111:certificate/44444444-4444-4444-4444-444444444444"
-    domain_validation_options = [{ domain_name = "frames.nexgileusercontent.com", resource_record_name = "_c.frames.nexgileusercontent.com.", resource_record_type = "CNAME", resource_record_value = "_c.acm-validations.aws." }]
+    domain_validation_options = [{ domain_name = "frames.nexgileaicore.com", resource_record_name = "_c.frames.nexgileaicore.com.", resource_record_type = "CNAME", resource_record_value = "_c.acm-validations.aws." }]
   }
 }
 
@@ -353,11 +353,11 @@ run "production_runs_on_aws_in_us_east_2_with_d2s_domains" {
   command = plan
 
   assert {
-    condition     = output.app_url == "https://app.cloud.nexgile.com" && output.frames_url == "https://frames.nexgileusercontent.com"
+    condition     = output.app_url == "https://app.cloud.nexgile.com" && output.frames_url == "https://frames.nexgileaicore.com"
     error_message = "D2's domains: the app on app.cloud.nexgile.com, the frames on their own registrable domain."
   }
   assert {
-    condition     = startswith(module.dns.certificate_ids["app.cloud.nexgile.com"], "arn:aws:acm:us-east-1:") && startswith(module.dns.certificate_ids["api-origin.cloud.nexgile.com"], "arn:aws:acm:us-east-2:") && startswith(module.dns_frames.certificate_ids["frames.nexgileusercontent.com"], "arn:aws:acm:us-east-1:")
+    condition     = startswith(module.dns.certificate_ids["app.cloud.nexgile.com"], "arn:aws:acm:us-east-1:") && startswith(module.dns.certificate_ids["api-origin.cloud.nexgile.com"], "arn:aws:acm:us-east-2:") && startswith(module.dns_frames.certificate_ids["frames.nexgileaicore.com"], "arn:aws:acm:us-east-1:")
     error_message = "The app and frames hosts are certified in us-east-1 for CloudFront, platform-api's origin host in the environment's region for its load balancer."
   }
   assert {

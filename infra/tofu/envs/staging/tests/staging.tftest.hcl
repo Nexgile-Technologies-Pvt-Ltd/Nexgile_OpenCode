@@ -222,21 +222,21 @@ override_resource {
   target = module.dns.aws_acm_certificate.this
   values = {
     arn                       = "arn:aws:acm:us-east-2:111111111111:certificate/22222222-2222-2222-2222-222222222222"
-    domain_validation_options = [{ domain_name = "api-origin.staging.cloud.nexgile.com", resource_record_name = "_a.api-origin.staging.cloud.nexgile.com.", resource_record_type = "CNAME", resource_record_value = "_a.acm-validations.aws." }]
+    domain_validation_options = [{ domain_name = "api-origin.staging.nexgileaidynamics.com", resource_record_name = "_a.api-origin.staging.nexgileaidynamics.com.", resource_record_type = "CNAME", resource_record_value = "_a.acm-validations.aws." }]
   }
 }
 override_resource {
   target = module.dns.aws_acm_certificate.cdn
   values = {
     arn                       = "arn:aws:acm:us-east-1:111111111111:certificate/33333333-3333-3333-3333-333333333333"
-    domain_validation_options = [{ domain_name = "app.staging.cloud.nexgile.com", resource_record_name = "_b.app.staging.cloud.nexgile.com.", resource_record_type = "CNAME", resource_record_value = "_b.acm-validations.aws." }]
+    domain_validation_options = [{ domain_name = "app.staging.nexgileaidynamics.com", resource_record_name = "_b.app.staging.nexgileaidynamics.com.", resource_record_type = "CNAME", resource_record_value = "_b.acm-validations.aws." }]
   }
 }
 override_resource {
   target = module.dns_frames.aws_acm_certificate.cdn
   values = {
     arn                       = "arn:aws:acm:us-east-1:111111111111:certificate/44444444-4444-4444-4444-444444444444"
-    domain_validation_options = [{ domain_name = "frames.staging.nexgileusercontent.com", resource_record_name = "_c.frames.staging.nexgileusercontent.com.", resource_record_type = "CNAME", resource_record_value = "_c.acm-validations.aws." }]
+    domain_validation_options = [{ domain_name = "frames.staging.nexgileaicore.com", resource_record_name = "_c.frames.staging.nexgileaicore.com.", resource_record_type = "CNAME", resource_record_value = "_c.acm-validations.aws." }]
   }
 }
 
@@ -351,11 +351,11 @@ run "staging_runs_on_aws_in_us_east_2_with_d2s_domains" {
   command = plan
 
   assert {
-    condition     = output.app_url == "https://app.staging.cloud.nexgile.com" && output.frames_url == "https://frames.staging.nexgileusercontent.com"
-    error_message = "D2's domains: the app on app.staging.cloud.nexgile.com, the frames on their own registrable domain."
+    condition     = output.app_url == "https://app.staging.nexgileaidynamics.com" && output.frames_url == "https://frames.staging.nexgileaicore.com"
+    error_message = "D2's domains: the app on app.staging.nexgileaidynamics.com, the frames on their own registrable domain."
   }
   assert {
-    condition     = startswith(module.dns.certificate_ids["app.staging.cloud.nexgile.com"], "arn:aws:acm:us-east-1:") && startswith(module.dns.certificate_ids["api-origin.staging.cloud.nexgile.com"], "arn:aws:acm:us-east-2:") && startswith(module.dns_frames.certificate_ids["frames.staging.nexgileusercontent.com"], "arn:aws:acm:us-east-1:")
+    condition     = startswith(module.dns.certificate_ids["app.staging.nexgileaidynamics.com"], "arn:aws:acm:us-east-1:") && startswith(module.dns.certificate_ids["api-origin.staging.nexgileaidynamics.com"], "arn:aws:acm:us-east-2:") && startswith(module.dns_frames.certificate_ids["frames.staging.nexgileaicore.com"], "arn:aws:acm:us-east-1:")
     error_message = "The app and frames hosts are certified in us-east-1 for CloudFront, platform-api's origin host in the environment's region for its load balancer."
   }
   assert {
@@ -413,7 +413,7 @@ run "platform_api_reads_its_secrets_as_files_and_serves_tls_inside" {
   command = plan
 
   assert {
-    condition     = module.api.environment["NEXGILE_ENV"] == "staging" && module.api.environment["PLATFORM_PUBLIC_URL"] == "https://app.staging.cloud.nexgile.com" && module.api.environment["DATABASE_URL_FILE"] == "/run/secrets/DATABASE_URL"
+    condition     = module.api.environment["NEXGILE_ENV"] == "staging" && module.api.environment["PLATFORM_PUBLIC_URL"] == "https://app.staging.nexgileaidynamics.com" && module.api.environment["DATABASE_URL_FILE"] == "/run/secrets/DATABASE_URL"
     error_message = "platform-api gets NEXGILE_ENV=staging, the app's origin, and its secrets as files."
   }
   assert {
@@ -429,7 +429,7 @@ run "platform_api_reads_its_secrets_as_files_and_serves_tls_inside" {
     error_message = "platform-api never gets the migrator's credentials, and every secret is a file."
   }
   assert {
-    condition     = module.api.public_url == "https://api-origin.staging.cloud.nexgile.com" && startswith(module.api.load_balancer.id, "arn:aws:elasticloadbalancing:us-east-2:")
+    condition     = module.api.public_url == "https://api-origin.staging.nexgileaidynamics.com" && startswith(module.api.load_balancer.id, "arn:aws:elasticloadbalancing:us-east-2:")
     error_message = "The CDN reaches platform-api's load balancer at api-origin.<domain>, by the load balancer's ARN (a VPC origin)."
   }
 }
@@ -452,7 +452,7 @@ run "platform_api_takes_the_settings_other_owners_give_but_never_over_the_compos
   }
 
   assert {
-    condition     = module.api.environment["PLATFORM_EMAIL_FROM"] == "Nexgile <no-reply@staging.example.invalid>" && module.api.environment["PLATFORM_PUBLIC_URL"] == "https://app.staging.cloud.nexgile.com"
+    condition     = module.api.environment["PLATFORM_EMAIL_FROM"] == "Nexgile <no-reply@staging.example.invalid>" && module.api.environment["PLATFORM_PUBLIC_URL"] == "https://app.staging.nexgileaidynamics.com"
     error_message = "api.settings reach platform-api, but never replace a setting the composition makes."
   }
 }
@@ -498,7 +498,7 @@ run "the_cluster_api_is_never_open_to_everyone" {
 run "the_frames_never_share_the_apps_registrable_domain" {
   command = plan
   variables {
-    frames_domain = "frames.cloud.nexgile.com"
+    frames_domain = "frames.nexgileaidynamics.com"
   }
   expect_failures = [var.frames_domain]
 }
