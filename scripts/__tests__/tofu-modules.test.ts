@@ -430,7 +430,7 @@ function exceptionRows(): Map<number, { finding: string; severity: string; owner
 function inlineWaivers(): { file: string; line: number; text: string; reason: string }[] {
   const infra = join(ROOT, 'infra')
   return walk(infra)
-    .filter(path => !path.endsWith('/infra/tofu/.trivyignore.yaml'))
+    .filter(path => !path.replaceAll('\\', '/').endsWith('/infra/tofu/.trivyignore.yaml'))
     .flatMap(path => {
       const lines = read(path).split('\n')
       return lines.flatMap((text, i) => {
