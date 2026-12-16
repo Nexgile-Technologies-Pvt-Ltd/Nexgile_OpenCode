@@ -87,12 +87,24 @@ run "routes_go_to_their_origin_uncached_with_the_contract_headers" {
   command = plan
 
   assert {
-    condition     = [for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern] == ["/.well-known/security.txt", "/api/*", "/mcp", "/.well-known/*", "/assets/*", "/index.html"]
-    error_message = "security.txt stays on the bucket ahead of /.well-known/*, then the API routes, then the cache rules."
+    condition     = [for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern] == ["/.well-known/security.txt", "/api/v1/webhooks/github", "/api/v1/webhooks/gitlab/*", "/api/*", "/mcp", "/.well-known/*", "/assets/*", "/index.html"]
+    error_message = "security.txt stays on the bucket ahead of /.well-known/*, then the webhook paths ahead of /api/* (the first match wins), then the API routes, then the cache rules."
   }
   assert {
-    condition     = alltrue([for b in slice(aws_cloudfront_distribution.this.ordered_cache_behavior, 1, 4) : b.target_origin_id == "route-0" && length(b.allowed_methods) == 7])
-    error_message = "/api/*, /mcp and /.well-known/* go to the API origin with every method."
+    condition     = alltrue([for b in slice(aws_cloudfront_distribution.this.ordered_cache_behavior, 1, 6) : b.target_origin_id == "route-0" && length(b.allowed_methods) == 7 && b.cache_policy_id == aws_cloudfront_cache_policy.routes.id])
+    error_message = "The webhook paths, /api/*, /mcp and /.well-known/* go to the API origin with every method, never kept."
+  }
+  assert {
+    condition     = toset(one(one(aws_cloudfront_origin_request_policy.webhooks["0"].headers_config).headers).items) == toset(["X-Hub-Signature-256", "X-GitHub-Event", "X-GitHub-Delivery"])
+    error_message = "GitHub's webhook path passes the signature, the event's name and the delivery's id: without them platform-api refuses every delivery (401, signature missing)."
+  }
+  assert {
+    condition     = toset(one(one(aws_cloudfront_origin_request_policy.webhooks["1"].headers_config).headers).items) == toset(["Webhook-Id", "Webhook-Timestamp", "Webhook-Signature", "X-Gitlab-Token", "X-Gitlab-Event", "X-Gitlab-Event-UUID", "Idempotency-Key"])
+    error_message = "GitLab's webhook path passes its signing headers, the older secret token, the event's name and the delivery's ids."
+  }
+  assert {
+    condition     = alltrue([for p in aws_cloudfront_origin_request_policy.webhooks : one(p.cookies_config).cookie_behavior == "none" && !contains(one(one(p.headers_config).headers).items, "X-CSRF-Token") && length(one(one(p.headers_config).headers).items) <= 10])
+    error_message = "A webhook path passes its host's own headers, at most CloudFront's 10, and nothing of a browser's."
   }
   assert {
     condition     = one([for o in aws_cloudfront_distribution.this.origin : one(o.custom_origin_config).origin_protocol_policy if o.origin_id == "route-0"]) == "https-only" && one([for o in aws_cloudfront_distribution.this.origin : o.domain_name if o.origin_id == "route-0"]) == "api-origin.staging.example.com"

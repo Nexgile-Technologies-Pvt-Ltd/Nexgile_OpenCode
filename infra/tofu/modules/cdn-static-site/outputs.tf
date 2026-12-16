@@ -16,6 +16,11 @@ output "routes" {
   value       = local.routes
 }
 
+output "webhook_routes" {
+  description = "Paths under the API's routes that a Git host calls with its signature in headers of its own ({ path_pattern, origin_url, forward_headers }). They go where /api/* goes, uncached; a CDN that passes only the headers it is told gives each its own list, ahead of /api/*."
+  value       = local.webhook_routes
+}
+
 output "default_document" {
   description = "Document served at /: index.html for web-static, frame.html for web-frames."
   value       = local.default_document

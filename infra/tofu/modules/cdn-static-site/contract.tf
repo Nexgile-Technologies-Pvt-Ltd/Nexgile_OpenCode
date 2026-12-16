@@ -18,6 +18,20 @@ locals {
     { path_pattern = "/.well-known/*", origin_url = var.api_origin_url, websocket = false, forward_headers = local.api_forward_headers, except = ["/.well-known/security.txt"] },
   ]
 
+  # Paths under /api/* that a Git host calls, not a browser. It signs each
+  # delivery in headers of its own, and platform-api checks that signature on
+  # the raw body before anything else (modules/git/github/webhooks.ts and
+  # modules/git/gitlab-webhooks.ts). They go where /api/* goes, never cached. A
+  # CDN that passes every header needs nothing more. One that passes only the
+  # headers it is told has no room left in /api/*'s list above, so it gives
+  # each of these paths a list of its own, ahead of /api/*: without one, every
+  # GitHub delivery on staging got 401, signature "missing" (16 December
+  # 2026). Each list is what that route's handler reads, and no more.
+  webhook_routes = var.api_origin_url == null ? [] : [
+    { path_pattern = "/api/v1/webhooks/github", origin_url = var.api_origin_url, forward_headers = ["X-Hub-Signature-256", "X-GitHub-Event", "X-GitHub-Delivery"] },
+    { path_pattern = "/api/v1/webhooks/gitlab/*", origin_url = var.api_origin_url, forward_headers = ["Webhook-Id", "Webhook-Timestamp", "Webhook-Signature", "X-Gitlab-Token", "X-Gitlab-Event", "X-Gitlab-Event-UUID", "Idempotency-Key"] },
+  ]
+
   # Every routed path bypasses the cache: nothing under /api/ is ever cached.
   routes = [for r in concat(local.api_routes, [for p in var.path_routes : merge(p, { except = [] })]) : merge(r, { cache = false })]
 

@@ -206,6 +206,35 @@ resource "aws_cloudfront_origin_request_policy" "routes" {
   }
 }
 
+# A webhook path's own headers (the contract's webhook_routes): the signature
+# and the delivery's name and id, and nothing a browser sends. Cookie and
+# Authorization still travel in the cache key above; a Git host sends neither.
+resource "aws_cloudfront_origin_request_policy" "webhooks" {
+  for_each = { for i, r in local.webhook_routes : tostring(i) => r }
+  name     = "nexgile-${var.env}-${var.bucket}-webhook-${each.key}"
+  comment  = "nexgile ${var.env}: headers ${each.value.path_pattern} passes to its origin"
+
+  cookies_config {
+    cookie_behavior = "none"
+  }
+  headers_config {
+    header_behavior = "whitelist"
+    headers {
+      items = sort(distinct(each.value.forward_headers))
+    }
+  }
+  query_strings_config {
+    query_string_behavior = "none"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(distinct(each.value.forward_headers)) <= 10
+      error_message = "CloudFront passes at most 10 headers in one origin request policy: ${each.value.path_pattern} names more."
+    }
+  }
+}
+
 resource "aws_cloudfront_function" "headers" {
   name    = "nexgile-${var.env}-${var.bucket}-headers"
   comment = "nexgile ${var.env}: the build's _headers.json on ${var.bucket}"
@@ -465,6 +494,22 @@ resource "aws_cloudfront_distribution" "this" {
         event_type   = "viewer-response"
         function_arn = aws_cloudfront_function.headers.arn
       }
+    }
+  }
+
+  # A webhook path ahead of /api/*, which matches it too: CloudFront takes the
+  # first behavior that matches, and this one passes the host's own headers.
+  dynamic "ordered_cache_behavior" {
+    for_each = { for i, r in local.webhook_routes : tostring(i) => r }
+    content {
+      path_pattern             = ordered_cache_behavior.value.path_pattern
+      target_origin_id         = local.route_origins[ordered_cache_behavior.value.origin_url].id
+      viewer_protocol_policy   = "redirect-to-https"
+      allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods           = ["GET", "HEAD"]
+      compress                 = false
+      cache_policy_id          = aws_cloudfront_cache_policy.routes.id
+      origin_request_policy_id = aws_cloudfront_origin_request_policy.webhooks[ordered_cache_behavior.key].id
     }
   }
 

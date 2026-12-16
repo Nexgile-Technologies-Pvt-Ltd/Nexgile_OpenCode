@@ -172,6 +172,12 @@ every installation the same way.
 
 ## Webhooks
 
+**Behind a CDN.** The three headers below must reach platform-api. A CDN that passes only the headers it is told
+drops them, and then every delivery is refused with 401, signature missing: this happened on staging behind
+CloudFront until 16 December 2026. `cdn-static-site`'s `webhook_routes` names them for this path (and GitLab's for
+its own), and a test in `scripts/__tests__/tofu-modules.test.ts` fails when the handler reads a header that list
+lacks.
+
 `POST /api/v1/webhooks/github`, in this order:
 
 1. the route's body limit, 25 MB (GitHub's largest payload); 413 past it, before the body is read;
@@ -348,7 +354,8 @@ select status, attempts, run_at, last_error from jobs where kind = 'github.webho
 **Alerts for OPS-04.** Signature failures over 10 a minute (`github_webhook_signature_invalid`); any installation with
 `github_rate_limit_remaining` under 10% of its limit; any `dead` `github.webhook` job (PLT-02's dead-job alert); and in
 production `github_webhooks_total{outcome="accepted"}` at 0 for 6 hours while installations exist (webhooks no
-longer arriving: the webhook URL, secret or the App's webhook setting changed).
+longer arriving: the webhook URL, secret or the App's webhook setting changed, or a CDN in front no longer passes
+GitHub's headers).
 
 **Runbook items for OPS-09:** rotating the App key, the webhook secret and the client secret (above), and
 redelivering failed webhooks from GitHub's App settings.

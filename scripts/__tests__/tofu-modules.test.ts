@@ -152,6 +152,23 @@ describe('infra/tofu module contracts (static)', () => {
     expect(contract).toContain('removed_response_headers = var.bucket == "web-frames" ? ["Set-Cookie"] : []')
   })
 
+  it("cdn-static-site passes every header a Git host's webhook handler reads (platform-api's modules/git)", () => {
+    // A CDN that passes only named headers (CloudFront) drops the rest: on staging every GitHub delivery was
+    // refused 401, signature "missing", until the webhook paths had lists of their own (16 December 2026).
+    const contract = read(join(MODULES_DIR, 'cdn-static-site', 'contract.tf'))
+    const git = join(ROOT, 'apps', 'platform-api', 'src', 'modules', 'git')
+    const handlers = { '/api/v1/webhooks/github': join(git, 'github', 'webhooks.ts'), '/api/v1/webhooks/gitlab/*': join(git, 'gitlab-webhooks.ts') }
+    for (const [path, file] of Object.entries(handlers)) {
+      const line = contract.split('\n').find(l => l.includes(`{ path_pattern = "${path}", origin_url = var.api_origin_url, forward_headers = [`))
+      expect({ path, declared: line !== undefined }).toEqual({ path, declared: true })
+      const passed = [...line!.slice(line!.indexOf('forward_headers')).matchAll(/"([^"]+)"/g)].map(m => m[1]!.toLowerCase()).sort()
+      const wanted = [...new Set([...read(file).matchAll(/headers\.get\('([a-z0-9-]+)'\)/g)].map(m => m[1]!))].sort()
+      expect(wanted.length).toBeGreaterThanOrEqual(3)
+      expect({ path, passed }).toEqual({ path, passed: wanted })
+      expect(passed.length).toBeLessThanOrEqual(10)
+    }
+  })
+
   it("runner-hosts keeps PLT-07's resource classes (RESOURCE_CLASSES in provider.ts)", () => {
     const text = read(join(MODULES_DIR, 'runner-hosts', 'variables.tf'))
     const block = text.slice(text.indexOf('variable "resource_classes"'))

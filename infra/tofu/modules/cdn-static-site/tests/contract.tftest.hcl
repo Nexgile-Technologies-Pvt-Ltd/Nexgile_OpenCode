@@ -28,6 +28,18 @@ run "app_host_routes_api_mcp_and_well_known_to_platform_api_uncached" {
     error_message = "Routed paths are never cached."
   }
   assert {
+    condition     = [for r in output.webhook_routes : r.path_pattern] == ["/api/v1/webhooks/github", "/api/v1/webhooks/gitlab/*"] && alltrue([for r in output.webhook_routes : r.origin_url == "https://api-lb.stub.invalid" && startswith(r.path_pattern, "/api/")])
+    error_message = "The Git hosts' webhook paths lie under /api/* and go to platform-api."
+  }
+  assert {
+    condition     = toset(output.webhook_routes[0].forward_headers) == toset(["X-Hub-Signature-256", "X-GitHub-Event", "X-GitHub-Delivery"]) && toset(output.webhook_routes[1].forward_headers) == toset(["Webhook-Id", "Webhook-Timestamp", "Webhook-Signature", "X-Gitlab-Token", "X-Gitlab-Event", "X-Gitlab-Event-UUID", "Idempotency-Key"])
+    error_message = "Each webhook path passes what its handler reads: without the signature header platform-api refuses every delivery."
+  }
+  assert {
+    condition     = alltrue([for r in output.webhook_routes : length(r.forward_headers) <= 10 && length(setintersection(toset([for h in r.forward_headers : lower(h)]), toset(["cookie", "authorization", "x-csrf-token"]))) == 0])
+    error_message = "A webhook path names at most 10 headers (CloudFront's limit for one policy) and nothing of a browser's session."
+  }
+  assert {
     condition     = [for r in output.routes : r.websocket] == [true, false, false]
     error_message = "WebSocket upgrades are allowed on /api/* (the gateway path)."
   }
@@ -88,7 +100,7 @@ run "frames_host_serves_frame_html_and_its_kit_only" {
   }
 
   assert {
-    condition     = length(output.routes) == 0 && output.default_document == "frame.html" && output.fallback_document == null
+    condition     = length(output.routes) == 0 && length(output.webhook_routes) == 0 && output.default_document == "frame.html" && output.fallback_document == null
     error_message = "The frames origin has no routes, serves frame.html and no fallback."
   }
   assert {
