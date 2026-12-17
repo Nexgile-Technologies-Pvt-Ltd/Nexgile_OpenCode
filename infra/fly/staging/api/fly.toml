@@ -41,7 +41,7 @@ kill_timeout = "35s"
   PLATFORM_INTERNAL_TLS_KEY = "/run/nexgile-secrets/internal-tls.key"
   # Runners: NEXGILE_CLOUD=fly names the fly-machines provider once these are set. The image is the runner image of
   # the runners app's registry, by digest (infra/fly/staging/runners/fly.toml builds it).
-  RUNNER_IMAGE = "registry.fly.io/nexgile-staging-runners@sha256:0a78e29dfdffb55d853ae4a34ac9eb4dda51dd46e61aff362f68af77a0648fbe"
+  RUNNER_IMAGE = "registry.fly.io/nexgile-staging-runners@sha256:75253e6268b2a8b4bd27d2e470903e42c6b3b011a4cd5d4c3c673e6f38ef7c47"
   RUNNER_FLY_APP = "nexgile-staging-runners"
   RUNNER_FLY_EGRESS_APP = "nexgile-staging-egress"
   RUNNER_FLY_REGION = "iad"

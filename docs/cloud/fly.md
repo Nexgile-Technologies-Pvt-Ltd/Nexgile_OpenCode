@@ -224,13 +224,16 @@ Once, for an environment (staging's values are in the files named):
    gateways run the same image; a Machine of one app pulls another app's image of the same organisation.
 4. **The internal CA**, made once and kept out of the repository: the CA's certificate and key (it signs each runner's
    RPC certificate) and a certificate for `nexgile-staging-api.internal` from it, which the internal listener serves
-   and every runner trusts through the CA ([runner-hosting.md](runner-hosting.md#the-runner-ca)).
+   and every runner trusts through the CA ([runner-hosting.md](runner-hosting.md#the-runner-ca)). Staging's CA is
+   valid until 16 December 2031 and the listener's certificate until 18 January 2028: issue the next one from the CA
+   before then. Once they are secrets (step 6) the service's Machine holds the only copies.
 5. **Two API tokens**, one for each app, which is all platform-api may touch on Fly.io:
    `fly tokens create deploy -a nexgile-staging-runners -x 8760h`, and the same for `nexgile-staging-egress`. A token
    is valid for a year here; platform-api reads its file again when it changes, so a rotation is a new secret and a
    deploy.
 6. **Six more secrets of `nexgile-staging-api`**, each the base64 of a file, which Fly.io writes to
-   `/run/nexgile-secrets` before the service starts (`[[files]]` in its `fly.toml`):
+   `/run/nexgile-secrets` before the service starts (`[[files]]` in its `fly.toml`), owned by the service's user
+   (uid 1000). Set them with `fly secrets import --stage`, so that they take effect with the deploy of step 7:
 
    | Secret | The file |
    | --- | --- |
