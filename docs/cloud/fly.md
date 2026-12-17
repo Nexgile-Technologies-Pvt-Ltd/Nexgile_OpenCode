@@ -211,6 +211,23 @@ platform-api replaced two healthy runners within six minutes of its first deploy
 again, twice, and then fails the call as `unavailable`: the reconciler leaves the workspace as it is and asks again
 later. A list keeps the sandbox, by the metadata in `incomplete_config`.
 
+**On staging's own runners**, once the provider was deployed. A runner registered with platform-api over
+`https://nexgile-staging-api.internal:8081` about 80 seconds after its start was asked for, its repositories were
+cloned through its gateway, and a browser opened the workspace through Cloudflare. Inside the Machine of one of
+staging's runners, as uid 10001:
+
+| Tried | Result |
+| --- | --- |
+| Its own gateway, port 3128; platform-api's internal listener, port 8081 | Connected |
+| The internal listener's certificate | Verified against the internal CA; refused without it |
+| Its gateway's ports 22 and 3129; `1.1.1.1:443`; `[2606:4700:4700::1111]:443`; Fly.io's resolver over TCP and UDP; the database, port 5432; platform-api, ports 8080 and 22; `169.254.169.254:80` | Refused |
+| Resolving `github.com` | No answer |
+| Through the gateway: `github.com` | 200 |
+| Through the gateway: `example.com`, the database by address, `1.1.1.1` | Refused by the gateway (403) |
+
+The runner's processes ran as uid 10001 with no effective and no bounding capability and `no_new_privs`, on a
+read-only root.
+
 ### Setting it up
 
 Once, for an environment (staging's values are in the files named):
@@ -266,6 +283,10 @@ Once, for an environment (staging's values are in the files named):
   `BACKUP_VOLUME_SNAPSHOTS` is refused with this provider.
 - **A stopped runner's Machine stays** until the workspace starts again or is deleted, and costs its root disk
   (about 1 GB). Its gateway is stopped with it.
+- **A workspace whose row says it runs is started as soon as a provider exists.** The reconciler restarts whatever
+  should run and does not. The four workspaces that ran when staging left AWS came up on Fly.io within two minutes of
+  the provider's first deploy, each on a new, empty volume with its repositories cloned again; nobody pressed Start.
+  Stop the workspaces first when that is not wanted.
 - **A host that Fly.io cannot reach for long** leaves its workspaces as they are. The provider answers `unavailable`
   for them (`runner_provider_error` in the log, with `Fly.io cannot reach the host of Machine`), and nothing is started
   elsewhere: a volume lives on one host.
