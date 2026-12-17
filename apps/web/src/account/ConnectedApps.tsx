@@ -19,12 +19,14 @@ import { DangerButton, Notice, SecondaryButton } from '../pages/page-parts'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
+import { useEverySpaceWording } from '../shell/space-wording'
 import { clientOriginKey, endedNames, grantsProblem, loadGrants, revokeGrant, type GrantsProblem } from './oauth-grants'
 
 type ListState = { status: 'loading' } | { status: 'ready'; list: OAuthGrantsList } | { status: 'failed'; problem: GrantsProblem }
 
 export default function ConnectedApps() {
   const { t, i18n } = useTranslation()
+  const every = useEverySpaceWording()
   const id = useId()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [revoking, setRevoking] = useState<OAuthGrantItem | null>(null)
@@ -107,7 +109,7 @@ export default function ConnectedApps() {
                   <p className="text-foreground/70" data-connected-app-origin={grant.client.verified ? 'verified' : 'registered'}>{t(origin.key, origin.values)}</p>
                   <ul className="list-disc pl-5 text-foreground/80" aria-label={t('web.oauth.connectedApps.scopesLabel', { app: grant.client.name })}>
                     {grant.scopes.map(scope => (
-                      <li key={scope} data-connected-app-scope={scope}>{t(OAUTH_SCOPE_KEYS[scope])}</li>
+                      <li key={scope} data-connected-app-scope={scope}>{t(OAUTH_SCOPE_KEYS[scope], every)}</li>
                     ))}
                   </ul>
                   <p className="text-foreground/60">

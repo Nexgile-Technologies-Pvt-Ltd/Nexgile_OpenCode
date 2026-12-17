@@ -17,6 +17,7 @@ import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
+import { spaceWording } from '../../shell/space-wording'
 import {
   createTokenBody,
   EXPIRY_DAY_CHOICES,
@@ -41,6 +42,11 @@ export interface CreateTokenBody {
 
 export interface CreateTokenDialogProps {
   orgId: string
+  /**
+   * The space the token is for, when the dialog is not on one of that space's own pages (the account page): its
+   * sentences then read as that space's (ADR 0014). On a space's page `SpaceWording` already does that.
+   */
+  space?: { personal?: boolean }
   /** The person's role there (WEB-18: the token's own role): scopes above it are disabled. */
   role: OrgRole
   /** What a disabled scope says (default: "Your role does not allow this."). */
@@ -61,8 +67,9 @@ export interface CreateTokenDialogProps {
 
 const FIELD = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
+export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()
+  const wording = space ? spaceWording(space) : {}
   const id = useId()
   const [values, setValues] = useState<TokenFormValues>(initialTokenForm)
   const [checks, setChecks] = useState<TokenFormProblems>({})
@@ -100,7 +107,7 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
     }
   }
 
-  const fieldProblem = (field: 'name' | 'scopes' | 'expiry') => (problem?.field === field ? t(problem.key, problem.values) : checks[field] ? t(checks[field]!, { max: TOKEN_NAME_MAX }) : null)
+  const fieldProblem = (field: 'name' | 'scopes' | 'expiry') => (problem?.field === field ? t(problem.key, { ...problem.values, ...wording }) : checks[field] ? t(checks[field]!, { max: TOKEN_NAME_MAX }) : null)
   const nameError = fieldProblem('name')
   const scopesError = fieldProblem('scopes')
   const expiryError = fieldProblem('expiry')
@@ -188,7 +195,7 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
         <legend className="mb-1 text-label-sm font-medium">{t('web.apiTokens.create.scopes')}</legend>
         {scopeGroups().map(group => (
           <div key={group.area} className="flex flex-col gap-1">
-            <p className="text-label-sm font-semibold text-foreground/70">{t(`web.apiTokens.areas.${group.area}`)}</p>
+            <p className="text-label-sm font-semibold text-foreground/70">{t(`web.apiTokens.areas.${group.area}`, wording)}</p>
             {group.scopes.map(info => {
               const allowed = scopeAllowed(info, role)
               const box = `${id}-scope-${info.scope}`
@@ -206,7 +213,7 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
                   <label htmlFor={box} className={`flex flex-col text-label-sm ${allowed ? '' : 'opacity-60'}`}>
                     <code className="font-mono">{info.scope}</code>
                     <span id={`${box}-description`} className="text-foreground/70">
-                      {t(info.descriptionKey)}
+                      {t(info.descriptionKey, wording)}
                       {!allowed && <span className="block" data-scope-not-allowed="">{scopeNotAllowed ?? t('web.apiTokens.create.roleNotAllowed')}</span>}
                     </span>
                   </label>
@@ -220,7 +227,7 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
 
       {problem && !problem.field && (
         <Notice>
-          <span data-create-token-problem={problem.key}>{t(problem.key, problem.values)}</span>
+          <span data-create-token-problem={problem.key}>{t(problem.key, { ...problem.values, ...wording })}</span>
           {problem.usageLink && usage && (
             <>
               {' '}

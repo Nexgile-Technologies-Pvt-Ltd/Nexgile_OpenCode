@@ -195,7 +195,8 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
           />
           {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
         </div>
-        <VisibilityField value={visibility} onChange={setVisibility} />
+        {/* A personal space has one member, so there is nobody to show a project to: it stays private */}
+        {!org.personal && <VisibilityField value={visibility} onChange={setVisibility} />}
         <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
         <div className="flex flex-wrap gap-2">
           <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-create-project="">

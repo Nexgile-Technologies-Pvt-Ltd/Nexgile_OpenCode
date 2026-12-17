@@ -20,6 +20,7 @@ import { nameProps, shortName } from './display'
 import { orgSwitchPath, switcherOrg } from './org-switch'
 import { currentPath, navigateShell, useShellPath } from './router'
 import { sessionStore, useKnownSession, type Membership } from './session'
+import { spaceWording } from './space-wording'
 import { organisationsOf, PERSONAL_SPACE_ONLY_YOU_KEY, personalSpaceOf, spaceName } from './spaces'
 
 const ROLE_KEYS = {
@@ -60,7 +61,7 @@ export function OrgSwitcher() {
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           className="flex max-w-[min(60vw,100%)] min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-label text-foreground hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          aria-label={!current ? t('web.orgs.switcher.choose') : current.personal ? t('web.orgs.switcher.labelPersonal') : t('web.orgs.switcher.label', { current: `${currentName}, ${roleLabel(current.role)}` })}
+          aria-label={!current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
           title={current && currentName !== shortName(currentName, 40) ? currentName : undefined}
           data-org-switcher=""
         >

@@ -41,6 +41,7 @@ If decision D6 renames the products, the prefix words `web`, `cloud` and `specs`
 - Keys are flat and dotted, with camelCase segments, as in the rest of the file: `cloud.workspaces.createTitle`, not nested objects.
 - Plurals use `_one` and `_other` (`cloud.tasks.count_one`, `cloud.tasks.count_other`); call `t('cloud.tasks.count', { count })`. The lints understand both.
 - Keys used as `aria-label`, `title` or placeholder text follow the same rules: they are user-visible.
+- A sentence that names the open space is written twice (ADR 0014): as it reads in an organisation, under its key, and as it reads in a personal space, under the same key ending in `_personalSpace` (`web.settings.usage.description_personalSpace`; with a plural, `…_personalSpace_one`). This is i18next's `context`, and `contexts.ts` lists the contexts. Call `t('web.settings.usage.description')` as usual: the web app asks for the personal wording on every page of a personal space (`apps/web/src/shell/space-wording.tsx`), and i18next falls back to the key itself when there is no variant. Code outside one space's route, or that translates with `i18n.t`, passes `spaceWording(space)` from that file. A variant needs its base key, and counts as used when its base key is.
 - Every `web.*`, `cloud.*` and Specs-product key must be named as a literal somewhere in the scanned folders (`t('cloud.tasks.empty')`, or `labelKey: 'cloud.tasks.empty'` in a table). A key built at run time (`` t(`cloud.status.${state}`) ``) is listed in `DYNAMIC_KEYS` with the file that builds it; an entry ending in `.*` covers every key below it.
 
 ## Text from services
@@ -97,8 +98,10 @@ In a browser (the web app and the desktop renderer) i18next detects the language
 | `bun run lint:i18n:sorted` | `en.json` is not sorted (`bun run sort-locales` fixes it) |
 | `bun run lint:i18n:parity` | another locale file has different keys (none while the app is English only) |
 | `bun run lint:i18n:coverage` | a literal `t('…')`, `i18n.t('…')` or `i18nKey="…"` names a key that is not in `en.json`; scans the desktop folders and the new products' folders (`apps/web/src`, `apps/platform-api/src`, `apps/cloud-runner/src`, `packages/platform-client/src`, `packages/spec-model/src`, `packages/browser-host/src`, `packages/spec-editor/src`) and lists them, skipping those that do not exist yet |
-| `bun run lint:i18n:prefixes` | a key has no registered owner, a new product uses a desktop `specs` group, a product key is unused, or a translation reaches an HTML sink (see above) |
+| `bun run lint:i18n:prefixes` | a key has no registered owner, a new product uses a desktop `specs` group, a product key is unused, a `_personalSpace` variant has no base key, or a translation reaches an HTML sink (see above) |
 
 All four run in `bun run validate:ci`.
+
+The web app's own test `apps/web/src/shell/__tests__/space-wording.test.tsx` fails when a `web.*`, `cloud.*`, `specs.*` or `skillInfo.*` sentence says "organisation" and has neither a `_personalSpace` variant nor an entry, with its reason, in `space-wording-keeps.ts` beside it.
 
 **Merge conflicts in `en.json`:** keep both sides' keys, run `bun run sort-locales`, then the lints. When both sides changed the same key, choose its value yourself: a key left twice in the file is reported by `lint:i18n:sorted`, and `sort-locales` keeps only the last one.

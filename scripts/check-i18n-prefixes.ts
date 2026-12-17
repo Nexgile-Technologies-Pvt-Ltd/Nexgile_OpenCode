@@ -13,6 +13,9 @@
  *   - a `web.*`, `cloud.*` or Specs-product key is not named as a literal in
  *     any scanned folder (the coverage lint's folders) and is not covered by
  *     DYNAMIC_KEYS, or a DYNAMIC_KEYS entry names a file that does not exist;
+ *     a context variant (`<key>_personalSpace`, KEY_CONTEXTS) counts as used
+ *     when its base key is;
+ *   - a context variant has no base key: i18next would never read it;
  *   - a non-test file under `apps/web/src`, `apps/platform-api/src` or
  *     `packages/app-ui/src` passes a `t(` result to `dangerouslySetInnerHTML`,
  *     `innerHTML`, `outerHTML` or `insertAdjacentHTML` (use `tHtml`).
@@ -32,6 +35,7 @@ import {
   TOP_LEVEL_PREFIXES,
   type KeyOwner,
 } from '../packages/shared/src/i18n/prefixes'
+import { KEY_CONTEXTS } from '../packages/shared/src/i18n/contexts'
 import { SCAN_DIRS, walk } from './check-i18n-coverage'
 
 const ROOT = resolve(import.meta.dir ?? new URL('.', import.meta.url).pathname, '..')
@@ -44,6 +48,7 @@ export type PrefixRule =
   | 'rejected-specs-group'
   | 'desktop-specs-group'
   | 'unused-key'
+  | 'orphan-variant'
   | 'stale-dynamic-key'
   | 'html-from-t'
 
@@ -63,6 +68,8 @@ export interface PrefixRegistry {
   sharedSpecsKeys: readonly string[]
   dynamicKeys: Readonly<Record<string, string>>
   rejectedSpecsGroups: Readonly<Record<string, string>>
+  /** Words i18next's `context` may be (default: KEY_CONTEXTS): `<key>_<word>` is a variant of `<key>`. */
+  keyContexts?: readonly string[]
 }
 
 export const DEFAULT_REGISTRY: PrefixRegistry = {
@@ -72,6 +79,7 @@ export const DEFAULT_REGISTRY: PrefixRegistry = {
   sharedSpecsKeys: SHARED_SPECS_KEYS,
   dynamicKeys: DYNAMIC_KEYS,
   rejectedSpecsGroups: REJECTED_SPECS_GROUPS,
+  keyContexts: KEY_CONTEXTS,
 }
 
 /** Folders where the HTML rule applies. */
@@ -114,6 +122,20 @@ export interface PrefixCheckResult {
 }
 
 const PLURAL_SUFFIX = /_(?:zero|one|two|few|many|other)$/
+
+/**
+ * The key a context variant stands in for: `a.b` for `a.b_personalSpace` and for `a.b_personalSpace_one`, with the
+ * plural form kept (`a.b_one`). Undefined for a key that is not a variant.
+ */
+export function variantBaseOf(key: string, contexts: readonly string[]): string | undefined {
+  const plural = key.match(PLURAL_SUFFIX)?.[0] ?? ''
+  const stem = plural ? key.slice(0, -plural.length) : key
+  for (const context of contexts) {
+    const suffix = `_${context}`
+    if (stem.endsWith(suffix) && stem.length > suffix.length) return stem.slice(0, -suffix.length) + plural
+  }
+  return undefined
+}
 
 /**
  * A quoted literal that looks like a dotted key: `'a.b'`, `"a.b.c"`, `` `a.b` ``.
@@ -287,10 +309,26 @@ export function checkI18nPrefixes(options: PrefixCheckOptions): PrefixCheckResul
   const scanFiles = filesUnder(root, scanDirs).filter((f) => !ignore.has(f))
   const used = new Set<string>()
   for (const file of scanFiles) keyLiteralSet(readFileSync(file, 'utf-8'), used)
+  const contexts = registry.keyContexts ?? KEY_CONTEXTS
+  const keySet = new Set(keys)
+  const isUsed = (key: string) => used.has(key) || used.has(key.replace(PLURAL_SUFFIX, '')) || coveredByDynamic(key, registry.dynamicKeys)
   for (const key of keys) {
+    const base = variantBaseOf(key, contexts)
+    if (base !== undefined) {
+      // A variant is read only through its base key: the base must exist (as it is, or as plural forms).
+      const stem = base.replace(PLURAL_SUFFIX, '')
+      if (!keySet.has(base) && !keySet.has(stem) && !(keySet.has(`${stem}_one`) && keySet.has(`${stem}_other`))) {
+        problems.push({
+          rule: 'orphan-variant',
+          key,
+          message: `this is a context variant of \`${base}\`, which is not a key: i18next reads a variant only in place of its base key`,
+        })
+        continue
+      }
+      if (isProductKey(key, registry) && (isUsed(key) || isUsed(base))) continue
+    }
     if (!isProductKey(key, registry)) continue
-    if (used.has(key) || used.has(key.replace(PLURAL_SUFFIX, ''))) continue
-    if (coveredByDynamic(key, registry.dynamicKeys)) continue
+    if (isUsed(key)) continue
     problems.push({
       rule: 'unused-key',
       key,

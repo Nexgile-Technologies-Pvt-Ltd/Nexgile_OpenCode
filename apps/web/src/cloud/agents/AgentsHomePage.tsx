@@ -225,7 +225,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('cloud.agents.title')}</h1>
-          <p className="text-label-sm text-foreground/70">{t(org.personal ? 'cloud.agents.descriptionPersonal' : 'cloud.agents.description')}</p>
+          <p className="text-label-sm text-foreground/70">{t('cloud.agents.description')}</p>
         </div>
         {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
       </div>

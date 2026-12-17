@@ -5,7 +5,8 @@
  *   organisation that does not exist gets, so nothing is revealed;
  * - when the slug's organisation is not the session's current one, `me.currentOrg.set` runs before
  *   the page shows (the switcher only navigates; this is where the switch happens);
- * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages);
+ * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages), and in a person's
+ *   personal space they read the personal wording of every sentence that has one (`space-wording.tsx`, ADR 0014);
  * - an organisation an operator suspended (OPS-13, the membership's `suspended`) shows the suspension page instead,
  *   without the switch (its routes answer 403 `org_suspended`);
  * - a deleted organisation is no longer a membership: its owners' email links to
@@ -20,6 +21,7 @@ import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { sessionStore, useSession, type SessionStore } from './session'
 import { SessionErrorScreen } from './SignedInRoute'
+import { SpaceWording } from './space-wording'
 import { SuspendedPage } from './SuspendedPage'
 
 export interface CurrentOrg {
@@ -96,7 +98,13 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
     const restore = typeof window === 'undefined' ? null : restoreTargetOf(window.location)
     return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotFoundPage />
   }
-  if (suspended) return <SuspendedPage orgName={org.name} others={(session?.memberships ?? []).filter(m => m.orgId !== org.orgId && !m.suspended)} />
+  if (suspended) {
+    return (
+      <SpaceWording personal={org.personal === true}>
+        <SuspendedPage orgName={org.name} others={(session?.memberships ?? []).filter(m => m.orgId !== org.orgId && !m.suspended)} />
+      </SpaceWording>
+    )
+  }
   const mine = state && state.orgId === org.orgId && state.round === round ? state : null
   // Shown once the session names it, or once the switch answered (a platform that still names
   // another organisation does not hold the page back)
@@ -104,5 +112,10 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
     if (mine?.status === 'failed') return <SessionErrorScreen error={mine.error} onRetry={() => setRound(n => n + 1)} />
     return <LoadingScreen />
   }
-  return <CurrentOrgContext.Provider value={value}>{children}</CurrentOrgContext.Provider>
+  // A personal space's pages read their own wording of every sentence that names the space (ADR 0014)
+  return (
+    <CurrentOrgContext.Provider value={value}>
+      <SpaceWording personal={value.personal}>{children}</SpaceWording>
+    </CurrentOrgContext.Provider>
+  )
 }

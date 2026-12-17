@@ -15,6 +15,7 @@ import { webCrashReporter, webLogger } from '../host/shell-host'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
+import { wordingOfSpace } from '../shell/space-wording'
 import { alertOf, showBrowserNotification, type Alert, type NotificationConstructor } from './alerts'
 import { isEmailOnly, notificationTypeInfo, subjectOf, titleKeyOf } from './catalogue'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
@@ -138,7 +139,8 @@ export function openItem(item: InboxItem, store?: InboxStore): void {
 }
 
 export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
-  return { title: i18n.t(titleKeyOf(item.type)), subject: subjectOf(item.payload), link: itemLink(item) }
+  // Outside React, so outside `SpaceWording`: the item's own space decides the wording (ADR 0014)
+  return { title: i18n.t(titleKeyOf(item.type), wordingOfSpace(sessionStore.snapshot().session?.memberships, item.orgId)), subject: subjectOf(item.payload), link: itemLink(item) }
 }
 
 let alertsOff: (() => void) | null = null

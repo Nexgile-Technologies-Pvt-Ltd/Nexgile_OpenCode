@@ -52,7 +52,7 @@ export default function GeneralPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.general.title')}>{t(org.personal ? 'web.settings.general.personal.description' : 'web.settings.general.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.general.title')}>{t('web.settings.general.description')}</SettingsPageHeading>
       {org.personal ? (
         // ADR 0014: nothing to rename, hand over, leave or delete; the page says whose it is and where the rest lives
         <SettingsSection id="settings-general-personal" title={t('web.settings.general.personal.title')}>

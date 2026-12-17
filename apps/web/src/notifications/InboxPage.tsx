@@ -15,6 +15,8 @@ import { useTranslation } from 'react-i18next'
 import { PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { useSession } from '../shell/session'
+import { everySpaceWording, spaceWording } from '../shell/space-wording'
+import { spaceName } from '../shell/spaces'
 import { notificationTypeInfo, subjectOf, titleKeyOf } from './catalogue'
 import { dayKey, dayLabel, relativeTime } from './format'
 import { useInboxStore, type InboxItem, type InboxStore } from './inbox-store'
@@ -71,7 +73,11 @@ export default function InboxPage() {
     return out
   }, [inbox.items, locale, t])
 
-  const orgName = (id: string) => memberships.find(m => m.orgId === id)?.name ?? null
+  const orgName = (id: string) => {
+    const space = memberships.find(m => m.orgId === id)
+    return space ? spaceName(space, t) : null
+  }
+  const every = everySpaceWording(memberships)
 
   return (
     <PageColumn wide>
@@ -99,7 +105,7 @@ export default function InboxPage() {
         </div>
         {memberships.length > 1 && (
           <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
-            <span className="text-foreground/70">{t('web.notifications.inbox.organisation')}</span>
+            <span className="text-foreground/70">{t('web.notifications.inbox.organisation', every)}</span>
             <select
               value={orgId ?? ALL_ORGS}
               onChange={event => setOrg(event.target.value)}
@@ -107,9 +113,9 @@ export default function InboxPage() {
               className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {memberships.map(m => (
-                <option key={m.orgId} value={m.orgId}>{m.name}</option>
+                <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
               ))}
-              <option value={ALL_ORGS}>{t('web.notifications.inbox.allOrganisations')}</option>
+              <option value={ALL_ORGS}>{t('web.notifications.inbox.allOrganisations', every)}</option>
             </select>
           </label>
         )}
@@ -133,7 +139,7 @@ export default function InboxPage() {
               <h2 id={`inbox-day-${group.key}`} className="text-label-sm font-semibold text-foreground/70">{group.label}</h2>
               <ul className="flex flex-col divide-y divide-border/60 rounded-md border border-border">
                 {group.items.map(item => (
-                  <InboxRow key={item.id} item={item} store={store} minute={minute} locale={locale} fromOrg={orgId === null ? orgName(item.orgId) : null} />
+                  <InboxRow key={item.id} item={item} store={store} minute={minute} locale={locale} fromOrg={orgId === null ? orgName(item.orgId) : null} personal={memberships.some(m => m.orgId === item.orgId && m.personal === true)} />
                 ))}
               </ul>
             </section>
@@ -173,19 +179,21 @@ interface InboxRowProps {
   locale: string
   /** The organisation's name when the page lists every organisation. */
   fromOrg: string | null
+  /** The item is of the person's personal space, so it reads as one (ADR 0014). */
+  personal: boolean
 }
 
 /**
  * One item. Memoised: the store keeps each item's object until it changes, so "Load more" renders only the new page's
  * rows, never the ones already shown (500 loaded items stay under a 50 ms frame).
  */
-const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg }: InboxRowProps) {
+const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, personal }: InboxRowProps) {
   const { t } = useTranslation()
   const link = itemLink(item)
   const subject = subjectOf(item.payload)
   const unread = item.readAt === null
   const when = relativeTime(item.createdAt, new Date(minute), locale)
-  const title = t(titleKeyOf(item.type))
+  const title = t(titleKeyOf(item.type), spaceWording({ personal }))
   const category = notificationTypeInfo(item.type)?.category ?? ''
   const onOpen = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return

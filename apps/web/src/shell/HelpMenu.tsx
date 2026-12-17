@@ -17,7 +17,8 @@ import { useBetaAllowlist } from './beta'
 import { helpLinks, type HelpEnv, type HelpLink } from './help-links'
 import { lastRequestId } from './last-request-id'
 import { reportProblemHref, routeIds, type ReportContext } from './report-problem'
-import { orgBySlug } from './session'
+import { orgBySlug, sessionStore } from './session'
+import { wordingOfSpace } from './space-wording'
 
 /** What the draft holds when the menu opens: the current page's ids, the last request id, the browser and the build. */
 function currentReportContext(): ReportContext {
@@ -33,7 +34,8 @@ function currentReportContext(): ReportContext {
 function HelpMenuItem({ link }: { link: HelpLink }) {
   const { t } = useTranslation()
   const mail = link.href.startsWith('mailto:')
-  const href = link.id === 'report' ? reportProblemHref(link.href, currentReportContext(), (key, values) => t(key, values)) ?? link.href : link.href
+  const context = currentReportContext()
+  const href = link.id === 'report' ? reportProblemHref(link.href, context, (key, values) => t(key, { ...values, ...wordingOfSpace(sessionStore.snapshot().session?.memberships, context.orgId) })) ?? link.href : link.href
   return (
     <StyledDropdownMenuItem asChild>
       <a href={href} {...(mail ? {} : { target: '_blank', rel: 'noopener noreferrer' })} data-help-link={link.id}>

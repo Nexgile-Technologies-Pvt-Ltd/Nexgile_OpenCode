@@ -1,0 +1,158 @@
+/**
+ * The sentences of the web app that say "organisation" and have no wording for a personal space (ADR 0014), each
+ * with the reason it needs none. `space-wording.test.tsx` fails for a sentence that says "organisation" and is
+ * neither here nor has a `_personalSpace` variant in en.json, and for an entry here that no longer applies.
+ *
+ * Before adding a key, ask whether a person in their personal space can read the sentence. If they can, write its
+ * `<key>_personalSpace` in en.json instead.
+ */
+export const KEEP_REASONS = {
+  /** About organisations as such: creating one, the list of them, an invitation to one, or what an account shares with them. */
+  organisations: 'It is about organisations as such, not about the space that is open.',
+  /** Shown before the person is signed in, so before any space is open. */
+  signedOut: 'It is shown before sign-in, where no space is open.',
+  /**
+   * About something a personal space never has (`PERSONAL_SPACE_BLOCKED_ACTIONS`, and one member who owns it): other
+   * members, a role below owner, seats, single sign-on, a name of its own, and transferring, leaving, deleting or
+   * restoring it by itself. The page or control that shows it is not in a personal space.
+   */
+  team: 'It needs other members, roles, seats, single sign-on or an action a personal space does not have.',
+  /** It names some other organisation, not the open space. */
+  otherSpace: 'It names another organisation, not the space that is open.',
+  /** A term of another product. */
+  thirdParty: "It is another product's own term.",
+  /**
+   * An email's sentence. platform-api writes emails (`notifications/email/templates`), which name a space by its
+   * stored name and do not yet know the personal wording: ADR 0014 lists it as work still to do.
+   */
+  email: 'It is a sentence of an email, which platform-api writes; emails do not have the personal wording yet.',
+} as const
+
+export type KeepReason = keyof typeof KEEP_REASONS
+
+export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
+  // Cloud workspaces
+  'cloud.agents.empty.descriptionNoCreate': 'team',
+  'cloud.agents.ownerLeft': 'team',
+  'cloud.errors.domainTaken': 'team',
+  'cloud.errors.ssoRequired': 'team',
+  'cloud.github.installError.already_attached': 'otherSpace',
+  'cloud.github.installError.not_owner': 'team',
+  'cloud.workspace.reason.owner_left': 'team',
+
+  // Specs: a project's members and visibility (not shown in a personal space), and refusals by role
+  'specs.automations.errors.runAsLeft': 'team',
+  'specs.automations.org.adminsOnly': 'team',
+  'specs.members.addTitle': 'team',
+  'specs.members.invite': 'team',
+  'specs.members.noMatch': 'team',
+  'specs.members.orgAdmin': 'team',
+  'specs.members.orgViewer': 'team',
+  'specs.members.peopleFailed': 'team',
+  'specs.members.peopleLoading': 'team',
+  'specs.members.personHint': 'team',
+  'specs.members.removeDescription': 'team',
+  'specs.members.truncated': 'team',
+  'specs.project.errors.notOrgMember': 'team',
+  'specs.project.form.visibilityOrganisation': 'team',
+  'specs.project.form.visibilityOrganisationHint': 'team',
+  'specs.project.form.visibilityPrivateHint': 'team',
+  'specs.project.home.emptyAskAdmin': 'team',
+  'specs.project.new.notAllowed': 'team',
+  'specs.skillsLibrary.publish.forbidden': 'team',
+
+  // The header, the account pages and the pages that create or join an organisation
+  'web.a11y.organisations': 'organisations',
+  'web.account.name.hint': 'organisations',
+  'web.apiTokens.noOrganisation': 'organisations',
+  'web.invite.missing': 'organisations',
+  'web.invite.orgFull': 'organisations',
+  'web.invite.organisation': 'organisations',
+  'web.orgs.create.description': 'organisations',
+  'web.orgs.create.limitReached': 'organisations',
+  'web.orgs.create.limitReachedNoMax': 'organisations',
+  'web.orgs.create.name': 'organisations',
+  'web.orgs.create.submit': 'organisations',
+  'web.orgs.create.title': 'organisations',
+  'web.orgs.switcher.create': 'organisations',
+  'web.orgs.switcher.heading': 'organisations',
+  'web.privacy.crashReports.description': 'organisations',
+  'web.privacy.delete.soleOwner': 'organisations',
+  'web.settings.general.personal.onlyYou': 'organisations',
+  'web.signUp.descriptionEmail': 'organisations',
+  'web.titles.newOrg': 'organisations',
+  'web.welcome.createOrg': 'organisations',
+  'web.welcome.org.description': 'organisations',
+
+  // Before sign-in
+  'web.browser.unsupported.report': 'signedOut',
+  'web.signIn.description': 'signedOut',
+  'web.signIn.error.seats_full': 'signedOut',
+  'web.signIn.error.sso_unavailable': 'signedOut',
+  'web.signIn.ssoRequired': 'signedOut',
+  'web.signIn.workEmail.hint': 'signedOut',
+  'web.signIn.workEmail.sso': 'signedOut',
+
+  // Notifications a personal space never gets
+  'web.notifications.types.invitation.received.description': 'organisations',
+  'web.notifications.types.invitation.received.title': 'organisations',
+  'web.notifications.types.member.joined.description': 'team',
+  'web.notifications.types.org.deletion_scheduled.description': 'team',
+  'web.notifications.types.org.deletion_scheduled.title': 'team',
+  'web.notifications.types.sso.break_glass_used.description': 'team',
+  'web.notifications.types.sso.certificate_expiring.description': 'team',
+  'web.notifications.types.sso.domain_lapsed.description': 'team',
+
+  // Emails
+  'web.notifications.email.billing.payment_failed.body': 'email',
+  'web.notifications.email.invitation.received.reason': 'organisations',
+  'web.notifications.email.org.deletion_scheduled.action': 'team',
+  'web.notifications.email.org.suspended.action': 'email',
+  'web.notifications.email.privacy.breach_notice.action': 'email',
+  'web.notifications.email.privacy.breach_notice.data.credential': 'email',
+  'web.notifications.email.privacy.breach_notice.data.customer-content': 'email',
+  'web.notifications.email.privacy.breach_notice.data.personal': 'email',
+  'web.notifications.email.quota.warning.body_100': 'email',
+  'web.notifications.email.quota.warning.body_80': 'email',
+  'web.notifications.email.quota.warning.body_grace': 'email',
+  'web.notifications.email.sso.break_glass_used.body': 'team',
+  'web.notifications.email.workspace.failed.reasons.quota': 'email',
+
+  // Restoring a deleted organisation
+  'web.privacy.restore.action': 'team',
+  'web.privacy.restore.description': 'team',
+  'web.privacy.restore.gone': 'team',
+  'web.privacy.restore.notAllowed': 'team',
+  'web.privacy.restore.title': 'team',
+
+  // Settings: members, roles, ownership, single sign-on
+  'web.settings.activity.verb.memberLeft': 'team',
+  'web.settings.activity.verb.orgTransferred': 'team',
+  'web.settings.activity.verb.orgUpdated': 'team',
+  'web.settings.ai.policiesReadOnly': 'team',
+  'web.settings.ai.readOnly': 'team',
+  'web.settings.general.alreadyOwner': 'team',
+  'web.settings.general.deleteAction': 'team',
+  'web.settings.general.deleteDescription': 'team',
+  'web.settings.general.deleteTitle': 'team',
+  'web.settings.general.leaveAction': 'team',
+  'web.settings.general.leaveTitle': 'team',
+  'web.settings.general.transferDescription': 'team',
+  'web.settings.git.askAdmin': 'team',
+  'web.settings.git.type.githubOrganization': 'thirdParty',
+  'web.settings.members.description': 'team',
+  'web.settings.members.lastOwner': 'team',
+  'web.settings.members.removeDescription': 'team',
+  'web.settings.members.roleHelp.admin': 'team',
+  'web.settings.members.seatsFull': 'team',
+  'web.settings.members.seatsFullNoMax': 'team',
+  'web.settings.workspaces.orgViewerOnly': 'team',
+  'web.settings.workspaces.ownerIsMember': 'team',
+  'web.settings.workspaces.transferDescription': 'team',
+  'web.settings.workspaces.viewerOnlyHint': 'team',
+  'web.sso.conflict.domain_limit': 'team',
+  'web.sso.conflict.provider_limit': 'team',
+  'web.sso.enforcement.confirmDescription': 'team',
+  'web.sso.enforcement.description': 'team',
+  'web.sso.testFailed.seats_full': 'team',
+}

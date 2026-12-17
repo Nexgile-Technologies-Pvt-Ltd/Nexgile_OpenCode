@@ -19,6 +19,8 @@ import { descriptionKeyOf, type NotificationTypeInfo } from '../notifications/ca
 import { browserNotifications, browserNotificationSwitch, toastError } from '../notifications/runtime'
 import { platform } from '../shell/platform'
 import { useSession } from '../shell/session'
+import { everySpaceWording, spaceWording } from '../shell/space-wording'
+import { spaceName } from '../shell/spaces'
 import { hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, type PreferenceChannel } from './preferences'
 
 const EVERY_ORG = 'all'
@@ -72,14 +74,18 @@ export default function NotificationPreferencesTab() {
 
   const groups = useMemo(() => typesByCategory(NOTIFICATION_TYPES_PUBLIC), [])
   const mandatoryNote = `${id}-mandatory`
-  const orgName = orgId ? memberships.find(m => m.orgId === orgId)?.name ?? '' : ''
+  const scoped = orgId ? memberships.find(m => m.orgId === orgId) : undefined
+  const orgName = scoped ? spaceName(scoped, t) : ''
+  // ADR 0014: the sentences about every space, and the types as they read in the chosen space (with one space, in it)
+  const every = everySpaceWording(memberships)
+  const wording = spaceWording(scoped ?? (memberships.length === 1 ? memberships[0] : undefined))
 
   const change = (info: NotificationTypeInfo, channel: PreferenceChannel, enabled: boolean) => store.set({ orgId, type: info.type, channel, enabled }, info)
 
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4" data-preferences="">
       <h2 id={`${id}-heading`} className="text-label font-semibold">{t('web.notifications.preferences.heading')}</h2>
-      <p className="text-label-sm text-foreground/70">{t('web.notifications.preferences.intro')}</p>
+      <p className="text-label-sm text-foreground/70">{t('web.notifications.preferences.intro', every)}</p>
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1.5">
@@ -90,9 +96,9 @@ export default function NotificationPreferencesTab() {
             data-preferences-scope=""
             className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <option value={EVERY_ORG}>{t('web.notifications.inbox.allOrganisations')}</option>
+            <option value={EVERY_ORG}>{t('web.notifications.inbox.allOrganisations', every)}</option>
             {memberships.map(m => (
-              <option key={m.orgId} value={m.orgId}>{m.name}</option>
+              <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
             ))}
           </select>
         </label>
@@ -110,7 +116,7 @@ export default function NotificationPreferencesTab() {
             </SecondaryButton>
           </div>
         ) : (
-          <p className="text-label-sm text-foreground/70" data-preferences-inherits="">{t('web.notifications.preferences.inherits')}</p>
+          <p className="text-label-sm text-foreground/70" data-preferences-inherits="">{t('web.notifications.preferences.inherits', every)}</p>
         )
       )}
 
@@ -129,7 +135,7 @@ export default function NotificationPreferencesTab() {
           // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
           <div key={group.category} className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-${group.category}`} tabIndex={0}>
             <table className="w-full border-collapse text-left text-label-sm" data-preferences-category={group.category}>
-              <caption id={`${id}-${group.category}`} className="pb-2 text-left text-label-sm font-semibold">{t(`web.notifications.categories.${group.category}`)}</caption>
+              <caption id={`${id}-${group.category}`} className="pb-2 text-left text-label-sm font-semibold">{t(`web.notifications.categories.${group.category}`, wording)}</caption>
               <thead>
                 <tr className="border-b border-border text-foreground/70">
                   <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.notifications.preferences.type')}</th>
@@ -139,14 +145,14 @@ export default function NotificationPreferencesTab() {
               </thead>
               <tbody>
                 {group.types.map(info => {
-                  const title = t(info.titleKey)
+                  const title = t(info.titleKey, wording)
                   const inApp = switchValue(snap.rows, orgId, info, 'in_app')
                   const email = switchValue(snap.rows, orgId, info, 'email')
                   return (
                     <tr key={info.type} className="border-b border-border/60 align-top" data-preferences-type={info.type}>
                       <th scope="row" className="py-2 pr-3 font-normal">
                         <span className="block font-medium text-foreground">{title}</span>
-                        <span className="block text-foreground/70">{t(descriptionKeyOf(info.type))}</span>
+                        <span className="block text-foreground/70">{t(descriptionKeyOf(info.type), wording)}</span>
                         {email.locked && <span className="block text-foreground/60" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
                       </th>
                       <td className="px-2 py-2 text-center">

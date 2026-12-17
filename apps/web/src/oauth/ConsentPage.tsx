@@ -22,6 +22,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import type { ShellPageProps } from '../shell/routes'
 import { useSession } from '../shell/session'
+import { useEverySpaceWording } from '../shell/space-wording'
 import { consentProblem, consentRequestId, CONSENT_PROBLEM_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, type ConsentProblem } from './consent'
 
 type State =
@@ -32,6 +33,7 @@ type State =
 
 export default function ConsentPage(_props: ShellPageProps) {
   const { t } = useTranslation()
+  const every = useEverySpaceWording()
   const heading = usePageHeadingFocus()
   const { session } = useSession()
   const requestId = useMemo(() => consentRequestId(window.location.search), [])
@@ -119,7 +121,7 @@ export default function ConsentPage(_props: ShellPageProps) {
         <ul className="list-disc pl-5" data-oauth-scopes="">
           {scopes.map((s) => (
             <li key={s.scope} data-oauth-scope={s.scope}>
-              {t(OAUTH_SCOPE_KEYS[s.scope])}
+              {t(OAUTH_SCOPE_KEYS[s.scope], every)}
               {s.granted && <span className="text-foreground/60"> {t('web.oauth.consent.alreadyAllowed')}</span>}
             </li>
           ))}

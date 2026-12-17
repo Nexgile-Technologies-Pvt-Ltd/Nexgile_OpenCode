@@ -11,6 +11,8 @@
 import { i18n } from '@nexgile/shared/i18n'
 import type { OrgRole, Workspace } from '@nexgile/platform-client'
 import type { HostWorkspaceMenu, WorkspaceItem } from '@/host/types'
+import { orgBySlug } from '../../shell/session'
+import { spaceWording } from '../../shell/space-wording'
 import { agentsPath, canCreateWorkspace, groupWorkspaces, newWorkspacePath, workspaceActions, workspacePath } from './agents-model'
 import { WORKSPACE_STATE_KEYS } from './state-labels'
 import { useWorkspaces, workspacesStoreFor, type WorkspacesStore } from './workspaces-store'
@@ -31,7 +33,8 @@ export interface WorkspaceMenuOptions {
 
 /** The menu's items: workspaces the person may open, newest activity first ("Yours", then "Shared with you"). */
 export function workspaceMenuItems(items: readonly Workspace[], options: Pick<WorkspaceMenuOptions, 'orgSlug' | 'currentId' | 'translate'>): WorkspaceItem[] {
-  const translate = options.translate ?? ((key: string) => i18n.t(key))
+  // Outside React, so outside `SpaceWording`: the menu's own space decides the wording (ADR 0014)
+  const translate = options.translate ?? ((key: string) => i18n.t(key, spaceWording(orgBySlug(options.orgSlug))))
   const groups = groupWorkspaces(items)
   return [...groups.yours, ...groups.shared]
     .filter(ws => workspaceActions(ws).includes('open') || ws.id === options.currentId)

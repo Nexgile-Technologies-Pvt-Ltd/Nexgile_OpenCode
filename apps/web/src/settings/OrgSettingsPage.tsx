@@ -68,8 +68,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   }
 
   const go = (id: string) => navigateShell(settingsPath(org.slug, id))
-  // ADR 0014: a personal space is not an organisation, and its settings do not say it is
-  const navLabel = t(org.personal ? 'web.settings.navLabelPersonal' : 'web.settings.navLabel')
+  // ADR 0014: a personal space is not an organisation, and its settings do not say it is (`SpaceWording`)
+  const navLabel = t('web.settings.navLabel')
 
   return (
     <div className="flex min-h-full flex-col md:flex-row" data-org-settings="">

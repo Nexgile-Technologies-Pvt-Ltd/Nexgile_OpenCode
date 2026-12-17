@@ -3,3 +3,4 @@ export { SUPPORTED_LANGUAGE_CODES, LANGUAGES } from "./languages";
 export type { LanguageCode, LanguageConfig } from "./languages";
 export { getDateLocale } from "./date-locale";
 export { LOCALE_REGISTRY } from "./registry";
+export { KEY_CONTEXTS, PERSONAL_SPACE_CONTEXT } from "./contexts";

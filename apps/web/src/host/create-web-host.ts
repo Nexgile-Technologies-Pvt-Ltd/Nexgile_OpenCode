@@ -72,6 +72,7 @@ import { createLimitedReads, type FileBreadcrumb } from './files/read-limits'
 import { downloadWithNotice } from './files/transfer-notices'
 import { platform as tabPlatform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
+import { wordingOfSpace } from '../shell/space-wording'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
@@ -191,6 +192,9 @@ function getMethod(api: Record<string, unknown>, method: string): unknown {
 const PROVIDER_SIGN_IN_METHODS: ReadonlyArray<keyof ProviderSignIns> = ['startClaudeOAuth', 'exchangeClaudeCode', 'startChatGptOAuth', 'completeChatGptOAuthFromUrl', 'startCopilotOAuth']
 
 export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = {}): WebHost {
+  // ADR 0014: this code is outside React, so outside `SpaceWording`; a sentence that names the space reads as the
+  // workspace's own space
+  const hostWording = () => wordingOfSpace(sessionStore.snapshot().session?.memberships, conn.platform?.orgId)
   const options: WsRpcClientOptions = {
     token: conn.token,
     autoReconnect: true,
@@ -221,7 +225,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       client.invoke(channel, ...args).catch((error: unknown) => {
         if (goingAway(error)) return new Promise<never>(() => {})
         if (isForbiddenRole(error)) {
-          page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t(isAiConnectionChannel(channel) ? aiRoleRefusalKey(error) : 'cloud.workspace.viewOnlyRefused') })
+          page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t(isAiConnectionChannel(channel) ? aiRoleRefusalKey(error) : 'cloud.workspace.viewOnlyRefused', hostWording()) })
         }
         return Promise.reject(error)
       }),
@@ -297,7 +301,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
 
   // AI connections (WEB-06): the runner's refusals in the person's words, each failure a breadcrumb for the next crash
   // report with its code only (never a field's value or the runner's text)
-  const word = (key: string) => i18n.t(key)
+  const word = (key: string) => i18n.t(key, hostWording())
   const aiBreadcrumb = (method: string, code: string) => crash.addBreadcrumb?.({ category: 'settings', message: `${method}: ${code}`, data: { area: 'settings', code } })
   for (const method of AI_RESULT_METHODS) {
     const runnerMethod = getMethod(api, method) as ((...args: unknown[]) => Promise<unknown>) | undefined
@@ -368,7 +372,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       platform: deps.platform ?? tabPlatform,
       target: () => conn.platform ?? null,
       orgName: deps.orgName ?? (orgId => sessionStore.snapshot().session?.memberships.find(m => m.orgId === orgId)?.name ?? ''),
-      t: (key, values) => i18n.t(key, values),
+      t: (key, values) => i18n.t(key, { ...values, ...hostWording() }),
     }),
   ]
   const browserMethods = new Set<string>()

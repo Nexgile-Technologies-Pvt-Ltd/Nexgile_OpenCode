@@ -155,7 +155,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       <RoleHelp />
       {notice && <Notice tone="info">{notice}</Notice>}
       <SpecsProblemNotice problem={problem} />
-      {manage && (
+      {manage && !org.personal && (
         <AddMember
           people={people}
           exclude={memberIds}
@@ -175,7 +175,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
           }}
         />
       )}
-      {canInviteToOrg(org.role) && (
+      {canInviteToOrg(org.role) && !org.personal && (
         <p className="text-label-sm">
           <ShellLink href={orgMembersInvitePath(org.slug)} className="font-medium underline underline-offset-2" data-invite-link="">{t('specs.members.invite')}</ShellLink>
         </p>

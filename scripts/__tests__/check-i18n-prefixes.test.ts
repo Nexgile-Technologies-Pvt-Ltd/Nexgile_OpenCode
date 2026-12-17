@@ -169,6 +169,31 @@ describe('web, cloud and Specs-product keys must be used', () => {
     expect(check(root, ['web.tasks.count_one', 'web.tasks.count_other'])).toEqual([])
   })
 
+  it("treats a use of a key as a use of its context variants (i18next's context: `<key>_personalSpace`, ADR 0014)", () => {
+    const root = fixture({ 'apps/web/src/usage.tsx': "t('web.settings.usage.description'); t('web.tasks.count', { count })" })
+    const keys = ['web.settings.usage.description', 'web.settings.usage.description_personalSpace', 'web.tasks.count_one', 'web.tasks.count_other', 'web.tasks.count_personalSpace_one', 'web.tasks.count_personalSpace_other']
+    expect(check(root, keys)).toEqual([])
+    // Unused with its base: both are reported, each as unused
+    expect(check(fixture(), ['web.a.b', 'web.a.b_personalSpace']).map(p => [p.rule, p.key])).toEqual([
+      ['unused-key', 'web.a.b'],
+      ['unused-key', 'web.a.b_personalSpace'],
+    ])
+  })
+
+  it('reports a context variant without a base key, in any prefix: i18next would never read it', () => {
+    const root = fixture({ 'apps/web/src/usage.tsx': "t('web.settings.usage.description_personalSpace')" })
+    const problems = check(root, ['web.settings.usage.description_personalSpace', 'common.ok_personalSpace', 'web.tokens.subject_personal'])
+    expect(problems.map(p => [p.rule, p.key])).toEqual([
+      ['orphan-variant', 'web.settings.usage.description_personalSpace'],
+      ['orphan-variant', 'common.ok_personalSpace'],
+      // Not a registered context: an ordinary key, and an unused one
+      ['unused-key', 'web.tokens.subject_personal'],
+    ])
+    expect(problems[0]!.message).toContain('web.settings.usage.description')
+    // A registry with another context word reads its own variants only
+    expect(check(root, ['web.x_trial'], { keyContexts: ['trial'] }).map(p => p.rule)).toEqual(['orphan-variant'])
+  })
+
   it('does not count a template literal with a placeholder, or the registry file itself', () => {
     const root = fixture({
       'apps/web/src/status.tsx': 't(`cloud.status.${state}`)',

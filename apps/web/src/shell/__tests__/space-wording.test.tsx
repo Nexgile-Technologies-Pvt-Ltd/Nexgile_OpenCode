@@ -1,0 +1,252 @@
+/**
+ * ADR 0014: a page of a personal space never calls it an organisation.
+ *
+ * - The mechanism (`space-wording.tsx`), on the real i18next and react-i18next: under `SpaceWording personal` every
+ *   lookup reads the `_personalSpace` variant of a key when there is one, plural forms included, and the key itself
+ *   when there is none; under an organisation nothing changes.
+ * - The guard, on en.json: every sentence of the web app that says "organisation" has a personal wording, or is in
+ *   `space-wording-keeps.ts` with the reason it needs none. A new sentence that says "organisation" fails here until
+ *   someone decides which it is.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+import { createInstance, type i18n as I18n } from 'i18next'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider, initReactI18next, useTranslation } from 'react-i18next'
+import { KEY_CONTEXTS, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import { everySpaceWording, personalSpaceI18n, SpaceWording, spaceWording, withPersonalSpaceContext, wordingOfSpace } from '../space-wording'
+import { KEEPS_ORGANISATION_WORDING, KEEP_REASONS } from './space-wording-keeps'
+
+const STRINGS = {
+  'web.x.intro': 'What this organisation uses.',
+  'web.x.intro_personalSpace': 'What your personal space uses.',
+  'web.x.same': 'Nothing to show.',
+  'web.x.limit': '{{max}} tokens in this organisation.',
+  'web.x.limit_personalSpace': '{{max}} tokens in your personal space.',
+  'web.x.count_one': '{{count}} workspace in this organisation',
+  'web.x.count_other': '{{count}} workspaces in this organisation',
+  'web.x.count_personalSpace_one': '{{count}} workspace of yours',
+  'web.x.count_personalSpace_other': '{{count}} workspaces of yours',
+  'web.x.kind_service': 'A service token',
+}
+
+/** An instance set up as the app's (`i18nInitOptions`): flat dotted keys, English, no escaping, ready at once. */
+function instance(): I18n {
+  const i18n = createInstance()
+  void i18n.use(initReactI18next).init({ lng: 'en', fallbackLng: 'en', interpolation: { escapeValue: false }, initAsync: false, resources: { en: { translation: STRINGS } } })
+  return i18n
+}
+
+function Probe() {
+  const { t } = useTranslation()
+  return (
+    <ul>
+      <li>{t('web.x.intro')}</li>
+      <li>{t('web.x.same')}</li>
+      <li>{t('web.x.limit', { max: 5 })}</li>
+      <li>{t('web.x.count', { count: 1 })}</li>
+      <li>{t('web.x.count', { count: 3 })}</li>
+      <li>{t('web.x.kind', { context: 'service' })}</li>
+      <li>{t('web.x.missing', 'A default')}</li>
+    </ul>
+  )
+}
+
+const lines = (html: string) => [...html.matchAll(/<li>(.*?)<\/li>/g)].map(m => m[1])
+
+function render(personal: boolean, i18n = instance()): (string | undefined)[] {
+  return lines(
+    renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <SpaceWording personal={personal}>
+          <Probe />
+        </SpaceWording>
+      </I18nextProvider>,
+    ),
+  )
+}
+
+describe('SpaceWording', () => {
+  test('in a personal space every lookup reads the personal wording where there is one', () => {
+    expect(render(true)).toEqual([
+      'What your personal space uses.',
+      // No second wording: the sentence reads the same in both
+      'Nothing to show.',
+      '5 tokens in your personal space.',
+      '1 workspace of yours',
+      '3 workspaces of yours',
+      // A context the caller names itself wins
+      'A service token',
+      'A default',
+    ])
+  })
+
+  test('in an organisation nothing changes', () => {
+    expect(render(false)).toEqual(['What this organisation uses.', 'Nothing to show.', '5 tokens in this organisation.', '1 workspace in this organisation', '3 workspaces in this organisation', 'A service token', 'A default'])
+  })
+
+  test('the personal instance is the same instance in every other way, and there is one per base', () => {
+    const base = instance()
+    const personal = personalSpaceI18n(base)
+    expect(personalSpaceI18n(base)).toBe(personal)
+    expect(personalSpaceI18n(personal)).toBe(personal)
+    expect(personal.t('web.x.intro')).toBe('What your personal space uses.')
+    expect(base.t('web.x.intro')).toBe('What this organisation uses.')
+    expect(personal.getFixedT('en')('web.x.limit', { max: 2 })).toBe('2 tokens in your personal space.')
+    expect(personal.language).toBe('en')
+    expect(personal.store).toBe(base.store)
+    // An event asked for through it is the base's event
+    let heard = ''
+    personal.on('languageChanged', lng => {
+      heard = lng
+    })
+    void base.changeLanguage('en-GB')
+    expect(heard).toBe('en-GB')
+    expect(personal.language).toBe('en-GB')
+    expect(personal.t('web.x.intro')).toBe('What your personal space uses.')
+  })
+
+  test('spaceWording() asks for the same wording where no route does it: a list across spaces, or i18n.t', () => {
+    const { t } = instance()
+    expect(t('web.x.intro', spaceWording({ personal: true }))).toBe('What your personal space uses.')
+    expect(t('web.x.limit', { ...spaceWording({ personal: true }), max: 9 })).toBe('9 tokens in your personal space.')
+    for (const space of [{ personal: false }, {}, null, undefined]) expect(t('web.x.intro', spaceWording(space))).toBe('What this organisation uses.')
+    expect(spaceWording({ personal: true })).toEqual({ context: PERSONAL_SPACE_CONTEXT })
+    expect(KEY_CONTEXTS).toContain(PERSONAL_SPACE_CONTEXT)
+  })
+
+  test('spaceWording() words a sentence for its own space also on a page of the other kind', () => {
+    // The inbox of a person in their personal space lists an organisation's notification, and the other way round
+    function Row({ personal }: { personal: boolean }) {
+      const { t } = useTranslation()
+      return <li>{t('web.x.limit', { ...spaceWording({ personal }), max: 4 })}</li>
+    }
+    const html = (page: boolean, row: boolean) =>
+      renderToStaticMarkup(
+        <I18nextProvider i18n={instance()}>
+          <SpaceWording personal={page}>
+            <Row personal={row} />
+          </SpaceWording>
+        </I18nextProvider>,
+      )
+    expect(lines(html(true, false))).toEqual(['4 tokens in this organisation.'])
+    expect(lines(html(false, true))).toEqual(['4 tokens in your personal space.'])
+    expect(lines(html(true, true))).toEqual(['4 tokens in your personal space.'])
+    expect(lines(html(false, false))).toEqual(['4 tokens in this organisation.'])
+  })
+
+  test('a space is found by its id, and a sentence about every space says "space" once one of them is personal', () => {
+    const spaces = [{ orgId: 'a', personal: true }, { orgId: 'b' }]
+    expect(wordingOfSpace(spaces, 'a')).toEqual({ context: PERSONAL_SPACE_CONTEXT })
+    for (const id of ['b', 'c', null, undefined]) expect(wordingOfSpace(spaces, id)).toEqual({ context: undefined })
+    expect(wordingOfSpace(undefined, 'a')).toEqual({ context: undefined })
+    expect(everySpaceWording(spaces)).toEqual({ context: PERSONAL_SPACE_CONTEXT })
+    const none: ({ orgId: string; personal?: boolean }[] | null | undefined)[] = [[{ orgId: 'b' }], [], null, undefined]
+    for (const list of none) expect(everySpaceWording(list)).toEqual({ context: undefined })
+  })
+
+  test('the context is added to each form of a t() call', () => {
+    expect(withPersonalSpaceContext(['k'])).toEqual(['k', { context: 'personalSpace' }])
+    expect(withPersonalSpaceContext(['k', { max: 1 }])).toEqual(['k', { context: 'personalSpace', max: 1 }])
+    expect(withPersonalSpaceContext(['k', { context: 'service' }])).toEqual(['k', { context: 'service' }])
+    // What spaceWording() answers for an organisation: no context, which the page's own does not replace
+    expect(withPersonalSpaceContext(['k', { context: undefined }])).toEqual(['k', { context: undefined }])
+    expect(withPersonalSpaceContext(['k', 'Default'])).toEqual(['k', { defaultValue: 'Default', context: 'personalSpace' }])
+    expect(withPersonalSpaceContext(['k', 'Default', { max: 1 }])).toEqual(['k', { defaultValue: 'Default', context: 'personalSpace', max: 1 }])
+  })
+})
+
+const STRINGS_EN = en as Record<string, string>
+const SUFFIX = `_${PERSONAL_SPACE_CONTEXT}`
+const PLURAL = /_(?:zero|one|two|few|many|other)$/
+/** The keys the web app shows inside a space: its shell, the Cloud screens, the Specs product and a skill's page. */
+const SHOWN_IN_A_SPACE = /^(?:web|cloud|specs|skillInfo)\./
+const SAYS_ORGANISATION = /organi[sz]ation/i
+/** What a personal wording must not call the space ("your organisations", the person's others, is not that). */
+const CALLS_IT_AN_ORGANISATION = /\b(?:this|your|the) organi[sz]ation(?!s)/i
+
+const isVariant = (key: string) => key.replace(PLURAL, '').endsWith(SUFFIX)
+/** `a.b_personalSpace` for `a.b`, `a.b_personalSpace_one` for `a.b_one`. */
+function variantOf(key: string): string {
+  const plural = key.match(PLURAL)?.[0] ?? ''
+  return `${plural ? key.slice(0, -plural.length) : key}${SUFFIX}${plural}`
+}
+
+describe('the wording of a personal space in en.json', () => {
+  const keys = Object.keys(STRINGS_EN)
+  const variants = keys.filter(isVariant)
+
+  test('every sentence shown in a space that says "organisation" has a personal wording, or a recorded reason for none', () => {
+    const undecided = keys.filter(key => SHOWN_IN_A_SPACE.test(key) && !isVariant(key) && SAYS_ORGANISATION.test(STRINGS_EN[key]!) && !(variantOf(key) in STRINGS_EN) && !(key in KEEPS_ORGANISATION_WORDING))
+    // Each key here needs `<key>_personalSpace` in en.json, or an entry in space-wording-keeps.ts
+    expect(undecided).toEqual([])
+  })
+
+  test('a kept sentence is a sentence that still says "organisation", has no personal wording, and names its reason', () => {
+    for (const [key, reason] of Object.entries(KEEPS_ORGANISATION_WORDING)) {
+      expect({ key, exists: key in STRINGS_EN, says: SAYS_ORGANISATION.test(STRINGS_EN[key] ?? ''), variant: variantOf(key) in STRINGS_EN, reason: reason in KEEP_REASONS }).toEqual({ key, exists: true, says: true, variant: false, reason: true })
+    }
+  })
+
+  test('a personal wording has its base key, keeps its placeholders, differs from it, and never calls the space an organisation', () => {
+    expect(variants.length).toBeGreaterThan(100)
+    const placeholders = (text: string) => [...text.matchAll(/\{\{\s*([\w.]+)/g)].map(m => m[1]).sort()
+    for (const key of variants) {
+      const base = key.replace(SUFFIX, '')
+      const text = STRINGS_EN[key]!
+      expect({ key, base: base in STRINGS_EN }).toEqual({ key, base: true })
+      expect({ key, same: text === STRINGS_EN[base] }).toEqual({ key, same: false })
+      expect({ key, calls: CALLS_IT_AN_ORGANISATION.test(text) }).toEqual({ key, calls: false })
+      // Every value the base sentence is given still has a place, except a name the personal wording does not need
+      const extra = placeholders(text).filter(name => !placeholders(STRINGS_EN[base]!).includes(name))
+      expect({ key, extra }).toEqual({ key, extra: [] })
+    }
+  })
+
+  test('code that translates without the hook asks for the space\'s wording when its sentences have one', () => {
+    // `i18n.t` is outside `SpaceWording`. A file that calls it, and names a sentence with a personal wording itself or
+    // through a module it imports, must pass spaceWording(), wordingOfSpace() or everySpaceWording()
+    const src = resolve(import.meta.dir, '..', '..')
+    const based = [...new Set(variants.map(key => key.replace(SUFFIX, '').replace(PLURAL, '')))]
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name)
+        if (statSync(path).isDirectory()) {
+          if (name !== '__tests__' && name !== 'node_modules') walk(path)
+        } else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) files.push(path)
+      }
+    }
+    walk(src)
+    const read = (path: string) => readFileSync(path, 'utf-8')
+    /** The keys a file names: whole ones, and the fixed start of one built at run time (`web.a.${b}`). */
+    const namedIn = (text: string) => ({
+      whole: [...text.matchAll(/['"`]((?:web|cloud|specs|skillInfo)\.[\w.-]+)['"`]/g)].map(m => m[1]!),
+      starts: [...text.matchAll(/`((?:web|cloud|specs|skillInfo)\.[\w.-]*)\$\{/g)].map(m => m[1]!),
+    })
+    /** The modules of this app a file imports, as files. */
+    const importsOf = (file: string, text: string) =>
+      [...text.matchAll(/from\s+['"](\.{1,2}\/[^'"]+)['"]/g)]
+        .map(m => resolve(file, '..', m[1]!))
+        .flatMap(base => [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')])
+        .filter(path => files.includes(path))
+    const personalIn = (text: string) => {
+      const { whole, starts } = namedIn(text)
+      return based.filter(key => whole.includes(key) || starts.some(start => key.startsWith(start)))
+    }
+    const missed: string[] = []
+    let checked = 0
+    for (const file of files) {
+      const text = read(file)
+      if (!/\bi18n\.t\(/.test(text)) continue
+      checked++
+      if (/\b(?:spaceWording|wordingOfSpace|everySpaceWording)\(/.test(text)) continue
+      const found = [...personalIn(text), ...importsOf(file, text).flatMap(path => personalIn(read(path)))]
+      if (found.length > 0) missed.push(`${relative(src, file).replace(/\\/g, '/')}: ${[...new Set(found)].slice(0, 3).join(', ')}`)
+    }
+    expect(checked).toBeGreaterThan(5)
+    expect(missed).toEqual([])
+  })
+})

@@ -18,6 +18,8 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { isHandledBySession } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
+import { everySpaceWording, spaceWording } from '../../shell/space-wording'
+import { spaceName } from '../../shell/spaces'
 import { CreateTokenDialog } from './CreateTokenDialog'
 import { TokenRevealDialog } from './TokenRevealDialog'
 import { expiresSoon, loadMyTokens, revokeMyToken, tokenProblem, tokensOf, type CreatedToken, type TokenProblem } from './token-form'
@@ -90,12 +92,12 @@ export default function ApiTokensTab() {
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4" data-api-tokens="">
       <h2 id={`${id}-heading`} className="text-label font-semibold">{t('web.apiTokens.heading')}</h2>
-      <p className="text-label-sm text-foreground/70">{t('web.apiTokens.intro')}</p>
+      <p className="text-label-sm text-foreground/70">{t('web.apiTokens.intro', everySpaceWording(memberships))}</p>
 
       <div className="flex flex-wrap items-end gap-3">
         {memberships.length > 1 && (
           <label className="flex flex-col gap-1.5">
-            <span className="text-label-sm font-medium">{t('web.apiTokens.organisation')}</span>
+            <span className="text-label-sm font-medium">{t('web.apiTokens.organisation', everySpaceWording(memberships))}</span>
             <select
               value={org?.orgId ?? ''}
               onChange={event => setChosen(event.target.value)}
@@ -103,7 +105,7 @@ export default function ApiTokensTab() {
               className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {memberships.map(m => (
-                <option key={m.orgId} value={m.orgId}>{m.name}</option>
+                <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
               ))}
             </select>
           </label>
@@ -119,20 +121,20 @@ export default function ApiTokensTab() {
       {list.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
       {list.status === 'failed' && (
         <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
-          <span className="flex-1">{t(list.problem.key, list.problem.values)}</span>
+          <span className="flex-1">{t(list.problem.key, { ...list.problem.values, ...spaceWording(org) })}</span>
           <SecondaryButton onClick={() => void load()}>{t('web.notifications.retry')}</SecondaryButton>
         </div>
       )}
 
       {org && list.status === 'ready' && rows.length === 0 && (
-        <p className="rounded-md border border-border px-4 py-6 text-center text-label-sm text-foreground/70" data-api-tokens-empty="">{t('web.apiTokens.list.empty', { org: org.name })}</p>
+        <p className="rounded-md border border-border px-4 py-6 text-center text-label-sm text-foreground/70" data-api-tokens-empty="">{t('web.apiTokens.list.empty', { org: spaceName(org, t) })}</p>
       )}
 
       {org && rows.length > 0 && (
         // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
         <div className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
           <table className="w-full border-collapse text-left text-label-sm" data-api-tokens-table="">
-            <caption id={`${id}-caption`} className="sr-only">{t('web.apiTokens.list.caption', { org: org.name })}</caption>
+            <caption id={`${id}-caption`} className="sr-only">{t('web.apiTokens.list.caption', { org: spaceName(org, t) })}</caption>
             <thead>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.apiTokens.list.name')}</th>
@@ -182,7 +184,7 @@ export default function ApiTokensTab() {
         </div>
       )}
 
-      {creating && org && <CreateTokenDialog orgId={org.orgId} role={org.role} onCreated={created} onClose={() => setCreating(false)} />}
+      {creating && org && <CreateTokenDialog orgId={org.orgId} role={org.role} space={org} onCreated={created} onClose={() => setCreating(false)} />}
       {revealed && <TokenRevealDialog token={revealed.token} name={revealed.apiToken.name} onClose={closeReveal} />}
       {revoking && (
         <SettingsDialog

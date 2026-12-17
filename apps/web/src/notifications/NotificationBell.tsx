@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
 import { navigateShell } from '../shell/router'
 import { useKnownSession } from '../shell/session'
+import { wordingOfSpace } from '../shell/space-wording'
 import { subjectOf, titleKeyOf } from './catalogue'
 import { badgeText, relativeTime } from './format'
 import { useInboxStore } from './inbox-store'
@@ -38,10 +39,10 @@ export interface NotificationBellProps {
 export function NotificationBell({ variant = 'shell' }: NotificationBellProps) {
   const snap = useKnownSession()
   if (snap.state !== 'signed-in' || !snap.session) return null
-  return <Bell orgId={snap.session.currentOrgId} variant={variant} />
+  return <Bell orgId={snap.session.currentOrgId} memberships={snap.session.memberships} variant={variant} />
 }
 
-function Bell({ orgId, variant }: { orgId: string | null; variant: 'shell' | 'topbar' }) {
+function Bell({ orgId, memberships, variant }: { orgId: string | null; memberships: readonly { orgId: string; personal?: boolean }[]; variant: 'shell' | 'topbar' }) {
   const { t, i18n } = useTranslation()
   const store = inboxStore({ orgId })
   const inbox = useInboxStore(store)!
@@ -96,7 +97,7 @@ function Bell({ orgId, variant }: { orgId: string | null; variant: 'shell' | 'to
                 <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? 'bg-accent-solid' : 'bg-transparent'}`} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className={`text-label-sm ${unread ? 'font-semibold' : ''}`}>
-                    {t(titleKeyOf(item.type))}
+                    {t(titleKeyOf(item.type), wordingOfSpace(memberships, item.orgId))}
                     {unread && <span className="sr-only">{`, ${t('web.notifications.unreadMark')}`}</span>}
                   </span>
                   {subject && <span className="truncate text-label-sm text-foreground/70" data-notification-subject="">{subject}</span>}
