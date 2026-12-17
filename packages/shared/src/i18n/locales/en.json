@@ -12022,7 +12022,7 @@
   "web.notifications.categories.agents": "Agents",
   "web.notifications.categories.billing": "Billing and usage",
   "web.notifications.categories.organization": "Organisation",
-  "web.notifications.categories.organization_personalSpace": "Personal space",
+  "web.notifications.categories.organization_personalSpace": "Invitations",
   "web.notifications.categories.security": "Security",
   "web.notifications.categories.specs": "Specs",
   "web.notifications.email.api_token.expiring.action_personal": "Manage your API tokens",

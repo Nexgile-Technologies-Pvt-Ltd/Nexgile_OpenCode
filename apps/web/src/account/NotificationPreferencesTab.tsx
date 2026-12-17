@@ -15,7 +15,7 @@ import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react
 import { useTranslation } from 'react-i18next'
 import { NOTIFICATION_TYPES_PUBLIC } from '@nexgile/platform-client'
 import { SecondaryButton } from '../pages/page-parts'
-import { descriptionKeyOf, type NotificationTypeInfo } from '../notifications/catalogue'
+import { descriptionKeyOf, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
 import { browserNotifications, browserNotificationSwitch, toastError } from '../notifications/runtime'
 import { platform } from '../shell/platform'
 import { useSession } from '../shell/session'
@@ -72,13 +72,16 @@ export default function NotificationPreferencesTab() {
     return () => clearTimeout(timer)
   }, [snap.savedRound])
 
-  const groups = useMemo(() => typesByCategory(NOTIFICATION_TYPES_PUBLIC), [])
   const mandatoryNote = `${id}-mandatory`
   const scoped = orgId ? memberships.find(m => m.orgId === orgId) : undefined
   const orgName = scoped ? spaceName(scoped, t) : ''
   // ADR 0014: the sentences about every space, and the types as they read in the chosen space (with one space, in it)
   const every = everySpaceWording(memberships)
-  const wording = spaceWording(scoped ?? (memberships.length === 1 ? memberships[0] : undefined))
+  const space = scoped ?? (memberships.length === 1 ? memberships[0] : undefined)
+  const wording = spaceWording(space)
+  // and without the types a personal space is never sent (a new member, single sign-on, the space's own deletion)
+  const personal = space?.personal === true
+  const groups = useMemo(() => typesByCategory(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal })), [personal])
 
   const change = (info: NotificationTypeInfo, channel: PreferenceChannel, enabled: boolean) => store.set({ orgId, type: info.type, channel, enabled }, info)
 

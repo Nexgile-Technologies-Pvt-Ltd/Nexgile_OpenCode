@@ -23,6 +23,19 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
   return BY_TYPE.get(type)
 }
 
+/**
+ * ADR 0014: the types a personal space is never sent. `authorize()` refuses there what they report
+ * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), and each of
+ * their sentences speaks of an organisation or of its other people. The preferences page leaves them out where
+ * its settings are for a personal space, so no row there is about an organisation the person does not have.
+ */
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['member.joined', 'org.deletion_scheduled', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed'])
+
+/** The types to list for a space: all of them, or in a personal space those it can be sent. */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean } | null | undefined): readonly T[] {
+  return space?.personal === true ? types.filter(info => !NEVER_IN_A_PERSONAL_SPACE.has(info.type)) : types
+}
+
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
 export function isEmailOnly(info: Pick<NotificationTypeInfo, 'defaults'>): boolean {
   return !info.defaults.inApp
