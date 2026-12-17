@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { USAGE_METERS } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { barWidth, currencyDigits, formatBytes, formatDay, formatDuration, formatLimitValue, formatMeterValue, formatMicroUsd, formatPrice, meterLevel } from '../usage-format'
-import { chartValue, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, usageExportFileName } from '../pages/usage-model'
+import { chartValue, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, shownInSpace, usageExportFileName } from '../pages/usage-model'
 
 const words = en as Record<string, string>
 
@@ -49,6 +49,14 @@ describe('formatMeterValue', () => {
   test('every PLT-11 meter and limit has its words in en.json', () => {
     for (const meter of USAGE_METERS) expect(words[METER_KEYS[meter]!], meter).toBeString()
     for (const key of Object.values(LIMIT_KEYS)) expect(words[key], key).toBeString()
+  })
+})
+
+describe('shownInSpace', () => {
+  test('a personal space lists no members limit and no members meter; an organisation lists every one', () => {
+    const keys = [...Object.keys(LIMIT_KEYS), ...USAGE_METERS]
+    expect(keys.filter(key => !shownInSpace(key, false))).toEqual([])
+    expect(keys.filter(key => !shownInSpace(key, true))).toEqual(['members.max', 'members'])
   })
 })
 

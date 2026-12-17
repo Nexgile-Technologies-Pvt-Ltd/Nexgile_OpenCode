@@ -12881,6 +12881,7 @@
   "web.settings.network.title": "Network access",
   "web.settings.notAllowed": "Your role in this organisation can't open this page or do this. Ask an owner or admin.",
   "web.settings.notAllowedTitle": "Not available to your role",
+  "web.settings.notAllowedTitle_personalSpace": "Not in a personal space",
   "web.settings.notAllowed_personalSpace": "A personal space does not have this page or action. To work with other people, create an organisation.",
   "web.settings.pickerChoose": "Choose a page",
   "web.settings.pickerLabel": "Settings page",

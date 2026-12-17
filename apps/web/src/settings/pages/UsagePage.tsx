@@ -39,6 +39,7 @@ import {
   defaultDailyRange,
   LIMIT_KEYS,
   METER_KEYS,
+  shownInSpace,
   usageExportFileName,
   type DailyGroup,
 } from './usage-model'
@@ -78,7 +79,7 @@ function PlanBlock() {
             <span className="text-foreground/70"> · {t('web.settings.usage.plan.resets', { date: formatShortDateTime(state.data.periodEnd, locale) ?? '' })}</span>
           </p>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-label-sm sm:grid-cols-2">
-            {Object.entries(state.data.limits).map(([key, value]) => (
+            {Object.entries(state.data.limits).filter(([key]) => shownInSpace(key, org.personal)).map(([key, value]) => (
               <div key={key} className="flex justify-between gap-3 border-b border-border/50 py-1" data-usage-limit={key}>
                 <dt className="text-foreground/70">{LIMIT_KEYS[key] ? t(LIMIT_KEYS[key]!) : key}</dt>
                 <dd className="text-right font-medium tabular-nums">{formatLimitValue(key, value, locale) ?? t('web.settings.usage.noLimit')}</dd>
@@ -126,9 +127,11 @@ function MetersSection() {
 
 function MetersTable({ summary }: { summary: Summary }) {
   const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
   const id = useId()
   const locale = i18n.language || 'en'
-  if (summary.meters.length === 0) return <p className="text-label-sm text-foreground/70">{t('web.settings.usage.meters.empty')}</p>
+  const meters = summary.meters.filter(m => shownInSpace(m.meter, org.personal))
+  if (meters.length === 0) return <p className="text-label-sm text-foreground/70">{t('web.settings.usage.meters.empty')}</p>
   return (
     // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
     <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
@@ -143,7 +146,7 @@ function MetersTable({ summary }: { summary: Summary }) {
           </tr>
         </thead>
         <tbody>
-          {summary.meters.map(m => {
+          {meters.map(m => {
             const level = meterLevel(m.percent)
             const estimate = m.meter === 'ai.cost_estimate_microusd'
             const used = formatMeterValue(m.meter, m.used, locale)

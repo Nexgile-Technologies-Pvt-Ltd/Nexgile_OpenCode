@@ -43,7 +43,7 @@ import {
   type BillingProblem,
   type BillingViewData,
 } from './billing-model'
-import { LIMIT_KEYS } from './usage-model'
+import { LIMIT_KEYS, shownInSpace } from './usage-model'
 
 type Plan = z.infer<typeof BillingPlanList>['items'][number]
 
@@ -209,6 +209,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function PlanCard({ plan, locale, canBuy, busy, onChoose }: { plan: Plan; locale: string; canBuy: boolean; busy: string | null; onChoose(): void }) {
   const { t } = useTranslation()
+  const org = useCurrentOrg()
   const price = plan.displayPrice ? formatPrice(plan.displayPrice, locale) : null
   return (
     <li className={`flex flex-col gap-2 rounded-md border p-4 ${plan.current ? 'border-accent' : 'border-border'}`} data-billing-plan-card={plan.id}>
@@ -220,7 +221,7 @@ function PlanCard({ plan, locale, canBuy, busy, onChoose }: { plan: Plan; locale
         {price && plan.displayPrice ? t(plan.displayPrice.interval === 'year' ? 'web.settings.billing.pricePerYear' : 'web.settings.billing.pricePerMonth', { price }) : t('web.settings.billing.noPrice')}
       </p>
       <dl className="flex flex-col gap-0.5 text-label-sm text-foreground/80">
-        {CARD_LIMITS.filter(key => Object.hasOwn(plan.limits, key)).map(key => (
+        {CARD_LIMITS.filter(key => Object.hasOwn(plan.limits, key) && shownInSpace(key, org.personal)).map(key => (
           <div key={key} className="flex justify-between gap-2">
             <dt>{t(LIMIT_KEYS[key]!)}</dt>
             <dd className="tabular-nums">{formatLimitValue(key, plan.limits[key] ?? null, locale) ?? t('web.settings.usage.noLimit')}</dd>

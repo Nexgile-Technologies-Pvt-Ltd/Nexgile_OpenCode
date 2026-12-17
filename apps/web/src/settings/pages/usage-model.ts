@@ -35,6 +35,17 @@ export const LIMIT_KEYS: Readonly<Record<string, string>> = {
   'quota.grace_percent': 'web.settings.usage.limit.grace',
 }
 
+/**
+ * The limit and the meter that count a team. A personal space has one member, its owner, and never another
+ * (ADR 0014): there they say nothing, and "Members 50" reads as if people could be added.
+ */
+const TEAM_ONLY: ReadonlySet<string> = new Set(['members.max', 'members'])
+
+/** Whether a page of this kind of space lists the limit or the meter `key`: a personal space's leaves out a team's. */
+export function shownInSpace(key: string, personal: boolean): boolean {
+  return !(personal && TEAM_ONLY.has(key))
+}
+
 /** The groupings the daily view offers (PLT-11's `groupBy`); `''` is the day's total. */
 export const DAILY_GROUPS = ['', 'workspace', 'user', 'resourceClass', 'model'] as const
 export type DailyGroup = (typeof DAILY_GROUPS)[number]
