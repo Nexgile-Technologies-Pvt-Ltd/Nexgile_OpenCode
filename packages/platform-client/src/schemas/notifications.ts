@@ -68,6 +68,8 @@ export const UnsubscribeScope = z.enum(['type', 'digest', 'all'])
 
 export const UnsubscribeDescription = z.strictObject({
   orgName: z.string().max(200).nullable(),
+  /** Set when the space is the person's personal space (ADR 0014): the page words its question for one, without `orgName`. */
+  personal: z.literal(true).optional(),
   /** The type a `type` token turns off; null for `digest` (every batched type) and `all`. */
   type: NotificationTypeName.nullable(),
   typeTitleKey: z.string().max(200).nullable(),

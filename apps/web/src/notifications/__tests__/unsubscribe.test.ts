@@ -4,6 +4,7 @@
  * an expired or changed token gives the expired message, anything else the failure message.
  */
 import { describe, expect, test } from 'bun:test'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { describeToken, questionOf, readUnsubscribeToken, takeUnsubscribeToken, unsubscribeWithToken, type Description } from '../unsubscribe'
 import { refused, scriptedClient } from './fixtures'
 
@@ -86,6 +87,20 @@ describe('questionOf', () => {
     expect(questionOf(description({ scope: 'digest', type: null, typeTitleKey: null }), title)).toEqual({ key: 'web.notifications.unsubscribe.question.digest', values: { org: 'Acme Dev' } })
     expect(questionOf(description({ orgName: null }), title).key).toBe('web.notifications.unsubscribe.question.typeNoOrg')
     expect(questionOf(description({ orgName: null, scope: 'all' }), title).key).toBe('web.notifications.unsubscribe.question.allNoOrg')
+  })
+
+  test('a personal space gets its own wording, in each scope, and not without a space', () => {
+    const personal = { org: 'Personal', context: 'personalSpace' }
+    expect(questionOf(description({ orgName: 'Personal', personal: true }), title)).toEqual({ key: 'web.notifications.unsubscribe.question.type', values: { type: '<web.notifications.types.thread.failed.title>', ...personal } })
+    expect(questionOf(description({ orgName: 'Personal', personal: true, scope: 'all', type: null, typeTitleKey: null }), title)).toEqual({ key: 'web.notifications.unsubscribe.question.all', values: personal })
+    expect(questionOf(description({ orgName: 'Personal', personal: true, scope: 'digest', type: null, typeTitleKey: null }), title)).toEqual({ key: 'web.notifications.unsubscribe.question.digest', values: personal })
+    expect(questionOf(description({ orgName: null, personal: true, scope: 'all' }), title)).toEqual({ key: 'web.notifications.unsubscribe.question.allNoOrg', values: { org: '' } })
+    // Each of the three has its second wording in en.json, and none shows the stored name
+    for (const scope of ['type', 'digest', 'all']) {
+      const text = (en as Record<string, string>)[`web.notifications.unsubscribe.question.${scope}_personalSpace`]
+      expect(text).toContain('your personal space')
+      expect(text).not.toContain('{{org}}')
+    }
   })
 
   test("a title key outside web.notifications.types is not looked up (the server's answer never picks any en.json text)", () => {

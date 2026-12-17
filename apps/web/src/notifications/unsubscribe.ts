@@ -9,6 +9,7 @@
  */
 import type { z } from 'zod'
 import type { PlatformClient, UnsubscribeDescription } from '@nexgile/platform-client'
+import { PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
 
 export type Description = z.infer<typeof UnsubscribeDescription>
 
@@ -76,13 +77,17 @@ export async function unsubscribeWithToken(client: Pick<PlatformClient, 'call'>,
   }
 }
 
-/** The en.json key and values of the question for a description. */
+/**
+ * The en.json key and values of the question for a description. For a personal space (ADR 0014) the values ask for
+ * its wording ("from your personal space"): its stored name is the word "Personal", which is not a name to show.
+ */
 export function questionOf(description: Description, typeTitle: (key: string) => string): { key: string; values: Record<string, string> } {
   const org = description.orgName ?? ''
   const suffix = org ? '' : 'NoOrg'
+  const space: Record<string, string> = org && description.personal === true ? { org, context: PERSONAL_SPACE_CONTEXT } : { org }
   if (description.scope === 'type' && description.typeTitleKey && description.typeTitleKey.startsWith('web.notifications.types.')) {
-    return { key: `web.notifications.unsubscribe.question.type${suffix}`, values: { type: typeTitle(description.typeTitleKey), org } }
+    return { key: `web.notifications.unsubscribe.question.type${suffix}`, values: { type: typeTitle(description.typeTitleKey), ...space } }
   }
-  if (description.scope === 'digest') return { key: `web.notifications.unsubscribe.question.digest${suffix}`, values: { org } }
-  return { key: `web.notifications.unsubscribe.question.all${suffix}`, values: { org } }
+  if (description.scope === 'digest') return { key: `web.notifications.unsubscribe.question.digest${suffix}`, values: space }
+  return { key: `web.notifications.unsubscribe.question.all${suffix}`, values: space }
 }

@@ -339,7 +339,7 @@ The routes are public (no cookie, no session), 30 requests a minute per address:
 | Route | What it does |
 |---|---|
 | `POST /api/v1/notifications/unsubscribe?t=…` | A mail client's one-click request (`multipart/form-data` or `application/x-www-form-urlencoded`, body `List-Unsubscribe=One-Click`), or the page with `{ t }` as JSON; at most 4 KiB. A valid token turns its emails off and answers 200 `{"ok":true}`, also when they were off already, with no redirect and no cookie. A bad or expired token answers 400 and changes nothing. A `GET` answers 405 and changes nothing, so link scanners cannot unsubscribe anyone. Audited `email.unsubscribed` (the person as actor, `via` `one_click` or `page`) when something changed. |
-| `POST /api/v1/notifications/unsubscribe/describe` | `{ t }` → `{ orgName, type, typeTitleKey, scope, expired }`; changes nothing. |
+| `POST /api/v1/notifications/unsubscribe/describe` | `{ t }` → `{ orgName, personal?, type, typeTitleKey, scope, expired }`; changes nothing. `personal: true` marks the person's personal space (ADR 0014): the page asks "Stop all emails from your personal space?" and does not show `orgName`. |
 
 **Rotating the key.** Put the old key in `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (comma-separated) and set a new
 `PLATFORM_UNSUBSCRIBE_KEY`. Links signed with the old key keep working; remove it after 90 days, when every link it

@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
+import { spaceWording } from '../shell/space-wording'
 import { describeToken, questionOf, takeUnsubscribeToken, unsubscribeWithToken, type UnsubscribeState } from './unsubscribe'
 
 const SETTINGS_PATH = '/account/notifications'
@@ -75,7 +76,8 @@ export default function UnsubscribePage() {
   if (state.step === 'loading') {
     body = <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>
   } else if (state.step === 'confirm' || state.step === 'sending') {
-    const question = questionOf(state.description, key => t(key))
+    // The type's title reads as it does in that space too (ADR 0014)
+    const question = questionOf(state.description, key => t(key, spaceWording(state.description)))
     body = (
       <>
         <p className="text-label text-foreground" data-unsubscribe-question="">{t(question.key, question.values)}</p>

@@ -4,10 +4,12 @@
  * - The mechanism (`space-wording.tsx`), on the real i18next and react-i18next: under `SpaceWording personal` every
  *   lookup reads the `_personalSpace` variant of a key when there is one, plural forms included, and the key itself
  *   when there is none; under an organisation nothing changes.
- * - The guard, on en.json: every sentence that says "organisation" has a personal wording, or is in
- *   `space-wording-keeps.ts` with the reason it needs none. A new sentence that says "organisation" fails here until
- *   someone decides which it is. That is every sentence, the shared app's included: a workspace page shows the shared
- *   app (packages/app-ui) in the browser, where its Settings pages once still said "Organisation skills".
+ * - The guard, on en.json: every sentence that reads wrong in a personal space has a personal wording, or is in
+ *   `space-wording-keeps.ts` with the reason it needs none. That is a sentence that says "organisation", one that is
+ *   given the open space's name (a personal space is shown as "Personal", and "Workspaces of Personal" is not a
+ *   sentence), and one that speaks of teammates, other members or admins. A new one fails here until someone decides
+ *   which it is. That is every sentence, the shared app's included: a workspace page shows the shared app
+ *   (packages/app-ui) in the browser, where its Settings pages once still said "Organisation skills".
  */
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -205,6 +207,12 @@ const STRINGS_EN = en as Record<string, string>
 const SUFFIX = `_${PERSONAL_SPACE_CONTEXT}`
 const PLURAL = /_(?:zero|one|two|few|many|other)$/
 const SAYS_ORGANISATION = /organi[sz]ation/i
+/** The open space's name, handed to a sentence. In a personal space that is the word "Personal", not a name. */
+const NAMES_THE_SPACE = /\{\{\s*(?:org|orgName|organisation)\s*\}\}/
+/** The other people of a space: a personal space has none, and nobody in it has a role below owner. */
+const SPEAKS_OF_OTHERS = /\b(?:your team|team's|teammates?|every member|other members|an admin|admins|admin or owner|owner or admin)\b/i
+/** Whether a sentence reads wrong in a personal space as it is, so needs a second wording or a reason for none. */
+const readsWrongInPersonalSpace = (text: string) => SAYS_ORGANISATION.test(text) || NAMES_THE_SPACE.test(text) || SPEAKS_OF_OTHERS.test(text)
 /** What a personal wording must not call the space ("your organisations", the person's others, is not that). */
 const CALLS_IT_AN_ORGANISATION = /\b(?:this|your|the) organi[sz]ation(?!s)/i
 
@@ -219,19 +227,19 @@ describe('the wording of a personal space in en.json', () => {
   const keys = Object.keys(STRINGS_EN)
   const variants = keys.filter(isVariant)
 
-  test('every sentence that says "organisation" has a personal wording, or a recorded reason for none', () => {
-    const undecided = keys.filter(key => !isVariant(key) && SAYS_ORGANISATION.test(STRINGS_EN[key]!) && !(variantOf(key) in STRINGS_EN) && !(key in KEEPS_ORGANISATION_WORDING))
+  test('every sentence that says "organisation", names the space or speaks of its other people has a personal wording, or a recorded reason for none', () => {
+    const undecided = keys.filter(key => !isVariant(key) && readsWrongInPersonalSpace(STRINGS_EN[key]!) && !(variantOf(key) in STRINGS_EN) && !(key in KEEPS_ORGANISATION_WORDING))
     // Each key here needs `<key>_personalSpace` in en.json, or an entry in space-wording-keeps.ts
     expect(undecided).toEqual([])
   })
 
-  test('a kept sentence is a sentence that still says "organisation", has no personal wording, and names its reason', () => {
+  test('a kept sentence is a sentence that still reads wrong in a personal space, has no personal wording, and names its reason', () => {
     for (const [key, reason] of Object.entries(KEEPS_ORGANISATION_WORDING)) {
-      expect({ key, exists: key in STRINGS_EN, says: SAYS_ORGANISATION.test(STRINGS_EN[key] ?? ''), variant: variantOf(key) in STRINGS_EN, reason: reason in KEEP_REASONS }).toEqual({ key, exists: true, says: true, variant: false, reason: true })
+      expect({ key, exists: key in STRINGS_EN, says: readsWrongInPersonalSpace(STRINGS_EN[key] ?? ''), variant: variantOf(key) in STRINGS_EN, reason: reason in KEEP_REASONS }).toEqual({ key, exists: true, says: true, variant: false, reason: true })
     }
   })
 
-  test('a personal wording has its base key, keeps its placeholders, differs from it, and never calls the space an organisation', () => {
+  test('a personal wording has its base key, keeps its placeholders, differs from it, and never calls the space an organisation, names it or speaks of other people in it', () => {
     expect(variants.length).toBeGreaterThan(100)
     const placeholders = (text: string) => [...text.matchAll(/\{\{\s*([\w.]+)/g)].map(m => m[1]).sort()
     for (const key of variants) {
@@ -240,6 +248,7 @@ describe('the wording of a personal space in en.json', () => {
       expect({ key, base: base in STRINGS_EN }).toEqual({ key, base: true })
       expect({ key, same: text === STRINGS_EN[base] }).toEqual({ key, same: false })
       expect({ key, calls: CALLS_IT_AN_ORGANISATION.test(text) }).toEqual({ key, calls: false })
+      expect({ key, names: NAMES_THE_SPACE.test(text), others: SPEAKS_OF_OTHERS.test(text) }).toEqual({ key, names: false, others: false })
       // Every value the base sentence is given still has a place, except a name the personal wording does not need
       const extra = placeholders(text).filter(name => !placeholders(STRINGS_EN[base]!).includes(name))
       expect({ key, extra }).toEqual({ key, extra: [] })

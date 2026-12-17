@@ -480,7 +480,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         open={open}
         changed={changed}
         outdated={outdatedId !== null && outdatedId === state.view}
-        shareable={!myWork}
+        shareable={!myWork && !org.personal}
         canShare={canEdit}
         busy={viewBusy}
         problem={viewProblem}

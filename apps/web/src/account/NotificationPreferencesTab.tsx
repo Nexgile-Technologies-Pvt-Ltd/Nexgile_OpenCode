@@ -110,7 +110,7 @@ export default function NotificationPreferencesTab() {
       {orgId && snap.status === 'ready' && (
         hasOwnRows(snap.rows, orgId) ? (
           <div className="flex flex-wrap items-center gap-3 text-label-sm" data-preferences-own="">
-            <span className="text-foreground/70">{t('web.notifications.preferences.ownSettings', { org: orgName })}</span>
+            <span className="text-foreground/70">{t('web.notifications.preferences.ownSettings', { ...spaceWording(scoped), org: orgName })}</span>
             <SecondaryButton onClick={() => void store.reset(orgId)} disabled={snap.resetting || snap.saving > 0} data-preferences-reset="">
               {t('web.notifications.preferences.reset')}
             </SecondaryButton>

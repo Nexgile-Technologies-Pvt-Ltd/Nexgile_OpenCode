@@ -15,7 +15,7 @@ import { addressHash } from '../src/notifications/email/suppressions.ts'
 import { createNotifier, type Notifier } from '../src/notifications/notify.ts'
 import { signUnsubscribeToken, type UnsubscribeScope } from '../src/notifications/unsubscribe-token.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
-import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
+import { BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
 let ctx: TwoOrgContext
@@ -170,6 +170,17 @@ describe('notifications.unsubscribe', () => {
     f.set('List-Unsubscribe', 'One-Click')
     expect((await rotated.fetch(URL_OF(previous), { method: 'POST', body: f })).status).toBe(200)
     expect(await emailSwitches(viewer)).toEqual([{ type: 'thread.finished', enabled: false }])
+  })
+
+  test('describe marks a personal space, so the page words its question for one instead of showing its stored name', async () => {
+    const ada = await w.signIn(uniqueEmail('unsub-ada'))
+    const made = await w.call(ada, 'POST', '/api/v1/me/personal-space')
+    expect(made.status).toBe(200)
+    const space = made.body.org as { id: string; name: string }
+    const t = signUnsubscribeToken(key(), { userId: ada.userId, orgId: space.id, scope: 'all', type: null }, now())
+    const d = await w.call(null, 'POST', '/api/v1/notifications/unsubscribe/describe', { t })
+    expect(d.status).toBe(200)
+    expect(d.body).toEqual({ orgName: 'Personal', personal: true, type: null, typeTitleKey: null, scope: 'all', expired: false })
   })
 
   test('digest scope turns off every batched type; all scope suppresses the address until the person turns an email back on', async () => {

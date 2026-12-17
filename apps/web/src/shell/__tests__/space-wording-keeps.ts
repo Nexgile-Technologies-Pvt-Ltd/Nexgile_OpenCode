@@ -1,8 +1,11 @@
 /**
- * The sentences of en.json that say "organisation" and have no wording for a personal space (ADR 0014), each with the
- * reason it needs none. `space-wording.test.tsx` fails for a sentence that says "organisation" and is neither here nor
- * has a `_personalSpace` variant in en.json, and for an entry here that no longer applies. That holds for every
- * sentence: the web app's own, and the shared app's (packages/app-ui), which a workspace page shows in the browser.
+ * The sentences of en.json that read wrong in a personal space (ADR 0014) and have no wording for one, each with the
+ * reason it needs none. A sentence reads wrong there when it says "organisation", when it is given the open space's
+ * name (`{{org}}`, `{{orgName}}`, `{{organisation}}`: a personal space shows the word "Personal" for it, so the
+ * sentence would say "Workspaces of Personal"), or when it speaks of teammates, other members or admins, which a
+ * personal space does not have. `space-wording.test.tsx` fails for such a sentence that is neither here nor has a
+ * `_personalSpace` variant in en.json, and for an entry here that no longer applies. That holds for every sentence:
+ * the web app's own, and the shared app's (packages/app-ui), which a workspace page shows in the browser.
  *
  * Before adding a key, ask whether a person in their personal space can read the sentence. If they can, write its
  * `<key>_personalSpace` in en.json instead.
@@ -167,4 +170,57 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.sso.enforcement.confirmDescription': 'team',
   'web.sso.enforcement.description': 'team',
   'web.sso.testFailed.seats_full': 'team',
+
+  // The open space's name inside a sentence, or its other people: what a personal space cannot be asked or told.
+  // Cloud workspaces and the shared app
+  'cloud.newWorkspace.askAdmin': 'team',
+  'settings.account.cloud.description': 'desktop',
+  'specs.workItems.desktop.signInDescription': 'desktop',
+
+  // Specs: what a role below owner is told, a mention of someone else, and a view shared with other members
+  'specs.automations.editor.readOnly': 'team',
+  'specs.automations.editor.webhookAdminOnly': 'team',
+  'specs.automations.errors.riskySetting': 'team',
+  'specs.comments.errors.mentionNotMember': 'team',
+  'specs.members.descriptionReadOnly': 'team',
+  'specs.members.help.owner': 'team',
+  'specs.skillsLibrary.errors.selfReviewNotAllowed': 'team',
+  'specs.views.deleteShared': 'team',
+  'specs.views.share': 'team',
+  'specs.views.shareHint': 'team',
+
+  // Emails a personal space never gets: an invitation, a new member, its own deletion, single sign-on
+  'web.notifications.email.invitation.received.body': 'organisations',
+  'web.notifications.email.invitation.received.subject': 'organisations',
+  'web.notifications.email.invitation.received.subject_anonymous': 'organisations',
+  'web.notifications.email.member.joined.subject': 'team',
+  'web.notifications.email.member.joined.subject_anonymous': 'team',
+  'web.notifications.email.org.deletion_scheduled.body': 'team',
+  'web.notifications.email.org.deletion_scheduled.subject': 'team',
+  'web.notifications.email.roles.admin': 'team',
+  'web.notifications.email.sso.break_glass_used.subject': 'team',
+  'web.notifications.email.sso.certificate_expiring.body': 'team',
+  'web.notifications.email.sso.certificate_expiring.subject': 'team',
+  'web.notifications.email.sso.domain_lapsed.body': 'team',
+  'web.notifications.email.sso.domain_lapsed.subject': 'team',
+
+  // Creating or joining an organisation, and the name a person gives themselves
+  'web.orgs.create.nameHint': 'organisations',
+  'web.welcome.invitationHint': 'organisations',
+  'web.welcome.you.description': 'organisations',
+
+  // Settings: members, a role below owner, leaving, deleting or handing over the space, and a workspace whose owner left
+  'web.privacy.export.bySomeoneElse': 'team',
+  'web.privacy.export.notAllowed': 'team',
+  'web.settings.general.deleteConfirmTitle': 'team',
+  'web.settings.general.leaveConfirm': 'team',
+  'web.settings.general.readOnly': 'team',
+  'web.settings.general.transferConfirm': 'team',
+  'web.settings.general.transferred': 'team',
+  'web.settings.invitations.caption': 'team',
+  'web.settings.members.caption': 'team',
+  'web.settings.members.inviteNotAllowed': 'team',
+  'web.settings.members.inviteTitle': 'team',
+  'web.settings.network.readOnly': 'team',
+  'web.settings.workspaces.transferNoOne': 'team',
 }

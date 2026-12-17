@@ -127,14 +127,14 @@ export default function ApiTokensTab() {
       )}
 
       {org && list.status === 'ready' && rows.length === 0 && (
-        <p className="rounded-md border border-border px-4 py-6 text-center text-label-sm text-foreground/70" data-api-tokens-empty="">{t('web.apiTokens.list.empty', { org: spaceName(org, t) })}</p>
+        <p className="rounded-md border border-border px-4 py-6 text-center text-label-sm text-foreground/70" data-api-tokens-empty="">{t('web.apiTokens.list.empty', { ...spaceWording(org), org: spaceName(org, t) })}</p>
       )}
 
       {org && rows.length > 0 && (
         // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
         <div className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
           <table className="w-full border-collapse text-left text-label-sm" data-api-tokens-table="">
-            <caption id={`${id}-caption`} className="sr-only">{t('web.apiTokens.list.caption', { org: spaceName(org, t) })}</caption>
+            <caption id={`${id}-caption`} className="sr-only">{t('web.apiTokens.list.caption', { ...spaceWording(org), org: spaceName(org, t) })}</caption>
             <thead>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.apiTokens.list.name')}</th>

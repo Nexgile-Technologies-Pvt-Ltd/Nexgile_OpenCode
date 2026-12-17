@@ -143,11 +143,11 @@ export function unsubscribeHandlers(deps: AppDeps): {
         const v = verifyUnsubscribeToken(keys, body.t, now())
         if (!v.ok) throw badToken()
         const c = v.claims
-        const [org] = await deps.db.withOrg(c.orgId, (tx) => tx.named('email.unsubscribe_org')<{ name: string }>`select name from organizations where id = ${c.orgId} and deleted_at is null`, {
+        const [org] = await deps.db.withOrg(c.orgId, (tx) => tx.named('email.unsubscribe_org')<{ name: string; personal: boolean }>`select name, personal from organizations where id = ${c.orgId} and deleted_at is null`, {
           name: 'email.unsubscribe_describe',
         })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { orgName: org?.name ?? null, type: c.type, typeTitleKey: c.type ? titleKey(c.type) : null, scope: c.scope, expired: v.expired }
+        return { orgName: org?.name ?? null, ...(org?.personal ? { personal: true as const } : {}), type: c.type, typeTitleKey: c.type ? titleKey(c.type) : null, scope: c.scope, expired: v.expired }
       },
     },
   }
