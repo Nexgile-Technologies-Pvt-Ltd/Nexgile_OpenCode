@@ -7,8 +7,8 @@ Staging runs on Fly.io, behind Cloudflare ([ADR 0015](../adr/0015-fly-and-cloudf
 Everything is in Fly.io's organisation `personal`, region `iad` (Ashburn, Virginia), and is made with `flyctl` from the
 files under `infra/fly/staging`. Nothing here is made by OpenTofu.
 
-**State on 17 December 2026: the move is under way.** The database app holds a rehearsal copy, the two Workers are
-uploaded without a route, and staging still answers from AWS. This paragraph goes when the switch is made.
+Staging moved here from AWS on 17 December 2026; [the record of the move](#the-move-from-aws-17-december-2026) is at
+the end of this page.
 
 ## What exists
 
@@ -24,6 +24,13 @@ uploaded without a route, and staging still answers from AWS. This paragraph goe
 | `nexgile-staging-frames` | The frames' files, and nothing else | `infra/cloudflare/staging/frames/wrangler.jsonc` | `frames.staging.nexgileaicore.com` |
 
 Both run the same code, `infra/cloudflare/worker/site.ts` ([The edge](#the-edge-cloudflare) below).
+
+| Tigris bucket | What it holds | Made with |
+| --- | --- | --- |
+| `nexgile-staging-objects` | Uploads and attachments | `fly storage create --org personal --name <bucket>` |
+| `nexgile-staging-exports` | Exports, for 8 days | The same |
+
+Tigris is Fly.io's S3-compatible object storage, billed through Fly.io ([Object storage](#object-storage) below).
 
 **Not built yet:** runners. `NEXGILE_CLOUD=fly` names the runner provider `fly-machines`, which does not exist, so
 platform-api starts without one: creating or starting a workspace answers 503 `unavailable`
@@ -80,7 +87,8 @@ A restore into an empty server: run `infra/db/bootstrap-roles.sql`, drop the emp
 | `PLATFORM_UNSUBSCRIBE_KEY` | Signs unsubscribe links |
 | `PLATFORM_EDGE_SECRET` | What Cloudflare sends in `X-Nexgile-Edge-Secret` (below) |
 | `PLATFORM_METRICS_TOKEN`, `PLATFORM_OPERATOR_TOKEN` | The internal listener's metrics and the operator routes |
-| `PLATFORM_SMTP_URL` | The mail server |
+| `PLATFORM_SMTP_URL` | The mail server ([Email](#email) below) |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | The one Tigris key that may use both buckets ([Object storage](#object-storage) below) |
 | `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_WEBHOOK_SECRET`, `GITHUB_APP_CLIENT_SECRET` | The GitHub App `nexgile-staging` |
 
 `nexgile-staging-migrate` holds one secret, `DATABASE_URL`, the URL of `nexgile_migrator`. The service never has it.
@@ -109,6 +117,36 @@ From the repository root, with the commit to deploy checked out:
    of `infra/fly/staging/migrate/fly.toml`).
 2. The service: the `fly deploy` command at the top of `infra/fly/staging/api/fly.toml`. Fly.io builds the image on its
    own builder, so no local Docker is needed, and replaces the Machine once `/readyz` answers.
+
+## Object storage
+
+platform-api's two buckets are on Tigris, reached with the `s3` driver ([object-storage.md](object-storage.md)) at
+`https://fly.storage.tigris.dev`, region `auto` (the `OBJECT_STORAGE_*` settings in `infra/fly/staging/api/fly.toml`).
+platform-api does not start while either bucket does not answer.
+
+- **One key for both.** `fly storage create` makes one key per bucket, and that key may use that bucket alone. The
+  service takes one key, so the key of `nexgile-staging-objects` was given the role Editor on both buckets in the
+  Tigris console (Access keys, the key, Bucket roles; the console opens from a bucket's name on Fly.io's Tigris page).
+  That key is the app's two `OBJECT_STORAGE_*` secrets. `fly storage create` prints a new key, once: send its output to
+  a file made under `umask 077`, never to a terminal or a log.
+- **Settings.** CORS is what AWS's buckets had: `objects` allows PUT, and `exports` PUT and GET, from the app's origin
+  with the `content-type` header, for an hour. `exports` has a lifecycle rule that deletes an object after 8 days.
+  Nothing is public: an anonymous listing answers 403.
+- **What `storage.ts check` reports here.** Tigris takes a lifecycle rule only if it expires objects, so no rule
+  aborts an incomplete multipart upload after a day and none removes non-current versions. `GetBucketEncryption` and
+  `GetPublicAccessBlock` answer `NotImplemented`, so the check cannot read either setting. Versioning is not on for
+  `objects`.
+
+## Email
+
+platform-api sends mail through `PLATFORM_SMTP_URL`, and a code by email is staging's only way to sign in.
+
+**Not working yet (17 December 2026).** The secret holds a placeholder address that nothing listens on, so a send
+fails at once: nobody new can sign in, and a session that existed before the move still works. The owner chose the
+Microsoft 365 mailbox `notifications@nexgile.com` (`smtp.office365.com`, port 587, STARTTLS). That needs authenticated
+SMTP switched on for the mailbox in Microsoft 365, its password as the secret's, and that mailbox as
+`PLATFORM_EMAIL_FROM` in `fly.toml`, because Microsoft 365 refuses a sender the mailbox may not send as. The records
+Amazon SES used under `staging.nexgileaidynamics.com` went with the Route 53 zone.
 
 ## The edge: Cloudflare
 
@@ -206,6 +244,47 @@ not (an entry module that exports anything but the Worker, which is why `index.t
   page of the dashboard.
 - **No request log at the edge.** `observability` is off in both files: a URL can carry a one-time code (a sign-in
   callback, an unsubscribe link). platform-api's own log has every API request, with the address the Worker passed.
+- **The caller's address.** The Worker sets `X-Forwarded-For` to the one address Cloudflare saw. Fly.io's proxy then
+  appends two entries of its own, the address that called it (Cloudflare's) and its own, so the caller is the third
+  entry from the right and `PLATFORM_TRUST_PROXY_HOPS` is `3`. Measured on 17 December 2026: through the Worker, a
+  call is logged with the caller's own address, also when it sends a forged `X-Forwarded-For` or
+  `X-Nexgile-Edge-Secret`. If the access line's `client_ip` ever shows Cloudflare's or Fly.io's address, the chain has
+  changed: count again before trusting a per-address limit or an audit row.
+- **Certificates.** Each Custom Domain got an Advanced Certificate from Cloudflare (Google Trust Services, for the
+  zone, the host and `*.<host>`) at no charge, about three minutes after the deploy that attached it. Until it is
+  issued the host does not answer over TLS.
 - **DNS.** The Custom Domains are records in the Cloudflare zones `nexgileaidynamics.com` and `nexgileaicore.com`. On
   AWS, `staging.<zone>` was delegated to Route 53 by four NS records in each zone; with those records in place the
-  Custom Domains cannot answer, so the switch removes them.
+  Custom Domains cannot answer, so the switch removed them.
+
+## The move from AWS (17 December 2026)
+
+Staging ran on AWS (EKS, RDS, CloudFront; [infrastructure.md](infrastructure.md)) from 16 December 2026. How it moved,
+so the next move can be made the same way:
+
+1. **Rehearsals.** Twice, while AWS still served: a dump of RDS, restored on Fly.io and compared, until the comparison
+   reported nothing but the tables AWS was still writing.
+2. **The freeze**, 18:46:19 UTC. platform-api on AWS was scaled to 0; no connection to the database remained.
+3. **The dump.** `pg_dump --format=custom` of the database `nexgile`, taken by a temporary role that reads every row
+   whatever the policies say (`BYPASSRLS` and `pg_read_all_data`, read-only). Every table's row count and content
+   hash were read before the dump and again after it: the same, byte for byte.
+4. **The restore.** On Fly.io: `infra/db/bootstrap-roles.sql`, then `pg_restore --create --exit-on-error` as the
+   superuser, exit 0. The file on the Machine had the SHA-256 of the file that was dumped.
+5. **The comparison**, source against target, with nothing running on either. Equal in all of it: 140 tables with
+   106,099 rows (each table's row count and a hash over its content), 6 sequences, 1,543 columns, 492 indexes and
+   their validity, 1,193 constraints, 367 policies, the owner, row-level-security flags and privileges of 146
+   relations, 12 functions, 13 triggers, 2 extensions, the default privileges, the 4 roles, the database's and the
+   roles' settings, and the comments. The two `pg_dump --schema-only` texts are the same in all 15,093 lines once
+   three differences of print are taken out: 4 CHECK constraints written with BETWEEN print their ANDs nested on RDS
+   and flat after a restore, and the roles of 118 policies and the GRANT lines of 143 objects come in another order.
+6. **Migrations** on the copy: 84 applied, none pending.
+7. **The switch.** platform-api started on Fly.io with both roles; the eight NS records were removed in Cloudflare;
+   both Workers were deployed with their Custom Domains. Both hosts answered from Cloudflare at 18:56:58 UTC, 10
+   minutes 39 seconds after the freeze.
+8. **Checks on the live hosts.** `web-publish.ts check-headers` passes for both; the API answers through the Worker
+   and refuses a direct call; the caller's address is right and cannot be forged; the file over 25 MiB arrives with
+   the SHA-256 the build recorded.
+
+What did not move: the files of the four workspaces that existed (the owner's decision; their rows did move, and no
+workspace can start until the runner provider exists), and email ([Email](#email) above). Both buckets were empty on
+AWS, so there was nothing to copy. The final dump is kept outside the repository.

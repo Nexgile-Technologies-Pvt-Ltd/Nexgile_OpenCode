@@ -22,8 +22,9 @@ kill_timeout = "35s"
   PLATFORM_PORT = "8080"
   PLATFORM_PUBLIC_URL = "https://app.staging.nexgileaidynamics.com"
   PLATFORM_ALLOWED_ORIGINS = "https://app.staging.nexgileaidynamics.com"
-  # Cloudflare, then Fly.io's proxy: each appends the address it saw to X-Forwarded-For
-  PLATFORM_TRUST_PROXY_HOPS = "2"
+  # The Worker sets X-Forwarded-For to the caller's address alone; Fly.io's proxy then appends two entries, the
+  # address it saw (Cloudflare's) and its own. So the caller is the third from the right (measured, docs/cloud/fly.md).
+  PLATFORM_TRUST_PROXY_HOPS = "3"
   PLATFORM_EMAIL_FROM = "Nexgile Staging <no-reply@staging.nexgileaidynamics.com>"
   # no runner provider exists on Fly.io yet (ADR 0015); the setting is required in staging
   PLATFORM_MAX_RUNNING_RUNNERS = "4"
