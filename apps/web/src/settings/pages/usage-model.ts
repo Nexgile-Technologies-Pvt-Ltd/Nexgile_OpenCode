@@ -50,6 +50,11 @@ export function shownInSpace(key: string, personal: boolean): boolean {
 export const DAILY_GROUPS = ['', 'workspace', 'user', 'resourceClass', 'model'] as const
 export type DailyGroup = (typeof DAILY_GROUPS)[number]
 
+/** The groupings a page of this kind of space offers: a personal space has one member, so none by member. */
+export function dailyGroupsOf(personal: boolean): readonly DailyGroup[] {
+  return personal ? DAILY_GROUPS.filter(group => group !== 'user') : DAILY_GROUPS
+}
+
 export const DAILY_GROUP_KEYS: Readonly<Record<DailyGroup, string>> = {
   '': 'web.settings.usage.daily.groupNone',
   workspace: 'web.settings.usage.daily.groupWorkspace',

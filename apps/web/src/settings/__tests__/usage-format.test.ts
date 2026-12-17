@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { USAGE_METERS } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { barWidth, currencyDigits, formatBytes, formatDay, formatDuration, formatLimitValue, formatMeterValue, formatMicroUsd, formatPrice, meterLevel } from '../usage-format'
-import { chartValue, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, shownInSpace, usageExportFileName } from '../pages/usage-model'
+import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, shownInSpace, usageExportFileName } from '../pages/usage-model'
 
 const words = en as Record<string, string>
 
@@ -57,6 +57,11 @@ describe('shownInSpace', () => {
     const keys = [...Object.keys(LIMIT_KEYS), ...USAGE_METERS]
     expect(keys.filter(key => !shownInSpace(key, false))).toEqual([])
     expect(keys.filter(key => !shownInSpace(key, true))).toEqual(['members.max', 'members'])
+  })
+
+  test('the daily view of a personal space offers no split by member; an organisation offers every one', () => {
+    expect(dailyGroupsOf(false)).toEqual([...DAILY_GROUPS])
+    expect(dailyGroupsOf(true)).toEqual(['', 'workspace', 'resourceClass', 'model'])
   })
 })
 

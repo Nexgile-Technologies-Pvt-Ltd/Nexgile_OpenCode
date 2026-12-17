@@ -31,7 +31,7 @@ import {
   CHART_UNIT_KEYS,
   chartValue,
   DAILY_GROUP_KEYS,
-  DAILY_GROUPS,
+  dailyGroupsOf,
   DAILY_ROWS_SHOWN,
   dailyRangeProblem,
   dailyRows,
@@ -235,7 +235,7 @@ function DailySection() {
         <label className="flex flex-col gap-1.5 text-label-sm">
           <span className="font-medium">{t('web.settings.usage.daily.meter')}</span>
           <select value={meter} onChange={e => setMeter(e.target.value)} className={FIELD} data-usage-daily-meter="">
-            {Object.keys(METER_KEYS).map(m => <option key={m} value={m}>{t(METER_KEYS[m]!)}</option>)}
+            {Object.keys(METER_KEYS).filter(m => shownInSpace(m, org.personal)).map(m => <option key={m} value={m}>{t(METER_KEYS[m]!)}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1.5 text-label-sm">
@@ -249,7 +249,7 @@ function DailySection() {
         <label className="flex flex-col gap-1.5 text-label-sm">
           <span className="font-medium">{t('web.settings.usage.daily.groupBy')}</span>
           <select value={group} onChange={e => setGroup(e.target.value as DailyGroup)} className={FIELD} data-usage-daily-group="">
-            {DAILY_GROUPS.map(g => <option key={g} value={g}>{t(DAILY_GROUP_KEYS[g])}</option>)}
+            {dailyGroupsOf(org.personal).map(g => <option key={g} value={g}>{t(DAILY_GROUP_KEYS[g])}</option>)}
           </select>
         </label>
         <PrimaryButton onClick={() => void exportCsv()} aria-disabled={exporting.status === 'running' || !!rangeProblem} className="ml-auto" data-usage-export="">
