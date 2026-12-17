@@ -5,8 +5,13 @@
  * `web.notifications.email.*`; the HTML part translates with `tHtml` (every value escaped) and the text part with
  * `t`. No remote images, no tracking pixel, no rewritten links: every link goes through `link()`, which keeps it on
  * `PLATFORM_PUBLIC_URL`.
+ *
+ * An email about a person's personal space (ADR 0014) does not call it an organisation or show its stored name: a
+ * sentence that names the space has a second wording in en.json, `<key>_personalSpace`, which `inSpaceWording` asks
+ * for on every lookup.
  */
 import { i18n, LOCALE_REGISTRY } from '@nexgile/shared/i18n'
+import { PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
 import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
 
@@ -24,6 +29,8 @@ export interface RenderContext {
   publicUrl: string
   orgName: string
   orgSlug: string
+  /** The organisation is a person's personal space (`organizations.personal`): its emails say so (`inSpaceWording`). */
+  personal: boolean
   /** The organisation's `notifications.emailDetail`: `minimal` leaves thread titles out. */
   detail: EmailDetail
   /** The notification settings page; null for an address that is not a person's account (an invitation). */
@@ -73,6 +80,18 @@ export function emailTranslator(): TranslateFn {
   void instance.init()
   shared = instance.t.bind(instance) as TranslateFn
   return shared
+}
+
+/**
+ * `ctx` with the wording of its space. In a personal space every sentence is asked for with the `personalSpace`
+ * context, so one that has a second wording (`<key>_personalSpace`, plural forms after it) reads it, and every other
+ * sentence reads as it does in an organisation. `renderEmail` and `renderDigest` call this once, so a template and
+ * the layout use `ctx.t` and never choose between the two.
+ */
+export function inSpaceWording(ctx: RenderContext): RenderContext {
+  if (!ctx.personal) return ctx
+  const t: TranslateFn = (key, options) => ctx.t(key, { ...options, context: PERSONAL_SPACE_CONTEXT })
+  return { ...ctx, t }
 }
 
 function htmlOf(ctx: RenderContext, m: Msg): SafeHtml {

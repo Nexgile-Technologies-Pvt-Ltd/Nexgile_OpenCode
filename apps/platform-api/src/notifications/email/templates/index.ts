@@ -7,7 +7,7 @@
  */
 import { WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import { NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
-import { renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
+import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
 
 const P = 'web.notifications.email'
 /** The digest lists this many items, then "and N more". */
@@ -390,9 +390,13 @@ export function templateFor<T extends NotificationType>(type: T): EmailTemplate<
   return t
 }
 
-/** One notification's email. The payload is checked against the type's schema first. */
-export function renderEmail<T extends NotificationType>(type: T, data: unknown, ctx: RenderContext): RenderedEmail {
+/**
+ * One notification's email, in the wording of its space (a personal space's, ADR 0014). The payload is checked
+ * against the type's schema first.
+ */
+export function renderEmail<T extends NotificationType>(type: T, data: unknown, given: RenderContext): RenderedEmail {
   const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
+  const ctx = inSpaceWording(given)
   return renderBody(templateFor(type)(payload, ctx), ctx)
 }
 
@@ -402,8 +406,9 @@ export interface DigestItem {
 }
 
 /** One email for several notifications of one person in one organisation: up to 20 lines, then "and N more". */
-export function renderDigest(items: DigestItem[], ctx: RenderContext): RenderedEmail {
+export function renderDigest(items: DigestItem[], given: RenderContext): RenderedEmail {
   if (items.length === 0) throw new Error('a digest needs at least one item')
+  const ctx = inSpaceWording(given)
   const lines = items.slice(0, DIGEST_MAX_ITEMS).map((i) => {
     const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
     return (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx).subject

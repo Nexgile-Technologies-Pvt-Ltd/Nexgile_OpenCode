@@ -72,6 +72,7 @@ export function previewContext(publicUrl = SAMPLE_PUBLIC_URL): RenderContext {
     publicUrl,
     orgName: SAMPLE_ORG.name,
     orgSlug: SAMPLE_ORG.slug,
+    personal: false,
     detail: 'full',
     preferencesPath: '/account/notifications',
     // what the footer shows; a sample token, not one that verifies

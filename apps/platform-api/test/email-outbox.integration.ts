@@ -211,6 +211,33 @@ describe('sending', () => {
   })
 })
 
+describe("a person's personal space (ADR 0014)", () => {
+  test('its email says "your personal space": not an organisation, and not the stored name', async () => {
+    const owner = ctx.members.A.owner
+    const made = await w.call(owner, 'POST', '/api/v1/me/personal-space')
+    expect(made.status).toBe(200)
+    const space = made.body.org as { id: string; slug: string; name: string }
+    expect(space.name).toBe('Personal')
+    const payload = { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: '2026-12-01T00:00:00.000Z', stopsAt: null } as const
+    await w.t.db.withOrg(space.id, (tx) => notifier.notify(tx, { type: 'quota.warning', orgId: space.id, recipients: [owner.userId], payload, dedupeKey: Bun.randomUUIDv7() }))
+    // the same notification in the organisation, for the difference
+    await w.t.db.withOrg(A(), (tx) => notifier.notify(tx, { type: 'quota.warning', orgId: A(), recipients: [owner.userId], payload, dedupeKey: Bun.randomUUIDv7() }))
+    expect(await run()).toMatchObject({ claimed: 2, sent: 2, failed: 0 })
+
+    const mine = provider.messages.find((m) => m.html.includes(`/o/${space.slug}/`))!
+    expect(mine.to).toBe(owner.email.toLowerCase())
+    expect(mine.subject).toBe('Your personal space has used 80% of its monthly runner time')
+    expect(mine.text).toContain('You get this email because of your notification settings in your personal space.')
+    for (const part of [mine.subject, mine.text, mine.html]) {
+      expect(part).not.toMatch(/organi[sz]ation/i)
+      expect(part).not.toMatch(/\bPersonal\b/)
+    }
+    const theirs = provider.messages.find((m) => m.html.includes(`/o/${ctx.orgA.slug}/`))!
+    expect(theirs.subject).toBe(`${ctx.orgA.name} has used 80% of its monthly runner time`)
+    expect(theirs.text).toContain('Your organisation has used 80% of its monthly runner time for this period.')
+  })
+})
+
 describe('checks at send time', () => {
   test('a recipient removed from the organisation after the email was queued receives nothing; the row ends cancelled', async () => {
     const person = await w.signIn(uniqueEmail('leaver', 'a.test'))

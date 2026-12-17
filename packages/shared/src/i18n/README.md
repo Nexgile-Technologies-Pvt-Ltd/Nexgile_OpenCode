@@ -60,7 +60,7 @@ PLT-01's registry `ERROR_CODES` in `packages/platform-client/src/errors.ts` give
 
 Tests check that each code has its message with `expectKnownErrorCode(code, prefix)` from `__tests__/helpers.ts`, which returns the key.
 
-Email and other server-rendered text (PLT-12) calls `setupI18n()` in the service and uses keys under the same prefixes, so the lints cover them too.
+Email and other server-rendered text (PLT-12) calls `setupI18n()` in the service and uses keys under the same prefixes, so the lints cover them too. An email about a personal space asks for the `personalSpace` context on every lookup, like a page of one (`inSpaceWording` in `apps/platform-api/src/notifications/email/templates/layout.ts`), so an email sentence that names the space has its `_personalSpace` wording here too.
 
 ## Text that becomes HTML
 

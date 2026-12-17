@@ -437,6 +437,7 @@ export function renderListEmail(body: EmailBody, publicUrl: string, unsubscribeU
     publicUrl,
     orgName: '',
     orgSlug: '',
+    personal: false,
     detail: 'full',
     preferencesPath: null,
     unsubscribeUrl,

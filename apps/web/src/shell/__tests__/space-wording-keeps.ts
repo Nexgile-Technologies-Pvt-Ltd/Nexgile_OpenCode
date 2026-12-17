@@ -21,11 +21,6 @@ export const KEEP_REASONS = {
   otherSpace: 'It names another organisation, not the space that is open.',
   /** A term of another product. */
   thirdParty: "It is another product's own term.",
-  /**
-   * An email's sentence. platform-api writes emails (`notifications/email/templates`), which name a space by its
-   * stored name and do not yet know the personal wording: ADR 0014 lists it as work still to do.
-   */
-  email: 'It is a sentence of an email, which platform-api writes; emails do not have the personal wording yet.',
 } as const
 
 export type KeepReason = keyof typeof KEEP_REASONS
@@ -104,19 +99,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.types.sso.domain_lapsed.description': 'team',
 
   // Emails
-  'web.notifications.email.billing.payment_failed.body': 'email',
   'web.notifications.email.invitation.received.reason': 'organisations',
   'web.notifications.email.org.deletion_scheduled.action': 'team',
-  'web.notifications.email.org.suspended.action': 'email',
-  'web.notifications.email.privacy.breach_notice.action': 'email',
-  'web.notifications.email.privacy.breach_notice.data.credential': 'email',
-  'web.notifications.email.privacy.breach_notice.data.customer-content': 'email',
-  'web.notifications.email.privacy.breach_notice.data.personal': 'email',
-  'web.notifications.email.quota.warning.body_100': 'email',
-  'web.notifications.email.quota.warning.body_80': 'email',
-  'web.notifications.email.quota.warning.body_grace': 'email',
   'web.notifications.email.sso.break_glass_used.body': 'team',
-  'web.notifications.email.workspace.failed.reasons.quota': 'email',
 
   // Restoring a deleted organisation
   'web.privacy.restore.action': 'team',

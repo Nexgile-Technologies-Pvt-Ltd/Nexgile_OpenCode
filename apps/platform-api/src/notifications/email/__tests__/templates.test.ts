@@ -7,8 +7,8 @@ import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
 import { headerValue, html, link, safe, subjectLine, TemplateLinkError } from '../templates/html.ts'
-import { EMAIL_TEMPLATES, renderDigest, renderEmail, threadPath } from '../templates/index.ts'
-import { emailTranslator, type RenderContext } from '../templates/layout.ts'
+import { EMAIL_TEMPLATES, renderDigest, renderEmail, threadPath, type DigestItem } from '../templates/index.ts'
+import { emailTranslator, type RenderContext, type RenderedEmail } from '../templates/layout.ts'
 import { SAMPLE_ORG, SAMPLE_PAYLOADS, SAMPLE_PUBLIC_URL } from '../templates/samples.ts'
 
 const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -25,12 +25,63 @@ function ctxRecording(o: Partial<RenderContext> = {}): { ctx: RenderContext; key
   }
   return {
     keys,
-    ctx: { t, publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, detail: 'full', preferencesPath: '/account/notifications', unsubscribeUrl: null, unsubscribeAllUrl: null, ...o },
+    ctx: { t, publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, personal: false, detail: 'full', preferencesPath: '/account/notifications', unsubscribeUrl: null, unsubscribeAllUrl: null, ...o },
   }
 }
 
 /** Every href and src of an HTML part. */
 const urlsOf = (h: string) => [...h.matchAll(/\b(?:href|src)="([^"]*)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'))
+
+/**
+ * Every email the templates can write: each type with its sample, then each branch a payload or the organisation's
+ * detail picks, and a digest of one and of many (its type here is `digest`).
+ */
+function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: RenderedEmail }> {
+  const out: Array<{ type: string; email: RenderedEmail }> = []
+  const one = <T extends NotificationType>(type: T, data: unknown, c: RenderContext) => out.push({ type, email: renderEmail(type, data, c) })
+  const digest = (items: DigestItem[], c: RenderContext) => out.push({ type: 'digest', email: renderDigest(items, c) })
+  for (const type of TYPES) one(type, SAMPLE_PAYLOADS[type], ctx)
+  for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
+  one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
+  one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
+  one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'something_new' }, ctx)
+  for (const reason of WORKSPACE_FAILURE_REASONS) one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason }, ctx)
+  one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'admin' }, ctx)
+  for (const threshold of ['80', '100', 'grace'] as const) {
+    for (const limitKey of ['runner.seconds.monthly', 'ai.cost_estimate_microusd.monthly'] as const) {
+      one('quota.warning', { ...SAMPLE_PAYLOADS['quota.warning'], threshold, limitKey, stopsAt: threshold === 'grace' ? '2026-11-30T12:10:00.000Z' : null }, ctx)
+    }
+  }
+  one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
+  one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
+  for (const decision of ['accepted', 'rejected'] as const) {
+    for (const count of [1, 3]) one('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision, count, deciderName: null }, ctx)
+  }
+  for (const source of ['agent', 'automation', 'mcp', 'api'] as const) {
+    for (const reason of ['proposed', 'paused'] as const) one('specs.suggestion.proposed', { ...SAMPLE_PAYLOADS['specs.suggestion.proposed'], source, reason }, ctx)
+  }
+  // SPC-05: a comment notice without the actor's name, and one on a steering document (no spec: no thread link)
+  for (const type of ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved'] as const) {
+    one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+    one(type, { ...SAMPLE_PAYLOADS[type], specSlug: null }, ctx)
+  }
+  // SPC-07: a phase notice without the actor's name (an account that was deleted)
+  for (const type of ['specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+  // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
+  for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+  one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
+  // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
+  // and each pause reason
+  for (const reason of ['new_person', 'wider_restrictions'] as const) {
+    for (const detail of ['full', 'minimal'] as const) one('automations.run_as_requested', { ...SAMPLE_PAYLOADS['automations.run_as_requested'], reason, requestedByName: null }, { ...ctx, detail })
+  }
+  for (const reason of ['run_as_no_access', 'run_as_left', 'failing'] as const) {
+    for (const detail of ['full', 'minimal'] as const) one('automations.paused', { ...SAMPLE_PAYLOADS['automations.paused'], reason }, { ...ctx, detail })
+  }
+  digest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
+  digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
+  return out
+}
 
 describe('every type', () => {
   test('has a template; renders with sample data; every key it uses is in en.json (i18next plural forms included)', () => {
@@ -42,53 +93,15 @@ describe('every type', () => {
       expect(e.text).not.toMatch(/web\.notifications\./) // no key shown as text
       expect(e.html).not.toMatch(/web\.notifications\./)
     }
-    for (const type of TYPES.filter((x) => x.startsWith('thread.'))) renderEmail(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
-    renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
-    renderEmail('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
-    renderEmail('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'something_new' }, ctx)
-    for (const reason of WORKSPACE_FAILURE_REASONS) renderEmail('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason }, ctx)
-    renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'admin' }, ctx)
-    for (const threshold of ['80', '100', 'grace'] as const) {
-      for (const limitKey of ['runner.seconds.monthly', 'ai.cost_estimate_microusd.monthly'] as const) {
-        renderEmail('quota.warning', { ...SAMPLE_PAYLOADS['quota.warning'], threshold, limitKey, stopsAt: threshold === 'grace' ? '2026-11-30T12:10:00.000Z' : null }, ctx)
-      }
-    }
-    renderEmail('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
-    renderEmail('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
-    for (const decision of ['accepted', 'rejected'] as const) {
-      for (const count of [1, 3]) renderEmail('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision, count, deciderName: null }, ctx)
-    }
-    for (const source of ['agent', 'automation', 'mcp', 'api'] as const) {
-      for (const reason of ['proposed', 'paused'] as const) renderEmail('specs.suggestion.proposed', { ...SAMPLE_PAYLOADS['specs.suggestion.proposed'], source, reason }, ctx)
-    }
-    // SPC-05: a comment notice without the actor's name, and one on a steering document (no spec: no thread link)
-    for (const type of ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved'] as const) {
-      renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
-      renderEmail(type, { ...SAMPLE_PAYLOADS[type], specSlug: null }, ctx)
-    }
-    // SPC-07: a phase notice without the actor's name (an account that was deleted)
-    for (const type of ['specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened'] as const) renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
-    // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
-    for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
-    renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
-    // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
-    // and each pause reason
-    for (const reason of ['new_person', 'wider_restrictions'] as const) {
-      for (const detail of ['full', 'minimal'] as const) renderEmail('automations.run_as_requested', { ...SAMPLE_PAYLOADS['automations.run_as_requested'], reason, requestedByName: null }, { ...ctx, detail })
-    }
-    for (const reason of ['run_as_no_access', 'run_as_left', 'failing'] as const) {
-      for (const detail of ['full', 'minimal'] as const) renderEmail('automations.paused', { ...SAMPLE_PAYLOADS['automations.paused'], reason }, { ...ctx, detail })
-    }
-    renderDigest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
-    renderDigest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
+    renderEveryBranch(ctx)
     for (const key of keys) {
       const present = key in EN || `${key}_one` in EN || `${key}_other` in EN
       expect([key, present]).toEqual([key, true])
     }
-    // and no email string in en.json is left unused
+    // and no email string in en.json is left unused (a personal space's wording goes with its sentence: see below)
     const unused = Object.keys(EN)
       .filter((k) => k.startsWith('web.notifications.email.'))
-      .map((k) => k.replace(/_(one|other)$/, ''))
+      .map((k) => k.replace(/_(one|other)$/, '').replace(/_personalSpace$/, ''))
       .filter((k) => !keys.has(k))
     expect(unused).toEqual([])
   })
@@ -102,6 +115,70 @@ describe('every type', () => {
       const main = urlsOf(e.html)[0]!
       expect(e.text).toContain(main)
     }
+  })
+})
+
+describe("a person's personal space (ADR 0014)", () => {
+  // Nobody is invited to a personal space or joins it, it has no single sign-on and it is not deleted by itself
+  // (PERSONAL_SPACE_BLOCKED_ACTIONS), so these emails are never about one and keep the organisation's wording
+  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'org.deletion_scheduled' || type.startsWith('sso.')
+  const STORED = 'Stored-Name-Of-The-Space'
+  const VARIANT = /_personalSpace(_(?:one|other))?$/
+  const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx
+
+  test('no email about one calls it an organisation or shows its stored name', () => {
+    const emails = renderEveryBranch(personal({ unsubscribeUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=abc`, unsubscribeAllUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=all` })).filter((e) => !neverPersonal(e.type))
+    expect(emails.length).toBeGreaterThan(60)
+    for (const { type, email } of emails) {
+      for (const part of [email.subject, email.text, email.html]) {
+        expect([type, /organi[sz]ation/i.test(part), part.includes(STORED)]).toEqual([type, false, false])
+      }
+    }
+  })
+
+  test('every second wording in en.json is the one an email about a personal space shows', () => {
+    // A sentence is asked for by its key with the context; i18next answers with `<key>_personalSpace` (plural forms
+    // after it). A wording under a name i18next does not look for (`subject_personalSpace_80`) would never be shown.
+    const base = emailTranslator()
+    const shown = new Set<string>()
+    const t: TranslateFn = (key, options) => {
+      const text = base(key, options)
+      if (options?.context === 'personalSpace' && text !== base(key, { ...options, context: undefined })) shown.add(key)
+      return text
+    }
+    renderEveryBranch({ ...personal(), t })
+    const variants = Object.keys(EN).filter((k) => k.startsWith('web.notifications.email.') && VARIANT.test(k))
+    expect(variants.length).toBeGreaterThan(30)
+    for (const key of variants) expect([key, shown.has(key.replace(VARIANT, ''))]).toEqual([key, true])
+    // and nothing is asked for with the context in an organisation
+    const asked: unknown[] = []
+    renderEveryBranch({ ...ctxRecording().ctx, t: (key, options) => (asked.push(options?.context), base(key, options)) })
+    expect(asked.filter((c) => c !== undefined)).toEqual([])
+  })
+
+  test('the sentences read: a limit, a thread without a title, the footer, a digest; an organisation is named as before', () => {
+    const quota = renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], personal())
+    expect(quota.subject).toBe('Your personal space has used 80% of its monthly runner time')
+    expect(quota.text).toContain('Your personal space has used 80% of its monthly runner time for this period.')
+    expect(quota.text).toContain('You get this email because of your notification settings in your personal space.')
+    expect(quota.html).toContain('You get this email because of your notification settings in your personal space.')
+    // the link still opens the space by its slug
+    expect(urlsOf(quota.html)[0]).toBe(`${SAMPLE_PUBLIC_URL}/o/personal-abcdefghijkl/settings/usage`)
+
+    const untitled = { ...SAMPLE_PAYLOADS['thread.failed'], title: null }
+    expect(renderEmail('thread.failed', untitled, personal()).subject).toBe('A thread in your personal space failed')
+    expect(renderEmail('org.suspended', SAMPLE_PAYLOADS['org.suspended'], personal()).subject).toBe('Your personal space was suspended')
+    expect(renderEmail('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'quota' }, personal()).text).toContain('It reached a limit of your personal space.')
+
+    const item: DigestItem = { type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }
+    expect(renderDigest([item], personal()).subject).toBe('1 update in your personal space')
+    expect(renderDigest([item, item, item], personal()).subject).toBe('3 updates in your personal space')
+
+    const { ctx: org } = ctxRecording()
+    expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], org).subject).toBe(`${SAMPLE_ORG.name} has used 80% of its monthly runner time`)
+    expect(renderEmail('thread.failed', untitled, org).subject).toBe(`A thread in ${SAMPLE_ORG.name} failed`)
+    expect(renderDigest([item, item, item], org).subject).toBe(`3 updates in ${SAMPLE_ORG.name}`)
+    expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], org).text).toContain(`You get this email because of your notification settings in ${SAMPLE_ORG.name}.`)
   })
 })
 
