@@ -4,6 +4,7 @@
  */
 
 import * as React from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ArtifactConfig } from '@nexgile/core/types'
 import { isClaudeAccountConnection } from '@config/llm-connections'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
@@ -19,12 +20,13 @@ export function useArtifactShareMenu(
   /** The version the surface shows; the current one when absent. */
   version: number | null | undefined,
 ): Pick<ArtifactExportMenuItemsProps, 'share' | 'publish'> {
+  const { t } = useTranslation()
   const policy = useArtifactsPolicy()
   const shell = useOptionalAppShellContext()
   const hasClaudeAccount = React.useMemo(() => (shell?.llmConnections ?? []).some(isClaudeAccountConnection), [shell?.llmConnections])
   return React.useMemo(() => {
     if (!workspaceId || !artifact || !version) return {}
-    const state = claudePublishState(artifact, policy, hasClaudeAccount)
+    const state = claudePublishState(artifact, policy, hasClaudeAccount, t)
     return {
       // A copy leaves the app, as an export does: offered only when that format is allowed
       ...(isExportFormatAllowed(policy, ARTIFACT_BUNDLE_EXTENSION) ? { share: () => requestSendCopy({ workspaceId, artifact, version }) } : {}),
@@ -32,5 +34,5 @@ export function useArtifactShareMenu(
         ? { publish: { ...(state.reason ? { reason: state.reason } : {}), published: Boolean(artifact.claudeArtifact), run: () => void publishToClaude(workspaceId, artifact, version) } }
         : {}),
     }
-  }, [workspaceId, artifact, version, policy, hasClaudeAccount])
+  }, [workspaceId, artifact, version, policy, hasClaudeAccount, t])
 }

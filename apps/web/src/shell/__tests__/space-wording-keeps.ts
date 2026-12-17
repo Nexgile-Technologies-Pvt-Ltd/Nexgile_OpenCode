@@ -1,7 +1,8 @@
 /**
- * The sentences of the web app that say "organisation" and have no wording for a personal space (ADR 0014), each
- * with the reason it needs none. `space-wording.test.tsx` fails for a sentence that says "organisation" and is
- * neither here nor has a `_personalSpace` variant in en.json, and for an entry here that no longer applies.
+ * The sentences of en.json that say "organisation" and have no wording for a personal space (ADR 0014), each with the
+ * reason it needs none. `space-wording.test.tsx` fails for a sentence that says "organisation" and is neither here nor
+ * has a `_personalSpace` variant in en.json, and for an entry here that no longer applies. That holds for every
+ * sentence: the web app's own, and the shared app's (packages/app-ui), which a workspace page shows in the browser.
  *
  * Before adding a key, ask whether a person in their personal space can read the sentence. If they can, write its
  * `<key>_personalSpace` in en.json instead.
@@ -21,11 +22,37 @@ export const KEEP_REASONS = {
   otherSpace: 'It names another organisation, not the space that is open.',
   /** A term of another product. */
   thirdParty: "It is another product's own term.",
+  /**
+   * Shown by the desktop app only, which opens no space: a settings page the browser leaves out
+   * (`HIDDEN_PAGE_METHODS` in apps/web/src/host/host-capabilities.ts), the step that opens a cloud workspace from the
+   * desktop, the app's own updates, and the Enterprise page's words for a computer managed by MDM or Group Policy
+   * (in a cloud workspace that page reads `cloud.enterprise.*`).
+   */
+  desktop: 'Only the desktop app shows it, and that opens no space.',
 } as const
 
 export type KeepReason = keyof typeof KEEP_REASONS
 
 export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
+  // The shared app, on the desktop only: the licence account's page, VS Code extensions, opening a cloud workspace,
+  // the app's updates, and a computer's managed settings
+  'settings.about.updateChannelManaged': 'desktop',
+  'settings.account.cloud.blocked': 'desktop',
+  'settings.account.cloud.cloudWorkspacesUnreadable': 'desktop',
+  'settings.account.cloud.noOrganisations': 'desktop',
+  'settings.account.cloud.organisations': 'desktop',
+  'settings.account.organization': 'desktop',
+  'settings.enterprise.managed.description': 'desktop',
+  'settings.enterprise.managed.noneDesc': 'desktop',
+  'settings.extensions.notAllowed': 'desktop',
+  'settings.extensions.policy.allowed': 'desktop',
+  'settings.extensions.policy.installDisabled': 'desktop',
+  'settings.extensions.registry.byPolicy': 'desktop',
+  'workspace.cloud.none': 'desktop',
+  'workspace.cloud.organisation': 'desktop',
+  'workspace.cloud.unreadable': 'desktop',
+  'workspace.cloud.workspacesIn': 'desktop',
+
   // Cloud workspaces
   'cloud.agents.empty.descriptionNoCreate': 'team',
   'cloud.agents.ownerLeft': 'team',

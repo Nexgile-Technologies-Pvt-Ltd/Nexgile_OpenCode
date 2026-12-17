@@ -161,15 +161,20 @@ export function takePendingSharedArtifactPaths(): string[] {
 
 // ─── Publish to Claude ───────────────────────────────────────────────────────
 
-/** Whether Publish to Claude is offered for this artifact, and why it cannot run when it is not. */
+/**
+ * Whether Publish to Claude is offered for this artifact, and why it cannot run when it is not. The reason names who
+ * set the policy, so it is worded by the caller's `t` (the hook's): in a workspace of a personal space that is the
+ * personal wording (ADR 0014), which `i18n.t` here would not have.
+ */
 export function claudePublishState(
   artifact: Pick<ArtifactConfig, 'type'>,
   policy: Pick<ArtifactsPolicyState, 'enabled' | 'publishToClaude'>,
   hasClaudeAccount: boolean,
+  t: (key: string) => string,
 ): { offered: boolean; reason?: string } {
   if (!isClaudePublishableType(artifact.type)) return { offered: false }
-  if (!policy.enabled || !policy.publishToClaude) return { offered: true, reason: i18n.t('artifacts.share.publishNotAllowed') }
-  if (!hasClaudeAccount) return { offered: true, reason: i18n.t('artifacts.share.publishNeedsAccount') }
+  if (!policy.enabled || !policy.publishToClaude) return { offered: true, reason: t('artifacts.share.publishNotAllowed') }
+  if (!hasClaudeAccount) return { offered: true, reason: t('artifacts.share.publishNeedsAccount') }
   return { offered: true }
 }
 

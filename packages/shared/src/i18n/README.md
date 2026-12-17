@@ -102,6 +102,6 @@ In a browser (the web app and the desktop renderer) i18next detects the language
 
 All four run in `bun run validate:ci`.
 
-The web app's own test `apps/web/src/shell/__tests__/space-wording.test.tsx` fails when a `web.*`, `cloud.*`, `specs.*` or `skillInfo.*` sentence says "organisation" and has neither a `_personalSpace` variant nor an entry, with its reason, in `space-wording-keeps.ts` beside it.
+The web app's own test `apps/web/src/shell/__tests__/space-wording.test.tsx` fails when any sentence of `en.json` says "organisation" and has neither a `_personalSpace` variant nor an entry, with its reason, in `space-wording-keeps.ts` beside it. That includes the shared app's sentences (`settings.*`, `artifacts.*` and the rest): a workspace page shows the shared app in the browser, inside the open space. A sentence only the desktop app shows is recorded there with the reason `desktop`. In `packages/app-ui`, translate such a sentence with the hook's `t`, never with the bare `i18n.t`, which the workspace page's wording does not reach; the same test fails for a file that does.
 
 **Merge conflicts in `en.json`:** keep both sides' keys, run `bun run sort-locales`, then the lints. When both sides changed the same key, choose its value yourself: a key left twice in the file is reported by `lint:i18n:sorted`, and `sort-locales` keeps only the last one.

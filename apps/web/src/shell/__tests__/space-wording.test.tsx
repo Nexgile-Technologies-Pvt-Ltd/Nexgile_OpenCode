@@ -4,9 +4,10 @@
  * - The mechanism (`space-wording.tsx`), on the real i18next and react-i18next: under `SpaceWording personal` every
  *   lookup reads the `_personalSpace` variant of a key when there is one, plural forms included, and the key itself
  *   when there is none; under an organisation nothing changes.
- * - The guard, on en.json: every sentence of the web app that says "organisation" has a personal wording, or is in
+ * - The guard, on en.json: every sentence that says "organisation" has a personal wording, or is in
  *   `space-wording-keeps.ts` with the reason it needs none. A new sentence that says "organisation" fails here until
- *   someone decides which it is.
+ *   someone decides which it is. That is every sentence, the shared app's included: a workspace page shows the shared
+ *   app (packages/app-ui) in the browser, where its Settings pages once still said "Organisation skills".
  */
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -203,8 +204,6 @@ describe('SpaceWording', () => {
 const STRINGS_EN = en as Record<string, string>
 const SUFFIX = `_${PERSONAL_SPACE_CONTEXT}`
 const PLURAL = /_(?:zero|one|two|few|many|other)$/
-/** The keys the web app shows inside a space: its shell, the Cloud screens, the Specs product and a skill's page. */
-const SHOWN_IN_A_SPACE = /^(?:web|cloud|specs|skillInfo)\./
 const SAYS_ORGANISATION = /organi[sz]ation/i
 /** What a personal wording must not call the space ("your organisations", the person's others, is not that). */
 const CALLS_IT_AN_ORGANISATION = /\b(?:this|your|the) organi[sz]ation(?!s)/i
@@ -220,8 +219,8 @@ describe('the wording of a personal space in en.json', () => {
   const keys = Object.keys(STRINGS_EN)
   const variants = keys.filter(isVariant)
 
-  test('every sentence shown in a space that says "organisation" has a personal wording, or a recorded reason for none', () => {
-    const undecided = keys.filter(key => SHOWN_IN_A_SPACE.test(key) && !isVariant(key) && SAYS_ORGANISATION.test(STRINGS_EN[key]!) && !(variantOf(key) in STRINGS_EN) && !(key in KEEPS_ORGANISATION_WORDING))
+  test('every sentence that says "organisation" has a personal wording, or a recorded reason for none', () => {
+    const undecided = keys.filter(key => !isVariant(key) && SAYS_ORGANISATION.test(STRINGS_EN[key]!) && !(variantOf(key) in STRINGS_EN) && !(key in KEEPS_ORGANISATION_WORDING))
     // Each key here needs `<key>_personalSpace` in en.json, or an entry in space-wording-keeps.ts
     expect(undecided).toEqual([])
   })
@@ -288,6 +287,42 @@ describe('the wording of a personal space in en.json', () => {
       const found = [...personalIn(text), ...importsOf(file, text).flatMap(path => personalIn(read(path)))]
       if (found.length > 0) missed.push(`${relative(src, file).replace(/\\/g, '/')}: ${[...new Set(found)].slice(0, 3).join(', ')}`)
     }
+    expect(checked).toBeGreaterThan(5)
+    expect(missed).toEqual([])
+  })
+
+  test('the shared app translates a sentence with a personal wording through the hook, never through i18n.t', () => {
+    // The workspace page wraps the shared app's root in its own wording (`wordingOf`), which reaches `useTranslation`
+    // and not the bare `i18n.t`. So no file of the shared app may name such a sentence and call `i18n.t` with it
+    const src = resolve(import.meta.dir, '../../../../../packages/app-ui/src')
+    const based = new Set(variants.map(key => key.replace(SUFFIX, '').replace(PLURAL, '')))
+    const missed: string[] = []
+    let checked = 0
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name)
+        if (statSync(path).isDirectory()) {
+          if (name !== '__tests__' && name !== 'node_modules' && name !== 'playground') walk(path)
+          continue
+        }
+        if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name)) continue
+        const text = readFileSync(path, 'utf-8')
+        if (!/\bi18n\.t\(/.test(text)) continue
+        checked++
+        const file = relative(src, path).replace(/\\/g, '/')
+        // What i18n.t is handed: a whole key, or the fixed start of one built at run time
+        for (const call of text.matchAll(/\bi18n\.t\(\s*([^)]*)/g)) {
+          for (const named of call[1]!.matchAll(/['"`]([\w.-]+)['"`]/g)) {
+            if (based.has(named[1]!)) missed.push(`${file}: ${named[1]}`)
+          }
+          for (const start of call[1]!.matchAll(/`([\w.-]+)\$\{/g)) {
+            const hit = [...based].find(key => key.startsWith(start[1]!))
+            if (hit) missed.push(`${file}: ${start[1]}… (${hit})`)
+          }
+        }
+      }
+    }
+    walk(src)
     expect(checked).toBeGreaterThan(5)
     expect(missed).toEqual([])
   })
