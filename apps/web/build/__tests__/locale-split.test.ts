@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { build, type Rollup } from 'vite'
-import { APP_BOUNDARIES, localeSplitChunk, shellModules, splitMessages, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, namedAs, shellModules, splitMessages, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -28,6 +28,26 @@ describe('splitMessages', () => {
     expect(Object.keys(shell)).toEqual(['web.title'])
     expect(Object.keys(app)).toEqual(['app.files_one', 'app.files_other', 'app.only', 'model.fast', 'model.slow', 'web.chats_one', 'web.chats_other', 'web.titles.settings.ai'])
     expect(shell['web.title']).toBe('The shell')
+  })
+
+  test('a key takes its wording for a personal space with it, plural forms included (ADR 0014)', () => {
+    // The code names only `web.usage`; i18next asks for `web.usage_personalSpace` itself and falls back in silence
+    const messages = {
+      'app.usage': 'App',
+      'app.usage_personalSpace': 'App, personal',
+      'web.chats_one': '{{count}} chat',
+      'web.chats_other': '{{count}} chats',
+      'web.chats_personalSpace_one': '{{count}} chat of yours',
+      'web.chats_personalSpace_other': '{{count}} chats of yours',
+      'web.usage': 'What this organisation uses',
+      'web.usage_personalSpace': 'What your personal space uses',
+    }
+    const { shell, app } = splitMessages(messages, ["t('web.usage')", "t('web.chats', { count })"])
+    expect(Object.keys(shell)).toEqual(['web.chats_one', 'web.chats_other', 'web.chats_personalSpace_one', 'web.chats_personalSpace_other', 'web.usage', 'web.usage_personalSpace'])
+    expect(Object.keys(app)).toEqual(['app.usage', 'app.usage_personalSpace'])
+    expect(namedAs('web.chats_personalSpace_one')).toBe('web.chats')
+    expect(namedAs('web.usage_personalSpace')).toBe('web.usage')
+    expect(namedAs('web.usage_personal')).toBe('web.usage_personal')
   })
 
   test('a plural\'s base takes its forms', () => {
