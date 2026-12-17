@@ -295,9 +295,17 @@ describe('refusals', () => {
 
   test('names that are not lower-case DNS names', () => {
     const ca = loadRunnerCa(good.certPem, good.keyPem)
-    for (const dnsName of ['', 'UPPER.example.internal', '*.example.internal', 'a..b', '-a.example', 'a b.example', `${'a'.repeat(64)}.example`, 'x.example.']) {
+    for (const dnsName of ['', 'UPPER.example.internal', '*.example.internal', 'a..b', '-a.example', 'a b.example', `${'a'.repeat(64)}.example`, 'x.example.', '_runner.example.internal', 'runner_1.example.internal']) {
       refuses(() => issueLeaf(ca, { dnsName, validHours: 1 }, Date.now()), /lower-case DNS name/)
     }
+  })
+
+  test("a later label may hold `_`: a Fly.io Machine's name, <sandbox>.<key>.kv._metadata.<app>.internal", () => {
+    const ca = loadRunnerCa(good.certPem, good.keyPem)
+    const dnsName = 'nexgile-runner-0a1b2c3d-1111-4222-8333-944455556666.nexgile_sandbox.kv._metadata.nexgile-staging-runners.internal'
+    const x = new X509Certificate(issueLeaf(ca, { dnsName, validHours: 1 }, Date.now()).certPem)
+    expect(x.subjectAltName).toBe(`DNS:${dnsName}`)
+    expect(x.checkHost(dnsName)).toBe(dnsName)
   })
 
   test('errors never carry key material', () => {

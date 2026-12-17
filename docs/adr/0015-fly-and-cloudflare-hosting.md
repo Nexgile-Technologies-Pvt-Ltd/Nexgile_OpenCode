@@ -43,6 +43,7 @@ Option (b), in this order, each step checked before the next:
 - **The edge.** Cloudflare serves the web app and the frames site and passes the API paths to Fly.io. Because the app's own address is public, the edge sends `X-Nexgile-Edge-Secret`, and the public listener refuses every request without it (`PLATFORM_EDGE_SECRET`, `apps/platform-api/src/http/middleware/edge-secret.ts`); `/healthz` and `/readyz` are the only exceptions. This is what keeps `PLATFORM_TRUST_PROXY_HOPS` honest on a host without a private path from the CDN.
 - **Secrets.** Fly.io's app secrets hold what Secrets Manager held. They reach the service as environment variables, which D2's clouds avoid with mounted files.
 - **Runners.** A `fly-machines` binding of `RunnerHost`, one Machine and one volume per workspace. It is accepted only when a test shows that a runner can reach nothing but its egress gateway.
+  Built on 2026-12-17 (`apps/platform-api/src/modules/runners/providers/fly-machines-host.ts`): a runner Machine and a gateway Machine per workspace, in two apps. The test was run on Fly.io that day and is recorded in [docs/cloud/fly.md](../cloud/fly.md#what-was-measured-17-december-2026): as the runner's user, a runner reached its gateway's port and nothing else. What holds it is a firewall inside the runner's own microVM, set by root before the runner starts, with Fly.io's port-only network policy outside it. That is weaker than D2's clouds, where the rule is enforced outside the sandbox: a process that became root in the microVM would be held by the port policy alone. Whether that is enough is part of this decision.
 
 ## Decision
 
@@ -51,7 +52,8 @@ Not decided yet on #378; build the default under Until accepted. Aryan asked for
 ## Consequences
 
 - Staging costs a fraction of what it did, and nothing in AWS is left to bill.
-- **Workspaces do not run on staging until the `fly-machines` provider exists.** The four workspaces that existed on AWS were not carried over (the owner's choice); their rows remain.
+- **Workspaces ran on staging again only once the `fly-machines` provider existed** (built the same day). The four workspaces that existed on AWS were not carried over (the owner's choice); their rows remain.
+- **A runner's network rule is inside its own microVM** (above, Runners), platform-api holds two Fly.io API tokens that can make and remove Machines in the two runner apps, and each runner's secret files rest in Fly.io's stored configuration of its Machine. There are no named volume snapshots: Fly.io's daily ones, kept 5 days, are the only copies of a workspace's files.
 - **We run the database.** One server, no standby, no point-in-time restore: Fly.io's daily volume snapshots (kept 5 days) and our own dumps are the only copies. Minor versions are ours to apply (`infra/fly/staging/db/Dockerfile`).
 - **Production cannot follow as it is.** `PLATFORM_KEY_PROVIDER=local` is refused in production, and Fly.io has no key service; a production on Fly.io needs a key service elsewhere or a new decision. D2's four clouds stay in the code for it.
 - Staging no longer exercises `infra/tofu`. Its tests still run, but a fault that only a real apply shows (seven were found on 2026-12-16) will now be found later.
@@ -64,8 +66,8 @@ OPS-02 (a staging that exists and costs little), OPS-03 (the deploy pipeline, wh
 
 ## Until accepted
 
-Staging on Fly.io behind Cloudflare; the four clouds of D2 stay in the code. `NEXGILE_CLOUD=fly` is accepted by platform-api, the edge secret is required with it in staging and production, and no runner provider is configured there until `fly-machines` is built and its isolation is shown by a test.
+Staging on Fly.io behind Cloudflare; the four clouds of D2 stay in the code. `NEXGILE_CLOUD=fly` is accepted by platform-api, the edge secret is required with it in staging and production, and the `fly-machines` runner provider runs staging's workspaces, with the isolation recorded in docs/cloud/fly.md.
 
 ## How to revisit
 
-Look at this again when the `fly-machines` provider is ready to be judged (can a runner's outbound traffic be held to its gateway?), before any production is planned (the key service, the database's availability), and if staging's use of Cloudflare's free plan nears its limits. A changed decision gets a new ADR.
+Look at this again now that the `fly-machines` provider can be judged (is a firewall inside the runner's microVM, with a port-only policy outside it, enough to hold a runner to its gateway?), before any production is planned (the key service, the database's availability), and if staging's use of Cloudflare's free plan nears its limits. A changed decision gets a new ADR.

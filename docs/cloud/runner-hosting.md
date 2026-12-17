@@ -53,6 +53,11 @@ AWS's documentation: [Nitro Sandboxes](https://docs.aws.amazon.com/eks/latest/us
 `RunnerProvider` and OPS-11's `VolumeSnapshots` on a `RunnerHost` (`providers/runner-host.ts`): volumes with snapshots,
 a store of small secret files, and sandboxes that mount one volume and the files of named secrets.
 
+It has two bindings that run workspaces: `kubernetes` for D2's four clouds ([below](#the-kubernetes-binding-ops-11-m2))
+and `fly-machines` for staging on Fly.io (ADR 0015), where a sandbox is a Fly Machine with a gateway Machine of its
+own and no cluster is involved. That one, what holds its runners to their gateways and what it does not give, is in
+[fly.md](fly.md#runners); the rest of this page is about the clusters.
+
 - **Names from ids only:** sandbox `nexgile-runner-<instance>` (the provider ref), volume `nexgile-ws-<workspace>`,
   secrets `nexgile-boot-<instance>` and `nexgile-tls-<instance>`, snapshot `nexgile-snap-<uuid>`. A spec whose ids,
   labels or environment hold anything else is refused before the host is called.
@@ -822,4 +827,7 @@ many hosts in use. M3 exposes
 | `RUNNER_TLS_CA_FILE` read again after a rotation by `callRunner` and the gateway's upstream: the old CA's runner, both while the file holds both, the new one only after | `modules/runners/call-runner.test.ts`, `modules/gateway/upstream.test.ts` |
 | The runner CA: DER vectors, leaves read back by `X509Certificate` and checked with `openssl verify -x509_strict -purpose sslserver`, P-256, P-384, RSA, an OpenSSL-made CA, an intermediate, rotation, a leaf capped at the CA's expiry and none in its last hour, and each refusal | `providers/runner-ca.test.ts` |
 | The `kubernetes` settings: defaults, each refusal, the CA pair, staging and production, the cloud default waiting for its settings | `apps/platform-api/src/config.test.ts` ("kubernetes runner settings") |
+| The `fly-machines` binding on a fake Machines API (`providers/fly-fake-api.ts`, which behaves as Fly.io was measured to: a second Machine of a name refused, `replacing` after an update and the event list starting anew, volumes that share a name, a Machine without its rules ending with 78): PLT-07's provider contract through `HostedRunnerProvider`, both firewall texts and what they refuse to be built from, the two Machines field by field, the order of a create and its undoing, the network policies read before every create and start, addresses that moved, exits, secret files, the token read again, errors without a token in them | `providers/fly-machines-host.test.ts` |
+| The `fly-machines` settings: each refusal, the cloud default waiting for its settings, and staging's own `infra/fly/staging/api/fly.toml` loaded with a file for each of its `[[files]]` | `apps/platform-api/src/config.test.ts` ("fly-machines runner settings") |
+| The `fly-machines` binding on Fly.io itself, and what a runner reaches from inside its Machine: run by hand on 2026-12-17, recorded in [fly.md](fly.md#what-was-measured-17-december-2026). No test in the repository repeats it |  |
 | The checks inside a runner: each check with fakes, the connection helpers against real listeners (a database stand-in, a gateway that refuses or opens CONNECT, a metadata stand-in that hands out a credential), every way Chromium's sandbox can be off, and the script shipping in the image | `apps/cloud-runner/src/__tests__/in-runner-checks.test.ts` |

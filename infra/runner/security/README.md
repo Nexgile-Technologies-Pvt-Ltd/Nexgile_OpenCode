@@ -15,6 +15,7 @@ anyone, a prompt injection, a tool the person installed.
 | [`apparmor-runner`](apparmor-runner) | The AppArmor profile `nexgile-runner`, loaded by [`load-apparmor.sh`](load-apparmor.sh) |
 | [`generate.ts`](generate.ts) | Writes `profile.schema.json` and `seccomp-runner.json`; `--check` fails when one is out of date |
 | [`docker-egress.ts`](docker-egress.ts) | The workspace's internal network and egress gateway on Docker, for PLT-07's local provider ("Network") |
+| [`fly-init.sh`](fly-init.sh) | The Fly.io form (ADR 0015): what a runner's or a gateway's Fly Machine runs first, as root. It loads the firewall the provider wrote for that Machine, moves the secret files into memory, makes the root read-only, and starts the runner as uid 10001 with no capability and `no_new_privs`; it starts nothing when a step fails ([docs/cloud/fly.md](../../../docs/cloud/fly.md#runners)) |
 | [`apps/cloud-runner/src/egress-gateway.ts`](../../../apps/cloud-runner/src/egress-gateway.ts) | The egress gateway, a mode of the runner image; its rules are in [`egress-allow-list.ts`](../../../apps/cloud-runner/src/egress-allow-list.ts) |
 | [`apps/cloud-runner/bin/limit-run`](../../../apps/cloud-runner/bin/limit-run) | Runs a command under the process controls ("Processes"); the runner's rules are in [`process-limits.ts`](../../../apps/cloud-runner/src/process-limits.ts) |
 | [`apps/cloud-runner/src/disk-watch.ts`](../../../apps/cloud-runner/src/disk-watch.ts) | The disk watcher ("Disk") |

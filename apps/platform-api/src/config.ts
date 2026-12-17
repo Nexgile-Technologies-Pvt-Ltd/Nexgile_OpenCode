@@ -61,7 +61,7 @@ export interface CloudDefaults {
  *
  * `fly` is Fly.io (ADR 0015, the owner's decision of 2026-12-17): storage is `s3` against Tigris, which needs
  * OBJECT_STORAGE_ENDPOINT; Fly.io has no key service, so the key provider is `local`, which production refuses;
- * runners are Fly Machines, a provider that is not built yet (`PENDING_PROVIDERS`).
+ * runners are Fly Machines (`fly-machines`, `FLY_RUNNER_SETTINGS`).
  */
 export const CLOUD_DEFAULTS: Readonly<Record<NexgileCloud, CloudDefaults>> = {
   aws: { runnerProvider: 'kubernetes', runtimeClass: 'isolated-sandbox', storageDriver: 's3', keyProvider: 'aws-kms' },
@@ -73,7 +73,7 @@ export const CLOUD_DEFAULTS: Readonly<Record<NexgileCloud, CloudDefaults>> = {
 }
 
 /** Providers the table names that are not built yet, with the issue that builds each (named in startup errors). */
-export const PENDING_PROVIDERS: Readonly<Record<string, string>> = { 'fly-machines': 'the runner provider of ADR 0015' }
+export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {}
 
 /**
  * The `kubernetes` runner provider's own settings (OPS-11 M2). `NEXGILE_CLOUD`'s `kubernetes` default takes effect once
@@ -104,6 +104,23 @@ export const KUBERNETES_RUNNER_SETTINGS = [
 
 /** Runtime classes without a sandbox (the node's own kernel): a local cluster only. */
 const UNSANDBOXED_RUNTIME_CLASSES = ['runc', 'crun']
+/**
+ * The `fly-machines` runner provider's own settings (ADR 0015). As with `kubernetes`, `NEXGILE_CLOUD=fly`'s default takes
+ * effect once one of them is set: until then the provider stays unset, the startup line shows it as pending, and a
+ * deployment without its runners' apps keeps starting. `RUNNER_PROVIDER=fly-machines` asks for it in any case.
+ */
+export const FLY_RUNNER_SETTINGS = [
+  'RUNNER_FLY_API_URL',
+  'RUNNER_FLY_API_TOKEN_FILE',
+  'RUNNER_FLY_EGRESS_API_TOKEN_FILE',
+  'RUNNER_FLY_APP',
+  'RUNNER_FLY_EGRESS_APP',
+  'RUNNER_FLY_REGION',
+  'RUNNER_FLY_PLATFORM_URL',
+  'RUNNER_FLY_IMAGE_REPOSITORY',
+  'RUNNER_FLY_EGRESS_IMAGE_REPOSITORY',
+] as const
+
 /**
  * The runtime classes RUNNER_K8S_GUEST_USER_NAMESPACES goes with: each pod has a guest kernel of its own there, and a
  * privileged container stays inside it (AWS's Nitro Sandbox). The binding also reads the class's handler from the
@@ -428,9 +445,10 @@ export interface BackupsConfig {
  * Runner providers (PLT-07 step 3, docs/cloud/workspaces-and-runners.md). `fake` keeps runners in memory (tests, and
  * development without Docker); `docker` runs them on the local Docker daemon (development and test only);
  * `kubernetes` (OPS-11 M2, D2) runs them as pods of the runner hosts' cluster through `HostedRunnerProvider`, in
- * staging and production on EKS, GKE, AKS and OKE, and in development on a local cluster such as kind.
+ * staging and production on EKS, GKE, AKS and OKE, and in development on a local cluster such as kind. `fly-machines`
+ * (ADR 0015) runs them as Fly Machines through the same `HostedRunnerProvider`, where there is no cluster.
  */
-export const RUNNER_PROVIDERS = ['fake', 'docker', 'kubernetes'] as const
+export const RUNNER_PROVIDERS = ['fake', 'docker', 'kubernetes', 'fly-machines'] as const
 export type RunnerProviderKind = (typeof RUNNER_PROVIDERS)[number]
 
 /** The abuse detector (OPS-13 step 6). */
@@ -505,6 +523,8 @@ export interface RunnersConfig {
   pendingProvider: string | null
   /** The `kubernetes` provider's settings; null with any other provider. */
   kubernetes: KubernetesRunnerConfig | null
+  /** The `fly-machines` provider's settings; null with any other provider. */
+  fly: FlyRunnerConfig | null
   /**
    * RUNNER_EGRESS_PRIVATE_ALLOW: staging only, comma-separated `host:port` of OPS-08's fake model, passed as
    * `NEXGILE_EGRESS_PRIVATE_ALLOW` to the test organisations' runners only (RUN-09 step 3); refused in production.
@@ -512,6 +532,31 @@ export interface RunnersConfig {
   egressPrivateAllow: string[]
   /** The Docker provider's settings (`RUNNER_DOCKER_*`). */
   docker: DockerRunnerConfig
+}
+
+/** The `fly-machines` runner provider (ADR 0015, docs/cloud/fly.md "Runners"). */
+export interface FlyRunnerConfig {
+  /** RUNNER_FLY_API_URL: Fly.io's Machines API; default `https://api.machines.dev`. */
+  apiUrl: string
+  /** RUNNER_FLY_API_TOKEN_FILE: the file of the API token of the runners' app (read again when it changes). An absolute path. */
+  tokenFile: string
+  /** RUNNER_FLY_EGRESS_API_TOKEN_FILE: the same for the gateways' app; default the runners' file (one token for both apps). */
+  egressTokenFile: string
+  /** RUNNER_FLY_APP: the app of the runners' Machines and the workspaces' volumes. */
+  runnersApp: string
+  /** RUNNER_FLY_EGRESS_APP: the app of the egress gateways' Machines (never the runners' app: its network policy shuts gateways in). */
+  egressApp: string
+  /** RUNNER_FLY_REGION: Fly.io's region of every Machine and volume, such as `iad`. */
+  region: string
+  /** RUNNER_FLY_PLATFORM_URL: platform-api's internal listener as a runner's Machine reaches it (https in staging and production). */
+  platformUrl: string
+  /** RUNNER_FLY_IMAGE_REPOSITORY: the only repository runner images come from; default RUNNER_IMAGE's repository. */
+  imageRepository: string
+  /** RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: where the gateways' app pulls the same image from; default the runners' repository. */
+  egressImageRepository: string | null
+  /** RUNNER_TLS_CA_FILE and RUNNER_TLS_CA_KEY_FILE: the runner CA (required with this provider), as with `kubernetes`. */
+  caCertFile: string
+  caKeyFile: string
 }
 
 /** The `kubernetes` runner provider (OPS-11 M2, docs/cloud/runner-hosting.md). */
@@ -1324,6 +1369,15 @@ const EnvSchema = z.object({
   RUNNER_K8S_NODE_PROFILES: z.string().max(40).optional(),
   RUNNER_K8S_GUEST_USER_NAMESPACES: z.string().max(10).optional(),
   RUNNER_K8S_HOST_POOL: z.string().max(400).optional(),
+  RUNNER_FLY_API_URL: z.string().max(2048).optional(),
+  RUNNER_FLY_API_TOKEN_FILE: z.string().max(4096).optional(),
+  RUNNER_FLY_EGRESS_API_TOKEN_FILE: z.string().max(4096).optional(),
+  RUNNER_FLY_APP: z.string().max(100).optional(),
+  RUNNER_FLY_EGRESS_APP: z.string().max(100).optional(),
+  RUNNER_FLY_REGION: z.string().max(16).optional(),
+  RUNNER_FLY_PLATFORM_URL: z.string().max(2048).optional(),
+  RUNNER_FLY_IMAGE_REPOSITORY: z.string().max(512).optional(),
+  RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: z.string().max(512).optional(),
   KUBERNETES_SERVICE_HOST: z.string().max(255).optional(),
   KUBERNETES_SERVICE_PORT: z.string().max(10).optional(),
   BACKUP_VOLUME_SNAPSHOTS: bool.optional(),
@@ -1425,6 +1479,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   const image = e.RUNNER_IMAGE.trim()
   if (!RUNNER_IMAGE_REFERENCE.test(image)) problems.push('RUNNER_IMAGE: must be an image reference such as nexgile/cloud-runner:dev or registry.example.com/runner@sha256:<digest>')
   else if (strict && provider !== null && !image.includes('@sha256:')) problems.push(`RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) in ${e.NEXGILE_ENV}`)
+  else if (provider === 'fly-machines' && !image.includes('@sha256:')) problems.push('RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) with RUNNER_PROVIDER=fly-machines, which runs images by digest only')
   else if (provider === 'kubernetes' && !image.includes('@sha256:')) problems.push('RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) with RUNNER_PROVIDER=kubernetes, which runs images by digest only (on a local cluster, push it to the cluster\'s registry and use its digest)')
 
   let tlsCaFile: string | null = null
@@ -1493,6 +1548,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     }
   }
   const kubernetes = provider === 'kubernetes' ? parseKubernetesRunner(e, strict, problems, cwd, { cloud: cloudDefaults.cloud, image, tlsCaFile, runtimeClass, securityDir }) : null
+  const fly = provider === 'fly-machines' ? parseFlyRunner(e, strict, problems, cwd, { image, tlsCaFile, securityDir }) : null
 
   return {
     provider,
@@ -1512,6 +1568,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     runtimeClass,
     pendingProvider: cloudDefaults.pendingRunnerProvider,
     kubernetes,
+    fly,
     egressPrivateAllow,
     docker: {
       network,
@@ -1553,6 +1610,92 @@ function repositoryOf(image: string): string {
 const K8S_SUBDOMAIN = /^(?=.{1,253}$)[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/
 const K8S_LABEL_PAIR = /^((?:[a-z0-9]([-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*\/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)=([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)$/
 const IMAGE_REPOSITORY = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]+([._-][a-z0-9]+)*)+$/
+
+const FLY_APP = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/
+const FLY_REGION = /^[a-z]{3}$/
+
+/**
+ * The `fly-machines` provider's settings (ADR 0015; docs/cloud/fly.md "Runners" and platform-api.md). As with
+ * `kubernetes`, everything the binding needs is checked here, so a mistake stops the start with its setting's name.
+ */
+function parseFlyRunner(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string, o: { image: string; tlsCaFile: string | null; securityDir: string }): FlyRunnerConfig | null {
+  const before = problems.length
+  const env = e.NEXGILE_ENV
+
+  let apiUrl = 'https://api.machines.dev'
+  if (e.RUNNER_FLY_API_URL !== undefined) {
+    try {
+      const url = new URL(e.RUNNER_FLY_API_URL.trim())
+      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && !strict)) problems.push(`RUNNER_FLY_API_URL: must be an https URL${strict ? '' : ' (http in development and test)'}`)
+      else if (url.username || url.password || url.search || url.hash) problems.push('RUNNER_FLY_API_URL: must not contain a user name, password, query or fragment')
+      else apiUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('RUNNER_FLY_API_URL: not a valid URL')
+    }
+  }
+
+  const tokenCheck = (text: string): string | null => (text.trim() === '' || /[\r\n]/.test(text.trim()) ? 'holds no token (one line)' : null)
+  let tokenFile: string | null = null
+  if (!e.RUNNER_FLY_API_TOKEN_FILE) problems.push("RUNNER_FLY_API_TOKEN_FILE: required with RUNNER_PROVIDER=fly-machines (the file of the API token of the runners' app)")
+  else tokenFile = readableFile('RUNNER_FLY_API_TOKEN_FILE', e.RUNNER_FLY_API_TOKEN_FILE, cwd, problems, tokenCheck)
+  let egressTokenFile = tokenFile
+  if (e.RUNNER_FLY_EGRESS_API_TOKEN_FILE !== undefined) egressTokenFile = readableFile('RUNNER_FLY_EGRESS_API_TOKEN_FILE', e.RUNNER_FLY_EGRESS_API_TOKEN_FILE, cwd, problems, tokenCheck)
+
+  const app = (name: 'RUNNER_FLY_APP' | 'RUNNER_FLY_EGRESS_APP', what: string): string => {
+    const value = e[name]?.trim() ?? ''
+    if (!value) problems.push(`${name}: required with RUNNER_PROVIDER=fly-machines (${what})`)
+    else if (!FLY_APP.test(value)) problems.push(`${name}: "${value.slice(0, 70)}" is not a Fly.io app name (lower-case letters, digits and -)`)
+    return value
+  }
+  const runnersApp = app('RUNNER_FLY_APP', "the app of the runners' Machines and the workspaces' volumes")
+  const egressApp = app('RUNNER_FLY_EGRESS_APP', "the app of the egress gateways' Machines")
+  if (runnersApp && runnersApp === egressApp) problems.push("RUNNER_FLY_EGRESS_APP: must not be RUNNER_FLY_APP (the runners app's network policy lets nothing out but the gateway's port; a gateway in it would reach nothing)")
+
+  const region = e.RUNNER_FLY_REGION?.trim() ?? ''
+  if (!region) problems.push('RUNNER_FLY_REGION: required with RUNNER_PROVIDER=fly-machines (the region of the Machines and volumes, such as iad)')
+  else if (!FLY_REGION.test(region)) problems.push(`RUNNER_FLY_REGION: "${region.slice(0, 16)}" is not a Fly.io region code (three letters, such as iad)`)
+
+  let platformUrl = ''
+  const rawPlatform = e.RUNNER_FLY_PLATFORM_URL?.trim()
+  if (!rawPlatform) problems.push("RUNNER_FLY_PLATFORM_URL: required with RUNNER_PROVIDER=fly-machines (platform-api's internal listener as a runner's Machine reaches it, such as https://<app>.internal:8081)")
+  else {
+    try {
+      const url = new URL(rawPlatform)
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') problems.push('RUNNER_FLY_PLATFORM_URL: must be an http or https URL')
+      else if (strict && url.protocol !== 'https:') problems.push(`RUNNER_FLY_PLATFORM_URL: must be https in ${env} (the internal listener's TLS, D2)`)
+      else if (url.username || url.password || url.search || url.hash) problems.push('RUNNER_FLY_PLATFORM_URL: must not contain a user name, password, query or fragment')
+      else platformUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('RUNNER_FLY_PLATFORM_URL: not a valid URL')
+    }
+  }
+
+  const imageRepository = e.RUNNER_FLY_IMAGE_REPOSITORY?.trim() || repositoryOf(o.image)
+  if (!IMAGE_REPOSITORY.test(imageRepository)) problems.push(`RUNNER_FLY_IMAGE_REPOSITORY: "${imageRepository.slice(0, 80)}" is not a repository without a tag or digest (registry/path)`)
+  else if (repositoryOf(o.image) !== imageRepository) problems.push('RUNNER_IMAGE: must be an image of RUNNER_FLY_IMAGE_REPOSITORY (the provider runs images of that repository only)')
+  const egressImageRepository = e.RUNNER_FLY_EGRESS_IMAGE_REPOSITORY?.trim() || null
+  if (egressImageRepository !== null && !IMAGE_REPOSITORY.test(egressImageRepository)) problems.push(`RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: "${egressImageRepository.slice(0, 80)}" is not a repository without a tag or digest (registry/path)`)
+
+  let caKeyFile: string | null = null
+  if (o.tlsCaFile === null && e.RUNNER_TLS_CA_FILE === undefined) problems.push("RUNNER_TLS_CA_FILE: required with RUNNER_PROVIDER=fly-machines (the runner CA's certificate, PEM)")
+  if (!e.RUNNER_TLS_CA_KEY_FILE) problems.push("RUNNER_TLS_CA_KEY_FILE: required with RUNNER_PROVIDER=fly-machines (the runner CA's private key, PEM, which issues each runner's RPC certificate)")
+  else caKeyFile = readableFile('RUNNER_TLS_CA_KEY_FILE', e.RUNNER_TLS_CA_KEY_FILE, cwd, problems)
+  if (o.tlsCaFile !== null && caKeyFile !== null) {
+    try {
+      loadRunnerCa(readFileSync(o.tlsCaFile, 'utf8'), readFileSync(caKeyFile, 'utf8'))
+    } catch (err) {
+      problems.push(`RUNNER_TLS_CA_FILE and RUNNER_TLS_CA_KEY_FILE: ${err instanceof Error ? err.message : 'not a usable CA'}`)
+    }
+  }
+  try {
+    loadRunnerPodSecurity(o.securityDir)
+  } catch (err) {
+    problems.push(err instanceof Error ? err.message : String(err))
+  }
+
+  if (problems.length > before || o.tlsCaFile === null || caKeyFile === null || tokenFile === null || egressTokenFile === null) return null
+  return { apiUrl, tokenFile, egressTokenFile, runnersApp, egressApp, region, platformUrl, imageRepository, egressImageRepository, caCertFile: o.tlsCaFile, caKeyFile }
+}
 
 /**
  * The `kubernetes` provider's settings (OPS-11 M2; docs/cloud/runner-hosting.md and platform-api.md). Everything the
@@ -2440,8 +2583,10 @@ export function applyCloudDefaults(parsed: z.infer<typeof EnvSchema>, problems: 
     problems.push(`${setting}: ${value}, the default of NEXGILE_CLOUD=${cloud}, is not available yet (${PENDING_PROVIDERS[value] ?? 'a later issue'} adds it); ${hint}`)
   let pendingRunnerProvider: string | null = null
   if (env.RUNNER_PROVIDER === undefined) {
-    // kubernetes needs the runner hosts' settings: until one is set the deployment has none, and the provider waits.
-    const unconfigured = d.runnerProvider === 'kubernetes' && !KUBERNETES_RUNNER_SETTINGS.some((name) => env[name] !== undefined)
+    // kubernetes needs the runner hosts' settings, fly-machines its apps': until one is set the deployment has none, and the provider waits.
+    const unconfigured =
+      (d.runnerProvider === 'kubernetes' && !KUBERNETES_RUNNER_SETTINGS.some((name) => env[name] !== undefined)) ||
+      (d.runnerProvider === 'fly-machines' && !FLY_RUNNER_SETTINGS.some((name) => env[name] !== undefined))
     if ((RUNNER_PROVIDERS as readonly string[]).includes(d.runnerProvider) && !unconfigured) env.RUNNER_PROVIDER = d.runnerProvider
     else pendingRunnerProvider = d.runnerProvider
   }
@@ -2618,6 +2763,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const mcp = parseMcp(e, problems)
   const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
+  if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === 'fly-machines') {
+    problems.push('BACKUP_VOLUME_SNAPSHOTS: the fly-machines provider has no named volume snapshots (Fly.io keeps its own daily snapshot of every volume for 5 days; docs/cloud/fly.md)')
+  }
   if (e.BACKUP_VOLUME_SNAPSHOTS && e.BACKUP_REGION && runners.provider === 'kubernetes') {
     problems.push("BACKUP_REGION: a cluster's VolumeSnapshots stay in its region, so the kubernetes provider makes no cross-region copies (copying workspace volumes to the backup region is the cloud's own snapshot copy, not built yet); leave BACKUP_REGION unset")
   }
@@ -2897,6 +3045,16 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     oauth_extra_redirect_schemes: config.oauth.extraRedirectSchemes,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
+      : {}),
+    ...(config.runners.fly
+      ? {
+          runner_fly_api: config.runners.fly.apiUrl,
+          runner_fly_app: config.runners.fly.runnersApp,
+          runner_fly_egress_app: config.runners.fly.egressApp,
+          runner_fly_region: config.runners.fly.region,
+          runner_fly_platform_url: config.runners.fly.platformUrl,
+          runner_fly_image_repository: config.runners.fly.imageRepository,
+        }
       : {}),
     ...(config.runners.kubernetes
       ? {

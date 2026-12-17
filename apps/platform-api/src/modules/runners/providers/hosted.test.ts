@@ -442,6 +442,10 @@ describe('HostedRunnerProvider: what it refuses to be built with', () => {
     expect(new HostedRunnerProvider(base).name).toBe('hosted:mock')
   })
 
+  test("builds with a runner domain whose labels hold `_` (Fly.io's <key>.kv._metadata.<app>.internal)", () => {
+    expect(new HostedRunnerProvider({ ...base, runnerDomain: 'nexgile_sandbox.kv._metadata.nexgile-staging-runners.internal' }).name).toBe('hosted:mock')
+  })
+
   test('builds in development (a local cluster) with a plain http platform URL', () => {
     expect(new HostedRunnerProvider({ ...base, env: 'development', runnerPlatformUrl: 'http://host.kind.internal:8081' }).runnerPlatformUrl).toBe('http://host.kind.internal:8081')
   })

@@ -1,0 +1,14 @@
+# Staging's runners on Fly.io (ADR 0015): the app that holds one Machine and one volume per workspace.
+#
+# Nothing is deployed from this file. platform-api creates, starts, stops and removes the Machines through Fly.io's
+# Machines API (the `fly-machines` runner provider, docs/cloud/fly.md "Runners"). The file exists for one command, the
+# build of the runner image, from the repository root (the build context):
+#
+#   fly deploy . --config infra/fly/staging/runners/fly.toml --dockerfile infra/Dockerfile.runner --remote-only \
+#     --build-only --push --image-label <commit> \
+#     --build-arg GIT_SHA=$(git rev-parse HEAD) --build-arg VERSION=<version of apps/electron/package.json>
+#
+# It prints the image's digest; RUNNER_IMAGE in infra/fly/staging/api/fly.toml names the image by that digest.
+
+app = "nexgile-staging-runners"
+primary_region = "iad"

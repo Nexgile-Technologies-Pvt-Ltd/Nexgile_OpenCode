@@ -8,6 +8,11 @@
 # Its secrets are Fly.io app secrets (docs/cloud/fly.md lists them); none is in this file. The app has a public
 # address, <app>.fly.dev, which Cloudflare calls: every request must carry the edge secret (PLATFORM_EDGE_SECRET),
 # and a request without it is answered 403 before any route reads it.
+#
+# Runners (docs/cloud/fly.md, "Runners"): platform-api makes each workspace's Machines in the apps
+# nexgile-staging-runners and nexgile-staging-egress through Fly.io's Machines API, and runners call its internal
+# listener, port 8081, over the organisation's private network. That port is in no service below, so Fly.io's proxy
+# never passes the internet to it.
 
 app = "nexgile-staging-api"
 primary_region = "iad"
@@ -27,8 +32,27 @@ kill_timeout = "35s"
   PLATFORM_TRUST_PROXY_HOPS = "3"
   # the Microsoft 365 mailbox that PLATFORM_SMTP_URL signs in as: Microsoft 365 refuses any other sender
   PLATFORM_EMAIL_FROM = "Nexgile Staging <notifications@nexgile.com>"
-  # no runner provider exists on Fly.io yet (ADR 0015); the setting is required in staging
+  # at most this many workspaces run at once: each is two Machines, billed while they run
   PLATFORM_MAX_RUNNING_RUNNERS = "4"
+  # The internal listener on the Machine's private-network address (fly-local-6pn is that address in every
+  # Machine's /etc/hosts), with the certificate that staging's internal CA issued for nexgile-staging-api.internal.
+  PLATFORM_INTERNAL_HOST = "fly-local-6pn"
+  PLATFORM_INTERNAL_TLS_CERT = "/run/nexgile-secrets/internal-tls.crt"
+  PLATFORM_INTERNAL_TLS_KEY = "/run/nexgile-secrets/internal-tls.key"
+  # Runners: NEXGILE_CLOUD=fly names the fly-machines provider once these are set. The image is the runner image of
+  # the runners app's registry, by digest (infra/fly/staging/runners/fly.toml builds it).
+  RUNNER_IMAGE = "registry.fly.io/nexgile-staging-runners@sha256:0a78e29dfdffb55d853ae4a34ac9eb4dda51dd46e61aff362f68af77a0648fbe"
+  RUNNER_FLY_APP = "nexgile-staging-runners"
+  RUNNER_FLY_EGRESS_APP = "nexgile-staging-egress"
+  RUNNER_FLY_REGION = "iad"
+  RUNNER_FLY_PLATFORM_URL = "https://nexgile-staging-api.internal:8081"
+  RUNNER_FLY_API_TOKEN_FILE = "/run/nexgile-secrets/fly-runners-token"
+  RUNNER_FLY_EGRESS_API_TOKEN_FILE = "/run/nexgile-secrets/fly-egress-token"
+  RUNNER_TLS_CA_FILE = "/run/nexgile-secrets/runner-ca.crt"
+  RUNNER_TLS_CA_KEY_FILE = "/run/nexgile-secrets/runner-ca.key"
+  # A first start makes two Machines and Fly.io pulls the runner image (about 1 GB) for each: 45 s measured, then the
+  # runner's own start. The default of 120 s is too close to that.
+  RUNNER_START_TIMEOUT_SECONDS = "300"
   GITHUB_API_URL = "https://api.github.com"
   GITHUB_APP_ID = "6242007"
   GITHUB_APP_SLUG = "nexgile-staging"
@@ -59,6 +83,32 @@ kill_timeout = "35s"
     interval = "15s"
     timeout = "5s"
     grace_period = "40s"
+
+# Files from secrets: Fly.io writes each secret's value, which is base64 of the file, to the path before the service
+# starts. The settings above name these paths.
+[[files]]
+  guest_path = "/run/nexgile-secrets/internal-tls.crt"
+  secret_name = "PLATFORM_INTERNAL_TLS_CERT_B64"
+
+[[files]]
+  guest_path = "/run/nexgile-secrets/internal-tls.key"
+  secret_name = "PLATFORM_INTERNAL_TLS_KEY_B64"
+
+[[files]]
+  guest_path = "/run/nexgile-secrets/runner-ca.crt"
+  secret_name = "RUNNER_TLS_CA_B64"
+
+[[files]]
+  guest_path = "/run/nexgile-secrets/runner-ca.key"
+  secret_name = "RUNNER_TLS_CA_KEY_B64"
+
+[[files]]
+  guest_path = "/run/nexgile-secrets/fly-runners-token"
+  secret_name = "RUNNER_FLY_API_TOKEN_B64"
+
+[[files]]
+  guest_path = "/run/nexgile-secrets/fly-egress-token"
+  secret_name = "RUNNER_FLY_EGRESS_API_TOKEN_B64"
 
 [[vm]]
   size = "shared-cpu-2x"

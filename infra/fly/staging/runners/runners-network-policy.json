@@ -1,0 +1,22 @@
+{
+  "name": "runner-ports",
+  "selector": { "all": true },
+  "rules": [
+    {
+      "action": "allow",
+      "direction": "egress",
+      "ports": [
+        { "protocol": "tcp", "port": 3128 },
+        { "protocol": "tcp", "port": 8081 }
+      ]
+    },
+    {
+      "action": "allow",
+      "direction": "ingress",
+      "ports": [
+        { "protocol": "tcp", "port": 9100 },
+        { "protocol": "tcp", "port": 9101 }
+      ]
+    }
+  ]
+}

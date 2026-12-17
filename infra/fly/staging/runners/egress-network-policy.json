@@ -1,0 +1,11 @@
+{
+  "name": "gateway-ingress",
+  "selector": { "all": true },
+  "rules": [
+    {
+      "action": "allow",
+      "direction": "ingress",
+      "ports": [{ "protocol": "tcp", "port": 3128 }]
+    }
+  ]
+}

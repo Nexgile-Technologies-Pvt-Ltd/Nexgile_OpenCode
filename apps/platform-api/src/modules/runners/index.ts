@@ -24,6 +24,8 @@
  * Without a provider (`RUNNER_PROVIDER` unset in staging or production) the workspace routes that need one answer 503
  * `unavailable` with `details.reason: 'runner_provider_not_configured'`; the rest of the service runs.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { WorkspaceFailureReason } from '@nexgile/platform-client'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
@@ -43,6 +45,7 @@ import { loadDockerRunnerSecurity } from './providers/docker-security.ts'
 import { workspaceGatewayAllowList } from './providers/docker-egress-wiring.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
 import { loadRunnerPodSecurity } from './providers/hosted-security.ts'
+import { FLY_CALL_TIMEOUT_MS, FLY_RUNTIME_CLASS, FLY_VOLUME_KEY_ID, FlyMachinesRunnerHost, INIT_FILE } from './providers/fly-machines-host.ts'
 import { HostedRunnerProvider } from './providers/hosted.ts'
 import { KubernetesRunnerHost, loadEgressGatewayModule } from './providers/kubernetes-host.ts'
 import { RunnerCaIssuer } from './providers/runner-ca.ts'
@@ -205,6 +208,40 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
         security: loadRunnerPodSecurity(config.runners.docker.securityDir),
         tls,
         runnerDomain: k.runnerDomain,
+        ...(logger ? { logger } : {}),
+      })
+    }
+    case 'fly-machines': {
+      // ADR 0015: runners as Fly Machines where there is no cluster; config.ts checked every setting and the CA files.
+      const f = config.runners.fly
+      if (!f) throw new Error('RUNNER_PROVIDER=fly-machines without its settings (config.ts refuses this)')
+      const host = new FlyMachinesRunnerHost({
+        apiUrl: f.apiUrl,
+        runnersApp: f.runnersApp,
+        tokenFile: f.tokenFile,
+        egressApp: f.egressApp,
+        egressTokenFile: f.egressTokenFile,
+        egressImageRepository: f.egressImageRepository,
+        region: f.region,
+        encryptionKeyId: FLY_VOLUME_KEY_ID,
+        // the Machines' root init, from the folder the runner profile and docker-egress.ts come from
+        init: readFileSync(join(config.runners.docker.securityDir, INIT_FILE), 'utf8'),
+        egress: { module: loadEgressGatewayModule(config.runners.docker.securityDir), allowList: (list) => workspaceGatewayAllowList(config.env, list) },
+      })
+      const tls = new RunnerCaIssuer({ certFile: f.caCertFile, keyFile: f.caKeyFile })
+      metrics?.runnerTlsCaExpiry.collect(() => Math.floor((tls.expiresAt?.getTime() ?? 0) / 1000))
+      return new HostedRunnerProvider({
+        host,
+        env: config.env,
+        runnerPlatformUrl: f.platformUrl,
+        imageRepository: f.imageRepository,
+        encryptionKeyId: FLY_VOLUME_KEY_ID,
+        runtimeClass: FLY_RUNTIME_CLASS,
+        security: loadRunnerPodSecurity(config.runners.docker.securityDir),
+        tls,
+        runnerDomain: host.runnerDomain,
+        // A Machine is made with its image: Fly.io pulls the runner image (about 1 GB) inside the create call.
+        callTimeoutMs: FLY_CALL_TIMEOUT_MS,
         ...(logger ? { logger } : {}),
       })
     }

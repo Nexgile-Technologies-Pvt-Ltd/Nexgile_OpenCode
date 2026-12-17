@@ -17,6 +17,8 @@ the end of this page.
 | `nexgile-staging-db` | PostgreSQL 16 on one Machine (1 shared vCPU, 1 GB) with one 10 GB volume | `infra/fly/staging/db` | The organisation's private network only: `nexgile-staging-db.internal:5432`. No public address |
 | `nexgile-staging-api` | platform-api (roles `api` and `worker`) on one Machine (2 shared vCPUs, 2 GB), from `infra/Dockerfile.api` | `infra/fly/staging/api/fly.toml` | Cloudflare, at `nexgile-staging-api.fly.dev`, with the edge secret |
 | `nexgile-staging-migrate` | The migration task: no Machine of its own, one secret | `infra/fly/staging/migrate/fly.toml` | Nothing |
+| `nexgile-staging-runners` | One Machine and one volume for each workspace, made by platform-api ([Runners](#runners) below); the runner image's registry | `infra/fly/staging/runners` | platform-api only, on the private network. No public address |
+| `nexgile-staging-egress` | One egress gateway Machine for each running workspace | The same | Its own runner only. No public address |
 
 | Cloudflare Worker | What it is | Files | Answers at |
 | --- | --- | --- | --- |
@@ -32,9 +34,9 @@ Both run the same code, `infra/cloudflare/worker/site.ts` ([The edge](#the-edge-
 
 Tigris is Fly.io's S3-compatible object storage, billed through Fly.io ([Object storage](#object-storage) below).
 
-**Not built yet:** runners. `NEXGILE_CLOUD=fly` names the runner provider `fly-machines`, which does not exist, so
-platform-api starts without one: creating or starting a workspace answers 503 `unavailable`
-(`runner_provider_not_configured`), and the startup line shows `runner_provider_pending: "fly-machines"`.
+`NEXGILE_CLOUD=fly` names the runner provider `fly-machines`. While none of its settings is given, platform-api starts
+without a provider: creating or starting a workspace answers 503 `unavailable` (`runner_provider_not_configured`),
+and the startup line shows `runner_provider_pending: "fly-machines"`.
 
 ## The database
 
@@ -117,6 +119,143 @@ From the repository root, with the commit to deploy checked out:
    of `infra/fly/staging/migrate/fly.toml`).
 2. The service: the `fly deploy` command at the top of `infra/fly/staging/api/fly.toml`. Fly.io builds the image on its
    own builder, so no local Docker is needed, and replaces the Machine once `/readyz` answers.
+
+## Runners
+
+Workspaces run as Fly Machines, made by platform-api's `fly-machines` runner provider
+(`apps/platform-api/src/modules/runners/providers/fly-machines-host.ts`): a fifth binding of OPS-11's `RunnerHost`,
+under the same `HostedRunnerProvider` as the Kubernetes one ([runner-hosting.md](runner-hosting.md)). A Machine is a
+Firecracker microVM with a kernel of its own, so a workspace gets no cluster, no node and no pod:
+
+| For each workspace | Where | What it is |
+| --- | --- | --- |
+| A volume `ws_<base32 of the workspace id>` | `nexgile-staging-runners` | The workspace's `/data`, encrypted by Fly.io. 10, 20 or 40 GB by resource class. It stays when the runner stops |
+| A runner Machine `nexgile-runner-<instance id>` | `nexgile-staging-runners` | The runner image, with the volume. 1, 2 or 4 shared vCPUs and 2, 4 or 8 GB by resource class. Made when the workspace starts, removed when the next start replaces it |
+| A gateway Machine `nexgile-runner-<instance id>-egress` | `nexgile-staging-egress` | RUN-09's egress gateway for that one runner: the same image in gateway mode, 1 shared vCPU, 256 MB |
+
+A Machine is billed by the second while it runs; a stopped one costs its disk only, and a volume costs by its size
+whether or not its workspace runs. `PLATFORM_MAX_RUNNING_RUNNERS` (4 on staging) limits how many workspaces run at once.
+
+### What holds a runner to its gateway
+
+RUN-06 and RUN-09 require that a runner reaches the internet through its own egress gateway and nothing else. On
+Kubernetes a NetworkPolicy does that from outside the pod. Fly.io's network policies name ports, never a destination,
+and let DNS and ICMPv6 through whatever they say. So three things hold a runner here:
+
+1. **Fly.io's network policy on each app**, enforced outside the Machine, for every Machine of the app
+   (`infra/fly/staging/runners/runners-network-policy.json` and `egress-network-policy.json`). A runner's Machine may
+   send TCP to ports 3128 (a gateway) and 8081 (platform-api's internal listener) and receive on 9100 and 9101 (its RPC
+   and health ports). A gateway's Machine may receive on 3128. The provider reads both policies before it makes or
+   starts a sandbox and refuses when one is missing, covers only some Machines, or allows more
+   (`checkPolicies`): no policy, no workspace.
+2. **A firewall inside each Machine.** Each Machine starts as root with `infra/runner/security/fly-init.sh`, which
+   loads an nftables ruleset the provider wrote for that Machine, checks that it is in place, and only then starts the
+   runner (or the gateway) as the image's user, uid 10001, with no capability, `no_new_privs` and an empty bounding
+   set. A Machine whose rules do not load runs nothing (exit 78). The runner's rules allow its own gateway's address
+   on 3128 and platform-api's address on 8081 and refuse everything else, DNS and ICMP included. The gateway's rules
+   take connections from its own runner's address only, and refuse every private address on the way out except
+   Fly.io's resolver, so a gateway cannot reach the database or another Machine either.
+3. **No resolver in the runner.** A DNS query is a way out, so the runner's `resolv.conf` points at nothing and its
+   two names (its gateway, platform-api) are lines in `/etc/hosts`, as on Kubernetes.
+
+The same init moves the runner's secret files from the Machine's disk into memory (mode 0400, the runner's user),
+mounts `/tmp` and `/run/nexgile` in memory, gives `/data` to the runner's user, and makes the root file system
+read-only.
+
+**What this does not give, and Kubernetes does.** The firewall of point 2 is inside the runner's own microVM. A
+process that became root there could change it. It would then be held by point 1 alone: it could reach other Machines
+of the organisation on ports 3128 and 8081 (another workspace's gateway refuses it by address; platform-api's internal
+listener needs a runner credential), ask Fly.io's resolver and send ICMPv6 echo, both of which can carry data out. It
+could not open a connection to the database (port 5432) or to the internet. Becoming root from uid 10001 with no capability and `no_new_privs` needs a
+kernel fault inside the guest. This is the judgement ADR 0015 leaves open; production is not on Fly.io.
+
+Fly.io can move a Machine to another host, which changes its private address. The rules name addresses, so a moved
+gateway or platform-api would leave a runner that looks healthy and reaches nothing. The provider compares the
+addresses on every status read and answers `failed` (`egress-gateway.moved`, `egress-gateway.peer`,
+`network.platform-moved`); the reconciler then replaces the runner, on the same volume.
+
+### What was measured (17 December 2026)
+
+The provider was run against Fly.io itself before it was wired into staging, with the two apps, their policies and the
+runner image below. Inside a runner's Machine, as uid 10001:
+
+| Tried | Result |
+| --- | --- |
+| Its own gateway, port 3128 | Connected |
+| Its gateway's ports 22 and 3129; `1.1.1.1:443`; `[2606:4700:4700::1111]:443`; Fly.io's resolver over TCP and UDP; the database, port 5432; platform-api, ports 8080 and 22; `169.254.169.254:80` | Refused |
+| Resolving `github.com` | No answer |
+| `nft list ruleset`, `nft flush ruleset` | Refused. In a user and network namespace of its own: no route |
+| Through the gateway: `github.com`, `api.github.com` | 200 |
+| Through the gateway: `example.com`, the database by name and by address, `1.1.1.1` | Refused by the gateway (403) |
+| Writing to `/` | Refused (read-only). `/tmp` and `/data` writable |
+| The secret files | In memory, mode 0400, owner 10001; gone from the disk beneath |
+
+Both Machines' own processes ran as uid 10001 with no effective and no bounding capability. A runner's Machine without
+its secret files, or a gateway's without its rules, ended at once with code 78. Without a network policy on the app the
+same Machine reached the internet and the database's port, which is why the provider refuses to work without one.
+
+Also measured, and built on: a Machine made with `skip_launch` is `created`; after an update without a launch it reads
+`replacing` for a few seconds, then `stopped`, and its event list starts anew; a second Machine of a name in an app is
+refused (409); two volumes may share a name (the provider keeps the older and removes its own); Fly.io drops packets
+that do not come from a Machine's own address, so a runner cannot pass for another at a gateway; Fly.io's DNS answers
+`<value>.<key>.kv._metadata.<app>.internal` for a started Machine, which is the name platform-api dials
+(`<sandbox>.nexgile_sandbox.kv._metadata.nexgile-staging-runners.internal`) and the name in the runner's certificate.
+
+### Setting it up
+
+Once, for an environment (staging's values are in the files named):
+
+1. **Two apps** with no public address: `fly apps create nexgile-staging-runners --org personal`, and the same for
+   `nexgile-staging-egress`. They must be two: the runners' policy lets nothing out but two ports, and a gateway under
+   it would reach nothing.
+2. **The two network policies**, through the Machines API (flyctl has no command for them). The token goes in a
+   header file, never on a command line:
+
+   ```sh
+   (umask 077; printf 'Authorization: Bearer %s\n' "$(fly auth token)" > "$HOME/.fly-header")
+   curl -sS -H @"$HOME/.fly-header" -H 'Content-Type: application/json' -d @infra/fly/staging/runners/runners-network-policy.json https://api.machines.dev/v1/apps/nexgile-staging-runners/network_policies
+   curl -sS -H @"$HOME/.fly-header" -H 'Content-Type: application/json' -d @infra/fly/staging/runners/egress-network-policy.json https://api.machines.dev/v1/apps/nexgile-staging-egress/network_policies
+   rm "$HOME/.fly-header"
+   ```
+
+   A policy applies to a Machine from its next start.
+3. **The runner image**, built on Fly.io's builder into the runners' app's registry (the command is at the top of
+   `infra/fly/staging/runners/fly.toml`). `RUNNER_IMAGE` in `infra/fly/staging/api/fly.toml` names it by digest. The
+   gateways run the same image; a Machine of one app pulls another app's image of the same organisation.
+4. **The internal CA**, made once and kept out of the repository: the CA's certificate and key (it signs each runner's
+   RPC certificate) and a certificate for `nexgile-staging-api.internal` from it, which the internal listener serves
+   and every runner trusts through the CA ([runner-hosting.md](runner-hosting.md#the-runner-ca)).
+5. **Two API tokens**, one for each app, which is all platform-api may touch on Fly.io:
+   `fly tokens create deploy -a nexgile-staging-runners -x 8760h`, and the same for `nexgile-staging-egress`. A token
+   is valid for a year here; platform-api reads its file again when it changes, so a rotation is a new secret and a
+   deploy.
+6. **Six more secrets of `nexgile-staging-api`**, each the base64 of a file, which Fly.io writes to
+   `/run/nexgile-secrets` before the service starts (`[[files]]` in its `fly.toml`):
+
+   | Secret | The file |
+   | --- | --- |
+   | `PLATFORM_INTERNAL_TLS_CERT_B64`, `PLATFORM_INTERNAL_TLS_KEY_B64` | The internal listener's certificate and key |
+   | `RUNNER_TLS_CA_B64`, `RUNNER_TLS_CA_KEY_B64` | The internal CA's certificate and key |
+   | `RUNNER_FLY_API_TOKEN_B64`, `RUNNER_FLY_EGRESS_API_TOKEN_B64` | The two tokens |
+
+7. **Deploy the service.** Its settings are the `RUNNER_FLY_*` lines of `infra/fly/staging/api/fly.toml`
+   ([platform-api.md](platform-api.md)). The startup line then shows `runner_provider: "fly-machines"`.
+
+### What to know
+
+- **A first start takes about a minute.** Fly.io pulls the runner image (about 1 GB) inside the call that makes each
+  Machine: 45 seconds were measured for the two. `RUNNER_START_TIMEOUT_SECONDS` is 300 on staging.
+- **Secret files rest in Fly.io's stored configuration of the Machine** (Fly.io has no secret store for one Machine;
+  an app's secrets reach every Machine of the app). Only the app's API token reads it. The provider takes the bootstrap
+  credential out of the running Machine's memory as soon as the runner has registered, and out of the stored
+  configuration when the Machine stops.
+- **No named volume snapshots.** Fly.io takes a daily snapshot of every volume by itself and keeps it 5 days;
+  `BACKUP_VOLUME_SNAPSHOTS` is refused with this provider.
+- **A stopped runner's Machine stays** until the workspace starts again or is deleted, and costs its root disk
+  (about 1 GB). Its gateway is stopped with it.
+- **To look:** `fly machine list -a nexgile-staging-runners`, `fly logs -a nexgile-staging-runners`. A Machine's
+  metadata `nexgile_sandbox` is its sandbox name, and `nexgile_labels` holds the workspace and organisation ids.
+  `fly ssh console` does not reach these Machines: their firewalls admit platform-api only.
 
 ## Object storage
 
@@ -315,6 +454,6 @@ Three things the destroy needed that `tofu destroy` alone does not do, for whoev
   cluster's own deletion removes them.
 
 What did not move: the files of the workspaces that existed (the owner's decision; their rows did move, and no
-workspace can start until the runner provider exists), and Amazon SES, which the mailbox replaced
+workspace could start until the runner provider existed: [Runners](#runners) above), and Amazon SES, which the mailbox replaced
 ([Email](#email) above). Both buckets were empty on AWS, so there was nothing to copy. The final dump is kept outside
 the repository.

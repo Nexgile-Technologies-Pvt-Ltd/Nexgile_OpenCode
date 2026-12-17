@@ -53,7 +53,9 @@ export const MAX_VALID_HOURS = 24 * 397
 /** The shortest leaf issued: a leaf is cut to end with the CA, and refused when less than this would be left. */
 export const MIN_LEAF_HOURS = 1
 
-const DNS_NAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
+// `_` in a label after the first: Fly.io's DNS names a runner's Machine `<sandbox>.<key>.kv._metadata.<app>.internal`
+// (fly-machines-host.ts). The first label, the sandbox's own name, stays letters, digits and `-`.
+const DNS_NAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9])?)*$/
 
 // ── Reading a certificate ───────────────────────────────────────────────────────────────────────────────────────
 

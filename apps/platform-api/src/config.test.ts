@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as loadRaw, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
-import { createRunnerCa } from './modules/runners/providers/runner-ca.ts'
+import { createRunnerCa, issueLeaf, loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 
 /** RUN-09's folder in this checkout. */
 const SECURITY_DIR = resolve(import.meta.dir, '../../../infra/runner/security')
@@ -589,6 +589,7 @@ describe('runner settings (PLT-07)', () => {
       runtimeClass: null,
       pendingProvider: null,
       kubernetes: null,
+      fly: null,
       egressPrivateAllow: [],
       docker: {
         network: 'nexgile-runners',
@@ -1073,6 +1074,176 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
   })
 })
 
+describe('fly-machines runner settings (ADR 0015)', () => {
+  const flyDir = join(dir, 'fly')
+  mkdirSync(flyDir, { recursive: true })
+  const write = (name: string, text: string) => {
+    const file = join(flyDir, name)
+    writeFileSync(file, text)
+    return file
+  }
+  const ca = createRunnerCa({ commonName: 'Nexgile runner CA (fly config test)' })
+  const other = createRunnerCa({ commonName: 'another CA' })
+  const caCert = write('ca.pem', ca.certPem)
+  const caKey = write('ca-key.pem', ca.keyPem)
+  const otherKey = write('other-key.pem', other.keyPem)
+  const token = write('runners-token', 'FlyV1 fm2_runners-token-for-config-test\n')
+  const egressToken = write('egress-token', 'FlyV1 fm2_egress-token-for-config-test\n')
+  const emptyToken = write('empty-token', '\n')
+  const twoLines = write('two-lines', 'one\ntwo\n')
+  const image = `registry.fly.io/nexgile-staging-runners@sha256:${'d'.repeat(64)}`
+  /** Staging on Fly.io: NEXGILE_CLOUD=fly names the provider once one of its settings is set. */
+  const staging = {
+    NEXGILE_ENV: 'staging',
+    NEXGILE_CLOUD: 'fly',
+    PLATFORM_PUBLIC_URL: 'https://app.staging.example.com',
+    PLATFORM_METRICS_TOKEN: 'm'.repeat(32),
+    PLATFORM_EDGE_SECRET: 'e'.repeat(32),
+    RUNNER_IMAGE: image,
+    RUNNER_FLY_API_TOKEN_FILE: token,
+    RUNNER_FLY_APP: 'nexgile-staging-runners',
+    RUNNER_FLY_EGRESS_APP: 'nexgile-staging-egress',
+    RUNNER_FLY_REGION: 'iad',
+    RUNNER_FLY_PLATFORM_URL: 'https://nexgile-staging-api.internal:8081',
+    RUNNER_TLS_CA_FILE: caCert,
+    RUNNER_TLS_CA_KEY_FILE: caKey,
+  }
+  const raw = (env: Record<string, string>) => loadRaw({ ...BASE, ...env })
+  const rawProblems = (env: Record<string, string>): string => {
+    try {
+      raw(env)
+    } catch (err) {
+      return [...(err as ConfigError).problems].join('\n')
+    }
+    return ''
+  }
+
+  test("NEXGILE_CLOUD=fly's default: pending until one of its settings is set, then the provider with every default", () => {
+    const { RUNNER_FLY_API_TOKEN_FILE: _t, RUNNER_FLY_APP: _a, RUNNER_FLY_EGRESS_APP: _e, RUNNER_FLY_REGION: _r, RUNNER_FLY_PLATFORM_URL: _u, RUNNER_TLS_CA_KEY_FILE: _k, ...unconfigured } = staging
+    const waiting = raw(unconfigured)
+    expect([waiting.runners.provider, waiting.runners.pendingProvider, waiting.runners.fly]).toEqual([null, 'fly-machines', null])
+
+    const c = raw(staging)
+    expect([c.runners.provider, c.runners.pendingProvider, c.runners.kubernetes, c.runners.runtimeClass]).toEqual(['fly-machines', null, null, null])
+    expect(c.runners.fly).toEqual({
+      apiUrl: 'https://api.machines.dev',
+      tokenFile: token,
+      egressTokenFile: token,
+      runnersApp: 'nexgile-staging-runners',
+      egressApp: 'nexgile-staging-egress',
+      region: 'iad',
+      platformUrl: 'https://nexgile-staging-api.internal:8081',
+      imageRepository: 'registry.fly.io/nexgile-staging-runners',
+      egressImageRepository: null,
+      caCertFile: caCert,
+      caKeyFile: caKey,
+    })
+    // the startup line names the apps and never a token or a key
+    const shown = JSON.stringify(redactedConfig(c))
+    expect(redactedConfig(c)).toMatchObject({ runner_provider: 'fly-machines', runner_provider_pending: null, runner_fly_app: 'nexgile-staging-runners', runner_fly_egress_app: 'nexgile-staging-egress', runner_fly_region: 'iad', runner_fly_platform_url: 'https://nexgile-staging-api.internal:8081' })
+    for (const secret of ['fm2_runners-token-for-config-test', ca.keyPem.split('\n')[1]!]) expect(shown).not.toContain(secret)
+  })
+
+  test('one setting asks for the provider, and startup names everything it still lacks', () => {
+    const p = rawProblems({ NEXGILE_ENV: 'staging', NEXGILE_CLOUD: 'fly', PLATFORM_PUBLIC_URL: 'https://app.staging.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_EDGE_SECRET: 'e'.repeat(32), RUNNER_FLY_REGION: 'iad' })
+    for (const line of [
+      'RUNNER_IMAGE: must be pinned by digest',
+      'RUNNER_FLY_API_TOKEN_FILE: required with RUNNER_PROVIDER=fly-machines',
+      'RUNNER_FLY_APP: required with RUNNER_PROVIDER=fly-machines',
+      'RUNNER_FLY_EGRESS_APP: required with RUNNER_PROVIDER=fly-machines',
+      'RUNNER_FLY_PLATFORM_URL: required with RUNNER_PROVIDER=fly-machines',
+      'RUNNER_TLS_CA_FILE: required with RUNNER_PROVIDER=fly-machines',
+      'RUNNER_TLS_CA_KEY_FILE: required with RUNNER_PROVIDER=fly-machines',
+    ])
+      expect(p).toContain(line)
+  })
+
+  test('each setting is checked, and a mistake is named by its setting', () => {
+    const cases: Array<[Record<string, string>, string]> = [
+      [{ RUNNER_IMAGE: 'registry.fly.io/nexgile-staging-runners:v1' }, 'RUNNER_IMAGE: must be pinned by digest'],
+      [{ RUNNER_IMAGE: `registry.fly.io/another-app@sha256:${'d'.repeat(64)}`, RUNNER_FLY_IMAGE_REPOSITORY: 'registry.fly.io/nexgile-staging-runners' }, 'RUNNER_IMAGE: must be an image of RUNNER_FLY_IMAGE_REPOSITORY'],
+      [{ RUNNER_FLY_IMAGE_REPOSITORY: 'registry.fly.io/nexgile-staging-runners:v1' }, 'RUNNER_FLY_IMAGE_REPOSITORY: "registry.fly.io/nexgile-staging-runners:v1" is not a repository'],
+      [{ RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: 'not a repository' }, 'RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: "not a repository" is not a repository'],
+      [{ RUNNER_FLY_API_URL: 'http://api.machines.dev' }, 'RUNNER_FLY_API_URL: must be an https URL'],
+      [{ RUNNER_FLY_API_URL: 'https://user:pw@api.machines.dev' }, 'RUNNER_FLY_API_URL: must not contain a user name, password, query or fragment'],
+      [{ RUNNER_FLY_API_URL: 'not a url' }, 'RUNNER_FLY_API_URL: not a valid URL'],
+      [{ RUNNER_FLY_API_TOKEN_FILE: join(flyDir, 'missing') }, 'RUNNER_FLY_API_TOKEN_FILE: cannot read'],
+      [{ RUNNER_FLY_API_TOKEN_FILE: emptyToken }, 'holds no token (one line)'],
+      [{ RUNNER_FLY_EGRESS_API_TOKEN_FILE: twoLines }, 'RUNNER_FLY_EGRESS_API_TOKEN_FILE:'],
+      [{ RUNNER_FLY_APP: 'Nexgile_Runners' }, 'RUNNER_FLY_APP: "Nexgile_Runners" is not a Fly.io app name'],
+      [{ RUNNER_FLY_EGRESS_APP: 'nexgile-staging-runners' }, 'RUNNER_FLY_EGRESS_APP: must not be RUNNER_FLY_APP'],
+      [{ RUNNER_FLY_REGION: 'us-east' }, 'RUNNER_FLY_REGION: "us-east" is not a Fly.io region code'],
+      [{ RUNNER_FLY_PLATFORM_URL: 'http://nexgile-staging-api.internal:8081' }, 'RUNNER_FLY_PLATFORM_URL: must be https in staging'],
+      [{ RUNNER_FLY_PLATFORM_URL: 'ftp://nexgile-staging-api.internal:8081' }, 'RUNNER_FLY_PLATFORM_URL: must be an http or https URL'],
+      [{ RUNNER_FLY_PLATFORM_URL: 'https://nexgile-staging-api.internal:8081/?a=1' }, 'RUNNER_FLY_PLATFORM_URL: must not contain a user name, password, query or fragment'],
+      [{ RUNNER_TLS_CA_KEY_FILE: otherKey }, 'RUNNER_TLS_CA_FILE and RUNNER_TLS_CA_KEY_FILE:'],
+      [{ BACKUP_VOLUME_SNAPSHOTS: '1' }, 'BACKUP_VOLUME_SNAPSHOTS: the fly-machines provider has no named volume snapshots'],
+    ]
+    for (const [change, expected] of cases) expect(rawProblems({ ...staging, ...change })).toContain(expected)
+    // a token file of its own for the gateways' app, and a repository of its own for their image
+    const c = raw({ ...staging, RUNNER_FLY_EGRESS_API_TOKEN_FILE: egressToken, RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: 'registry.fly.io/nexgile-staging-egress', RUNNER_FLY_API_URL: 'https://api.machines.dev/' })
+    expect([c.runners.fly?.egressTokenFile, c.runners.fly?.egressImageRepository, c.runners.fly?.apiUrl]).toEqual([egressToken, 'registry.fly.io/nexgile-staging-egress', 'https://api.machines.dev'])
+  })
+
+  test('development may use plain http for the API and the platform URL; another cloud may ask for the provider by name', () => {
+    const { NEXGILE_ENV: _e, NEXGILE_CLOUD: _c, PLATFORM_EDGE_SECRET: _s, PLATFORM_PUBLIC_URL: _p, PLATFORM_METRICS_TOKEN: _m, ...rest } = staging
+    const c = raw({ ...rest, RUNNER_PROVIDER: 'fly-machines', RUNNER_FLY_API_URL: 'http://127.0.0.1:4280', RUNNER_FLY_PLATFORM_URL: 'http://127.0.0.1:8081' })
+    expect([c.env, c.runners.provider, c.runners.fly?.apiUrl, c.runners.fly?.platformUrl]).toEqual(['development', 'fly-machines', 'http://127.0.0.1:4280', 'http://127.0.0.1:8081'])
+  })
+
+  test("staging's own file, infra/fly/staging/api/fly.toml, loads: every path it names is a file Fly.io writes from a secret", () => {
+    const toml = Bun.TOML.parse(readFileSync(resolve(import.meta.dir, '../../../infra/fly/staging/api/fly.toml'), 'utf8')) as {
+      env: Record<string, string>
+      app: string
+      files: Array<{ guest_path: string; secret_name: string }>
+      http_service: unknown
+      services?: unknown
+    }
+    const leaf = issueLeaf(loadRunnerCa(ca.certPem, ca.keyPem), { dnsName: 'nexgile-staging-api.internal', validHours: 24 }, Date.now())
+    // What each secret of `[[files]]` holds on staging, by name (docs/cloud/fly.md, "Runners").
+    const held: Record<string, string> = {
+      PLATFORM_INTERNAL_TLS_CERT_B64: leaf.certPem,
+      PLATFORM_INTERNAL_TLS_KEY_B64: leaf.keyPem,
+      RUNNER_TLS_CA_B64: ca.certPem,
+      RUNNER_TLS_CA_KEY_B64: ca.keyPem,
+      RUNNER_FLY_API_TOKEN_B64: 'FlyV1 fm2_runners-token-for-config-test\n',
+      RUNNER_FLY_EGRESS_API_TOKEN_B64: 'FlyV1 fm2_egress-token-for-config-test\n',
+    }
+    expect(toml.files.map((f) => f.secret_name).sort()).toEqual(Object.keys(held).sort())
+    const at = new Map(toml.files.map((f) => [f.guest_path, write(f.secret_name, held[f.secret_name]!)]))
+    // a path among the settings without a file, or a file that no setting names, is a mistake in fly.toml
+    const paths = Object.values(toml.env).filter((value) => value.startsWith('/'))
+    expect(paths.sort()).toEqual([...at.keys()].sort())
+    const settings = Object.fromEntries(Object.entries(toml.env).map(([key, value]) => [key, at.get(value) ?? value]))
+    // the app's other secrets (docs/cloud/fly.md, "The service"), each of the form staging's has
+    const secrets = {
+      DATABASE_URL: 'postgres://nexgile_app:app-secret-pw@nexgile-staging-db.internal:5432/nexgile?sslmode=require',
+      DATABASE_SYSTEM_URL: 'postgres://nexgile_system:system-secret-pw@nexgile-staging-db.internal:5432/nexgile?sslmode=require',
+      PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
+      PLATFORM_UNSUBSCRIBE_KEY: BASE.PLATFORM_UNSUBSCRIBE_KEY,
+      PLATFORM_EDGE_SECRET: 'e'.repeat(32),
+      PLATFORM_METRICS_TOKEN: 'm'.repeat(32),
+      PLATFORM_OPERATOR_TOKEN: 'o'.repeat(32),
+      PLATFORM_SMTP_URL: 'smtp://user:mail-secret-pw@smtp.example.com:587?requireTLS=true',
+      OBJECT_STORAGE_ACCESS_KEY_ID: 'tid_example',
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: 'tsec_example-secret-value',
+      GITHUB_APP_PRIVATE_KEY: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(),
+      GITHUB_APP_WEBHOOK_SECRET: 'w'.repeat(40),
+      GITHUB_APP_CLIENT_SECRET: 'client-secret-value-0123456789abcdef',
+    }
+    const c = loadRaw({ ...secrets, ...settings })
+    expect([c.env, c.cloud, c.runners.provider, c.runners.pendingProvider]).toEqual(['staging', 'fly', 'fly-machines', null])
+    expect(c.runners.fly).toMatchObject({ runnersApp: 'nexgile-staging-runners', egressApp: 'nexgile-staging-egress', region: 'iad', imageRepository: 'registry.fly.io/nexgile-staging-runners' })
+    // Runners call the internal listener over TLS, on the port it listens on, by the name of the app on the private
+    // network. The listener is on the Machine's private address only, and its port is in no Fly.io service, so the
+    // proxy passes nothing from the internet to it.
+    const url = new URL(c.runners.fly!.platformUrl)
+    expect([url.protocol, url.hostname, Number(url.port)]).toEqual(['https:', `${toml.app}.internal`, c.internalPort])
+    expect([c.internalHost, c.internalTls !== null]).toEqual(['fly-local-6pn', true])
+    expect(JSON.stringify([toml.http_service, toml.services ?? []])).not.toContain(String(c.internalPort))
+  })
+})
+
 describe('internal listener transport (PLT-15 step 9)', () => {
   const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
   const { PLATFORM_INTERNAL_PLAINTEXT_OK: _plaintext, ...noFlags } = BASE
@@ -1421,7 +1592,7 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
     gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: 'gcs', keys: 'gcp-kms' },
     azure: { runner: { pending: 'kubernetes' }, runtime: 'kata-vm-isolation', storage: 'azure-blob', keys: 'azure-key-vault' },
     oci: { runner: { pending: 'kubernetes' }, runtime: 'kata', storage: 's3', keys: 'oci-vault' },
-    // ADR 0015: Fly.io has no key service and its runner provider (Fly Machines) is not built yet
+    // ADR 0015: Fly.io has no key service; its runner provider (Fly Machines) waits for its settings, as kubernetes does
     fly: { runner: { pending: 'fly-machines' }, runtime: null, storage: 's3', keys: 'local' },
     local: { runner: 'docker', runtime: null, storage: 's3', keys: 'local' },
   } as const
@@ -1505,8 +1676,8 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
     const c = raw(staging)
     expect([c.cloud, c.runners.provider, c.runners.pendingProvider, c.runners.runtimeClass, c.storage.driver, c.keys.provider]).toEqual(['fly', null, 'fly-machines', null, 's3', 'local'])
     expect(redactedConfig(c)).toMatchObject({ cloud: 'fly', runner_provider: null, runner_provider_pending: 'fly-machines', object_storage_driver: 's3', kek_provider: 'local', edge_secret_required: true, edge_secret_rotation: false })
-    // the name of a provider that is not built is not a provider yet
-    expect(rawProblems({ ...staging, RUNNER_PROVIDER: 'fly-machines' }).join('\n')).toContain('RUNNER_PROVIDER: "fly-machines" is not a runner provider')
+    // asked for by name, the provider needs its settings (the block "fly-machines runner settings" below)
+    expect(rawProblems({ ...staging, RUNNER_PROVIDER: 'fly-machines' }).join('\n')).toContain('RUNNER_FLY_APP: required with RUNNER_PROVIDER=fly-machines')
     expect(rawProblems({ ...staging, NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com' }).join('\n')).toContain('PLATFORM_KEY_PROVIDER: production refuses local')
   })
 

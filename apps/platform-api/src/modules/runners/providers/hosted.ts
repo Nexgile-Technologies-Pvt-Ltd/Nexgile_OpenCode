@@ -63,7 +63,8 @@ const ID = /^[0-9a-fA-F][0-9a-fA-F-]{7,63}$/
 const ENV_KEY = /^[A-Z_][A-Z0-9_]{0,127}$/
 const LABEL_KEY = /^[a-z][a-z0-9.-]{0,127}$/
 const LABEL_VALUE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/
-const DNS_SUFFIX = /^(?=.{1,200}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/
+// A label may hold `_`: Fly.io's DNS names a Machine under `<key>.kv._metadata.<app>.internal` (fly-machines-host.ts).
+const DNS_SUFFIX = /^(?=.{1,200}$)[a-z0-9_]([a-z0-9_-]*[a-z0-9])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9])?)+$/
 /** `registry[:port]/path` without a tag or digest. */
 const REPOSITORY = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]+([._-][a-z0-9]+)*)+$/
 
