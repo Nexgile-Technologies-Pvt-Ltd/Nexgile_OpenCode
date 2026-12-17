@@ -2,8 +2,11 @@
  * Fly.io's Machines API in memory, for the tests of `fly-machines-host.ts` (ADR 0015): the calls the binding makes,
  * answered the way Fly.io answered them on 2026-12-17 (docs/cloud/fly.md, "What was measured"):
  *
- * - a Machine made with `skip_launch` is `created`; a second one of the same name in an app is 409;
+ * - a Machine made with `skip_launch` is `created`, and a start of it is refused (412) for as long as it is; a second
+ *   one of the same name in an app is 409;
  * - an update without a launch leaves a Machine `replacing` for a moment, then `stopped`, and starts its events anew;
+ * - a Machine whose host Fly.io could not ask is answered all the same (200): `host_status` `unreachable`, no `config`,
+ *   no events, the state Fly.io last knew, and `incomplete_config` with what Fly.io keeps itself (`unreachable()`);
  * - `exec` answers 412 on a Machine that is not started; a missing Machine is 404 `machine not found`;
  * - two volumes may share a name; a volume is attached to the one Machine that mounts it;
  * - a Machine's private address is fixed when it is made.
@@ -52,6 +55,9 @@ export interface FakeMachine {
   events: FakeEvent[]
   /** Reads that still answer `replacing` after an update. */
   changing: number
+  /** Reads that Fly.io answers without asking the Machine's host; `bare`: without the metadata it keeps. */
+  unreachable?: number
+  bare?: boolean
 }
 
 export interface FakeVolume {
@@ -64,6 +70,8 @@ export interface FakeVolume {
   encrypted: boolean
   attached_machine_id: string | null
   created_at: string
+  /** Fly.io's word on the volume's host; absent is `ok`. */
+  host_status?: string
   files: Map<string, string>
 }
 
@@ -185,13 +193,26 @@ export class FakeFlyApi {
     return `fdaa:0:${(this.apps.indexOf(app) + 1).toString(16)}:a7b:${(++this.serial).toString(16)}:0:0:2`
   }
 
+  /** The next `reads` answers about a Machine are the ones Fly.io gives when it cannot ask the Machine's host. */
+  unreachable(id: string, reads: number, o: { bare?: boolean } = {}): void {
+    const m = this.machines.get(id)
+    if (!m) throw new Error(`fake fly: no machine ${id}`)
+    m.unreachable = reads
+    m.bare = o.bare === true
+  }
+
   private view(m: FakeMachine): Record<string, unknown> {
-    const { app: _app, changing: _changing, ...rest } = m
+    const { app: _app, changing: _changing, unreachable: _unreachable, bare: _bare, ...rest } = m
+    if ((m.unreachable ?? 0) > 0) {
+      m.unreachable = (m.unreachable ?? 0) - 1
+      const { image, guest, metadata, mounts, restart, processes } = structuredClone(m.config)
+      return { id: m.id, name: m.name, state: m.state, region: m.region, private_ip: m.private_ip, host_status: 'unreachable', config: null, incomplete_config: m.bare ? { image, guest } : { image, guest, metadata, mounts, restart, processes } }
+    }
     if (m.changing > 0) {
       m.changing--
-      return { ...structuredClone(rest), state: 'replacing' }
+      return { ...structuredClone(rest), state: 'replacing', host_status: 'ok' }
     }
-    return structuredClone(rest)
+    return { ...structuredClone(rest), host_status: 'ok' }
   }
 
   private volumeView(v: FakeVolume): Record<string, unknown> {
@@ -298,6 +319,8 @@ export class FakeFlyApi {
       if (action === 'start' && method === 'POST') {
         if (m.changing > 0) return answer(412, { error: 'failed_precondition: machine is replacing' })
         if (m.state === 'started') return answer(200, { ok: true })
+        // Fly.io, measured 2026-12-17: 30 starts in 42 s, each refused, until the Machine was updated
+        if (m.state === 'created') return answer(412, { error: "failed_precondition: unable to start machine from current state: 'created'" })
         if (!m.config.files?.some((f) => f.guest_path === FIREWALL_PATH)) {
           // fly-init.sh: no firewall, no process
           this.exit(m.id, { code: 78 })

@@ -194,12 +194,22 @@ Both Machines' own processes ran as uid 10001 with no effective and no bounding 
 its secret files, or a gateway's without its rules, ended at once with code 78. Without a network policy on the app the
 same Machine reached the internet and the database's port, which is why the provider refuses to work without one.
 
-Also measured, and built on: a Machine made with `skip_launch` is `created`; after an update without a launch it reads
-`replacing` for a few seconds, then `stopped`, and its event list starts anew; a second Machine of a name in an app is
+Also measured, and built on: a Machine made with `skip_launch` is `created`, and Fly.io refuses to start it while it
+is (412; 30 starts in 42 seconds were each refused), so the provider sends its configuration once more before the first
+start; after an update without a launch a Machine reads `replacing` for a few seconds, then `stopped`, and its event
+list starts anew; a second Machine of a name in an app is
 refused (409); two volumes may share a name (the provider keeps the older and removes its own); Fly.io drops packets
 that do not come from a Machine's own address, so a runner cannot pass for another at a gateway; Fly.io's DNS answers
 `<value>.<key>.kv._metadata.<app>.internal` for a started Machine, which is the name platform-api dials
 (`<sandbox>.nexgile_sandbox.kv._metadata.nexgile-staging-runners.internal`) and the name in the runner's certificate.
+
+**A host that Fly.io could not ask.** On staging, 5 of about 1,200 list calls were answered after 5 seconds with a record
+for a Machine whose host Fly.io could not ask: `host_status` is `unreachable`, there is no `config` and there are no
+events, `state` is the last one Fly.io knew, and `incomplete_config` holds what Fly.io keeps itself. The Machines ran
+well throughout. The provider's first version took such a runner for gone and such a gateway for missing, and
+platform-api replaced two healthy runners within six minutes of its first deploy. The provider now reads such a Machine
+again, twice, and then fails the call as `unavailable`: the reconciler leaves the workspace as it is and asks again
+later. A list keeps the sandbox, by the metadata in `incomplete_config`.
 
 ### Setting it up
 
@@ -256,6 +266,9 @@ Once, for an environment (staging's values are in the files named):
   `BACKUP_VOLUME_SNAPSHOTS` is refused with this provider.
 - **A stopped runner's Machine stays** until the workspace starts again or is deleted, and costs its root disk
   (about 1 GB). Its gateway is stopped with it.
+- **A host that Fly.io cannot reach for long** leaves its workspaces as they are. The provider answers `unavailable`
+  for them (`runner_provider_error` in the log, with `Fly.io cannot reach the host of Machine`), and nothing is started
+  elsewhere: a volume lives on one host.
 - **To look:** `fly machine list -a nexgile-staging-runners`, `fly logs -a nexgile-staging-runners`. A Machine's
   metadata `nexgile_sandbox` is its sandbox name, and `nexgile_labels` holds the workspace and organisation ids.
   `fly ssh console` does not reach these Machines: their firewalls admit platform-api only.

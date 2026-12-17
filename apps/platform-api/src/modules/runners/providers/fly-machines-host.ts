@@ -101,6 +101,9 @@ const ENVIRONMENTS = ['development', 'test', 'staging', 'production']
 const RESOLVE_TIMEOUT_MS = 5_000
 const POLICY_TTL_MS = 60_000
 const STASH_TTL_MS = 15 * 60_000
+/** How often a Machine that Fly.io could not ask is read again before the call fails as `unavailable`, and the pause. */
+const UNREAD_RETRIES = 2
+const UNREAD_PAUSE_MS = 500
 
 const NAME = /^[a-z][a-z0-9-]{0,62}$/
 const APP = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/
@@ -319,8 +322,12 @@ interface FlyMachine {
   state?: string
   region?: string
   private_ip?: string
-  config?: Partial<FlyMachineConfig>
+  config?: Partial<FlyMachineConfig> | null
   events?: FlyEvent[]
+  /** `ok`, or what Fly.io says when it could not ask the Machine's host (`unreachable`, `unknown`): see `unread`. */
+  host_status?: string
+  /** What Fly.io keeps of the configuration itself, given in place of `config` when the host did not answer. */
+  incomplete_config?: Partial<FlyMachineConfig> | null
 }
 
 interface FlyVolume {
@@ -332,6 +339,7 @@ interface FlyVolume {
   encrypted?: boolean
   attached_machine_id?: string | null
   created_at?: string
+  host_status?: string
 }
 
 interface FlyPolicy {
@@ -565,6 +573,21 @@ function live(m: FlyMachine | null | undefined): m is FlyMachine {
   return !!m && !GONE.has(m.state ?? '')
 }
 
+/**
+ * A Machine whose host Fly.io could not ask. Fly.io then answers 200 all the same, after about 5 s: `host_status` is
+ * not `ok`, there is no `config` and there are no events, `state` is the last one Fly.io knew, and `incomplete_config`
+ * holds what Fly.io keeps itself (measured on staging on 17 December 2026: about one read in 200, of Machines that
+ * ran well). Such an answer says nothing of the Machine now: it is neither gone nor failed.
+ */
+function unread(m: FlyMachine | null | undefined): boolean {
+  return live(m) && ((m.host_status !== undefined && m.host_status !== 'ok') || !m.config)
+}
+
+/** A Machine's metadata: its configuration's, or what Fly.io keeps of it when the host did not answer. */
+function metaOf(m: FlyMachine | null | undefined): Record<string, string> {
+  return m?.config?.metadata ?? m?.incomplete_config?.metadata ?? {}
+}
+
 interface FlyExit {
   exit_code?: number
   oom_killed?: boolean
@@ -582,12 +605,15 @@ function exitOf(machine: FlyMachine): FlyExit | null {
 /** A sandbox as the adapter sees it, from the runner's Machine and its gateway's (null: no such sandbox). */
 export function sandboxOf(name: string, runner: FlyMachine | null, gateway: FlyMachine | null, platform?: readonly string[] | null): HostSandbox | null {
   if (!live(runner)) return null
-  const labels = json<Record<string, string>>(runner.config?.metadata?.[META.labels], {})
+  const labels = json<Record<string, string>>(metaOf(runner)[META.labels], {})
   const state = runner.state ?? ''
   const started = runner.events?.find((e) => e.type === 'start' && e.status === 'started')
   const startedAt = isoOf(started?.timestamp)
   const base: HostSandbox = { name, phase: 'starting', labels, ...(startedAt ? { startedAt } : {}) }
   const as = (phase: HostSandboxPhase, more: Partial<HostSandbox> = {}): HostSandbox => ({ ...base, phase, ...more })
+  // Fly.io could not ask a host: what is known is old, so the sandbox is not called running, stopped or failed.
+  // (`getSandbox` never comes here with such a Machine: it reads again, then fails as `unavailable`.)
+  if (unread(runner) || unread(gateway)) return base
   if (state === 'created') return as('created')
   if (STARTING.has(state) || CHANGING.has(state)) return base
   if (state === 'stopping' || state === 'destroying') return as('stopping')
@@ -734,6 +760,8 @@ export interface FlyMachinesRunnerHostOptions {
   /** How long `startSandbox` waits for the gateway and `stopSandbox` beyond the grace, in ms. */
   gatewayWaitMs?: number
   stopMarginMs?: number
+  /** The pause before a Machine that Fly.io could not ask is read again, in ms. */
+  unreadPauseMs?: number
   /** The addresses of a direct host (default: `dns.lookup`, every address); the tests give their own. */
   resolve?: (host: string, signal: AbortSignal) => Promise<string[]>
   fetch?: typeof fetch
@@ -766,6 +794,7 @@ export class FlyMachinesRunnerHost implements RunnerHost {
   private readonly now: () => number
   private readonly gatewayWaitMs: number
   private readonly stopMarginMs: number
+  private readonly unreadPauseMs: number
   /** Secret files between `putSecretFiles` and `createSandbox`, in this process only. */
   private readonly stash = new Map<string, { secret: HostSecretFiles; at: number }>()
   private policiesAt = 0
@@ -789,6 +818,7 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     this.now = o.now ?? Date.now
     this.gatewayWaitMs = o.gatewayWaitMs ?? 30_000
     this.stopMarginMs = o.stopMarginMs ?? 10_000
+    this.unreadPauseMs = o.unreadPauseMs ?? UNREAD_PAUSE_MS
   }
 
   private runnersPath(rest: string): string {
@@ -827,6 +857,9 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     const flyName = flyVolumeName(name)
     if (!flyName) return null
     const all = (await this.runners.send<FlyVolume[]>(what, 'GET', this.runnersPath('/volumes'), c)) ?? []
+    // A volume that Fly.io lists without a name, because it could not ask its host, may be this one: not known is not
+    // absent (a volume taken for absent would be made a second time, empty).
+    if (all.some((v) => !v.name && v.host_status !== undefined && v.host_status !== 'ok')) throw new RunnerHostError('unavailable', `fly: ${what}: Fly.io cannot reach the host of a volume right now, so the volumes are not all known`)
     const mine = all.filter((v) => v.name === flyName && !/destroy|deleted/.test(v.state ?? '')).sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.id.localeCompare(b.id))
     return mine[0] ?? null
   }
@@ -873,6 +906,8 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     const what = `delete volume ${name}`
     const v = await this.flyVolume(name, what, c)
     if (!v) throw new RunnerHostError('not_found', `fly: ${what}: no such volume`)
+    // whether it is attached is the host's to say
+    if (v.host_status !== undefined && v.host_status !== 'ok') throw new RunnerHostError('unavailable', `fly: ${what}: Fly.io cannot reach the volume's host right now`)
     if (v.attached_machine_id) throw new RunnerHostError('conflict', `fly: ${what}: the volume is attached to a sandbox`)
     await this.runners.send(what, 'DELETE', this.runnersPath(`/volumes/${v.id}`), c)
   }
@@ -901,9 +936,17 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     const what = `delete secret ${name}`
     const stashed = this.stash.delete(name)
     let found = stashed
+    let unknown = false
     for (const machine of await this.runnerMachines(what, c)) {
-      const listed = json<Record<string, string[]>>(machine.config?.metadata?.[META.secrets], {})
+      const listed = json<Record<string, string[]>>(metaOf(machine)[META.secrets], {})
       const files = listed[name]
+      if (unread(machine)) {
+        // Fly.io could not ask this Machine's host: its files cannot be taken away now. Fly.io keeps the metadata
+        // itself, so the list of what the Machine holds is still known, unless the answer came without it.
+        if (files) throw new RunnerHostError('unavailable', `fly: ${what}: Fly.io cannot reach the host of Machine ${machine.id} right now`)
+        if (metaOf(machine)[META.secrets] === undefined) unknown = true
+        continue
+      }
       if (!files) continue
       found = true
       const mount = secretsMountOf(machine)
@@ -915,6 +958,7 @@ export class FlyMachinesRunnerHost implements RunnerHost {
         await this.runners.send(what, 'POST', this.runnersPath(`/machines/${machine.id}/metadata/${META.secrets}`), c, { value: JSON.stringify(rest) })
       } else if (live(machine)) await this.dropSecretFiles(what, machine, rest, c)
     }
+    if (!found && unknown) throw new RunnerHostError('unavailable', `fly: ${what}: Fly.io cannot reach every runner's host right now, and does not say what one of them holds`)
     if (!found) throw new RunnerHostError('not_found', `fly: ${what}: no such secret`)
   }
 
@@ -944,12 +988,27 @@ export class FlyMachinesRunnerHost implements RunnerHost {
 
   private async runnerMachines(what: string, c: HostCall): Promise<FlyMachine[]> {
     const all = (await this.runners.send<FlyMachine[]>(what, 'GET', this.runnersPath(`/machines?metadata.${META.role}=runner`), c)) ?? []
-    return all.filter((m) => live(m) && m.config?.metadata?.[META.role] === 'runner')
+    // One that Fly.io could not ask is listed too (`unread`); Fly.io's own filter chose it when it shows no metadata.
+    return all.filter((m) => live(m) && (metaOf(m)[META.role] ?? (unread(m) ? 'runner' : '')) === 'runner')
   }
 
+  /**
+   * A sandbox's Machine of one role, or null when there is none. A Machine that Fly.io could not ask (`unread`) is
+   * neither: it is read again, and the call fails as `unavailable` when Fly.io still cannot ask its host. So a sandbox
+   * is never taken for gone, nor for one without its gateway, because a host was slow to answer Fly.io.
+   */
   private async machineOf(api: FlyApi, path: string, role: 'runner' | 'gateway', sandbox: string, what: string, c: HostCall): Promise<FlyMachine | null> {
-    const all = (await api.send<FlyMachine[]>(what, 'GET', `${path}/machines?metadata.${META.sandbox}=${encodeURIComponent(sandbox)}`, c)) ?? []
-    return all.find((m) => live(m) && m.config?.metadata?.[META.sandbox] === sandbox && m.config?.metadata?.[META.role] === role) ?? null
+    for (let attempt = 0; ; attempt++) {
+      const all = (await api.send<FlyMachine[]>(what, 'GET', `${path}/machines?metadata.${META.sandbox}=${encodeURIComponent(sandbox)}`, c)) ?? []
+      // Fly.io's filter chose every Machine of the answer by the sandbox's name; one without metadata is an unread one.
+      const mine = all.filter((m) => live(m) && (metaOf(m)[META.sandbox] ?? (unread(m) ? sandbox : '')) === sandbox && (metaOf(m)[META.role] ?? (unread(m) ? role : '')) === role)
+      const read = mine.find((m) => !unread(m))
+      if (read) return read
+      const stub = mine[0]
+      if (!stub) return null
+      if (attempt >= UNREAD_RETRIES || c.signal.aborted) throw new RunnerHostError('unavailable', `fly: ${what}: Fly.io cannot reach the host of Machine ${stub.id} right now; what the Machine does is not known`)
+      await pause(this.unreadPauseMs, c.signal)
+    }
   }
 
   private pair(name: string, what: string, c: HostCall): Promise<[FlyMachine | null, FlyMachine | null]> {
@@ -1076,7 +1135,7 @@ export class FlyMachinesRunnerHost implements RunnerHost {
       gateway = (await this.gateways.send<FlyMachine>(what, 'POST', this.gatewaysPath(`/machines/${gateway.id}`), c, { skip_launch: true, config: gatewayMachineConfig(request, this.parts, runner.private_ip) })) ?? gateway
     }
     if (running) {
-      if (ENDED.has(gateway.state ?? '') || gateway.state === 'created') await this.gateways.send(what, 'POST', this.gatewaysPath(`/machines/${gateway.id}/start`), c)
+      if (ENDED.has(gateway.state ?? '') || gateway.state === 'created') await this.launch(this.gateways, this.gatewaysPath(''), gateway, what, c)
       return
     }
     // The runner's firewall names the gateway's and the platform's addresses of now.
@@ -1093,10 +1152,31 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     ;[runner, gateway] = (await this.settled(name, what, c)) as [FlyMachine, FlyMachine]
     if (!runner || !gateway) throw new RunnerHostError('conflict', `fly: ${what}: the sandbox changed while it was started`)
     if (gateway.state !== 'started') {
-      if (!STARTING.has(gateway.state ?? '')) await this.gateways.send(what, 'POST', this.gatewaysPath(`/machines/${gateway.id}/start`), c)
+      if (!STARTING.has(gateway.state ?? '')) await this.launch(this.gateways, this.gatewaysPath(''), gateway, what, c)
       await this.waitFor(this.gateways, this.gatewaysPath(`/machines/${gateway.id}`), 'started', this.gatewayWaitMs, `${what}: its egress gateway`, c)
     }
-    await this.runners.send(what, 'POST', this.runnersPath(`/machines/${runner.id}/start`), c)
+    await this.launch(this.runners, this.runnersPath(''), runner, what, c)
+  }
+
+  /**
+   * Starts a Machine that does not run. Fly.io refuses to start one that was made without a launch and has not
+   * changed since: it stays `created`, and a start answers 412 for as long as it does (measured on staging on
+   * 17 December 2026, on a new runner each time). Its configuration is sent once more, still without a launch, which
+   * leaves it `stopped`; that is waited for, and then it starts.
+   */
+  private async launch(api: FlyApi, base: string, machine: FlyMachine, what: string, c: HostCall): Promise<void> {
+    const path = `${base}/machines/${machine.id}`
+    if (machine.state === 'created') {
+      await api.send(what, 'POST', path, c, { skip_launch: true, config: machine.config })
+      const deadline = this.now() + this.gatewayWaitMs
+      for (;;) {
+        const now = await api.send<FlyMachine>(what, 'GET', path, c, undefined, 'null')
+        if (now && !unread(now) && !CHANGING.has(now.state ?? '')) break
+        if (c.signal.aborted || this.now() >= deadline) throw new RunnerHostError('timeout', `fly: ${what}: Fly.io is still changing Machine ${machine.id}`)
+        await pause(500, c.signal)
+      }
+    }
+    await api.send(what, 'POST', `${path}/start`, c)
   }
 
   /** A sandbox's two Machines once Fly.io has finished writing their configuration (`CHANGING`). */
@@ -1116,8 +1196,10 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     for (;;) {
       const now = await api.send<FlyMachine>(what, 'GET', path, c, undefined, 'null')
       const at = now?.state ?? ''
-      if (state === 'stopped' ? !live(now) || ENDED.has(at) || at === 'created' : at === 'started') return
-      if (state === 'started' && (!live(now) || ENDED.has(at) || at === 'failed' || at === 'launch_failed')) throw new RunnerHostError('unavailable', `fly: ${what} did not start (${/^[a-z_]{1,40}$/.test(at) ? at : 'gone'})`)
+      // an answer Fly.io gave without asking the host holds an old state: it is read again
+      const known = !unread(now)
+      if (known && (state === 'stopped' ? !live(now) || ENDED.has(at) || at === 'created' : at === 'started')) return
+      if (known && state === 'started' && (!live(now) || ENDED.has(at) || at === 'failed' || at === 'launch_failed')) throw new RunnerHostError('unavailable', `fly: ${what} did not start (${/^[a-z_]{1,40}$/.test(at) ? at : 'gone'})`)
       if (c.signal.aborted || this.now() >= deadline) throw new RunnerHostError('timeout', `fly: ${what} is not ${state} after ${Math.round(ms / 1000)} s`)
       await pause(1_000, c.signal)
     }
@@ -1141,7 +1223,7 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     }
     // Secret files that were deleted while the Machine ran leave its configuration now.
     const stopped = await this.machineOf(this.runners, this.runnersPath(''), 'runner', name, what, c)
-    if (stopped && ENDED.has(stopped.state ?? '')) await this.dropSecretFiles(what, stopped, json<Record<string, string[]>>(stopped.config?.metadata?.[META.secrets], {}), c)
+    if (stopped && ENDED.has(stopped.state ?? '')) await this.dropSecretFiles(what, stopped, json<Record<string, string[]>>(metaOf(stopped)[META.secrets], {}), c)
   }
 
   async deleteSandbox(name: string, c: HostCall): Promise<void> {
@@ -1162,11 +1244,13 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     ])
     const out: HostSandbox[] = []
     for (const runner of runners) {
-      const name = runner.config?.metadata?.[META.sandbox]
+      // A Machine that Fly.io could not ask is listed by what Fly.io keeps of it: a sandbox does not leave the list,
+      // and no gateway is called missing, because a host was slow to answer (`sandboxOf` gives it no phase of now).
+      const name = metaOf(runner)[META.sandbox]
       if (!name) continue
-      const own = json<Record<string, string>>(runner.config?.metadata?.[META.labels], {})
+      const own = json<Record<string, string>>(metaOf(runner)[META.labels], {})
       if (!Object.entries(labels).every(([k, v]) => own[k] === v)) continue
-      const gateway = (gateways ?? []).find((g) => live(g) && g.config?.metadata?.[META.sandbox] === name && g.config?.metadata?.[META.role] === 'gateway') ?? null
+      const gateway = (gateways ?? []).find((g) => live(g) && metaOf(g)[META.sandbox] === name && metaOf(g)[META.role] === 'gateway') ?? (gateways ?? []).find((g) => unread(g) && g.name === gatewayNameOf(name)) ?? null
       const sandbox = sandboxOf(name, runner, gateway)
       if (sandbox) out.push(sandbox)
     }

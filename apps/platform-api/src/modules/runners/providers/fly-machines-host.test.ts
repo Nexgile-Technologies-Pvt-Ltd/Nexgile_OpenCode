@@ -14,7 +14,7 @@ import * as dockerEgress from '../../../../../../infra/runner/security/docker-eg
 import { loadConfig, TEST_MASTER_KEY } from '../../../config.ts'
 import { providerFor } from '../index.ts'
 import { runProviderContract } from '../provider-contract.ts'
-import { FakeFlyApi, FIREWALL_PATH, type FakeMachine } from './fly-fake-api.ts'
+import { FakeFlyApi, FIREWALL_PATH, type FakeMachine, type FakeVolume } from './fly-fake-api.ts'
 import {
   checkSandboxRequest,
   directEndpoints,
@@ -36,11 +36,12 @@ import {
   RUNNER_COMMAND,
   RUNNER_WORKDIR,
   runnerFirewall,
+  sandboxOf,
   workspaceOfFlyVolume,
   type FlyMachinesRunnerHostOptions,
 } from './fly-machines-host.ts'
 import { podSecurityFromProfile, type RunnerPodSecurity, type RunnerProfileShape } from './hosted-security.ts'
-import { HostedRunnerProvider, sandboxNameOf, secretNameOf, tlsSecretNameOf, volumeNameOf } from './hosted.ts'
+import { HostedProviderError, HostedRunnerProvider, sandboxNameOf, secretNameOf, tlsSecretNameOf, volumeNameOf } from './hosted.ts'
 import { createRunnerCa, RunnerCaIssuer } from './runner-ca.ts'
 import { RunnerHostError, type HostSandboxRequest } from './runner-host.ts'
 
@@ -628,7 +629,12 @@ describe('a sandbox through its life', () => {
     const from = fake.calls.length
     await host.startSandbox(req.name, call())
     const { runner, gateway } = pair(fake, req.name)
-    expect(fake.calls.slice(from).filter((c) => c.method === 'POST').map((c) => `${c.app} ${c.path}`)).toEqual([`${EGRESS} /machines/${gateway.id}/start`, `${RUNNERS} /machines/${runner.id}/start`])
+    // The runner was made without a launch and not changed since: Fly.io would refuse its start (412), so its
+    // configuration goes once more, without a launch, before the start. The gateway was changed by the create.
+    const posts = fake.calls.slice(from).filter((c) => c.method === 'POST')
+    expect(posts.map((c) => `${c.app} ${c.path}`)).toEqual([`${EGRESS} /machines/${gateway.id}/start`, `${RUNNERS} /machines/${runner.id}`, `${RUNNERS} /machines/${runner.id}/start`])
+    expect(posts[1]?.body).toMatchObject({ skip_launch: true, config: { image: IMAGE } })
+    expect(fake.fileOf(runner, `${MOUNT}/runner-credential`)).toBe(SECRET_TEXTS.credential)
     const s = await host.getSandbox(req.name, call())
     expect(s).toMatchObject({ name: req.name, phase: 'running', labels: req.labels, healthAddress: `[${runner.private_ip}]:9101` })
     expect(s?.startedAt).toMatch(/^2026-/)
@@ -637,6 +643,26 @@ describe('a sandbox through its life', () => {
     await host.startSandbox(req.name, call())
     expect(fake.calls.slice(again).filter((c) => c.method !== 'GET')).toEqual([])
     expect((await rejection(host.startSandbox(sandboxNameOf(Bun.randomUUIDv7()), call()))).code).toBe('not_found')
+  })
+
+  test('a Machine that was made and never changed is not asked to start as it is: Fly.io refuses that', async () => {
+    const { fake, host } = make()
+    const req = await created(host)
+    const { runner, gateway } = pair(fake, req.name)
+    expect([runner.state, gateway.state]).toEqual(['created', 'stopped'])
+    // what Fly.io answered on staging on 17 December 2026, 30 times in 42 s, until the Machine was updated
+    const refused = await fake.fetch(`${fake.url}/v1/apps/${RUNNERS}/machines/${runner.id}/start`, { method: 'POST', headers: { authorization: fake.tokenOf(RUNNERS) } })
+    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([412, "failed_precondition: unable to start machine from current state: 'created'"])
+    await host.startSandbox(req.name, call())
+    expect([runner.state, gateway.state]).toEqual(['started', 'started'])
+    // a gateway that is made again by a start is new in the same way
+    await host.stopSandbox(req.name, 5, call())
+    fake.machines.delete(gateway.id)
+    await host.startSandbox(req.name, call())
+    const again = pair(fake, req.name)
+    expect(again.gateway.id).not.toBe(gateway.id)
+    expect([again.runner.state, again.gateway.state]).toEqual(['started', 'started'])
+    expect((await host.getSandbox(req.name, call()))?.phase).toBe('running')
   })
 
   test("Fly.io's in-between state after an update is waited out, not taken for a start", async () => {
@@ -750,6 +776,193 @@ describe('a sandbox through its life', () => {
     expect(all.map((s) => [s.name, s.phase]).sort()).toEqual([[a.name, 'running'], [b.name, 'created']].sort())
     expect((await host.listSandboxes({ 'nexgile.workspace': a.labels['nexgile.workspace'] as string }, call())).map((s) => s.name)).toEqual([a.name])
     expect(await host.listSandboxes({ 'nexgile.workspace': Bun.randomUUIDv7() }, call())).toEqual([])
+  })
+})
+
+// ── A host that Fly.io cannot ask ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Staging, 17 December 2026: about one read in 200 came back as Fly.io's answer for a Machine whose host it could not
+ * ask (200 after 5 s, `host_status: "unreachable"`, no `config`), for Machines that ran well. The binding took the
+ * runner for gone or its gateway for missing, and platform-api replaced two healthy runners within six minutes.
+ */
+describe('a Machine whose host Fly.io could not ask is neither gone nor failed', () => {
+  const quick = { unreadPauseMs: 5 }
+
+  test('getSandbox reads again: one such answer, of the runner or of its gateway, changes nothing', async () => {
+    const { fake, host } = make(quick)
+    const req = await running(host)
+    const { runner, gateway } = pair(fake, req.name)
+    for (const machine of [gateway, runner]) {
+      fake.unreachable(machine.id, 1)
+      const from = fake.calls.length
+      expect(await host.getSandbox(req.name, call())).toMatchObject({ phase: 'running', labels: req.labels, healthAddress: `[${runner.private_ip}]:9101` })
+      // the Machine was listed twice, its pair once
+      expect(fake.calls.slice(from).filter((c) => c.method === 'GET').length).toBe(3)
+    }
+    fake.unreachable(runner.id, 2)
+    expect((await host.getSandbox(req.name, call()))?.phase).toBe('running')
+    // an answer without the metadata Fly.io keeps: Fly.io's own filter chose the Machine by the sandbox's name
+    fake.unreachable(gateway.id, 1, { bare: true })
+    expect((await host.getSandbox(req.name, call()))?.phase).toBe('running')
+    fake.unreachable(runner.id, 3, { bare: true })
+    expect((await rejection(host.getSandbox(req.name, call()))).code).toBe('unavailable')
+  })
+
+  test('still not asked after three reads: the call fails as unavailable; never absent, never failed', async () => {
+    const { fake, host } = make(quick)
+    const req = await running(host)
+    const { runner, gateway } = pair(fake, req.name)
+    for (const machine of [gateway, runner]) {
+      fake.unreachable(machine.id, 3)
+      const err = await rejection(host.getSandbox(req.name, call()))
+      expect(err.code).toBe('unavailable')
+      expect(err.message).toContain(`Fly.io cannot reach the host of Machine ${machine.id}`)
+      // and the next read, answered by the host, is the sandbox as it is
+      expect((await host.getSandbox(req.name, call()))?.phase).toBe('running')
+    }
+  })
+
+  test('through the adapter: status fails, so the reconciler keeps the workspace as it is (it restarts what is not running)', async () => {
+    const { fake, host } = make(quick)
+    const req = await running(host)
+    const dir = mkdtempSync(join(tmpdir(), 'fly-runner-ca-'))
+    dirs.push(dir)
+    const ca = createRunnerCa({ commonName: 'test runner CA' })
+    writeFileSync(join(dir, 'ca.crt'), ca.certPem)
+    writeFileSync(join(dir, 'ca.key'), ca.keyPem)
+    const provider = new HostedRunnerProvider({
+      host,
+      env: 'test',
+      runnerPlatformUrl: `https://${PLATFORM_HOST}:8081`,
+      imageRepository: REPO,
+      encryptionKeyId: FLY_VOLUME_KEY_ID,
+      runtimeClass: FLY_RUNTIME_CLASS,
+      security,
+      tls: new RunnerCaIssuer({ certFile: join(dir, 'ca.crt'), keyFile: join(dir, 'ca.key') }),
+      runnerDomain: host.runnerDomain,
+      callTimeoutMs: 3_000,
+      pollMs: 20,
+    })
+    expect((await provider.status(req.name)).phase).toBe('running')
+    fake.unreachable(pair(fake, req.name).gateway.id, 3)
+    const err = await provider.status(req.name).then(
+      (s) => s,
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(HostedProviderError)
+    expect((err as HostedProviderError).code).toBe('unavailable')
+    expect((await provider.status(req.name)).phase).toBe('running')
+  })
+
+  test('nothing is started, stopped or deleted on such an answer', async () => {
+    const { fake, host } = make(quick)
+    const req = await running(host)
+    const { runner, gateway } = pair(fake, req.name)
+    for (const act of [() => host.stopSandbox(req.name, 5, call()), () => host.deleteSandbox(req.name, call()), () => host.startSandbox(req.name, call())]) {
+      fake.unreachable(gateway.id, 3)
+      const from = fake.calls.length
+      expect((await rejection(act())).code).toBe('unavailable')
+      expect(fake.calls.slice(from).filter((c) => c.method !== 'GET')).toEqual([])
+      fake.unreachable(gateway.id, 0)
+    }
+    expect([runner.state, gateway.state]).toEqual(['started', 'started'])
+    expect(fake.machines.size).toBe(2)
+  })
+
+  test('a second create is not made over a runner that was not asked', async () => {
+    const { fake, host } = make(quick)
+    const req = await created(host)
+    await prepare(host, req)
+    fake.unreachable(pair(fake, req.name).runner.id, 3)
+    expect((await rejection(host.createSandbox(req, call()))).code).toBe('unavailable')
+    expect((await rejection(host.createSandbox(req, call()))).code).toBe('conflict')
+    expect(fake.machines.size).toBe(2)
+  })
+
+  test('the list keeps the sandbox, by what Fly.io holds of it, without a phase of now', async () => {
+    const { fake, host } = make(quick)
+    const a = await running(host)
+    const b = await running(host)
+    fake.unreachable(pair(fake, a.name).runner.id, 1)
+    fake.unreachable(pair(fake, b.name).gateway.id, 1)
+    const all = await host.listSandboxes({ 'nexgile.managed': '1' }, call())
+    expect(all.map((s) => [s.name, s.phase, s.labels['nexgile.instance']]).sort()).toEqual([[a.name, 'starting', a.labels['nexgile.instance']], [b.name, 'starting', b.labels['nexgile.instance']]].sort())
+    expect((await host.listSandboxes({ 'nexgile.managed': '1' }, call())).map((s) => s.phase)).toEqual(['running', 'running'])
+  })
+
+  test("sandboxOf: old news of either Machine is 'starting', whatever state Fly.io last knew", () => {
+    const base = { id: 'r', name: 'nexgile-runner-x', private_ip: 'fdaa::2', events: [] }
+    const metadata = { nexgile_sandbox: 'nexgile-runner-x', nexgile_role: 'runner', nexgile_labels: '{"nexgile.managed":"1"}' }
+    for (const state of ['started', 'stopped', 'created', 'failed']) {
+      expect(sandboxOf('nexgile-runner-x', { ...base, state, host_status: 'unreachable', config: null, incomplete_config: { metadata } }, null)).toEqual({ name: 'nexgile-runner-x', phase: 'starting', labels: { 'nexgile.managed': '1' } })
+      expect(sandboxOf('nexgile-runner-x', { ...base, state, host_status: 'unknown', config: { metadata } }, null)?.phase).toBe('starting')
+    }
+    const gateway = { id: 'g', name: 'nexgile-runner-x-egress', state: 'started', private_ip: 'fdaa::3', host_status: 'unreachable', config: null }
+    expect(sandboxOf('nexgile-runner-x', { ...base, state: 'started', host_status: 'ok', config: { metadata } }, gateway)?.phase).toBe('starting')
+    // gone is still gone
+    expect(sandboxOf('nexgile-runner-x', { ...base, state: 'destroyed', host_status: 'unreachable', config: null }, null)).toBeNull()
+  })
+
+  test('a start waits for the gateway through such an answer', async () => {
+    const { fake, host } = make(quick)
+    const req = await created(host)
+    const { gateway } = pair(fake, req.name)
+    // the first read of the gateway by its id (the wait after its start) is one Fly.io answers without asking the host
+    let reads = 0
+    const flaky = hostOn(fake, {
+      ...quick,
+      fetch: (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        if ((init?.method ?? 'GET') === 'GET' && url.endsWith(`/machines/${gateway.id}`) && reads++ === 0) fake.unreachable(gateway.id, 1)
+        return fake.fetch(input, init)
+      }) as typeof fetch,
+    })
+    await flaky.startSandbox(req.name, call())
+    expect(reads).toBeGreaterThan(1)
+    expect((await host.getSandbox(req.name, call()))?.phase).toBe('running')
+  })
+
+  test("a secret's files: not called deleted while a runner that may hold them was not asked", async () => {
+    const { fake, host } = make(quick)
+    const req = await running(host)
+    const other = await running(host)
+    const boot = req.secrets.names[1] as string
+    const { runner } = pair(fake, req.name)
+    // the Machine that lists the secret was not asked: nothing is removed, and the call fails
+    fake.unreachable(runner.id, 1)
+    expect((await rejection(host.deleteSecretFiles(boot, call()))).code).toBe('unavailable')
+    expect(fake.execs).toEqual([])
+    // an unknown secret while another runner was not asked: Fly.io keeps the list of what that one holds, so it is
+    // known not to be there; only an answer without the metadata leaves it open
+    fake.unreachable(pair(fake, other.name).runner.id, 1)
+    expect((await rejection(host.deleteSecretFiles('nexgile-boot-unknown', call()))).code).toBe('not_found')
+    fake.unreachable(pair(fake, other.name).runner.id, 1, { bare: true })
+    expect((await rejection(host.deleteSecretFiles('nexgile-boot-unknown', call()))).code).toBe('unavailable')
+    expect((await rejection(host.deleteSecretFiles('nexgile-boot-unknown', call()))).code).toBe('not_found')
+    await host.deleteSecretFiles(boot, call())
+    expect(fake.execs).toEqual([{ machine: runner.id, command: ['rm', '-f', '--', `${MOUNT}/runner-credential`] }])
+  })
+
+  test("a volume whose host was not asked is not deleted: whether it is attached is the host's to say", async () => {
+    const { fake, host } = make(quick)
+    const workspace = Bun.randomUUIDv7()
+    const name = volumeNameOf(workspace)
+    await host.createVolume({ name, sizeGiB: 10, encryptionKeyId: FLY_VOLUME_KEY_ID, labels: { 'nexgile.managed': '1', 'nexgile.workspace': workspace } }, call())
+    const volume = [...fake.volumes.values()][0] as FakeVolume
+    volume.host_status = 'unreachable'
+    expect((await rejection(host.deleteVolume(name, call()))).code).toBe('unavailable')
+    expect(await host.getVolume(name, call())).toMatchObject({ name, sizeGiB: 10 })
+    // listed without its name: it may be any volume, so none is called absent and none is made
+    const kept = volume.name
+    volume.name = ''
+    expect((await rejection(host.getVolume(name, call()))).code).toBe('unavailable')
+    expect((await rejection(host.createVolume({ name, sizeGiB: 10, encryptionKeyId: FLY_VOLUME_KEY_ID, labels: { 'nexgile.managed': '1', 'nexgile.workspace': workspace } }, call()))).code).toBe('unavailable')
+    expect(fake.volumes.size).toBe(1)
+    volume.name = kept
+    volume.host_status = 'ok'
+    await host.deleteVolume(name, call())
+    expect(await host.getVolume(name, call())).toBeNull()
   })
 })
 
