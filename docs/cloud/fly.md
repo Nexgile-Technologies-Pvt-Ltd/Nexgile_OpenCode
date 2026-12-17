@@ -141,12 +141,20 @@ platform-api does not start while either bucket does not answer.
 
 platform-api sends mail through `PLATFORM_SMTP_URL`, and a code by email is staging's only way to sign in.
 
-**Not working yet (17 December 2026).** The secret holds a placeholder address that nothing listens on, so a send
-fails at once: nobody new can sign in, and a session that existed before the move still works. The owner chose the
-Microsoft 365 mailbox `notifications@nexgile.com` (`smtp.office365.com`, port 587, STARTTLS). That needs authenticated
-SMTP switched on for the mailbox in Microsoft 365, its password as the secret's, and that mailbox as
-`PLATFORM_EMAIL_FROM` in `fly.toml`, because Microsoft 365 refuses a sender the mailbox may not send as. The records
-Amazon SES used under `staging.nexgileaidynamics.com` went with the Route 53 zone.
+Mail goes out through the Microsoft 365 mailbox `notifications@nexgile.com`, the owner's choice: `smtp.office365.com`,
+port 587, STARTTLS, signed in as the mailbox. Three things have to hold together:
+
+- `PLATFORM_SMTP_URL` is `smtp://<mailbox>:<password>@smtp.office365.com:587?requireTLS=true`, with the mailbox and the
+  password percent-encoded. Build it with a script from a file the mailbox's owner fills, and set it with
+  `fly secrets import`: the password is never typed into a terminal, a chat or a log.
+- `PLATFORM_EMAIL_FROM` in `fly.toml` names that mailbox, because Microsoft 365 refuses a sender the mailbox may not
+  send as. Mail from staging therefore comes from `Nexgile Staging <notifications@nexgile.com>`.
+- Authenticated SMTP is allowed for the mailbox in Microsoft 365. A changed password, or a tenant policy that
+  switches authenticated SMTP off, stops every sign-in code: the secret has to follow a password change at once.
+
+Before changing the secret, check that the sign-in works from the Machine without sending mail: nodemailer's `verify()`
+with the same URL, inside `nexgile-staging-api`. On 17 December 2026 it was accepted, and a sign-in by emailed code
+worked after it. The records Amazon SES used under `staging.nexgileaidynamics.com` went with the Route 53 zone.
 
 ## The edge: Cloudflare
 
@@ -284,7 +292,29 @@ so the next move can be made the same way:
 8. **Checks on the live hosts.** `web-publish.ts check-headers` passes for both; the API answers through the Worker
    and refuses a direct call; the caller's address is right and cannot be forged; the file over 25 MiB arrives with
    the SHA-256 the build recorded.
+9. **A sign-in**, 20:35 UTC, after mail was moved to the mailbox: a code asked for, mailed and used, and a session
+   made. Only then was AWS removed.
+10. **AWS removed**, 20:37 to 21:05 UTC, on the owner's word. `tofu destroy` of `envs/staging` (283 resources) and of
+    `envs/ops` (10: the state bucket and its keys), and by hand what had been made by hand: the CI runner, the
+    break-glass role, the SES identity with its DNS records, the SMTP user. Afterwards the account `nexgile-staging`
+    holds nothing that runs or stores anything in any region; its KMS keys and secrets wait out their deletion
+    windows (30 and 7 days), which are not billed.
 
-What did not move: the files of the four workspaces that existed (the owner's decision; their rows did move, and no
-workspace can start until the runner provider exists), and email ([Email](#email) above). Both buckets were empty on
-AWS, so there was nothing to copy. The final dump is kept outside the repository.
+Three things the destroy needed that `tofu destroy` alone does not do, for whoever removes an environment built by
+`infra/tofu` again:
+
+- **What the modules protect.** The database has deletion protection and a final snapshot; the buckets and image
+  repositories are not force-deleted. Turn the protection off and delete the instance without a final snapshot once
+  the copy is verified; empty the buckets of every version and delete marker; delete the images.
+- **What OpenTofu did not make.** A workspace's disk keeps its volume when its claim is deleted (the reclaim policy is
+  Retain): delete the runner pods, the claims and then the disks. RDS's log group and the rule EKS Auto Mode leaves
+  (`EKSComputeManagedRule`) stay behind too.
+- **The order inside the cluster.** The destroy removed the operator's cluster access entry before the Kubernetes
+  objects, so their deletes were refused, and `kubernetes_manifest` asks the cluster's API even to plan. The objects
+  exist only inside the cluster: take them out of state (`tofu state rm`), plan with `-refresh=false`, and the
+  cluster's own deletion removes them.
+
+What did not move: the files of the workspaces that existed (the owner's decision; their rows did move, and no
+workspace can start until the runner provider exists), and Amazon SES, which the mailbox replaced
+([Email](#email) above). Both buckets were empty on AWS, so there was nothing to copy. The final dump is kept outside
+the repository.

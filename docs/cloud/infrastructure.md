@@ -185,6 +185,14 @@ platform-api. Staging sets it; production does not until OPS-11's owner has revi
 
 ### Staging alone, until it is tested
 
+**Since 17 December 2026 staging does not run on AWS.** It moved to Fly.io behind Cloudflare ([fly.md](fly.md),
+[ADR 0015](../adr/0015-fly-and-cloudflare-hosting.md)), and what this section's values had built in the account
+`nexgile-staging` was removed the same day, on the owner's word
+([how](fly.md#the-move-from-aws-17-december-2026)). The section stays as the record of how a lean staging ran on AWS
+from 16 to 17 December 2026. `envs/staging/terraform.tfvars` still holds those values. Applying it would build the
+infrastructure again, but not a working staging: the two images it names went with the registry, the break-glass
+role it admits was deleted, every secret would be empty, and the state bucket of step 2 is gone.
+
 Aryan decided on 2026-12-15 to run staging alone until it is fully tested: no `nexgile-ops`, `nexgile-production`,
 `nexgile-backup` or `nexgile-dr` account yet, and a lean staging. The committed values do this:
 

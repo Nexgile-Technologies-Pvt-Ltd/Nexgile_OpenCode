@@ -25,7 +25,8 @@ kill_timeout = "35s"
   # The Worker sets X-Forwarded-For to the caller's address alone; Fly.io's proxy then appends two entries, the
   # address it saw (Cloudflare's) and its own. So the caller is the third from the right (measured, docs/cloud/fly.md).
   PLATFORM_TRUST_PROXY_HOPS = "3"
-  PLATFORM_EMAIL_FROM = "Nexgile Staging <no-reply@staging.nexgileaidynamics.com>"
+  # the Microsoft 365 mailbox that PLATFORM_SMTP_URL signs in as: Microsoft 365 refuses any other sender
+  PLATFORM_EMAIL_FROM = "Nexgile Staging <notifications@nexgile.com>"
   # no runner provider exists on Fly.io yet (ADR 0015); the setting is required in staging
   PLATFORM_MAX_RUNNING_RUNNERS = "4"
   GITHUB_API_URL = "https://api.github.com"
