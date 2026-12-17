@@ -83,6 +83,9 @@ infra/
 !infra/runner/security/profile.json
 !infra/runner/security/seccomp-runner.json
 !infra/runner/security/docker-egress.ts
+# ADR 0015: what a runner's or a gateway's Fly Machine runs first; platform-api gives it to each Machine it makes
+# (platform-api image)
+!infra/runner/security/fly-init.sh
 # OPS-14: the Debian package listing both images append to their THIRD_PARTY_LICENSES.txt
 !infra/notices/debian-packages.sh
 # OPS-06: the daily dump job, the drill's check and the files they import, which the backup image bundles, and the

@@ -902,6 +902,9 @@ describe('index.ts builds the provider from the settings', () => {
     const dockerfile = readFileSync(join(REPO_ROOT, 'infra/Dockerfile.api'), 'utf-8')
     const copied = [...dockerfile.matchAll(/infra\/runner\/security\/([A-Za-z0-9._-]+)(?=\s)/g)].map((m) => m[1]!)
     expect(copied.sort()).toEqual(['docker-egress.ts', INIT_FILE, 'profile.json', 'seccomp-runner.json'])
+    // .dockerignore shuts infra/ out of the build context: each file the image copies is let in by name
+    const ignore = readFileSync(join(REPO_ROOT, '.dockerignore'), 'utf-8').split('\n').map((line) => line.trim())
+    for (const file of copied) expect(ignore).toContain(`!infra/runner/security/${file}`)
     const securityDir = join(dir, 'security')
     mkdirSync(securityDir)
     for (const file of copied) copyFileSync(join(SECURITY_DIR, file), join(securityDir, file))
