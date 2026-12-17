@@ -40,7 +40,7 @@ export const NEXGILE_ENVS = ['development', 'test', 'staging', 'production'] as 
 export type NexgileEnv = (typeof NEXGILE_ENVS)[number]
 
 /** The clouds of D2 (PLT-19), and `local` for development and test. */
-export const NEXGILE_CLOUDS = ['aws', 'gcp', 'azure', 'oci', 'local'] as const
+export const NEXGILE_CLOUDS = ['aws', 'gcp', 'azure', 'oci', 'fly', 'local'] as const
 export type NexgileCloud = (typeof NEXGILE_CLOUDS)[number]
 
 /** What `NEXGILE_CLOUD` fills when a setting is not set. */
@@ -58,17 +58,22 @@ export interface CloudDefaults {
 /**
  * D2's table (the owner's decision record of 2026-12-03 on #378; ADR 0002). OCI's storage is `s3` against OCI's S3
  * Compatibility API; GKE Sandbox's runtime class name is confirmed by OPS-11 when the GCP folder is applied.
+ *
+ * `fly` is Fly.io (ADR 0015, the owner's decision of 2026-12-17): storage is `s3` against Tigris, which needs
+ * OBJECT_STORAGE_ENDPOINT; Fly.io has no key service, so the key provider is `local`, which production refuses;
+ * runners are Fly Machines, a provider that is not built yet (`PENDING_PROVIDERS`).
  */
 export const CLOUD_DEFAULTS: Readonly<Record<NexgileCloud, CloudDefaults>> = {
   aws: { runnerProvider: 'kubernetes', runtimeClass: 'isolated-sandbox', storageDriver: 's3', keyProvider: 'aws-kms' },
   gcp: { runnerProvider: 'kubernetes', runtimeClass: 'microvm', storageDriver: 'gcs', keyProvider: 'gcp-kms' },
   azure: { runnerProvider: 'kubernetes', runtimeClass: 'kata-vm-isolation', storageDriver: 'azure-blob', keyProvider: 'azure-key-vault' },
   oci: { runnerProvider: 'kubernetes', runtimeClass: 'kata', storageDriver: 's3', keyProvider: 'oci-vault' },
+  fly: { runnerProvider: 'fly-machines', runtimeClass: null, storageDriver: 's3', keyProvider: 'local' },
   local: { runnerProvider: 'docker', runtimeClass: null, storageDriver: 's3', keyProvider: 'local' },
 }
 
 /** Providers the table names that are not built yet, with the issue that builds each (named in startup errors). */
-export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {}
+export const PENDING_PROVIDERS: Readonly<Record<string, string>> = { 'fly-machines': 'the runner provider of ADR 0015' }
 
 /**
  * The `kubernetes` runner provider's own settings (OPS-11 M2). `NEXGILE_CLOUD`'s `kubernetes` default takes effect once
@@ -180,6 +185,13 @@ export interface PlatformConfig {
    * that is set always wins. Required in staging and production, where `local` is refused; null when unset.
    */
   cloud: NexgileCloud | null
+  /**
+   * PLATFORM_EDGE_SECRET and PLATFORM_EDGE_SECRET_PREVIOUS (or `_FILE`): the values the edge in front of the public
+   * listener sends in `X-Nexgile-Edge-Secret` (`http/middleware/edge-secret.ts`). Empty: no check. Required with
+   * NEXGILE_CLOUD=fly in staging and production, where the service has a public address of its own that anyone could
+   * call around the edge with a forged `X-Forwarded-For`. Never logged.
+   */
+  edgeSecrets: readonly string[]
   /** Git SHA from NEXGILE_VERSION, `dev` when unset. */
   version: string
   roles: ReadonlySet<PlatformRole>
@@ -975,6 +987,8 @@ export interface OrgsConfig {
 export const SECRET_VARIABLES = [
   'PLATFORM_METRICS_TOKEN',
   'PLATFORM_OPERATOR_TOKEN',
+  'PLATFORM_EDGE_SECRET',
+  'PLATFORM_EDGE_SECRET_PREVIOUS',
   'DATABASE_URL',
   'DATABASE_SYSTEM_URL',
   'PLATFORM_OIDC_CLIENT_SECRET',
@@ -1009,6 +1023,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_PUBLIC_URL',
   'PLATFORM_ALLOWED_ORIGINS',
   'PLATFORM_TRUST_PROXY_HOPS',
+  'PLATFORM_EDGE_SECRET',
+  'PLATFORM_EDGE_SECRET_PREVIOUS',
   'PLATFORM_MAX_BODY_BYTES',
   'PLATFORM_LOG_LEVEL',
   'PLATFORM_LOG_FORMAT',
@@ -1071,6 +1087,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
 
 /** Minimum length of a bearer token in staging and production. */
 export const MIN_PRODUCTION_TOKEN_LENGTH = 16
+/** PLATFORM_EDGE_SECRET, in every environment: it is the only thing between the internet and a forged client address. */
+export const MIN_EDGE_SECRET_LENGTH = 32
 
 export class ConfigError extends Error {
   constructor(readonly problems: readonly string[]) {
@@ -1126,6 +1144,8 @@ const EnvSchema = z.object({
   PLATFORM_PUBLIC_URL: z.string().max(2048).default('http://localhost:8080'),
   PLATFORM_ALLOWED_ORIGINS: z.string().max(8192).optional(),
   PLATFORM_TRUST_PROXY_HOPS: int(0, 10).default(0),
+  PLATFORM_EDGE_SECRET: z.string().max(4096).optional(),
+  PLATFORM_EDGE_SECRET_PREVIOUS: z.string().max(4096).optional(),
   PLATFORM_MAX_BODY_BYTES: int(1, 1024 * 1024 * 1024).default(1048576),
   PLATFORM_LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   PLATFORM_LOG_FORMAT: z.enum(['json', 'pretty']).default('json'),
@@ -2406,7 +2426,7 @@ export function applyCloudDefaults(parsed: z.infer<typeof EnvSchema>, problems: 
   const raw = parsed.NEXGILE_CLOUD?.trim()
   let cloud: NexgileCloud | null = null
   if (raw === undefined) {
-    if (strict) problems.push(`NEXGILE_CLOUD: required in ${parsed.NEXGILE_ENV} (aws, gcp, azure or oci: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`)
+    if (strict) problems.push(`NEXGILE_CLOUD: required in ${parsed.NEXGILE_ENV} (aws, gcp, azure, oci or fly: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`)
   } else if (!(NEXGILE_CLOUDS as readonly string[]).includes(raw)) {
     problems.push(`NEXGILE_CLOUD: "${raw.slice(0, 40)}" is not one of ${NEXGILE_CLOUDS.join(', ')}`)
   } else if (strict && raw === 'local') {
@@ -2538,6 +2558,27 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     }
     if (e.PLATFORM_LOG_FORMAT === 'pretty') problems.push('PLATFORM_LOG_FORMAT: "pretty" is not allowed in production; use json')
   }
+  // ADR 0015: the secret the edge sends, and the one it sent before a rotation
+  const edgeSecret = e.PLATFORM_EDGE_SECRET ?? null
+  const edgeSecretPrevious = e.PLATFORM_EDGE_SECRET_PREVIOUS ?? null
+  if (edgeSecretPrevious !== null && edgeSecret === null) problems.push('PLATFORM_EDGE_SECRET_PREVIOUS: set only with PLATFORM_EDGE_SECRET')
+  if (edgeSecretPrevious !== null && edgeSecretPrevious === edgeSecret) problems.push('PLATFORM_EDGE_SECRET_PREVIOUS: is the same as PLATFORM_EDGE_SECRET')
+  for (const [name, value] of [
+    ['PLATFORM_EDGE_SECRET', edgeSecret],
+    ['PLATFORM_EDGE_SECRET_PREVIOUS', edgeSecretPrevious],
+  ] as const) {
+    if (value === null) continue
+    // a header value: visible ASCII only, so no proxy on the way rewrites or drops it
+    if (!/^[\x21-\x7e]+$/.test(value)) problems.push(`${name}: must be visible ASCII characters without spaces (it is sent as a header value)`)
+    else if (value.length < MIN_EDGE_SECRET_LENGTH) problems.push(`${name}: must be at least ${MIN_EDGE_SECRET_LENGTH} characters`)
+  }
+  if (strict && cloudDefaults.cloud === 'fly' && edgeSecret === null) {
+    problems.push(
+      `PLATFORM_EDGE_SECRET: required in ${e.NEXGILE_ENV} with NEXGILE_CLOUD=fly (the service's own fly.dev address is public: without it anyone can call platform-api around the edge and forge X-Forwarded-For; see docs/cloud/fly.md)`,
+    )
+  }
+  const edgeSecrets = [edgeSecret, edgeSecretPrevious].filter((value): value is string => value !== null)
+
   if (strict) {
     if (!metricsToken) problems.push(`PLATFORM_METRICS_TOKEN: required in ${e.NEXGILE_ENV} (runners can reach the internal listener)`)
     for (const [name, value] of [
@@ -2599,6 +2640,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     publicOrigin,
     allowedOrigins,
     trustProxyHops: e.PLATFORM_TRUST_PROXY_HOPS,
+    edgeSecrets,
     maxBodyBytes: e.PLATFORM_MAX_BODY_BYTES,
     logLevel: e.PLATFORM_LOG_LEVEL,
     logFormat: e.PLATFORM_LOG_FORMAT,
@@ -2703,6 +2745,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     public_url: config.publicUrl,
     allowed_origins: config.allowedOrigins,
     trust_proxy_hops: config.trustProxyHops,
+    edge_secret_required: config.edgeSecrets.length > 0,
+    edge_secret_rotation: config.edgeSecrets.length > 1,
     max_body_bytes: config.maxBodyBytes,
     log_level: config.logLevel,
     log_format: config.logFormat,

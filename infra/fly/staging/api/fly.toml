@@ -1,0 +1,63 @@
+# Staging's platform-api on Fly.io (ADR 0015): one Machine, built from infra/Dockerfile.api.
+#
+# Deploy from the repository root (the build context), so the image is built from the commit that is checked out:
+#
+#   fly deploy . --config infra/fly/staging/api/fly.toml --dockerfile infra/Dockerfile.api --remote-only --ha=false \
+#     --build-arg GIT_SHA=$(git rev-parse HEAD) --build-arg VERSION=<version of apps/electron/package.json>
+#
+# Its secrets are Fly.io app secrets (docs/cloud/fly.md lists them); none is in this file. The app has a public
+# address, <app>.fly.dev, which Cloudflare calls: every request must carry the edge secret (PLATFORM_EDGE_SECRET),
+# and a request without it is answered 403 before any route reads it.
+
+app = "nexgile-staging-api"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+# longer than PLATFORM_SHUTDOWN_GRACE_MS (25 s): running requests finish before the Machine stops
+kill_timeout = "35s"
+
+[env]
+  NEXGILE_ENV = "staging"
+  NEXGILE_CLOUD = "fly"
+  PLATFORM_HOST = "0.0.0.0"
+  PLATFORM_PORT = "8080"
+  PLATFORM_PUBLIC_URL = "https://app.staging.nexgileaidynamics.com"
+  PLATFORM_ALLOWED_ORIGINS = "https://app.staging.nexgileaidynamics.com"
+  # Cloudflare, then Fly.io's proxy: each appends the address it saw to X-Forwarded-For
+  PLATFORM_TRUST_PROXY_HOPS = "2"
+  PLATFORM_EMAIL_FROM = "Nexgile Staging <no-reply@staging.nexgileaidynamics.com>"
+  # no runner provider exists on Fly.io yet (ADR 0015); the setting is required in staging
+  PLATFORM_MAX_RUNNING_RUNNERS = "4"
+  GITHUB_API_URL = "https://api.github.com"
+  GITHUB_APP_ID = "6242007"
+  GITHUB_APP_SLUG = "nexgile-staging"
+  GITHUB_APP_CLIENT_ID = "Iv23lis4uERVvoSDcbDY"
+  # Tigris, Fly.io's S3-compatible object storage
+  OBJECT_STORAGE_ENDPOINT = "https://fly.storage.tigris.dev"
+  OBJECT_STORAGE_PUBLIC_ENDPOINT = "https://fly.storage.tigris.dev"
+  OBJECT_STORAGE_REGION = "auto"
+  OBJECT_STORAGE_BUCKET = "nexgile-staging-objects"
+  OBJECT_STORAGE_EXPORTS_BUCKET = "nexgile-staging-exports"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # one Machine, always running: the worker role runs the scheduled jobs, and a WebSocket must not wait for a start
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 400
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/readyz"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "40s"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"

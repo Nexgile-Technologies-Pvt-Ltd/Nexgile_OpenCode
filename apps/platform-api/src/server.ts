@@ -17,6 +17,7 @@ import type { PlatformApp } from './http/app.ts'
 import type { AppDeps } from './http/deps.ts'
 import { ApiError, toErrorResponse } from './http/errors.ts'
 import { resolveClientIp } from './http/middleware/client-ip.ts'
+import { edgeAllows } from './http/middleware/edge-secret.ts'
 import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
 
@@ -176,6 +177,22 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     return res
   }
 
+  /**
+   * A request that did not come through the edge (PLATFORM_EDGE_SECRET). Its `X-Forwarded-For` is whatever the caller
+   * wrote, so the access line names the socket's address, and no route sees the request.
+   */
+  const refuseOutsideEdge = (req: Request, server: Server<WebSocketData>): Response => {
+    const requestId = resolveRequestId(req.headers.get('x-request-id'))
+    logger.info('Request refused: not from the edge', {
+      event: 'edge_refused',
+      request_id: requestId,
+      method: req.method,
+      status: 403,
+      client_ip: resolveClientIp(server.requestIP(req)?.address, null, 0),
+    })
+    return finish(finishUpgradeAnswer(toErrorResponse(new ApiError('forbidden', 'This address does not serve requests directly.'), requestId), config, req, requestId))
+  }
+
   const handleUpgrade = async (route: AnyWebSocketRoute, req: Request, server: Server<WebSocketData>): Promise<Response | undefined> => {
     const requestId = resolveRequestId(req.headers.get('x-request-id'))
     const clientIp = resolveClientIp(server.requestIP(req)?.address, req.headers.get('x-forwarded-for'), config.trustProxyHops)
@@ -225,6 +242,8 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     async fetch(req, server) {
       inFlight++
       try {
+        // ADR 0015: before anything reads the request, so a WebSocket upgrade is held to it too
+        if (!edgeAllows(req, config.edgeSecrets)) return refuseOutsideEdge(req, server)
         const route = webSockets.match(new URL(req.url))
         if (route) return await handleUpgrade(route, req, server)
         return finish(await publicApp.app.fetch(req, { socketIp: server.requestIP(req)?.address }))

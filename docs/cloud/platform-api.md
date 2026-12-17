@@ -74,7 +74,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | Variable | Default | Rules |
 |---|---|---|
 | `NEXGILE_ENV` | `development` | `development`, `test`, `staging` or `production` |
-| `NEXGILE_CLOUD` | unset; required in `staging` and `production` | The cloud the deployment runs on (PLT-19, D2): `aws`, `gcp`, `azure`, `oci`, or `local` (development and test only). It only fills the defaults of the table below ([Cloud defaults](#cloud-defaults)); a setting that is set always wins. Shown as `cloud` in the startup line |
+| `NEXGILE_CLOUD` | unset; required in `staging` and `production` | The cloud the deployment runs on (PLT-19, D2): `aws`, `gcp`, `azure`, `oci`, `fly` (Fly.io, [ADR 0015](../adr/0015-fly-and-cloudflare-hosting.md)), or `local` (development and test only). It only fills the defaults of the table below ([Cloud defaults](#cloud-defaults)); a setting that is set always wins. Shown as `cloud` in the startup line |
 | `NEXGILE_VERSION` | `dev` | 1–100 of `A–Z a–z 0–9 . _ + -`; shown by `/healthz` and in every log line |
 | `PLATFORM_ROLE` | `api,worker` | `api`, `worker` or both, comma-separated. `api` serves the route table; `worker` runs background jobs. A worker-only process still serves `/healthz`, `/readyz` and `/metrics` |
 | `PLATFORM_HOST` | `127.0.0.1` | Public listener address (`0.0.0.0` in the image) |
@@ -89,6 +89,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_PUBLIC_URL` | `http://localhost:8080` | The URL people use. `http` or `https`, no user name or password; `https` in `production`. Its origin is always an allowed origin |
 | `PLATFORM_ALLOWED_ORIGINS` | the public origin | Comma-separated exact origins (scheme, host, port; no path). `*` is refused; `https` only in `production`. Duplicates are dropped, host names lower-cased |
 | `PLATFORM_TRUST_PROXY_HOPS` | `0` | 0–10 reverse proxies in front of the service. With 0, `X-Forwarded-For` is ignored |
+| `PLATFORM_EDGE_SECRET` (or `_FILE`) | unset; required with `NEXGILE_CLOUD=fly` in `staging` and `production` | The value the edge in front of the public listener sends in `X-Nexgile-Edge-Secret` (ADR 0015): at least 32 visible ASCII characters. When set, the public listener answers 403 `forbidden` to every request without it, WebSocket upgrades included, before any route reads the request; `GET /healthz` and `GET /readyz` pass without it (the host's health checks call them directly). Needed wherever the service has a public address of its own (Fly.io's `<app>.fly.dev`): without it anyone can call the service around the edge and write the `X-Forwarded-For` that `PLATFORM_TRUST_PROXY_HOPS` trusts. The internal listener is not held to it. Never logged; the startup line shows `edge_secret_required` |
+| `PLATFORM_EDGE_SECRET_PREVIOUS` (or `_FILE`) | unset | Also accepted, for a rotation: set the new value as `PLATFORM_EDGE_SECRET` and the old one here, change the edge, then remove this. Only with `PLATFORM_EDGE_SECRET`, and different from it. The startup line shows `edge_secret_rotation` |
 | `PLATFORM_MAX_BODY_BYTES` | `1048576` | Default request body limit; a route can set its own `maxBodyBytes` |
 | `PLATFORM_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`, `fatal` |
 | `PLATFORM_LOG_FORMAT` | `json` | `json` or `pretty`; `pretty` is refused in `production` |
@@ -302,20 +304,24 @@ runner jobs are not registered, and everything else runs.
 
 `NEXGILE_CLOUD` (PLT-19) fills these settings when they are not set; a setting that is set always wins, and is checked
 as before (`RUNNER_PROVIDER=docker` is still refused in production, whatever the cloud). The table is the owner's D2
-decision of 2026-12-03 (ADR 0002); `CLOUD_DEFAULTS` in `apps/platform-api/src/config.ts` holds it.
+decision of 2026-12-03 (ADR 0002), with the `fly` column of ADR 0015; `CLOUD_DEFAULTS` in
+`apps/platform-api/src/config.ts` holds it.
 
-| | `aws` | `gcp` | `azure` | `oci` | `local` |
-| --- | --- | --- | --- | --- | --- |
-| `RUNNER_PROVIDER` | `kubernetes` | `kubernetes` | `kubernetes` | `kubernetes` | `docker` |
-| `RUNNER_K8S_RUNTIME_CLASS` | `isolated-sandbox` (EKS Auto Mode, a Firecracker microVM per pod) | `microvm` (GKE Sandbox; OPS-11 confirms the name) | `kata-vm-isolation` (AKS Pod Sandboxing) | `kata` (Kata Containers on OKE bare metal) | none |
-| `OBJECT_STORAGE_DRIVER` | `s3` | `gcs` | `azure-blob` | `s3` (OCI's S3 Compatibility API) | `s3` |
-| `PLATFORM_KEY_PROVIDER` | `aws-kms` | `gcp-kms` | `azure-key-vault` | `oci-vault` | `local` |
+| | `aws` | `gcp` | `azure` | `oci` | `fly` | `local` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `RUNNER_PROVIDER` | `kubernetes` | `kubernetes` | `kubernetes` | `kubernetes` | `fly-machines` (not built yet: stays unset) | `docker` |
+| `RUNNER_K8S_RUNTIME_CLASS` | `isolated-sandbox` (EKS Auto Mode, a Firecracker microVM per pod) | `microvm` (GKE Sandbox; OPS-11 confirms the name) | `kata-vm-isolation` (AKS Pod Sandboxing) | `kata` (Kata Containers on OKE bare metal) | none | none |
+| `OBJECT_STORAGE_DRIVER` | `s3` | `gcs` | `azure-blob` | `s3` (OCI's S3 Compatibility API) | `s3` (Tigris; set `OBJECT_STORAGE_ENDPOINT`) | `s3` |
+| `PLATFORM_KEY_PROVIDER` | `aws-kms` | `gcp-kms` | `azure-key-vault` | `oci-vault` | `local` (Fly.io has no key service; production refuses it) | `local` |
 
 The `kubernetes` default waits for its settings (OPS-11 M2): until one of the `RUNNER_K8S_*` settings (other than
 `RUNNER_K8S_RUNTIME_CLASS`, which the table fills) or `RUNNER_TLS_CA_KEY_FILE` is set, the runner provider stays unset,
 as before PLT-19, so a deployment without runner hosts keeps starting: the workspace routes answer 503 `unavailable`
 and the startup line shows `runner_provider_pending: "kubernetes"`. Once one is set, the provider is `kubernetes` and
 startup names every setting it still lacks. `RUNNER_PROVIDER=kubernetes` asks for it in any case.
+
+The `fly-machines` default of `fly` is not built yet (ADR 0015): the runner provider stays unset, the workspace routes
+answer 503 `unavailable`, and the startup line shows `runner_provider_pending: "fly-machines"`.
 
 The key providers `aws-kms`, `gcp-kms`, `azure-key-vault` and `oci-vault` exist (PLT-20 #569): they need
 `PLATFORM_KMS_KEY_ID` (and `PLATFORM_KMS_ENDPOINT` for `oci-vault`), see

@@ -20,3 +20,4 @@ The decisions D1 to D12 come from the platform plan (`docs/platform-restructure-
 | 0012 | [Agent browser egress in the cloud](0012-agent-browser-egress.md) | D12 | Accepted | 2026-12-03 | Aryan (owner, acting as security owner), delegated to dev209 on 2026-12-02 |
 | 0013 | [Built-in sign-in by email beside the account server](0013-email-sign-in.md) | D13 | Proposed | 2026-12-16 | Aryan (owner) |
 | 0014 | [A personal space beside organisations](0014-personal-spaces.md) | D14 | Proposed | 2026-12-16 | Aryan (owner) |
+| 0015 | [Nexgile's own staging on Fly.io, behind Cloudflare](0015-fly-and-cloudflare-hosting.md) | D15 | Proposed | 2026-12-17 | Aryan (owner) |

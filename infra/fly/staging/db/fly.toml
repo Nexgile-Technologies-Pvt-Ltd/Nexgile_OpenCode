@@ -1,0 +1,38 @@
+# Staging's PostgreSQL 16 on Fly.io (ADR 0015): one Machine with one volume.
+#
+# Private: there is no [[services]] section and no public address, so nothing outside the organisation's private
+# network can reach it. platform-api connects to nexgile-staging-db.internal:5432 over TLS.
+#
+#   fly deploy --config infra/fly/staging/db/fly.toml --remote-only --ha=false
+
+app = "nexgile-staging-db"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # Used once, when the volume is empty: the same encoding and locale as RDS, with data checksums.
+  POSTGRES_INITDB_ARGS = "--encoding=UTF8 --locale=en_US.UTF-8 --data-checksums"
+
+[[mounts]]
+  source = "pgdata"
+  destination = "/data"
+  initial_size = "10gb"
+  # Fly's daily block snapshots of the volume, in days. A volume lives on one server: these are the only copies.
+  snapshot_retention = 5
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+
+[[restart]]
+  policy = "always"
+
+[checks]
+  [checks.postgres]
+    type = "tcp"
+    port = 5432
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "60s"

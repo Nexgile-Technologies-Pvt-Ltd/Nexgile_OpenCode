@@ -1,0 +1,14 @@
+# Staging's migration task on Fly.io (ADR 0015): an app with no Machine of its own and one secret, DATABASE_URL, the
+# URL of the role nexgile_migrator. The service (nexgile-staging-api) never holds that URL: as on the four clouds, the
+# role that may change the schema is used by the migration task only (docs/cloud/database.md).
+#
+# A migration runs as a one-off Machine of this app from the service's image, and is removed when it ends:
+#
+#   fly machine run <image of nexgile-staging-api> --app nexgile-staging-migrate --region iad --rm --restart no \
+#     --vm-size shared-cpu-1x --vm-memory 1024 --workdir /app/apps/platform-api \
+#     -- bun ../../packages/db/src/migrate.ts up
+#
+# Run it before the new image of the service is deployed (docs/cloud/fly.md, "Deploying").
+
+app = "nexgile-staging-migrate"
+primary_region = "iad"

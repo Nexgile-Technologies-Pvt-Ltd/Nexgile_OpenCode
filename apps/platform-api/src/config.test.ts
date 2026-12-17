@@ -1421,6 +1421,8 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
     gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: 'gcs', keys: 'gcp-kms' },
     azure: { runner: { pending: 'kubernetes' }, runtime: 'kata-vm-isolation', storage: 'azure-blob', keys: 'azure-key-vault' },
     oci: { runner: { pending: 'kubernetes' }, runtime: 'kata', storage: 's3', keys: 'oci-vault' },
+    // ADR 0015: Fly.io has no key service and its runner provider (Fly Machines) is not built yet
+    fly: { runner: { pending: 'fly-machines' }, runtime: null, storage: 's3', keys: 'local' },
     local: { runner: 'docker', runtime: null, storage: 's3', keys: 'local' },
   } as const
   const raw = (env: Record<string, string>) => loadRaw({ ...BASE, ...env })
@@ -1442,9 +1444,10 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
         gcp: { PLATFORM_KMS_KEY_ID: 'projects/nexgile-test/locations/us-central1/keyRings/nexgile-test/cryptoKeys/workspace-secrets' },
         azure: { PLATFORM_KMS_KEY_ID: 'https://nexgile-test-ab12c.vault.azure.net/keys/workspace-secrets' },
         oci: { PLATFORM_KMS_KEY_ID: 'ocid1.key.oc1.iad.abcdefghijkl.abuwcljrsxyz0123456789', PLATFORM_KMS_ENDPOINT: 'https://abcdefghijkl-crypto.kms.us-ashburn-1.oraclecloud.com' },
+        fly: {},
         local: {},
       }
-      const explicitKeys: Record<string, string> = cloud === 'local' ? {} : { PLATFORM_MASTER_KEY: '', ...kmsNeeds[cloud] }
+      const explicitKeys: Record<string, string> = row.keys === 'local' ? {} : { PLATFORM_MASTER_KEY: '', ...kmsNeeds[cloud] }
       // what the cloud's own driver needs (azure-blob: the account and AKS's workload identity variables)
       const identity: Record<string, string> = cloud === 'azure' ? { AZURE_TENANT_ID: '7f3c1b8e-0d4a-4c2e-9a51-3e6b2f0c9d11', AZURE_CLIENT_ID: '2b9e4f60-71ac-4d3b-8e05-c4a1d7f2e6b3', AZURE_FEDERATED_TOKEN_FILE: '/var/run/secrets/azure/tokens/azure-identity-token' } : {}
       const driverNeeds: Record<string, string> = cloud === 'azure' ? { ...identity, OBJECT_STORAGE_AZURE_ACCOUNT: 'nexgiletest' } : {}
@@ -1464,7 +1467,7 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
       // PLATFORM_KEY_PROVIDER (every cloud's KMS is built since PLT-20); an explicit local wins
       expect(c.keys.provider).toBe(row.keys as never)
       expect(raw({ NEXGILE_CLOUD: cloud, ...explicitStorage, PLATFORM_KEY_PROVIDER: 'local' }).keys.provider).toBe('local')
-      if (cloud !== 'local') {
+      if (row.keys !== 'local') {
         expect(c.keys.kms?.keyId).toBe(kmsNeeds[cloud]?.PLATFORM_KMS_KEY_ID as string)
         // the cloud's KMS needs its key id: without one, startup names the variable and the form it takes
         expect(rawProblems({ NEXGILE_CLOUD: cloud, ...explicitStorage, PLATFORM_MASTER_KEY: '' }).join('\n')).toContain(`PLATFORM_KMS_KEY_ID: required with PLATFORM_KEY_PROVIDER=${row.keys}`)
@@ -1483,17 +1486,59 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
     const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_MASTER_KEY: '', PLATFORM_KMS_KEY_ID: TEST_KMS_ARN }
     for (const env of ['staging', 'production']) {
       expect(rawProblems({ ...prod, NEXGILE_ENV: env })).toContain(
-        `NEXGILE_CLOUD: required in ${env} (aws, gcp, azure or oci: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`,
+        `NEXGILE_CLOUD: required in ${env} (aws, gcp, azure, oci or fly: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`,
       )
       expect(rawProblems({ ...prod, NEXGILE_ENV: env, NEXGILE_CLOUD: 'local' })).toContain(`NEXGILE_CLOUD: local is for development and test only, not ${env}`)
     }
-    expect(rawProblems({ NEXGILE_CLOUD: 'ibm' })).toEqual(['NEXGILE_CLOUD: "ibm" is not one of aws, gcp, azure, oci, local'])
+    expect(rawProblems({ NEXGILE_CLOUD: 'ibm' })).toEqual(['NEXGILE_CLOUD: "ibm" is not one of aws, gcp, azure, oci, fly, local'])
     const c = raw({ ...prod, NEXGILE_CLOUD: 'aws' })
     expect([c.cloud, c.runners.provider, c.runners.pendingProvider, c.runners.runtimeClass, c.storage.driver, c.keys.provider]).toEqual(['aws', null, 'kubernetes', 'isolated-sandbox', 's3', 'aws-kms'])
     // the startup line says which cloud and what is pending, and names the KMS key
     expect(redactedConfig(c)).toMatchObject({ cloud: 'aws', runner_provider: null, runner_provider_pending: 'kubernetes', runner_runtime_class: 'isolated-sandbox', object_storage_driver: 's3', kek_provider: 'aws-kms', master_kek_id: TEST_KMS_ARN })
     // a set value is checked as before: docker is still refused in production, whatever the cloud
     expect(rawProblems({ ...prod, NEXGILE_CLOUD: 'aws', RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('RUNNER_PROVIDER: docker is for development and test only')
+  })
+
+  test('fly (ADR 0015): staging starts with the local key provider, s3 and no runner provider; production refuses the local key provider', () => {
+    const EDGE = 'e'.repeat(32)
+    const staging = { NEXGILE_ENV: 'staging', NEXGILE_CLOUD: 'fly', PLATFORM_PUBLIC_URL: 'https://app.staging.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_EDGE_SECRET: EDGE }
+    const c = raw(staging)
+    expect([c.cloud, c.runners.provider, c.runners.pendingProvider, c.runners.runtimeClass, c.storage.driver, c.keys.provider]).toEqual(['fly', null, 'fly-machines', null, 's3', 'local'])
+    expect(redactedConfig(c)).toMatchObject({ cloud: 'fly', runner_provider: null, runner_provider_pending: 'fly-machines', object_storage_driver: 's3', kek_provider: 'local', edge_secret_required: true, edge_secret_rotation: false })
+    // the name of a provider that is not built is not a provider yet
+    expect(rawProblems({ ...staging, RUNNER_PROVIDER: 'fly-machines' }).join('\n')).toContain('RUNNER_PROVIDER: "fly-machines" is not a runner provider')
+    expect(rawProblems({ ...staging, NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com' }).join('\n')).toContain('PLATFORM_KEY_PROVIDER: production refuses local')
+  })
+
+  test('PLATFORM_EDGE_SECRET (ADR 0015): required on fly in staging and production, a header value of 32 characters or more, with one previous value for a rotation', () => {
+    const EDGE = 'e'.repeat(32)
+    const fly = { NEXGILE_CLOUD: 'fly', PLATFORM_PUBLIC_URL: 'https://app.staging.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+    for (const env of ['staging', 'production']) {
+      expect(rawProblems({ ...fly, NEXGILE_ENV: env }).join('\n')).toContain(`PLATFORM_EDGE_SECRET: required in ${env} with NEXGILE_CLOUD=fly`)
+      expect(rawProblems({ ...fly, NEXGILE_ENV: env, PLATFORM_EDGE_SECRET: EDGE }).join('\n')).not.toContain('PLATFORM_EDGE_SECRET')
+    }
+    // not required elsewhere: the other clouds keep the service on a private network, and development has no edge
+    expect(raw({}).edgeSecrets).toEqual([])
+    expect(raw({ NEXGILE_CLOUD: 'fly' }).edgeSecrets).toEqual([])
+    expect(redactedConfig(raw({}))).toMatchObject({ edge_secret_required: false, edge_secret_rotation: false })
+    expect(rawProblems({ NEXGILE_ENV: 'staging', NEXGILE_CLOUD: 'aws', PLATFORM_KEY_PROVIDER: 'local', PLATFORM_PUBLIC_URL: 'https://app.staging.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }).join('\n')).not.toContain('PLATFORM_EDGE_SECRET')
+    // set anywhere, it is checked; the current one comes first
+    const previous = 'p'.repeat(40)
+    expect(raw({ PLATFORM_EDGE_SECRET: EDGE }).edgeSecrets).toEqual([EDGE])
+    const rotating = raw({ PLATFORM_EDGE_SECRET: EDGE, PLATFORM_EDGE_SECRET_PREVIOUS: previous })
+    expect(rotating.edgeSecrets).toEqual([EDGE, previous])
+    expect(redactedConfig(rotating)).toMatchObject({ edge_secret_required: true, edge_secret_rotation: true })
+    expect(JSON.stringify(redactedConfig(rotating))).not.toContain(EDGE)
+    expect(JSON.stringify(redactedConfig(rotating))).not.toContain(previous)
+    expect(rawProblems({ PLATFORM_EDGE_SECRET: 'e'.repeat(31) })).toContain('PLATFORM_EDGE_SECRET: must be at least 32 characters')
+    expect(rawProblems({ PLATFORM_EDGE_SECRET: `${'e'.repeat(31)} x` })).toContain('PLATFORM_EDGE_SECRET: must be visible ASCII characters without spaces (it is sent as a header value)')
+    expect(rawProblems({ PLATFORM_EDGE_SECRET_PREVIOUS: previous })).toContain('PLATFORM_EDGE_SECRET_PREVIOUS: set only with PLATFORM_EDGE_SECRET')
+    expect(rawProblems({ PLATFORM_EDGE_SECRET: EDGE, PLATFORM_EDGE_SECRET_PREVIOUS: EDGE })).toContain('PLATFORM_EDGE_SECRET_PREVIOUS: is the same as PLATFORM_EDGE_SECRET')
+    expect(rawProblems({ PLATFORM_EDGE_SECRET: EDGE, PLATFORM_EDGE_SECRET_PREVIOUS: 'short' })).toContain('PLATFORM_EDGE_SECRET_PREVIOUS: must be at least 32 characters')
+    // as a file, like every secret
+    const file = join(dir, 'edge-secret')
+    writeFileSync(file, `${EDGE}\n`)
+    expect(raw({ PLATFORM_EDGE_SECRET_FILE: file }).edgeSecrets).toEqual([EDGE])
   })
 
   test('RUNNER_K8S_RUNTIME_CLASS is a Kubernetes name', () => {
