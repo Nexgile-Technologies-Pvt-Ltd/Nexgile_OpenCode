@@ -8,6 +8,7 @@
  * component imported, so modules that read `window.electronAPI` while they load run after the
  * host put it there.
  */
+import type { ReactElement } from 'react'
 import ReactDOM from 'react-dom/client'
 import { setupI18n, i18n } from '@nexgile/shared/i18n'
 import { initReactI18next } from 'react-i18next'
@@ -16,7 +17,16 @@ import { installAppHost } from './host'
 import { crashBeforeSend, setCrashRedactionContext } from './host/crash-filter'
 import type { AppHost } from './host/types'
 
-export async function mountApp(host: AppHost, root: HTMLElement): Promise<void> {
+export interface MountOptions {
+  /**
+   * Puts the root inside providers of the host's own. The app has a React root of its own, so nothing around the
+   * element it is mounted on reaches it. The web app passes the i18n of the page that mounts it: in a personal
+   * space the app then reads the personal wording, as that page does (ADR 0014). The desktop app passes nothing.
+   */
+  wrap?: (app: ReactElement) => ReactElement
+}
+
+export async function mountApp(host: AppHost, root: HTMLElement, options: MountOptions = {}): Promise<void> {
   installAppHost(host)
 
   try {
@@ -52,5 +62,5 @@ export async function mountApp(host: AppHost, root: HTMLElement): Promise<void> 
   }
 
   const { AppRoot } = await import('./AppRoot')
-  ReactDOM.createRoot(root).render(<AppRoot />)
+  ReactDOM.createRoot(root).render(options.wrap ? options.wrap(<AppRoot />) : <AppRoot />)
 }

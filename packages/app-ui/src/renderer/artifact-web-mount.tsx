@@ -11,8 +11,9 @@ import LanguageDetector from 'i18next-browser-languagedetector'
 import { installAppHost } from './host'
 import { crashBeforeSend } from './host/crash-filter'
 import type { AppHost } from './host/types'
+import type { MountOptions } from './mount'
 
-export async function mountArtifactWebView(host: AppHost, root: HTMLElement): Promise<void> {
+export async function mountArtifactWebView(host: AppHost, root: HTMLElement, options: MountOptions = {}): Promise<void> {
   installAppHost(host)
   try {
     host.crash.init({ beforeSend: crashBeforeSend })
@@ -21,5 +22,5 @@ export async function mountArtifactWebView(host: AppHost, root: HTMLElement): Pr
   }
   setupI18n([LanguageDetector, initReactI18next])
   const { ArtifactWebRoot } = await import('./artifact-web-view')
-  ReactDOM.createRoot(root).render(<ArtifactWebRoot />)
+  ReactDOM.createRoot(root).render(options.wrap ? options.wrap(<ArtifactWebRoot />) : <ArtifactWebRoot />)
 }

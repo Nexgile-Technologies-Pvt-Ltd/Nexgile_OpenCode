@@ -16,7 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider, initReactI18next, useTranslation } from 'react-i18next'
 import { KEY_CONTEXTS, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { everySpaceWording, personalSpaceI18n, SpaceWording, spaceWording, withPersonalSpaceContext, wordingOfSpace } from '../space-wording'
+import { everySpaceWording, personalSpaceI18n, SpaceWording, spaceWording, usePageWording, withPersonalSpaceContext, wordingOf, wordingOfSpace } from '../space-wording'
 import { KEEPS_ORGANISATION_WORDING, KEEP_REASONS } from './space-wording-keeps'
 
 const STRINGS = {
@@ -106,6 +106,48 @@ describe('SpaceWording', () => {
     expect(heard).toBe('en-GB')
     expect(personal.language).toBe('en-GB')
     expect(personal.t('web.x.intro')).toBe('What your personal space uses.')
+  })
+
+  test('a React root of its own (the shared app) has the wording of the page that mounts it', () => {
+    const base = instance()
+    // What a page under a personal space's route reads its words from, and hands to the root it mounts
+    let pages: I18n | undefined
+    let hooks: I18n | undefined
+    function Page() {
+      pages = usePageWording()
+      hooks = useTranslation().i18n
+      return null
+    }
+    renderToStaticMarkup(
+      <I18nextProvider i18n={base}>
+        <SpaceWording personal>
+          <Page />
+        </SpaceWording>
+      </I18nextProvider>,
+    )
+    expect(pages).toBe(personalSpaceI18n(base))
+    expect(pages!.t('web.x.intro')).toBe('What your personal space uses.')
+    // The hook's `i18n` is react-i18next's copy of the instance, which has lost the wording: not the one to hand on
+    expect(hooks!.t('web.x.intro')).toBe('What this organisation uses.')
+    // The other root has no provider of the page's around it: by itself it reads the organisation's wording
+    expect(lines(renderToStaticMarkup(<Probe />))[0]).toBe('What this organisation uses.')
+    expect(lines(renderToStaticMarkup(wordingOf(pages!)(<Probe />))).slice(0, 4)).toEqual([
+      'What your personal space uses.',
+      'Nothing to show.',
+      '5 tokens in your personal space.',
+      '1 workspace of yours',
+    ])
+    // A page of an organisation hands on the instance as it is, and a page under no provider hands on nothing
+    expect(lines(renderToStaticMarkup(wordingOf(base)(<Probe />)))[0]).toBe('What this organisation uses.')
+    expect(lines(renderToStaticMarkup(wordingOf(undefined)(<Probe />)))[0]).toBe('What this organisation uses.')
+  })
+
+  test('the workspace page mounts the shared app, and a creation\'s view, with its own wording', () => {
+    const source = readFileSync(resolve(import.meta.dir, '../../pages/WorkspaceAppPage.tsx'), 'utf-8')
+    const mounts = [...source.matchAll(/await (mountApp|mountArtifactWebView)\((.*)\)/g)]
+    expect(mounts.map(mount => mount[1])).toEqual(['mountArtifactWebView', 'mountApp'])
+    for (const mount of mounts) expect(mount[2]).toContain('{ wrap: wordingOf(props.current.wording) }')
+    expect(source).toContain('const wording = usePageWording()')
   })
 
   test('spaceWording() asks for the same wording where no route does it: a list across spaces, or i18n.t', () => {

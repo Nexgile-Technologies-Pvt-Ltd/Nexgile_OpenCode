@@ -14,12 +14,15 @@
  * Two kinds of code are outside that: a page or part that is not under one space (the header, the inbox and the
  * account pages show every space's things), and code that translates without React's hook (`i18n.t`). They pass
  * `spaceWording(space)` as options, which words the sentence for that space wherever it is shown.
+ *
+ * The shared app (`packages/app-ui`) on a workspace page has a React root of its own, which no provider around the
+ * page reaches. The page mounts it with `wordingOf(usePageWording())`, so the app's words follow the page's.
  * `__tests__/space-wording.test.tsx` holds the guard: every sentence of the web app that says "organisation" has a
  * personal wording or a recorded reason for having none, and code that translates without the hook asks for it.
  */
-import type { ReactNode } from 'react'
+import { useContext, type ReactElement, type ReactNode } from 'react'
 import type { i18n as I18n } from 'i18next'
-import { I18nextProvider, useTranslation } from 'react-i18next'
+import { getI18n, I18nContext, I18nextProvider } from 'react-i18next'
 import { PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
 import { useKnownSession } from './session'
 
@@ -104,10 +107,29 @@ export function personalSpaceI18n(base: I18n): I18n {
 }
 
 /**
+ * The instance this part of the page reads its words from: under a personal space's route, the one that asks for
+ * the personal wording. Undefined outside every provider (the development page), where the app's own instance is
+ * read. Not the `i18n` of `useTranslation()`: react-i18next returns a copy of the instance there, made from the
+ * instance's own fields at that moment, and the copy translates as an organisation's page does.
+ */
+export function usePageWording(): I18n | undefined {
+  return useContext(I18nContext)?.i18n
+}
+
+/**
+ * For a React root of its own (the shared app on a workspace page): what is rendered in it reads its words from
+ * `i18n`, the instance of the page that mounts it (`usePageWording()`), and so has that page's wording.
+ */
+export function wordingOf(i18n: I18n | undefined): (children: ReactElement) => ReactElement {
+  return children => (i18n ? <I18nextProvider i18n={i18n}>{children}</I18nextProvider> : children)
+}
+
+/**
  * The pages of one space: in a personal space every string below reads its personal wording where it has one. The
  * provider is there for an organisation too, so going from one space to another keeps the pages' place in the tree.
  */
 export function SpaceWording({ personal, children }: { personal: boolean; children: ReactNode }) {
-  const { i18n } = useTranslation()
+  // The instance itself (see `usePageWording`), so the personal one is made once and its language is never a copy's
+  const i18n = usePageWording() ?? getI18n()
   return <I18nextProvider i18n={personal ? personalSpaceI18n(i18n) : i18n}>{children}</I18nextProvider>
 }

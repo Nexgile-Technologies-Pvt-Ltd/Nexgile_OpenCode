@@ -14,7 +14,9 @@
  *    origin from here on (`host/frames.ts`, WEB-13).
  * 5. FND-03's `mountApp` installs the host (`window.electronAPI`), starts crash reports, and
  *    renders `AppRoot` into this page's element, with the web host's capabilities (no caption
- *    buttons, so no title-row insets) and the web logger and crash reporter.
+ *    buttons, so no title-row insets) and the web logger and crash reporter. The app is a React
+ *    root of its own, so the page hands it the i18n it reads itself (`usePageWording`,
+ *    `wordingOf`): in a personal space the app's words are the personal ones (ADR 0014).
  * 6. Another workspace page is a full page load, so nothing of this runner survives it; the
  *    connection is closed when the page goes (`pagehide`).
  *
@@ -36,6 +38,7 @@ import { TopBarNotificationBell } from '../notifications/shell-parts'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { LoadingScreen } from '../shell/LoadingScreen'
+import { usePageWording, wordingOf } from '../shell/space-wording'
 
 /** The workspace the page shows: the `ws` slug of the address, else the first. */
 export function pickRunnerWorkspace(workspaces: ReadonlyArray<{ id: string; slug: string }>, search: string): string | null {
@@ -85,13 +88,15 @@ let mountedOnce = false
 
 export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
+  // What this page reads its words from: under a personal space's route it asks for the personal wording
+  const wording = usePageWording()
   const [state, setState] = useState<PageState>({ phase: 'connecting' })
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation })
-  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, wording })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, wording }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -140,9 +145,9 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       if (cancelled || !appElement.current) return
       if (creation) {
         const { mountArtifactWebView } = await import('@/artifact-web-mount')
-        await mountArtifactWebView(appHost, appElement.current)
+        await mountArtifactWebView(appHost, appElement.current, { wrap: wordingOf(props.current.wording) })
       } else {
-        await mountApp(appHost, appElement.current)
+        await mountApp(appHost, appElement.current, { wrap: wordingOf(props.current.wording) })
       }
       setState({ phase: 'mounted' })
       props.current.onMounted?.(host)
