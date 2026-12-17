@@ -1,0 +1,32 @@
+// The web app's host on staging (ADR 0015): the Worker of ../../worker/site.ts in front of the build's files and of
+// platform-api on Fly.io. docs/cloud/fly.md, "The edge", says how it is deployed and what its one secret is.
+//
+//   bun run web:build, with the values of scripts/deploy/web-env.ts staging; move apps/web/dist to dist/web-staging
+//   wrangler deploy --config infra/cloudflare/staging/app/wrangler.jsonc
+//   wrangler secret put EDGE_SECRET --config infra/cloudflare/staging/app/wrangler.jsonc   (from stdin, never typed)
+{
+  "name": "nexgile-staging-app",
+  "main": "../../worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // The host is this Worker's alone: Cloudflare makes its DNS record and its certificate.
+  "routes": [{ "pattern": "app.staging.nexgileaidynamics.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Every request runs the Worker, which alone decides what is served (a build file is never served by its name
+  // alone: _headers.json, source maps, dot files). The assets' own page rules are off.
+  "assets": {
+    "directory": "../../../../dist/web-staging",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "vars": {
+    "SITE": "app",
+    "API_ORIGIN": "https://nexgile-staging-api.fly.dev"
+  },
+  // OPS-13 step 5: one caller address may ask the API 1,200 times a minute (api-service's edge_rate_limit_per_minute).
+  "ratelimits": [{ "name": "API_LIMITER", "namespace_id": "4371", "simple": { "limit": 1200, "period": 60 } }],
+  // No request log at the edge: a URL can carry a one-time code (a sign-in callback, an unsubscribe link).
+  "observability": { "enabled": false }
+}
