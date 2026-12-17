@@ -32,10 +32,10 @@ nat_gateways = "one"
 # scale take db.t4g.large, 8 GB, for their run).
 postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 
-# image: PLT-01's image by digest, built by hand from 9ae4bf388 (2026-12-16;
+# image: PLT-01's image by digest, built by hand from e09d1d5d9 (2026-12-17;
 # then OPS-03's pipeline).
-# runner_image: the cloud-runner image of 75cf77d76, built by hand the same
-# day (the runner itself has not changed since). It turns the workspaces on (OPS-11's kubernetes runner provider;
+# runner_image: the cloud-runner image of 75cf77d76, built by hand on
+# 2026-12-16 (the runner itself has not changed since). It turns the workspaces on (OPS-11's kubernetes runner provider;
 # docs/cloud/infrastructure.md, "Workspaces"): RUNNER_TLS_CA and
 # RUNNER_TLS_CA_KEY hold the staging internal CA.
 # settings, which platform-api requires (2026-12-16):
@@ -65,7 +65,7 @@ postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 # OPS-08 (docs/cloud/capacity-and-cost.md): the cap is 7 small runners on
 # each of the 4 hosts.
 api = {
-  image               = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:41dd3535492f330261732d3ced3eacef0a0179ebb48b0e2ea7c119652e712e73"
+  image               = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:85947f527067d230723bf41793dcf39ad2b90bce64bb3a3dd231ab73115e43a8"
   runner_image        = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-runner@sha256:5d38a2315dc4b14befbd3b86338d1d150bdf23c7bfb200fa222da786e95442b6"
   cpu                 = 1
   memory_mb           = 2048
