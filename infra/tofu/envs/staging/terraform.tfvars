@@ -65,7 +65,7 @@ postgres = { instance_size = "db.t4g.medium", storage_gb = 50, ha = false }
 # OPS-08 (docs/cloud/capacity-and-cost.md): the cap is 7 small runners on
 # each of the 4 hosts.
 api = {
-  image               = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:85947f527067d230723bf41793dcf39ad2b90bce64bb3a3dd231ab73115e43a8"
+  image               = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/platform-api@sha256:2bd75f949cd261eb3c9ec8e049eb0af058cd8746ebcc90fcaff3d8c02798e4b5"
   runner_image        = "424151321634.dkr.ecr.us-east-2.amazonaws.com/nexgile-staging/cloud-runner@sha256:5d38a2315dc4b14befbd3b86338d1d150bdf23c7bfb200fa222da786e95442b6"
   cpu                 = 1
   memory_mb           = 2048
