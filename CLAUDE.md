@@ -12,6 +12,7 @@ When you run the API and the web app on localhost, run them **without Docker**, 
 bun install
 bun run local:dev --detach   # starts everything, returns when it answers (about 15 seconds)
 bun run local:dev status     # what answers now
+bun run local:dev probe      # which way this machine reaches staging's database
 bun run local:dev stop       # stop it when you are done
 ```
 
@@ -39,6 +40,8 @@ There is no local database. The local API connects to staging's PostgreSQL on Fl
 (`nexgile-staging-db.fly.dev:5432`) with the connection strings in
 [`infra/dev/staging-db.env`](infra/dev/staging-db.env), which are in the repository on purpose (the owner's decision
 of 2026-12-18; [docs/cloud/fly.md](docs/cloud/fly.md#the-databases-public-address)). A new checkout needs no setup.
+Where port 5432 is closed, the same command reaches the same database through a relay on port 443
+([In a Claude Code web session](#in-a-claude-code-web-session)).
 
 This has consequences. Keep to them:
 
@@ -60,6 +63,24 @@ This has consequences. Keep to them:
   database passwords) are not in the repository and stay out: ask the owner before adding any.
 - **The integration tests never use staging.** `bun run test:platform` needs `TEST_DATABASE_URL`, an admin URL of a
   PostgreSQL on the machine ([docs/cloud/database.md](docs/cloud/database.md)).
+
+## In a Claude Code web session
+
+A cloud session's container sends HTTPS out through a proxy and nothing else, so the database's port (5432) is
+closed there. Run the same command, `bun run local:dev --detach`: it notices, and reaches staging's database through
+its relay on port 443 (`https://nexgile-staging-db-relay.fly.dev`) with the same logins and the same certificate
+check. Nothing needs setting up in the repository, and every rule above still holds: what you change, you change on
+staging.
+
+- **The session's network access must allow two hosts:** `nexgile-staging-db-relay.fly.dev` (the relay) and
+  `app.staging.nexgileaidynamics.com` (staging itself). `fly.dev` is not on the default list: with **Limited**, the
+  owner adds both under "Allowed domains" in the environment's settings.
+- **`bun run local:dev probe`** shows which way this machine reaches the database and, for each way that did not
+  work, why. If none works, give the owner its output; do not work around it with another database.
+- `local:dev` keeps `127.0.0.1` out of the proxy for itself and for what it starts. If a request of your own to
+  `127.0.0.1` is answered by the proxy instead, pass `--noproxy '*'` to `curl`.
+- This was run on a developer's machine behind a proxy of the same kind, not yet inside a cloud session. If it does
+  not behave as written here, say so and report what `probe` printed.
 
 ## Test people and their fixed API tokens
 

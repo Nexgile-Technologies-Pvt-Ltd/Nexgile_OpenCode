@@ -1,0 +1,57 @@
+# The relay of staging's database on port 443 (ADR 0015; docs/cloud/fly.md, "The relay on port 443"): one small
+# Machine that runs server.ts of this folder.
+#
+# For a machine that can only send HTTPS out, such as a Claude Code web session, it passes a stream to ONE address,
+# the database's public port below, and to nothing else. It holds no secret: the client runs PostgreSQL's TLS through
+# it and checks the server's certificate itself, and the database admits the two developers' logins it admits on
+# that port (infra/fly/staging/db/pg_hba.conf). `bun run local:dev` uses it by itself when port 5432 does not answer
+# (DATABASE_RELAY_URL of infra/dev/staging-db.env).
+#
+# The app is on a private network of its own, so it reaches nothing of staging but public addresses:
+#
+#   fly apps create nexgile-staging-db-relay --org personal --network nexgile-staging-db-relay
+#   cd infra/fly/staging/db-relay && fly deploy --remote-only --ha=false     (from this folder: it is the build context)
+#
+# The Machine stops while nobody is connected and starts at the next request.
+
+app = "nexgile-staging-db-relay"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "10s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  RELAY_PORT = "8080"
+  # Where every stream goes. Never taken from a request (server.ts).
+  RELAY_TARGET_HOST = "nexgile-staging-db.fly.dev"
+  RELAY_TARGET_PORT = "5432"
+  # Streams at once, and from one address. Many cloud sessions can share one address; the database itself gives
+  # the two developers' logins 40 connections each.
+  RELAY_MAX_STREAMS = "160"
+  RELAY_MAX_STREAMS_PER_CLIENT = "60"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    # a polled stream holds up to two connections
+    soft_limit = 300
+    hard_limit = 400
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

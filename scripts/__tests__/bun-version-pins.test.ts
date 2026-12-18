@@ -17,6 +17,7 @@ const IMAGE_FILES = [
   'infra/Dockerfile.api',
   'infra/Dockerfile.runner',
   'infra/load/fake-llm/Dockerfile',
+  'infra/fly/staging/db-relay/Dockerfile',
   'apps/platform-api/test/fixtures/runner-stub/Dockerfile',
   'apps/platform-api/src/modules/runners/providers/docker-snapshots.ts',
   '.github/workflows/cloud-runner.yml',

@@ -10,22 +10,28 @@ import { fixedDevToken } from '../../apps/platform-api/src/modules/api-tokens/de
 import { readUsers } from '../../infra/dev/seed/orgs-and-members.ts'
 import {
   apiWatchCommand,
+  DB_TUNNEL_PORT,
   findPostgresBin,
+  forcedRoute,
   LOCAL_API_BUNFIG,
   LOCAL_API_ENTRY,
   LOCAL_DEV_USAGE,
   localApiEnv,
   localDatabase,
   localPeople,
+  loopbackNoProxy,
   parseLocalDevArgs,
   postgresBinCandidates,
   postgresMajor,
   readMigrationStatus,
+  readTunnelLog,
   runLocalDev,
   STAGING_POOL_MAX,
   stagingApiEnv,
   stagingCa,
   stagingSettings,
+  throughTunnel,
+  tunnelCommand,
 } from '../local-dev.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -36,7 +42,7 @@ describe('arguments', () => {
     expect(parseLocalDevArgs([])).toEqual({ command: 'start', detach: false, localDb: false })
     expect(parseLocalDevArgs(['--local-db', '--detach'])).toEqual({ command: 'start', detach: true, localDb: true })
     expect(parseLocalDevArgs(['start', '--detach'])).toEqual({ command: 'start', detach: true, localDb: false })
-    for (const command of ['stop', 'status', 'tokens', 'seed', 'help'] as const) expect(parseLocalDevArgs([command]).command).toBe(command)
+    for (const command of ['stop', 'status', 'tokens', 'seed', 'probe', 'help'] as const) expect(parseLocalDevArgs([command]).command).toBe(command)
     expect(parseLocalDevArgs(['-h']).command).toBe('help')
     expect(() => parseLocalDevArgs(['stop', '--detach'])).toThrow('--detach goes with a start')
     expect(() => parseLocalDevArgs(['seed', '--local-db'])).toThrow('--local-db goes with a start')
@@ -96,7 +102,10 @@ describe("staging's database", () => {
       DATABASE_SYSTEM_URL: 'postgres://b:pw2@db.example.dev:5432/nexgile?sslmode=verify-full',
       PLATFORM_MASTER_KEY: 'abc',
       host: 'db.example.dev',
+      port: 5432,
+      relay: null,
     })
+    expect(stagingSettings(`${good}\nDATABASE_RELAY_URL=https://relay.example.dev`).relay).toBe('https://relay.example.dev')
     const problem = (text: string): string => {
       try {
         stagingSettings(text)
@@ -109,6 +118,11 @@ describe("staging's database", () => {
       [good.replace('sslmode=verify-full', 'sslmode=require'), 'DATABASE_URL must carry sslmode=verify-full'],
       [good.replace('?sslmode=verify-full\nPLATFORM', '\nPLATFORM'), 'DATABASE_SYSTEM_URL must carry sslmode=verify-full'],
       [good.replace('b:pw2@db.example.dev', 'b:pw2@other.example.dev'), 'the two URLs name different hosts'],
+      [good.replace('b:pw2@db.example.dev:5432', 'b:pw2@db.example.dev:5433'), 'the two URLs name different hosts'],
+      [`${good}\nDATABASE_RELAY_URL=http://relay.example.dev`, 'DATABASE_RELAY_URL must be https://<host> and nothing more'],
+      [`${good}\nDATABASE_RELAY_URL=https://pw1@relay.example.dev`, 'DATABASE_RELAY_URL must be https://<host> and nothing more'],
+      [`${good}\nDATABASE_RELAY_URL=https://relay.example.dev/v1/pg`, 'DATABASE_RELAY_URL must be https://<host> and nothing more'],
+      [`${good}\nDATABASE_RELAY_URL=pw1 pw1`, 'DATABASE_RELAY_URL is not a URL'],
       [good.replace('DATABASE_SYSTEM_URL=postgres', 'DATABASE_SYSTEM_URL=mysql'), 'DATABASE_SYSTEM_URL must be a postgres:// URL'],
       [good.replace('PLATFORM_MASTER_KEY=abc', ''), 'PLATFORM_MASTER_KEY is missing'],
       [good.replace('DATABASE_URL=postgres://a:pw1@db.example.dev:5432/nexgile?sslmode=verify-full', 'DATABASE_URL=pw1 pw1'), 'DATABASE_URL is not a URL'],
@@ -130,6 +144,88 @@ describe("staging's database", () => {
     expect(hba).toMatch(/^hostssl\s+all\s+nexgile_app,nexgile_system,nexgile_migrator,nexgile_backup\s+all\s+reject$/m)
     expect(hba).toMatch(/^hostssl\s+all\s+nexgile_dev_app,nexgile_dev_system\s+all\s+scram-sha-256$/m)
     expect(hba).not.toMatch(/^host\s/m)
+  })
+
+  test('the committed relay is the one deployed, and that one passes streams to the database\'s public port and nowhere else', () => {
+    const staging = stagingSettings(readFileSync(join(ROOT, 'infra', 'dev', 'staging-db.env'), 'utf8'))
+    const fly = readFileSync(join(ROOT, 'infra', 'fly', 'staging', 'db-relay', 'fly.toml'), 'utf8')
+    const app = /^app = "([a-z0-9-]+)"$/m.exec(fly)?.[1]
+    expect(staging.relay).toBe(`https://${app}.fly.dev`)
+    expect(fly).toContain(`RELAY_TARGET_HOST = "${staging.host}"`)
+    expect(fly).toContain(`RELAY_TARGET_PORT = "${staging.port}"`)
+    // The address is the deployment's, never a request's
+    const server = readFileSync(join(ROOT, 'infra', 'fly', 'staging', 'db-relay', 'server.ts'), 'utf8')
+    expect(server).toContain('net.connect({ host: options.target.host, port: options.target.port })')
+    expect(server.match(/net\.connect\(/g)?.length).toBe(1)
+  })
+})
+
+describe("the tunnel to staging's database", () => {
+  const staging = { host: 'db.example.dev', port: 5432, relay: 'https://relay.example.dev' }
+
+  test('a connection string pointed at the tunnel keeps its login and database and drops sslmode: the tunnel runs the TLS', () => {
+    expect(throughTunnel('postgres://some_user:p%40ss%2Fword@db.example.dev:5432/nexgile?sslmode=verify-full', 4102)).toBe('postgres://some_user:p%40ss%2Fword@127.0.0.1:4102/nexgile')
+    expect(throughTunnel('postgres://u:p@db.example.dev/nexgile?sslmode=verify-full&application_name=x', 4102)).toBe('postgres://u:p@127.0.0.1:4102/nexgile?application_name=x')
+  })
+
+  test('its command carries the database\'s name, the CA and the relay, and no login', () => {
+    expect(tunnelCommand('bun', 'serve', staging, '/repo/ca.crt', { port: DB_TUNNEL_PORT, route: 'auto' })).toEqual([
+      'bun',
+      '--no-env-file',
+      'scripts/local-dev-tunnel.ts',
+      'serve',
+      '--port',
+      '4102',
+      '--route',
+      'auto',
+      '--db-host',
+      'db.example.dev',
+      '--db-port',
+      '5432',
+      '--ca',
+      '/repo/ca.crt',
+      '--relay',
+      'https://relay.example.dev',
+    ])
+    expect(tunnelCommand('bun', 'probe', { ...staging, relay: null }, '/repo/ca.crt')).toEqual(['bun', '--no-env-file', 'scripts/local-dev-tunnel.ts', 'probe', '--db-host', 'db.example.dev', '--db-port', '5432', '--ca', '/repo/ca.crt'])
+    expect(existsSync(join(ROOT, 'scripts', 'local-dev-tunnel.ts'))).toBe(true)
+  })
+
+  test('what the tunnel printed: each attempt, then ready or failed; other lines are skipped', () => {
+    const log = [
+      'warn: something Bun printed',
+      '{"ts":"t","event":"attempt","route":"connect","ok":false,"why":"the proxy 10.0.0.1:3128 refused a tunnel to db.example.dev:5432: 403","ms":12}',
+      '{"ts":"t","event":"attempt","route":"relay","ok":true,"ms":340}',
+      '{"ts":"t","event":"ready","route":"relay","port":4102}',
+      '{"ts":"t","event":"attempt","route":"teleport","ok":true,"ms":1}',
+      '{not json',
+    ].join('\n')
+    expect(readTunnelLog(log)).toEqual({
+      attempts: [
+        { route: 'connect', ok: false, why: 'the proxy 10.0.0.1:3128 refused a tunnel to db.example.dev:5432: 403', ms: 12 },
+        { route: 'relay', ok: true, why: undefined, ms: 340 },
+      ],
+      ready: { route: 'relay', port: 4102 },
+      failed: null,
+    })
+    expect(readTunnelLog('{"event":"attempt","route":"relay","ok":false,"why":"x","ms":1}\n{"event":"failed","why":"no route reaches the database from this machine"}')).toMatchObject({ ready: null, failed: 'no route reaches the database from this machine' })
+    expect(readTunnelLog('')).toEqual({ attempts: [], ready: null, failed: null })
+  })
+
+  test('a forced route is one the tunnel knows', () => {
+    expect(forcedRoute(undefined)).toBeNull()
+    expect(forcedRoute('')).toBeNull()
+    for (const route of ['auto', 'direct', 'connect', 'relay', 'relay-poll'] as const) expect(forcedRoute(route)).toBe(route)
+    expect(() => forcedRoute('vpn')).toThrow('NEXGILE_DEV_DB_ROUTE must be auto or one of direct, connect, relay, relay-poll')
+  })
+
+  test('with a proxy in the environment the loopback is kept out of it, and nothing changes without one', () => {
+    expect(loopbackNoProxy({})).toBeNull()
+    expect(loopbackNoProxy({ NO_PROXY: 'example.com' })).toBeNull()
+    expect(loopbackNoProxy({ HTTPS_PROXY: 'http://10.0.0.1:3128' })).toBe('127.0.0.1,localhost,::1')
+    expect(loopbackNoProxy({ http_proxy: 'http://10.0.0.1:3128', no_proxy: 'localhost, .internal' })).toBe('localhost,.internal,127.0.0.1,::1')
+    expect(loopbackNoProxy({ HTTPS_PROXY: 'http://10.0.0.1:3128', NO_PROXY: '127.0.0.1,localhost,::1,example.com' })).toBeNull()
+    expect(loopbackNoProxy({ HTTPS_PROXY: 'http://10.0.0.1:3128', NO_PROXY: '*' })).toBeNull()
   })
 })
 
@@ -169,7 +265,11 @@ describe('what platform-api gets', () => {
   })
 
   test("with staging's database: its two logins and key, the certificate checked, few connections, and the api role only", () => {
-    const staging = { DATABASE_URL: 'postgres://a:x@h:5432/nexgile?sslmode=verify-full', DATABASE_SYSTEM_URL: 'postgres://b:y@h:5432/nexgile?sslmode=verify-full', PLATFORM_MASTER_KEY: 'staging-key', host: 'h' }
+    const staging = { DATABASE_URL: 'postgres://a:x@h:5432/nexgile?sslmode=verify-full', DATABASE_SYSTEM_URL: 'postgres://b:y@h:5432/nexgile?sslmode=verify-full', PLATFORM_MASTER_KEY: 'staging-key', host: 'h', port: 5432, relay: null }
+    // Through the tunnel the tunnel checks the certificate: the API gets no CA of its own and keeps the machine's
+    const { NODE_EXTRA_CA_CERTS: itsCa, ...withoutCa } = stagingApiEnv(stack, staging, paths)
+    expect(itsCa).toBe(stagingCa(ROOT))
+    expect(stagingApiEnv(stack, staging, paths, true)).toStrictEqual(withoutCa)
     const env = stagingApiEnv(stack, staging, paths)
     expect(env).toEqual({
       ...localApiEnv(stack, paths),

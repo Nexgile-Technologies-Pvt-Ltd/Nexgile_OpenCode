@@ -15,6 +15,7 @@ the end of this page.
 | Fly.io app | What it is | Files | Reachable from |
 | --- | --- | --- | --- |
 | `nexgile-staging-db` | PostgreSQL 16 on one Machine (2 shared vCPUs, 4 GB) with one 40 GB volume | `infra/fly/staging/db` | The organisation's private network, at `nexgile-staging-db.internal:5432`, and since 18 December 2026 the internet, at `nexgile-staging-db.fly.dev:5432` ([The database's public address](#the-databases-public-address)) |
+| `nexgile-staging-db-relay` | The database's public port again, on port 443, for a machine that can only send HTTPS out: one Machine (1 shared vCPU, 256 MB), stopped while nobody is connected | `infra/fly/staging/db-relay` | The internet, at `nexgile-staging-db-relay.fly.dev` ([The relay on port 443](#the-relay-on-port-443)) |
 | `nexgile-staging-api` | platform-api (roles `api` and `worker`) on one Machine (2 shared vCPUs, 2 GB), from `infra/Dockerfile.api` | `infra/fly/staging/api/fly.toml` | Cloudflare, at `nexgile-staging-api.fly.dev`, with the edge secret |
 | `nexgile-staging-migrate` | The migration task: no Machine of its own, one secret | `infra/fly/staging/migrate/fly.toml` | Nothing |
 | `nexgile-staging-runners` | One Machine and one volume for each workspace, made by platform-api ([Runners](#runners) below); the runner image's registry | `infra/fly/staging/runners` | platform-api only, on the private network. No public address |
@@ -133,6 +134,60 @@ remove `[[services]]` from `fly.toml`, deploy, and release the two addresses (`f
 The test people the development seeds write (`owner@acme.test` and seven more, in `acme-dev` and `globex-dev`) are in
 staging's database since that day, each with a fixed API token that `CLAUDE.md` lists. The tokens work on staging's
 public API too. They are for automated tests; `bun run local:dev seed` writes them again.
+
+### The relay on port 443
+
+Some machines cannot open port 5432 at all. A Claude Code web session is one: its container sends HTTPS out through a
+proxy and nothing else, and a connection to the database's port is refused there (seen on 18 December 2026). An office
+network that closes the port is another. For those, `nexgile-staging-db-relay` answers at
+`https://nexgile-staging-db-relay.fly.dev` and passes a stream on to the database's public port. It is one Machine
+(1 shared vCPU, 256 MB, about US$2 a month if it never stopped) that stops while nobody is connected and starts at the
+next request. The owner decided on it on 18 December 2026, so that a cloud session works on staging's data as a
+developer's machine does.
+
+It opens nothing that the public port does not open:
+
+- **One address.** Every stream goes to `nexgile-staging-db.fly.dev:5432`, which `fly.toml` sets. No request can name
+  another (`server.ts`; a test holds the file, `fly.toml` and `infra/dev/staging-db.env` together).
+- **No secret.** The relay has no password, no key and no Fly.io secret. The client runs PostgreSQL's TLS through it
+  and checks the server's certificate against `ca.crt` and the database's name itself, as `sslmode=verify-full` does.
+  The relay, and any proxy on the way, passes ciphertext.
+- **The same logins.** The relay's connections arrive at the database from the internet side, like anyone's. So
+  `pg_hba.conf` refuses the service's own roles, the migrator, the backup role and the superuser there before any
+  password, and asks only the two developers' logins for theirs (checked through the relay on 18 December 2026).
+- **A network of its own.** The app is on a private network of its own (`--network nexgile-staging-db-relay`), not the
+  organisation's, so it reaches nothing of staging but public addresses.
+- **Limits.** 160 streams at once and 60 from one address; a polled stream that nobody asks about for 60 seconds is
+  closed.
+
+A client reaches it in one of two ways: a WebSocket (`/v1/pg`), or plain HTTPS requests (`/v1/poll/...`) for a proxy
+that passes no WebSocket. `bun run local:dev` picks a route by itself (`scripts/local-dev-tunnel.ts`): the database's
+own port; then, when the machine names an HTTPS proxy, a tunnel through it to port 5432; then the relay by WebSocket;
+then the relay by HTTPS requests. Where it does not use the port, it listens on `127.0.0.1:4102`, runs the TLS with the
+database itself and gives platform-api that address. `bun run local:dev probe` shows which route works on a machine
+and why each other one did not.
+
+A Claude Code web session reaches a host only when its environment's network access allows it. `fly.dev` is not on
+the default list: with **Limited**, add `nexgile-staging-db-relay.fly.dev` (and `app.staging.nexgileaidynamics.com`
+for staging itself) under "Allowed domains".
+
+What it does not show: the database's log names Fly.io's proxy as the client of every connection from the internet,
+through the relay or not. The relay's own log (`fly logs -a nexgile-staging-db-relay`) has each stream's caller
+address and byte counts, never the bytes.
+
+Cutting the developers off, as above, ends the relay's use too: it has no access of its own. To take the relay away,
+`fly apps destroy nexgile-staging-db-relay` and remove `DATABASE_RELAY_URL` from `infra/dev/staging-db.env`.
+
+To deploy it, from its folder (the build context):
+
+```sh
+cd infra/fly/staging/db-relay && fly deploy --remote-only --ha=false
+```
+
+What was run, on 18 December 2026: from a Windows machine behind a proxy of that kind (CONNECT to port 443 only, with
+credentials), with the database's own port left out, all of `local:dev` came up through the relay by WebSocket, and
+again, forced, by HTTPS requests; an API call took about 0.35 s either way. Not yet run: the same inside a real
+Claude Code web session.
 
 ## The service
 

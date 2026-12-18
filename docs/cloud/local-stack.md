@@ -22,6 +22,7 @@ app for everyday work, on Windows too, and the one `CLAUDE.md` tells Claude Code
 bun run local:dev --detach   # returns when everything answers (about 15 seconds)
 bun run local:dev status
 bun run local:dev tokens     # the seeded people and their fixed API tokens
+bun run local:dev probe      # which way this machine reaches staging's database
 bun run local:dev stop
 ```
 
@@ -32,7 +33,7 @@ bun run local:dev stop
 | Mail | Files in `infra/.data/local-mail/` | Mailpit |
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
-| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in) | |
+| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in). Also 4102, only where port 5432 is closed | |
 
 With staging's database, what you change locally you change on staging, for everyone. So the local
 API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
@@ -41,6 +42,16 @@ warns when the checkout has one that staging does not have. Work on a migration 
 `infra/.env.local` or starts a cluster of its own in `infra/.data/local-pg`, migrates it and seeds
 the same people. What the public address of staging's database exposes, and how to end it, is in
 [fly.md](fly.md#the-databases-public-address).
+
+Where port 5432 is closed, as in a Claude Code web session, whose container sends HTTPS out through a
+proxy and nothing else, `local:dev` reaches the same database through its relay on port 443
+(`DATABASE_RELAY_URL`; [fly.md](fly.md#the-relay-on-port-443)). It starts a tunnel on
+`127.0.0.1:4102` (`scripts/local-dev-tunnel.ts`, log in `local-db-tunnel.log`), which checks the
+server's certificate as before, and gives platform-api that address. With a proxy in the
+environment it also keeps `127.0.0.1` out of the proxy's reach (`NO_PROXY`) for itself and for what
+it starts, because Bun otherwise sends even those requests to the proxy. `bun run local:dev probe`
+shows which route to the database works on the machine and why each other one did not;
+`NEXGILE_DEV_DB_ROUTE` (`relay`, `relay-poll`, `connect`, `direct` or `auto`) forces one.
 
 The eight seeded people ([Seeds](#seeds)) each have a personal API token that never changes
 (`apps/platform-api/scripts/dev-tokens.ts`): `CLAUDE.md` lists them, and they work on staging's

@@ -13,6 +13,12 @@
  * one that answers at DATABASE_URL of `infra/.env.local`, or a cluster of its own in `infra/.data/local-pg`): that is
  * the mode for work on a migration, and the only one that migrates and seeds by itself.
  *
+ * Where the database's port (5432) is closed, as in a Claude Code web session, whose container sends HTTPS out
+ * through a proxy and nothing else, this command reaches the same database through the relay on port 443 instead
+ * (`scripts/local-dev-tunnel.ts`; docs/cloud/fly.md, "The relay on port 443"): it starts a tunnel on 127.0.0.1 and
+ * gives platform-api that address. The server's certificate is checked on every route. With a proxy in the
+ * environment it also keeps 127.0.0.1 out of the proxy's reach (NO_PROXY), for itself and for what it starts.
+ *
  * What it leaves out is what needs a container or a fake that `cloud:dev` runs: workspaces, GitHub, the AI model,
  * S3 and Mailpit.
  *
@@ -21,16 +27,18 @@
  *   bun run local:dev status                    what answers now
  *   bun run local:dev tokens                    the seeded people and their fixed API tokens
  *   bun run local:dev seed                      write the seeded people and their tokens to staging's database again
+ *   bun run local:dev probe                     which way this machine reaches staging's database, and why not the others
  */
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { delimiter, join } from 'node:path'
+import { PROXY_VARIABLES, ROUTE_LABEL, TUNNEL_ROUTES, type Attempt, type TunnelRoute } from './local-dev-tunnel.ts'
 import { GLOBEX_DEV, GLOBEX_ROLES } from '../infra/dev/seed/isolation-fixtures.ts'
 import { ACME_DEV, ACME_ROLES, readUsers, seedOrgsAndMembers, seedPeople } from '../infra/dev/seed/orgs-and-members.ts'
 import { ACCEPTED_DOCUMENTS, currentLegalVersion } from '../packages/platform-client/src/legal.ts'
-import { loadStackEnv, parseEnvFile } from './cloud-dev/env.ts'
+import { loadStackEnv, parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { stackPaths, type StackPaths } from './cloud-dev/paths.ts'
 import { port } from './cloud-dev/ports.ts'
 import { platformApiWithheld } from './cloud-dev/services.ts'
@@ -41,15 +49,23 @@ export const LOCAL_DEV_USAGE = `Usage:
   bun run local:dev status                    what answers now
   bun run local:dev tokens                    the seeded people and their fixed API tokens
   bun run local:dev seed                      write the seeded people and their tokens to staging's database again
+  bun run local:dev probe                     which way this machine reaches staging's database
 
-The database is staging's (infra/dev/staging-db.env). With --local-db it is a PostgreSQL of this machine.`
+The database is staging's (infra/dev/staging-db.env). With --local-db it is a PostgreSQL of this machine.
+Where port 5432 is closed (a Claude Code web session), staging's database is reached through its relay on port 443.`
 
 export const MIN_POSTGRES_MAJOR = 16
 /** A local API's share of staging's connections: the two developers' logins may hold 40 each, for every machine. */
 export const STAGING_POOL_MAX = 5
 
-export type LocalDevCommand = 'start' | 'stop' | 'status' | 'tokens' | 'seed' | 'help'
-const COMMANDS: readonly LocalDevCommand[] = ['start', 'stop', 'status', 'tokens', 'seed', 'help']
+export type LocalDevCommand = 'start' | 'stop' | 'status' | 'tokens' | 'seed' | 'probe' | 'help'
+const COMMANDS: readonly LocalDevCommand[] = ['start', 'stop', 'status', 'tokens', 'seed', 'probe', 'help']
+
+/** The tunnel's port on 127.0.0.1, used only where the database's own port is closed. */
+export const DB_TUNNEL_PORT_VARIABLE = 'NEXGILE_DEV_DB_TUNNEL_PORT'
+export const DB_TUNNEL_PORT = 4102
+/** Forces one route to staging's database (`direct`, `connect`, `relay`, `relay-poll`) or `auto`, which skips the direct one. */
+export const DB_ROUTE_VARIABLE = 'NEXGILE_DEV_DB_ROUTE'
 
 export interface LocalDevArgs {
   command: LocalDevCommand
@@ -109,13 +125,17 @@ export interface StagingSettings {
   DATABASE_URL: string
   DATABASE_SYSTEM_URL: string
   PLATFORM_MASTER_KEY: string
-  /** The database's host, for messages. */
+  /** The database's host and port: for messages, and for the tunnel. */
   host: string
+  port: number
+  /** The relay on port 443 (`DATABASE_RELAY_URL`), for a machine whose network closes the database's port. */
+  relay: string | null
 }
 
 /**
  * Reads `infra/dev/staging-db.env`. Each URL must check the server's certificate (`sslmode=verify-full`): the
- * connection crosses the internet. A problem names the variable, never its value.
+ * connection crosses the internet. `DATABASE_RELAY_URL` is optional and must be an https:// URL. A problem names the
+ * variable, never its value.
  */
 export function stagingSettings(text: string): StagingSettings {
   const values = new Map(parseEnvFile(text).map(e => [e.key, e.value]))
@@ -125,6 +145,7 @@ export function stagingSettings(text: string): StagingSettings {
     return value
   }
   let host = ''
+  let port = 5432
   for (const name of ['DATABASE_URL', 'DATABASE_SYSTEM_URL']) {
     let url: URL
     try {
@@ -135,10 +156,97 @@ export function stagingSettings(text: string): StagingSettings {
     }
     if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') throw new Error(`infra/dev/staging-db.env: ${name} must be a postgres:// URL`)
     if (url.searchParams.get('sslmode') !== 'verify-full') throw new Error(`infra/dev/staging-db.env: ${name} must carry sslmode=verify-full`)
-    if (host && url.hostname !== host) throw new Error('infra/dev/staging-db.env: the two URLs name different hosts')
+    if (host && (url.hostname !== host || Number(url.port || 5432) !== port)) throw new Error('infra/dev/staging-db.env: the two URLs name different hosts')
     host = url.hostname
+    port = Number(url.port || 5432)
   }
-  return { DATABASE_URL: need('DATABASE_URL'), DATABASE_SYSTEM_URL: need('DATABASE_SYSTEM_URL'), PLATFORM_MASTER_KEY: need('PLATFORM_MASTER_KEY'), host }
+  let relay: string | null = null
+  const relayValue = values.get('DATABASE_RELAY_URL')
+  if (relayValue) {
+    let url: URL
+    try {
+      url = new URL(relayValue)
+    } catch {
+      throw new Error('infra/dev/staging-db.env: DATABASE_RELAY_URL is not a URL')
+    }
+    if (url.protocol !== 'https:' || url.username || url.pathname !== '/' || url.search) throw new Error('infra/dev/staging-db.env: DATABASE_RELAY_URL must be https://<host> and nothing more')
+    relay = url.origin
+  }
+  return { DATABASE_URL: need('DATABASE_URL'), DATABASE_SYSTEM_URL: need('DATABASE_SYSTEM_URL'), PLATFORM_MASTER_KEY: need('PLATFORM_MASTER_KEY'), host, port, relay }
+}
+
+/** A connection string of staging's database, pointed at the tunnel on this machine: the tunnel runs the TLS. */
+export function throughTunnel(databaseUrl: string, port: number): string {
+  const url = new URL(databaseUrl)
+  url.hostname = '127.0.0.1'
+  url.port = String(port)
+  url.searchParams.delete('sslmode')
+  return url.href
+}
+
+/** `NEXGILE_DEV_DB_ROUTE`: null when it is not set. */
+export function forcedRoute(value: string | undefined): TunnelRoute | 'auto' | null {
+  if (!value) return null
+  if (value === 'auto' || (TUNNEL_ROUTES as readonly string[]).includes(value)) return value as TunnelRoute | 'auto'
+  throw new Error(`${DB_ROUTE_VARIABLE} must be auto or one of ${TUNNEL_ROUTES.join(', ')}`)
+}
+
+/** The command of the tunnel (scripts/local-dev-tunnel.ts), from the repository's root. It carries no login. */
+export function tunnelCommand(bun: string, command: 'serve' | 'probe', staging: Pick<StagingSettings, 'host' | 'port' | 'relay'>, caFile: string, serve: { port: number; route: TunnelRoute | 'auto' } | null = null): string[] {
+  return [
+    bun,
+    '--no-env-file',
+    'scripts/local-dev-tunnel.ts',
+    command,
+    ...(serve ? ['--port', String(serve.port), '--route', serve.route] : []),
+    '--db-host',
+    staging.host,
+    '--db-port',
+    String(staging.port),
+    '--ca',
+    caFile,
+    ...(staging.relay ? ['--relay', staging.relay] : []),
+  ]
+}
+
+export interface TunnelReport {
+  attempts: Attempt[]
+  ready: { route: TunnelRoute; port: number } | null
+  /** Why it gave up, when it did. */
+  failed: string | null
+}
+
+/** What the tunnel printed so far: its JSON lines (other lines are skipped). */
+export function readTunnelLog(text: string): TunnelReport {
+  const report: TunnelReport = { attempts: [], ready: null, failed: null }
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('{')) continue
+    let event: Record<string, unknown>
+    try {
+      event = JSON.parse(line) as Record<string, unknown>
+    } catch {
+      continue
+    }
+    const route = event.route as TunnelRoute
+    if (event.event === 'attempt' && (TUNNEL_ROUTES as readonly string[]).includes(route)) report.attempts.push({ route, ok: event.ok === true, why: typeof event.why === 'string' ? event.why : undefined, ms: Number(event.ms) || 0 })
+    else if (event.event === 'ready' && (TUNNEL_ROUTES as readonly string[]).includes(route)) report.ready = { route, port: Number(event.port) }
+    else if (event.event === 'failed') report.failed = typeof event.why === 'string' ? event.why : 'the tunnel gave up'
+  }
+  return report
+}
+
+const LOOPBACK_NO_PROXY = ['127.0.0.1', 'localhost', '::1']
+
+/**
+ * With a proxy in the environment, Bun's fetch sends a request for 127.0.0.1 to the proxy too, which cannot reach
+ * this machine. Returns the NO_PROXY value that keeps the loopback out of it, or null when nothing needs to change.
+ */
+export function loopbackNoProxy(env: Readonly<Record<string, string | undefined>>): string | null {
+  if (!PROXY_VARIABLES.some(name => env[name])) return null
+  const entries = (env.NO_PROXY ?? env.no_proxy ?? '').split(',').map(e => e.trim()).filter(Boolean)
+  if (entries.includes('*')) return null
+  const missing = LOOPBACK_NO_PROXY.filter(host => !entries.includes(host))
+  return missing.length > 0 ? [...entries, ...missing].join(',') : null
 }
 
 /** The certificate authority of staging's database server (its public half, in the repository). */
@@ -169,9 +277,10 @@ export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick
 /**
  * The same against staging's database: its two developers' logins and its master key, the server's certificate
  * checked, few connections, and the `api` role only, so no job, no reconciler pass and no email of staging's queue
- * ever runs on a developer's machine.
+ * ever runs on a developer's machine. Through the tunnel (`tunnelled`, with the two URLs pointed at it) the tunnel
+ * checks the certificate, so the API gets no CA of its own and keeps the machine's.
  */
-export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: StagingSettings, paths: Pick<StackPaths, 'repoRoot' | 'dataDir'>): Record<string, string> {
+export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: StagingSettings, paths: Pick<StackPaths, 'repoRoot' | 'dataDir'>, tunnelled = false): Record<string, string> {
   return {
     ...localApiEnv(stack, paths),
     DATABASE_URL: staging.DATABASE_URL,
@@ -179,7 +288,7 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
     DATABASE_POOL_MAX: String(STAGING_POOL_MAX),
     PLATFORM_MASTER_KEY: staging.PLATFORM_MASTER_KEY,
     PLATFORM_ROLE: 'api',
-    NODE_EXTRA_CA_CERTS: stagingCa(paths.repoRoot),
+    ...(tunnelled ? {} : { NODE_EXTRA_CA_CERTS: stagingCa(paths.repoRoot) }),
   }
 }
 
@@ -359,6 +468,8 @@ interface Running {
   database: 'staging' | 'local'
   /** The cluster this command started, to stop with it; absent when it did not start one. */
   postgres?: { binDir: string; clusterDir: string }
+  /** The tunnel to staging's database, when its own port is closed from this machine. */
+  tunnel?: { port: number; route: TunnelRoute }
   children: Array<{ name: string; pid: number }>
 }
 
@@ -467,6 +578,71 @@ async function seed(paths: StackPaths, url: string, ca: string | null, apiEnv: R
   return tokens
 }
 
+async function tunnelReport(logFile: string, timeoutMs: number): Promise<TunnelReport> {
+  const until = Date.now() + timeoutMs
+  for (;;) {
+    const report = readTunnelLog(existsSync(logFile) ? readFileSync(logFile, 'utf8') : '')
+    if (report.ready || report.failed) return report
+    if (Date.now() >= until) return { ...report, failed: `the tunnel did not report in ${Math.round(timeoutMs / 1000)} s (see ${logFile})` }
+    await Bun.sleep(250)
+  }
+}
+
+type Reached =
+  | { ok: true; staging: StagingSettings; ca: string | null; tunnel: { port: number; route: TunnelRoute } | null; line: string }
+  | { ok: false; message: string }
+
+/**
+ * Staging's database from this machine: at its own port, or, where that is closed, through a tunnel that
+ * `spawnTunnel` starts (its output goes to `logFile`). With a tunnel, the settings returned point at it.
+ */
+async function reachStaging(paths: StackPaths, stack: Readonly<Record<string, string>>, staging: StagingSettings, logFile: string, spawnTunnel: (cmd: string[]) => void): Promise<Reached> {
+  const caFile = stagingCa(paths.repoRoot)
+  const at = `${staging.host}:${staging.port}`
+  let forced: TunnelRoute | 'auto' | null
+  let tunnelPort: number
+  try {
+    forced = forcedRoute(process.env[DB_ROUTE_VARIABLE])
+    tunnelPort = portOf({ ...stack, ...(process.env[DB_TUNNEL_PORT_VARIABLE] ? { [DB_TUNNEL_PORT_VARIABLE]: process.env[DB_TUNNEL_PORT_VARIABLE] } : {}) }, DB_TUNNEL_PORT_VARIABLE, DB_TUNNEL_PORT)
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) }
+  }
+  let directWhy = `${DB_ROUTE_VARIABLE}=${forced}`
+  if (forced === null || forced === 'direct') {
+    const direct = await answers(staging.DATABASE_URL, caFile)
+    if (direct.ok) return { ok: true, staging, ca: caFile, tunnel: null, line: `staging's database answers at ${at} (certificate checked)` }
+    directWhy = direct.why
+    if (forced === 'direct') return { ok: false, message: `staging's database did not answer at ${at} (${directWhy})` }
+  }
+  if (!(await portFree(tunnelPort))) return { ok: false, message: `port ${tunnelPort} (the tunnel to staging's database) is in use on 127.0.0.1: stop what listens there, or set ${DB_TUNNEL_PORT_VARIABLE}` }
+  rmSync(logFile, { force: true })
+  spawnTunnel(tunnelCommand(BUN, 'serve', staging, caFile, { port: tunnelPort, route: forced ?? 'auto' }))
+  const report = await tunnelReport(logFile, 120_000)
+  if (!report.ready) {
+    const tried = report.attempts.map(a => `  ${ROUTE_LABEL[a.route]}: ${a.why ?? 'no answer'}`)
+    const relayHost = staging.relay ? new URL(staging.relay).hostname : null
+    return {
+      ok: false,
+      message: [
+        `staging's database did not answer at ${at} (${directWhy}), and no other way reached it${tried.length > 0 ? ':' : ` (${report.failed})`}`,
+        ...tried,
+        relayHost ? `A machine that sends HTTPS out through a proxy needs this host allowed: ${relayHost} (a Claude Code web session: the environment's network access, "Allowed domains").` : 'No relay is configured (DATABASE_RELAY_URL of infra/dev/staging-db.env).',
+        '`bun run local:dev probe` shows this again; --local-db uses a PostgreSQL of this machine instead.',
+      ].join('\n'),
+    }
+  }
+  const tunnelled: StagingSettings = { ...staging, DATABASE_URL: throughTunnel(staging.DATABASE_URL, tunnelPort), DATABASE_SYSTEM_URL: throughTunnel(staging.DATABASE_SYSTEM_URL, tunnelPort) }
+  const through = await answers(tunnelled.DATABASE_URL, null)
+  if (!through.ok) return { ok: false, message: `the tunnel to staging's database is open (${ROUTE_LABEL[report.ready.route]}) but the database did not take the login (${through.why}); see ${logFile}` }
+  return {
+    ok: true,
+    staging: tunnelled,
+    ca: null,
+    tunnel: { port: tunnelPort, route: report.ready.route },
+    line: `staging's database answers through ${ROUTE_LABEL[report.ready.route]}: port ${staging.port} is closed from this machine (certificate checked)`,
+  }
+}
+
 function readStaging(paths: StackPaths): StagingSettings {
   const file = join(paths.repoRoot, 'infra', 'dev', 'staging-db.env')
   if (!existsSync(file)) throw new Error('infra/dev/staging-db.env is missing: use --local-db for a PostgreSQL of this machine')
@@ -496,8 +672,16 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     return 0
   }
 
+  // Before the first request to 127.0.0.1, and inherited by everything started below
+  const noProxy = loopbackNoProxy(process.env)
+  if (noProxy !== null) {
+    process.env.NO_PROXY = noProxy
+    process.env.no_proxy = noProxy
+  }
+
   const { env: stack, sync } = loadStackEnv(paths.envExample, paths.envLocal, paths.repoRoot)
   const ep = endpoints(stack)
+  const tunnelLog = join(paths.logsDir, 'local-db-tunnel.log')
   if (parsed.command === 'status') {
     const checks: Array<[string, string]> = [
       ['development sign-in', local(ep.oidc, '/.well-known/openid-configuration')],
@@ -510,19 +694,71 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
       allUp &&= up
       io.out(`${up ? 'up  ' : 'down'}  ${name.padEnd(20)} ${url}`)
     }
+    const recorded = existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, 'utf8')) as Running) : null
+    if (recorded?.tunnel) {
+      const up = !(await portFree(recorded.tunnel.port))
+      allUp &&= up
+      io.out(`${up ? 'up  ' : 'down'}  ${'database tunnel'.padEnd(20)} 127.0.0.1:${recorded.tunnel.port}, ${ROUTE_LABEL[recorded.tunnel.route]}`)
+    }
     return allUp ? 0 : 1
+  }
+  if (parsed.command === 'probe') {
+    let staging: StagingSettings
+    try {
+      staging = readStaging(paths)
+    } catch (e) {
+      io.err(`local:dev: ${e instanceof Error ? e.message : String(e)}`)
+      return 1
+    }
+    const proxies = PROXY_VARIABLES.filter(name => process.env[name])
+    io.out(`Staging's database   ${staging.host}:${staging.port}`)
+    io.out(`Relay                ${staging.relay ?? 'none configured'}`)
+    io.out(`Proxy                ${proxies.length > 0 ? `set (${proxies.join(', ')})` : 'none'}${process.env.CLAUDE_CODE_REMOTE === 'true' ? '; a Claude Code web session' : ''}`)
+    const probed = run(BUN, tunnelCommand(BUN, 'probe', staging, stagingCa(paths.repoRoot)).slice(1), { cwd: paths.repoRoot })
+    const { attempts } = readTunnelLog(probed.out)
+    for (const a of attempts) io.out(`${a.ok ? 'ok  ' : 'no  '}  ${ROUTE_LABEL[a.route]}${a.ok ? ` (${a.ms} ms)` : `: ${a.why ?? 'no answer'}`}`)
+    const first = attempts.find(a => a.ok)
+    if (!first) {
+      io.out(attempts.length > 0 ? 'No route reaches staging\'s database from this machine.' : `The probe did not run: ${probed.out.split('\n').slice(-1)[0] ?? ''}`)
+      return 1
+    }
+    io.out(`\`bun run local:dev\` uses: ${ROUTE_LABEL[first.route]}`)
+    return 0
   }
   if (sync.created) io.out(`wrote ${paths.envLocal} with generated development secrets`)
 
   if (parsed.command === 'seed') {
+    // Where the database's port is closed: the tunnel of a running start, or one for this command alone
+    const own: { pid: number | null } = { pid: null }
     try {
-      const staging = readStaging(paths)
-      const tokens = await seed(paths, staging.DATABASE_SYSTEM_URL, stagingCa(paths.repoRoot), stagingApiEnv(stack, staging, paths), io.out)
+      let staging = readStaging(paths)
+      let ca: string | null = stagingCa(paths.repoRoot)
+      const recorded = existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, 'utf8')) as Running) : null
+      if (recorded?.tunnel && !(await portFree(recorded.tunnel.port))) {
+        staging = { ...staging, DATABASE_URL: throughTunnel(staging.DATABASE_URL, recorded.tunnel.port), DATABASE_SYSTEM_URL: throughTunnel(staging.DATABASE_SYSTEM_URL, recorded.tunnel.port) }
+        ca = null
+      } else {
+        mkdirSync(paths.logsDir, { recursive: true })
+        const seedLog = join(paths.logsDir, 'local-db-tunnel-seed.log')
+        const reached = await reachStaging(paths, stack, staging, seedLog, (cmd) => {
+          const fd = openSync(seedLog, 'w')
+          const child = Bun.spawn({ cmd, cwd: paths.repoRoot, env: process.env, stdin: 'ignore', stdout: fd, stderr: fd, windowsHide: true })
+          closeSync(fd)
+          own.pid = child.pid
+        })
+        if (!reached.ok) throw new Error(reached.message)
+        staging = reached.staging
+        ca = reached.ca
+        if (reached.tunnel) io.out(reached.line)
+      }
+      const tokens = await seed(paths, staging.DATABASE_SYSTEM_URL, ca, stagingApiEnv(stack, staging, paths, ca === null), io.out)
       printPeople(paths, tokens, io.out)
       return 0
     } catch (e) {
       io.err(`local:dev: ${e instanceof Error ? e.message : String(e)}`)
       return 1
+    } finally {
+      if (own.pid !== null) killTree(own.pid)
     }
   }
 
@@ -550,6 +786,15 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     writeFileSync(stateFile, JSON.stringify(state, null, 2))
     stopRunning(stateFile, io.err)
     return 1
+  }
+
+  const start = (name: string, cmd: string[], cwd: string, env: Record<string, string>): void => {
+    const logFile = join(paths.logsDir, `local-${name}.log`)
+    const fd = openSync(logFile, 'w')
+    const child = Bun.spawn({ cmd, cwd, env: { ...process.env, ...env }, stdin: 'ignore', stdout: fd, stderr: fd, detached: true, windowsHide: true })
+    closeSync(fd)
+    child.unref()
+    state.children.push({ name, pid: child.pid })
   }
 
   let apiEnv: Record<string, string>
@@ -601,10 +846,13 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e))
     }
-    const reached = await answers(staging.DATABASE_URL, stagingCa(paths.repoRoot))
-    if (!reached.ok) return fail(`staging's database did not answer at ${staging.host}:5432 (${reached.why}): this machine needs the internet and outgoing port 5432; --local-db uses a PostgreSQL of this machine instead`)
-    io.out(`staging's database answers at ${staging.host}:5432 (certificate checked)`)
-    apiEnv = stagingApiEnv(stack, staging, paths)
+    const host = staging.host
+    const reached = await reachStaging(paths, stack, staging, tunnelLog, cmd => start('db-tunnel', cmd, paths.repoRoot, {}))
+    if (!reached.ok) return fail(reached.message)
+    io.out(reached.line)
+    staging = reached.staging
+    if (reached.tunnel) state.tunnel = reached.tunnel
+    apiEnv = stagingApiEnv(stack, staging, paths, reached.tunnel !== null)
     // Read only: which migrations of this checkout staging does not have. Nothing here ever migrates staging.
     const status = run(BUN, ['packages/db/src/migrate.ts', 'status'], { cwd: paths.repoRoot, env: { ...apiEnv, DATABASE_URL: staging.DATABASE_SYSTEM_URL } })
     const { pending, changed } = readMigrationStatus(status.out)
@@ -613,17 +861,9 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
       io.out('         Routes that need them fail. Staging gets a migration when main is deployed; to work on one, use --local-db.')
     }
     tokens = tokenLines(paths, ['list'])
-    databaseLine = `staging's, ${staging.host} (what you change here, you change on staging)`
+    databaseLine = `staging's, ${host}${reached.tunnel ? `, through ${ROUTE_LABEL[reached.tunnel.route]}` : ''} (what you change here, you change on staging)`
   }
 
-  const start = (name: string, cmd: string[], cwd: string, env: Record<string, string>): void => {
-    const logFile = join(paths.logsDir, `local-${name}.log`)
-    const fd = openSync(logFile, 'w')
-    const child = Bun.spawn({ cmd, cwd, env: { ...process.env, ...env }, stdin: 'ignore', stdout: fd, stderr: fd, detached: true, windowsHide: true })
-    closeSync(fd)
-    child.unref()
-    state.children.push({ name, pid: child.pid })
-  }
   start('oidc', [BUN, 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(ep.oidc), '--users', 'infra/dev/seed/users.json'], paths.repoRoot, {})
   if (!(await waitFor(local(ep.oidc, '/.well-known/openid-configuration'), 30_000))) return fail(`the development sign-in did not answer (see ${join(paths.logsDir, 'local-oidc.log')})`)
   start('api', apiWatchCommand(BUN), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
