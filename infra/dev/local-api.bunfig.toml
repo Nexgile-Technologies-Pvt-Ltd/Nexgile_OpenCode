@@ -1,0 +1,8 @@
+# Bun's settings for platform-api under `bun run local:dev` (scripts/local-dev.ts, `apiWatchCommand`).
+#
+# local:dev starts the service in the repository's root, so that watch mode also sees packages/*. Without this file
+# Bun would read the root's bunfig.toml there, and its `preload` would load the AI fetch interceptor into the
+# service, which src/index.ts refuses to start with.
+#
+# Empty on purpose: the service runs with Bun's defaults, as `bun src/index.ts` in apps/platform-api does.
+# Do not add a `preload` here.

@@ -9,7 +9,10 @@ import { join, resolve } from 'node:path'
 import { fixedDevToken } from '../../apps/platform-api/src/modules/api-tokens/dev-token.ts'
 import { readUsers } from '../../infra/dev/seed/orgs-and-members.ts'
 import {
+  apiWatchCommand,
   findPostgresBin,
+  LOCAL_API_BUNFIG,
+  LOCAL_API_ENTRY,
   LOCAL_DEV_USAGE,
   localApiEnv,
   localDatabase,
@@ -186,6 +189,40 @@ describe('what platform-api gets', () => {
     expect(readMigrationStatus(out)).toEqual({ pending: ['0085_new_table.sql', '0086_more.sql'], changed: ['0084_personal_space_names.sql'] })
     expect(readMigrationStatus('applied 0001_init.sql\n')).toEqual({ pending: [], changed: [] })
     expect(readMigrationStatus('error: connection refused')).toEqual({ pending: [], changed: [] })
+  })
+})
+
+describe('platform-api in watch mode', () => {
+  test('starts in the root so that packages/* are watched, with settings of its own and the .env files of its folder', () => {
+    // Flags first, then the entry: what follows the entry would go to the service, not to Bun. --no-env-file,
+    // because in the root Bun would load the root's .env files, which are the desktop app's.
+    // apps/platform-api/test/interceptor-guard.test.ts starts the service with these arguments, without --watch.
+    expect(apiWatchCommand('bun')).toEqual([
+      'bun',
+      '--config=infra/dev/local-api.bunfig.toml',
+      '--no-env-file',
+      '--env-file=apps/platform-api/.env',
+      '--env-file=apps/platform-api/.env.local',
+      '--watch',
+      'apps/platform-api/scripts/local-watch.ts',
+    ])
+    expect(LOCAL_API_BUNFIG).toBe('infra/dev/local-api.bunfig.toml')
+    expect(LOCAL_API_ENTRY).toBe('apps/platform-api/scripts/local-watch.ts')
+  })
+
+  test("its settings file is empty, because the root's bunfig.toml preloads what the service refuses to start with", () => {
+    expect(readFileSync(join(ROOT, 'bunfig.toml'), 'utf8')).toMatch(/^preload\s*=.*unified-network-interceptor/m)
+    const own = readFileSync(join(ROOT, LOCAL_API_BUNFIG), 'utf8')
+    expect(own.split(/\r?\n/).filter(line => line.trim() !== '' && !line.trim().startsWith('#'))).toEqual([])
+  })
+
+  test("its entry moves into apps/platform-api first, then loads the service's own entry", () => {
+    const entry = readFileSync(join(ROOT, LOCAL_API_ENTRY), 'utf8')
+    const moves = entry.indexOf("process.chdir(resolve(import.meta.dir, '..'))")
+    const loads = entry.indexOf("await import('../src/index.ts')")
+    expect(moves).toBeGreaterThan(-1)
+    expect(loads).toBeGreaterThan(moves)
+    expect(existsSync(join(ROOT, 'apps', 'platform-api', 'src', 'index.ts'))).toBe(true)
   })
 })
 

@@ -47,6 +47,13 @@ The eight seeded people ([Seeds](#seeds)) each have a personal API token that ne
 public API too. Logs are in `infra/.data/logs/local-*.log`. The two commands share their ports, so
 stop one before starting the other.
 
+platform-api and the web app run in watch mode, for `packages/*` too. Bun watches only files below
+the folder it starts in, so `local:dev` starts platform-api in the repository's root with an entry
+of its own (`apps/platform-api/scripts/local-watch.ts`, which moves into `apps/platform-api` before
+the service loads) and with `infra/dev/local-api.bunfig.toml` as Bun's settings, because the root's
+`bunfig.toml` preloads the AI fetch interceptor, which the service refuses to start with. It reads
+the `.env` and `.env.local` of `apps/platform-api` as before, and never the root's.
+
 ## Prerequisites
 
 | Tool | Minimum | Install |

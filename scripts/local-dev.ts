@@ -183,6 +183,31 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
   }
 }
 
+/** Bun's settings for platform-api under this command, from the repository's root: empty, so the root's preload stays out. */
+export const LOCAL_API_BUNFIG = 'infra/dev/local-api.bunfig.toml'
+/** platform-api's entry under this command, from the repository's root: it moves into apps/platform-api, then loads the service. */
+export const LOCAL_API_ENTRY = 'apps/platform-api/scripts/local-watch.ts'
+
+/**
+ * platform-api in watch mode, to be started in the repository's root. Bun watches only files below the folder it
+ * starts in: started in apps/platform-api it did not restart the service for a saved file of packages/* (2026-12-18:
+ * 261 "is not in the project directory and will not be watched" lines, and no restart). In the root Bun would read
+ * the root's bunfig.toml, whose preload must not run in this service, and the root's .env files, which are the
+ * desktop app's: so it gets settings of its own and only the .env files of apps/platform-api, as before (a missing
+ * one is skipped; what this command sets wins over them).
+ */
+export function apiWatchCommand(bun: string): string[] {
+  return [
+    bun,
+    `--config=${LOCAL_API_BUNFIG}`,
+    '--no-env-file',
+    '--env-file=apps/platform-api/.env',
+    '--env-file=apps/platform-api/.env.local',
+    '--watch',
+    LOCAL_API_ENTRY,
+  ]
+}
+
 /** The lines of `migrate.ts status` that matter here: what this checkout has and the database does not, and the reverse. */
 export function readMigrationStatus(output: string): { pending: string[]; changed: string[] } {
   const pending: string[] = []
@@ -601,7 +626,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   }
   start('oidc', [BUN, 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(ep.oidc), '--users', 'infra/dev/seed/users.json'], paths.repoRoot, {})
   if (!(await waitFor(local(ep.oidc, '/.well-known/openid-configuration'), 30_000))) return fail(`the development sign-in did not answer (see ${join(paths.logsDir, 'local-oidc.log')})`)
-  start('api', [BUN, '--watch', 'src/index.ts'], join(paths.repoRoot, 'apps', 'platform-api'), { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
+  start('api', apiWatchCommand(BUN), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
   if (!(await waitFor(local(ep.api, '/healthz'), 90_000))) return fail(`platform-api did not answer (see ${join(paths.logsDir, 'local-api.log')})`)
   start('web', [BUN, 'run', 'dev'], join(paths.repoRoot, 'apps', 'web'), {
     NEXGILE_WEB_PORT: String(ep.web),

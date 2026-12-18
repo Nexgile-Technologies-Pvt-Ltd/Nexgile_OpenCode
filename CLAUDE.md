@@ -25,9 +25,10 @@ and the Playwright suite ([docs/cloud/local-stack.md](docs/cloud/local-stack.md)
 | platform-api | http://127.0.0.1:4100 (the web app also passes `/api` to it) |
 | Development sign-in | http://127.0.0.1:9400 (a page that lists the test people; no password) |
 
-platform-api and the web app run in watch mode: a saved file is picked up without a restart. Their output is in
-`infra/.data/logs/local-api.log` (JSON lines), `local-web.log` and `local-oidc.log`. Email is not sent: each message
-is written to a file in `infra/.data/local-mail/`.
+platform-api and the web app run in watch mode: a saved file under `apps/platform-api`, `apps/web` or `packages/` is
+picked up without a restart of the command (the API restarts itself in a few seconds; the page reloads). Their output
+is in `infra/.data/logs/local-api.log` (JSON lines), `local-web.log` and `local-oidc.log`. Email is not sent: each
+message is written to a file in `infra/.data/local-mail/`.
 
 It is written for Windows, macOS and Linux and was run on Windows so far. `scripts/local-dev.ts` is the command;
 `scripts/__tests__/local-dev.test.ts` tests it.
