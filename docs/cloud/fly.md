@@ -14,7 +14,7 @@ the end of this page.
 
 | Fly.io app | What it is | Files | Reachable from |
 | --- | --- | --- | --- |
-| `nexgile-staging-db` | PostgreSQL 16 on one Machine (1 shared vCPU, 1 GB) with one 10 GB volume | `infra/fly/staging/db` | The organisation's private network only: `nexgile-staging-db.internal:5432`. No public address |
+| `nexgile-staging-db` | PostgreSQL 16 on one Machine (2 shared vCPUs, 4 GB) with one 40 GB volume | `infra/fly/staging/db` | The organisation's private network, at `nexgile-staging-db.internal:5432`, and since 18 December 2026 the internet, at `nexgile-staging-db.fly.dev:5432` ([The database's public address](#the-databases-public-address)) |
 | `nexgile-staging-api` | platform-api (roles `api` and `worker`) on one Machine (2 shared vCPUs, 2 GB), from `infra/Dockerfile.api` | `infra/fly/staging/api/fly.toml` | Cloudflare, at `nexgile-staging-api.fly.dev`, with the edge secret |
 | `nexgile-staging-migrate` | The migration task: no Machine of its own, one secret | `infra/fly/staging/migrate/fly.toml` | Nothing |
 | `nexgile-staging-runners` | One Machine and one volume for each workspace, made by platform-api ([Runners](#runners) below); the runner image's registry | `infra/fly/staging/runners` | platform-api only, on the private network. No public address |
@@ -48,14 +48,20 @@ and the startup line shows `runner_provider_pending: "fly-machines"`.
 - **Who may connect.** Every network connection needs TLS and a SCRAM-SHA-256 password (`hostssl` lines only, which is
   what `rds.force_ssl` did). The superuser `postgres` cannot connect over the network at all: only from inside the
   Machine, as the operating system's `postgres` user (`fly ssh console -a nexgile-staging-db`, then
-  `gosu postgres psql`).
+  `gosu postgres psql`). The service's four roles are accepted from Fly.io's private network only (`fdaa::/16`) and
+  refused from anywhere else. From the internet only the two developers' logins are accepted
+  ([below](#the-databases-public-address)). `pg_hba.conf` in this folder holds these rules, and
+  `scripts/__tests__/local-dev.test.ts` reads them.
 - **Roles.** The four roles of [database.md](database.md) are made by `infra/db/bootstrap-roles.sql`, run as the
   superuser. The database is owned by `nexgile_admin`, a role without a login that stands where RDS's admin user stood,
   so ownership and grants are the same as before.
-- **TLS.** The server's certificate is self-signed (`infra/fly/staging/db/server.crt` is its public half); its key is an
-  app secret. The service connects with `sslmode=require`, as it did on AWS: encrypted, but the server's identity is not
-  checked, because nothing gives platform-api a certificate authority to check it against. The traffic also runs inside
-  Fly.io's private network, which is WireGuard between hosts.
+- **TLS.** The server's certificate (`infra/fly/staging/db/server.crt`, good until 17 December 2029) is signed by a
+  certificate authority made for this server alone, whose public half is `infra/fly/staging/db/ca.crt`. The
+  authority's key was deleted after signing, so a new server certificate needs a new authority; the server's key is an
+  app secret. The certificate names `nexgile-staging-db.fly.dev`, `nexgile-staging-db.internal` and
+  `nexgile-staging-db.flycast`. Developers connect with `sslmode=verify-full` against `ca.crt`, which checks the
+  server's identity. The service still connects with `sslmode=require`, as it did on AWS: encrypted, but the server's
+  identity is not checked; its traffic runs inside Fly.io's private network, which is WireGuard between hosts.
 - **Copies.** A volume lives on one physical server. Fly.io takes a snapshot of it every day and keeps 5
   (`snapshot_retention` in `fly.toml`). There is no standby and no point-in-time restore: a mistake can be undone to the
   last snapshot at best. Take a dump before anything risky (below).
@@ -76,6 +82,57 @@ fly ssh sftp get /data/import/nexgile.dump ./nexgile.dump -a nexgile-staging-db
 
 A restore into an empty server: run `infra/db/bootstrap-roles.sql`, drop the empty database it makes, then
 `gosu postgres pg_restore --create --dbname=postgres --exit-on-error <file>`, and set the roles' passwords again.
+
+### The database's public address
+
+Since 18 December 2026 the database answers on the internet, at `nexgile-staging-db.fly.dev:5432` (a dedicated IPv4
+address, US$2 a month, and a dedicated IPv6 address), and two connection strings for it are in the repository, in
+`infra/dev/staging-db.env`, with staging's master key. This is the owner's decision of that day, made so that a
+developer's machine needs no database of its own: `bun run local:dev` runs platform-api and the web app against
+staging's data ([local-stack.md](local-stack.md#without-docker), `CLAUDE.md`). The Machine and its volume were made
+larger for it the same day (from 1 shared vCPU, 1 GB and 10 GB).
+
+It sets aside two rules that hold everywhere else in these documents: a database has no public address, and no secret
+is in the repository. What that means:
+
+- **Anyone who can read the repository can read and change staging's data**: the accounts of the people who use
+  staging, their sessions, and the AI and Git credentials they stored. Those are encrypted with the master key, and the
+  master key is in the same file. Keep the repository private, and keep real customer data out of staging.
+- **What a developer changes locally changes on staging**, for everyone.
+
+What limits it:
+
+- **Two logins of their own.** `nexgile_dev_app` and `nexgile_dev_system` act as the roles `nexgile_app` and
+  `nexgile_system` (`SET ROLE` at login) and are nothing else: no superuser, no `CREATEROLE`, no `CREATEDB`, no right to
+  change the schema, 40 connections each. Row-level security applies to them as it does to the service, which means
+  the system login reads every organisation's rows, as the service's system role does. The service's
+  own roles, the migrator, the backup role and the superuser are refused from the internet, so the service's passwords
+  are not in the repository and are worth nothing from outside.
+- **TLS with the server's identity checked** (`sslmode=verify-full` against `ca.crt`), and SCRAM-SHA-256 passwords.
+  `local:dev` refuses a connection string without `verify-full`.
+- **A local API runs no migration and no background job.** It has the role `api` only (`PLATFORM_ROLE`), at most 5
+  connections for each of its two pools (`DATABASE_POOL_MAX`), no runner provider and no mail server.
+
+Fly.io passes port 5432 straight to PostgreSQL (`[[services]]` in `fly.toml`, no handler), so TLS ends at the server
+itself. Connections from the internet arrive from the proxy's private IPv4 addresses (`172.16.x` and `172.19.x` were
+seen), not from `fdaa::/16`, which is how `pg_hba.conf` tells the service from everyone else.
+
+To cut the developers' access without touching the service, as the superuser inside the Machine:
+
+```sql
+ALTER ROLE nexgile_dev_app NOLOGIN;
+ALTER ROLE nexgile_dev_system NOLOGIN;
+```
+
+A new password for each (`ALTER ROLE ... PASSWORD`, sent as a SCRAM-SHA-256 hash) and a new
+`infra/dev/staging-db.env` does the same for everyone who has an old checkout. To take the address away altogether,
+remove `[[services]]` from `fly.toml`, deploy, and release the two addresses (`fly ips list -a nexgile-staging-db`,
+`fly ips release`). If the repository was read by someone who should not have, also rotate the master key
+([secrets-and-keys.md](secrets-and-keys.md)) and ask the people who stored credentials on staging to replace them.
+
+The test people the development seeds write (`owner@acme.test` and seven more, in `acme-dev` and `globex-dev`) are in
+staging's database since that day, each with a fixed API token that `CLAUDE.md` lists. The tokens work on staging's
+public API too. They are for automated tests; `bun run local:dev seed` writes them again.
 
 ## The service
 

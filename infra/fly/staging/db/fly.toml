@@ -1,7 +1,10 @@
 # Staging's PostgreSQL 16 on Fly.io (ADR 0015): one Machine with one volume.
 #
-# Private: there is no [[services]] section and no public address, so nothing outside the organisation's private
-# network can reach it. platform-api connects to nexgile-staging-db.internal:5432 over TLS.
+# platform-api connects to nexgile-staging-db.internal:5432 on the organisation's private network, over TLS.
+#
+# Since 2026-12-18 it also has a public address (Aryan's decision, docs/cloud/fly.md "The database's public
+# address"): port 5432 of nexgile-staging-db.fly.dev, passed through as plain TCP, so PostgreSQL itself does the TLS
+# and asks for the password. pg_hba.conf lets only the two developers' logins in from there.
 #
 #   fly deploy --config infra/fly/staging/db/fly.toml --remote-only --ha=false
 
@@ -18,13 +21,26 @@ primary_region = "iad"
 [[mounts]]
   source = "pgdata"
   destination = "/data"
-  initial_size = "10gb"
+  # The size a new volume is made with; the one in use was extended to this on 2026-12-18 (`fly volumes extend`).
+  initial_size = "40gb"
   # Fly's daily block snapshots of the volume, in days. A volume lives on one server: these are the only copies.
   snapshot_retention = 5
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "1gb"
+  size = "shared-cpu-2x"
+  memory = "4gb"
+
+# The public address. No handlers: Fly.io's proxy forwards the TCP connection as it is, and PostgreSQL does TLS and
+# SCRAM itself (its certificate names nexgile-staging-db.fly.dev; `ca.crt` in this folder checks it). The Machine is
+# never stopped or started by the proxy.
+[[services]]
+  internal_port = 5432
+  protocol = "tcp"
+  auto_stop_machines = "off"
+  auto_start_machines = false
+
+  [[services.ports]]
+    port = 5432
 
 [[restart]]
   policy = "always"

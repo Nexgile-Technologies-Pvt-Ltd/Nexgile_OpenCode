@@ -40,6 +40,11 @@ would otherwise stay hidden on a developer machine. Migrations and `Db.system()`
 the test harness migrates many databases on one server. In staging and production the roles and their passwords are
 created before the first migration with `infra/db/bootstrap-roles.sql` (OPS-02), so these blocks do nothing.
 
+Staging's server on Fly.io has two more logins since 2026-12-18, `nexgile_dev_app` and `nexgile_dev_system`, for
+developers' machines: each acts as `nexgile_app` or `nexgile_system` and is nothing else
+([fly.md](fly.md#the-databases-public-address)). They are made by hand there, not by a migration or by
+`bootstrap-roles.sql`, and exist nowhere else.
+
 No role has `BYPASSRLS` (D7 in [ADR 0007](../adr/0007-database.md)). Managed PostgreSQL services
 restrict it, each in its own way, and Nexgile runs on AWS, GCP, Azure and Oracle Cloud. Instead, every table with
 row-level security has a permissive `platform_roles` policy for `nexgile_migrator` and `nexgile_system`
