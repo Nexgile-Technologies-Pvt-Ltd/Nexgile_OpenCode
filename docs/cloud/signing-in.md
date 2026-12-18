@@ -39,8 +39,9 @@ If the sign-in did not complete, the sign-in page says why (cancelled, took too 
 account service could not be reached, the account is turned off, the email domain is not allowed) and offers the
 buttons again.
 
-The start page (`/`) takes you to your organisation's Agents home: the one you used last, else the first by name. With
-no organisation yet you land on **Welcome**.
+The start page (`/`) takes you to your organisation's Agents home: the one you used last, else the first by name. If
+you last used **Specs** in that organisation in this browser, it opens its Specs home instead. With no organisation yet
+you land on **Welcome**.
 
 ### New to Nexgile Code
 

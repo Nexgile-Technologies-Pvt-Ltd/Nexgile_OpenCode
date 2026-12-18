@@ -57,7 +57,8 @@ export function OrgSwitcher() {
   )
   return (
     // WEB-12: the organisations, a navigation landmark of the shell's header
-    <nav aria-label={t('web.a11y.organisations')} className="min-w-0">
+    // min-w-8: the name gives way, never the arrow (ACC-1's product links share the header)
+    <nav aria-label={t('web.a11y.organisations')} className="min-w-8">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           className="flex max-w-[min(60vw,100%)] min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-label text-foreground hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -66,7 +67,7 @@ export function OrgSwitcher() {
           data-org-switcher=""
         >
           <span className="truncate">{label}</span>
-          <span aria-hidden="true" className="text-foreground/50">▾</span>
+          <span aria-hidden="true" className="shrink-0 text-foreground/50">▾</span>
         </DropdownMenuTrigger>
         <StyledDropdownMenuContent align="end" minWidth="min-w-56" className="max-w-[min(22rem,calc(100vw-2rem))]">
           {/* The person, before the places: their own name is not an organisation's (ADR 0014) */}

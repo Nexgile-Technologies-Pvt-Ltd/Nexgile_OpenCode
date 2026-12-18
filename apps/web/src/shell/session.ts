@@ -321,17 +321,33 @@ export function useKnownSession(store: SessionStore = sessionStore): SessionSnap
 }
 
 /**
- * Where `/` sends a signed-in person (step 3): `/welcome` without an organisation, else the Agents
- * home of the session's current organisation, or of the first one by name.
+ * The organisation `/` opens (step 3): the session's current one, else the first by name; none without an
+ * organisation. OPS-13: a suspended organisation is home only when all of the person's are (its page says so).
  */
-export function homePathFor(session: ShellSession): string {
-  if (session.memberships.length === 0) return '/welcome'
-  // OPS-13: a suspended organisation is home only when all of the person's are (its page says so)
+export function homeOrgFor(session: ShellSession): Membership | null {
+  if (session.memberships.length === 0) return null
   const open = session.memberships.filter(m => !m.suspended)
   const pool = open.length > 0 ? open : session.memberships
   const current = pool.find(m => m.orgId === session.currentOrgId)
-  const first = [...pool].sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))[0]!
-  return `/o/${encodeURIComponent((current ?? first).slug)}/agents`
+  return current ?? [...pool].sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))[0]!
+}
+
+/** What `/` knows besides the session (ACC-1, `product-area.ts`): the last product used, and whether Specs is on. */
+export interface HomeChoice {
+  lastArea?: (orgId: string) => 'agents' | 'specs' | null
+  specsOn?: (orgId: string) => boolean
+}
+
+/**
+ * Where `/` sends a signed-in person (step 3): `/welcome` without an organisation, else the home organisation's
+ * (`homeOrgFor`) Agents home, or its Specs home when the person last used Specs there and `specs.enabled` is on
+ * (ACC-1).
+ */
+export function homePathFor(session: ShellSession, home: HomeChoice = {}): string {
+  const org = homeOrgFor(session)
+  if (!org) return '/welcome'
+  const area = home.lastArea?.(org.orgId) === 'specs' && (home.specsOn?.(org.orgId) ?? true) ? 'specs' : 'agents'
+  return `/o/${encodeURIComponent(org.slug)}/${area}`
 }
 
 /** Sends the tab to `/sign-in?returnTo=<path>` when it is signed out (WEB-04 and later pages). */

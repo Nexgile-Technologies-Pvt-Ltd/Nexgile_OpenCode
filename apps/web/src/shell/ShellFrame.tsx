@@ -3,10 +3,10 @@
  * right-aligned area takes one element per later issue, each in its own change: WEB-03's
  * organisation switcher (`OrgSwitcher.tsx`, passed by `ShellApp`), OPS-04's help menu
  * (`HelpMenu.tsx`, with OPS-14's "Terms and privacy" and OPS-10's "Send feedback"). OPS-10's beta badge
- * (`BetaBadge.tsx`) follows the product name. Under the header, OPS-14's line about changed legal documents
+ * (`BetaBadge.tsx`) follows the product name, then ACC-1's product switch (`ProductNav.tsx`: Agents and Specs). Under the header, OPS-14's line about changed legal documents
  * (`UpdatedBanner`).
  *
- * WEB-12: landmarks `header`, `nav` (the organisation switcher's, and each settings page's own) and `main#main`, and a
+ * WEB-12: landmarks `header`, `nav` (the products', the organisation switcher's, and each settings page's own) and `main#main`, and a
  * "Skip to main content" link before them, which moves focus into `main`. WEB-01 focuses a page's heading when the page
  * shows, so that a screen reader names it; Tab from there would pass the link, which comes before the header. While the
  * page's heading still has the focus, Tab goes to the link instead, as it does from the page's start.
@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { UpdatedBanner } from '../legal/UpdatedBanner'
 import { BetaBadge } from './BetaBadge'
 import { HelpMenu } from './HelpMenu'
+import { ProductNav } from './ProductNav'
 
 export function ShellFrame({ children, headerEnd }: { children: ReactNode; headerEnd?: ReactNode }) {
   const { t } = useTranslation()
@@ -47,13 +48,16 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
       >
         {t('web.a11y.skipToMain')}
       </a>
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border/50 px-4">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border/50 px-4 sm:gap-3">
         <a href="/" className="text-label font-semibold text-foreground no-underline">
           {t('web.shell.productName')}
         </a>
         <BetaBadge />
-        {/* min-w-0: on a narrow phone the organisation's name gives way, so Help stays in the window (WEB-12) */}
-        <div className="ml-auto flex min-w-0 items-center gap-2" data-shell-header-end="">
+        {/* ACC-1: Agents and Specs, on an organisation's pages */}
+        <ProductNav />
+        {/* min-w-0: on a narrow phone the organisation's name gives way, so Help stays in the window (WEB-12); the
+            gaps narrow on a phone, so the product links (ACC-1) leave the switcher room for its arrow at 320 px */}
+        <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2" data-shell-header-end="">
           {headerEnd}
           <HelpMenu />
         </div>

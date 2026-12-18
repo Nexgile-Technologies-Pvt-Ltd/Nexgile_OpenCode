@@ -516,4 +516,21 @@ describe('homePathFor (the `/` redirect, step 3)', () => {
     expect(homePathFor({ ...base, memberships: [acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/acme-dev/agents')
     expect(homePathFor({ ...base, memberships: [{ ...BETA, suspended: true as const }, acmeSuspended], currentOrgId: BETA.orgId })).toBe('/o/beta/agents')
   })
+  test('ACC-1: the last product used in the home organisation, Specs only while its flag is on', () => {
+    const session = { ...base, memberships: [BETA, ACME], currentOrgId: BETA.orgId }
+    const asked: string[] = []
+    const stored = (area: 'agents' | 'specs' | null) => (orgId: string) => {
+      asked.push(orgId)
+      return area
+    }
+    expect(homePathFor(session, { lastArea: stored('specs'), specsOn: () => true })).toBe('/o/beta/specs')
+    expect(asked).toEqual([BETA.orgId])
+    expect(homePathFor(session, { lastArea: stored('agents'), specsOn: () => true })).toBe('/o/beta/agents')
+    expect(homePathFor(session, { lastArea: stored(null), specsOn: () => true })).toBe('/o/beta/agents')
+    expect(homePathFor(session, { lastArea: stored('specs'), specsOn: () => false })).toBe('/o/beta/agents')
+    // the flag is read for the home organisation, not another
+    expect(homePathFor(session, { lastArea: stored('specs'), specsOn: orgId => orgId === ACME.orgId })).toBe('/o/beta/agents')
+    // no organisation: /welcome, whatever is stored
+    expect(homePathFor(base, { lastArea: stored('specs'), specsOn: () => true })).toBe('/welcome')
+  })
 })

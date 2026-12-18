@@ -99,7 +99,7 @@ its crash reports.
 
 | Path | Page | Built by | Area |
 |---|---|---|---|
-| `/` | Signed out: `/sign-in`; no organisation: `/welcome`; else the current (or first) organisation's Agents home | WEB-03 | shell |
+| `/` | Signed out: `/sign-in`; no organisation: `/welcome`; else the current (or first) organisation's Agents home, or its Specs home when the person last used Specs there in this browser and Specs is on (ACC-1) | WEB-03, ACC-1 | shell |
 | `/sign-in`, `/sign-up` | Sign-in and first sign-up (`SignInPage.tsx`, `SignUpPage.tsx`) | WEB-03 | auth |
 | `/welcome`, `/orgs/new` | No organisation yet; create one (`WelcomePage.tsx`, `CreateOrgPage.tsx`) | WEB-03 | auth |
 | `/invite` | An invitation link, `#token=…` (`InvitePage.tsx`) | WEB-03 | auth |

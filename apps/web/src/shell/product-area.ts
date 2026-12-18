@@ -1,0 +1,88 @@
+/**
+ * The two products of an organisation, Agents and Specs (ACC-1): which one a page belongs to, the last one a person
+ * used in each organisation, and where `/` sends them because of it.
+ *
+ * - `productAreaOf(path)`: `agents` for `/o/<slug>/agents` and everything under it (a workspace and its creation tab
+ *   included), `specs` for `/o/<slug>/specs/…`; null for any other page (settings, the account, sign-in).
+ * - The last product is kept per person and organisation in this browser's `localStorage`
+ *   (`nexgile.lastArea.<userId>.<orgId>`: `agents` or `specs`, no other data). Two people who share a browser each keep
+ *   their own. Storage that is missing or refuses only loses the convenience: `/` then opens the Agents home.
+ * - `rootPathFor(session)`: `/` opens the home organisation's Specs home when the person last used Specs there and
+ *   `specs.enabled` is on for that organisation, else its Agents home (`homePathFor`). With Specs stored and the
+ *   organisation's flags not read yet, it reads them first (one `GET /api/v1/orgs/:orgId/flags`); a read that fails
+ *   counts as on, as every flag of the web app does (`flags.ts`).
+ */
+import { flagsStore, type FlagsStore } from './flags'
+import { homeOrgFor, homePathFor, type ShellSession } from './session'
+
+export type ProductArea = 'agents' | 'specs'
+
+const AREA_PATH = /^\/o\/[^/]+\/(agents|specs)(?:\/|$)/
+
+/** The product the page at `path` belongs to, or null when it belongs to neither. */
+export function productAreaOf(path: string): ProductArea | null {
+  const area = AREA_PATH.exec(path)?.[1]
+  return area === 'agents' || area === 'specs' ? area : null
+}
+
+/** The organisation slug of an organisation page (`/o/<slug>/…`), decoded; null elsewhere or when it does not decode. */
+export function orgSlugOfPath(path: string): string | null {
+  const raw = /^\/o\/([^/]+)(?:\/|$)/.exec(path)?.[1]
+  if (!raw) return null
+  try {
+    return decodeURIComponent(raw) || null
+  } catch {
+    return null
+  }
+}
+
+const STORAGE_PREFIX = 'nexgile.lastArea.'
+
+export function lastAreaKey(userId: string, orgId: string): string {
+  return `${STORAGE_PREFIX}${userId}.${orgId}`
+}
+
+type AreaStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+function safeStorage(): AreaStorage | null {
+  try {
+    // eslint-disable-next-line craft-agent/no-localstorage -- the web app keeps per-browser choices here (WEB-02); it has no preferences file
+    return typeof localStorage === 'undefined' ? null : localStorage
+  } catch {
+    return null
+  }
+}
+
+/** The product the person last used in the organisation, in this browser; null when none is known. */
+export function lastAreaOf(userId: string, orgId: string, storage: AreaStorage | null = safeStorage()): ProductArea | null {
+  try {
+    const value = storage?.getItem(lastAreaKey(userId, orgId)) ?? null
+    return value === 'agents' || value === 'specs' ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** Keeps the product the person is using in the organisation (only when it changed: no write per page). */
+export function rememberArea(userId: string, orgId: string, area: ProductArea, storage: AreaStorage | null = safeStorage()): void {
+  try {
+    if (!storage || storage.getItem(lastAreaKey(userId, orgId)) === area) return
+    storage.setItem(lastAreaKey(userId, orgId), area)
+  } catch {
+    // A full or blocked storage only loses the convenience
+  }
+}
+
+export interface RootPathDeps {
+  lastArea?: (userId: string, orgId: string) => ProductArea | null
+  flags?: Pick<FlagsStore, 'hasAnswer' | 'load' | 'isOn'>
+}
+
+/** Where `/` sends a signed-in person: `homePathFor`, with the last product used in the home organisation. */
+export async function rootPathFor(session: ShellSession, deps: RootPathDeps = {}): Promise<string> {
+  const flags = deps.flags ?? flagsStore
+  const org = homeOrgFor(session)
+  const stored = org ? (deps.lastArea ?? lastAreaOf)(session.user.id, org.orgId) : null
+  if (org && stored === 'specs' && !flags.hasAnswer(org.orgId)) await flags.load(org.orgId)
+  return homePathFor(session, { lastArea: () => stored, specsOn: orgId => flags.isOn(orgId, 'specs.enabled') })
+}
