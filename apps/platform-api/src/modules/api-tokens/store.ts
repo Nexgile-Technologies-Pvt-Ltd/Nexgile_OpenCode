@@ -4,7 +4,7 @@
  * organisation's transaction, or the person's for their own tokens.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
-import { generateApiToken, type ApiTokenKind } from '../../auth/api-token-format.ts'
+import { generateApiToken, type ApiTokenKind, type NewApiToken } from '../../auth/api-token-format.ts'
 
 export type ServiceRole = 'admin' | 'editor' | 'viewer'
 export type RevokeReason = 'revoked' | 'member_removed' | 'org_deleted' | 'user_disabled'
@@ -153,9 +153,12 @@ export const rowOf = (r: RawRow): TokenRow => ({
 /** A Postgres text[] literal (scope names are `^[a-z_]+:[a-z_]+$`, so no quoting is needed beyond the braces). */
 const textArray = (values: readonly string[]) => `{${values.join(',')}}`
 
-/** Inserts a new token in the organisation's transaction; returns the row and the secret (shown once). */
-export async function insertToken(tx: OrgTx, input: NewTokenInput): Promise<{ row: TokenRow; token: string }> {
-  const { token, hash, displayPrefix } = generateApiToken(input.kind)
+/**
+ * Inserts a new token in the organisation's transaction; returns the row and the secret (shown once). `made` is the
+ * token to insert: a random one unless the development seed passes its own (`dev-token.ts`).
+ */
+export async function insertToken(tx: OrgTx, input: NewTokenInput, made: NewApiToken = generateApiToken(input.kind)): Promise<{ row: TokenRow; token: string }> {
+  const { token, hash, displayPrefix } = made
   const id = Bun.randomUUIDv7()
   const rows = await tx.named('api_tokens.insert')<RawRow>`
     insert into api_tokens (id, org_id, kind, user_id, name, token_hash, display_prefix, scopes, service_role, created_by, created_at, expires_at)

@@ -31,3 +31,14 @@ condition = "AND"
 paths = ['''^apps/electron/resources/chrome-extension/manifest\.json$''']
 regexTarget = "match"
 regexes = ['''MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA[A-Za-z0-9+/]+={0,2}''']
+
+[[allowlists]]
+description = "infra/dev/staging-db.env: the two developers' connection strings of staging's database and staging's master key. These are real secrets, in the repository by the owner's decision of 2026-12-18 (docs/cloud/fly.md, 'The database's public address'), which sets aside the rule above for these three values only. Nothing else may be added to that file without the same decision."
+paths = ['''^infra/dev/staging-db\.env$''']
+
+[[allowlists]]
+description = "CLAUDE.md: the fixed API tokens of the eight development people (.test addresses), which apps/platform-api/src/modules/api-tokens/dev-token.ts derives from each address. Listed for automated tests at the owner's request of 2026-12-18; each opens only its person's development organisation."
+condition = "AND"
+paths = ['''^CLAUDE\.md$''']
+regexTarget = "match"
+regexes = ['''ngp_[A-Za-z0-9_-]{49}''']

@@ -449,6 +449,8 @@ export interface BackupsConfig {
  * (ADR 0015) runs them as Fly Machines through the same `HostedRunnerProvider`, where there is no cluster.
  */
 export const RUNNER_PROVIDERS = ['fake', 'docker', 'kubernetes', 'fly-machines'] as const
+/** `RUNNER_PROVIDER=none`: no provider, whatever the environment's default (the workspace routes answer 503). */
+export const RUNNER_PROVIDER_NONE = 'none'
 export type RunnerProviderKind = (typeof RUNNER_PROVIDERS)[number]
 
 /** The abuse detector (OPS-13 step 6). */
@@ -466,8 +468,8 @@ export interface AbuseConfig {
 export interface RunnersConfig {
   /**
    * RUNNER_PROVIDER: who runs the runners. `docker` by default in development, `fake` in test; null in staging and
-   * production until one is set (the workspace routes then answer 503 `unavailable` with
-   * `runner_provider_not_configured`). `fake` and `docker` are refused in staging and production.
+   * production until one is set, and anywhere with `RUNNER_PROVIDER=none` (the workspace routes then answer 503
+   * `unavailable` with `runner_provider_not_configured`). `fake` and `docker` are refused in staging and production.
    */
   provider: RunnerProviderKind | null
   /** RUNNER_IMAGE: the runner image when the `runner_image` platform setting is absent (default `nexgile/cloud-runner:dev`). */
@@ -1463,8 +1465,11 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   if (e.RUNNER_PROVIDER !== undefined) {
     const name = e.RUNNER_PROVIDER.trim()
-    if (!(RUNNER_PROVIDERS as readonly string[]).includes(name)) {
-      problems.push(`RUNNER_PROVIDER: "${name.slice(0, 40)}" is not a runner provider (one of ${RUNNER_PROVIDERS.join(', ')}; see docs/cloud/workspaces-and-runners.md)`)
+    // `none`: this service runs no runner in any environment (`bun run local:dev`: a machine without Docker, or one
+    // whose database is staging's, where staging's own service runs them)
+    if (name === RUNNER_PROVIDER_NONE) provider = null
+    else if (!(RUNNER_PROVIDERS as readonly string[]).includes(name)) {
+      problems.push(`RUNNER_PROVIDER: "${name.slice(0, 40)}" is not a runner provider (one of ${RUNNER_PROVIDERS.join(', ')}, or ${RUNNER_PROVIDER_NONE} for none; see docs/cloud/workspaces-and-runners.md)`)
     } else if (strict && name === 'fake') {
       problems.push(`RUNNER_PROVIDER: fake runs no runner and is not allowed in ${e.NEXGILE_ENV}`)
     } else if (strict && name === 'docker') {

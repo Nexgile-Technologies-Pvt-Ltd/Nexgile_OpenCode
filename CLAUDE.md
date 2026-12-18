@@ -1,0 +1,115 @@
+# Nexgile OpenCode: instructions for Claude Code
+
+Standing instructions for Claude Code in this repository. They cover running the cloud product (platform-api and the
+web app) on a developer's machine and testing it with the seeded test people. Everything else is in `docs/`.
+
+## Run the API and the web app without Docker
+
+When you run the API and the web app on localhost, run them **without Docker**, with this one command. It needs Bun
+1.4.4 or later and nothing else: no Docker, no WSL, no database on the machine.
+
+```sh
+bun install
+bun run local:dev --detach   # starts everything, returns when it answers (about 15 seconds)
+bun run local:dev status     # what answers now
+bun run local:dev stop       # stop it when you are done
+```
+
+Without `--detach` the command stays in the foreground until Ctrl+C. Do not use `bun run cloud:dev`, `docker` or
+`docker compose` to run the API and the web app: that stack needs Docker and is only for work on runners, the fakes
+and the Playwright suite ([docs/cloud/local-stack.md](docs/cloud/local-stack.md)).
+
+| What | Address |
+| --- | --- |
+| Web app | http://localhost:5180 |
+| platform-api | http://127.0.0.1:4100 (the web app also passes `/api` to it) |
+| Development sign-in | http://127.0.0.1:9400 (a page that lists the test people; no password) |
+
+platform-api and the web app run in watch mode: a saved file is picked up without a restart. Their output is in
+`infra/.data/logs/local-api.log` (JSON lines), `local-web.log` and `local-oidc.log`. Email is not sent: each message
+is written to a file in `infra/.data/local-mail/`.
+
+It is written for Windows, macOS and Linux and was run on Windows so far. `scripts/local-dev.ts` is the command;
+`scripts/__tests__/local-dev.test.ts` tests it.
+
+## The database is staging's, on Fly.io
+
+There is no local database. The local API connects to staging's PostgreSQL on Fly.io
+(`nexgile-staging-db.fly.dev:5432`) with the connection strings in
+[`infra/dev/staging-db.env`](infra/dev/staging-db.env), which are in the repository on purpose (the owner's decision
+of 2026-12-18; [docs/cloud/fly.md](docs/cloud/fly.md#the-databases-public-address)). A new checkout needs no setup.
+
+This has consequences. Keep to them:
+
+- **What you change locally, you change on staging.** https://app.staging.nexgileaidynamics.com reads the same
+  rows, and real people use it. Work in the two test organisations (`acme-dev`, `globex-dev`) or in ones you create.
+  Never change or delete another organisation's or person's rows.
+- **Never run a migration against staging's database**, and never run `packages/db/src/migrate.ts up` or `down` with
+  these connection strings. `local:dev` never does; it prints a warning when this checkout has a migration staging
+  does not have yet. The two logins cannot change the schema.
+- **For work on a migration, or on anything the schema must change for, use a database of the machine:**
+  `bun run local:dev --local-db`. It needs PostgreSQL 16 or later installed (no Docker). It uses the server that
+  answers at `DATABASE_URL` of `infra/.env.local`, or starts a cluster of its own in `infra/.data/local-pg`, then
+  migrates it and seeds the same test people and tokens.
+- **The local API runs no background jobs** (`PLATFORM_ROLE=api`). A job a local action queues, such as a
+  notification email, is run by staging's own service, which sends real mail. Enter only addresses that end in
+  `.test`, never a real person's.
+- **Do not print these values.** Never copy a value of `infra/dev/staging-db.env` into a chat answer, a commit
+  message, an issue, a pull request or a log. Other secrets (the mailbox password, Fly.io tokens, platform-api's own
+  database passwords) are not in the repository and stay out: ask the owner before adding any.
+- **The integration tests never use staging.** `bun run test:platform` needs `TEST_DATABASE_URL`, an admin URL of a
+  PostgreSQL on the machine ([docs/cloud/database.md](docs/cloud/database.md)).
+
+## Test people and their fixed API tokens
+
+Staging's database (and every `--local-db` database) holds eight test people in two organisations. Each has a
+personal API token with every scope that never changes: it is derived from the address
+(`apps/platform-api/src/modules/api-tokens/dev-token.ts`), so it is the same on every machine. Use them for automated
+tests and for checking your own changes.
+
+| Person | Email | Organisation | Role | API token |
+| --- | --- | --- | --- | --- |
+| Olivia Owner | `owner@acme.test` | `acme-dev` | owner | `ngp_bccfU9Y6TzxLgPfQWSURq0TWLseUjUA3wYgH11qSwcYva43Xu` |
+| Adam Admin | `admin@acme.test` | `acme-dev` | admin | `ngp_SBEoPVjgXW3Es8Lk8gOcNvaalw-411OKWT-_O5CPl6YuqzC2p` |
+| Eddie Editor | `editor@acme.test` | `acme-dev` | editor | `ngp_nEzuAdmNQrA3rN3vQehLvvfTOmCavH3o2KsDb6pYK4wFxNKNQ` |
+| Mia Member | `member@acme.test` | `acme-dev` | editor | `ngp_oo2qEnpx7xeYq1Y9tyL7D-W4qdq-IfTTIjhFD2NJ3eQ2Q-I_6` |
+| Victor Viewer | `viewer@acme.test` | `acme-dev` | viewer | `ngp_SNhKU1wsMaqkFrSk10x7660xQPiwyD66g6iCgk-8f3wWVgTuv` |
+| Grace Globex Owner | `owner@globex.test` | `globex-dev` | owner | `ngp_JiZfhwzC1A2B8_R3AAxMLRfjaMp14DCcKZinCDFjfJEDTXHFU` |
+| Gus Globex Member | `member@globex.test` | `globex-dev` | editor | `ngp_CKhaN65FKkvCEOhUj4x2shVDsmdGAZ0Ji4LF7IKziLw_mOKYA` |
+| Gina Globex Viewer | `viewer@globex.test` | `globex-dev` | viewer | `ngp_sTKMMTUXGTSvqNQoVrS2C1Pn9Wieckqjzxpidf3Cqf4gniINu` |
+
+```sh
+curl -H "Authorization: Bearer <token>" http://127.0.0.1:4100/api/v1/orgs
+```
+
+- The same tokens work on staging itself, at `https://app.staging.nexgileaidynamics.com/api/v1/...`.
+- A token sees only its person's organisation, with that person's role: use `viewer@...` to check that something is
+  refused, and a `globex.test` person to check that one organisation cannot see another's data.
+- `bun run local:dev tokens` prints this table. `bun run local:dev seed` writes the people, their acceptance of the
+  legal documents and their tokens again (after a token was revoked, after 366 days, or after a new version of a
+  legal document: until then a token answers 403 `legal_not_accepted`).
+- The routes of the signed-in person (`/api/v1/me` and below) take a browser session only, not a token.
+- The REST API is described in [docs/cloud/rest-api.md](docs/cloud/rest-api.md) and
+  [docs/cloud/api-tokens.md](docs/cloud/api-tokens.md).
+
+To sign in in a browser, open http://localhost:5180, press **Continue with your Nexgile account** and pick a person.
+Sign-in by email works too: enter a test address, then read the code in the newest file of `infra/.data/local-mail/`.
+
+## What does not run locally
+
+- **Workspaces.** The local API has no runner provider (`RUNNER_PROVIDER=none`): creating or starting a workspace
+  answers 503 `runner_provider_not_configured`. Workspaces run on staging itself.
+- **GitHub and GitLab.** No app is configured, so no repository can be connected from a local API.
+- **Object storage.** Uploads go to the folder `infra/.data/local-objects/`, not to staging's buckets.
+- **Telemetry.** Nothing is exported.
+
+## Checks before a commit
+
+```sh
+cd apps/platform-api && bun run typecheck && bun run lint   # the same in apps/web
+bun test scripts/__tests__/local-dev.test.ts                # one test file; `bun test <path>` for any other
+TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:platform <filter>
+```
+
+`bun run test:platform` runs the `*.integration.ts` files against a PostgreSQL of the machine; `<filter>` is part of
+a file's path. Commit to `main` only what the owner asked for, and rebase on `origin/main` before each push.

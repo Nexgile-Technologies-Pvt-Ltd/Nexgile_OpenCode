@@ -618,6 +618,10 @@ describe('runner settings (PLT-07)', () => {
     // OPS-01's host mode writes `RUNNER_PROVIDER=` (empty): that is unset, so the default applies.
     expect(loadConfig({ RUNNER_PROVIDER: '' }).runners.provider).toBe('docker')
     expect(loadConfig({ RUNNER_PROVIDER: 'fake' }).runners.provider).toBe('fake')
+    // `none` leaves no provider in any environment (bun run local:dev): the workspace routes answer 503
+    expect(loadConfig({ RUNNER_PROVIDER: 'none' }).runners.provider).toBeNull()
+    expect(loadConfig({ RUNNER_PROVIDER: ' none ' }).runners.provider).toBeNull()
+    expect(problems({ RUNNER_PROVIDER: 'nothing' }).join(' ')).toContain('or none for none')
     expect(redactedConfig(loadConfig({ RUNNER_PROVIDER: 'fake' }))).not.toHaveProperty('runner_docker_network')
   })
 

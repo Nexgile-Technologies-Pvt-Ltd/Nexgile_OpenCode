@@ -32,7 +32,17 @@ export interface NewApiToken {
 
 /** A new token of `kind` from 32 bytes of `crypto.getRandomValues`. */
 export function generateApiToken(kind: ApiTokenKind): NewApiToken {
-  const body = base64url(crypto.getRandomValues(new Uint8Array(32)))
+  return apiTokenOfBytes(kind, crypto.getRandomValues(new Uint8Array(32)))
+}
+
+/**
+ * The token of `kind` whose body is these 32 bytes. `generateApiToken` gives it random ones; the development
+ * seed (`modules/api-tokens/dev-token.ts`) gives it bytes derived from a person's address, so the same token comes
+ * out on every machine.
+ */
+export function apiTokenOfBytes(kind: ApiTokenKind, bytes: Uint8Array): NewApiToken {
+  if (bytes.length !== 32) throw new Error('a token body is 32 bytes')
+  const body = base64url(bytes)
   if (body.length !== BODY_LENGTH) throw new Error('unexpected token body length')
   const head = `${API_TOKEN_PREFIX[kind]}${body}`
   const token = `${head}${checksumOf(head)}`

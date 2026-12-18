@@ -12,6 +12,41 @@ port clash (its Vite server uses 5173).
 Only development data belongs here: the seeded people use the reserved `.test` domain, and no
 real customer data is ever loaded into the local stack.
 
+## Without Docker
+
+`bun run local:dev` runs platform-api, the web app and the development sign-in on the host with Bun
+alone: no Docker, no WSL and no database on the machine. It is the way to run the API and the web
+app for everyday work, on Windows too, and the one `CLAUDE.md` tells Claude Code to use.
+
+```sh
+bun run local:dev --detach   # returns when everything answers (about 15 seconds)
+bun run local:dev status
+bun run local:dev tokens     # the seeded people and their fixed API tokens
+bun run local:dev stop
+```
+
+| | `bun run local:dev` | `bun run cloud:dev` (the rest of this page) |
+|---|---|---|
+| Needs | Bun | Bun, Docker, and WSL 2 on Windows |
+| Database | Staging's own, on Fly.io, over TLS (`infra/dev/staging-db.env`). With `--local-db`: a PostgreSQL 16 or later of the machine | PostgreSQL in Docker, with scratch data |
+| Mail | Files in `infra/.data/local-mail/` | Mailpit |
+| Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
+| Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
+| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in) | |
+
+With staging's database, what you change locally you change on staging, for everyone. So the local
+API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
+warns when the checkout has one that staging does not have. Work on a migration with
+`bun run local:dev --local-db`, which uses the PostgreSQL that answers at `DATABASE_URL` of
+`infra/.env.local` or starts a cluster of its own in `infra/.data/local-pg`, migrates it and seeds
+the same people. What the public address of staging's database exposes, and how to end it, is in
+[fly.md](fly.md#the-databases-public-address).
+
+The eight seeded people ([Seeds](#seeds)) each have a personal API token that never changes
+(`apps/platform-api/scripts/dev-tokens.ts`): `CLAUDE.md` lists them, and they work on staging's
+public API too. Logs are in `infra/.data/logs/local-*.log`. The two commands share their ports, so
+stop one before starting the other.
+
 ## Prerequisites
 
 | Tool | Minimum | Install |

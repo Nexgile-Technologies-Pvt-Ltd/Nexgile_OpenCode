@@ -7,10 +7,14 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Db } from '@nexgile/db'
 import { generateApiToken } from '../src/auth/api-token-format.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { createApiTokenAuth, createApiTokenMetrics, ORG_TOKEN_LIMIT_PER_MINUTE, TOKEN_LIMIT_PER_MINUTE } from '../src/modules/api-tokens/auth.ts'
+import { FIXED_DEV_TOKEN_NAME, fixedDevToken } from '../src/modules/api-tokens/dev-token.ts'
 import { insertToken, type ServiceRole } from '../src/modules/api-tokens/store.ts'
 import { registerApiTokenHooks } from '../src/modules/api-tokens/hooks.ts'
 import { runTokenCleanup, runTokenExpiry } from '../src/modules/api-tokens/jobs.ts'
@@ -707,6 +711,73 @@ describe('scripts/api-token.ts', () => {
     }
     expect((await w.t.admin`select count(*)::int as n from api_tokens where org_id = ${o.org.id}`)[0].n).toBe(1)
   }, 60_000)
+})
+
+describe('scripts/dev-tokens.ts', () => {
+  const MASTER_KEY = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64')
+  const dir = mkdtempSync(join(tmpdir(), 'nexgile-dev-tokens-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const script = async (args: string[], env: Record<string, string> = {}) => {
+    const proc = Bun.spawn(['bun', 'scripts/dev-tokens.ts', ...args], {
+      cwd: `${import.meta.dir}/..`,
+      env: { ...process.env, DATABASE_URL: w.t.url, NEXGILE_ENV: 'development', PLATFORM_MASTER_KEY: MASTER_KEY, OBJECT_STORAGE_DRIVER: 'fs', ...env },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+    return { out, err, code }
+  }
+  const lines = (out: string) => out.trim().split('\n').map((l) => l.trim().split(' '))
+
+  test('each member gets the token its address gives, the same at every run; a run extends it and lifts a revocation; refused outside development', async () => {
+    const o = await org()
+    const stranger = uniqueEmail('nobody')
+    const users = join(dir, 'users.json')
+    writeFileSync(users, JSON.stringify([{ email: o.owner.email, name: 'Owner' }, { email: o.viewer.email.toUpperCase(), name: 'Viewer' }, { email: stranger, name: 'Nobody' }]))
+    const expected = { owner: fixedDevToken(o.owner.email).token, viewer: fixedDevToken(o.viewer.email).token }
+    expect(expected.owner).not.toBe(expected.viewer)
+    expect(fixedDevToken(` ${o.viewer.email.toUpperCase()} `).token).toBe(expected.viewer)
+
+    // `list` needs no database and no configuration
+    const listed = await script(['list', '--users', users], { DATABASE_URL: '', NEXGILE_ENV: 'test' })
+    expect([listed.code, listed.err]).toEqual([0, ''])
+    expect(lines(listed.out)).toEqual([[o.owner.email, expected.owner], [o.viewer.email, expected.viewer], [stranger, fixedDevToken(stranger).token]])
+    expect((await get(expected.viewer, `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+
+    const first = await script(['ensure', '--org', o.org.slug, '--users', users])
+    expect(first.code).toBe(0)
+    expect(lines(first.out)).toEqual([[o.owner.email, expected.owner], [o.viewer.email, expected.viewer]])
+    expect(first.err).toContain(`skipped ${stranger}`)
+    minted.push(expected.owner, expected.viewer)
+    for (const token of [expected.owner, expected.viewer]) expect(token).toMatch(/^ngp_[A-Za-z0-9_-]{49}$/)
+    expect((await get(expected.viewer, `/api/v1/orgs/${o.org.id}`)).body.myRole).toBe('viewer')
+    expect((await get(expected.owner, `/api/v1/orgs/${o.org.id}`)).body.myRole).toBe('owner')
+    const rows = async () =>
+      (await w.t.admin`select name, revoked_at, expires_at from api_tokens where org_id = ${o.org.id} order by created_at`) as Array<{ name: string; revoked_at: Date | null; expires_at: Date }>
+    const audits = async () => ((await w.t.admin`select details from audit_events where org_id = ${o.org.id} and action = 'api_token.created'`) as Array<{ details: Record<string, unknown> }>).map((a) => a.details.source)
+    expect((await rows()).map((r) => r.name)).toEqual([FIXED_DEV_TOKEN_NAME, FIXED_DEV_TOKEN_NAME])
+    expect(await audits()).toEqual(['dev_script', 'dev_script'])
+
+    // a second run writes nothing new; a revoked token works again after it
+    await w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where org_id = ${o.org.id} and user_id = ${o.viewer.userId}`
+    const again = await script(['ensure', '--org', o.org.slug, '--users', users])
+    expect(again.code).toBe(0)
+    expect(lines(again.out)).toEqual(lines(first.out))
+    expect((await rows()).map((r) => r.revoked_at)).toEqual([null, null])
+    expect(await audits()).toEqual(['dev_script', 'dev_script'])
+
+    const test = await script(['ensure', '--org', o.org.slug, '--users', users], { NEXGILE_ENV: 'test' })
+    expect([test.code, test.out]).toEqual([1, ''])
+    expect(test.err).toContain('development only')
+    const nobody = join(dir, 'nobody.json')
+    writeFileSync(nobody, JSON.stringify([{ email: stranger, name: 'Nobody' }]))
+    const none = await script(['ensure', '--org', o.org.slug, '--users', nobody])
+    expect([none.code, none.out]).toEqual([1, ''])
+    for (const bad of [['ensure', '--users', users], ['list', '--org', o.org.slug], ['make'], ['ensure', '--org', o.org.slug, '--days', '3']]) {
+      expect([bad.join(' '), (await script(bad)).code]).toEqual([bad.join(' '), 2])
+    }
+    expect((await w.t.admin`select count(*)::int as n from api_tokens where org_id = ${o.org.id}`)[0].n).toBe(2)
+  }, 90_000)
 })
 
 describe('non-functional', () => {
