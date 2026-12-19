@@ -6,6 +6,9 @@
  *
  * Runs (TST-3.3) add 422 `invalid_test_run` (as a case's), `comment_required`, `cases_not_active` (the keys of the
  * cases that are not Active), 409 `run_completed` and `run_not_in_progress`, and the run's limit of 500 cases.
+ *
+ * Bugs (TST-5.2) add 422 `invalid_test_bug` (as a case's) and their limits: bugs of a project, work items of a bug and
+ * comments of a bug.
  */
 import { codeOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -27,6 +30,9 @@ const LIMIT_KEYS: Readonly<Record<string, string>> = {
   labels_per_project: 'specs.tests.errors.labelsPerProject',
   comments_per_case: 'specs.tests.errors.commentsPerCase',
   executions_per_run: 'specs.tests.errors.executionsPerRun',
+  bugs_per_project: 'specs.tests.bugs.errors.bugsPerProject',
+  work_items_per_bug: 'specs.tests.bugs.errors.workItemsPerBug',
+  comments_per_bug: 'specs.tests.bugs.errors.commentsPerBug',
 }
 
 const COMMENT_KEYS: Readonly<Record<string, string>> = {
@@ -55,10 +61,11 @@ export function testsProblem(error: unknown, keys: (id: string) => string | null
     const named = Array.isArray(cases) ? cases.map((c) => (c as { key?: unknown } | null)?.key).filter((k): k is string => typeof k === 'string') : []
     return { key: 'specs.tests.errors.casesNotActive', values: { keys: named.join(', ') || '—', count: Array.isArray(cases) ? cases.length : 0 } }
   }
-  if (code === 'invalid_test_case' || code === 'invalid_test_run' || (code === 'validation_failed' && faultsOfError(error).length > 0)) {
+  if (code === 'invalid_test_case' || code === 'invalid_test_run' || code === 'invalid_test_bug' || (code === 'validation_failed' && faultsOfError(error).length > 0)) {
     const faults = faultsOfError(error)
     const first = faults[0]
-    return { key: first?.key ?? 'specs.tests.errors.invalid', ...(first?.values ? { values: first.values } : {}), faults }
+    const fallback = code === 'invalid_test_bug' ? 'specs.tests.bugs.errors.invalid' : 'specs.tests.errors.invalid'
+    return { key: first?.key ?? fallback, ...(first?.values ? { values: first.values } : {}), faults }
   }
   if (code && Object.hasOwn(COMMENT_KEYS, code)) return { key: COMMENT_KEYS[code]! }
   if (code === 'limit_reached') {

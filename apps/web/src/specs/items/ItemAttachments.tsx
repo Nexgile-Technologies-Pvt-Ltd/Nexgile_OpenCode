@@ -3,7 +3,8 @@
  * `targetType="test_case"`): the files (at most 20), each a link that downloads it with its size and who attached it;
  * **Attach file** and **Delete** for people who may change the item (`workItem.write`) or the case (`tests.write`).
  * An execution's evidence (TST-3.3, `targetType="test_execution"`) is the same list with MP4 and WebM videos too, at
- * most 10 files; its **Add result** form uses `useItemAttachments` with its own drop zone and paste.
+ * most 10 files; its **Add result** form uses `useItemAttachments` with its own drop zone and paste. A bug's files
+ * (TST-5.2, `targetType="test_bug"`) are at most 20.
  *
  * Each picked file is uploaded with `uploadAttachment` (images, PDFs and text files up to 10 MB); its row says how far
  * it is, then "Checking…" while the server inspects it, and a failure keeps the row with its sentence, Retry when the
@@ -144,7 +145,7 @@ interface Running {
 }
 
 /** What an attachment list is of: a work item (read by its key), a test case or an execution (read by their ids). */
-export type ItemAttachmentTarget = 'work_item' | 'test_case' | 'test_execution'
+export type ItemAttachmentTarget = 'work_item' | 'test_case' | 'test_execution' | 'test_bug'
 
 export interface ItemAttachmentsState {
   view: Omit<ItemAttachmentsViewProps, 'canWrite' | 'accept' | 'max' | 'headingKey'>
@@ -181,7 +182,9 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
           ? await client.call('specs.testCases.attachments', { params: { orgId, caseId: itemId } })
           : targetType === 'test_execution'
             ? await client.call('specs.testExecutions.attachments', { params: { orgId, executionId: itemId } })
-            : await client.call('specs.attachments.listForItem', { params: { orgId, key: itemKey } })
+            : targetType === 'test_bug'
+              ? await client.call('specs.testBugs.attachments', { params: { orgId, bugId: itemId } })
+              : await client.call('specs.attachments.listForItem', { params: { orgId, key: itemKey } })
       if (alive.current) setItems(list.items)
     } catch {
       if (alive.current) setLoadFailed(true)
@@ -318,6 +321,7 @@ export function ItemAttachments({
       {...state.view}
       canWrite={canWrite}
       {...(evidence ? { accept: EVIDENCE_ACCEPT, max: ATTACHMENT_LIMITS.perTestExecution, headingKey: 'specs.tests.execution.evidence' } : {})}
+      {...(targetType === 'test_bug' ? { max: ATTACHMENT_LIMITS.perTestBug, headingKey: 'specs.tests.bugs.files' } : {})}
     />
   )
 }

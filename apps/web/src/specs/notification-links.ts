@@ -25,7 +25,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, specPath, specsHomePath, testCasePath, testRunPath, testRunsPath, testsPath, workItemPath } from './paths'
+import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, specPath, specsHomePath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, workItemPath } from './paths'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -53,6 +53,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.test_run.')) {
     const runId = payloadString(item, 'runId')
     return runId && isTestRunId(runId) ? testRunPath(org.slug, key, runId.toLowerCase()) : testRunsPath(org.slug, key)
+  }
+  // TST-5.2: a bug's notices open the bug
+  if (item.type.startsWith('specs.test_bug.')) {
+    const number = /^BUG-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'bugKey') ?? '')?.[1]
+    return number ? testBugPath(org.slug, key, Number(number)) : testBugsPath(org.slug, key)
   }
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home

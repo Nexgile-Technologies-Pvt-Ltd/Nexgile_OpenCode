@@ -94,6 +94,13 @@ describe('specsNotificationLink', () => {
     expect(link('specs.test_run.assigned', { ...run, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test("TST-5.2: a bug's notice opens the bug by its number, or the project's bugs without a usable key; never a URL of the payload", () => {
+    const bug = { projectId: 'p', projectKey: 'NEX', bugId: '01a2273d-97a2-7000-9e62-918f72541cb0', bugKey: 'BUG-12', actorName: 'Eddie' }
+    expect(link('specs.test_bug.assigned', bug)).toBe('/o/acme-dev/specs/NEX/tests/bugs/12')
+    for (const bugKey of ['BUG-0', 'bug-12', 'BUG-12/../x', 'TC-12', 12, undefined, 'BUG-1234567890']) expect(link('specs.test_bug.assigned', { ...bug, bugKey })).toBe('/o/acme-dev/specs/NEX/tests/bugs')
+    expect(link('specs.test_bug.assigned', { ...bug, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
   test('a payload URL is never used', () => {
     expect(link('specs.comment.mentioned', { url: 'https://evil.example/x', href: '//evil.example' })).toBe('/o/acme-dev/specs')
   })

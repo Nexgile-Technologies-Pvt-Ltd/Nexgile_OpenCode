@@ -11,6 +11,8 @@
  *   (one request, all or nothing).
  * - The execution panel (`ExecutionPanel`) opens at `?execution=<id>` in place of the table (Back closes it), records a
  *   result and moves to the tester's next Untested execution.
+ * - Bugs (TST-5.2): **+ Bug** in the header files a bug found in the run, and the **Bugs** view (`?view=bugs`, with its
+ *   search and filters by status, assignee and reporter in the address) lists the run's bugs in place of the executions.
  *
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
@@ -32,7 +34,9 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { testRunPath, testRunsPath } from '../paths'
+import { testBugPath, testRunPath, testRunsPath } from '../paths'
+import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
+import { bugFiltersOf, bugFiltersSearch, bugNumberOf, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
 import { EditTestRunDialog } from './EditTestRunDialog'
 import { ExecutionPanel, type Recorded } from './ExecutionPanel'
@@ -131,6 +135,38 @@ function RunActionsBar({ actions, busy, onAction }: { actions: readonly RunActio
   )
 }
 
+export type RunView = 'executions' | 'bugs'
+
+/** The view of a run page's address (`?view=bugs`). */
+export function runViewOf(search: string): RunView {
+  return new URLSearchParams(search).get('view') === 'bugs' ? 'bugs' : 'executions'
+}
+
+/** **Executions** and **Bugs**, as two buttons of which one is pressed. */
+function ViewSwitch({ view, onView }: { view: RunView; onView(view: RunView): void }) {
+  const { t } = useTranslation()
+  const views: Array<{ id: RunView; label: string }> = [
+    { id: 'executions', label: t('specs.tests.run.viewExecutions') },
+    { id: 'bugs', label: t('specs.tests.run.viewBugs') },
+  ]
+  return (
+    <div role="group" aria-label={t('specs.tests.run.viewLabel')} className="flex gap-1" data-run-views="">
+      {views.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          aria-pressed={view === v.id}
+          onClick={() => view !== v.id && onView(v.id)}
+          className={`rounded-md px-3 py-1 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${view === v.id ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/70 hover:bg-foreground/[0.04] hover:text-foreground'}`}
+          data-run-view={v.id}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export interface ExecutionsList {
   status: 'loading' | 'ready' | 'error'
   items: readonly TestExecutionSummary[]
@@ -159,6 +195,13 @@ export interface TestRunViewProps {
   assignBusy?: boolean
   /** The execution panel, in place of the table. */
   panel?: ReactNode
+  /** What the page shows below the header: the executions, or the run's bugs (TST-5.2). */
+  view?: RunView
+  /** The run's Bugs view. */
+  bugs?: ReactNode
+  onView?(view: RunView): void
+  /** **+ Bug**, for people who may write tests. */
+  onNewBug?(): void
   onAction(action: RunAction): void
   onFilters(next: ExecutionFilters): void
   onOpen(executionId: string): void
@@ -322,7 +365,10 @@ export function TestRunView(props: TestRunViewProps) {
               </>
             )}
           </dl>
-          <RunActionsBar actions={runActions(answer, rights)} busy={props.busy} onAction={props.onAction} />
+          <div className="flex flex-wrap items-start gap-2">
+            {props.onNewBug && rights.write && <SecondaryButton onClick={props.onNewBug} data-run-new-bug="">{t('specs.tests.bugs.new.open')}</SecondaryButton>}
+            <RunActionsBar actions={runActions(answer, rights)} busy={props.busy} onAction={props.onAction} />
+          </div>
         </div>
         <RunCounts counts={run.counts} />
       </section>
@@ -330,7 +376,8 @@ export function TestRunView(props: TestRunViewProps) {
         {props.notice}
         {props.problem && <TestsProblemNotice problem={props.problem} />}
       </div>
-      {props.panel ?? (
+      {!props.panel && props.onView && <ViewSwitch view={props.view ?? 'executions'} onView={props.onView} />}
+      {props.panel ?? (props.view === 'bugs' ? props.bugs : (
         <>
           <ExecutionFiltersBar filters={filters} people={people} onFilters={props.onFilters} />
           {tick && selected.size > 0 && <AssignBar count={selected.size} people={people} busy={Boolean(props.assignBusy)} onAssign={props.onAssign} />}
@@ -392,7 +439,7 @@ export function TestRunView(props: TestRunViewProps) {
             </SecondaryButton>
           )}
         </>
-      )}
+      ))}
     </div>
   )
 }
@@ -408,11 +455,31 @@ function readSearch(): string {
   return typeof window === 'undefined' ? '' : window.location.search
 }
 
-type Flash = { kind: 'created'; skipped: SkippedTestCase[] } | { kind: 'recorded'; recorded: Recorded; nextKey: string | null } | { kind: 'ended' } | { kind: 'assigned'; count: number } | { kind: 'saved'; added: number; skipped: SkippedTestCase[] } | { kind: 'started' }
+type Flash =
+  | { kind: 'created'; skipped: SkippedTestCase[] }
+  | { kind: 'recorded'; recorded: Recorded; nextKey: string | null }
+  | { kind: 'ended' }
+  | { kind: 'assigned'; count: number }
+  | { kind: 'saved'; added: number; skipped: SkippedTestCase[] }
+  | { kind: 'started' }
+  | { kind: 'bugFiled'; key: string }
 
-function FlashNotice({ flash }: { flash: Flash | null }) {
+/** "Filed BUG-3." with a link to the bug's page. */
+function FiledBug({ orgSlug, projectKey, bugKey }: { orgSlug: string; projectKey: string; bugKey: string }) {
+  const { t } = useTranslation()
+  const number = bugNumberOf(bugKey)
+  return (
+    <span data-run-bug-filed={bugKey}>
+      {t('specs.tests.bugs.filedNotice', { key: bugKey })}{' '}
+      {number && <ShellLink href={testBugPath(orgSlug, projectKey, number)} className="underline underline-offset-2">{t('specs.tests.bugs.openBug', { key: bugKey })}</ShellLink>}
+    </span>
+  )
+}
+
+function FlashNotice({ flash, orgSlug, projectKey }: { flash: Flash | null; orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
   if (!flash) return null
+  if (flash.kind === 'bugFiled') return <Notice tone="info"><FiledBug orgSlug={orgSlug} projectKey={projectKey} bugKey={flash.key} /></Notice>
   if (flash.kind === 'created') {
     return (
       <Notice tone="info">
@@ -430,6 +497,7 @@ function FlashNotice({ flash }: { flash: Flash | null }) {
         <span data-run-recorded={r.key}>
           {t('specs.tests.execution.saved', { key: r.key, result: t(RESULT_KEYS[r.result]) })}{' '}
           {flash.nextKey ? t('specs.tests.execution.next', { key: flash.nextKey }) : r.testerName ? t('specs.tests.execution.noneLeftFor', { name: r.testerName }) : t('specs.tests.execution.noneLeft')}
+          {r.bug && <> <FiledBug orgSlug={orgSlug} projectKey={projectKey} bugKey={r.bug.key} /></>}
         </span>
       </Notice>
     )
@@ -452,8 +520,11 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [answer, setAnswer] = useState<TestRunAnswer | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'notFound' | 'error'>('loading')
   const [loadProblem, setLoadProblem] = useState<TestsProblem | null>(null)
-  const [filters, setFilters] = useState<ExecutionFilters>(() => executionFiltersOf(readSearch()))
-  const [open, setOpen] = useState<string | null>(() => openExecutionOf(readSearch()))
+  const [view, setView] = useState<RunView>(() => runViewOf(readSearch()))
+  const [filters, setFilters] = useState<ExecutionFilters>(() => (runViewOf(readSearch()) === 'bugs' ? NO_EXECUTION_FILTERS : executionFiltersOf(readSearch())))
+  const [bugFilters, setBugFilters] = useState<BugFilters>(() => (runViewOf(readSearch()) === 'bugs' ? bugFiltersOf(readSearch()) : NO_BUG_FILTERS))
+  const [open, setOpen] = useState<string | null>(() => (runViewOf(readSearch()) === 'bugs' ? null : openExecutionOf(readSearch())))
+  const [filingBug, setFilingBug] = useState(false)
   const [list, setList] = useState<ExecutionsList>(EMPTY_LIST)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
@@ -472,6 +543,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
   const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const everyone = useMemo(() => members.items.map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const bugs = useBugList({ client, orgId: org.orgId, projectId: project.id, filters: bugFilters, scope: { run: runId }, enabled: view === 'bugs' })
   useEffect(() => {
     alive.current = true
     return () => {
@@ -529,18 +602,29 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
 
   // the address follows the filters (no history entry) and the open execution (a history entry, so Back closes it)
   useEffect(() => {
+    if (view !== 'executions') return
     const url = `${window.location.pathname}${runPageSearch(filters, open)}${window.location.hash}`
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
     const timer = setTimeout(() => void loadList(filters), filters.q ? SEARCH_SETTLE_MS : 0)
     return () => clearTimeout(timer)
     // the open execution changes the address only (below)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, loadList])
+  }, [filters, loadList, view])
+
+  // the Bugs view: its filters in the address after `view=bugs` (the list reads them itself)
+  useEffect(() => {
+    if (view !== 'bugs') return
+    const url = `${window.location.pathname}${bugFiltersSearch(bugFilters, { view: 'bugs' })}${window.location.hash}`
+    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
+  }, [bugFilters, view])
 
   useEffect(() => {
     const onPop = () => {
-      setFilters(executionFiltersOf(readSearch()))
-      setOpen(openExecutionOf(readSearch()))
+      const bugsView = runViewOf(readSearch()) === 'bugs'
+      setView(bugsView ? 'bugs' : 'executions')
+      setBugFilters(bugsView ? bugFiltersOf(readSearch()) : NO_BUG_FILTERS)
+      setFilters(bugsView ? NO_EXECUTION_FILTERS : executionFiltersOf(readSearch()))
+      setOpen(bugsView ? null : openExecutionOf(readSearch()))
       // "Saved TC-2: Fail. Next untested: TC-3" is not true of the page Back leads to
       setFlash(null)
     }
@@ -557,11 +641,22 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
 
   const refresh = () => {
     void loadRun()
-    void loadList(filters)
+    if (view === 'bugs') bugs.reload()
+    else void loadList(filters)
+  }
+
+  /** Executions or Bugs: a history entry, so Back shows the other view again. */
+  const switchView = (next: RunView) => {
+    setFlash(null)
+    setProblem(null)
+    const search = next === 'bugs' ? bugFiltersSearch(bugFilters, { view: 'bugs' }) : runPageSearch(filters, null)
+    window.history.pushState(null, '', `${window.location.pathname}${search}${window.location.hash}`)
+    setOpen(null)
+    setView(next)
   }
 
   useProjectEvents(org.orgId, project.id, () => {
-    if (busy || dialog) return
+    if (busy || dialog || filingBug) return
     refresh()
   })
 
@@ -661,7 +756,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           collapsed={collapsed}
           now={now}
           busy={busy}
-          notice={open ? null : <FlashNotice flash={flash} />}
+          notice={open ? null : <FlashNotice flash={flash} orgSlug={org.slug} projectKey={project.key} />}
           problem={open ? null : problem}
           assignBusy={assignBusy}
           panel={
@@ -675,7 +770,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
                 executionId={open}
                 client={client}
                 people={people}
-                flash={flash?.kind === 'recorded' ? <FlashNotice flash={flash} /> : null}
+                flash={flash?.kind === 'recorded' ? <FlashNotice flash={flash} orgSlug={org.slug} projectKey={project.key} /> : null}
                 onClose={() => {
                   setFlash(null)
                   openExecution(null)
@@ -695,6 +790,31 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
                 }}
               />
             ) : null
+          }
+          view={view}
+          onView={switchView}
+          onNewBug={() => {
+            setFlash(null)
+            setFilingBug(true)
+          }}
+          bugs={
+            <BugsSection
+              orgSlug={org.slug}
+              projectKey={project.key}
+              filters={bugFilters}
+              list={bugs.list}
+              writers={people}
+              members={everyone}
+              now={now}
+              showRun={false}
+              empty={t('specs.tests.bugs.emptyRun')}
+              onFilters={(next) => {
+                setFlash(null)
+                setBugFilters(next)
+              }}
+              onMore={() => void bugs.more()}
+              onRetry={bugs.reload}
+            />
           }
           onAction={(action) => void act(action)}
           onFilters={(next) => {
@@ -729,6 +849,22 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
             })
           }
           onAssign={(testerId) => void assign(testerId)}
+        />
+      )}
+      {answer && filingBug && (
+        <NewBugDialog
+          orgId={org.orgId}
+          projectId={project.id}
+          client={client}
+          people={people}
+          where={{ runId }}
+          whereLabel={<>{t('specs.tests.bugs.new.fromRun')} <span {...nameProps(answer.run.name, 200)} /></>}
+          onClose={() => setFilingBug(false)}
+          onCreated={(created) => {
+            setFilingBug(false)
+            setFlash({ kind: 'bugFiled', key: created.bug.key })
+            if (view === 'bugs') bugs.reload()
+          }}
         />
       )}
       {answer && dialog === 'edit' && (

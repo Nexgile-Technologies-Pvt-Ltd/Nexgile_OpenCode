@@ -42,6 +42,8 @@ import ProjectHistoryPage from './versions/ProjectHistoryPage'
 import WorkItemPage from './items/WorkItemPage'
 import TestCasePage from './tests/TestCasePage'
 import TestCasesPage from './tests/TestCasesPage'
+import TestBugPage from './tests/TestBugPage'
+import TestBugsPage from './tests/TestBugsPage'
 import TestRunPage from './tests/TestRunPage'
 import TestRunsPage from './tests/TestRunsPage'
 import MyWorkPage from './views/MyWorkPage'
@@ -135,6 +137,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <TestRunsPage key={`${route.key}/tests/runs`} projectKey={route.key} />
     case 'testRun':
       return <TestRunPage key={`${route.key}/tests/runs/${route.runId}`} projectKey={route.key} runId={route.runId} />
+    case 'testBugs':
+      return <TestBugsPage key={`${route.key}/tests/bugs`} projectKey={route.key} />
+    case 'testBug':
+      return <TestBugPage key={`${route.key}/tests/bugs/${route.number}`} projectKey={route.key} number={route.number} />
     case 'feedback':
       return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':

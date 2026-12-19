@@ -46,6 +46,8 @@
  *   '<KEY>/tests/cases/<n>'              a test case, `TC-<n>` (TST-1)
  *   '<KEY>/tests/runs'                   the project's test runs (TST-3), with the list's filters in `?…`
  *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
+ *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
+ *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -120,6 +122,9 @@ export type SpecsRoute =
   /** TST-3: the project's test runs, and one run by its id. */
   | { page: 'testRuns'; key: string }
   | { page: 'testRun'; key: string; runId: string }
+  /** TST-5: the project's bugs, and one bug by its number (`BUG-3` is 3). */
+  | { page: 'testBugs'; key: string }
+  | { page: 'testBug'; key: string; number: number }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -243,6 +248,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === 'runs') {
       if (fourth === undefined) return { page: 'testRuns', key }
       return UUID.test(fourth) ? { page: 'testRun', key, runId: fourth.toLowerCase() } : NOT_FOUND
+    }
+    if (third === 'bugs') {
+      if (fourth === undefined) return { page: 'testBugs', key }
+      return TEST_CASE_NUMBER.test(fourth) ? { page: 'testBug', key, number: Number(fourth) } : NOT_FOUND
     }
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
@@ -436,6 +445,16 @@ export function testRunsPath(orgSlug: string, key: string, search = ''): string 
 /** A test run, by its id, with the table's filters and the open execution when given (`?execution=<id>`). */
 export function testRunPath(orgSlug: string, key: string, runId: string, search = ''): string {
   return `${testRunsPath(orgSlug, key)}/${enc(runId)}${search}`
+}
+
+/** The project's bugs (TST-5), with the list's filters when given (`?status=unresolved`, `tests/bugs-model.ts`). */
+export function testBugsPath(orgSlug: string, key: string, search = ''): string {
+  return `${testsPath(orgSlug, key)}/bugs${search}`
+}
+
+/** A bug, by its number (`BUG-3` is 3): the address the API's work items, MCP answers and emails use too. */
+export function testBugPath(orgSlug: string, key: string, number: number): string {
+  return `${testBugsPath(orgSlug, key)}/${number}`
 }
 
 /** The project's feedback inbox (SAG-05), with the inbox's filters when given (`?status=new`, `feedback/model.ts`). */

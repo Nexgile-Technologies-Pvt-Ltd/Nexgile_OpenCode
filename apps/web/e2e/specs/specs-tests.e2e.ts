@@ -25,6 +25,14 @@
  *   holds every execution although the page was filtered, with a formula comment as text. The case's page lists the
  *   run. At 320 px the actions are in the "…" menu and nothing scrolls sideways; axe on each page; with `specs.tests`
  *   off the runs list says Tests are off.
+ * - Bugs (TST-5.2): **Report & file bug** on a Fail saves the result and the bug in one change (its description follows
+ *   the comment; a double click files one); Blocked offers it in the menu and refuses an emptied description before
+ *   sending; **Log bug** and **+ Bug** file the others. The run's **Bugs** view filters by status, assignee, reporter and
+ *   words, in the address. The bug's page shows its run, execution, case and evidence; an over-long title is refused
+ *   there; **Promote to work item → Create** makes a work item of type Bug with the bug's context and a link back and
+ *   makes it Planned; the only item moved to Done resolves it with a retest comment. Declined asks why. A Viewer reads
+ *   without a control and is refused (403); another organisation gets not found; 320 px; axe; Tests off; a confirmed
+ *   delete.
  */
 import type { Page } from '@playwright/test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
@@ -675,4 +683,276 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   } finally {
     await setFlag('specs.tests', '--remove-deny-org', team.orgSlug)
   }
+})
+
+const bugsUrl = (team: SpecsTeam, key: string, search = '') => `${specsPaths.project(team.orgSlug, key)}/tests/bugs${search}`
+const bugUrl = (team: SpecsTeam, key: string, n: number) => `${specsPaths.project(team.orgSlug, key)}/tests/bugs/${n}`
+
+test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s Bugs view filters in the address; Promote → Create, the item Done resolves the bug with a retest comment; Declined asks why; a Viewer reads, another organisation gets not found; 320 px; axe', async ({ browser, specsTeam }) => {
+  test.slow()
+  const OTHER = 'member@acme.test'
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: OTHER, orgRole: 'editor' },
+    { email: VIEWER, orgRole: 'viewer' },
+  ])
+  const target = await editorSpec(team, { [EDITOR]: 'editor', [OTHER]: 'editor', [VIEWER]: 'viewer' }, 'BG')
+  const key = target.project.key
+  const cases: TestCase[] = []
+  for (const title of ['Dark mode sticks', 'Pay by card', 'Sign out']) cases.push(await newCase(team, target, { title, status: 'active' }))
+  const editor = team.people[EDITOR]!.page
+  const editorId = userIdOf(team, EDITOR)
+  const otherId = userIdOf(team, OTHER)
+  const asEditor = clientOf(team, team.people[EDITOR]!)
+  const made = await asEditor.call('specs.testRuns.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { name: 'Release 2.5 smoke', caseIds: cases.map((c) => c.id), testerId: editorId } })
+  const runId = made.run.id
+  await asEditor.call('specs.testRuns.start', { params: { orgId: team.orgId, runId } })
+  const executions = (await asEditor.call('specs.testRuns.executions', { params: { orgId: team.orgId, runId }, query: { limit: 100, groupBy: 'none' } })).items
+
+  // the run's Bugs view, empty
+  await editor.goto(runUrl(team, key, runId, '?view=bugs'))
+  await expect(editor.locator('[data-run-view="bugs"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(editor.locator('[data-bugs-empty]')).toHaveText(en('specs.tests.bugs.emptyRun'))
+  await expectNoSeriousViolations(editor)
+  await editor.locator('[data-run-view="executions"]').click()
+  await expect(editor.locator('[data-execution-row]')).toHaveCount(3)
+
+  // Fail with a screenshot, then Report & file bug: its description follows the comment; a double click saves one
+  let patches = 0
+  editor.on('request', (r) => {
+    if (r.method() === 'PATCH' && /\/test-executions\//.test(new URL(r.url()).pathname)) patches++
+  })
+  await editor.locator('[data-execution-open="TC-1"]').click()
+  await editor.locator('[data-record="fail"]').click()
+  const form = editor.locator('[data-add-result]')
+  await form.locator('[data-add-result-comment]').fill('The page stays light after a reload 🌙')
+  await form.locator('[data-item-attach-input]').setInputFiles({ name: 'light.png', mimeType: 'image/png', buffer: PNG })
+  await expect(form.locator('[data-item-attachment]')).toHaveCount(1, { timeout: 30_000 })
+  await form.locator('[data-add-result-file-bug]').click()
+  const bugFields = form.locator('[data-add-result-bug]')
+  await expect(bugFields.locator('[data-bug-description-input]')).toHaveValue('The page stays light after a reload 🌙')
+  await form.locator('[data-add-result-comment]').fill('The page stays light after a reload 🌙 (Chrome)')
+  await expect(bugFields.locator('[data-bug-description-input]')).toHaveValue('The page stays light after a reload 🌙 (Chrome)')
+  await bugFields.locator('[data-bug-title-input]').fill('Dark mode is lost — 深色模式丢失')
+  await bugFields.locator('[data-bug-assignee-input]').selectOption(otherId)
+  await expectNoSeriousViolations(editor)
+  await form.locator('[data-add-result-save="bug"]').dblclick()
+  await expect(editor.locator('[data-run-recorded="TC-1"] [data-run-bug-filed="BUG-1"]')).toBeVisible()
+  await expect(editor.locator('[data-execution="TC-2"]')).toBeVisible()
+  expect(patches).toBe(1)
+  const bug1 = (await asEditor.call('specs.testBugs.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: { q: 'BUG-1', limit: 1 } })).items[0]!
+  expect([bug1.title, bug1.status, bug1.assignee?.id, bug1.reporter?.id, bug1.run?.id, bug1.execution?.id, bug1.execution?.result, bug1.case?.key]).toEqual(['Dark mode is lost — 深色模式丢失', 'unresolved', otherId, editorId, runId, executions[0]!.id, 'fail', 'TC-1'])
+
+  // Blocked with Report & file bug from the menu: an emptied description is refused before anything is sent; "Don't
+  // file a bug" saves the result alone
+  await editor.locator('[data-record="blocked"]').click()
+  await form.locator('[data-add-result-comment]').fill('Waiting for the card terminal')
+  await form.locator('[data-add-result-menu] summary').click()
+  await form.locator('[data-add-result-file-bug]').click()
+  await bugFields.locator('[data-bug-description-input]').fill('   ')
+  await form.locator('[data-add-result-save="bug"]').click()
+  await expect(form.locator('[data-case-fault="fileBug.description"]')).toHaveText(en('specs.tests.errors.required'))
+  expect(patches).toBe(1)
+  await form.locator('[data-add-result-bug-cancel]').click()
+  await expect(bugFields).toHaveCount(0)
+  await form.locator('[data-add-result-save]').click()
+  await expect(editor.locator('[data-execution="TC-3"]')).toBeVisible()
+  expect(patches).toBe(2)
+  // the API refuses a bug without a description too
+  await expect(asEditor.call('specs.testBugs.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { description: '  ', runId } })).rejects.toMatchObject({ status: 422, code: 'invalid_test_bug' })
+
+  // Log bug on the recorded Blocked execution: the dialog starts with its comment; the panel lists the execution's bug
+  await editor.locator('[data-execution-close]').click()
+  await editor.locator('[data-execution-open="TC-2"]').click()
+  const tc2 = editor.locator('[data-execution="TC-2"]')
+  await tc2.locator('[data-log-bug]').click()
+  const logDialog = editor.locator('[data-settings-dialog="new-test-bug"]')
+  await expect(logDialog.locator('[data-bug-description-input]')).toHaveValue('Waiting for the card terminal')
+  await expect(logDialog.locator('[data-new-bug-where]')).toContainText('TC-2')
+  await expectNoSeriousViolations(editor)
+  await logDialog.locator('[data-create-bug]').dblclick()
+  await expect(tc2.locator('[data-execution-bug-filed="BUG-2"]')).toBeVisible()
+  await expect(tc2.locator('[data-execution-bug="BUG-2"]')).toBeVisible()
+  await tc2.locator('[data-execution-close]').click()
+
+  // + Bug in the run's header (found in the run, no execution)
+  await editor.locator('[data-run-new-bug]').click()
+  const newDialog = editor.locator('[data-settings-dialog="new-test-bug"]')
+  await newDialog.locator('[data-create-bug]').click()
+  await expect(newDialog.locator('[data-case-fault="description"]')).toBeVisible()
+  await newDialog.locator('[data-bug-description-input]').fill('The footer covers the **Pay** button on small screens <script>x</script>')
+  await newDialog.locator('[data-create-bug]').click()
+  await expect(editor.locator('[data-run-bug-filed="BUG-3"]')).toBeVisible()
+
+  // the run's Bugs view: three bugs; status, assignee and reporter filters and a search live in the address
+  await editor.locator('[data-run-view="bugs"]').click()
+  await expect(editor).toHaveURL(/[?&]view=bugs/)
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(3)
+  await editor.locator('[data-bugs-filter="assignee"]').selectOption(otherId)
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
+  await expect(editor.locator('[data-bug-row="BUG-1"]')).toBeVisible()
+  await expect(editor).toHaveURL(new RegExp(`[?&]assignee=${otherId}`))
+  await editor.locator('[data-bugs-filter="assignee"]').selectOption('none')
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(2)
+  await editor.locator('[data-bugs-filter="reporter"]').selectOption(otherId)
+  await expect(editor.locator('[data-bugs-empty]')).toHaveText(en('specs.tests.bugs.noMatch'))
+  await editor.locator('[data-bugs-filter="reporter"]').selectOption('me')
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(2)
+  await editor.locator('[data-bugs-search]').fill('footer')
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
+  await expect(editor.locator('[data-bug-row="BUG-3"]')).toBeVisible()
+  await editor.reload()
+  await expect(editor.locator('[data-bugs-search]')).toHaveValue('footer')
+  await expect(editor.locator('[data-bugs-filter="reporter"]')).toHaveValue('me')
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
+  // markup in a description is text
+  await expect(editor.locator('[data-bug-row="BUG-3"]')).toContainText('<script>x</script>')
+  await editor.locator('[data-bugs-clear]').click()
+  await editor.locator('[data-bugs-filter="status"]').selectOption('unresolved')
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(3)
+  await expectNoSeriousViolations(editor)
+  // Back leads to the executions
+  await editor.goBack()
+  await expect(editor.locator('[data-execution-row]')).toHaveCount(3)
+
+  // the bug's page: where it was found, the execution's evidence, the title in two scripts
+  await editor.goto(bugUrl(team, key, 1))
+  const page1 = editor.locator('[data-test-bug="BUG-1"]')
+  await expect(editor.locator('[data-bug-title]')).toHaveText('Dark mode is lost — 深色模式丢失')
+  await expect(page1.locator('[data-bug-found-run]')).toHaveText('Release 2.5 smoke')
+  await expect(page1.locator('[data-bug-found-case]')).toContainText('TC-1')
+  await expect(page1.locator('[data-bug-found-execution]')).toHaveAttribute('href', new RegExp(`execution=${executions[0]!.id}`))
+  await expect(page1.locator('[data-bug-evidence] [data-item-attachment-link]')).toHaveText('light.png')
+  await expectNoSeriousViolations(editor)
+  // a title over 300 characters is refused on the page, nothing sent, even a pasted one of emoji the field cuts
+  let bugPatches = 0
+  editor.on('request', (r) => {
+    if (r.method() === 'PATCH' && /\/test-bugs\//.test(new URL(r.url()).pathname)) bugPatches++
+  })
+  await page1.locator('[data-bug-field="title"]').fill('🐛'.repeat(400))
+  await page1.locator('[data-bug-field="title"]').press('Enter')
+  await expect(page1.locator('[data-case-fault="title"]')).toHaveText(en('specs.tests.errors.tooLong').replace('{{max, number}}', '300'))
+  await page1.locator('[data-bug-field="title"]').press('Escape')
+  await expect(page1.locator('[data-case-fault="title"]')).toHaveCount(0)
+  await expect(page1.locator('[data-bug-field="title"]')).toHaveValue('Dark mode is lost — 深色模式丢失')
+  expect(bugPatches).toBe(0)
+
+  // Promote → Create: a work item of type Bug in the backlog with the bug's context and a link back; the bug is Planned
+  await page1.locator('[data-bug-create-item]').dblclick()
+  await expect(page1.locator('[data-bug-item-made]')).toBeVisible()
+  await expect(page1).toHaveAttribute('data-bug-current-status', 'planned')
+  await expect(page1.locator('[data-bug-work-item]')).toHaveCount(1)
+  const itemKey = (await page1.locator('[data-bug-work-item]').getAttribute('data-bug-work-item'))!
+  const item = await clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key: itemKey } })
+  expect([item.type, item.status]).toEqual(['bug', 'backlog'])
+  expect(item.description.purpose).toContain(`/tests/bugs/1`)
+  expect(item.description.purpose).toContain('Dark mode sticks')
+  expect(item.description.purpose).toContain('The page stays light after a reload 🌙 (Chrome)')
+
+  // link an existing work item by a key typed in lower case, then unlink it
+  const fix = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Keep the theme in a cookie' } })
+  await page1.locator('[data-bug-link-input]').fill(fix.key.toLowerCase())
+  await page1.locator('[data-bug-link]').click()
+  await expect(page1.locator('[data-bug-work-item]')).toHaveCount(2)
+  await page1.locator(`[data-bug-unlink="${fix.key}"]`).click()
+  await expect(page1.locator('[data-bug-work-item]')).toHaveCount(1)
+  // a key the project does not have is refused with its own sentence (the browser logs the 422)
+  team.people[EDITOR]!.consoleGuard.allow(/\/test-bugs\/[^/]+\/work-items/)
+  await page1.locator('[data-bug-link-input]').fill('BG-999')
+  await page1.locator('[data-bug-link]').click()
+  await expect(page1.locator('[data-tests-problem]')).toHaveText(en('specs.tests.bugs.errors.workItemNotInProject'))
+
+  // the only linked item moves to Done: the bug becomes Resolved, and the discussion says a retest is needed
+  const now = await clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key: itemKey } })
+  await clientOf(team).call('specs.workItems.update', { params: { orgId: team.orgId, key: itemKey }, body: { version: now.version, status: 'done' } })
+  await expect.poll(async () => {
+    await editor.goto(bugUrl(team, key, 1))
+    await page1.waitFor()
+    return page1.getAttribute('data-bug-current-status')
+  }, { timeout: 30_000, message: 'the bug is resolved once its only work item is Done' }).toBe('resolved')
+  await expect(page1.locator('[data-bug-comment-source="automation"]')).toContainText(itemKey)
+  await page1.locator('[data-bug-logs]').click()
+  await expect(page1.locator('[data-bug-event="status"][data-bug-event-source="automation"]')).toBeVisible()
+
+  // Declined asks why first (an empty reason is refused); its reason is shown as written
+  await editor.goto(bugUrl(team, key, 3))
+  const page3 = editor.locator('[data-test-bug="BUG-3"]')
+  await page3.locator('[data-bug-field="status"]').selectOption('declined')
+  await page3.locator('[data-bug-decline-save]').click()
+  await expect(page3.locator('[data-case-fault="declinedReason"]')).toBeVisible()
+  await page3.locator('[data-bug-decline-reason]').fill('Covered by the redesign — <b>later</b>')
+  await expectNoSeriousViolations(editor)
+  await page3.locator('[data-bug-decline-save]').click()
+  await expect(page3).toHaveAttribute('data-bug-current-status', 'declined')
+  await expect(page3.locator('[data-bug-declined-reason]')).toHaveText('Covered by the redesign — <b>later</b>')
+
+  // Tests → Bugs: the project's bugs, by status
+  await editor.goto(bugsUrl(team, key))
+  await expect(editor.locator('[data-tests-nav-link="bugs"]')).toHaveAttribute('aria-current', 'page')
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(3)
+  await editor.locator('[data-bugs-filter="status"]').selectOption('resolved')
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
+  await expect(editor).toHaveURL(/[?&]status=resolved/)
+  await expectNoSeriousViolations(editor)
+
+  // a Viewer reads the bug without a control and may not promote it (403, nothing made); another organisation: not found
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(bugUrl(team, key, 2))
+  const seen = viewer.locator('[data-test-bug="BUG-2"]')
+  await expect(seen.locator('[data-bug-found-case]')).toContainText('TC-2')
+  await expect(seen.locator('select, [data-bug-promote], [data-bug-comment-input], [data-bug-delete], [data-item-attach]')).toHaveCount(0)
+  await expectNoSeriousViolations(viewer)
+  const bug2 = (await asEditor.call('specs.testBugs.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: { q: 'BUG-2', limit: 1 } })).items[0]!
+  await expect(clientOf(team, team.people[VIEWER]!).call('specs.testBugs.linkWorkItem', { params: { orgId: team.orgId, bugId: bug2.id }, body: { create: true } })).rejects.toMatchObject({ status: 403 })
+  expect((await asEditor.call('specs.testBugs.get', { params: { orgId: team.orgId, bugId: bug2.id } })).bug.workItems).toEqual([])
+  await viewer.goto(runUrl(team, key, runId))
+  await expect(viewer.locator('[data-execution-row]')).toHaveCount(3)
+  await expect(viewer.locator('[data-run-new-bug]')).toHaveCount(0)
+  const outsiderContext = await browser.newContext()
+  try {
+    const outsider = await outsiderContext.newPage()
+    await signInAs(outsider, OUTSIDER)
+    await outsider.goto(bugUrl(team, key, 1))
+    await expect(outsider.getByRole('heading', { name: en('web.shell.notFound.title') })).toBeVisible()
+    await expect(outsider.locator('[data-test-bug]')).toHaveCount(0)
+  } finally {
+    await outsiderContext.close()
+  }
+
+  // 320 px: the list and the bug's page do not scroll sideways
+  await editor.setViewportSize({ width: 320, height: 800 })
+  await editor.goto(bugsUrl(team, key))
+  await expect(editor.locator('[data-bug-row]')).toHaveCount(3)
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expectNoSeriousViolations(editor)
+  await editor.goto(bugUrl(team, key, 1))
+  await expect(page1).toBeVisible()
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expectNoSeriousViolations(editor)
+  await editor.setViewportSize({ width: 1280, height: 900 })
+
+  // with Tests off for this organisation the bug's page says so, without a Retry that cannot help
+  team.people[EDITOR]!.consoleGuard.allow(/\/test-bugs/)
+  await setFlag('specs.tests', '--deny-org', team.orgSlug)
+  try {
+    await expect.poll(async () => {
+      await editor.goto(bugUrl(team, key, 1))
+      await editor.locator('[data-test-bug], [data-tests-problem]').first().waitFor()
+      return (await editor.locator('[data-tests-problem]').count()) > 0 ? await editor.locator('[data-tests-problem]').getAttribute('data-tests-problem') : null
+    }, { timeout: 30_000, message: "the bug's page says Tests are off" }).toBe('specs.tests.errors.disabled')
+    await expect(editor.locator('[data-bug-load-retry]')).toHaveCount(0)
+  } finally {
+    await setFlag('specs.tests', '--remove-deny-org', team.orgSlug)
+  }
+
+  // the project's owner deletes a bug after a confirmation; it is gone from the list
+  const owner = team.owner.page
+  await owner.goto(bugUrl(team, key, 2))
+  await owner.locator('[data-bug-delete]').click()
+  const confirm = owner.locator('[data-settings-dialog="delete-test-bug"]')
+  await expectNoSeriousViolations(owner)
+  await confirm.getByRole('button', { name: en('specs.tests.bugs.delete') }).click()
+  await expect(owner).toHaveURL(new RegExp(`/tests/bugs$`))
+  await expect(owner.locator('[data-bug-row]')).toHaveCount(2)
+  await expect(owner.locator('[data-bug-row="BUG-2"]')).toHaveCount(0)
 })

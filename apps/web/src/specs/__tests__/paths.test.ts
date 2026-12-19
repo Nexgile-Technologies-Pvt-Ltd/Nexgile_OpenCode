@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -68,6 +68,9 @@ describe('matchSpecsRoute', () => {
     ['NEX/tests/runs', { page: 'testRuns', key: 'NEX' }],
     ['NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0', { page: 'testRun', key: 'NEX', runId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
     ['NEX/tests/runs/01A2273D-97A2-7000-9E62-918F72541CB0', { page: 'testRun', key: 'NEX', runId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
+    // TST-5.2: the bugs (the filters are the query string) and one bug by its number
+    ['NEX/tests/bugs', { page: 'testBugs', key: 'NEX' }],
+    ['NEX/tests/bugs/7', { page: 'testBug', key: 'NEX', number: 7 }],
   ])('%p', (rest, route) => {
     expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
   })
@@ -76,6 +79,7 @@ describe('matchSpecsRoute', () => {
     'nex', 'N', 'NEXGILE', '1AB', 'NE-X', 'new/x', 'NEX/', 'NEX/unknown', 'NEX/settings/billing', 'NEX/settings/general/x',
     'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
+    'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
     'NEX/features/', 'NEX/features/Checkout', 'NEX/features/checkout.md', 'NEX/features/-x', 'NEX/features/../x', `NEX/features/${'a'.repeat(65)}`, 'NEX/features/web/checkout', 'nex/features',
@@ -147,6 +151,9 @@ describe('paths', () => {
     expect(testRunPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0')).toBe('/o/acme-dev/specs/NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0')
     expect(testRunPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0', '?execution=x')).toBe('/o/acme-dev/specs/NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0?execution=x')
     expect(testRunPath('acme-dev', 'NEX', 'a/b')).toBe('/o/acme-dev/specs/NEX/tests/runs/a%2Fb')
+    expect(testBugsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/tests/bugs')
+    expect(testBugsPath('acme-dev', 'NEX', '?status=unresolved')).toBe('/o/acme-dev/specs/NEX/tests/bugs?status=unresolved')
+    expect(testBugPath('acme-dev', 'NEX', 3)).toBe('/o/acme-dev/specs/NEX/tests/bugs/3')
   })
 
   test("the public feedback form is outside the area, at WEB-01's /f/:orgId/:token, and its parts are encoded", () => {

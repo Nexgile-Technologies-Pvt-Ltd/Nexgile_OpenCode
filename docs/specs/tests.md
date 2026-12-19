@@ -53,7 +53,8 @@ their notifications (`specs.test_case.assigned`); a mention tells the person men
 ## In the web app
 
 The **Tests** tab of a spec project (`/o/<organisation>/specs/<project>/tests`, `apps/web/src/specs/tests/`) is shown
-to everyone with a role on the project while the organisation's Tests are on.
+to everyone with a role on the project while the organisation's Tests are on. Its sub-tabs are **Test cases**,
+**Test runs** ([Test runs](#test-runs)) and **Bugs** ([Bugs in the web app](#bugs-in-the-web-app)).
 
 **The list** (`TestCasesPage.tsx`):
 
@@ -349,6 +350,38 @@ The work is done by the subscriber `tests.bug-resolution` of the project's activ
 
 Every change writes an activity and audit entry (`specs.test_bug.created`, `.updated`, `.resolved`, `.deleted`,
 `.commented`; ids, keys, statuses and field names, never a title, a description or a comment's text).
+
+### Bugs in the web app
+
+The Tests tab has a third sub-tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`), and each bug its page
+(`/tests/bugs/<n>`, `TestBugPage.tsx`, TST-5.2).
+
+- **The list**: each bug with its key and title, status, assignee, reporter, where it was found (the run, the case and
+  the execution's result) and when it was filed, newest first. **Search** by words of the title or description or a
+  key (`BUG-3`), and filter by status, assignee (**Me**, **Nobody** or a member) and reporter (**Me** or a member). The
+  search and the filters live in the address (`?q=&status=&assignee=&reporter=`), so a copied link, a reload and Back
+  show the same list. People with `tests.write` file a bug found outside a run with **+ Bug**; its page opens.
+- **A run's page** has **+ Bug** in its header (a bug found in the run) and two views: **Executions** and **Bugs**
+  (`?view=bugs`, with the same search and filters in the address), which lists the run's bugs. Back goes from one view
+  to the other.
+- **Add result** offers **Report & file bug**: a button next to **Save result** for Fail, and in the menu (**▾**) next
+  to it for Blocked, Skipped and Invalid. It adds the bug's title (optional), description and assignee to the form; the
+  description follows the comment until it is edited, and **Save result and file bug** saves both in one change, after
+  the uploads. **Don't file a bug** goes back to the result alone. The run's notice names the bug with a link.
+- **Log bug** on a recorded execution other than Pass (also once the run has ended) opens the same dialog as **+ Bug**,
+  starting with the execution's comment; the execution's panel lists its bugs.
+- **The bug's page**: the title (saved when the field is left or Enter is pressed; empty shows the description's first
+  line), the status (Declined asks for its reason first), the assignee, the reporter and where it was found (links to
+  the run, to the execution in the run and to the case), the description (Markdown, with **Edit**), the execution's
+  evidence it was filed with (read only: the files are the execution's), its own **Files**, its **Work items** (each
+  with its status, made from the bug or linked, a deleted one struck through, **Unlink**) with **Promote to work item**
+  (link a work item by its key, or **Create a work item** for people who may write work items), the discussion with
+  mentions, the history behind **Show logs**, and **Delete bug** for admins after a confirmation.
+- Every field is checked as the API checks it before anything is sent; a field takes any text within its limit, emoji
+  too. A change made meanwhile (409) keeps the person's change and offers **Reload and apply my change again**. The
+  pages read the bugs again when the project's event stream says something changed, so a bug resolved by itself shows
+  as Resolved with its comment. People without `tests.write` see the same pages without a control; while Tests are off
+  the pages say so.
 
 ### Bugs in the API
 

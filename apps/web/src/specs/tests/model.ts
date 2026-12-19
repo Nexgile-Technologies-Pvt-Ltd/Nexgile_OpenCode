@@ -259,9 +259,12 @@ const OTHER_RULE_KEYS: Readonly<Record<string, string>> = {
   // TST-3: a case named twice in a run's testers, a comment sent with Untested
   not_in_run: 'specs.tests.errors.notInRun',
   untested: 'specs.tests.errors.untestedComment',
+  // TST-5: a bug filed with Pass or Untested, a run that is not the execution's
+  result: 'specs.tests.bugs.errors.result',
+  not_the_execution_run: 'specs.tests.bugs.errors.notTheExecutionRun',
 }
 
-/** A 422 `invalid_test_case` or `invalid_test_run` (or 400 `validation_failed`) answer's problems as faults, or [] for any other failure. */
+/** A 422 `invalid_test_case`, `invalid_test_run` or `invalid_test_bug` (or 400 `validation_failed`) answer's problems as faults, or [] for any other failure. */
 export function faultsOfError(error: unknown): CaseFault[] {
   const details = (error as { details?: unknown; code?: string } | null)?.details as { field?: unknown; rule?: unknown; max?: unknown; problems?: unknown } | undefined
   if (!details || typeof details !== 'object') return []
@@ -273,7 +276,16 @@ export function faultsOfError(error: unknown): CaseFault[] {
     if (typeof field !== 'string' || typeof rule !== 'string') continue
     // a run's tester or owner (TST-3) who may not write tests, as a case's default assignee
     const runPerson = rule === 'not_a_writer' && /^body\.(testerId|testers|ownerId)/.test(field)
-    const key = runPerson ? 'specs.tests.errors.testerNotAWriter' : ((RULE_KEYS as Record<string, string>)[rule] ?? OTHER_RULE_KEYS[rule] ?? 'specs.tests.errors.invalid')
+    // a bug's assignee (TST-5), and a work item to link that the project does not have
+    const bugAssignee = rule === 'not_a_writer' && /^body\.(fileBug\.)?assigneeId$/.test(field)
+    const bugItem = rule === 'not_in_project' && field === 'body.workItem'
+    const key = runPerson
+      ? 'specs.tests.errors.testerNotAWriter'
+      : bugAssignee
+        ? 'specs.tests.bugs.errors.assigneeNotAWriter'
+        : bugItem
+          ? 'specs.tests.bugs.errors.workItemNotInProject'
+          : ((RULE_KEYS as Record<string, string>)[rule] ?? OTHER_RULE_KEYS[rule] ?? 'specs.tests.errors.invalid')
     const max = (p as { max?: unknown }).max
     out.push({ field: field.replace(/^body\./, ''), key, ...(typeof max === 'number' ? { values: { max } } : {}) })
   }

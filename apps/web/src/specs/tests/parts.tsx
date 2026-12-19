@@ -1,5 +1,5 @@
 /**
- * Pieces the Tests pages share (TST-1.2): the sub-tabs (**Test cases** and, TST-3.3, **Test runs**), a case's status
+ * Pieces the Tests pages share (TST-1.2): the sub-tabs (**Test cases**, TST-3.3's **Test runs**, TST-5.2's **Bugs**), a case's status
  * badge, its labels, the steps editor of the create dialog and the case page, and a case's problem notice; a run's
  * status, a result and a run's counts (TST-3.3).
  */
@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { TEST_LIMITS, type TestCaseStatus, type TestResult, type TestResultCounts, type TestRunStatus, type WorkItemLabel } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { testRunsPath, testsPath } from '../paths'
+import { testBugsPath, testRunsPath, testsPath } from '../paths'
 import type { TestsProblem } from './errors'
 import { faultOf, moveStep, newStep, removeStep, STATUS_KEYS, type CaseFault, type StepDraft } from './model'
 import { completion, countedResults, RESULT_KEYS, RUN_STATUS_KEYS } from './runs-model'
@@ -17,12 +17,13 @@ export const FIELD = 'h-8 w-full rounded-md border border-border bg-background p
 export const AREA = 'min-h-20 w-full rounded-md border border-border bg-background p-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 export const LABEL = 'text-label-sm font-medium'
 
-/** The Tests tab's sub-tabs. */
-export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | 'runs' | null }) {
+/** The Tests tab's sub-tabs (TST-5.2 adds **Bugs**). */
+export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | 'runs' | 'bugs' | null }) {
   const { t } = useTranslation()
   const links = [
     { id: 'cases' as const, label: t('specs.tests.nav.cases'), href: testsPath(orgSlug, projectKey) },
     { id: 'runs' as const, label: t('specs.tests.nav.runs'), href: testRunsPath(orgSlug, projectKey) },
+    { id: 'bugs' as const, label: t('specs.tests.nav.bugs'), href: testBugsPath(orgSlug, projectKey) },
   ]
   return (
     <nav aria-label={t('specs.tests.nav.label')} data-tests-nav="">
