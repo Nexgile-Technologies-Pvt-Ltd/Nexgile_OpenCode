@@ -146,7 +146,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 2 (GRN-1.3, #673: work items in phases, with assignees) |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 3 (GRN-1.3, #673: work items in phases, with assignees; GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 1 |

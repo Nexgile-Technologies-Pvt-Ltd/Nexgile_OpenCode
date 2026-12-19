@@ -1149,7 +1149,7 @@ describe('Get started on a new project with two notes', () => {
 
   test('version 2 (GRN-1.3): the work items go in phases, each with the member who takes it, as propose_work_items takes them; the save goes before the card', () => {
     const shipped = BUILTIN_SKILLS.find((k) => k.source === GET_STARTED_SOURCE)!
-    expect(shipped.version).toBe(2)
+    expect(shipped.version).toBeGreaterThanOrEqual(2)
     const workItems = startSkill.markdown.slice(startSkill.markdown.indexOf('## 6. The work items'), startSkill.markdown.indexOf('## Say what you did'))
     for (const words of ['`propose_work_items`', 'one proposal for each phase', '`phase`', '`assignee`', 'refuses an assignee', 'ask for their email']) expect(workItems).toContain(words)
     // the save comes before the card: the card ends the turn as soon as it shows
@@ -1160,6 +1160,22 @@ describe('Get started on a new project with two notes', () => {
     expect(ProposeWorkItemsInput.safeParse(call).success).toBe(true)
     expect(ProposeWorkItemsInput.safeParse({ ...call, phase: 'x'.repeat(101) }).success).toBe(false)
     expect(ProposeWorkItemsInput.safeParse({ ...call, items: [{ title: 'A', assignee: '' }] }).success).toBe(false)
+  })
+
+  test('version 3 (GRN-1, #670): each card follows the answer\'s text, which names the notes it read; the first real-model run answered with cards alone', () => {
+    const shipped = BUILTIN_SKILLS.find((k) => k.source === GET_STARTED_SOURCE)!
+    expect(shipped.version).toBe(3)
+    const md = startSkill.markdown
+    // the rule for every card: text first, never a card alone
+    expect(md).toContain("**Write the answer's text first, then the card.**")
+    expect(md).toContain('Never call the card in an answer that has no text.')
+    // each step that ends with a card says what its text holds, before the card
+    const step = (from: string, to: string) => md.slice(md.indexOf(from), md.indexOf(to))
+    expect(step('## 1. Read what the project has', '## 2.')).toContain('Write what you found as the text of your answer: name each note you read by its title')
+    expect(step('## 3. Propose the features', '## 4.')).toContain('write the list of features for the first release as the text of your answer')
+    expect(step('## 5. The design', '## 6.')).toContain('Say which specs you read and where their requirements stand, then ask, in one card')
+    expect(md.slice(md.indexOf('## Say what you did'))).toContain('In the text of every answer, before its card')
+    for (const [from, to] of [['## 1.', '## 2.'], ['## 3.', '## 4.'], ['## 4.', '## 5.']] as const) expect(step(from, to)).toContain('Then end with a card holding one question')
   })
 
   test('the fixture is a new project made with the starter set: seven documents with their lines of guidance, two notes, no spec', () => {
