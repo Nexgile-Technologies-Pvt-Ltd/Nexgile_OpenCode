@@ -220,3 +220,46 @@ export class GitHubClient {
     throw new GitHubRequestError(req.endpoint, null, `more than ${maxPages} pages`, false)
   }
 }
+
+// ── compare (BRN-3.2) ───────────────────────────────────────────────────────
+
+/** GitHub lists at most this many files of a comparison ("Compare two commits": the first page, for the whole comparison). */
+export const COMPARE_MAX_FILES = 300
+
+export type ComparedFileStatus = 'added' | 'removed' | 'modified' | 'renamed' | 'copied' | 'changed' | 'unchanged'
+
+export interface ComparedFile {
+  path: string
+  status: ComparedFileStatus
+  /** The path before a rename (or the source of a copy); null otherwise. */
+  previousPath: string | null
+}
+
+export interface CommitComparison {
+  /** `identical`, `ahead`, `behind` or `diverged`: where `head` stands against `base`. */
+  status: string
+  files: ComparedFile[]
+  /** True when GitHub listed its maximum (300): more files may have changed than are listed. */
+  truncated: boolean
+}
+
+const COMPARED_STATUSES = new Set<string>(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged'])
+
+/**
+ * The answer of `GET /repos/{owner}/{repo}/compare/{base}...{head}` as the link checks read it: each file's path,
+ * status and previous path (a rename's). Entries that are not a file with a path are left out; a status GitHub adds
+ * later reads as `changed`.
+ */
+export function parseComparison(endpoint: string, body: unknown): CommitComparison {
+  const b = body as { status?: unknown; files?: unknown } | null
+  if (!b || typeof b !== 'object' || typeof b.status !== 'string') throw new GitHubRequestError(endpoint, 200, 'the comparison has no status', false)
+  const raw = Array.isArray(b.files) ? b.files : []
+  const files: ComparedFile[] = []
+  for (const f of raw as Array<{ filename?: unknown; status?: unknown; previous_filename?: unknown }>) {
+    if (!f || typeof f.filename !== 'string' || f.filename.length === 0) continue
+    const status = typeof f.status === 'string' && COMPARED_STATUSES.has(f.status) ? (f.status as ComparedFileStatus) : 'changed'
+    const previousPath = (status === 'renamed' || status === 'copied') && typeof f.previous_filename === 'string' && f.previous_filename.length > 0 ? f.previous_filename : null
+    files.push({ path: f.filename, status, previousPath })
+  }
+  return { status: b.status, files, truncated: raw.length >= COMPARE_MAX_FILES }
+}

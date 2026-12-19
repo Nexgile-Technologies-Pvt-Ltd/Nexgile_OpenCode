@@ -19,6 +19,11 @@ The links of a spec or project document that point into the repository (code lin
   connected repository's default branch queues one `specs.links.recheck` per connected project and commit (BRN-3.1),
   which queues a check now of each document whose code links point into that repository: after a busy push many
   checks run at once, and they share one tree read per head commit.
+- **Moved and deleted files** (BRN-3.2). When a check finds links `missing` that were `ok` at an earlier commit, it
+  first asks GitHub's compare between the two commits (one call per earlier commit) and, as the spec agent, suggests
+  the new path of a renamed file or folder and comments on a deleted one (`moved-links.ts`). A compare that fails is
+  logged (`specs.links.follow_failed`) and does not fail the check: the statuses are written and the follow-up is not
+  tried again.
 - **What it reads.** With PLT-05's `spec_link_check` installation token (contents and metadata read, narrowed to the one
   repository), the job reads the default branch head, the recursive tree once per head commit (kept 10 minutes per
   instance), and each file a line anchor points at once per blob (only its line count is kept).
@@ -53,7 +58,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `github_status`) and `| event = "specs.links.checked"` (counts per status, the commit, `duration_ms`). Neither ever
   holds a path, a link or file text. Pushes: `| event = "specs.links.recheck_requested"` (a project's recheck queued,
   with the delivery id), `"specs.links.recheck_queued"` (how many documents it queued) and
-  `"specs.links.recheck_skipped"` (the kill switch is off).
+  `"specs.links.recheck_skipped"` (the kill switch is off). Moved and deleted files: `| event = "specs.links.followed"`
+  (moved, deleted, suggestions and comments written), `"specs.links.follow_skipped"` (`reason`: `no_person`,
+  `agent_off`, `nothing_known`, `document_gone`, `not_supported`) and `"specs.links.follow_failed"` (`github_status`).
 
 ## First 5 minutes
 

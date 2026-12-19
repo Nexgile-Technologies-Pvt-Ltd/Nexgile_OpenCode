@@ -7,7 +7,7 @@
  *
  * `InMemoryGitHostClient` (`__tests__/memory-host.ts`) keeps one repository in memory for the unit tests.
  */
-import { GitHubAuthError, GitHubNotFoundError, GitHubRequestError, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
+import { GitHubAuthError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitComparison, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
 
 export interface RepoRef {
   orgId: string
@@ -67,6 +67,11 @@ export interface GitHostClient {
   assertCanWrite?(repo: RepoRef): Promise<void>
   /** A pull request's state, for the daily follow-up of hosts without a webhook (GitLab); null when there is none. */
   readPullRequest?(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
+  /**
+   * BRN-3.2: the files changed from the merge base of `base` and `head` to `head` (renames with their old path), at
+   * most GitHub's 300; null when either commit is not there (a force push took it away). GitHub only so far.
+   */
+  compareCommits?(repo: RepoRef, base: string, head: string): Promise<CommitComparison | null>
 }
 
 /** Someone pushed to the branch an export commits onto (GitLab's commit goes on the branch itself). */
@@ -119,6 +124,18 @@ export class GitHubHostClient implements GitHostClient {
       const treeSha = b.commit?.commit?.tree?.sha
       if (typeof commitSha !== 'string' || !SHA.test(commitSha) || typeof treeSha !== 'string' || !SHA.test(treeSha)) throw new GitHubRequestError('repos.branch', 200, 'the branch has no commit and tree', false)
       return { commitSha, treeSha }
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  async compareCommits(repo: RepoRef, base: string, head: string): Promise<CommitComparison | null> {
+    if (!SHA.test(base) || !SHA.test(head)) throw new TypeError('compareCommits takes two commit ids')
+    try {
+      // the files are on the first page; one commit a page keeps the answer small
+      const body = await this.call<unknown>(repo, { endpoint: 'repos.compare', path: `/compare/${base}...${head}`, query: { per_page: 1 } })
+      return parseComparison('repos.compare', body)
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err

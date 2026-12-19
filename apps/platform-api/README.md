@@ -584,6 +584,24 @@ all under `/api/v1/orgs/:orgId`):
   queued recheck queues no checks. GitLab pushes queue nothing (code links are checked on GitHub only). Logs
   `specs.links.recheck_requested`, `specs.links.recheck_skipped` and `specs.links.recheck_queued` (ids, a short commit,
   counts).
+- **Moved and deleted files** (BRN-3.2, `design-docs/moved-links.ts`): when a check finds links `missing` that were
+  `ok` at an earlier commit, before it writes the statuses it asks GitHub's compare (`GET
+  /repos/{owner}/{repo}/compare/{base}...{head}`, `GitHostClient.compareCommits`, first page only: GitHub lists at
+  most 300 files) what happened between the two commits. A file Git reports `renamed` to a path of the head's tree, or
+  a folder whose renamed files all went to one folder of the tree, moved: the document's links and `#[[file:…]]` /
+  `#[[folder:…]]` references to it are rewritten (relative links stay relative to the document's file; the line
+  anchor, query and angle brackets are kept; link text that spelled the old path or its name spells the new one; never
+  in code, front matter or raw HTML) and each changed block becomes a whole-block suggestion (SAG-01's
+  `planSuggestions` and `placeHunk`) with a note naming both paths and commits. A file reported `removed`, or a folder
+  whose files were only removed, gets one comment thread per path on the link's text (on the document when the text
+  cannot be found), naming the default branch and both commits; at most 20 a document per check. Both are source
+  `agent` (`sourceRef` `links:<head>`, `headSha`), for the person who connected the repository, else the project's
+  creator, the first who still has `document.suggest` and `document.comment`; nothing is written with neither, or with
+  `specs.agent_drafting` off for them. Once per document and head commit (`agent:links:<head>` suggestions; one comment
+  per path), so a retried check writes nothing twice. A compare that fails is logged `specs.links.follow_failed` and
+  the statuses are still written; anything the comparison cannot tell (not listed, renames to several folders, a
+  commit a force push took away) is left `missing` (`specs.links.follow_skipped`). Logs `specs.links.followed` (counts,
+  a short commit: never a path). Code links are checked on GitHub only (SPC-09), so `GitLabHostClient` has no compare.
 - **Path picker.** The tree of the link checks, searched with `fuzzyFilter` (`@nexgile/shared/search`): a name that
   starts with the query's last word first, then the shorter name, then the fuzzy rank; the branch head is asked at
   most every 30 seconds per repository. `q` is 1 to 200 characters (400 otherwise); a repository not connected to the

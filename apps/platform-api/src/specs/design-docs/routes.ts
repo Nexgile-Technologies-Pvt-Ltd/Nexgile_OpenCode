@@ -28,12 +28,16 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { GitHubNotFoundError } from '../../modules/git/github/client.ts'
 import { githubNotConfigured } from '../../modules/git/index.ts'
 import { githubUnavailable } from '../../modules/git/handlers.ts'
+import { specsCheckOf } from '../authz.ts'
+import { commentsEnv } from '../comments.ts'
 import { documentResource, projectResource, READS } from '../http.ts'
 import { githubHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
+import { suggestionsEnv } from '../suggestions.ts'
 import { enqueueLinkCheck } from './jobs.ts'
 import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
 import { documentMentions, mentionedIn, mentionTargets } from './mentions.ts'
+import { followMissingLinks, type MovedLinksEnv } from './moved-links.ts'
 import { backlinksOf, documentFileOf, documentLinks, documentRepositoryOf, linkCheckOf, listDesignDocs } from './store.ts'
 
 type R = typeof SPECS_DESIGN_DOCS_ROUTES
@@ -50,9 +54,18 @@ const MENTION_SEARCHES: readonly RateLimitRule[] = [{ key: 'user', limit: 120, w
 /** "Check again": 6 a minute per person (a check is queued at most once a minute per document anyway). */
 const CHECKS_ON_REQUEST: readonly RateLimitRule[] = [{ key: 'user', limit: DESIGN_DOC_LIMITS.checksPerMinute, windowSeconds: 60 }]
 
-/** The link checks' environment: GitHub through PLT-05's `spec_link_check` tokens, the instance's trees, the metrics. */
+/** BRN-3's follow-up of links a push made `missing`: SPC-04's suggestions and SPC-05's comments as the spec agent. */
+export function movedLinksEnv(deps: AppDeps): MovedLinksEnv {
+  return { db: deps.db, suggestions: suggestionsEnv(deps), comments: commentsEnv(deps), check: specsCheckOf(deps), logger: deps.logger }
+}
+
+/**
+ * The link checks' environment: GitHub through PLT-05's `spec_link_check` tokens, the instance's trees, the metrics,
+ * and BRN-3's follow-up of links a push made `missing`.
+ */
 export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
   const m = deps.metrics
+  let moved: MovedLinksEnv | undefined
   return {
     db: deps.db,
     host: githubHost(deps, 'spec_link_check'),
@@ -60,6 +73,7 @@ export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
     now: deps.now,
     logger: deps.logger,
     metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
+    follow: (input) => followMissingLinks((moved ??= movedLinksEnv(deps)), input),
   }
 }
 

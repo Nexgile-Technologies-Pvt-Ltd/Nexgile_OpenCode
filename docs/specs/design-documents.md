@@ -106,6 +106,22 @@ minute queues nothing more. The links route gives each link's commit and time, a
 commit, when it ran, an error when the last try failed, and when the next queued check runs (`nextCheckAt`), so an
 open page reads the statuses again once it has run.
 
+**Moved and deleted files.** When a push makes links `missing` that were found before, the check asks GitHub what
+happened to their files between the commit they were last found at and the new one (GitHub's compare):
+
+- **Renamed** (Git reports a rename, as for `src/billing/invoice.ts` to `src/billing/invoices.ts`, or a whole folder
+  moved): the spec agent suggests the new path in each document that pointed at it, one suggestion per paragraph,
+  list or table with such a link, with a note naming the old and new paths and the two commits. A relative link stays
+  relative to the document's file, a line anchor (`#L10-L20`) is kept, and link text that spelled the old path or the
+  file's name spells the new one. Accept it, and the next check finds the link.
+- **Deleted**: the spec agent comments on the link, naming the path, the default branch, the commit where the link was
+  last found and the commit where the file is gone, so someone links to what replaced it or removes the link.
+
+The suggestions and comments are the spec agent's, for the person who connected the repository to the project (else
+the project's creator), and only while that person may still suggest and comment and the agent is on
+(`specs.agent_drafting`). A document gets them once per push. Anything Git does not report as a rename or a deletion
+(more than 300 files changed, a file renamed into several folders, a force push) just stays `missing`.
+
 **When GitHub fails.** The links keep their last status and the check records why: `github_unavailable` (an error or
 timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again at GitHub's reset time),
 `installation_suspended` or `installation_removed` (the GitHub App was suspended or removed: no retry, nothing sent to

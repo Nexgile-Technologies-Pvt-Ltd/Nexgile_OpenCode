@@ -23,6 +23,10 @@
  * reset time), `github_unavailable` (an error or timeout: the job retries with backoff, 5 attempts, then is dead), and
  * `no_repository` when the project has none connected.
  *
+ * BRN-3 step 3: when links that were `ok` at an earlier commit are `missing` now, `follow` (moved-links.ts) is given
+ * them before the statuses are written: it asks the host what happened to their files and suggests the new path of a
+ * moved one or comments on a deleted one. Its failure is logged (`specs.links.follow_failed`) and the check goes on.
+ *
  * Metrics: `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,
  * `specs_link_tree_cache_total{result}`, `specs_links_status_total{status}`. Logs: `specs.links.checked` (the
  * document id, counts per status, the commit and the duration) and `specs.links.check_failed` (the document id, the
@@ -38,6 +42,7 @@ import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
+import type { FollowInput } from './moved-links.ts'
 import { documentRepositoryOf } from './store.ts'
 import { countLines, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
 
@@ -61,6 +66,8 @@ export interface LinkCheckEnv {
   now: () => number
   logger: Logger
   metrics?: LinkCheckMetrics
+  /** BRN-3: follows up the links a push made `missing` (moved-links.ts' `followMissingLinks`); none in unit tests. */
+  follow?: (input: FollowInput) => Promise<unknown>
 }
 
 /** The trees of this instance (link checks and the path picker share them). */
@@ -130,6 +137,9 @@ export interface CheckedLink {
   targetPath: string
   lineFrom: number | null
   lineTo: number | null
+  /** The stored status and the commit it was found at (the document check reads them; BRN-3's follow-up). */
+  status?: DocumentLinkStatus
+  checkedCommitSha?: string | null
 }
 
 /**
@@ -166,7 +176,7 @@ async function targetOf(tx: OrgTx, documentId: string): Promise<Target | null> {
   const doc = await documentRepositoryOf(tx, documentId)
   if (!doc) return null
   const links = await tx.named('specs.design_docs.check.links')<CheckedLink>`
-    select href, target_path as "targetPath", line_from as "lineFrom", line_to as "lineTo"
+    select href, target_path as "targetPath", line_from as "lineFrom", line_to as "lineTo", status, checked_commit_sha as "checkedCommitSha"
     from spec_document_links
     where org_id = ${tx.orgId} and document_id = ${documentId} and kind = 'code' and target_path is not null
     order by position`
@@ -205,7 +215,7 @@ export async function checkLinksAgainst(
   ref: RepoRef,
   repo: ConnectedRepository,
   links: readonly CheckedLink[],
-): Promise<{ commitSha: string; statuses: Map<string, DocumentLinkStatus> }> {
+): Promise<{ commitSha: string; statuses: Map<string, DocumentLinkStatus>; tree: RepositoryTree }> {
   const call = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
       const out = await fn()
@@ -224,7 +234,7 @@ export async function checkLinksAgainst(
   for (const sha of toRead) env.trees.putLineCount(sha, countLines(await call(() => host.readBlob(ref, sha))))
   const statuses = new Map<string, DocumentLinkStatus>()
   for (const l of checked) statuses.set(l.href, linkStatus(l, tree, lines) as DocumentLinkStatus)
-  return { commitSha: tree.commitSha, statuses }
+  return { commitSha: tree.commitSha, statuses, tree }
 }
 
 /**
@@ -250,10 +260,12 @@ export async function checkDocumentLinks(
   }
 
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
+  const host = env.host(orgId, repo)
   let commitSha: string
   let statuses: Map<string, DocumentLinkStatus>
+  let tree: RepositoryTree
   try {
-    ;({ commitSha, statuses } = await checkLinksAgainst(env, env.host(orgId, repo), ref, repo, target.links))
+    ;({ commitSha, statuses, tree } = await checkLinksAgainst(env, host, ref, repo, target.links))
   } catch (err) {
     const f = failureOf(err, env.now())
     const nextCheckAt = f.retry instanceof Date ? f.retry : f.retry === 'backoff' && opts.retryAfterMs !== undefined ? new Date(env.now() + opts.retryAfterMs) : null
@@ -263,6 +275,24 @@ export async function checkDocumentLinks(
     if (f.retry instanceof Date) throw new RetryJobAt(f.retry, 'GitHub rate limit')
     if (f.retry === 'backoff') throw err
     return { result: 'failed', error: f.error }
+  }
+
+  // BRN-3: links found at an earlier commit and missing now; followed up before the statuses say so, so a retried
+  // check still sees them (the follow-up writes each thing once per head commit)
+  const missing = target.links.flatMap((l) =>
+    l.status === 'ok' && l.checkedCommitSha && l.checkedCommitSha !== commitSha && statuses.get(l.href) === 'missing' ? [{ href: l.href, targetPath: l.targetPath, checkedCommitSha: l.checkedCommitSha }] : [],
+  )
+  if (missing.length > 0 && env.follow) {
+    try {
+      await env.follow({ orgId, documentId, repo, ref, host, tree, missing })
+    } catch (err) {
+      env.logger.warn('The links a push made missing could not be followed up', {
+        event: 'specs.links.follow_failed',
+        document_id: documentId,
+        error: err instanceof Error ? err.name : 'unknown',
+        github_status: err instanceof GitHubError ? err.status : null,
+      })
+    }
   }
 
   const rows = target.links.map((l) => ({ href: l.href, status: statuses.get(l.href) ?? 'unchecked', checked: statuses.has(l.href) }))

@@ -1,6 +1,7 @@
 /**
  * SPC-13 step 11: the fake's Git Data routes read and write its bare repositories as GitHub's do (trees, blobs,
- * commits and refs, a non-fast-forward refused without `force`), `PATCH /pulls/:number` updates a description, and
+ * commits and refs, a non-fast-forward refused without `force`; BRN-3.2's compare of two commits), `PATCH
+ * /pulls/:number` updates a description, and
  * `_dev/pulls/:owner/:repo/:number/merge` leaves the base branch holding the merged files.
  */
 import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
@@ -146,6 +147,45 @@ describe('Git Data routes', () => {
     expect((await api('/git/blobs', { method: 'POST', body: { content: 'x' }, as: reader })).status).toBe(403)
     expect((await api('/git/refs', { method: 'POST', body: { ref: 'refs/heads/read-only', sha: main.sha }, as: reader })).status).toBe(403)
     expect(gh.state.sha(REPO, 'read-only')).toBeNull()
+  })
+
+  it('compares two commits as GitHub does: renames with their old path, removals, the files on the first page only', async () => {
+    const main = (await api('/branches/main')).body.commit.sha as string
+    const body = Array.from({ length: 20 }, (_, i) => `export const line${i} = ${i}\n`).join('')
+    const one = await commitOn(main, { 'src/billing/invoice.ts': body, 'src/billing/tax.ts': 'export const tax = 1\n' })
+    // a rename (the same text at a new path), a deletion and an edit, in one tree
+    const head = (await api(`/git/commits/${one}`)).body
+    const tree = await api('/git/trees', {
+      method: 'POST',
+      body: {
+        base_tree: head.tree.sha,
+        tree: [
+          { path: 'src/billing/invoice.ts', mode: '100644', type: 'blob', sha: null },
+          { path: 'src/billing/invoices.ts', mode: '100644', type: 'blob', content: body },
+          { path: 'src/billing/tax.ts', mode: '100644', type: 'blob', sha: null },
+          { path: 'README.md', mode: '100644', type: 'blob', content: '# changed\n' },
+        ],
+      },
+    })
+    const two = (await api('/git/commits', { method: 'POST', body: { message: 'rename', tree: tree.body.sha, parents: [one] } })).body.sha as string
+    const compared = await api(`/compare/${one}...${two}`)
+    expect(compared.status).toBe(200)
+    expect([compared.body.status, compared.body.ahead_by, compared.body.behind_by, compared.body.merge_base_commit.sha]).toEqual(['ahead', 1, 0, one])
+    const files = (compared.body.files as Array<{ filename: string; status: string; previous_filename?: string }>).map((f) => [f.filename, f.status, f.previous_filename ?? null])
+    expect(files.sort()).toEqual([
+      ['README.md', 'modified', null],
+      ['src/billing/invoices.ts', 'renamed', 'src/billing/invoice.ts'],
+      ['src/billing/tax.ts', 'removed', null],
+    ])
+    // over two commits; the other way round is behind; the second page has no files
+    expect((await api(`/compare/${main}...${two}`)).body.files.map((f: { filename: string }) => f.filename).sort()).toEqual(['README.md', 'src/billing/invoices.ts'])
+    expect((await api(`/compare/${two}...${one}`)).body.status).toBe('behind')
+    expect((await api(`/compare/${one}...${two}?page=2`)).body.files).toEqual([])
+    expect((await api(`/compare/${one}...${one}`)).body).toMatchObject({ status: 'identical', files: [] })
+    // a commit the repository does not have
+    const unknown = await api(`/compare/${'f'.repeat(40)}...${two}`)
+    expect([unknown.status, unknown.body.message]).toEqual([404, `No commit found for SHA: ${'f'.repeat(40)}`])
+    expect((await api(`/compare/${one}`)).status).toBe(404)
   })
 })
 

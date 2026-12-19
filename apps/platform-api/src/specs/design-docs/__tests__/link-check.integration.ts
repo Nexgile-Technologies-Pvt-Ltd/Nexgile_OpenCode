@@ -18,13 +18,18 @@
  *   edit; the same push again queues nothing more; another branch, a tag, a deletion and a push to a branch the payload
  *   says is not the default queue nothing; with `specs.repo_sync` off a push queues nothing and a queued recheck
  *   queues no checks.
+ * - BRN-3.2, with the fake's compare answer: a push that renames a linked file gives each document that pointed at it
+ *   an agent suggestion with the new path (accepted, the link is `ok`), a folder rename too; a push that deletes a
+ *   linked file or folder adds a comment on the link naming the commits; a check run again writes nothing twice; no
+ *   one who may suggest, the agent switched off, a compare GitHub fails or a commit it no longer has write nothing,
+ *   and the statuses still follow the push; a line anchor past the end of a file still there asks GitHub nothing.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpus } from 'node:os'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { DocumentLinkList, LinkCheckStarted, RepositoryPathList } from '@nexgile/platform-client'
+import { DocumentLinkList, LinkCheckStarted, RepositoryPathList, SpecCommentThreadList, SuggestionList } from '@nexgile/platform-client'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
@@ -33,13 +38,16 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { WebSocketRouteRegistry } from '../../../server.ts'
+import { startCollab, type CollabService } from '../../collab/index.ts'
 import { materializeInTx, runMaterializedHandlers } from '../../collab/materialize.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startDesignDocs } from '../index.ts'
 import { LINK_CHECK_JOB, registerLinkCheckJobs } from '../jobs.ts'
-import { sharedTrees } from '../link-check.ts'
+import { checkDocumentLinks, sharedTrees, type LinkCheckEnv } from '../link-check.ts'
 import { LINK_RECHECK_JOB, recheckDedupeKey, registerLinkRecheckJobs, registerLinkRecheckPushes, runLinkRecheck } from '../push-rechecks.ts'
-import { linkCheckEnv } from '../routes.ts'
+import { followMissingLinks } from '../moved-links.ts'
+import { linkCheckEnv, movedLinksEnv } from '../routes.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../../modules/git/github/webhooks.ts'
 
 setDefaultTimeout(60_000)
@@ -60,6 +68,7 @@ let B = ''
 let installation = ''
 let switchOn = true
 let off: WorldApp
+let collab: CollabService
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'outsider', Person>
 const registry = new JobRegistry()
 const log = createCapturingLogger({ env: 'test', version: 'test' })
@@ -107,6 +116,9 @@ async function pushFiles(repo: string, files: Record<string, string | null>): Pr
 
 const requestsTo = (pattern: RegExp) => gh.requests.filter((r) => pattern.test(r.path)).length
 
+/** main.ts' link check environment (BRN-3.2's follow-up included), logging to this file's logger. */
+const checkEnv = (): LinkCheckEnv => ({ ...linkCheckEnv(w.deps), logger: log.logger, follow: (input) => followMissingLinks({ ...movedLinksEnv(w.deps), logger: log.logger }, input) })
+
 beforeAll(async () => {
   const fixtures = testFixtures()
   fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === REPO ? { ...r, source: 'infra/dev/fixtures/specs-demo' } : r))
@@ -127,8 +139,11 @@ beforeAll(async () => {
   off = w.app({ deps: { flags } })
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   queue = createJobQueue(w.t.db)
-  registerLinkCheckJobs(registry, { env: () => ({ ...linkCheckEnv(w.deps), logger: log.logger }), enabled: () => switchOn })
+  registerLinkCheckJobs(registry, { env: checkEnv, enabled: () => switchOn })
   stopLinks = startDesignDocs({ db: w.t.db, logger: log.logger, now: () => w.clock.now })
+  // BRN-3.2's suggestions and comments change and read live documents, as the worker's co-editing service does
+  const collabConfig = { ...w.deps.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 }
+  collab = await startCollab({ db: w.t.db, config: collabConfig, logger: log.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now, webSockets: new WebSocketRouteRegistry(), flags: w.deps.flags })
   // BRN-3.1, as main.ts registers them for the worker role: the webhook job publishes pushes on the bus
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
   registerLinkRecheckJobs(registry, { enabled: () => switchOn })
@@ -151,6 +166,7 @@ beforeAll(async () => {
 afterAll(async () => {
   stopLinks?.()
   stopPushes?.()
+  await collab?.close()
   // no file text, path or token is ever in a log line
   const lines = log.lines.join('\n')
   expect(lines).not.toContain('function todo')
@@ -596,5 +612,191 @@ describe('BRN-3.1: a push to the default branch', () => {
     expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
     expect(await pushChecksOf(queuedOn)).toEqual([])
     expect((await w.t.admin`select count(*)::int as n from jobs where kind = ${LINK_CHECK_JOB} and payload->>'documentId' = ${m.designId} and status = 'queued'`)[0]).toEqual({ n: 0 })
+  })
+})
+
+// ── BRN-3.2: renamed files get a suggestion, deleted ones a comment ──────────
+
+const short = (sha: string) => sha.slice(0, 7)
+/** A file Git tells apart from others (30 lines), so a move with it is reported as a rename. */
+const fileText = (name: string) => Array.from({ length: 30 }, (_, i) => `export const ${name}${i} = ${i}\n`).join('')
+
+async function suggestionsOf(documentId: string, who: Person = P.viewer) {
+  const out = await w.call(who, 'GET', `${doc(documentId)}/suggestions`)
+  expect(out.status).toBe(200)
+  return SuggestionList.parse(out.body).items
+}
+
+async function threadsOf(documentId: string, who: Person = P.viewer) {
+  const out = await w.call(who, 'GET', `${doc(documentId)}/comment-threads`)
+  expect(out.status).toBe(200)
+  return SpecCommentThreadList.parse(out.body).items
+}
+
+/** The push's delivery, its rechecks and every queued check. */
+async function pushAndCheck(commit: string): Promise<void> {
+  await deliverPush('alpha', 'refs/heads/main', commit)
+  expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+  await runChecks()
+}
+
+/** As if the document's check had stopped before it wrote the statuses: its missing links found at `commit` again. */
+async function asFoundAt(documentId: string, commit: string): Promise<void> {
+  await w.t.admin`update spec_document_links set status = 'ok', checked_commit_sha = ${commit} where document_id = ${documentId} and kind = 'code' and status = 'missing'`
+}
+
+async function until(check: () => Promise<boolean>, what: string, ms = 8000): Promise<void> {
+  const end = Date.now() + ms
+  while (!(await check())) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
+
+const followed = (documentId: string) => log.entries().filter((e) => e.event === 'specs.links.followed' && e.document_id === documentId)
+const followSkipped = (documentId: string) => log.entries().filter((e) => e.event === 'specs.links.follow_skipped' && e.document_id === documentId).map((e) => e.reason)
+
+describe('BRN-3.2: a push that moves or deletes linked files', () => {
+  test('a rename of src/billing/invoice.ts gives each document that pointed at it an agent suggestion with the new path, within a minute of the push', async () => {
+    const one = await aProject()
+    const two = await aProject()
+    const c0 = await pushFiles(REPO, { 'src/billing/invoice.ts': fileText('invoice') })
+    await write(one.designId, ['# Billing', '', 'Totals in [`src/billing/invoice.ts`](../../src/billing/invoice.ts#L2-L4).', '', 'The list: [todo](../../src/todo.ts).', '', 'See also #[[file:src/billing/invoice.ts]].', ''].join('\n'))
+    await write(two.designId, '# Payments\n\nIt calls [invoice.ts](/src/billing/invoice.ts) for each order.\n')
+    await runChecks()
+    for (const m of [one, two]) expect((await links(m.designId)).check.commitSha).toBe(c0)
+
+    const c1 = await pushFiles(REPO, { 'src/billing/invoice.ts': null, 'src/billing/invoices.ts': fileText('invoice') })
+    const pushedAt = Date.now()
+    await pushAndCheck(c1)
+    // the suggestions are there once the push's checks ran: well within a minute of the push event
+    expect(Date.now() - pushedAt).toBeLessThan(60_000)
+    expect(statusesOf(await links(one.designId))).toEqual({ '../../src/billing/invoice.ts#L2-L4': 'missing', '../../src/todo.ts': 'ok', '#[[file:src/billing/invoice.ts]]': 'missing' })
+
+    // one: a suggestion for each block with a link to the file (the list's block is left alone)
+    const ones = await suggestionsOf(one.designId)
+    expect(ones.map((s) => s.afterText).sort()).toEqual(['See also #[[file:src/billing/invoices.ts]].', 'Totals in src/billing/invoices.ts.'])
+    for (const s of ones) {
+      // the spec agent's, for the person who connected the repository, with the pushed commit
+      expect(s).toMatchObject({ source: 'agent', sourceRef: { headSha: c1 }, authorUserId: P.owner.userId, status: 'pending' })
+      expect(s.note).toBe(`Git moved a linked path on \`main\` between \`${short(c0)}\` and \`${short(c1)}\`: \`src/billing/invoice.ts\` → \`src/billing/invoices.ts\``)
+    }
+    expect(followed(one.designId)).toEqual([expect.objectContaining({ commit: c1.slice(0, 12), moved: 1, deleted: 0, suggestions: 2, comments: 0 })])
+    // two: its rooted link, link text that named the file now names the new one
+    const [twos] = await suggestionsOf(two.designId)
+    expect(twos).toMatchObject({ source: 'agent', afterText: 'It calls invoices.ts for each order.', beforeText: 'It calls invoice.ts for each order.' })
+    expect(await threadsOf(one.designId)).toEqual([])
+
+    // accepted (a minute later: the clock stands still here), the document links to the new path, and its next check finds it
+    w.clock.now += 61_000
+    const accepted = await w.call(P.editor, 'POST', `${org()}/suggestions/${twos!.id}/accept`, {})
+    expect(accepted.status).toBe(200)
+    await until(async () => Object.keys(statusesOf(await links(two.designId))).includes('/src/billing/invoices.ts'), 'the accepted link')
+    await runChecks()
+    expect(statusesOf(await links(two.designId))).toEqual({ '/src/billing/invoices.ts': 'ok' })
+
+    // a check that runs again on the same push (a retry after it followed up, before it wrote) adds nothing
+    await asFoundAt(one.designId, c0)
+    await checkDocumentLinks(checkEnv(), A, one.designId)
+    expect((await suggestionsOf(one.designId)).map((s) => s.id).sort()).toEqual(ones.map((s) => s.id).sort())
+    expect(statusesOf(await links(one.designId))['#[[file:src/billing/invoice.ts]]']).toBe('missing')
+  })
+
+  test('a folder renamed as a whole: its links and references get the new folder', async () => {
+    const m = await aProject()
+    const dir = `src/brn32-${Date.now().toString(36)}`
+    const c0 = await pushFiles(REPO, { [`${dir}/a.ts`]: fileText('a'), [`${dir}/b.ts`]: fileText('b') })
+    await write(m.designId, `# Folder\n\nThe code: [the folder](../../${dir}/) and #[[folder:${dir}]].\n`)
+    await runChecks()
+    const c1 = await pushFiles(REPO, { [`${dir}/a.ts`]: null, [`${dir}/b.ts`]: null, [`${dir}-v2/a.ts`]: fileText('a'), [`${dir}-v2/b.ts`]: fileText('b') })
+    await pushAndCheck(c1)
+    const [s] = await suggestionsOf(m.designId)
+    expect(s).toMatchObject({ source: 'agent', afterText: `The code: the folder and #[[folder:${dir}-v2]].` })
+    expect(s!.note).toContain(`\`${dir}\` → \`${dir}-v2\``)
+    expect(s!.note).toContain(short(c0))
+  })
+
+  test('a deleted linked file or folder gets a comment on the link naming the commit, once', async () => {
+    const m = await aProject()
+    const id = Date.now().toString(36)
+    const file = `src/brn32-del-${id}.ts`
+    const dir = `src/brn32-legacy-${id}`
+    const c0 = await pushFiles(REPO, { [file]: fileText('helper'), [`${dir}/a.ts`]: fileText('a'), [`${dir}/b.ts`]: fileText('b') })
+    await write(m.designId, ['# Helpers', '', `The old helper is [the helper](../../${file}), the one we keep is [todo](../../src/todo.ts).`, '', `Legacy code: #[[folder:${dir}]]`, '', `Again [the helper](../../${file}#L3).`, ''].join('\n'))
+    await runChecks()
+    const c1 = await pushFiles(REPO, { [file]: null, [`${dir}/a.ts`]: null, [`${dir}/b.ts`]: null })
+    await pushAndCheck(c1)
+
+    const threads = await threadsOf(m.designId)
+    expect(threads).toHaveLength(2)
+    const onFile = threads.find((t) => t.comments[0]!.body.includes(file))!
+    const onFolder = threads.find((t) => t.comments[0]!.body.includes(dir))!
+    // the link's text occurs twice: the thread is on the first link, told apart by the text before it
+    expect(onFile.anchor).toMatchObject({ type: 'range', quote: { exact: 'the helper' } })
+    expect(onFile.anchor.type === 'range' && onFile.anchor.quote.prefix).toEndWith('The old helper is ')
+    expect(onFile.comments[0]).toMatchObject({
+      source: 'agent',
+      sourceRef: { headSha: c1 },
+      authorUserId: P.owner.userId,
+      body: `This link points to the file \`${file}\`, which was deleted from \`main\`: it was there at commit \`${short(c0)}\` and is gone at commit \`${short(c1)}\`. Link to what replaced it, or remove the link.`,
+    })
+    expect(onFolder.anchor).toMatchObject({ type: 'range', quote: { exact: `#[[folder:${dir}]]` } })
+    expect(onFolder.comments[0]!.body).toStartWith(`This link points to the folder \`${dir}\`, which was deleted from \`main\``)
+    expect(await suggestionsOf(m.designId)).toEqual([])
+    expect(followed(m.designId)).toEqual([expect.objectContaining({ moved: 0, deleted: 2, suggestions: 0, comments: 2 })])
+
+    // the same push checked again writes no second comment
+    await asFoundAt(m.designId, c0)
+    await checkDocumentLinks(checkEnv(), A, m.designId)
+    expect(await threadsOf(m.designId)).toHaveLength(2)
+  })
+
+  test('no one who may suggest, the agent switched off, a compare GitHub fails or a commit it no longer has: nothing written, the statuses still follow', async () => {
+    const nobody = await aProject()
+    const quiet = await aProject()
+    const broken = await aProject()
+    const shorter = await aProject()
+    const id = Date.now().toString(36)
+    const path = (who: string) => `src/brn32-${who}-${id}.ts`
+    const c0 = await pushFiles(REPO, { [path('nobody')]: fileText('n'), [path('quiet')]: fileText('q'), [path('broken')]: fileText('b'), [path('shorter')]: fileText('s') })
+    for (const [m, who] of [[nobody, 'nobody'], [quiet, 'quiet'], [broken, 'broken']] as const) await write(m.designId, `# ${who}\n\nThe code: [code](../../${path(who)}).\n`)
+    await write(shorter.designId, `# shorter\n\nLine 25: [code](../../${path('shorter')}#L25).\n`)
+    await runChecks()
+    // the connection's and the project's creators are a Viewer now: no one may suggest or comment
+    await w.t.admin`update spec_project_repositories set created_by = ${P.viewer.userId} where id = ${nobody.repositoryId}`
+    await w.t.admin`update spec_projects set created_by = ${P.viewer.userId} where id = ${nobody.projectId}`
+
+    const c1 = await pushFiles(REPO, { [path('nobody')]: null, [`${path('nobody')}x`]: fileText('n'), [path('quiet')]: null, [`${path('quiet')}x`]: fileText('q'), [path('shorter')]: 'export {}\n' })
+    await deliverPush('alpha', 'refs/heads/main', c1)
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    // a line anchor past the end of a file that is still there: missing, and nothing to ask GitHub
+    const compares = requestsTo(/\/compare\//)
+    expect(await checkDocumentLinks(checkEnv(), A, shorter.designId)).toMatchObject({ result: 'checked', counts: { missing: 1 } })
+    expect(requestsTo(/\/compare\//)).toBe(compares)
+    expect([...followed(shorter.designId), ...followSkipped(shorter.designId)]).toEqual([])
+    // quiet's check, with specs.agent_drafting off for the person
+    const moved = movedLinksEnv(w.deps)
+    const agentOff: LinkCheckEnv = { ...checkEnv(), follow: (input) => followMissingLinks({ ...moved, logger: log.logger, suggestions: { ...moved.suggestions, flagEnabled: () => false } }, input) }
+    expect(await checkDocumentLinks(agentOff, A, quiet.designId)).toMatchObject({ result: 'checked', commitSha: c1 })
+    await runChecks()
+    expect(followSkipped(nobody.designId)).toEqual(['no_person'])
+    expect(followSkipped(quiet.designId)).toEqual(['agent_off'])
+
+    // GitHub's compare answers 500: logged, and the check still writes the statuses
+    const stop = gh.fault({ path: /\/compare\//, status: 500, body: { message: 'Server Error' } })
+    const c2 = await pushFiles(REPO, { [path('broken')]: null, [`${path('broken')}x`]: fileText('b') })
+    await pushAndCheck(c2)
+    stop()
+    expect(log.entries().filter((e) => e.event === 'specs.links.follow_failed' && e.document_id === broken.designId)).toEqual([expect.objectContaining({ github_status: 500 })])
+    // a commit GitHub no longer has (a force push took it away): nothing it can tell
+    await asFoundAt(broken.designId, fakeSha())
+    await checkDocumentLinks(checkEnv(), A, broken.designId)
+    expect(followSkipped(broken.designId)).toEqual(['nothing_known'])
+
+    for (const m of [nobody, quiet, broken]) {
+      expect(Object.values(statusesOf(await links(m.designId)))).toEqual(['missing'])
+      expect(await suggestionsOf(m.designId)).toEqual([])
+      expect(await threadsOf(m.designId)).toEqual([])
+    }
   })
 })
