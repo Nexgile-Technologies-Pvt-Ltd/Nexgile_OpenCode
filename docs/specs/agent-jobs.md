@@ -151,6 +151,23 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
   pass fails ("The agent's answer held no verdict, so nothing was proposed."), the checks' findings stay.
 - A document with more than 1,000 findings from the checks lists the first 1,000 and says how many more there are.
 
+### Analyze requirements or Review with agent
+
+**Review with agent** sits right after Analyze requirements (GRN-4.3), and on more documents. They do different jobs:
+
+| | Analyze requirements | Review with agent |
+| --- | --- | --- |
+| Documents | A spec's requirements and bugfix documents | Those, feature documents, a spec's design and system design documents |
+| Who | Commenter and up (anyone who may suggest) | Commenter and up (anyone who may comment) |
+| What runs | The deterministic checks at once, then an agent job | A chat with the review skill (Review requirements or Review design), sent when the person sends it |
+| What it reads | The document and the checks' report | The document, its open threads, the documents it links to and that name it, the project's other documents on the same terms, the writing rules |
+| Where the findings go | The **Analyze** tab, grouped; EARS rewrites as suggestions | A comment thread on each passage that would block building or cause rework (Ambiguity, Gap, Conflict with a link to the other document, Duplicate with a delete suggestion), for the team to discuss and resolve; "Nothing that blocks building" when there is none |
+| Run twice | A new analysis replaces the tab's list | No second comment on a passage whose open thread already says the same |
+| Kill switches | `specs.agent_drafting` (the agent's pass; the checks still answer) | `specs.agent_chat`, `specs.agent_writes`, `specs.agent_chat_skills` (each hides the button) |
+
+Analyze is for the form of each criterion (EARS, structure); a review is for what would make two builders build
+different things, across documents. See [Review with agent](skills.md#review-with-agent).
+
 ## Check against code
 
 **Check against code** is at the top of a project's work item list, for Editors, Admins and Owners. Choose the spec;

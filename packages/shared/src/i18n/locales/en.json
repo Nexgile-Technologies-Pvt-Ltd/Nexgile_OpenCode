@@ -8068,6 +8068,8 @@
   "specs.agent.qa.action": "Ask me questions",
   "specs.agent.qa.requestDesign": "Ask me the questions that would change how we build this, and update this document with my answers.",
   "specs.agent.qa.requestRequirements": "Ask me the questions that would change what we build, and update this document with my answers.",
+  "specs.agent.review.action": "Review with agent",
+  "specs.agent.review.request": "Review this document.",
   "specs.agent.setup.askAdmin": "The agent needs an AI connection that an organisation owner or admin sets up.",
   "specs.agent.setup.askAdmin_personalSpace": "The agent needs an AI connection, set up in your personal space's AI settings.",
   "specs.agent.setup.body": "The agent drafts and answers with an AI connection the organisation shares with its workspaces, and there is none yet. Add one here: it is shared with every workspace and becomes the organisation's default.",

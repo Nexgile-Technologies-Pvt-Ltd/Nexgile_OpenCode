@@ -336,7 +336,8 @@ again, the request is not repeated and the person's own words stay after it; pre
 builds from it (a spec's requirements, a bug report or a feature document), as 8090's **Review Requirements** does: a
 comment on each passage that would block building or cause rework, where the team discusses and resolves it, and
 nothing else. Ask "Review this document" in a chat on the document with it chosen, or ask for a review and the agent
-reads it from the project's list (GRN-4.3, #683, adds **Review with agent** to the document toolbars). The agent:
+reads it from the project's list. **Review with agent** in the document's toolbar starts it
+([below](#review-with-agent)). The agent:
 
 1. reads the document, its open comment threads (`list_document_comments`), the documents it links to or names, the
    documents that name it and the project's other requirements, bug reports and feature documents touching the same
@@ -422,7 +423,8 @@ it chosen. The agent:
 or a system design document), as 8090's **Review Blueprints** does, the way [Review requirements](#review-requirements)
 reviews requirements: a comment on each passage that would block building or cause rework, and nothing else. Ask
 "Review this document" in a chat on the design with it chosen, or ask for a review of a design and the agent reads it
-from the project's list. The agent:
+from the project's list. **Review with agent** in the document's toolbar starts it ([below](#review-with-agent)).
+The agent:
 
 1. reads the design, its open comment threads, the requirements it must meet (`read_spec_document` with the spec and
    the kind `requirements`), the documents it names or links to (steering, system design, another spec's design), the
@@ -452,6 +454,33 @@ from the project's list. The agent:
   limit of "too many requests", and nothing said when an email cannot be sent though both senders delete their
   alerts), "Review this document"; a second chat that must repeat none of them; and a clean run on the `order-receipt`
   design, which must say "Nothing that blocks building" and write nothing.
+
+### Review with agent
+
+**Review with agent** in the toolbar of a document (GRN-4.3, issue #683) starts the document's review skill: Review
+requirements on a requirements, bugfix or feature document, Review design on a spec's design or a system design
+document. On a spec's requirements and bugfix documents it sits right after **Analyze requirements**, which stays
+([Agent drafting](agent-jobs.md#analyze-requirements-or-review-with-agent) says where the two differ). It opens the
+agent drawer on a new chat about the document, with the request "Review this document." filled in and the project's
+copy of the skill chosen. Nothing is sent: the person may add what to look at, then sends it. Pressed again (a double
+click too), the request is not repeated and the person's own words stay after it; pressed on another document, or
+after **Ask me questions** or **Draft test cases**, its request and skill take the place of the ones a button filled in
+before, unless the person edited the request. Escape closes the drawer and gives the keyboard back to the button.
+
+- **Who sees it:** a person of the project who may comment on the document (Commenter, Editor, Admin, Owner), in
+  every mode; not a Viewer, and not someone the document is only shared with. The server checks the same again: a
+  Viewer who chooses a review skill in the drawer gets each comment refused (`forbidden`), and the answer lists the
+  findings instead.
+- **Kill switches:** it needs Ask the agent, the agent's writes and skills on (`specs.agent_chat`,
+  `specs.agent_writes`, `specs.agent_chat_skills`); with any of them off it is hidden. The skills ask no questions, so
+  `specs.agent_questions` does not hide it.
+- **No copy:** a project whose copy was deleted gets the request without a skill; **Add built-in skill** on the
+  Skills tab brings the copy back. A renamed copy is still found, by its source.
+- **The threads:** each finding is a comment thread on its passage with the **Agent** badge, labelled Ambiguity, Gap,
+  Conflict or Duplicate; the team discusses and resolves it in the Comments tab, rating it on resolve (EDT-8).
+- Review requirements is also among the drawer's **suggested skills** on its documents (AGT-3.2's chips). On a design
+  the four chips are taken by the other design skills, which come first by title, so there the button (or "/") is the
+  way to Review design.
 
 ### Agent operating guide
 

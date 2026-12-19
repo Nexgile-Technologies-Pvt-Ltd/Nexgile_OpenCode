@@ -17,6 +17,9 @@
  * SAG-08 adds **Analyze requirements** in the toolbar of a spec's requirements and bugfix documents, with its own
  * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
  *
+ * GRN-4.3 adds **Review with agent** after it, on requirements, bugfix, feature, design and system design documents
+ * (`chat/review-with-agent.ts`): the drawer opens on a new chat with the review request and the document's review skill.
+ *
  * Draft with agent, Refine with agent and Ask agent open the box in the Agent tab (Ask agent with the selected
  * passage), where the person may pick the sources the agent works from (GRN-6.2's "Use these sources") and write an
  * instruction; its button starts the job. While the project's agent is known to have no AI connection it can use
@@ -43,6 +46,7 @@ import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
 import { draftActionShown, draftTestCasesWithAgent, openChatWithSkill, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
 import { askMeQuestionsShown, qaKindOf, QA_SKILLS } from './chat/ask-me-questions'
+import { REVIEW_ACTION_KEY, REVIEW_REQUEST_KEY, REVIEW_SKILLS, reviewKindOf, reviewWithAgentShown } from './chat/review-with-agent'
 import { LINK_CODE_ACTION_KEY, LINK_CODE_REQUEST_KEY, LINK_DESIGN_TO_CODE_SOURCE, linkToCodeShown } from './chat/link-to-code'
 
 const deps = { client: platform }
@@ -146,6 +150,19 @@ function askMeQuestions(ctx: SpecDocumentContext): void {
 }
 
 /**
+ * GRN-4.3: Review with agent opens the drawer on a new chat with the review request and the project's copy of the
+ * document's review skill (Review requirements or Review design) chosen; nothing is sent.
+ */
+function reviewWithAgent(ctx: SpecDocumentContext): void {
+  const review = reviewKindOf(ctx.kind)
+  if (!review) return
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the skills are read keeps the drawer closed
+  const watch = watchDrawerClose()
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(REVIEW_REQUEST_KEY), source: REVIEW_SKILLS[review].source, from, watch }).finally(() => watch.stop())
+}
+
+/**
  * BRN-3.3: Link to code with agent opens the drawer on a new chat with the request of Link design to code and the
  * project's copy of the skill chosen; nothing is sent.
  */
@@ -165,6 +182,8 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.add-to-chat', labelKey: 'specs.agent.chat.addToChat', placement: 'selection', visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
     // SAG-08, after Draft and Refine with agent
     registerSpecDocumentAction({ id: 'agent.analyze', labelKey: 'specs.agent.analyze.run', placement: 'toolbar', visible: analyzeActionShown, run: analyze }),
+    // GRN-4.3: beside Analyze requirements, on the documents a review skill reviews, for those who may comment
+    registerSpecDocumentAction({ id: 'agent.review', labelKey: REVIEW_ACTION_KEY, placement: 'toolbar', visible: (ctx) => reviewWithAgentShown(ctx), run: reviewWithAgent }),
     registerSpecSidePanel({
       id: ANALYZE_PANEL_ID,
       titleKey: 'specs.agent.analyze.tab',
