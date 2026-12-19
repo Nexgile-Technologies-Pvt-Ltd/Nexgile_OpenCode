@@ -68,6 +68,25 @@ stay for people to decide.
 
 ### When the agent cannot start
 
+The agent works on the organisation's shared AI connection (see "What the agent sees and keeps"). When it has none it
+can use, the **Agent** tab and **Ask the agent** show a card in place of the agent's controls, and **Draft with
+agent**, **Refine with agent** and **Ask agent** open that card instead of sending anything (ACC-2):
+
+- An organisation owner or admin with no default connection reads **Set up the AI the agent uses**. **Set up** opens
+  the AI settings page's own dialog on the document, shared with every workspace; on **Save** the connection becomes
+  the organisation's default, the card goes away without a reload and says **The agent is ready.** **Open AI
+  settings** goes to the settings page instead.
+- An owner or admin whose default connection is shared with chosen workspaces only, or failing, reads its name and
+  what is wrong (a failing key in the AI settings page's words), with **Open AI settings**.
+- Anyone else reads that an organisation owner or admin sets up the agent's AI, with **View AI settings**, which they
+  may read ([organisation-ai.md](../cloud/organisation-ai.md)).
+- With `specs.agent_drafting` turned off, the Agent tab says **Agent drafting is off** with nothing to press. Ask the
+  agent has a kill switch of its own (`specs.agent_chat`) and keeps its question box.
+
+The card is read again when the tab shows, when you come back to the browser tab (after fixing it in the AI settings
+in another one), and before a button sends anything, so a card left open elsewhere does not stop you. If the check
+itself cannot be read, the controls work as before and the platform still refuses with the sentences below.
+
 | The page says | What is missing | Who fixes it |
 |---|---|---|
 | "The agent has no AI connection to work with." | The organisation's AI policy names no shared connection as the default (or the default was deleted). | An organisation owner or admin, on the AI settings page ([organisation-ai.md](../cloud/organisation-ai.md)). |
@@ -181,8 +200,9 @@ name the items and themes it was given; anything else in its answer is dropped a
 - The job runs in the project's agent workspace, on the **organisation's shared AI connection**: the one an owner or
   admin shared with every workspace and made the default ([organisation-ai.md](../cloud/organisation-ai.md)).
   Its model and its costs apply. The agent workspace has no connection of its own (nobody opens it), so without a
-  shared connection the agent cannot work: **Draft with agent**, **Refine with agent** and **Ask agent** answer at once
-  with what is missing, and nothing is queued or counted (ACC-2). The same happens when the default connection is
+  shared connection the agent cannot work: the Agent tab and Ask the agent show a card that says what is missing and
+  who sets it up (owners and admins set it up there, see "When the agent cannot start"), the platform refuses a job or
+  a question at once, and nothing is queued or counted (ACC-2). The same happens when the default connection is
   shared with selected workspaces that do not include the project's agent workspace, and when a workspace reported a
   refused or expired key or a model the provider does not offer, until an owner or admin replaces the key or edits
   the models. A rate limit, an outage or a billing error reported earlier does not stop the agent, as it may have

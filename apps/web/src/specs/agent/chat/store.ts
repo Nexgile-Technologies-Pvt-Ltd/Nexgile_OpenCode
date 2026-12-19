@@ -16,6 +16,7 @@ import { createIdempotencyKey, type AgentChat, type AgentChatMessage, type Agent
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import type { AgentProblem } from '../model'
 import { chatProblem } from './model'
+import { noteAgentRefusal } from '../readiness'
 
 export const RECONNECT_MS = 1_000
 export const RECONNECT_MAX_MS = 15_000
@@ -260,6 +261,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         return true
       } catch (error) {
         if (stopped) return false
+        // ACC-2: the agent has no AI connection it can use now: the setup card reads why
+        noteAgentRefusal(o.client, o.orgId, o.projectId, error)
         set({ busy: false, problem: problemOf(error) })
         return false
       }

@@ -36,6 +36,21 @@ create one or to add you to one.
 You can change the name, key, description and visibility later under **Settings**, **General** (owners and admins).
 The key can't change once the project has work items, because their keys use it.
 
+## Set up the agent
+
+The agent (**Draft with agent**, **Refine with agent**, **Ask agent** and **Ask the agent**) works on the
+organisation's shared AI connection, with the organisation's own key. Until an organisation owner or admin sets one
+up, the **Agent** tab of a document and **Ask the agent** show a card that says so instead of the agent's controls.
+
+- **Owners and admins:** open a document of the project, then the **Agent** tab, and select **Set up**. Choose the
+  provider, enter its key and models, and select **Save**. The connection is shared with every workspace and becomes
+  the organisation's default; the card goes away and the agent is ready, on the same page. The organisation's **AI**
+  settings page (`/o/<organisation>/settings/ai`) does the same and more ([organisation-ai.md](../cloud/organisation-ai.md)).
+- **Everyone else:** the card says that an organisation owner or admin sets it up, with a link to the AI settings page,
+  which you may read. Ask one of them.
+
+How the agent works and what it keeps is in [agent drafting](agent-jobs.md).
+
 ## Add people and choose their roles
 
 Open the project, then **Settings**, **Members**. To add someone, start typing their name or email, pick them, choose

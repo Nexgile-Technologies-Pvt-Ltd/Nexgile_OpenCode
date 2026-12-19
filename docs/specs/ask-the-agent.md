@@ -96,9 +96,13 @@ The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*`
 ([limits](../cloud/limits.md)).
 
 The agent answers on the organisation's shared AI connection, as [agent drafting](agent-jobs.md#what-the-agent-sees-and-keeps)
-does. Without one it can use, a question is refused at once with what is missing ("The agent has no AI connection to
-work with", and the other sentences of [When the agent cannot start](agent-jobs.md#when-the-agent-cannot-start)); the
-question stays in the box and is not stored.
+does. Without one it can use, Ask the agent shows the setup card in place of the question box: an organisation owner
+or admin sets the connection up there with **Set up**, and anyone else reads who does
+([When the agent cannot start](agent-jobs.md#when-the-agent-cannot-start)). The question box comes back once the
+connection works. A question sent while the connection went away meanwhile is refused at once with what is missing
+("The agent has no AI connection to work with", and the other sentences of that section); it stays in the box and is
+not stored. Turning agent drafting off (`specs.agent_drafting`) does not stop Ask the agent, which has its own kill
+switch.
 
 ## Keeping and deleting chats
 

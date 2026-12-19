@@ -161,6 +161,9 @@ export interface AgentProblem {
   silent?: boolean
 }
 
+/** ACC-2: the sentences of 409 `agent_not_ready`, which the setup card says in its own words. */
+export const NOT_READY_PROBLEMS: ReadonlySet<string> = new Set(['specs.agent.errors.agentNotReady', 'specs.agent.errors.agentNotShared', 'specs.agent.errors.agentConnectionFailing'])
+
 /** ACC-2: the sentence of each reason of 409 `agent_not_ready` (`no_default_connection` is ERROR_CODES' own). */
 const NOT_READY_KEYS: Readonly<Record<string, string>> = {
   connection_not_shared: 'specs.agent.errors.agentNotShared',

@@ -8,17 +8,21 @@
  * Chats are personal: the server answers only the person's own. Nothing here changes a document: a proposal becomes
  * SPC-04 suggestions or SPC-10 work items when the person presses its button, with the person's own permissions.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { projectOfPath } from '../../paths'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
+import { AgentSetupCard } from '../AgentSetupCard'
+import { NOT_READY_PROBLEMS } from '../model'
+import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { answerProblemKey, toolsNoteKey } from './model'
 import { chatStoreFor, streamingAnswer, type ChatClient, type ChatState, type ChatStore } from './store'
 
@@ -38,6 +42,10 @@ export interface AskAgentViewProps {
   onDelete(chatId: string): void
   onApply(messageId: string, proposalId: string): void
   onCiteHere?(citation: Extract<AgentChatCitation, { kind: 'doc' }>): boolean
+  /** ACC-2: the setup card, instead of the question box, while the agent has no AI connection it can use. */
+  setup?: ReactNode
+  /** ACC-2: the card went away on this page: "The agent is ready." */
+  setupDone?: boolean
 }
 
 function ChatList({ chats, open, onOpen }: { chats: AgentChat[] | undefined; open: string | null; onOpen(id: string | null): void }) {
@@ -172,7 +180,13 @@ export function AskAgentView(props: AskAgentViewProps) {
       </h2>
       <p className="text-label-sm text-foreground/70">{t('specs.agent.chat.intro')}</p>
       <ChatList chats={state.chats} open={state.chatId} onOpen={props.onOpen} />
-      {state.problem !== null && (
+      {props.setup}
+      {props.setupDone && !props.setup && (
+        <div data-agent-setup-done="">
+          <Notice tone="info">{t('specs.agent.setup.ready')}</Notice>
+        </div>
+      )}
+      {state.problem !== null && !(props.setup && NOT_READY_PROBLEMS.has(state.problem.key)) && (
         <div data-chat-problem={state.problem.key}>
           <Notice>{t(state.problem.key, state.problem.values)}</Notice>
         </div>
@@ -219,31 +233,33 @@ export function AskAgentView(props: AskAgentViewProps) {
           </SecondaryButton>
         </div>
       )}
-      <form className="flex flex-col gap-1.5" onSubmit={submit} data-chat-form="">
-        <label htmlFor="spec-agent-chat-question" className="text-label-sm font-medium">
-          {t('specs.agent.chat.questionLabel')}
-        </label>
-        <textarea
-          id="spec-agent-chat-question"
-          rows={3}
-          value={state.draft}
-          onChange={(e) => props.onDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e)
-          }}
-          placeholder={t('specs.agent.chat.questionPlaceholder')}
-          aria-describedby="spec-agent-chat-hint"
-          aria-invalid={tooLong ? true : undefined}
-          className={`min-h-16 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
-          data-chat-question=""
-        />
-        <p id="spec-agent-chat-hint" className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/60'}`}>
-          {t(tooLong ? 'specs.agent.chat.tooLong' : 'specs.agent.chat.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
-        </p>
-        <PrimaryButton type="submit" className="h-7 self-start px-2 text-label-sm" disabled={!canSend} data-chat-send="">
-          {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
-        </PrimaryButton>
-      </form>
+      {!props.setup && (
+        <form className="flex flex-col gap-1.5" onSubmit={submit} data-chat-form="">
+          <label htmlFor="spec-agent-chat-question" className="text-label-sm font-medium">
+            {t('specs.agent.chat.questionLabel')}
+          </label>
+          <textarea
+            id="spec-agent-chat-question"
+            rows={3}
+            value={state.draft}
+            onChange={(e) => props.onDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e)
+            }}
+            placeholder={t('specs.agent.chat.questionPlaceholder')}
+            aria-describedby="spec-agent-chat-hint"
+            aria-invalid={tooLong ? true : undefined}
+            className={`min-h-16 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
+            data-chat-question=""
+          />
+          <p id="spec-agent-chat-hint" className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/60'}`}>
+            {t(tooLong ? 'specs.agent.chat.tooLong' : 'specs.agent.chat.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
+          </p>
+          <PrimaryButton type="submit" className="h-7 self-start px-2 text-label-sm" disabled={!canSend} data-chat-send="">
+            {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
+          </PrimaryButton>
+        </form>
+      )}
     </section>
   )
 }
@@ -263,12 +279,26 @@ export interface AskAgentProps {
   store: ChatStore
   place: ChatPlace | null
   onCiteHere?: AskAgentViewProps['onCiteHere']
+  /** ACC-2: the project whose agent's readiness decides between the question box and the setup card. */
+  readiness?: { client: ReadinessClient; orgId: string; orgSlug: string; projectId: string }
+}
+
+/** ACC-2: the setup card while the project's agent has no AI connection it can use, and whether it just went away. */
+function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupDone: boolean } {
+  const state = useAgentReadiness(r?.client ?? null, r?.orgId ?? '', r?.projectId ?? '')
+  const setupDone = useBecameReady(state, 'chat')
+  const setup =
+    r && needsSetup(state, 'chat') && state.readiness ? (
+      <AgentSetupCard client={r.client} orgId={r.orgId} orgSlug={r.orgSlug} readiness={state.readiness} onChanged={() => readinessStoreFor(r.client, r.orgId, r.projectId).load()} />
+    ) : null
+  return { setup, setupDone }
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness }: AskAgentProps) {
   const { i18n } = useTranslation()
   const state = useChatState(store)
+  const { setup, setupDone } = useSetupCard(readiness)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const onDelete = useCallback(
     (chatId: string) => {
@@ -293,6 +323,8 @@ export function AskAgent({ store, place, onCiteHere }: AskAgentProps) {
       onDelete={onDelete}
       onApply={(messageId, proposalId) => void store.apply(messageId, proposalId)}
       {...(onCiteHere ? { onCiteHere } : {})}
+      setup={setup}
+      setupDone={setupDone}
     />
   )
 }
@@ -317,5 +349,7 @@ export function AskAgentPanel({ ctx, client = platform }: { ctx: SpecDocumentCon
     openedNewest.current = true
     if (state.chatId === null && state.messages.length === 0 && state.chats.length > 0) void store.open(state.chats[0]!.id)
   }, [state.chats, state.chatId, state.messages.length, store])
-  return <AskAgent store={store} place={place} onCiteHere={onCiteHere} />
+  const org = useOptionalCurrentOrg()
+  const readiness = useMemo(() => ({ client, orgId: ctx.orgId, orgSlug: org?.slug ?? '', projectId: ctx.projectId }), [client, ctx.orgId, ctx.projectId, org?.slug])
+  return <AskAgent store={store} place={place} onCiteHere={onCiteHere} readiness={readiness} />
 }

@@ -1,0 +1,191 @@
+/**
+ * ACC-2: the card the Agent tab and Ask the agent show instead of the agent's buttons when the project's agent has no
+ * AI connection it can use (`readiness.ts`). What it says depends on why and on who reads it:
+ *
+ * - an organisation owner or admin (`canFix`) with no default connection: "Set up the AI the agent uses" and **Set up**,
+ *   which opens the AI settings page's own dialog (`ConnectionDialog`, every workspace by default) right here; on save
+ *   the new connection becomes the organisation's default (`PUT …/ai-policy` with the version just read, read again
+ *   once on 409 `version_conflict`) and the card goes away without a reload;
+ * - an owner or admin whose default connection is shared with chosen workspaces only, or failing (a refused or expired
+ *   key, a missing model, in the words of the AI settings page): what is wrong and **Open AI settings**;
+ * - anyone else: who sets it up, and a link to the AI settings page, which they may read;
+ * - the kill switch off: agent drafting is turned off for now.
+ *
+ * In a personal space every sentence reads the space's own wording (`space-wording.tsx`).
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { AgentReadiness, AiConnection, PlatformClient } from '@nexgile/platform-client'
+import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { ConnectionDialog } from '../../settings/AiConnectionDialog'
+import { LAST_ERROR_KEYS } from '../../settings/ai-settings-org-model'
+import { codeOf, isHandledBySession } from '../../shell/errors'
+import { ShellLink } from '../components/parts'
+
+export type SetupClient = Pick<PlatformClient, 'call'>
+
+export interface AgentSetupCardViewProps {
+  readiness: AgentReadiness
+  /** `/o/<slug>/settings/ai`. */
+  settingsHref: string
+  busy: boolean
+  /** An i18n key: what went wrong while setting up. */
+  problem: string | null
+  onSetUp(): void
+}
+
+/** What the card says for a readiness that is not ready (i18n keys and values). */
+export function setupCardOf(readiness: AgentReadiness): {
+  kind: 'setUp' | 'openSettings' | 'askAdmin' | 'off'
+  titleKey: string
+  bodyKey: string
+  values: Record<string, string>
+} {
+  const name = readiness.connection?.name ?? ''
+  if (readiness.reason === 'feature_disabled') return { kind: 'off', titleKey: 'specs.agent.setup.offTitle', bodyKey: 'specs.agent.errors.featureDisabled', values: {} }
+  if (!readiness.canFix) {
+    const bodyKey =
+      readiness.reason === 'connection_not_shared' ? 'specs.agent.errors.agentNotShared' : readiness.reason === 'connection_failing' ? 'specs.agent.errors.agentConnectionFailing' : 'specs.agent.setup.askAdmin'
+    return { kind: 'askAdmin', titleKey: 'specs.agent.setup.neededTitle', bodyKey, values: {} }
+  }
+  if (readiness.reason === 'connection_not_shared') return { kind: 'openSettings', titleKey: 'specs.agent.setup.notSharedTitle', bodyKey: 'specs.agent.setup.notShared', values: { name } }
+  if (readiness.reason === 'connection_failing') {
+    const code = readiness.connection?.lastError?.code
+    const error = code && Object.hasOwn(LAST_ERROR_KEYS, code) ? LAST_ERROR_KEYS[code as keyof typeof LAST_ERROR_KEYS] : 'web.settings.ai.lastErrorProvider'
+    return { kind: 'openSettings', titleKey: 'specs.agent.setup.failingTitle', bodyKey: 'specs.agent.setup.failing', values: { name, error } }
+  }
+  return { kind: 'setUp', titleKey: 'specs.agent.setup.title', bodyKey: 'specs.agent.setup.body', values: {} }
+}
+
+export function AgentSetupCardView({ readiness, settingsHref, busy, problem, onSetUp }: AgentSetupCardViewProps) {
+  const { t } = useTranslation()
+  const card = setupCardOf(readiness)
+  // the Agent tab and Ask the agent may both hold a card
+  const headingId = useId()
+  // the error's own sentence, from the AI settings page's words
+  const values = card.values.error ? { ...card.values, error: t(card.values.error) } : card.values
+  return (
+    <section className="flex min-w-0 flex-col gap-2 break-words rounded-md border border-border bg-foreground/[0.03] p-3" aria-labelledby={headingId} data-agent-setup={readiness.reason ?? ''}>
+      <h3 id={headingId} className="text-label-sm font-semibold">
+        {t(card.titleKey)}
+      </h3>
+      <p className="text-label-sm text-foreground/80" data-agent-setup-body="">
+        {t(card.bodyKey, values)}
+      </p>
+      {problem && <Notice>{t(problem)}</Notice>}
+      {card.kind === 'setUp' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <PrimaryButton className="h-8 px-3 text-label-sm" disabled={busy} onClick={onSetUp} data-agent-setup-start="">
+            {busy ? t('specs.agent.setup.saving') : t('specs.agent.setup.setUp')}
+          </PrimaryButton>
+          <ShellLink href={settingsHref} className="text-label-sm underline" data-agent-setup-settings="">
+            {t('specs.agent.setup.openSettings')}
+          </ShellLink>
+        </div>
+      )}
+      {card.kind === 'openSettings' && (
+        <ShellLink href={settingsHref} className="self-start text-label-sm underline" data-agent-setup-settings="">
+          {t('specs.agent.setup.openSettings')}
+        </ShellLink>
+      )}
+      {card.kind === 'askAdmin' && (
+        <ShellLink href={settingsHref} className="self-start text-label-sm underline" data-agent-setup-settings="">
+          {t('specs.agent.setup.viewSettings')}
+        </ShellLink>
+      )}
+    </section>
+  )
+}
+
+/** Makes `slug` the organisation's default connection, keeping the rest of its policy (read again once on a conflict). */
+export async function makeDefaultConnection(client: SetupClient, orgId: string, slug: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const { policy } = await client.call('ai.policy.get', { params: { orgId } })
+    try {
+      await client.call('ai.policy.put', {
+        params: { orgId },
+        body: {
+          expectedVersion: policy.version,
+          allowedModels: policy.allowedModels,
+          allowedMcpServers: policy.allowedMcpServers,
+          defaultPermissionMode: policy.defaultPermissionMode,
+          allowWorkspaceConnections: policy.allowWorkspaceConnections,
+          defaultConnectionSlug: slug,
+        },
+      })
+      return
+    } catch (error) {
+      if (codeOf(error) !== 'version_conflict' || attempt >= 1) throw error
+    }
+  }
+}
+
+export interface AgentSetupCardProps {
+  client: SetupClient
+  orgId: string
+  orgSlug: string
+  readiness: AgentReadiness
+  /** Reads the readiness again (the card goes away when it is ready). */
+  onChanged(): Promise<unknown>
+}
+
+/** The card with its dialog: Set up adds a connection for every workspace and makes it the default. */
+export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }: AgentSetupCardProps) {
+  const [dialog, setDialog] = useState<{ takenSlugs: string[] } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  const onSetUp = useCallback(() => {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    void client
+      .call('ai.connections.list', { params: { orgId } })
+      .then((list) => {
+        if (alive.current) setDialog({ takenSlugs: list.items.map((c) => c.slug) })
+      })
+      .catch((error: unknown) => {
+        if (alive.current && !isHandledBySession(error)) setProblem('specs.agent.setup.loadFailed')
+      })
+      .finally(() => {
+        if (alive.current) setBusy(false)
+      })
+  }, [busy, client, orgId])
+
+  const onSaved = useCallback(
+    (connection: AiConnection) => {
+      setDialog(null)
+      setBusy(true)
+      void makeDefaultConnection(client, orgId, connection.slug)
+        .catch((error: unknown) => {
+          if (alive.current && !isHandledBySession(error)) setProblem('specs.agent.setup.defaultFailed')
+        })
+        .then(() => onChanged())
+        .finally(() => {
+          if (alive.current) setBusy(false)
+        })
+    },
+    [client, onChanged, orgId],
+  )
+
+  return (
+    <>
+      <AgentSetupCardView readiness={readiness} settingsHref={`/o/${orgSlug}/settings/ai`} busy={busy} problem={problem} onSetUp={onSetUp} />
+      {dialog && (
+        <ConnectionDialog
+          takenSlugs={dialog.takenSlugs}
+          onSaved={onSaved}
+          onReload={async () => null}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  )
+}

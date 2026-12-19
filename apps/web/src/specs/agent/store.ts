@@ -14,6 +14,7 @@
  */
 import { createIdempotencyKey, type AgentJob, type AgentJobKindName, type AgentJobSelection, type CreateAgentJobBody, type PlatformClient } from '@nexgile/platform-client'
 import { agentProblem, isActive, type AgentProblem } from './model'
+import { noteAgentRefusal } from './readiness'
 
 export const POLL_MS = 2000
 export const POLL_MAX_MS = 30_000
@@ -171,6 +172,8 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
         return true
       } catch (error) {
         if (stopped) return false
+        // ACC-2: the agent has no AI connection it can use now: the setup card reads why
+        noteAgentRefusal(o.client, o.orgId, o.projectId, error)
         const problem = agentProblem(error)
         set({ busy: false, problem: problem.silent ? null : problem })
         return false

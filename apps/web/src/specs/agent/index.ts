@@ -10,7 +10,8 @@
  * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
  *
  * Draft with agent starts a job at once; Refine with agent and Ask agent open the instruction box in the Agent tab
- * (Ask agent with the selected passage). Imported once by the spec page and the project document page, in the
+ * (Ask agent with the selected passage). While the project's agent is known to have no AI connection it can use
+ * (ACC-2, `readiness.ts`), each of them opens the Agent tab on its setup card instead. Imported once by the spec page and the project document page, in the
  * browser only; a hot reload removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
@@ -20,29 +21,51 @@ import { AgentJobPanel } from './AgentJobPanel'
 import { AnalyzePanel, analyzeStoreFor, startAnalysis } from './AnalyzePanel'
 import { analyzeActionShown, analyzePanelVisible, ANALYZE_PANEL_ID } from './checks-model'
 import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, targetBody } from './model'
+import { agentMayStart } from './readiness'
 import { agentJobStoreFor, resetAgentJobStores } from './store'
 import { AskAgentPanel, CHAT_PANEL_ID } from './chat/AskAgentPanel'
 import { resetChatStores } from './chat/store'
 
 const deps = { client: platform }
 
+/**
+ * ACC-2: runs `then` unless the project's agent is known to have no AI connection it can use (read again first): then
+ * the Agent tab opens on its setup card and nothing is sent. Unknown (not read yet, or the read failed): `then` runs,
+ * and a 409 shows the card.
+ */
+function unlessBlocked(ctx: SpecDocumentContext, then: () => void): void {
+  void agentMayStart(platform, ctx.orgId, ctx.projectId).then((may) => {
+    if (may) then()
+    else showSpecSidePanel(AGENT_PANEL_ID)
+  })
+}
+
 function draft(ctx: SpecDocumentContext): void {
   const body = targetBody(ctx)
   if (!body) return
-  showSpecSidePanel(AGENT_PANEL_ID)
-  void agentJobStoreFor(platform, ctx).start({ kind: 'draft', ...body })
+  unlessBlocked(ctx, () => {
+    showSpecSidePanel(AGENT_PANEL_ID)
+    void agentJobStoreFor(platform, ctx).start({ kind: 'draft', ...body })
+  })
 }
 
 function refine(ctx: SpecDocumentContext): void {
   if (!targetBody(ctx)) return
-  agentJobStoreFor(platform, ctx).compose({ selection: null })
-  showSpecSidePanel(AGENT_PANEL_ID)
+  unlessBlocked(ctx, () => {
+    agentJobStoreFor(platform, ctx).compose({ selection: null })
+    showSpecSidePanel(AGENT_PANEL_ID)
+  })
 }
 
 function ask(ctx: SpecDocumentContext): void {
   if (!targetBody(ctx) || !ctx.editor || !ctx.selection) return
-  const store = agentJobStoreFor(platform, ctx)
+  // the passage is read now, while it is selected
   const quote = selectionQuote(ctx.editor.state.doc, ctx.selection)
+  unlessBlocked(ctx, () => askWith(ctx, quote))
+}
+
+function askWith(ctx: SpecDocumentContext, quote: ReturnType<typeof selectionQuote>): void {
+  const store = agentJobStoreFor(platform, ctx)
   showSpecSidePanel(AGENT_PANEL_ID)
   if (!quote.ok) {
     store.showProblem({ key: quote.reason === 'tooLong' ? 'specs.agent.errors.selectionTooLong' : 'specs.agent.errors.selectionEmpty' })

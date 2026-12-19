@@ -38,10 +38,11 @@ describe('decideReadiness', () => {
     })
   })
 
-  test('the kill switch off comes first, whatever the connection', () => {
-    for (const connection of [null, shared(), shared({ reachesWorkspace: false })]) {
-      expect(decideReadiness({ flagOn: false, connection }, true)).toMatchObject({ ready: false, reason: 'feature_disabled' })
-    }
+  test('the kill switch off comes last: what a person can fix is named first (Ask the agent has a kill switch of its own)', () => {
+    expect(decideReadiness({ flagOn: false, connection: shared() }, true)).toMatchObject({ ready: false, reason: 'feature_disabled', connection: { name: 'Team DeepSeek' } })
+    expect(decideReadiness({ flagOn: false, connection: null }, true)).toMatchObject({ ready: false, reason: 'no_default_connection' })
+    expect(decideReadiness({ flagOn: false, connection: shared({ reachesWorkspace: false }) }, true)).toMatchObject({ ready: false, reason: 'connection_not_shared' })
+    expect(decideReadiness({ flagOn: false, connection: shared({ lastError: { code: 'invalid_api_key', at: failing.at } }) }, true)).toMatchObject({ ready: false, reason: 'connection_failing' })
   })
 
   test("an error that may pass by itself (a rate limit, an outage, billing) leaves it ready; the error only for those who may fix it", () => {

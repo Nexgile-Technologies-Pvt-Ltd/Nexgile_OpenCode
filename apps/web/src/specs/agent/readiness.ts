@@ -1,0 +1,148 @@
+/**
+ * ACC-2: whether the project's agent has an AI connection it can use (`GET …/agent-readiness`), for the Agent tab, the
+ * agent's buttons and Ask the agent. Read when one of them shows, after the setup dialog saves, and again when the
+ * platform refuses a job or a question with 409 `agent_not_ready` (the connection changed meanwhile).
+ *
+ * One store per project and client, shared by the buttons and the panels of the page. Without React, so the buttons'
+ * handlers (`index.ts`) ask it too: a project known not to be ready opens the Agent tab's setup card and sends nothing.
+ */
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { AgentReadiness, PlatformClient } from '@nexgile/platform-client'
+import { codeOf, isHandledBySession } from '../../shell/errors'
+
+export type ReadinessClient = Pick<PlatformClient, 'call'>
+
+export interface ReadinessState {
+  /** `failed`: the last read failed (the panels then work as before, and the platform still refuses with 409). */
+  status: 'idle' | 'loading' | 'loaded' | 'failed'
+  readiness: AgentReadiness | null
+}
+
+export interface ReadinessStore {
+  snapshot(): ReadinessState
+  subscribe(listener: () => void): () => void
+  /** Reads the readiness; a call while a read runs waits for that read. */
+  load(): Promise<ReadinessState>
+}
+
+const IDLE: ReadinessState = { status: 'idle', readiness: null }
+
+/**
+ * What the agent is asked for: `jobs` (Draft, Refine and Ask with agent, the Agent tab) or `chat` (Ask the agent). The
+ * readiness's kill switch is `specs.agent_drafting`, which does not stop Ask the agent (it has its own, and the platform
+ * answers it): for `chat`, `feature_disabled` is no reason to show the card.
+ */
+export type AgentUse = 'jobs' | 'chat'
+
+/** The agent cannot work and says why: the setup card shows instead of the agent's buttons. */
+export function needsSetup(state: ReadinessState, use: AgentUse = 'jobs'): boolean {
+  const r = state.readiness
+  return r !== null && !r.ready && !(use === 'chat' && r.reason === 'feature_disabled')
+}
+
+export function createReadinessStore(client: ReadinessClient, orgId: string, projectId: string): ReadinessStore {
+  let state: ReadinessState = IDLE
+  let running: Promise<ReadinessState> | null = null
+  const listeners = new Set<() => void>()
+  const set = (next: ReadinessState) => {
+    state = next
+    for (const l of listeners) l()
+  }
+  const read = async (): Promise<ReadinessState> => {
+    set({ ...state, status: 'loading' })
+    try {
+      const readiness = await client.call('specs.agentJobs.readiness', { params: { orgId, projectId } })
+      set({ status: 'loaded', readiness })
+    } catch (error) {
+      // the session handles a signed-out person; otherwise the last answer stays (or none)
+      set({ status: isHandledBySession(error) ? state.status : 'failed', readiness: state.readiness })
+    }
+    return state
+  }
+  return {
+    snapshot: () => state,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    load() {
+      running ??= read().finally(() => {
+        running = null
+      })
+      return running
+    },
+  }
+}
+
+const stores = new WeakMap<ReadinessClient, Map<string, ReadinessStore>>()
+
+/** The page's store of a project's readiness (made on first use; not read until `load`). */
+export function readinessStoreFor(client: ReadinessClient, orgId: string, projectId: string): ReadinessStore {
+  let byProject = stores.get(client)
+  if (!byProject) {
+    byProject = new Map()
+    stores.set(client, byProject)
+  }
+  const key = `${orgId}:${projectId}`
+  let store = byProject.get(key)
+  if (!store) {
+    store = createReadinessStore(client, orgId, projectId)
+    byProject.set(key, store)
+  }
+  return store
+}
+
+/** After a refused job or question: 409 `agent_not_ready` means the project's readiness changed, so it is read again. */
+export function noteAgentRefusal(client: ReadinessClient, orgId: string, projectId: string, error: unknown): void {
+  if (codeOf(error) === 'agent_not_ready') void readinessStoreFor(client, orgId, projectId).load()
+}
+
+/** The store of no project: never read, always idle. */
+const NO_STORE: ReadinessStore = { snapshot: () => IDLE, subscribe: () => () => {}, load: async () => IDLE }
+
+/** The project's readiness, read when the component shows (and when `enabled` turns true); idle without a client. */
+export function useAgentReadiness(client: ReadinessClient | null, orgId: string, projectId: string, enabled = true): ReadinessState {
+  const store = client && enabled ? readinessStoreFor(client, orgId, projectId) : NO_STORE
+  const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => {
+    void store.load()
+  }, [store])
+  // while the card shows, coming back to the page (from the AI settings in another tab) reads it again
+  const blocked = needsSetup(state)
+  useEffect(() => {
+    if (!blocked || typeof window === 'undefined') return
+    const again = () => {
+      if (document.visibilityState === 'visible') void store.load()
+    }
+    window.addEventListener('focus', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      window.removeEventListener('focus', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [store, blocked])
+  return state
+}
+
+/**
+ * For the agent's buttons: true when the agent may be asked. Known not ready: read again first (it may have been set
+ * up in another tab since), and when it still is not, false.
+ */
+export async function agentMayStart(client: ReadinessClient, orgId: string, projectId: string): Promise<boolean> {
+  const store = readinessStoreFor(client, orgId, projectId)
+  if (!needsSetup(store.snapshot())) return true
+  return !needsSetup(await store.load())
+}
+
+/** True once the readiness turned ready after it was not, on this page (the setup card went away): "The agent is ready." */
+export function useBecameReady(state: ReadinessState, use: AgentUse = 'jobs'): boolean {
+  const wasBlocked = useRef(false)
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (needsSetup(state, use)) {
+      wasBlocked.current = true
+      setDone(false)
+    } else if (wasBlocked.current && state.status === 'loaded') setDone(true)
+  }, [state, use])
+  return done
+}

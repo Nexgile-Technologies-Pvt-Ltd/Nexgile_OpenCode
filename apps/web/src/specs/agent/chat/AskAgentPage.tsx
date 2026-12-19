@@ -24,10 +24,12 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
     void store.load()
     return () => store.stop()
   }, [store])
+  // ACC-2: the setup card instead of the question box while the agent has no AI connection it can use
+  const readiness = useMemo(() => ({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id }), [client, org.orgId, org.slug, project.id])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">
       <div className="max-w-3xl" data-project-ask="">
-        <AskAgent store={store} place={{ orgSlug: org.slug, projectKey: project.key }} />
+        <AskAgent store={store} place={{ orgSlug: org.slug, projectKey: project.key }} readiness={readiness} />
       </div>
     </ProjectFrame>
   )

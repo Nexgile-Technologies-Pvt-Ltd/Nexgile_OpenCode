@@ -8,14 +8,16 @@
  * job an automation queued ends `refused` / `no_ai_connection` before the dispatcher wakes a runner.
  *
  * The reasons (`AGENT_NOT_READY_REASONS`), first match wins:
- * - `feature_disabled`: the kill switch `specs.agent_drafting` is off (the caller says, `flagOn`);
  * - `no_default_connection`: the AI policy names no default connection, or names one that is gone;
  * - `connection_not_shared`: the default connection is shared with selected workspaces only, and the project's agent
  *   workspace is not one of them (a project without an agent workspace yet is never one of them: the dispatcher makes
  *   the workspace on the first job, so such a connection would not reach it);
  * - `connection_failing`: the connection's last reported error is one of `AGENT_BLOCKING_CONNECTION_ERRORS` (a refused
  *   or expired key, a model the provider does not offer), which fails every turn until a person replaces the key or
- *   edits the models, and that change clears the error.
+ *   edits the models, and that change clears the error;
+ * - `feature_disabled`: the kill switch `specs.agent_drafting` is off (the caller says, `flagOn`). Last, so that the
+ *   card names what a person can fix, and Ask the agent (which has a kill switch of its own, `specs.agent_chat`) still
+ *   learns whether the connection reaches it.
  *
  * Any other reported error (a rate limit, an outage, the network, billing) does not make the agent "not ready": errors
  * are kept until the connection changes, and those may pass by themselves. Readiness hands the error on, for those who
@@ -40,10 +42,10 @@ const BLOCKING: ReadonlySet<string> = new Set(AGENT_BLOCKING_CONNECTION_ERRORS)
 export function decideReadiness(facts: ReadinessFacts, canFix: boolean): AgentReadiness {
   const c = facts.connection
   let reason: AgentNotReadyReason | null = null
-  if (!facts.flagOn) reason = 'feature_disabled'
-  else if (!c) reason = 'no_default_connection'
+  if (!c) reason = 'no_default_connection'
   else if (!c.reachesWorkspace) reason = 'connection_not_shared'
   else if (c.lastError && BLOCKING.has(c.lastError.code)) reason = 'connection_failing'
+  else if (!facts.flagOn) reason = 'feature_disabled'
   return {
     ready: reason === null,
     reason,

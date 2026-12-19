@@ -9,7 +9,7 @@
  * SPC-02's sync, and a person accepts or rejects them.
  */
 import { formatNumber } from '../../format'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_JOB_LIMITS, type AgentJob, type DecideSuggestionsResult, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -18,8 +18,11 @@ import type { SpecDocumentContext } from '../editor/registries'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { bulkOutcome, shortText } from '../suggestions/panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from '../suggestions/records'
-import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds, isActive, jobErrorKey, KIND_KEYS, STATUS_KEYS, suggestionsOfRun, targetBody, type AgentProblem } from './model'
+import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds, isActive, jobErrorKey, KIND_KEYS, NOT_READY_PROBLEMS, STATUS_KEYS, suggestionsOfRun, targetBody, type AgentProblem } from './model'
+import { AgentSetupCard } from './AgentSetupCard'
+import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady } from './readiness'
 import { agentJobStoreFor, type AgentJobStore, type Composing } from './store'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 
 export type RunDecision = 'accept' | 'reject'
 
@@ -50,6 +53,13 @@ export interface AgentJobPanelViewProps {
   onCancel(): void
   onConfirm(decision: RunDecision | null): void
   onDecideRun(decision: RunDecision): void
+  /**
+   * ACC-2: the setup card, when the project's agent has no AI connection it can use. It shows instead of the
+   * instruction box, and a refusal that says the same is not shown twice.
+   */
+  setup?: ReactNode
+  /** ACC-2: the card went away on this page: "The agent is ready." */
+  setupDone?: boolean
   /** The heading takes the focus when the instruction box closes. */
   headingRef?: React.Ref<HTMLHeadingElement>
   instructionRef?: React.Ref<HTMLTextAreaElement>
@@ -103,12 +113,18 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
       <h2 id="spec-agent-heading" ref={props.headingRef} tabIndex={-1} className="text-label-lg font-semibold outline-none">
         {t('specs.agent.panel.heading')}
       </h2>
-      {props.problem !== null && (
+      {props.setup}
+      {props.setupDone && !props.setup && (
+        <div data-agent-setup-done="">
+          <Notice tone="info">{t('specs.agent.setup.ready')}</Notice>
+        </div>
+      )}
+      {props.problem !== null && !(props.setup && NOT_READY_PROBLEMS.has(props.problem.key)) && (
         <div data-agent-problem={props.problem.key}>
           <Notice>{t(props.problem.key, props.problem.values)}</Notice>
         </div>
       )}
-      {composing !== null && (
+      {composing !== null && !props.setup && (
         <form className="flex flex-col gap-1.5 rounded-md border border-border p-2" onSubmit={submit} aria-labelledby="spec-agent-instruction-label" data-agent-instruction="">
           <label id="spec-agent-instruction-label" htmlFor="spec-agent-instruction" className="text-label-sm font-medium">
             {t(composing.selection ? 'specs.agent.instruction.labelSelection' : 'specs.agent.instruction.label')}
@@ -328,6 +344,16 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
     [client, ctx.documentId, ctx.orgId, records, runPending],
   )
 
+  // ACC-2: those who may start a job see the setup card while the agent has no AI connection it can use
+  const canStart = agentActionsShown(ctx)
+  const readiness = useAgentReadiness(client, orgId, projectId, canStart)
+  const setupDone = useBecameReady(readiness)
+  const org = useOptionalCurrentOrg()
+  const setup =
+    canStart && needsSetup(readiness) && readiness.readiness ? (
+      <AgentSetupCard client={client} orgId={orgId} orgSlug={org?.slug ?? ''} readiness={readiness.readiness} onChanged={() => readinessStoreFor(client, orgId, projectId).load()} />
+    ) : null
+
   return (
     <AgentJobPanelView
       status={state.job === undefined ? 'loading' : 'ready'}
@@ -339,7 +365,9 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       busy={state.busy || deciding}
       problem={state.problem}
       canCancel={job !== null && canCancel(job, userId, ctx.allowed)}
-      canStart={agentActionsShown(ctx)}
+      canStart={canStart}
+      setup={setup}
+      setupDone={setupDone}
       canDecide={ctx.allowed.includes('suggestion.decide')}
       runPending={runPending.length}
       confirming={confirming}
