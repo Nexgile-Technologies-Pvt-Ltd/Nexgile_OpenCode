@@ -355,6 +355,26 @@ describe('what a turn writes', () => {
     })
   })
 
+  test('SYNC-2.1: a list item\'s sentence quoted across its line break, indentation and all, is found; joined with a space it is not', async () => {
+    const designId = f.documents.find((d) => d.kind === 'design')!.id
+    const design = '# Design\n\n## Components\n\n- **Invitations API.** `POST /invitations` with an email address stores an invitation and\n  queues its email (meets 1.1).\n- **Reminder sender.** Sends the one reminder.\n'
+    await applyServerChange(A, designId, { kind: 'api', actorUserId: f.people.owner.userId, ref: 'sync-2.1-test' }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, design, kind, 'sync-2.1-test'))
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      // as read_spec_document shows it: the list marker, the bold, the line break and the next line's two spaces
+      const across = '- **Invitations API.** `POST /invitations` with an email address stores an invitation and\n  queues its email (meets 1.1).'
+      const comment = await call(c, 'comment_on_document', { document: designId, quote: { exact: 'stores an invitation and\n  queues its email' }, body: 'Once, or again after a failure?' })
+      expect(comment.isError ? comment.structuredContent : null).toBeNull()
+      const [t] = (await w.t.admin`select anchor->'quote'->>'exact' as exact from spec_comment_threads where id = ${comment.structuredContent.thread.id}`) as Array<{ exact: string }>
+      expect(t!.exact).toBe('stores an invitation and\nqueues its email')
+      const made = await call(c, 'suggest_spec_change', suggestArgs(designId, { quote: { exact: across }, text: across.replace('queues its email', 'queues its email, once') }))
+      expect(made.isError ? made.structuredContent : null).toBeNull()
+      const [sg] = (await w.t.admin`select before_text as before, after_text as after from spec_suggestions where id = ${made.structuredContent.suggestion.id}`) as Array<{ before: string; after: string }>
+      expect(sg).toEqual({ before: 'Invitations API. POST /invitations with an email address stores an invitation and\nqueues its email (meets 1.1).', after: 'Invitations API. POST /invitations with an email address stores an invitation and\nqueues its email, once (meets 1.1).' })
+      // the two lines joined with a space are not the document's text
+      expect(codeOf(await call(c, 'comment_on_document', { document: designId, quote: { exact: 'stores an invitation and queues its email' }, body: 'x' }))).toBe('anchor_not_found')
+    })
+  })
+
   test("add_comment: the agent's comment in an item's discussion, source agent with the chat as its reference", async () => {
     const turn = await turnOf(f.people.editor)
     await withTurn(turn, async (c) => {

@@ -17,6 +17,19 @@ describe('quoteForms', () => {
     for (const marker of ['- ', '* ', '+ ', '> ', '1) ', '- [ ] ', '- [x] ']) expect(quoteForms({ exact: `${marker}Item` }).map((f) => f.quote.exact)).toEqual([`${marker}Item`, 'Item'])
   })
 
+  test('a sentence that runs onto an indented next line is also tried without that indentation (a list item, as its text holds it)', () => {
+    expect(quoteForms({ exact: '- **API.** stores an invitation and\n  queues its email' }, '- **API.** stores it and\n  queues the email').map((f) => [f.quote.exact, f.text])).toEqual([
+      ['- **API.** stores an invitation and\n  queues its email', '- **API.** stores it and\n  queues the email'],
+      ['**API.** stores an invitation and\n  queues its email', '**API.** stores it and\n  queues the email'],
+      ['API. stores an invitation and\n  queues its email', 'API. stores it and\n  queues the email'],
+      ['- **API.** stores an invitation and\nqueues its email', '- **API.** stores it and\nqueues the email'],
+      ['**API.** stores an invitation and\nqueues its email', '**API.** stores it and\nqueues the email'],
+      ['API. stores an invitation and\nqueues its email', 'API. stores it and\nqueues the email'],
+    ])
+    // a quote without an indented line gets no more forms
+    expect(quoteForms({ exact: 'one line\nanother' }).map((f) => f.quote.exact)).toEqual(['one line\nanother'])
+  })
+
   test('plain text has one form; marks in the middle of a line stay', () => {
     expect(quoteForms({ exact: 'accept each link once' })).toEqual([{ quote: { exact: 'accept each link once' } }])
     expect(quoteForms({ exact: 'a - b # c' }).map((f) => f.quote.exact)).toEqual(['a - b # c'])

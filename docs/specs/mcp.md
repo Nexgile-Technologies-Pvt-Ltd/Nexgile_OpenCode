@@ -105,7 +105,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `version_conflict` | The item changed since `expectedVersion`: read it again |
 | `repository_not_connected` | The pull request's repository is not connected to the item's project; for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation |
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
-| `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2) |
+| `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
 | `too_large` | The text is too long |
 | `request_id_reused` | This `requestId` was used for another change |

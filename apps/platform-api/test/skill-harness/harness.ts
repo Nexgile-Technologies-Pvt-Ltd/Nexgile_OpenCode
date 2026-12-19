@@ -1379,11 +1379,12 @@ const linkTexts = (text: string) => text.replace(/(?<!!)\[([^\]\n]*)\]\([^)\s]*(
 /**
  * Whether a quote anchors in the document: the forms the server tries (quote-forms.ts), in its text. The text is the
  * Markdown without its marks (`markdownTextLevels`' last level, GRN-1.2: not the Markdown as written, whose `_italics_`
- * the server's text does not hold), a link by its text alone, and a table cell by cell, as near as the harness gets to
- * the editor's text without the editor.
+ * the server's text does not hold), a link by its text alone, a list item's continuation line without its indentation,
+ * and a table cell by cell, as near as the harness gets to the editor's text without the editor.
  */
 export function anchorProblem(markdown: string, quote: QuotedPassage, replacement?: string): 'anchor_not_found' | 'anchor_ambiguous' | null {
-  const levels = [cellLines(linkTexts(markdownTextLevels(markdown)[2]))]
+  // a line that continues a list item's sentence holds no indentation in the editor's text (quote-forms.ts)
+  const levels = [cellLines(linkTexts(markdownTextLevels(markdown)[2]).replace(/\n[ \t]+/g, '\n'))]
   for (const form of quoteForms(quote, replacement)) {
     for (const text of levels) {
       const at: number[] = []
