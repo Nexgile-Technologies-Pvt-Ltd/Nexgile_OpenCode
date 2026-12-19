@@ -10,18 +10,22 @@
  * `requestId` that is the turn's own, the person's role, the chat's project and organisation only, an answer that
  * ended, a deleted chat, a revoked token, the kill switches `specs.agent_writes` and `specs.agent_drafting`, the tools
  * a poisoned document asks for, the hourly limits counted per turn, other MCP clients still recorded as `mcp`, and no
- * token in a log line.
+ * token in a log line. AGT-2.2: the five proposal tools (each kind stored on the streaming answer as `p<n>` and nothing
+ * else changing, the person's role for the change proposed, what each names checked in the chat's project, the
+ * validation, a `requestId` retried, 30 proposals an answer, the kill switch, an ended answer, and every caller but a
+ * turn refused); applying them is tested in specs/agent-chat/__tests__/chat.integration.ts.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { SPECS_MCP_READ_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken, revokeInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
+import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { createWorkItem } from '../src/specs/work-items/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
@@ -193,10 +197,11 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 // ── the tools of a turn ─────────────────────────────────────────────────────
 
 describe('the tools of a turn', () => {
-  test("a turn's token lists the read tools and the three suggestions-only write tools; never a tool that decides", async () => {
+  test("a turn's token lists the read tools, the three suggestions-only write tools and the five proposal tools; never a tool that decides", async () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
-      expect(names).toEqual([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change'].sort())
+      expect(names).toEqual([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change', ...SPECS_MCP_CHAT_ONLY_TOOLS].sort())
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
     })
   })
@@ -489,6 +494,324 @@ describe('kill switches', () => {
       })
     } finally {
       await setFlag('specs.agent_drafting', null)
+    }
+  })
+})
+
+// ── AGT-2.2: proposals ──────────────────────────────────────────────────────
+
+// biome-ignore lint/suspicious/noExplicitAny: each test reads the fields of its own proposal kind
+type StoredProposal = Record<string, any>
+
+const proposalsOf = async (messageId: string): Promise<StoredProposal[]> =>
+  ((await w.t.admin`select proposals from spec_agent_chat_messages where id = ${messageId}`) as Array<{ proposals: StoredProposal[] }>)[0]!.proposals
+
+/** What a proposal must leave as it is: the specs, project documents, notes and work items of A and B, and what `written` counts. */
+async function shapes(): Promise<Record<string, unknown>> {
+  const one = async (q: Promise<unknown>) => ((await q) as Array<{ s: string | null }>)[0]!.s
+  return {
+    ...(await written()),
+    specs: await one(w.t.admin`select string_agg(title || ':' || coalesce(deleted_at::text, ''), ',' order by id) as s from specs where org_id in (${A}, ${f.orgB.id})`),
+    documents: await one(w.t.admin`select string_agg(title || ':' || coalesce(deleted_at::text, ''), ',' order by id) as s from spec_documents where org_id in (${A}, ${f.orgB.id})`),
+    items: await one(w.t.admin`select string_agg(number || ':' || title || ':' || coalesce(parent_id::text, ''), ',' order by id) as s from work_items where org_id in (${A}, ${f.orgB.id})`),
+    notes: await one(w.t.admin`select count(*)::text as s from knowledge_files where org_id in (${A}, ${f.orgB.id})`),
+  }
+}
+
+/** A product document of the chat's project (NEX), made by its owner. */
+async function productDoc(title: string): Promise<string> {
+  const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+  return f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'product', name, title }).then((d) => d.id), f.people.owner.userId)
+}
+
+/** The id of the one comment of `threadId`. */
+const commentOf = async (threadId: string) => ((await w.t.admin`select id from spec_comments where thread_id = ${threadId}`) as Array<{ id: string }>)[0]!.id
+
+describe('AGT-2.2: the proposal tools', () => {
+  test('each tool adds its proposal to the streaming answer as p1, p2, … with what it names; nothing else changes', async () => {
+    const turn = await turnOf(f.people.admin)
+    const docId = await productDoc('Pricing')
+    const before = await shapes()
+    const answers: Array<{ id: string; kind: string }> = []
+    let commentId = ''
+    await withTurn(turn, async (c) => {
+      // the agent's own comment, to delete (made before the snapshot of what proposals leave alone)
+      const thread = await call(c, 'comment_on_document', { document: requirementsId, body: 'A comment the agent made' })
+      expect(thread.isError).toBeUndefined()
+      commentId = await commentOf(thread.structuredContent.thread.id)
+    })
+    const afterComment = await shapes()
+    await withTurn(turn, async (c) => {
+      for (const [name, args] of [
+        ['propose_document', { type: 'spec', title: 'Audit logging', flow: 'design-first', markdown: '# Design\\n\\n## Overview\\n\\nEvery change is logged.\\n\\n## Storage\\n\\nRows in audit_events.\\n', summary: 'A spec for audit logging' }],
+        ['propose_document', { type: 'system_design', title: 'Billing service', scope: 'service', markdown: '## Billing\\n\\nInvoices monthly.\\n', summary: 'A design for billing' }],
+        ['propose_document', { type: 'note', title: 'Meeting notes.md', markdown: 'We agreed on two steps.', summary: 'Keep the notes' }],
+        ['propose_work_items', { spec: f.spec.slug, items: [{ title: 'Log sign-ins', purpose: 'For the auditors', type: 'chore' }, { title: 'Export the log' }], summary: 'Track the audit work' }],
+        ['propose_rename', { item: items.keys[0]!, title: 'Send the sign-in link', summary: 'A clearer title' }],
+        ['propose_rename', { spec: f.spec.slug, title: 'Login and sign-up', summary: 'The spec covers sign-up too' }],
+        ['propose_rename', { document: docId, title: 'Pricing and plans', summary: 'Plans are in it too' }],
+        ['propose_move', { item: items.keys[1]!, parent: items.keys[0]!, summary: 'It is part of sending the link' }],
+        ['propose_move', { item: items.keys[2]!, parent: null, summary: 'To the top level' }],
+        ['propose_delete', { item: items.keys[3]!, summary: 'A duplicate' }],
+        ['propose_delete', { document: docId, summary: 'Out of date' }],
+        ['propose_delete', { spec: f.spec.id, summary: 'Replaced' }],
+        ['propose_delete', { comment: commentId, summary: 'My comment was wrong' }],
+      ] as const) {
+        const res = await call(c, name, args as unknown as Record<string, unknown>)
+        expect({ name, error: res.isError ? res.structuredContent : null }).toEqual({ name, error: null })
+        answers.push(res.structuredContent.proposal)
+        const text = res.content.map((x) => x.text ?? '').join('')
+        expect(text).toContain('Nothing has changed yet')
+        if (name === 'propose_move' || name === 'propose_delete') expect(text).toContain('confirm it in a dialog')
+      }
+    })
+    expect(answers.map((a) => a.id)).toEqual(Array.from({ length: 13 }, (_, i) => `p${i + 1}`))
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => [p.id, p.kind, p.applied])).toEqual(answers.map((a) => [a.id, a.kind, null]))
+    const [spec, design, note, work, renameItem, renameSpec, renameDoc, move, moveTop, delItem, delDoc, delSpec, delComment] = stored
+    expect(spec).toMatchObject({ kind: 'document', documentType: 'spec', title: 'Audit logging', name: null, specType: 'feature', flow: 'design-first', scope: null, summary: 'A spec for audit logging' })
+    expect(spec!.markdown).toContain('## Storage')
+    expect(design).toMatchObject({ documentType: 'system_design', name: 'billing-service', scope: 'service', specType: null, flow: null })
+    expect(note).toMatchObject({ documentType: 'note', name: 'Meeting notes.md', markdown: 'We agreed on two steps.' })
+    expect(work).toMatchObject({ kind: 'work_items', specId: f.spec.id, items: [{ title: 'Log sign-ins', purpose: 'For the auditors', type: 'chore' }, { title: 'Export the log' }] })
+    const [i0, i1, i2, i3] = (await w.t.admin`select id, number, title from work_items where org_id = ${A} and project_id = ${f.project.id} order by number limit 4`) as Array<{ id: string; number: number; title: string }>
+    expect(renameItem).toMatchObject({ kind: 'rename', title: 'Send the sign-in link', target: { type: 'work_item', id: i0!.id, label: `${items.keys[0]} ${i0!.title}` } })
+    expect(renameSpec).toMatchObject({ kind: 'rename', target: { type: 'spec', id: f.spec.id, label: 'Login flow' } })
+    expect(renameDoc).toMatchObject({ kind: 'rename', target: { type: 'document', id: docId, label: 'Pricing' } })
+    expect(move).toMatchObject({ kind: 'move', target: { type: 'work_item', id: i1!.id }, to: { type: 'work_item', id: i0!.id } })
+    expect(moveTop).toMatchObject({ kind: 'move', target: { type: 'work_item', id: i2!.id }, to: null })
+    expect(delItem).toMatchObject({ kind: 'delete', target: { type: 'work_item', id: i3!.id } })
+    expect(delDoc).toMatchObject({ kind: 'delete', target: { type: 'document', id: docId } })
+    expect(delSpec).toMatchObject({ kind: 'delete', target: { type: 'spec', id: f.spec.id } })
+    expect(delComment).toMatchObject({ kind: 'delete', target: { type: 'comment', id: commentId, label: 'A comment the agent made' } })
+    // the comment was the only write; the proposals changed nothing
+    expect(afterComment).toMatchObject({ ...before, comments: (before.comments as number) + 1 })
+    expect(await shapes()).toEqual(afterComment)
+  })
+
+  test("the person's role decides: a Viewer proposes nothing; a Commenter only the delete of its own comment; an Editor no delete but its comment's", async () => {
+    const all = (commentId: string) =>
+      [
+        ['propose_document', { type: 'spec', title: 'Role test spec', markdown: '## A\n\nB\n', summary: 's' }],
+        ['propose_document', { type: 'product', title: 'Role test doc', markdown: '## A\n\nB\n', summary: 's' }],
+        ['propose_document', { type: 'note', title: 'Role test note', markdown: 'B', summary: 's' }],
+        ['propose_work_items', { items: [{ title: 'Role test' }], summary: 's' }],
+        ['propose_rename', { item: items.keys[0]!, title: 'Renamed', summary: 's' }],
+        ['propose_rename', { spec: f.spec.slug, title: 'Renamed', summary: 's' }],
+        ['propose_move', { item: items.keys[1]!, parent: null, summary: 's' }],
+        ['propose_delete', { item: items.keys[1]!, summary: 's' }],
+        ['propose_delete', { spec: f.spec.slug, summary: 's' }],
+        ['propose_delete', { comment: commentId, summary: 's' }],
+      ] as const
+    // a comment each person's agent made while they could comment (the viewer's: before their role was lowered)
+    const agentComment = async (who: { userId: string }) => {
+      const res = await withTurn(await turnOf(who), (c) => call(c, 'comment_on_document', { document: requirementsId, body: 'Mine' }))
+      expect(res.isError).toBeUndefined()
+      return commentOf(res.structuredContent.thread.id)
+    }
+    const commenterComment = await agentComment(f.people.commenter)
+    const editorComment = await agentComment(f.people.editor)
+    await f.inA((tx) => putMember(tx, f.ctx, f.people.owner, f.project.id, f.people.viewer.userId, 'commenter'), f.people.owner.userId)
+    const viewerComment = await agentComment(f.people.viewer)
+    await f.inA((tx) => putMember(tx, f.ctx, f.people.owner, f.project.id, f.people.viewer.userId, 'viewer'), f.people.owner.userId)
+
+    const outcomes = async (who: { userId: string }, commentId: string) => {
+      const turn = await turnOf(who)
+      return withTurn(turn, async (c) => {
+        const out: Record<string, string> = {}
+        for (const [name, args] of all(commentId)) out[`${name} ${Object.keys(args)[0]}=${String(Object.values(args)[0])}`] = codeOf(await call(c, name, args as unknown as Record<string, unknown>)) ?? 'ok'
+        return out
+      })
+    }
+    const before = await shapes()
+    const viewer = await outcomes(f.people.viewer, viewerComment)
+    expect(Object.values(viewer)).toEqual(Array(10).fill('forbidden'))
+    const commenter = Object.values(await outcomes(f.people.commenter, commenterComment))
+    expect(commenter).toEqual([...Array(9).fill('forbidden'), 'ok'])
+    const editor = Object.values(await outcomes(f.people.editor, editorComment))
+    expect(editor).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'forbidden', 'forbidden', 'ok'])
+    // the refusal says why, so the answer can tell the person
+    await withTurn(await turnOf(f.people.viewer), async (c) => {
+      expect(messageOf(await call(c, 'propose_work_items', { items: [{ title: 'x' }], summary: 's' }))).toBe(
+        "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.",
+      )
+    })
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      expect(messageOf(await call(c, 'propose_delete', { spec: f.spec.slug, summary: 's' }))).toContain('delete specs or documents (a project Admin or Owner may)')
+    })
+    // another person's agent comment is not the editor's to delete: not found, as for one that is not there
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      expect(codeOf(await call(c, 'propose_delete', { comment: commenterComment, summary: 's' }))).toBe('not_found')
+    })
+    expect(await shapes()).toEqual(before)
+  })
+
+  test("only the chat's project: what a proposal names elsewhere, deleted, or of the wrong sort is not found; nothing is stored", async () => {
+    const turn = await turnOf(f.people.owner)
+    // a comment the same person made from another MCP client (not the chat's agent), and a deleted spec of the project
+    const grant = await issueTestGrant({ db: w.t.db, userId: f.people.owner.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    tokens.push(grant.accessToken)
+    const viaClient = await connect(grant.accessToken)
+    let notTheAgents = ''
+    try {
+      const res = await call(viaClient, 'comment_on_document', { document: requirementsId, body: 'Not from the chat' })
+      expect(res.isError).toBeUndefined()
+      notTheAgents = await commentOf(res.structuredContent.thread.id)
+    } finally {
+      await viaClient.close()
+    }
+    const deletedSpec = await f.inA(async (tx) => {
+      const made = await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Gone ${Date.now().toString(36)}`, type: 'feature' })
+      return made.spec.id
+    }, f.people.owner.userId)
+    await w.t.admin`update specs set deleted_at = now() where id = ${deletedSpec}`
+    await withTurn(turn, async (c) => {
+      const cases: Array<[string, Record<string, unknown>]> = [
+        ['propose_rename', { item: other.itemKey, title: 'x', summary: 's' }],
+        ['propose_delete', { item: other.itemKey, summary: 's' }],
+        ['propose_move', { item: items.keys[0]!, parent: other.itemKey, summary: 's' }],
+        ['propose_delete', { item: 'NEX-99999', summary: 's' }],
+        ['propose_rename', { spec: 'no-such-spec', title: 'x', summary: 's' }],
+        ['propose_delete', { spec: deletedSpec, summary: 's' }],
+        // a spec's own document goes with its spec
+        ['propose_delete', { document: requirementsId, summary: 's' }],
+        ['propose_rename', { document: other.documentId, title: 'x', summary: 's' }],
+        ['propose_delete', { document: inB.documentId, summary: 's' }],
+        ['propose_delete', { comment: Bun.randomUUIDv7(), summary: 's' }],
+        ['propose_work_items', { spec: 'other-spec', items: [{ title: 'x' }], summary: 's' }],
+        ['propose_delete', { comment: notTheAgents, summary: 's' }],
+      ]
+      for (const [name, args] of cases) expect({ name, args, code: codeOf(await call(c, name, args)) }).toEqual({ name, args, code: 'not_found' })
+    })
+    expect(await proposalsOf(turn.messageId)).toEqual([])
+  })
+
+  test('the checks of each kind: names in use, a note without its text or with a bad name, too many sections, an item under itself, a target twice', async () => {
+    const turn = await turnOf(f.people.owner)
+    const taken = await productDoc('Taken')
+    const takenName = ((await w.t.admin`select name from spec_documents where id = ${taken}`) as Array<{ name: string }>)[0]!.name
+    await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${Bun.randomUUIDv7()}, ${A}, ${f.project.id}, 'Glossary.md', 'note', 'ready', ${f.people.owner.userId})`
+    const [four, five] = (await w.t.admin`select id from work_items where org_id = ${A} and project_id = ${f.project.id} order by number offset 3 limit 2`) as Array<{ id: string }>
+    await w.t.admin`update work_items set parent_id = ${four!.id} where id = ${five!.id}`
+    const manySections = Array.from({ length: 51 }, (_, i) => `## Section ${i + 1}\n\nText ${i + 1}.`).join('\n\n')
+    await withTurn(turn, async (c) => {
+      const cases: Array<[string, Record<string, unknown>, string, RegExp?]> = [
+        ['propose_document', { type: 'spec', title: 'Login flow', markdown: '## A', summary: 's' }, 'invalid_input', /has a spec named "login-flow"/],
+        ['propose_document', { type: 'spec', title: '!!!', markdown: '## A', summary: 's' }, 'invalid_input', /letters or digits/],
+        ['propose_document', { type: 'product', title: 'Anything', name: takenName, markdown: '## A', summary: 's' }, 'invalid_input', /has a document named/],
+        ['propose_document', { type: 'steering', title: '***', markdown: '## A', summary: 's' }, 'invalid_input', /give the file name/],
+        ['propose_document', { type: 'product', title: 'Bad name', name: 'Not A Name', markdown: '## A', summary: 's' }, 'invalid_input'],
+        ['propose_document', { type: 'note', title: 'Glossary.md', markdown: 'x', summary: 's' }, 'invalid_input', /named "Glossary.md"/],
+        ['propose_document', { type: 'note', title: 'Empty note', markdown: '  \n ', summary: 's' }, 'invalid_input', /needs its text/],
+        ['propose_document', { type: 'note', title: 'a/b', markdown: 'x', summary: 's' }, 'invalid_input'],
+        ['propose_document', { type: 'product', title: 'Huge', markdown: manySections, summary: 's' }, 'invalid_input', /51 top-level sections; at most 50/],
+        ['propose_document', { type: 'product', title: 'Too long', markdown: 'x'.repeat(20_001), summary: 's' }, 'invalid_input'],
+        ['propose_document', { type: 'product', title: 'Control', markdown: 'a\u0007b', summary: 's' }, 'invalid_input'],
+        ['propose_document', { type: 'product', title: 'No summary', markdown: 'x', summary: '' }, 'invalid_input'],
+        ['propose_move', { item: items.keys[0]!, parent: items.keys[0]!, summary: 's' }, 'invalid_input', /under itself/],
+        // NEX-5 is under NEX-4 (set below): NEX-4 cannot go under it
+        ['propose_move', { item: items.keys[3]!, parent: items.keys[4]!, summary: 's' }, 'invalid_input', /is under .*one of its own sub-items/],
+        ['propose_rename', { item: items.keys[0]!, spec: f.spec.slug, title: 'x', summary: 's' }, 'invalid_input'],
+        ['propose_rename', { title: 'x', summary: 's' }, 'invalid_input'],
+        ['propose_delete', { summary: 's' }, 'invalid_input'],
+        ['propose_rename', { item: items.keys[0]!, title: '   ', summary: 's' }, 'invalid_input'],
+        ['propose_work_items', { items: [], summary: 's' }, 'invalid_input'],
+        ['propose_work_items', { items: Array.from({ length: 21 }, (_, i) => ({ title: `Item ${i}` })), summary: 's' }, 'invalid_input'],
+        // a tool takes no organisation or project: the chat's are the only ones
+        ['propose_work_items', { project: 'NXB', items: [{ title: 'x' }], summary: 's' }, 'invalid_input'],
+      ]
+      for (const [name, args, code, message] of cases) {
+        const res = await call(c, name, args)
+        expect({ name, args: Object.keys(args), code: codeOf(res) }).toEqual({ name, args: Object.keys(args), code })
+        if (message) expect(messageOf(res)).toMatch(message)
+      }
+      // emoji and other scripts are fine, in titles and text; a title of 200 characters is cut nowhere
+      const intl = await call(c, 'propose_document', { type: 'product', title: 'Résumé des paiements 💳 支払い', markdown: '## Überblick 🚀\n\n日本語のテキスト', summary: 'Ein Dokument ✅' })
+      expect(intl.isError ? intl.structuredContent : null).toBeNull()
+      const long = await call(c, 'propose_work_items', { items: [{ title: 'x'.repeat(300) }], summary: 's' })
+      expect(long.isError ? long.structuredContent : null).toBeNull()
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => p.kind)).toEqual(['document', 'work_items'])
+    expect(stored[0]).toMatchObject({ title: 'Résumé des paiements 💳 支払い', name: 'resume-des-paiements' })
+    expect(stored[1]!.items[0].title).toHaveLength(300)
+    await w.t.admin`update work_items set parent_id = null where id = ${five!.id}`
+  })
+
+  test('a requestId retried in the turn stores the proposal once; 30 proposals an answer, then limit_reached', async () => {
+    const turn = await turnOf(f.people.owner)
+    await withTurn(turn, async (c) => {
+      const args = { items: [{ title: 'Once' }], summary: 'Once', requestId: 'propose-0001' }
+      const one = await call(c, 'propose_work_items', args)
+      const again = await call(c, 'propose_work_items', args)
+      expect(again.structuredContent).toEqual(one.structuredContent)
+      expect(codeOf(await call(c, 'propose_work_items', { ...args, summary: 'Twice' }))).toBe('request_id_reused')
+      for (let i = 2; i <= 30; i++) {
+        const res = await call(c, 'propose_rename', { item: items.keys[i % 5]!, title: `Title ${i}`, summary: `Rename ${i}` })
+        expect(res.isError ? res.structuredContent : res.structuredContent.proposal.id).toBe(`p${i}`)
+      }
+      const over = await call(c, 'propose_rename', { item: items.keys[0]!, title: 'One more', summary: 'Over' })
+      expect(codeOf(over)).toBe('limit_reached')
+      expect(messageOf(over)).toContain('at most 30 proposals')
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored).toHaveLength(30)
+    expect(stored.filter((p) => p.summary === 'Once')).toHaveLength(1)
+  })
+
+  test('refused with the writes: the kill switch, an ended answer, a deleted chat; and every caller but a turn', async () => {
+    const proposeArgs = { items: [{ title: 'Refused' }], summary: 'Refused' }
+    // the kill switch
+    const live = await turnOf(f.people.owner)
+    await withTurn(live, async (c) => {
+      await setFlag('specs.agent_writes', { enabled: false })
+      try {
+        const res = await call(c, 'propose_work_items', proposeArgs)
+        expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('turned off')])
+      } finally {
+        await setFlag('specs.agent_writes', null)
+      }
+      expect((await call(c, 'propose_work_items', proposeArgs)).isError).toBeUndefined()
+    })
+    expect(await proposalsOf(live.messageId)).toHaveLength(1)
+    // a note while knowledge files are off
+    await setFlag('specs.knowledge', { enabled: false })
+    try {
+      await withTurn(await turnOf(f.people.owner), async (c) => {
+        const res = await call(c, 'propose_document', { type: 'note', title: 'While off', markdown: 'x', summary: 's' })
+        expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('Knowledge files are turned off')])
+      })
+    } finally {
+      await setFlag('specs.knowledge', null)
+    }
+    // the answer ended, or the chat is gone
+    for (const end of ['done', 'canceled', 'deleted'] as const) {
+      const turn = await turnOf(f.people.owner)
+      await withTurn(turn, async (c) => {
+        if (end === 'deleted') await w.t.admin`update spec_agent_chats set deleted_at = now() where id = ${turn.chatId}`
+        else await w.t.admin`update spec_agent_chat_messages set status = ${end}, finished_at = now() where id = ${turn.messageId}`
+        const res = await call(c, 'propose_work_items', proposeArgs)
+        expect([end, codeOf(res), messageOf(res)]).toEqual([end, 'forbidden', expect.stringContaining('This answer has ended')])
+      })
+      expect(await proposalsOf(turn.messageId)).toEqual([])
+    }
+    // the chat client without a turn, and another MCP client: not listed, and forbidden when called by name
+    const agentGrant = await issueTestGrant({ db: w.t.db, userId: f.people.owner.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now), clientId: SPECS_AGENT_CLIENT_ID })
+    const otherGrant = await issueTestGrant({ db: w.t.db, userId: f.people.owner.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    tokens.push(agentGrant.accessToken, otherGrant.accessToken)
+    for (const token of [agentGrant.accessToken, otherGrant.accessToken]) {
+      const c = await connect(token)
+      try {
+        const names = (await c.listTools()).tools.map((t) => t.name)
+        for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(names).not.toContain(name)
+        for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) {
+          const res = await c.callTool({ name, arguments: { items: [{ title: 'x' }], summary: 's' } }).catch((err: Error) => ({ isError: true, structuredContent: { code: 'refused', message: err.message }, content: [] }))
+          expect((res as ToolResult).isError).toBe(true)
+        }
+        expect(codeOf(await call(c, 'propose_work_items', proposeArgs))).toBe('forbidden')
+      } finally {
+        await c.close()
+      }
     }
   })
 })

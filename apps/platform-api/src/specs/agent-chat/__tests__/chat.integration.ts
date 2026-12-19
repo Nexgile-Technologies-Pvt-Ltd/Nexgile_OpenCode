@@ -21,7 +21,8 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { AGENT_CHAT_LIMITS, AgentChatDetail, SentAgentChatMessage } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
+import { AGENT_CHAT_LIMITS, AgentChatDetail, SentAgentChatMessage, type AgentChatApplied, type AgentChatTarget } from '@nexgile/platform-client'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -33,10 +34,13 @@ import type { ExportPartContext } from '../../../privacy/export-job.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
+import { createThread } from '../../comments.ts'
+import { createProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { keyOf } from '../../work-items/records.ts'
-import { createWorkItem } from '../../work-items/service.ts'
+import { createWorkItem, updateWorkItem } from '../../work-items/service.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
+import { addTurnProposal, type NewAgentChatProposal } from '../proposals.ts'
 import { agentChatsPersonalPart, deleteAgentChatsOf, purgeAgentChats } from '../privacy.ts'
 import { finishTurn, type AgentChatEnv, type AgentChatTurnStart } from '../service.ts'
 
@@ -661,7 +665,7 @@ describe('an answer that ends', () => {
       ['kb', knowledgeId, 'Glossary.md'],
       ['code', repoFullName, `https://github.test/${repoFullName}/blob/${COMMIT}/src/login.ts#L42`],
     ])
-    expect(message.proposals.map((p) => [p.id, p.kind, p.kind === 'work_items' ? p.specId : p.documentId])).toEqual([
+    expect(message.proposals.map((p) => [p.id, p.kind, p.kind === 'work_items' ? p.specId : p.kind === 'suggestion' ? p.documentId : null])).toEqual([
       ['p1', 'suggestion', docId],
       ['p2', 'work_items', specId],
       ['p3', 'work_items', null],
@@ -823,6 +827,248 @@ describe('applying a proposal', () => {
       configureAgentChat(env)
       flags.stop?.()
     }
+  })
+})
+
+// ── AGT-2.2: what the tools proposed ────────────────────────────────────────
+
+describe('AGT-2.2: applying what the tools proposed', () => {
+  const apply = (who: Person, chatId: string, messageId: string, proposalId: string, confirm = false) =>
+    api.call(who, 'POST', `${chatPath(chatId)}/messages/${messageId}/apply`, confirm ? { proposalId, confirm: true } : { proposalId })
+  const owner = () => ({ userId: P.owner.userId, source: 'person' as const })
+  const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => w.t.db.withOrg(A, fn, { userId: P.owner.userId })
+
+  /** A work item of the chat's project, made by the project's owner. */
+  async function item(title: string): Promise<{ id: string; key: string; target: AgentChatTarget }> {
+    const row = await inA((tx) => createWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), projectId, { title }))
+    const key = keyOf(row)
+    return { id: row.id, key, target: { type: 'work_item', id: row.id, label: `${key} ${title}` } }
+  }
+
+  /** A product document of the chat's project. */
+  async function productDoc(title: string): Promise<AgentChatTarget> {
+    const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+    const doc = await inA((tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'product', name, title }))
+    return { type: 'document', id: doc.id, label: title }
+  }
+
+  /** A spec of the chat's project with its documents. */
+  async function spec(name: string): Promise<AgentChatTarget> {
+    const made = await inA((tx) => createSpec(tx, sctx, owner(), projectId, { name: `${name} ${Date.now().toString(36)}`, type: 'feature' }))
+    return { type: 'spec', id: made.spec.id, label: made.spec.title }
+  }
+
+  /**
+   * A chat of `who` whose answer's tools proposed `proposals` while it streamed (as the MCP tools add them), then ended
+   * `status` with `text`. `before` runs while the answer still streams.
+   */
+  async function proposed(who: Person, proposals: NewAgentChatProposal[], opts: { text?: string; status?: 'done' | 'failed' | 'canceled'; before?: (t: { chatId: string; messageId: string }) => Promise<void> } = {}) {
+    const chatId = await newChat(who)
+    const s = await sent(who, chatId, 'Change what needs changing')
+    for (const p of proposals) await w.t.db.withOrg(A, (tx) => addTurnProposal(tx, s.messageId, p), { userId: who.userId })
+    await opts.before?.({ chatId, messageId: s.messageId })
+    const done = await finishTurn(env, { orgId: A, messageId: s.messageId, status: opts.status ?? 'done', text: opts.text ?? 'Here is what I would change.', usage: { costUsd: 0.01 } })
+    if (!done) throw new Error('the turn did not finish')
+    return { chatId, messageId: s.messageId, message: done.message }
+  }
+
+  const documentProposal = (over: Partial<Extract<NewAgentChatProposal, { kind: 'document' }>>): NewAgentChatProposal => ({
+    kind: 'document',
+    summary: 'A new document',
+    documentType: 'product',
+    title: 'Untitled',
+    name: null,
+    specType: null,
+    flow: null,
+    scope: null,
+    markdown: '## Overview\n\nWhat it is.\n',
+    ...over,
+  })
+
+  const appliedOf = async (who: Person, chatId: string, id: string) => (await detail(who, chatId)).messages[1]!.proposals.find((p) => p.id === id)!.applied
+
+  test("the tools' proposals come first and a proposals block of the text is numbered after them; a canceled or failed answer keeps none; while it streams, apply is 409", async () => {
+    const it = await item('Streamed item')
+    let streaming = 0
+    const { chatId, messageId, message } = await proposed(
+      P.editor,
+      [
+        { kind: 'rename', summary: 'Clearer', target: it.target, title: 'A clearer title' },
+        { kind: 'work_items', summary: 'Track', specId: null, items: [{ title: 'Tracked' }] },
+      ],
+      {
+        text: `Two from my tools, more below${proposalsBlock([
+          { kind: 'suggestion', documentId: docId, summary: 'Two steps', changes: [{ find: 'Sign-in takes one step today.', replace: 'Sign-in takes two steps.' }] },
+          // the text cannot carry the new kinds: only a tool can propose them
+          { kind: 'delete', summary: 'Gone', target: it.target },
+        ])}`,
+        before: async (t) => {
+          const res = await apply(P.editor, t.chatId, t.messageId, 'p1')
+          streaming = res.status
+          expect(res.body.error.code).toBe('turn_in_progress')
+        },
+      },
+    )
+    expect(streaming).toBe(409)
+    expect(message.proposals.map((p) => [p.id, p.kind])).toEqual([
+      ['p1', 'rename'],
+      ['p2', 'work_items'],
+      ['p3', 'suggestion'],
+    ])
+    expect((await apply(P.editor, chatId, messageId, 'p1')).status).toBe(200)
+    for (const status of ['canceled', 'failed'] as const) {
+      const ended = await proposed(P.editor, [{ kind: 'work_items', summary: 'Track', specId: null, items: [{ title: 'Never' }] }], { status })
+      expect([status, ended.message.proposals]).toEqual([status, []])
+    }
+  })
+
+  test('Create on a spec proposal makes the spec as the person; its text arrives as agent suggestions, one per section, and the text is unchanged', async () => {
+    const markdown = '## Overview\n\nEvery change is logged.\n\n## Storage\n\nRows in `audit_events`, kept 400 days.\n\n```md\n## Not a section\n```\n'
+    const { chatId, messageId } = await proposed(P.editor, [documentProposal({ documentType: 'spec', title: `Audit logging ${Date.now().toString(36)}`, specType: 'feature', flow: 'design-first', markdown })])
+    const res = await apply(P.editor, chatId, messageId, 'p1')
+    expect([res.status, res.body.error ?? null]).toEqual([200, null])
+    const applied = res.body.proposal.applied as AgentChatApplied
+    expect(applied.created).toMatchObject({ type: 'spec', specId: expect.any(String), specSlug: expect.stringMatching(/^audit-logging-/), name: null })
+    expect([applied.suggestionIds?.length, applied.skipped]).toEqual([2, 0])
+    const [made] = (await w.t.admin`select s.workflow->>'flow' as flow, s.created_by as by, d.kind, d.markdown from specs s join spec_documents d on d.spec_id = s.id where d.id = ${applied.created!.id}`) as Array<{ flow: string; by: string; kind: string; markdown: string }>
+    // design-first: the agent's text goes into the design
+    expect(made).toMatchObject({ flow: 'design-first', by: P.editor.userId, kind: 'design' })
+    expect(made!.markdown).not.toContain('Every change is logged')
+    const rows = (await w.t.admin`select author_user_id as author, source, source_ref as ref, status, document_id as doc, after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by created_at`) as Array<Record<string, unknown>>
+    expect(rows.map((r) => [r.author, r.source, r.ref, r.status, r.doc])).toEqual(Array(2).fill([P.editor.userId, 'agent', { agentChatId: chatId, agentChatMessageId: messageId }, 'pending', applied.created!.id]))
+    expect(String(rows[1]!.text)).toContain('## Not a section')
+    // the audit row names what was made
+    expect((await auditRows('specs.agent_chat.proposal_applied', chatId)).map((r) => [r.details.kind, r.details.target_type, r.details.target_id, r.details.count])).toEqual([['document', 'spec', applied.created!.id, 2]])
+    // once only; another person's press is 404, as for a chat that is not there
+    const again = await apply(P.editor, chatId, messageId, 'p1')
+    expect([again.status, again.body.error.code]).toEqual([409, 'proposal_applied'])
+    for (const who of [P.editor2, P.owner, P.outsider]) expect((await apply(who, chatId, messageId, 'p1')).status).toBe(404)
+  })
+
+  test('a product and a system design document: created with their name and starter text, then the suggestions; a name taken since is 409 and the proposal stays open', async () => {
+    const name = `billing-${Date.now().toString(36)}`
+    const pricing = `pricing-${Date.now().toString(36)}`
+    const { chatId, messageId } = await proposed(P.editor, [
+      documentProposal({ documentType: 'system_design', title: 'Billing service', name, scope: 'service', markdown: '## Billing\n\nInvoices go out monthly.\n' }),
+      documentProposal({ documentType: 'product', title: 'Pricing', name: pricing, markdown: 'No headings: one section.' }),
+      documentProposal({ documentType: 'steering', title: 'Taken', name: pricing }),
+    ])
+    const design = await apply(P.editor, chatId, messageId, 'p1')
+    expect(design.status).toBe(200)
+    expect(design.body.proposal.applied.created).toMatchObject({ type: 'system_design', name, specId: null })
+    expect(design.body.proposal.applied.suggestionIds).toHaveLength(1)
+    const product = await apply(P.editor, chatId, messageId, 'p2')
+    expect([product.status, product.body.proposal.applied.suggestionIds.length]).toEqual([200, 1])
+    const taken = await apply(P.editor, chatId, messageId, 'p3')
+    expect([taken.status, taken.body.error.code]).toEqual([409, 'name_taken'])
+    expect(await appliedOf(P.editor, chatId, 'p3')).toBeNull()
+  })
+
+  test('a knowledge note is made with the text as it is; a name taken since is 409 name_taken and the proposal can be pressed again', async () => {
+    const title = `Decisions ${Date.now().toString(36)}.md`
+    const { chatId, messageId } = await proposed(P.editor, [
+      documentProposal({ documentType: 'note', title, name: title, markdown: '# Decisions\n\nTwo steps, emoji ✅ and 日本語.' }),
+      documentProposal({ documentType: 'note', title: 'Glossary.md', name: 'Glossary.md', markdown: 'Taken' }),
+    ])
+    const res = await apply(P.editor, chatId, messageId, 'p1')
+    expect([res.status, res.body.error ?? null]).toEqual([200, null])
+    expect(res.body.proposal.applied.created).toMatchObject({ type: 'note', name: title })
+    const [file] = (await w.t.admin`select name, kind, created_by as by from knowledge_files where id = ${res.body.proposal.applied.created.id}`) as Array<Record<string, unknown>>
+    expect(file).toEqual({ name: title, kind: 'note', by: P.editor.userId })
+    const taken = await apply(P.editor, chatId, messageId, 'p2')
+    expect([taken.status, taken.body.error.code]).toEqual([409, 'name_taken'])
+    expect(await appliedOf(P.editor, chatId, 'p2')).toBeNull()
+  })
+
+  test('rename: a spec, a project document and a work item get the new title', async () => {
+    const [s1, d1, i1] = [await spec('Rename me'), await productDoc('Rename doc'), await item('Rename item')]
+    const { chatId, messageId } = await proposed(P.editor, [
+      { kind: 'rename', summary: 'r', target: s1, title: 'Renamed spec 🚀' },
+      { kind: 'rename', summary: 'r', target: d1, title: 'Renamed document' },
+      { kind: 'rename', summary: 'r', target: i1.target, title: 'Renamed item' },
+    ])
+    for (const id of ['p1', 'p2', 'p3']) expect({ id, status: (await apply(P.editor, chatId, messageId, id)).status }).toEqual({ id, status: 200 })
+    expect(((await w.t.admin`select title from specs where id = ${s1.id}`) as Array<{ title: string }>)[0]!.title).toBe('Renamed spec 🚀')
+    expect(((await w.t.admin`select title from spec_documents where id = ${d1.id}`) as Array<{ title: string }>)[0]!.title).toBe('Renamed document')
+    expect(((await w.t.admin`select title from work_items where id = ${i1.id}`) as Array<{ title: string }>)[0]!.title).toBe('Renamed item')
+    expect((await auditRows('specs.agent_chat.proposal_applied', chatId)).map((r) => r.details.target_type)).toEqual(['spec', 'document', 'work_item'])
+  })
+
+  test('move and delete need confirm: without it 409 confirmation_required naming the item and nothing changes; with it, it is done once', async () => {
+    const [parent, child, top] = [await item('Parent'), await item('Child'), await item('Top')]
+    await inA((tx) => updateWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), top.id, { parent: parent.id }))
+    const [gone, doc, sp] = [await item('Delete me'), await productDoc('Delete doc'), await spec('Delete spec')]
+    const { chatId, messageId } = await proposed(P.owner, [
+      { kind: 'move', summary: 'm', target: child.target, to: parent.target },
+      { kind: 'move', summary: 'm', target: top.target, to: null },
+      { kind: 'delete', summary: 'd', target: gone.target },
+      { kind: 'delete', summary: 'd', target: doc },
+      { kind: 'delete', summary: 'd', target: sp },
+    ])
+    const parentOf = async (id: string): Promise<string | null | undefined> => ((await w.t.admin`select parent_id as p from work_items where id = ${id}`) as Array<{ p: string | null }>)[0]?.p
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) {
+      const res = await apply(P.owner, chatId, messageId, id)
+      expect([id, res.status, res.body.error.code]).toEqual([id, 409, 'confirmation_required'])
+      expect(res.body.error.details.target).toMatchObject({ type: expect.any(String), label: expect.any(String) })
+      // confirm must be true itself
+      expect((await api.call(P.owner, 'POST', `${chatPath(chatId)}/messages/${messageId}/apply`, { proposalId: id, confirm: false })).status).toBe(400)
+    }
+    expect([await parentOf(child.id), await parentOf(top.id), await parentOf(gone.id)]).toEqual([null, parent.id, null])
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) expect({ id, status: (await apply(P.owner, chatId, messageId, id, true)).status }).toEqual({ id, status: 200 })
+    expect([await parentOf(child.id), await parentOf(top.id), await parentOf(gone.id)]).toEqual([parent.id, null, undefined])
+    expect(((await w.t.admin`select deleted_at is not null as gone from spec_documents where id = ${doc.id}`) as Array<{ gone: boolean }>)[0]!.gone).toBe(true)
+    expect(((await w.t.admin`select deleted_at is not null as gone from specs where id = ${sp.id}`) as Array<{ gone: boolean }>)[0]!.gone).toBe(true)
+    for (const id of ['p1', 'p5']) expect((await apply(P.owner, chatId, messageId, id, true)).body.error.code).toBe('proposal_applied')
+  })
+
+  test("the agent's comment: deleted on confirm, leaving \"Comment deleted\"; another person's comment cannot be named", async () => {
+    let commentId = ''
+    const { chatId, messageId } = await proposed(P.editor, [], {
+      before: async (t) => {
+        const view = await createThread(env.comments!, { userId: P.editor.userId, source: 'agent', sourceDetails: { agentChatId: t.chatId, agentChatMessageId: t.messageId } }, A, docId, { anchor: { type: 'document' }, body: 'A comment I should not have made' })
+        commentId = view.comments[0]!.id
+        await w.t.db.withOrg(A, (tx) => addTurnProposal(tx, t.messageId, { kind: 'delete', summary: 'Wrong comment', target: { type: 'comment', id: commentId, label: 'A comment I should not have made' } }), { userId: P.editor.userId })
+      },
+    })
+    expect((await apply(P.editor, chatId, messageId, 'p1')).body.error.code).toBe('confirmation_required')
+    const res = await apply(P.editor, chatId, messageId, 'p1', true)
+    expect([res.status, res.body.error ?? null]).toEqual([200, null])
+    const [row] = (await w.t.admin`select body, deleted_at is not null as gone from spec_comments where id = ${commentId}`) as Array<{ body: string; gone: boolean }>
+    expect(row).toEqual({ body: '', gone: true })
+    // a comment of another person is not the editor's to delete, even when a proposal names it: 404, and it stays open
+    const other = await createThread(env.comments!, { userId: P.editor2.userId, source: 'agent', sourceDetails: { agentChatId: chatId, agentChatMessageId: messageId } }, A, docId, { anchor: { type: 'document' }, body: 'Editor two' })
+    const second = await proposed(P.editor, [{ kind: 'delete', summary: 'x', target: { type: 'comment', id: other.comments[0]!.id, label: 'Editor two' } }])
+    expect((await apply(P.editor, second.chatId, second.messageId, 'p1', true)).status).toBe(404)
+    expect(await appliedOf(P.editor, second.chatId, 'p1')).toBeNull()
+  })
+
+  test("the person's rights when they press: an Editor cannot delete a spec or an item, a Viewer cannot rename; 403 and the proposal stays open", async () => {
+    const [sp, it] = [await spec('Kept'), await item('Kept item')]
+    const editor = await proposed(P.editor, [
+      { kind: 'delete', summary: 'd', target: sp },
+      { kind: 'delete', summary: 'd', target: it.target },
+      documentProposal({ documentType: 'product', title: 'Viewer doc', name: `viewer-${Date.now().toString(36)}` }),
+    ])
+    for (const id of ['p1', 'p2']) expect({ id, status: (await apply(P.editor, editor.chatId, editor.messageId, id, true)).status }).toEqual({ id, status: 403 })
+    const viewer = await proposed(P.viewer, [{ kind: 'rename', summary: 'r', target: it.target, title: 'Viewer title' }, documentProposal({ documentType: 'product', title: 'Viewer doc', name: `viewer-${Date.now().toString(36)}` }), { kind: 'move', summary: 'm', target: it.target, to: null }])
+    for (const [id, confirm] of [['p1', false], ['p2', false], ['p3', true]] as const) expect({ id, status: (await apply(P.viewer, viewer.chatId, viewer.messageId, id, confirm)).status }).toEqual({ id, status: 403 })
+    expect((await detail(P.viewer, viewer.chatId)).messages[1]!.proposals.map((p) => p.applied)).toEqual([null, null, null])
+    expect(((await w.t.admin`select deleted_at from specs where id = ${sp.id}`) as Array<{ deleted_at: Date | null }>)[0]!.deleted_at).toBeNull()
+    expect(((await w.t.admin`select title from work_items where id = ${it.id}`) as Array<{ title: string }>)[0]!.title).toBe('Kept item')
+  })
+
+  test('a target gone before the press is 404 and the proposal stays open; two presses at once make one change', async () => {
+    const it = await item('Soon gone')
+    const { chatId, messageId } = await proposed(P.owner, [
+      { kind: 'rename', summary: 'r', target: it.target, title: 'Too late' },
+      documentProposal({ documentType: 'product', title: 'Twice', name: `twice-${Date.now().toString(36)}` }),
+    ])
+    await w.t.admin`delete from work_items where id = ${it.id}`
+    expect((await apply(P.owner, chatId, messageId, 'p1')).status).toBe(404)
+    expect(await appliedOf(P.owner, chatId, 'p1')).toBeNull()
+    const both = await Promise.all([apply(P.owner, chatId, messageId, 'p2'), apply(P.owner, chatId, messageId, 'p2')])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    expect(((await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${projectId} and title = 'Twice'`) as Array<{ n: number }>)[0]!.n).toBe(1)
   })
 })
 

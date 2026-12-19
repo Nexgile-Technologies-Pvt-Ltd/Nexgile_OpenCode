@@ -2,11 +2,12 @@
  * AGT-2.1: the per-client tool allow-list (client-tools.ts) for the Ask the agent chat's client `nexgile-specs-agent`:
  * its read tools always, the suggestions-only write tools only with `specs:write` (a turn's token while
  * `specs.agent_writes` is on), never a tool that decides; every other client keeps every tool its scopes allow.
+ * AGT-2.2 adds the five proposal tools, which only the chat's client lists and calls.
  * The server-side checks of each call (tools/list, tools/call, the scope challenge) are in scope-gate.test.ts; the
  * calls against PostgreSQL in test/mcp-agent-writes.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
-import { SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS } from '@nexgile/shared/specs/agent-chat-runner'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../client-tools.ts'
 import { writeToolsCalled } from '../route.ts'
@@ -14,13 +15,16 @@ import { writeToolsCalled } from '../route.ts'
 const READ_WRITE = ['specs:read', 'specs:write']
 const READ = ['specs:read']
 const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
+/** AGT-2.2: the proposal tools, the chat's alone. */
+const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'] as const
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE]
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {
-  test('may call the read tools and exactly suggest_spec_change, comment_on_document and add_comment', () => {
+  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment and the five proposal tools', () => {
     const allowed = [...allowedToolsOf(SPECS_AGENT_CLIENT_ID, READ_WRITE)!].sort()
-    expect(allowed).toEqual([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change'].sort())
-    expect(allowed.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual(['add_comment', 'comment_on_document', 'suggest_spec_change'])
+    expect(allowed).toEqual([...SPECS_MCP_READ_TOOLS, ...CHAT_WRITES].sort())
+    expect(allowed.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual([...CHAT_WRITES].sort())
   })
 
   test('never a tool that decides, whatever its scopes', () => {
@@ -55,8 +59,9 @@ describe('a write tool still needs specs:write', () => {
     expect(writeToolsCalled(call('update_work_item_status'), SPECS_AGENT_CLIENT_ID, READ_WRITE)).toEqual([])
   })
 
-  test('another client is challenged for every write tool it calls without specs:write', () => {
-    for (const t of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(t), 'client-1', READ)).toEqual([t])
+  test('another client is challenged for every write tool it calls without specs:write, but not for a proposal tool (never its own)', () => {
+    for (const t of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(t), 'client-1', READ)).toEqual(SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) ? [] : [t])
+    expect(writeToolsCalled(call('propose_delete'), SPECS_AGENT_CLIENT_ID, READ_WRITE)).toEqual(['propose_delete'])
   })
 })
 
@@ -79,8 +84,10 @@ describe('the list itself', () => {
     for (const t of DECIDES) expect(allowedByRunner(t)).toBe(false)
   })
 
-  test('a client not on the list may call every tool (its scopes decide)', () => {
+  test('a client not on the list may call every tool but the chat\'s proposal tools (its scopes decide)', () => {
     expect(allowedToolsOf('client-1', READ_WRITE)).toBeNull()
-    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(true)
+    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(!(PROPOSE as readonly string[]).includes(t))
+    for (const t of PROPOSE) expect(clientMayCall('client-1', t, READ_WRITE)).toBe(false)
+    expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual([...PROPOSE])
   })
 })

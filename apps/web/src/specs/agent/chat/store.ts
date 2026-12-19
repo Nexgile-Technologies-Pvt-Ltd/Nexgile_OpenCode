@@ -11,14 +11,15 @@
  *   `{ messageId, seq, offset, text }` puts text at `offset` (0: the whole text so far), `done` `{ message }` gives the
  *   answer as stored, with its citations and proposals. The stream is opened again after a break with
  *   `Last-Event-ID`, waiting 1 s and doubling to 15 s; once nothing streams it is closed.
- * - `cancel()`, `remove(id)` and `apply(messageId, proposalId)` are the chat's buttons. Nothing here changes a
- *   document: Suggest this change and Create run as the person on the server.
+ * - `cancel()`, `remove(id)` and `apply(messageId, proposalId, confirm?)` are the chat's buttons. Nothing here changes a
+ *   document: Suggest this change, Create, Rename, Move and Delete run as the person on the server (a move or a delete
+ *   with `confirm` once the person confirmed it in its dialog, AGT-2.2).
  */
 import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatContext, type AgentChatMessage, type AgentChatMessageContext, type AgentChatProposal, type PlatformClient } from '@nexgile/platform-client'
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import type { AgentProblem } from '../model'
-import { chatProblem } from './model'
 import { noteAgentRefusal } from '../readiness'
+import { applyProblem, chatProblem } from './model'
 
 export const RECONNECT_MS = 1_000
 export const RECONNECT_MAX_MS = 15_000
@@ -60,7 +61,8 @@ export interface ChatStore {
   send(opts?: SendOptions): Promise<boolean>
   cancel(): Promise<void>
   remove(chatId: string): Promise<boolean>
-  apply(messageId: string, proposalId: string): Promise<AgentChatProposal | null>
+  /** AGT-2.2: `confirm` once the person confirmed a move or a delete in its dialog. */
+  apply(messageId: string, proposalId: string, confirm?: boolean): Promise<AgentChatProposal | null>
   showProblem(problem: AgentProblem | null): void
   stop(): void
 }
@@ -131,8 +133,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     state = { ...state, ...patch }
     for (const listener of [...listeners]) listener()
   }
-  const problemOf = (error: unknown) => {
-    const p = chatProblem(error)
+  const problemOf = (error: unknown, of: (error: unknown) => AgentProblem = chatProblem) => {
+    const p = of(error)
     return p.silent ? null : p
   }
 
@@ -330,19 +332,20 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }
     },
 
-    async apply(messageId, proposalId) {
+    async apply(messageId, proposalId, confirm) {
       const chatId = state.chatId
       if (!chatId || state.busy || stopped) return null
       set({ busy: true, problem: null })
       try {
-        const out = await o.client.call('specs.agentChats.apply', { params: { orgId: o.orgId, chatId, messageId }, body: { proposalId } }, { idempotencyKey: newKey() })
+        const body = confirm === true ? { proposalId, confirm: true as const } : { proposalId }
+        const out = await o.client.call('specs.agentChats.apply', { params: { orgId: o.orgId, chatId, messageId }, body }, { idempotencyKey: newKey() })
         if (stopped) return null
         set({ busy: false })
         if (state.chatId === chatId) replaceMessage(out.message)
         return out.proposal
       } catch (error) {
         if (stopped) return null
-        set({ busy: false, problem: problemOf(error) })
+        set({ busy: false, problem: problemOf(error, applyProblem) })
         return null
       }
     },

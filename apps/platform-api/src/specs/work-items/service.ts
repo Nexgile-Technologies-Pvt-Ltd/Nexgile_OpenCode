@@ -156,8 +156,8 @@ async function itemOfProject(tx: OrgTx, projectId: string, ref: string, path: st
   return found.id
 }
 
-/** 400 when setting `parentId` as the parent of `itemId` would make the item its own ancestor. */
-async function checkParent(tx: OrgTx, itemId: string, parentId: string): Promise<void> {
+/** 400 when setting `parentId` as the parent of `itemId` would make the item its own ancestor. AGT-2.2's `propose_move` checks it too. */
+export async function checkParent(tx: OrgTx, itemId: string, parentId: string): Promise<void> {
   if (parentId === itemId) throw invalid('body.parent', 'must not be the item itself')
   const rows = await tx.named('specs.work_items.ancestors')<{ id: string }>`
     with recursive up(id, depth) as (

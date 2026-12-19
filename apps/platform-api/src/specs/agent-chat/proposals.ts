@@ -1,0 +1,279 @@
+/**
+ * AGT-2.2: the proposals an Ask the agent turn makes through its Specs tools (`propose_document`, `propose_work_items`,
+ * `propose_rename`, `propose_move`, `propose_delete`; apps/platform-api/src/mcp/tools/propose.ts), and what applying
+ * the new kinds does (service.ts `applyProposal` calls it).
+ *
+ * - `addTurnProposal`: a tool adds its proposal to the turn's streaming answer, under the answer's row lock, as `p<n>`
+ *   after the ones it holds (at most `AGENT_CHAT_LIMITS.proposalsPerMessage`). `finishTurn` keeps them and numbers a
+ *   proposals block of the answer's text after them.
+ * - `findProposalTarget`: the spec, project document, work item or comment a rename, move or delete names, in the chat's
+ *   project, with the label the card and the confirmation show.
+ * - Applying, always as the person who owns the chat and with their rights at that moment: a `document` creates the
+ *   spec (its first document) or the project document with its starter text, then the agent's Markdown becomes one
+ *   whole-block suggestion per top-level section at the document's end, source `agent` with the chat and answer as
+ *   reference, so it is reviewed like any agent text; a knowledge note is created with the text as it is. A `rename`
+ *   sets the title; a `move` sets a work item's parent; a `delete` deletes a spec or a project document (restorable 30
+ *   days), a work item, or a comment the person's agent made. `move` and `delete` need `confirm: true`
+ *   (service.ts, 409 `confirmation_required`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { AGENT_CHAT_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
+import { ApiError } from '../../http/errors.ts'
+import { createNote, type KnowledgeContext } from '../../knowledge/files.ts'
+import { knowledgeActionsAt } from '../../knowledge/authz.ts'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
+import type { SpecsAction, SpecsActor, SpecsCheck, SpecsTarget } from '../authz.ts'
+import { deleteComment, type CommentsEnv } from '../comments.ts'
+import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
+import { getSpecBySlug } from '../reads.ts'
+import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { findItem, keyOf } from '../work-items/records.ts'
+import { deleteWorkItem, updateWorkItem, type WorkItemsContext } from '../work-items/service.ts'
+import { readMessage } from './store.ts'
+
+/** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
+export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extends AgentChatProposal ? Omit<P, 'id' | 'applied'> : never) : never
+
+export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
+export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
+
+/**
+ * Adds a proposal to the turn's answer while it streams (its row locked): `p<n>` after the ones it holds. 403
+ * `forbidden` once the answer ended; 422 `limit_reached` past `AGENT_CHAT_LIMITS.proposalsPerMessage`.
+ */
+export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: NewAgentChatProposal): Promise<AgentChatProposal> {
+  const message = await readMessage(tx, messageId, { lock: true })
+  if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
+  const max = AGENT_CHAT_LIMITS.proposalsPerMessage
+  if (message.proposals.length >= max) {
+    throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
+  }
+  const made = { ...proposal, id: `p${message.proposals.length + 1}`, applied: null } as AgentChatProposal
+  await tx.named('specs.agent_chat.proposal_add')`
+    update spec_agent_chat_messages set proposals = ${JSON.stringify([...message.proposals, made])}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
+  return made
+}
+
+// ── what a proposal names ───────────────────────────────────────────────────
+
+const cutLabel = (text: string): string => {
+  const one = text.replace(/\s+/g, ' ').trim()
+  const chars = [...one]
+  return chars.length <= AGENT_CHAT_LIMITS.targetLabelChars ? one : `${chars.slice(0, AGENT_CHAT_LIMITS.targetLabelChars - 1).join('')}…`
+}
+
+/** How a tool names a target: a spec by slug or id, a project document or a comment by id, a work item by key or id. */
+export type TargetRef = { type: 'spec'; ref: string } | { type: 'document'; id: string } | { type: 'work_item'; ref: string } | { type: 'comment'; id: string }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A comment a person's chat agent made, with its document; only those are deleted from a chat. */
+interface AgentCommentRow {
+  id: string
+  projectId: string
+  documentId: string
+  body: string
+}
+
+async function agentComment(tx: OrgTx, commentId: string, userId: string): Promise<AgentCommentRow | null> {
+  if (!UUID.test(commentId)) return null
+  const rows = await tx.named('specs.agent_chat.target_comment')<AgentCommentRow>`
+    select c.id, t.project_id as "projectId", t.document_id as "documentId", c.body
+    from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
+    join spec_documents d on d.id = t.document_id and d.org_id = t.org_id
+    where c.org_id = ${tx.orgId} and c.id = ${commentId} and c.deleted_at is null and d.deleted_at is null
+      and c.source = 'agent' and c.author_user_id = ${userId}`
+  return rows[0] ?? null
+}
+
+/**
+ * The item `ref` names in `projectId` (null when it is not there, deleted, or another project's), with its label. A
+ * document is a product, steering or system design document (a spec's documents go with their spec); a comment is one
+ * that `userId`'s chat agent made.
+ */
+export async function findProposalTarget(tx: OrgTx, projectId: string, userId: string, ref: TargetRef): Promise<AgentChatTarget | null> {
+  switch (ref.type) {
+    case 'spec': {
+      const row = UUID.test(ref.ref) ? await getSpecRow(tx, ref.ref) : await getSpecBySlug(tx, projectId, ref.ref)
+      if (!row || row.projectId !== projectId || row.deletedAt) return null
+      return { type: 'spec', id: row.id, label: cutLabel(row.title) }
+    }
+    case 'document': {
+      if (!UUID.test(ref.id)) return null
+      const rows = await tx.named('specs.agent_chat.target_document')<{ id: string; title: string }>`
+        select id, title from spec_documents
+        where org_id = ${tx.orgId} and id = ${ref.id} and project_id = ${projectId} and spec_id is null and deleted_at is null`
+      return rows[0] ? { type: 'document', id: rows[0].id, label: cutLabel(rows[0].title) } : null
+    }
+    case 'work_item': {
+      const loc = await findItem(tx, ref.ref)
+      if (!loc || loc.projectId !== projectId) return null
+      const rows = await tx.named('specs.agent_chat.target_item')<{ title: string; number: number; projectKey: string }>`
+        select w.title, w.number, p.key as "projectKey" from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+        where w.org_id = ${tx.orgId} and w.id = ${loc.id}`
+      const row = rows[0]
+      return row ? { type: 'work_item', id: loc.id, label: cutLabel(`${keyOf(row)} ${row.title}`) } : null
+    }
+    case 'comment': {
+      const row = await agentComment(tx, ref.id, userId)
+      if (!row || row.projectId !== projectId) return null
+      return { type: 'comment', id: row.id, label: cutLabel(row.body) || '…' }
+    }
+  }
+}
+
+/** The right a proposal's change needs, and on what: what its route checks. */
+export function rightOf(kind: 'rename' | 'move' | 'delete', target: Pick<AgentChatTarget, 'type' | 'id'>, projectId: string): { action: SpecsAction; on: SpecsTarget } | null {
+  const t: AgentChatTargetType = target.type
+  if (kind === 'rename') {
+    if (t === 'spec') return { action: 'document.edit', on: { projectId, specId: target.id } }
+    if (t === 'document') return { action: 'document.edit', on: { projectId, documentId: target.id } }
+    if (t === 'work_item') return { action: 'workItem.write', on: { projectId } }
+    return null
+  }
+  if (kind === 'move') return t === 'work_item' ? { action: 'workItem.write', on: { projectId } } : null
+  if (t === 'spec') return { action: 'spec.delete', on: { projectId, specId: target.id } }
+  if (t === 'document') return { action: 'spec.delete', on: { projectId, documentId: target.id } }
+  if (t === 'work_item') return { action: 'workItem.delete', on: { projectId } }
+  // a comment: only its author's (the person whose agent made it, checked by findProposalTarget), while they may still
+  // comment there: a Viewer's chat proposes nothing
+  return { action: 'document.comment', on: { projectId } }
+}
+
+/** Whether a knowledge note may be made in the project by `userId` (SAG-02's `knowledge.manage`). */
+export async function mayManageKnowledge(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
+  return Boolean((await knowledgeActionsAt(tx, userId, projectId))?.has('knowledge.manage'))
+}
+
+/** Whether a live knowledge file or note of the project has `name`. */
+export async function knowledgeNameTaken(tx: OrgTx, projectId: string, name: string): Promise<boolean> {
+  const rows = await tx.named('specs.agent_chat.note_name')`
+    select 1 from knowledge_files where org_id = ${tx.orgId} and project_id = ${projectId}::uuid and name = ${name} and status <> 'deleted'`
+  return rows.length > 0
+}
+
+// ── applying ────────────────────────────────────────────────────────────────
+
+/** What applying needs besides the chat: the person's request contexts and the services the changes go through. */
+export interface ProposalServices {
+  checkSpecs: SpecsCheck
+  specs: SpecsContext
+  workItems: WorkItemsContext
+  suggestions: SuggestionsEnv
+  comments?: CommentsEnv
+  knowledge?: { objects: ObjectsService; context: KnowledgeContext; enabled: (ctx: { orgId: string; userId: string }) => boolean }
+}
+
+/** The first document of a new spec, where the agent's text goes: the bug report, the design of design-first, else the requirements. */
+function firstDocumentKind(proposal: DocumentProposal): string {
+  if (proposal.specType === 'bugfix') return 'bugfix'
+  return proposal.flow === 'design-first' ? 'design' : 'requirements'
+}
+
+/**
+ * A `document` proposal's spec or project document, created as the person in the caller's transaction (with the
+ * proposal's mark). The suggestions follow in `suggestSections`, each in its own server change.
+ */
+export async function createProposedDocument(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, projectId: string, proposal: DocumentProposal): Promise<NonNullable<AgentChatApplied['created']>> {
+  if (proposal.documentType === 'spec') {
+    await s.checkSpecs(tx, person, 'spec.create', { projectId })
+    const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type: proposal.specType ?? 'feature', ...(proposal.flow ? { flow: proposal.flow } : {}) })
+    const kind = firstDocumentKind(proposal)
+    const doc = documents.find((d) => d.kind === kind) ?? documents[0]
+    if (!doc) throw new Error('createSpec made no document')
+    return { type: 'spec', id: doc.id, specId: spec.id, specSlug: spec.slug, name: null }
+  }
+  if (proposal.documentType === 'note') throw new Error('a note is made by createProposedNote')
+  await s.checkSpecs(tx, person, 'spec.create', { projectId })
+  const name = proposal.name ?? ''
+  const doc = await createProjectDoc(
+    tx,
+    s.specs,
+    person,
+    projectId,
+    proposal.documentType === 'system_design' ? { kind: 'system_design', name, title: proposal.title, scope: proposal.scope ?? 'overview' } : { kind: proposal.documentType, name, title: proposal.title },
+  )
+  return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+/** A `document` proposal's knowledge note: its own transactions (PLT-17's server upload). 409 `name_taken` for a name in use. */
+export async function createProposedNote(s: ProposalServices, db: Parameters<typeof createNote>[0], person: SpecsChangeActor, orgId: string, projectId: string, proposal: DocumentProposal): Promise<NonNullable<AgentChatApplied['created']>> {
+  if (!s.knowledge) throw new ApiError('unavailable', 'Knowledge files are not available here.')
+  const name = proposal.name ?? proposal.title
+  const file = await createNote(db, s.knowledge.context, s.knowledge.objects, { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }, { orgId, projectId, name, markdown: proposal.markdown }, { onlyNew: true })
+  return { type: 'note', id: file.id, specId: null, specSlug: null, name: file.name }
+}
+
+/**
+ * The agent's Markdown as suggestions in the new document: one whole-block insert per top-level section, at the end of
+ * the document in order, as the person's chat agent. A section that cannot be placed is skipped; a refusal of the
+ * suggestions service (a limit, a pause, the kill switch, the document gone) skips the rest.
+ */
+export async function suggestSections(
+  suggestions: SuggestionsEnv,
+  actor: SuggestionActor,
+  orgId: string,
+  documentId: string,
+  markdown: string,
+  log: (reason: string) => void,
+): Promise<{ ids: string[]; skipped: number }> {
+  const sections = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument)
+  const ids: string[] = []
+  let skipped = 0
+  for (const [i, section] of sections.entries()) {
+    try {
+      const out = await createBlockSuggestion(suggestions, actor, orgId, documentId, { place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: section }) })
+      if ('row' in out) ids.push(out.row.id)
+      else skipped++
+    } catch (err) {
+      log(err instanceof ApiError ? err.code : 'error')
+      skipped += sections.length - i
+      break
+    }
+  }
+  return { ids, skipped }
+}
+
+/**
+ * A `rename`, `move` or `delete` of a spec, project document or work item, as the person, in the caller's transaction
+ * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction).
+ */
+export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
+  const right = rightOf(proposal.kind, proposal.target, projectId)
+  if (!right) throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
+  await s.checkSpecs(tx, person, right.action, right.on)
+  const { target } = proposal
+  if (proposal.kind === 'rename') {
+    if (target.type === 'spec') await updateSpec(tx, s.specs, person, target.id, { title: proposal.title })
+    else if (target.type === 'document') await updateProjectDoc(tx, s.specs, person, target.id, { title: proposal.title })
+    else await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { title: proposal.title })
+    return
+  }
+  if (proposal.kind === 'move') {
+    const parent = proposal.to ? await liveItem(tx, proposal.to.id, projectId) : null
+    await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { parent })
+    return
+  }
+  if (target.type === 'spec') await deleteSpec(tx, s.specs, person, target.id)
+  else if (target.type === 'document') await deleteProjectDoc(tx, s.specs, person, target.id)
+  else if (target.type === 'work_item') await deleteWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId))
+}
+
+/** A work item of the project by id, or 404. */
+async function liveItem(tx: OrgTx, id: string, projectId: string): Promise<string> {
+  const loc = await findItem(tx, id)
+  if (!loc || loc.projectId !== projectId) throw new ApiError('not_found', 'The work item this proposal names is gone.')
+  return loc.id
+}
+
+/** Deletes a comment the person's chat agent made (SPC-05's delete: "Comment deleted" stays in the thread). */
+export async function deleteProposedComment(s: ProposalServices, db: { withOrg: OrgWith }, person: SpecsChangeActor, orgId: string, projectId: string, commentId: string): Promise<void> {
+  if (!s.comments) throw new ApiError('unavailable', 'Comments are not available here.')
+  const found = await db.withOrg(orgId, (tx) => agentComment(tx, commentId, person.userId), { userId: person.userId, name: 'specs.agent_chat.comment_target' })
+  if (!found || found.projectId !== projectId) throw new ApiError('not_found', 'The comment this proposal names is gone.')
+  await deleteComment(s.comments, { userId: person.userId, source: 'person', ...(person.meta ? { meta: person.meta } : {}) }, orgId, commentId)
+}
+
+type OrgWith = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, opts: { userId?: string; name: string }) => Promise<T>

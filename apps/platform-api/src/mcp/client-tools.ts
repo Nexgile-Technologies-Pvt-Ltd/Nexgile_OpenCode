@@ -14,9 +14,13 @@
  * adds the writes a chat turn's token may make while `specs.agent_writes` is on (the token then holds `specs:write`): `suggest_spec_change` (a pending
  * suggestion), `comment_on_document` (a comment thread) and `add_comment` (a comment in a work item's discussion). Never
  * `update_work_item_status`, `link_pull_request` or `submit_feedback`: they change items or send things without a
- * person's review.
+ * person's review. AGT-2.2 adds the five proposal tools (`propose_document`, `propose_work_items`, `propose_rename`,
+ * `propose_move`, `propose_delete`): they only add a proposal to the turn's answer, which the person applies.
+ *
+ * The proposal tools are the chat's alone (`chatOnly` in `SPECS_MCP_TOOLS`): no other client lists or calls them, and
+ * the chat's client only with a token bound to a turn (tools/index.ts).
  */
-import { SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
@@ -40,14 +44,29 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'get_test_case',
 ] as const)
 
-/** AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, nothing that decides. */
-export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze(['suggest_spec_change', 'comment_on_document', 'add_comment'] as const)
+/**
+ * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's proposals the person
+ * applies; nothing that decides.
+ */
+export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
+  'suggest_spec_change',
+  'comment_on_document',
+  'add_comment',
+  'propose_document',
+  'propose_work_items',
+  'propose_rename',
+  'propose_move',
+  'propose_delete',
+] as const)
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [SPECS_AGENT_CLIENT_ID]: Object.freeze([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]),
 })
 
 const isWrite = (tool: string): boolean => Object.hasOwn(SPECS_MCP_TOOLS, tool) && SPECS_MCP_TOOLS[tool as SpecsMcpToolName].access === 'write'
+
+/** AGT-2.2: a tool only an Ask the agent turn lists and calls. */
+export const isChatOnlyTool = (tool: string): boolean => (SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(tool)
 
 /**
  * The tools `clientId` may call at most (its scopes may narrow them further), or null for every tool. With `scopes`, a
@@ -60,10 +79,14 @@ export function allowedToolsOf(clientId: string, scopes?: readonly string[]): re
   return listed.filter((t) => !isWrite(t))
 }
 
-/** True when `clientId` may call `tool` by the allow-list (scopes are checked apart; with `scopes`, as `allowedToolsOf`). */
+/**
+ * True when `clientId` may call `tool` by the allow-list (scopes are checked apart; with `scopes`, as `allowedToolsOf`).
+ * A chat-only tool is the chat's client's alone.
+ */
 export function clientMayCall(clientId: string, tool: string, scopes?: readonly string[]): boolean {
   const allowed = allowedToolsOf(clientId, scopes)
-  return allowed === null || allowed.includes(tool)
+  if (allowed === null) return !isChatOnlyTool(tool)
+  return allowed.includes(tool)
 }
 
 /** Problems of the list: an entry naming a tool that does not exist. Checked by a test. */

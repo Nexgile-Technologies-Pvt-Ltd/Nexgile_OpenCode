@@ -129,6 +129,48 @@ describe('an answer that ended', () => {
     expect(textOf(done)).toContain(en('specs.agent.chat.proposal.created', { keys: 'AGT-12' }))
   })
 
+  test('AGT-2.2: a document shows its text before Create and a link once made; a delete is red; each names its item', () => {
+    const doc: AgentChatProposal = {
+      id: 'p1',
+      kind: 'document',
+      summary: 'A design for billing',
+      documentType: 'system_design',
+      title: 'Billing <service>',
+      name: 'billing-service',
+      specType: null,
+      flow: null,
+      scope: 'service',
+      markdown: '## Billing\n\n<script>alert(1)</script> Monthly 💳',
+      applied: null,
+    }
+    const item = { type: 'work_item' as const, id: DOC, label: 'AGT-7 Lock after five tries' }
+    const del: AgentChatProposal = { id: 'p2', kind: 'delete', summary: 'A duplicate', target: item, applied: null }
+    const move: AgentChatProposal = { id: 'p3', kind: 'move', summary: 'Belongs to sign-in', target: item, to: null, applied: null }
+    const html = view({ messages: [question, answer({ proposals: [doc, del, move] })] })
+    expect(textOf(html)).toContain('New system design document: Billing <service>')
+    expect(html).toContain('data-proposal-text=""')
+    expect(textOf(html)).toContain(en('specs.agent.chat.proposal.documentTextNote'))
+    // the agent's text is shown as text, never as markup
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; Monthly 💳')
+    expect(html).toContain('data-proposal-kind="delete"')
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p2"[^>]*>Delete…<\/button>/)
+    expect(textOf(html)).toContain('Delete the work item AGT-7 Lock after five tries')
+    expect(textOf(html)).toContain('Move AGT-7 Lock after five tries to the top level')
+
+
+    const made = view({
+      messages: [
+        question,
+        answer({ proposals: [{ ...doc, applied: { at: AT, created: { type: 'system_design', id: DOC, specId: null, specSlug: null, name: 'billing-service' }, suggestionIds: [DOC], skipped: 0 } }, { ...del, applied: { at: AT } }] }),
+      ],
+    })
+    expect(made).not.toContain('data-proposal-text')
+    expect(made).toContain('href="/o/acme/specs/AGT/design/billing-service"')
+    expect(textOf(made)).toContain('Created Billing <service>. Added as 1 suggestion for review.')
+    expect(textOf(made)).toContain(en('specs.agent.chat.proposal.deleted'))
+  })
+
   test('a proposal cannot be applied while its answer streams', () => {
     const suggestion: AgentChatProposal = { id: 'p1', kind: 'suggestion', documentId: DOC, documentTitle: null, summary: 'S', changes: [{ find: 'a', replace: 'b' }], applied: null }
     expect(view({ messages: [question, answer({ status: 'streaming', proposals: [suggestion] })] })).toMatch(/<button[^>]*disabled=""[^>]*data-proposal-apply="p1"/)

@@ -7,12 +7,15 @@
  *
  * Chats are personal: the server answers only the person's own. Nothing here changes a document: a proposal becomes
  * SPC-04 suggestions or SPC-10 work items when the person presses its button, with the person's own permissions.
+ * AGT-2.2: a new document (**Create**, its proposed text shown first), a new title (**Rename**), a move or a deletion;
+ * **Move…** and **Delete…** open a dialog naming the item, and only its button applies them.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
@@ -21,6 +24,7 @@ import { AgentSetupCard } from '../AgentSetupCard'
 import { NOT_READY_PROBLEMS } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { answerProblemKey, toolsNoteKey } from './model'
+import { appliedLine, applyLabel, confirmCopy, createdHref, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
 import { streamingAnswer, type ChatState, type ChatStore, type SendOptions } from './store'
 
 export const CHAT_PANEL_ID = 'agent-chat'
@@ -38,6 +42,8 @@ export interface AskAgentViewProps {
   onAskDelete(chatId: string | null): void
   onDelete(chatId: string): void
   onApply(messageId: string, proposalId: string): void
+  /** AGT-2.2: a move or a delete asks first (the dialog is `AskAgent`'s). */
+  onAskConfirm?(messageId: string, proposal: ConfirmedProposal): void
   onCiteHere?(citation: Extract<AgentChatCitation, { kind: 'doc' }>): boolean
   /** ACC-2: the setup card, instead of the question box, while the agent has no AI connection it can use. */
   setup?: ReactNode
@@ -83,31 +89,66 @@ function ChatList({ chats, open, onOpen }: { chats: AgentChat[] | undefined; ope
   )
 }
 
-function ProposalCard({ message, proposal, busy, onApply }: { message: AgentChatMessage; proposal: AgentChatProposal; busy: boolean; onApply(messageId: string, proposalId: string): void }) {
+function ProposalCard({
+  message,
+  proposal,
+  busy,
+  place,
+  onApply,
+  onAskConfirm,
+}: {
+  message: AgentChatMessage
+  proposal: AgentChatProposal
+  busy: boolean
+  place: ChatPlace | null
+  onApply(messageId: string, proposalId: string): void
+  onAskConfirm?: AskAgentViewProps['onAskConfirm']
+}) {
   const { t } = useTranslation()
   const applied = proposal.applied
+  const line = proposalLine(proposal, t)
+  const href = createdHref(proposal, place)
+  const Button = proposal.kind === 'delete' ? DangerButton : PrimaryButton
+  const press = () =>
+    pressProposal(
+      proposal,
+      () => onApply(message.id, proposal.id),
+      (p) => onAskConfirm?.(message.id, p),
+    )
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-border p-2" data-chat-proposal={proposal.id} data-proposal-kind={proposal.kind}>
-      <p className="text-label-sm font-medium">{proposal.summary}</p>
-      {proposal.kind === 'suggestion' ? (
-        <p className="text-label-sm text-foreground/70">{t('specs.agent.chat.proposal.suggestion', { title: proposal.documentTitle ?? t('specs.agent.chat.proposal.unknownDocument'), count: proposal.changes.length })}</p>
-      ) : (
+    <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2" data-chat-proposal={proposal.id} data-proposal-kind={proposal.kind}>
+      <p className="break-words text-label-sm font-medium">{proposal.summary}</p>
+      {line !== null && <p className="break-words text-label-sm text-foreground/70">{line}</p>}
+      {proposal.kind === 'work_items' && (
         <ul className="list-disc pl-4 text-label-sm">
           {proposal.items.map((item, i) => (
             <li key={i}>{item.title}</li>
           ))}
         </ul>
       )}
+      {proposal.kind === 'document' && proposal.markdown.trim() !== '' && !applied && (
+        <details className="text-label-sm" data-proposal-text="">
+          <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
+          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
+          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{proposal.markdown}</pre>
+        </details>
+      )}
       {applied ? (
         <p className="text-label-sm text-foreground/70" data-proposal-applied="">
-          {proposal.kind === 'suggestion'
-            ? [t('specs.agent.chat.proposal.suggested', { count: applied.suggestionIds?.length ?? 0 }), applied.skipped ? t('specs.agent.chat.proposal.skipped', { count: applied.skipped }) : ''].filter(Boolean).join(' ')
-            : t('specs.agent.chat.proposal.created', { keys: (applied.workItems ?? []).map((w) => w.key).join(', ') })}
+          {appliedLine(proposal, applied, t)}
+          {href && (
+            <>
+              {' '}
+              <a href={href} className="text-accent underline-offset-2 hover:underline" data-proposal-created="">
+                {t('specs.agent.chat.proposal.open')}
+              </a>
+            </>
+          )}
         </p>
       ) : (
-        <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status !== 'done'} onClick={() => onApply(message.id, proposal.id)} data-proposal-apply={proposal.id}>
-          {proposal.kind === 'suggestion' ? t('specs.agent.chat.proposal.suggest') : t('specs.agent.chat.proposal.create')}
-        </PrimaryButton>
+        <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status !== 'done'} onClick={press} data-proposal-apply={proposal.id}>
+          {applyLabel(proposal, t)}
+        </Button>
       )}
     </div>
   )
@@ -147,7 +188,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       {message.proposals.map((p) => (
-        <ProposalCard key={p.id} message={message} proposal={p} busy={props.state.busy} onApply={props.onApply} />
+        <ProposalCard key={p.id} message={message} proposal={p} busy={props.state.busy} place={props.place} onApply={props.onApply} onAskConfirm={props.onAskConfirm} />
       ))}
     </li>
   )
@@ -302,38 +343,59 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 
 /** The view with its store: the editor's tab and the project page. */
 export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef }: AskAgentProps) {
-  const { i18n } = useTranslation()
+  const { i18n, t } = useTranslation()
   const state = useChatState(store)
   const { setup, setupDone } = useSetupCard(readiness)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(
     (chatId: string) => {
       void store.remove(chatId).then(() => setConfirmingDelete(null))
     },
     [store],
   )
+  const copy = confirming ? confirmCopy(confirming.proposal, t) : null
   return (
-    <AskAgentView
-      state={state}
-      place={place}
-      locale={i18n.language}
-      confirmingDelete={confirmingDelete}
-      onOpen={(id) => {
-        setConfirmingDelete(null)
-        void store.open(id)
-      }}
-      onDraft={store.setDraft}
-      onSend={() => void store.send(sendOptions?.())}
-      onCancel={() => void store.cancel()}
-      onAskDelete={setConfirmingDelete}
-      onDelete={onDelete}
-      onApply={(messageId, proposalId) => void store.apply(messageId, proposalId)}
-      {...(onCiteHere ? { onCiteHere } : {})}
-      setup={setup}
-      setupDone={setupDone}
-      chip={chip}
-      {...(questionRef ? { questionRef } : {})}
-    />
+    <>
+      {confirming && copy && (
+        <ConfirmDialog
+          name="agent-chat-proposal"
+          danger={copy.danger}
+          title={copy.title}
+          description={<p>{copy.description}</p>}
+          confirmLabel={copy.confirm}
+          busyLabel={copy.busy}
+          onClose={() => setConfirming(null)}
+          onConfirm={async () => {
+            // a refusal shows in the panel (the store's problem), as every button's does
+            await store.apply(confirming.messageId, confirming.proposal.id, true)
+            setConfirming(null)
+          }}
+        />
+      )}
+      <AskAgentView
+        state={state}
+        place={place}
+        locale={i18n.language}
+        confirmingDelete={confirmingDelete}
+        onOpen={(id) => {
+          setConfirmingDelete(null)
+          void store.open(id)
+        }}
+        onDraft={store.setDraft}
+        onSend={() => void store.send(sendOptions?.())}
+        onCancel={() => void store.cancel()}
+        onAskDelete={setConfirmingDelete}
+        onDelete={onDelete}
+        onApply={(messageId, proposalId) => void store.apply(messageId, proposalId)}
+        onAskConfirm={(messageId, proposal) => setConfirming({ messageId, proposal })}
+        {...(onCiteHere ? { onCiteHere } : {})}
+        setup={setup}
+        setupDone={setupDone}
+        chip={chip}
+        {...(questionRef ? { questionRef } : {})}
+      />
+    </>
   )
 }
 

@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_ERROR_CODES, ERROR_CODES } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { answerProblemKey, chatProblem, toolsNoteKey } from '../model'
+import { answerProblemKey, applyProblem, chatProblem, toolsNoteKey } from '../model'
 
 const err = (code: string, status: number, details?: unknown, retryAfterSeconds?: number) => ({ code, status, details, retryAfterSeconds })
 
@@ -16,6 +16,9 @@ describe('a refused request', () => {
     expect(chatProblem(err('agent_not_ready', 409, { reason: 'no_default_connection' }))).toEqual({ key: ERROR_CODES.agent_not_ready.i18nKey })
     expect(chatProblem(err('agent_not_ready', 409, { reason: 'connection_not_shared' }))).toEqual({ key: 'specs.agent.errors.agentNotShared' })
     expect(chatProblem(err('proposal_applied', 409))).toEqual({ key: ERROR_CODES.proposal_applied.i18nKey })
+    // AGT-2.2: a move or a delete pressed without its confirmation
+    expect(chatProblem(err('confirmation_required', 409, { kind: 'delete' }))).toEqual({ key: ERROR_CODES.confirmation_required.i18nKey })
+    expect(en(ERROR_CODES.confirmation_required.i18nKey)).toBe('Confirm the change in its dialog first.')
     expect(en(ERROR_CODES.turn_in_progress.i18nKey)).toBe('The agent is still answering. Wait for the answer or cancel it.')
   })
 
@@ -38,6 +41,24 @@ describe('a refused request', () => {
 })
 
 describe('an answer that did not end done', () => {
+  test('AGT-2.2: a refused apply says what the change ran into, not the agent job\'s words', () => {
+    expect(applyProblem(err('forbidden', 403))).toEqual({ key: 'specs.agent.chat.errors.applyForbidden' })
+    expect(applyProblem(err('not_found', 404))).toEqual({ key: 'specs.agent.chat.errors.applyGone' })
+    expect(applyProblem(err('validation_failed', 400, { issues: [{ path: 'body.parent' }] }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    expect(applyProblem(err('dependency_cycle', 409))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    expect(applyProblem(err('name_taken', 409))).toEqual({ key: 'specs.agent.chat.errors.nameTaken' })
+    expect(applyProblem(err('feature_disabled', 403, { flag: 'specs.agent_drafting' }))).toEqual({ key: 'specs.agent.chat.errors.applyDisabled' })
+    expect(applyProblem(err('work_item_linked', 409, { links: 2 }))).toEqual({ key: ERROR_CODES.work_item_linked.i18nKey })
+    expect(applyProblem(err('anchor_not_found', 409))).toEqual({ key: ERROR_CODES.anchor_not_found.i18nKey })
+    // the chat's own codes and the rest stay as for any chat call
+    expect(applyProblem(err('confirmation_required', 409))).toEqual({ key: ERROR_CODES.confirmation_required.i18nKey })
+    expect(applyProblem(err('proposal_applied', 409))).toEqual({ key: ERROR_CODES.proposal_applied.i18nKey })
+    expect(applyProblem(err('rate_limited', 429, undefined, 61))).toEqual({ key: 'specs.agent.errors.rateLimited', values: { minutes: 2 } })
+    expect(applyProblem({ status: 401, code: 'unauthenticated' }).silent).toBe(true)
+    for (const key of ['applyForbidden', 'applyGone', 'applyInvalid', 'nameTaken', 'applyDisabled']) expect(en(`specs.agent.chat.errors.${key}`)).not.toBe(`specs.agent.chat.errors.${key}`)
+    expect(en('specs.agent.chat.errors.applyForbidden')).toBe("Your role here doesn't allow this change.")
+  })
+
   test('each error code has a sentence, and each sentence exists in English', () => {
     for (const errorCode of AGENT_CHAT_ERROR_CODES) {
       const key = answerProblemKey({ status: 'failed', errorCode })

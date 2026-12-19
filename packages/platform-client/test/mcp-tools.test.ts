@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import {
   isSpecsMcpToolName,
+  SPECS_MCP_CHAT_ONLY_TOOLS,
   SPECS_MCP_ERROR_CODES,
   SPECS_MCP_LIMITS,
   SPECS_MCP_READ_TOOLS,
@@ -40,10 +41,15 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_test_cases: { project: 'NEX', query: 'checkout', status: 'active', workItem: 'NEX-2', criterion: 'cart:2.3', limit: 20 },
   get_test_case: { project: 'NEX', case: 'TC-12' },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
+  propose_document: { type: 'system_design', title: 'Billing service', name: 'billing-service', scope: 'service', markdown: '## Overview\n\nCharges cards.', summary: 'A design document for billing' },
+  propose_work_items: { spec: 'sign-in', items: [{ title: 'Lock after five tries', purpose: 'Stop guessing', type: 'feature' }], summary: 'Track the lockout' },
+  propose_rename: { item: ITEM, title: 'Lock the account after five tries', summary: 'A clearer title' },
+  propose_move: { item: ITEM, parent: null, summary: 'Make it a top-level item' },
+  propose_delete: { comment: DOC, summary: 'My comment is answered' },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("twenty tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two and TST-1's two), snake_case, each read or write, with a title and a description", () => {
+  test("twenty-five tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two and AGT-2.2's five), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -64,6 +70,11 @@ describe('SPECS_MCP_TOOLS', () => {
       'add_comment',
       'suggest_spec_change',
       'comment_on_document',
+      'propose_document',
+      'propose_work_items',
+      'propose_rename',
+      'propose_move',
+      'propose_delete',
       'submit_feedback',
     ])
     for (const name of SPECS_MCP_TOOL_NAMES) {
@@ -169,6 +180,50 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(get.safeParse({ case: 'NEX-3', project: 'NEX' }).success).toBe(false)
     expect(get.safeParse({ case: 'TC-0', project: 'NEX' }).success).toBe(false)
     expect(SPECS_MCP_ERROR_CODES).toContain('feature_disabled')
+  })
+
+  test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete'])
+    for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe('write')
+    expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
+    expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
+    const doc = SPECS_MCP_TOOLS.propose_document.input
+    const base = VALID.propose_document!
+    expect(doc.safeParse({ ...base, markdown: 'x'.repeat(20_000) }).success).toBe(true)
+    expect(doc.safeParse({ ...base, markdown: 'x'.repeat(20_001) }).success).toBe(false)
+    expect(doc.safeParse({ ...base, markdown: '' }).success).toBe(true)
+    expect(doc.safeParse({ ...base, markdown: 'tab\tand\nbreaks, 日本語 🙂' }).success).toBe(true)
+    expect(doc.safeParse({ ...base, markdown: 'bell\u0007' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, title: '' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, title: '   ' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, title: 'x'.repeat(201) }).success).toBe(false)
+    expect(doc.safeParse({ ...base, title: 'two\nlines' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, name: 'Billing Service' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, name: '-billing' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, type: 'feature' }).success).toBe(false)
+    expect(doc.safeParse({ type: 'spec', title: 'Sign-in', specType: 'bugfix', markdown: '', summary: 'S' }).success).toBe(true)
+    expect(doc.safeParse({ ...base, summary: '' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, summary: 'x'.repeat(301) }).success).toBe(false)
+    const items = SPECS_MCP_TOOLS.propose_work_items.input
+    expect(items.safeParse({ items: [], summary: 'S' }).success).toBe(false)
+    expect(items.safeParse({ items: Array.from({ length: 20 }, (_, i) => ({ title: `t${i}` })), summary: 'S' }).success).toBe(true)
+    expect(items.safeParse({ items: Array.from({ length: 21 }, (_, i) => ({ title: `t${i}` })), summary: 'S' }).success).toBe(false)
+    expect(items.safeParse({ items: [{ title: 'x', purpose: 'p'.repeat(4001) }], summary: 'S' }).success).toBe(false)
+    const rename = SPECS_MCP_TOOLS.propose_rename.input
+    expect(rename.safeParse({ title: 'New', summary: 'S' }).success).toBe(false)
+    expect(rename.safeParse({ spec: 'sign-in', item: ITEM, title: 'New', summary: 'S' }).success).toBe(false)
+    expect(rename.safeParse({ document: DOC, title: 'New', summary: 'S' }).success).toBe(true)
+    // a comment has no title to rename
+    expect(rename.safeParse({ comment: DOC, title: 'New', summary: 'S' }).success).toBe(false)
+    const move = SPECS_MCP_TOOLS.propose_move.input
+    expect(move.safeParse({ item: ITEM, summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ item: ITEM, parent: 'NEX-1', summary: 'S' }).success).toBe(true)
+    expect(move.safeParse({ item: ITEM, parent: 'not a key', summary: 'S' }).success).toBe(false)
+    const del = SPECS_MCP_TOOLS.propose_delete.input
+    expect(del.safeParse({ summary: 'S' }).success).toBe(false)
+    expect(del.safeParse({ spec: 'sign-in', comment: DOC, summary: 'S' }).success).toBe(false)
+    for (const one of [{ spec: 'sign-in' }, { document: DOC }, { item: ITEM }, { comment: DOC }]) expect(del.safeParse({ ...one, summary: 'S' }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.propose_delete.output.safeParse({ proposal: { id: 'p30', kind: 'delete' } }).success).toBe(true)
   })
 
   test('keys, ids, projects and documents', () => {

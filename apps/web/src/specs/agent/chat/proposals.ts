@@ -1,0 +1,152 @@
+/**
+ * AGT-2.2: the words and links of an answer's proposals, without React: what each kind proposes, its button, what
+ * happened once applied, where a created document is, and what the confirmation of a move or a delete says. A move or
+ * a delete is applied only after the person confirmed in a dialog naming the item (`needsConfirm`).
+ */
+import { AGENT_CHAT_CONFIRMED_KINDS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
+import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { designDocPath, knowledgePath, projectDocPath, specPath } from '../../paths'
+import type { ChatPlace } from './answer'
+
+type T = (key: string, values?: Record<string, unknown>) => string
+
+/** The words of each new document's type (literal keys, so the i18n checks find them). */
+const DOCUMENT_TYPE_KEYS: Record<AgentChatDocumentType, string> = {
+  spec: 'specs.agent.chat.proposal.documentType.spec',
+  product: 'specs.agent.chat.proposal.documentType.product',
+  steering: 'specs.agent.chat.proposal.documentType.steering',
+  system_design: 'specs.agent.chat.proposal.documentType.system_design',
+  note: 'specs.agent.chat.proposal.documentType.note',
+}
+
+/** The words of each kind of item a rename, move or delete names. */
+const TARGET_TYPE_KEYS: Record<AgentChatTargetType, string> = {
+  spec: 'specs.agent.chat.proposal.targetType.spec',
+  document: 'specs.agent.chat.proposal.targetType.document',
+  work_item: 'specs.agent.chat.proposal.targetType.work_item',
+  comment: 'specs.agent.chat.proposal.targetType.comment',
+}
+
+/** What follows a deletion, by the kind of item. */
+const DELETE_WHAT_KEYS: Record<AgentChatTargetType, string> = {
+  spec: 'specs.agent.chat.confirm.deleteWhat.spec',
+  document: 'specs.agent.chat.confirm.deleteWhat.document',
+  work_item: 'specs.agent.chat.confirm.deleteWhat.work_item',
+  comment: 'specs.agent.chat.confirm.deleteWhat.comment',
+}
+
+export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
+export type ConfirmedProposal = Extract<AgentChatProposal, { kind: 'move' | 'delete' }>
+
+/** Whether the proposal is applied only after a confirmation dialog. */
+export function needsConfirm(p: AgentChatProposal): p is ConfirmedProposal {
+  return AGENT_CHAT_CONFIRMED_KINDS.includes(p.kind)
+}
+
+/** What pressing the proposal's button does: a move or a delete asks first (`ask`, the dialog), the rest apply at once. */
+export function pressProposal(p: AgentChatProposal, apply: () => void, ask: (p: ConfirmedProposal) => void): void {
+  if (needsConfirm(p)) ask(p)
+  else apply()
+}
+
+/** The line under the proposal's summary: what it changes, naming the item. */
+export function proposalLine(p: AgentChatProposal, t: T): string | null {
+  switch (p.kind) {
+    case 'suggestion':
+      return t('specs.agent.chat.proposal.suggestion', { title: p.documentTitle ?? t('specs.agent.chat.proposal.unknownDocument'), count: p.changes.length })
+    case 'work_items':
+      return null
+    case 'document':
+      return t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
+    case 'rename':
+      return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })
+    case 'move':
+      return p.to ? t('specs.agent.chat.proposal.move', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveTop', { label: p.target.label })
+    case 'delete':
+      return t('specs.agent.chat.proposal.delete', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label })
+  }
+}
+
+/** The words of the proposal's button. */
+export function applyLabel(p: AgentChatProposal, t: T): string {
+  switch (p.kind) {
+    case 'suggestion':
+      return t('specs.agent.chat.proposal.suggest')
+    case 'work_items':
+      return t('specs.agent.chat.proposal.create')
+    case 'document':
+      return t('specs.agent.chat.proposal.createDocument')
+    case 'rename':
+      return t('specs.agent.chat.proposal.renameButton')
+    case 'move':
+      return t('specs.agent.chat.proposal.moveButton')
+    case 'delete':
+      return t('specs.agent.chat.proposal.deleteButton')
+  }
+}
+
+/** What happened once the proposal was applied. */
+export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string {
+  const suggested = () =>
+    [
+      applied.suggestionIds?.length ? t('specs.agent.chat.proposal.suggested', { count: applied.suggestionIds.length }) : '',
+      applied.skipped ? t(p.kind === 'document' ? 'specs.agent.chat.proposal.sectionsSkipped' : 'specs.agent.chat.proposal.skipped', { count: applied.skipped }) : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+  switch (p.kind) {
+    case 'suggestion':
+      return [t('specs.agent.chat.proposal.suggested', { count: applied.suggestionIds?.length ?? 0 }), applied.skipped ? t('specs.agent.chat.proposal.skipped', { count: applied.skipped }) : ''].filter(Boolean).join(' ')
+    case 'work_items':
+      return t('specs.agent.chat.proposal.created', { keys: (applied.workItems ?? []).map((w) => w.key).join(', ') })
+    case 'document':
+      return [t('specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested()].filter(Boolean).join(' ')
+    case 'rename':
+      return t('specs.agent.chat.proposal.renamed', { title: p.title })
+    case 'move':
+      return t('specs.agent.chat.proposal.moved')
+    case 'delete':
+      return t('specs.agent.chat.proposal.deleted')
+  }
+}
+
+/** Where the document, spec or note a `document` proposal created is, or null. */
+export function createdHref(p: AgentChatProposal, place: ChatPlace | null): string | null {
+  if (p.kind !== 'document' || !p.applied?.created || !place) return null
+  const c = p.applied.created
+  switch (c.type) {
+    case 'spec': {
+      if (!c.specSlug) return null
+      const kind: SpecDocKind = p.specType === 'bugfix' ? 'bugfix' : p.flow === 'design-first' ? 'design' : 'requirements'
+      return specPath(place.orgSlug, place.projectKey, c.specSlug, kind)
+    }
+    case 'product':
+    case 'steering':
+      return c.name ? projectDocPath(place.orgSlug, place.projectKey, c.name) : null
+    case 'system_design':
+      return c.name ? designDocPath(place.orgSlug, place.projectKey, c.name) : null
+    case 'note':
+      return knowledgePath(place.orgSlug, place.projectKey)
+  }
+}
+
+/** The confirmation of a move or a delete: its title naming the item, what follows, and its buttons. */
+export function confirmCopy(p: ConfirmedProposal, t: T): { title: string; description: string; confirm: string; busy: string; danger: boolean } {
+  const type = t(TARGET_TYPE_KEYS[p.target.type])
+  if (p.kind === 'move') {
+    return {
+      title: t('specs.agent.chat.confirm.moveTitle', { label: p.target.label }),
+      description: p.to ? t('specs.agent.chat.confirm.moveUnder', { to: p.to.label }) : t('specs.agent.chat.confirm.moveTop'),
+      confirm: t('specs.agent.chat.confirm.move'),
+      busy: t('specs.agent.chat.confirm.moving'),
+      danger: false,
+    }
+  }
+  return {
+    title: t('specs.agent.chat.confirm.deleteTitle', { type, label: p.target.label }),
+    description: t(DELETE_WHAT_KEYS[p.target.type]),
+    confirm: t('specs.agent.chat.confirm.delete'),
+    busy: t('specs.agent.chat.confirm.deleting'),
+    danger: true,
+  }
+}

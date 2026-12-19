@@ -4,6 +4,7 @@
  */
 import type { AppDeps } from '../../http/deps.ts'
 import { specsCheckOf } from '../authz.ts'
+import { commentsEnv } from '../comments.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import type { AgentChatEnv } from './service.ts'
 
@@ -40,5 +41,15 @@ export function agentChatEnvOf(deps: AppDeps): AgentChatEnv {
     usage: deps.usage.recorder,
     suggestions: suggestionsEnv(deps),
     checkSpecs: specsCheckOf(deps),
+    comments: commentsEnv(deps),
+    knowledge: {
+      objects: deps.objects,
+      context: {
+        audit: deps.auditSink,
+        config: deps.config.knowledge,
+        onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }),
+        onLimit: (limit) => m.specsLimitReached.inc({ limit }),
+      },
+    },
   }
 }

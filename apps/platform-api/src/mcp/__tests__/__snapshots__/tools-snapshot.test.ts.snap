@@ -3293,6 +3293,542 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Propose a new document",
+    },
+    "description": "Propose a new spec, product, steering or system design document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created now: the person sees the proposal under your answer and presses Create; your text then arrives in the new document as suggestions they review. Answers the proposal id.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "flow": {
+          "description": "spec only: requirements-first (the default), design-first or quick; a bugfix spec always has the bugfix flow",
+          "enum": [
+            "requirements-first",
+            "design-first",
+            "bugfix",
+            "quick",
+          ],
+          "type": "string",
+        },
+        "markdown": {
+          "description": "The text to start with, as Markdown (at most 20000 characters). Each top-level section becomes one suggestion the person reviews, after the document's starter text; for a spec it goes into its first document (requirements, design for design-first, the bug report for a bugfix). A note gets it as its whole text.",
+          "maxLength": 20000,
+          "type": "string",
+        },
+        "name": {
+          "description": "product, steering and system_design only: the file name, such as tech or billing-service (default: made from the title)",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "scope": {
+          "description": "system_design only: overview (the default), service or module",
+          "enum": [
+            "overview",
+            "service",
+            "module",
+          ],
+          "type": "string",
+        },
+        "specType": {
+          "description": "spec only: feature (the default) or bugfix",
+          "enum": [
+            "feature",
+            "bugfix",
+          ],
+          "type": "string",
+        },
+        "summary": {
+          "description": "One line the person reads on the proposal: what it does and why",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+        "title": {
+          "description": "The spec's or document's title; a note's name",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string",
+        },
+        "type": {
+          "description": "spec (a feature or bugfix spec with its documents), product, steering or system_design (a document of the project), or note (a knowledge note of the project)",
+          "enum": [
+            "spec",
+            "product",
+            "steering",
+            "system_design",
+            "note",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "type",
+        "title",
+        "markdown",
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_document",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 3,
+              "type": "string",
+            },
+            "kind": {
+              "enum": [
+                "suggestion",
+                "work_items",
+                "document",
+                "rename",
+                "move",
+                "delete",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "kind",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "proposal",
+      ],
+      "type": "object",
+    },
+    "title": "Propose a new document",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose work items",
+    },
+    "description": "Propose new work items in a spec of this chat's project or in its backlog. Nothing is created until the person presses Create under your answer. Answers the proposal id.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "description": "1 to 20 work items",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "purpose": {
+                "description": "Why the item is needed, one or two sentences",
+                "maxLength": 4000,
+                "type": "string",
+              },
+              "title": {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string",
+              },
+              "type": {
+                "enum": [
+                  "feature",
+                  "bug",
+                  "chore",
+                  "test",
+                  "docs",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "title",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "spec": {
+          "description": "The spec the items belong to (its slug or id); without it, the project's backlog",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string",
+        },
+        "summary": {
+          "description": "One line the person reads on the proposal: what it does and why",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "items",
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_work_items",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 3,
+              "type": "string",
+            },
+            "kind": {
+              "enum": [
+                "suggestion",
+                "work_items",
+                "document",
+                "rename",
+                "move",
+                "delete",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "kind",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "proposal",
+      ],
+      "type": "object",
+    },
+    "title": "Propose work items",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose a new title",
+    },
+    "description": "Propose a new title for a spec, a product, steering or system design document, or a work item of this chat's project. Nothing changes until the person applies it. Answers the proposal id.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "document": {
+          "description": "A product, steering or system design document's id (a spec's own documents go with their spec)",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "item": {
+          "description": "A work item key such as NEX-12, or its id",
+          "maxLength": 100,
+          "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "spec": {
+          "description": "A spec's slug or id",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string",
+        },
+        "summary": {
+          "description": "One line the person reads on the proposal: what it does and why",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+        "title": {
+          "description": "The new title",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "title",
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_rename",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 3,
+              "type": "string",
+            },
+            "kind": {
+              "enum": [
+                "suggestion",
+                "work_items",
+                "document",
+                "rename",
+                "move",
+                "delete",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "kind",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "proposal",
+      ],
+      "type": "object",
+    },
+    "title": "Propose a new title",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose a move",
+    },
+    "description": "Propose moving a work item of this chat's project under another work item, or to the top level. The person confirms in a dialog before anything moves. Answers the proposal id.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "description": "The work item to move (documents get parents with DOC-2)",
+          "maxLength": 100,
+          "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "type": "string",
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "description": "A work item key such as NEX-12, or its id",
+              "maxLength": 100,
+              "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
+          "description": "The work item it goes under, or null for the top level",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "summary": {
+          "description": "One line the person reads on the proposal: what it does and why",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "item",
+        "parent",
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_move",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 3,
+              "type": "string",
+            },
+            "kind": {
+              "enum": [
+                "suggestion",
+                "work_items",
+                "document",
+                "rename",
+                "move",
+                "delete",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "kind",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "proposal",
+      ],
+      "type": "object",
+    },
+    "title": "Propose a move",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose a deletion",
+    },
+    "description": "Propose deleting a spec, a product, steering or system design document, a work item, or a comment you made, in this chat's project. The person confirms in a dialog naming it before anything is deleted. Answers the proposal id.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "description": "A comment you made on a document in this project (from list_document_comments)",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "document": {
+          "description": "A product, steering or system design document's id (a spec's own documents go with their spec)",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "item": {
+          "description": "A work item key such as NEX-12, or its id",
+          "maxLength": 100,
+          "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "spec": {
+          "description": "A spec's slug or id",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string",
+        },
+        "summary": {
+          "description": "One line the person reads on the proposal: what it does and why",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_delete",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 3,
+              "type": "string",
+            },
+            "kind": {
+              "enum": [
+                "suggestion",
+                "work_items",
+                "document",
+                "rename",
+                "move",
+                "delete",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "kind",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "proposal",
+      ],
+      "type": "object",
+    },
+    "title": "Propose a deletion",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Send feedback",
     },
     "description": "Send feedback to a project's inbox (FB-12): a bug you ran into, something missing in the product, a request a person asked you to pass on. The team triages it with feedback from their users. Give a one-line title and a body that says what happened; never put credentials or personal data in it.",

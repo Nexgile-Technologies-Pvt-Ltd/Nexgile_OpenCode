@@ -9,6 +9,7 @@ import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../mcp/clien
 import { agentTurnEnd, triggerContextOf, triggerDocumentOf } from '../actions/run.ts'
 import {
   AGENT_PROMPT_TOOLS,
+  AGENT_PROMPT_WRITE_TOOLS,
   AGENT_WRITE_ACTIONS,
   agentPromptMessage,
   agentToolPolicy,
@@ -24,11 +25,22 @@ const action = (tools: Record<string, 'allow' | 'confirm' | 'deny'> = {}) => ({ 
 
 describe('the tools of an agent_prompt action', () => {
   test("they are the project agent's: its read tools, then its three writes, each write with the permission its MCP tool checks", () => {
-    expect(AGENT_PROMPT_TOOLS).toEqual([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS])
-    expect(Object.keys(AGENT_WRITE_ACTIONS).sort()).toEqual([...SPECS_AGENT_WRITE_TOOLS].sort())
+    expect(AGENT_PROMPT_TOOLS).toEqual([...SPECS_AGENT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
+    expect(Object.keys(AGENT_WRITE_ACTIONS).sort()).toEqual([...AGENT_PROMPT_WRITE_TOOLS].sort())
     expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', add_comment: 'document.comment' })
     expect(unknownAgentTools({ comment_on_document: 'allow', update_work_item_status: 'allow', submit_feedback: 'deny' })).toEqual(['update_work_item_status', 'submit_feedback'])
     expect(unknownAgentTools({})).toEqual([])
+  })
+
+  test("the chat's proposal tools (AGT-2.2) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
+    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete'] as const
+    expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals])
+    for (const t of proposals) expect(AGENT_PROMPT_TOOLS).not.toContain(t)
+    // a policy that names one is refused at save as an unknown tool, and a run never gets one
+    expect(unknownAgentTools({ propose_document: 'allow', propose_delete: 'deny', add_comment: 'allow' })).toEqual(['propose_document', 'propose_delete'])
+    for (const role of [...SPECS_ROLES, null]) for (const t of proposals) expect(Object.hasOwn(effectiveAgentTools(action(), role), t)).toBe(false)
+    expect(toolsTheRoleMayNotAllow(action({ propose_delete: 'allow' }), 'viewer')).toEqual([])
+    expect(agentPromptMessage({ automationName: 'Nightly', runAsName: null, projectKey: 'NEX', instructions: 'Go', triggerSummary: {}, tools: effectiveAgentTools(action(), 'viewer') })).not.toContain('propose_')
   })
 
   test('a tool the policy leaves out: reads Allow, writes Confirm; a policy named for a prototype key is not inherited', () => {
@@ -57,7 +69,7 @@ describe('the tools of an agent_prompt action', () => {
       [null, 'deny', 'deny', 'deny', 'deny', 'allow'],
     ])
     // the defaults for an Editor: reads Allow, writes Confirm
-    expect(Object.entries(effectiveAgentTools(action(), 'editor')).filter(([, p]) => p !== 'allow')).toEqual(SPECS_AGENT_WRITE_TOOLS.map((t) => [t, 'confirm']))
+    expect(Object.entries(effectiveAgentTools(action(), 'editor')).filter(([, p]) => p !== 'allow')).toEqual(AGENT_PROMPT_WRITE_TOOLS.map((t) => [t, 'confirm']))
   })
 
   test('the writes a role may not set to Allow (refused at save): none for a Commenter and above; for a Viewer each Allow write, in order', () => {

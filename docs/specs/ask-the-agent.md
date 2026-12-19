@@ -114,7 +114,28 @@ When the agent thinks something should change, the answer carries a proposal wit
   that document ([roles](roles.md): Viewers are refused).
 - **Create** makes the proposed [work items](work-items.md), with you as their creator and the chat in their history.
   It needs your right to write work items.
-- Each proposal is applied once; afterwards the chat shows what it made instead of the button.
+
+With the `specs.agent_writes` switch on, the agent also proposes through its tools (AGT-2.2), in the chat's project
+only. Each proposal shows under the answer once the answer ends, and nothing happens until you press its button:
+
+- **A new document** (a spec, a product, steering or system design document, or a knowledge note): **Create** makes it
+  as you, with its usual starter text, and the agent's text arrives in it as **Spec agent** suggestions, one per
+  top-level section, that you accept or reject like any other. A spec gets the text in its first document (the design
+  of a design-first spec, the bug report of a bugfix spec, else the requirements). A knowledge note is made with the
+  text as it is. Open **The proposed text** on the card to read it first; **Open it** leads to what was made. A name
+  taken in the meantime is refused, and the proposal stays for you to press again later.
+- **A new title** for a spec, a project document or a work item: **Rename**.
+- **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.
+- **A deletion** of a spec, a project document, a work item, or a comment the agent made for you: **Delete…** (red).
+
+A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
+a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:
+deleting a spec, a document or a work item needs a project Admin or Owner, a rename or a new document an Editor, a note
+someone who may manage the project's knowledge files. The agent cannot propose what you could not do yourself, and a
+Viewer's agent proposes nothing.
+
+- Each proposal is applied once; afterwards the chat shows what it made instead of the button. An answer carries at
+  most 30 proposals. An answer that failed or was canceled carries none.
 
 ## Limits
 

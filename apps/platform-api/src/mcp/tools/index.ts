@@ -5,10 +5,12 @@
  * `list_feedback_themes` and its write tool `submit_feedback`, SPC-14 its read tool `search_specs`, KB-1 its read tool
  * `view_knowledge_image`; their names and schemas are in `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
  * AGT-2 added `list_document_comments` and `comment_on_document`. TST-1 added `list_test_cases` and `get_test_case`.
+ * AGT-2.2 added the five proposal tools of an Ask the agent turn, which are registered only for a call with a turn's
+ * token (`chatOnly`).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf } from '../client-tools.ts'
+import { allowedToolsOf, isChatOnlyTool } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
@@ -21,6 +23,7 @@ import { listProjectsTool } from './list-projects.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
+import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeWorkItemsTool } from './propose.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
@@ -33,7 +36,8 @@ import { whoamiTool } from './whoami.ts'
 
 /**
  * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, SAG-05's two feedback tools,
- * AGT-2's two document comment tools and TST-1's two test case tools, in the order `tools/list` names them.
+ * AGT-2's two document comment tools, TST-1's two test case tools and AGT-2.2's five proposal tools, in the order
+ * `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -55,13 +59,19 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   addCommentTool,
   suggestSpecChangeTool,
   commentOnDocumentTool,
+  proposeDocumentTool,
+  proposeWorkItemsTool,
+  proposeRenameTool,
+  proposeMoveTool,
+  proposeDeleteTool,
   submitFeedbackTool,
 ]
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
   const allowed = allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
-  // AUTO-1: an automation's turn does not list the tools its run denies
-  const listed = (name: string) => (allowed === null || allowed.includes(name)) && !automationHidesTool(ctx.agentTurn ?? null, name)
+  // AUTO-1: an automation's turn does not list the tools its run denies; AGT-2.2: a chat-only tool is listed only for a turn
+  const listed = (name: string) =>
+    (allowed === null || allowed.includes(name)) && !(isChatOnlyTool(name) && !ctx.agentTurn) && !automationHidesTool(ctx.agentTurn ?? null, name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   installToolCalls(
     server,

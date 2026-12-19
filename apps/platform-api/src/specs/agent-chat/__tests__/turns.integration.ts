@@ -34,6 +34,8 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.
 import { createOAuthVerifier } from '../../../modules/oauth/verify.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
+import { WebSocketRouteRegistry } from '../../../server.ts'
+import { startCollab } from '../../collab/index.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem } from '../../work-items/service.ts'
@@ -632,6 +634,77 @@ describe('AGT-2: with specs.agent_writes on', () => {
     }
     expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
     expect(await statuses()).toBe(before)
+  })
+
+  test('AGT-2.2: a scripted model proposes a document and a delete through its tools; nothing changes until the person creates the one and confirms the other', async () => {
+    flags.writes = true
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const row = await w.t.db.withOrg(A, (tx) => createWorkItem(tx, { audit: w.deps.auditSink, now: () => Date.now() }, owner, projectId, { title: 'Duplicate item' }), { userId: P.owner.userId })
+    const key = keyOf(row)
+    let token = ''
+    let release: () => void = () => {}
+    script = (t) => {
+      token = t.req.mcp!.token
+      release = () =>
+        t.push({
+          kind: 'done',
+          text: `I proposed a design and a delete; one more item below.\n\n\`\`\`json\n${JSON.stringify({ proposals: [{ kind: 'work_items', summary: 'Track it', items: [{ title: 'Bill monthly' }] }] })}\n\`\`\``,
+          usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 2 },
+        })
+    }
+    const chatId = await newChat(P.owner)
+    const s = await sent(P.owner, chatId, 'Write a design for the billing service and remove the duplicate item.')
+    await until(() => token, Boolean, 5000, 'the token')
+    const req = requests.find((r) => r.messageId === s.messageId)!
+    expect(req.prompt).toContain('propose_document')
+    expect(req.prompt).toContain('The person confirms before anything is deleted.')
+    const client = await mcpClient(token)
+    try {
+      const doc = (await client.callTool({ name: 'propose_document', arguments: { type: 'system_design', title: 'Billing service', scope: 'service', markdown: '## Billing\n\nMonthly invoices.\n\n## Retries\n\nThree times, a day apart.\n', summary: 'A design for billing' } })) as { isError?: boolean; structuredContent?: unknown }
+      expect(doc.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'document' } })
+      const del = (await client.callTool({ name: 'propose_delete', arguments: { item: key, summary: 'It duplicates AGT-1' } })) as { isError?: boolean; structuredContent?: unknown }
+      expect(del.structuredContent).toEqual({ proposal: { id: 'p2', kind: 'delete' } })
+    } finally {
+      await client.close()
+      release()
+    }
+    const done = await ended(s.messageId)
+    expect(done.status).toBe('done')
+    expect((done.proposals as Array<{ id: string; kind: string }>).map((p) => [p.id, p.kind])).toEqual([
+      ['p1', 'document'],
+      ['p2', 'delete'],
+      ['p3', 'work_items'],
+    ])
+    const designs = async () => Number(((await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${projectId} and title = 'Billing service' and deleted_at is null`) as Array<{ n: number }>)[0]!.n)
+    const itemThere = async () => ((await w.t.admin`select count(*)::int as n from work_items where id = ${row.id}`) as Array<{ n: number }>)[0]!.n === 1
+    expect([await designs(), await itemThere()]).toEqual([0, true])
+    const path = `${chatPath(chatId)}/messages/${s.messageId}/apply`
+    // the chat is the owner's: another member's press is 404
+    expect((await api.call(P.editor, 'POST', path, { proposalId: 'p1' })).status).toBe(404)
+    // the co-editing service places the suggestions (SPC-02); this file runs without it until here
+    const collab = await startCollab({
+      db: w.t.db,
+      config: { ...api.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 },
+      logger: w.deps.logger,
+      authenticator: api.deps.authenticator,
+      audit: w.deps.auditSink,
+      now: () => Date.now(),
+      webSockets: new WebSocketRouteRegistry(),
+      flags: w.deps.flags,
+    })
+    try {
+      const created = await api.call(P.owner, 'POST', path, { proposalId: 'p1' })
+      expect([created.status, created.body.proposal?.applied?.suggestionIds?.length, created.body.proposal?.applied?.skipped]).toEqual([200, 2, 0])
+    } finally {
+      await collab.close()
+    }
+    expect(await designs()).toBe(1)
+    const unconfirmed = await api.call(P.owner, 'POST', path, { proposalId: 'p2' })
+    expect([unconfirmed.status, unconfirmed.body.error.code, unconfirmed.body.error.details.target.label]).toEqual([409, 'confirmation_required', `${key} Duplicate item`])
+    expect(await itemThere()).toBe(true)
+    expect((await api.call(P.owner, 'POST', path, { proposalId: 'p2', confirm: true })).status).toBe(200)
+    expect(await itemThere()).toBe(false)
+    expect((await api.call(P.owner, 'POST', path, { proposalId: 'p2', confirm: true })).body.error.code).toBe('proposal_applied')
   })
 })
 

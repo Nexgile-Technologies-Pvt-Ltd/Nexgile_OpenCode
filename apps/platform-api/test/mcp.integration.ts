@@ -33,7 +33,7 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { FIRST_PARTY_CLIENT_ID, type OAuthScope, WorkItemComment, WorkItemEvent } from '@nexgile/platform-client'
-import { SPECS_MCP_READ_TOOLS, SPECS_MCP_SERVER_NAME, SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_SERVER_NAME, SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
 import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
 import { auditEventProblems, createAuditSink } from '../src/audit/sink.ts'
 import { FlagService } from '../src/flags/flags.ts'
@@ -59,6 +59,9 @@ import { addContext } from '../src/specs/work-items/context.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
+
+/** Every tool a client lists: all but the proposal tools of an Ask the agent turn (AGT-2.2), listed for a turn's token only. */
+const LISTED_TOOL_NAMES = SPECS_MCP_TOOL_NAMES.filter((name) => !(SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(name))
 
 setDefaultTimeout(30_000)
 
@@ -257,7 +260,7 @@ async function withClient<T>(client: Client, fn: (c: Client) => Promise<T>): Pro
 describe('reading work items', () => {
   test("the client lists every tool; Dana's list_work_items is NEX-2 and NEX-4; anyone lists the four open ones, every status all five", async () => {
     await withClient(await clientOf(P.dana), async (c) => {
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([...LISTED_TOOL_NAMES].sort())
       const mine = await call(c, 'list_work_items')
       expect(mine.isError).toBeUndefined()
       expect(mine.structuredContent.items.map((i: { key: string }) => i.key).sort()).toEqual([K[1], K[3]].sort())
@@ -619,7 +622,7 @@ describe('clients and instances', () => {
     const alternate: Pick<WorldApp, 'fetch'> = { fetch: (url, init) => (n++ % 2 === 0 ? app : second).fetch(url, init) }
     await withClient(await clientOf(P.dana, 'Alternating agent', { via: alternate }), async (c) => {
       for (let i = 0; i < 3; i++) {
-        expect((await c.listTools()).tools).toHaveLength(SPECS_MCP_TOOL_NAMES.length)
+        expect((await c.listTools()).tools).toHaveLength(LISTED_TOOL_NAMES.length)
         expect((await call(c, 'list_work_items')).isError).toBeUndefined()
         expect((await call(c, 'get_work_item', { item: K[3]! })).isError).toBeUndefined()
       }
@@ -1414,7 +1417,7 @@ describe('personal API tokens (HND-04)', () => {
     const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read', 'specs:write'], { name })
     const body = `Token check ${Date.now().toString(36)}: starting with the data models.`
     await withClient(await connect(t.token, 'Token agent', '1.2.3', app), async (c) => {
-      expect((await c.listTools()).tools.map((x) => x.name).sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
+      expect((await c.listTools()).tools.map((x) => x.name).sort()).toEqual([...LISTED_TOOL_NAMES].sort())
       const who = await call(c, 'whoami')
       expect(who.structuredContent.client.name).toBe(name)
       expect(who.content[0]?.text).toContain(`through the API token "${name}"`)

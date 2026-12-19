@@ -241,7 +241,7 @@ describe('specs:agentChatSend', () => {
     expect(config).toMatchObject({ slug, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
     expect(JSON.stringify(config)).not.toContain(TOKEN_1)
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(8)
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(13)
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,
@@ -302,6 +302,8 @@ describe('specs:agentChatSend', () => {
       'set_task_status', 'delete_spec', 'approve_document', 'accept_suggestion', 'listing_secrets_delete', 'preview_delete', 'reviewed_delete',
       // the exact names only: no prefix or suffix rides along
       'xadd_comment', 'add_comment_all', 'add_comments', 'suggest_spec_change_and_accept', 'comment_on_document2',
+      // AGT-2.2: only the five proposal tools, by exact name
+      'propose_delete_now', 'propose_', 'propose_anything', 'xpropose_delete', 'propose_documents',
     ]) {
       expect(shouldAllowToolInMode(`mcp__${slug}__${tool}`, {}, 'safe', ctx).allowed).toBe(false)
     }

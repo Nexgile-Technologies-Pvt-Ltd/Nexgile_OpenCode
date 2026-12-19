@@ -265,6 +265,8 @@ export async function createNote(
   objects: Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload'>,
   actor: KnowledgeActor,
   input: { orgId: string; projectId: string | null; name: string; markdown: string },
+  /** AGT-2.2: refuse a name a live file or note has (409 `name_taken`) instead of writing its next version. */
+  opts: { onlyNew?: boolean } = {},
 ): Promise<KnowledgeFile> {
   const bytes = new TextEncoder().encode(input.markdown)
   if (bytes.byteLength > NOTE_MAX_BYTES) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.markdown', message: `must be at most ${NOTE_MAX_BYTES} bytes` }] })
@@ -279,6 +281,7 @@ export async function createNote(
       async (tx, object) => {
         await lockKnowledge(tx)
         const existing = await liveByName(tx, input.projectId, input.name)
+        if (existing && opts.onlyNew) throw new ApiError('name_taken', 'A knowledge file or note of this name exists.')
         checkLimits(ctx, await usageOf(tx, input.projectId), { newFiles: existing ? 0 : 1, addBytes: bytes.byteLength })
         const { fileId, version } = await nextVersion(tx, actor, input.projectId, input.name, 'note', existing)
         await tx.named('knowledge.notes.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.id} and org_id = ${tx.orgId}`

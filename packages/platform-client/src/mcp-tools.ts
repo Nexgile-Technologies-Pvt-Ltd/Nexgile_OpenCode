@@ -15,6 +15,7 @@
  */
 import { z } from 'zod'
 import { Id, Slug, Timestamp } from './schemas/common.ts'
+import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AGENT_CHAT_PROPOSAL_KINDS } from './schemas/specs-agent-chat.ts'
 import { COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES } from './schemas/specs-comments.ts'
 import { FEEDBACK_KEY_PATTERN, FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FeedbackMetadata, THEME_KEY_PATTERN, THEME_SORTS, THEME_STATUSES, ThemeCounts } from './schemas/specs-feedback.ts'
 import {
@@ -27,7 +28,8 @@ import {
   KNOWLEDGE_SEARCH_QUERY_MAX_CHARS,
   KnowledgeHit,
 } from './schemas/specs-knowledge.ts'
-import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
+import { DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
+import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
 import { CRITERION_REF_PATTERN, TEST_CASE_KEY_PATTERN, TEST_CASE_STATUSES, TEST_LIMITS } from './schemas/specs-tests.ts'
@@ -100,6 +102,12 @@ export const SPECS_MCP_LIMITS = {
   /** `list_test_cases` (TST-1) pages. */
   testCasesPageDefault: 50,
   testCasesPageMax: TEST_LIMITS.pageMax,
+  /** AGT-2.2's proposal tools: a proposal's one-line summary, a new document's Markdown, work items of one proposal. */
+  proposalSummaryChars: 300,
+  proposalMarkdownChars: AGENT_CHAT_LIMITS.documentMarkdownChars,
+  proposalSections: AGENT_CHAT_LIMITS.sectionsPerDocument,
+  proposalWorkItems: AGENT_CHAT_LIMITS.workItemsPerProposal,
+  proposalPurposeChars: AGENT_CHAT_LIMITS.workItemPurposeChars,
   /** `requestId` of write tools: `[A-Za-z0-9_-]`, 8 to 64 characters. */
   requestIdMin: 8,
   requestIdMax: 64,
@@ -407,6 +415,99 @@ const GetTestCaseInput = z.strictObject({
 
 // ---- Outputs -------------------------------------------------------------------------------------------------------
 
+// AGT-2.2: the proposal tools of an Ask the agent turn. Each adds a proposal to the turn's answer and changes nothing;
+// the person applies it in the chat. They act in the chat's own project, so they take no organisation or project.
+
+const ProposalSummary = z
+  .string()
+  .trim()
+  .min(1)
+  .max(SPECS_MCP_LIMITS.proposalSummaryChars)
+  .refine(oneLine, { message: 'must not contain control characters' })
+  .describe('One line the person reads on the proposal: what it does and why')
+
+const ProposedTitle = z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' })
+
+const ProposeDocumentInput = z.strictObject({
+  type: z
+    .enum(AGENT_CHAT_DOCUMENT_TYPES)
+    .describe('spec (a feature or bugfix spec with its documents), product, steering or system_design (a document of the project), or note (a knowledge note of the project)'),
+  title: ProposedTitle.describe("The spec's or document's title; a note's name"),
+  name: z
+    .string()
+    .max(64)
+    .regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' })
+    .optional()
+    .describe('product, steering and system_design only: the file name, such as tech or billing-service (default: made from the title)'),
+  specType: SpecTypeSchema.optional().describe('spec only: feature (the default) or bugfix'),
+  flow: SpecFlowSchema.optional().describe('spec only: requirements-first (the default), design-first or quick; a bugfix spec always has the bugfix flow'),
+  scope: DesignScopeSchema.optional().describe('system_design only: overview (the default), service or module'),
+  markdown: z
+    .string()
+    .max(SPECS_MCP_LIMITS.proposalMarkdownChars)
+    .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+    .describe(
+      "The text to start with, as Markdown (at most 20000 characters). Each top-level section becomes one suggestion the person reviews, after the document's starter text; for a spec it goes into its first document (requirements, design for design-first, the bug report for a bugfix). A note gets it as its whole text.",
+    ),
+  summary: ProposalSummary,
+  requestId: RequestId.optional(),
+})
+
+const ProposeWorkItemsInput = z.strictObject({
+  spec: SpecRef.optional().describe("The spec the items belong to (its slug or id); without it, the project's backlog"),
+  items: z
+    .array(
+      z.strictObject({
+        title: z.string().trim().min(1).max(WORK_ITEM_LIMITS.titleChars).refine(oneLine, { message: 'must not contain control characters' }),
+        purpose: z
+          .string()
+          .max(SPECS_MCP_LIMITS.proposalPurposeChars)
+          .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+          .optional()
+          .describe('Why the item is needed, one or two sentences'),
+        type: z.enum(WORK_ITEM_TYPES).optional(),
+      }),
+    )
+    .min(1)
+    .max(SPECS_MCP_LIMITS.proposalWorkItems)
+    .describe('1 to 20 work items'),
+  summary: ProposalSummary,
+  requestId: RequestId.optional(),
+})
+
+/** What a rename, move or delete is about: exactly one of these. */
+const ProposalTargetFields = {
+  spec: SpecRef.optional(),
+  document: Id.optional().describe("A product, steering or system design document's id (a spec's own documents go with their spec)"),
+  item: ItemRef.optional(),
+}
+const exactlyOne = (keys: readonly string[]) => (v: Record<string, unknown>) => keys.filter((k) => v[k] !== undefined).length === 1
+
+const ProposeRenameInput = z
+  .strictObject({
+    ...ProposalTargetFields,
+    title: ProposedTitle.describe('The new title'),
+    summary: ProposalSummary,
+    requestId: RequestId.optional(),
+  })
+  .refine(exactlyOne(['spec', 'document', 'item']), { message: 'give exactly one of spec, document and item' })
+
+const ProposeMoveInput = z.strictObject({
+  item: ItemRef.describe('The work item to move (documents get parents with DOC-2)'),
+  parent: ItemRef.nullable().describe('The work item it goes under, or null for the top level'),
+  summary: ProposalSummary,
+  requestId: RequestId.optional(),
+})
+
+const ProposeDeleteInput = z
+  .strictObject({
+    ...ProposalTargetFields,
+    comment: Id.optional().describe('A comment you made on a document in this project (from list_document_comments)'),
+    summary: ProposalSummary,
+    requestId: RequestId.optional(),
+  })
+  .refine(exactlyOne(['spec', 'document', 'item', 'comment']), { message: 'give exactly one of spec, document, item and comment' })
+
 const Name = z.string().max(200)
 const Url = z.string().max(2048)
 const ItemKey = z.string().max(16)
@@ -697,6 +798,14 @@ const GetTestCaseOutput = z.strictObject({
   }),
 })
 
+const ProposalOutput = z.strictObject({
+  proposal: z.strictObject({
+    /** `p1`, `p2`, … : the proposal's id in the answer. */
+    id: z.string().max(3),
+    kind: z.enum(AGENT_CHAT_PROPOSAL_KINDS),
+  }),
+})
+
 // ---- The tools -----------------------------------------------------------------------------------------------------
 
 export interface SpecsMcpToolDefinition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
@@ -708,6 +817,8 @@ export interface SpecsMcpToolDefinition<I extends z.ZodType = z.ZodType, O exten
   output: O
   /** Writes that give the same result when repeated (MCP's `idempotentHint`). */
   idempotent?: boolean
+  /** AGT-2.2: listed and answered only in an Ask the agent turn (they add to the turn's answer). */
+  chatOnly?: boolean
 }
 
 function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinition<I, O>): SpecsMcpToolDefinition<I, O> {
@@ -717,8 +828,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
 /**
  * Every tool of the server. SPC-14 added `search_specs`, SAG-02 `search_knowledge` and `read_knowledge_file`, SAG-05
  * `submit_feedback` and `list_feedback_themes`, KB-1 `view_knowledge_image`, AGT-2 `list_document_comments` and
- * `comment_on_document`, TST-1 `list_test_cases` and `get_test_case` (their modules are in platform-api's
- * `SPECS_MCP_TOOL_MODULES`).
+ * `comment_on_document`, TST-1 `list_test_cases` and `get_test_case`, AGT-2.2 the five `propose_` tools of an Ask the
+ * agent turn (their modules are in platform-api's `SPECS_MCP_TOOL_MODULES`).
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -870,6 +981,48 @@ export const SPECS_MCP_TOOLS = {
     input: CommentOnDocumentInput,
     output: CommentOnDocumentOutput,
   }),
+  propose_document: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose a new document',
+    description:
+      'Propose a new spec, product, steering or system design document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created now: the person sees the proposal under your answer and presses Create; your text then arrives in the new document as suggestions they review. Answers the proposal id.',
+    input: ProposeDocumentInput,
+    output: ProposalOutput,
+  }),
+  propose_work_items: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose work items',
+    description: "Propose new work items in a spec of this chat's project or in its backlog. Nothing is created until the person presses Create under your answer. Answers the proposal id.",
+    input: ProposeWorkItemsInput,
+    output: ProposalOutput,
+  }),
+  propose_rename: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose a new title',
+    description: "Propose a new title for a spec, a product, steering or system design document, or a work item of this chat's project. Nothing changes until the person applies it. Answers the proposal id.",
+    input: ProposeRenameInput,
+    output: ProposalOutput,
+  }),
+  propose_move: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose a move',
+    description: "Propose moving a work item of this chat's project under another work item, or to the top level. The person confirms in a dialog before anything moves. Answers the proposal id.",
+    input: ProposeMoveInput,
+    output: ProposalOutput,
+  }),
+  propose_delete: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose a deletion',
+    description:
+      "Propose deleting a spec, a product, steering or system design document, a work item, or a comment you made, in this chat's project. The person confirms in a dialog naming it before anything is deleted. Answers the proposal id.",
+    input: ProposeDeleteInput,
+    output: ProposalOutput,
+  }),
   submit_feedback: tool({
     access: 'write',
     title: 'Send feedback',
@@ -886,6 +1039,8 @@ export const SPECS_MCP_TOOL_NAMES = Object.keys(SPECS_MCP_TOOLS) as SpecsMcpTool
 export const SPECS_MCP_WRITE_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => SPECS_MCP_TOOLS[name].access === 'write')
 /** The tools that only read. */
 export const SPECS_MCP_READ_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => SPECS_MCP_TOOLS[name].access === 'read')
+/** AGT-2.2: the tools only an Ask the agent turn lists and calls (the proposals of its answer). */
+export const SPECS_MCP_CHAT_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).chatOnly === true)
 
 export type SpecsMcpToolInput<N extends SpecsMcpToolName> = z.infer<(typeof SPECS_MCP_TOOLS)[N]['input']>
 export type SpecsMcpToolOutput<N extends SpecsMcpToolName> = z.infer<(typeof SPECS_MCP_TOOLS)[N]['output']>

@@ -196,11 +196,22 @@ export function specAgentChatSourceSlug(chatId: string): string {
 
 /**
  * AGT-2: the write tools a chat's session may call, by their exact names: a suggestion, a comment thread on a document,
- * a comment in a work item's discussion. Each only proposes or comments; a person decides. HND-01 answers them only for
- * a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`, `link_pull_request` or
- * `submit_feedback`.
+ * a comment in a work item's discussion, and the proposals of AGT-2.2 (a new document, work items, a rename, a move, a
+ * delete) that the person applies in the chat. Each only proposes or comments; a person decides. HND-01 answers them
+ * only for a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`,
+ * `link_pull_request` or `submit_feedback`.
  */
-export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = ['suggest_spec_change', 'comment_on_document', 'add_comment'];
+export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
+  'suggest_spec_change',
+  'comment_on_document',
+  'add_comment',
+  // AGT-2.2: proposals the person applies in the chat
+  'propose_document',
+  'propose_work_items',
+  'propose_rename',
+  'propose_move',
+  'propose_delete',
+];
 
 /**
  * The read tools of the Specs MCP server as `permissions.json` `allowedMcpPatterns` (scoped by the app to
@@ -217,8 +228,8 @@ export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
 
 /**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
- * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), and the write tools of AGT-2 by exact
- * name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes refuse the rest anyway.
+ * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), and the write and proposal tools of AGT-2
+ * by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes refuse the rest anyway.
  */
 export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   ...SPEC_AGENT_READ_TOOL_PATTERNS,

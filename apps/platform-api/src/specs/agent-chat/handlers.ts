@@ -26,7 +26,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { specsResolver } from '../authz.ts'
 import { specsCheckOf } from '../authz.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, traceProject } from '../http.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../http.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { decideChatChanges, readChatChanges, type ChatChangesEnv } from './changes.ts'
@@ -164,8 +164,10 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           chatId: params.chatId,
           messageId: params.messageId,
           proposalId: body.proposalId,
+          ...(body.confirm === true ? { confirm: true } : {}),
           actor: chatActor(actorOf(ctx)),
           workItems: workItemsContext(deps, ctx),
+          specs: specsContext(deps, ctx),
         })
         return { message: messageJson(applied.message), proposal: applied.proposal }
       },

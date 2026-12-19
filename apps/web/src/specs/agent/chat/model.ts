@@ -8,7 +8,7 @@ import { codeOf, detailString, isHandledBySession, statusOf } from '../../../she
 import { agentProblem, type AgentProblem } from '../model'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
-const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied'] as const
+const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required'] as const
 
 /** The sentence of a refused chat request (start, send, cancel, delete, apply). */
 export function chatProblem(error: unknown): AgentProblem {
@@ -21,6 +21,29 @@ export function chatProblem(error: unknown): AgentProblem {
   // the organisation's agent cost of the day, shared with agent jobs
   if (code === 'quota_exceeded' || statusOf(error) === 402) return { key: 'specs.agent.chat.errors.dailyLimit' }
   return agentProblem(error)
+}
+
+/** Refusals of an apply whose registry sentence fits as it is. */
+const APPLY_REGISTRY_CODES = ['anchor_not_found', 'work_item_linked'] as const
+
+/**
+ * AGT-2.2: the sentence of a refused apply. It names what the change itself ran into (the person's role, something
+ * gone or renamed since, a move that is no longer possible) rather than the agent job's words that `agentProblem`
+ * gives the other chat calls.
+ */
+export function applyProblem(error: unknown): AgentProblem {
+  if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
+  const code = codeOf(error)
+  const status = statusOf(error)
+  if (code && (CHAT_CODES as readonly string[]).includes(code)) return chatProblem(error)
+  if (code && (APPLY_REGISTRY_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof APPLY_REGISTRY_CODES)[number]].i18nKey }
+  // the change's own switch (agent drafting for suggestions, knowledge files for a note), not the chat's
+  if (code === 'feature_disabled') return { key: 'specs.agent.chat.errors.applyDisabled' }
+  if (code === 'name_taken') return { key: 'specs.agent.chat.errors.nameTaken' }
+  if (code === 'forbidden' || status === 403) return { key: 'specs.agent.chat.errors.applyForbidden' }
+  if (code === 'not_found' || status === 404) return { key: 'specs.agent.chat.errors.applyGone' }
+  if (code === 'validation_failed' || code === 'dependency_cycle' || code === 'conflict') return { key: 'specs.agent.chat.errors.applyInvalid' }
+  return chatProblem(error)
 }
 
 /** The sentence under an answer that ended without being `done`, or null (done, streaming, or canceled by the person). */

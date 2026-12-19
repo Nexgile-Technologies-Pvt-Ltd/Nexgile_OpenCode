@@ -21,6 +21,9 @@
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
   ACCEPTED_DOCUMENTS,
+  AGENT_CHAT_DOCUMENT_TYPES,
+  AGENT_CHAT_PROPOSAL_KINDS,
+  AGENT_CHAT_TARGET_TYPES,
   AI_PERMISSION_MODES,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
@@ -190,8 +193,11 @@ const AgentChatDetails = z.strictObject({
   proposal_count: Count.optional(),
   duration_ms: Count.optional(),
   proposal_id: z.string().max(3).regex(/^p[0-9]{1,2}$/).optional(),
-  kind: z.enum(['suggestion', 'work_items']).optional(),
+  kind: z.enum(AGENT_CHAT_PROPOSAL_KINDS).optional(),
   document_id: Uuid.optional(),
+  /** AGT-2.2: what a rename, move or delete is about (`AGENT_CHAT_TARGET_TYPES`), or what a new document proposal made. */
+  target_type: z.enum([...AGENT_CHAT_TARGET_TYPES, ...AGENT_CHAT_DOCUMENT_TYPES]).optional(),
+  target_id: Uuid.optional(),
   count: Count.optional(),
   skipped_count: Count.optional(),
   message_count: Count.optional(),
@@ -1646,7 +1652,8 @@ export const AUDIT_ACTIONS = {
   'specs.agent_chat.proposal_applied': {
     targetType: 'spec_agent_chat',
     details: AgentChatDetails,
-    description: 'Someone turned a proposal of an Ask the agent answer into suggestions (Suggest this change) or work items (Create); count is how many were made.',
+    description:
+      'Someone applied a proposal of an Ask the agent answer: suggestions (Suggest this change), work items or a new document (Create; count is how many suggestions or items were made), or a rename, move or deletion (target_type and target_id name the item).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'suggestion', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2, skipped_count: 0 },
   },
   'specs.agent_chat.deleted': {

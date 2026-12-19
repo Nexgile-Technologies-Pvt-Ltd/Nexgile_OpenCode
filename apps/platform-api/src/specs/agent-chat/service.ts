@@ -15,16 +15,21 @@
  *   `agent_chat.purge` removes the rows 24 hours later).
  * - `applyProposal`: the owner turns one proposal into SPC-04 suggestions with source `agent` and the chat as source
  *   reference (`specs.document.suggest` checked as the person), or SPC-10 work items made by the person
- *   (`specs.workItem.write`), each proposal at most once (409 `proposal_applied`).
+ *   (`specs.workItem.write`), each proposal at most once (409 `proposal_applied`). AGT-2.2's kinds (proposals.ts): a new
+ *   document with the agent's text as suggestions, a new title, a work item's new parent, a deletion; a `move` or
+ *   `delete` only with `confirm: true` (409 `confirmation_required`), and each with the right its route checks.
  *
  * Chats are personal: every function reads the chat through `ownChat` (404 for anyone but its owner).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import {
+  AGENT_CHAT_CONFIRMED_KINDS,
   AGENT_CHAT_LIMITS,
   WORK_ITEM_LIMITS,
   type AgentChatApplied,
+  type AgentChatDocumentType,
+  type AgentChatTargetType,
   type AgentChatErrorCode,
   type AgentChatProposal,
   type AgentChatMessageContext,
@@ -39,7 +44,11 @@ import { enqueueRunEndCheck } from '../../automations/actions/queue.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { SpecsRequestMeta } from '../activity.ts'
+import type { KnowledgeContext } from '../../knowledge/files.ts'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import type { CommentsEnv } from '../comments.ts'
+import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
@@ -48,6 +57,18 @@ import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { fitText, resolveCitations } from './citations.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
+import {
+  applyTargetChange,
+  createProposedDocument,
+  createProposedNote,
+  deleteProposedComment,
+  knowledgeNameTaken,
+  mayManageKnowledge,
+  suggestSections,
+  type DocumentProposal,
+  type ProposalServices,
+  type TargetProposal,
+} from './proposals.ts'
 import { notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -99,7 +120,7 @@ export interface AgentChatEnv {
   now: () => number
   logger: Logger
   metrics: AgentChatMetrics
-  /** OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's context. */
+  /** OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's context and a proposed knowledge note. */
   flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
@@ -107,6 +128,10 @@ export interface AgentChatEnv {
   suggestions: SuggestionsEnv
   /** The person's permission on a document or project (`specsCheckOf(deps)`). */
   checkSpecs: SpecsCheck
+  /** SPC-05's comments (AGT-2.2: deleting a comment the agent made). */
+  comments?: CommentsEnv
+  /** SAG-02's knowledge notes (AGT-2.2: a proposed note): PLT-17's objects and the knowledge context. */
+  knowledge?: { objects: ObjectsService; context: KnowledgeContext }
   /**
    * Hands a stored turn to the runner, after the commit (turns.ts). Without it the answer ends `failed` /
    * `runner_unavailable`; with it the answer's watchdog job is enqueued with the answer.
@@ -393,14 +418,15 @@ const ranOnRunner = (status: FinishTurnInput['status'], errorCode: AgentChatErro
   status === 'done' || costUsd !== null || errorCode === 'cost_limit' || errorCode === 'timeout' || errorCode === 'turn_failed'
 
 /**
- * The proposals of an answer as stored: suggestions only on documents the person can read (with its title), changes
- * whose text fits the schema, work items with their spec when it is one of the chat's project; `p1`, `p2`, … in order.
+ * The proposals of an answer's block as stored: suggestions only on documents the person can read (with its title),
+ * changes whose text fits the schema, work items with their spec when it is one of the chat's project; `p1`, `p2`, …
+ * in order, after the `before` proposals the turn's tools made (AGT-2.2), all of them at most `proposalsPerMessage`.
  */
-export async function checkedProposals(tx: OrgTx, chat: Pick<AgentChatRow, 'userId' | 'projectId'>, raw: readonly AgentChatRawProposal[]): Promise<AgentChatProposal[]> {
+export async function checkedProposals(tx: OrgTx, chat: Pick<AgentChatRow, 'userId' | 'projectId'>, raw: readonly AgentChatRawProposal[], before = 0): Promise<AgentChatProposal[]> {
   const out: AgentChatProposal[] = []
   for (const p of raw) {
-    if (out.length >= AGENT_CHAT_LIMITS.proposalsPerMessage) break
-    const id = `p${out.length + 1}`
+    if (before + out.length >= AGENT_CHAT_LIMITS.proposalsPerMessage) break
+    const id = `p${before + out.length + 1}`
     const summary = fitText(p.summary, 300)
     if (p.kind === 'suggestion') {
       if ((await documentAccess(tx, { userId: chat.userId }, p.documentId)) === 'none') continue
@@ -443,7 +469,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
-  const proposals = input.status === 'done' ? await checkedProposals(tx, chat, raw) : []
+  // AGT-2.2: the proposals the turn's tools added stay first; an answer that did not finish carries none
+  const proposals = input.status === 'done' ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals.length))] : []
   // a canceled answer has no code, except the kill switch's `feature_disabled`
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
   const at = new Date(env.now())
@@ -609,9 +636,13 @@ export interface ApplyInput {
   chatId: string
   messageId: string
   proposalId: string
+  /** AGT-2.2: the person confirmed a `move` or `delete` in the dialog naming the item. */
+  confirm?: boolean
   actor: ChatActor
   /** SPC-10's context of the request (work items). */
   workItems: WorkItemsContext
+  /** SPC-01's context of the request (AGT-2.2: specs and project documents made, renamed or deleted). */
+  specs: SpecsContext
 }
 
 export interface Applied {
@@ -626,6 +657,8 @@ async function lockedProposal(tx: OrgTx, input: ApplyInput): Promise<{ chat: Age
   if (!message || message.chatId !== chat.id || message.role !== 'agent') throw new ApiError('not_found')
   const proposal = message.proposals.find((p) => p.id === input.proposalId)
   if (!proposal) throw new ApiError('not_found', 'This answer has no such proposal.')
+  // AGT-2.2: the tools' proposals are on the answer while it streams; they are applied once it is done
+  if (message.status !== 'done') throw new ApiError('turn_in_progress', 'Wait for the answer to finish before you apply its proposals.')
   return { chat, message, proposal }
 }
 
@@ -638,7 +671,14 @@ async function setApplied(tx: OrgTx, message: AgentChatMessageRow, proposalId: s
   return row
 }
 
-async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: ApplyInput, chat: AgentChatRow, proposal: AgentChatProposal, count: number, skipped: number): Promise<void> {
+/** What an applied proposal is about, for its audit row (AGT-2.2): the item renamed, moved or deleted, or the document made. */
+function auditTargetOf(proposal: AgentChatProposal, applied: AgentChatApplied | null): { target_type?: AgentChatTargetType | AgentChatDocumentType; target_id?: string } {
+  if (proposal.kind === 'rename' || proposal.kind === 'move' || proposal.kind === 'delete') return { target_type: proposal.target.type, target_id: proposal.target.id }
+  if (proposal.kind === 'document' && applied?.created) return { target_type: applied.created.type, target_id: applied.created.id }
+  return {}
+}
+
+async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: ApplyInput, chat: AgentChatRow, proposal: AgentChatProposal, count: number, skipped: number, applied: AgentChatApplied | null = null): Promise<void> {
   await env.audit.record(
     {
       action: 'specs.agent_chat.proposal_applied',
@@ -653,6 +693,7 @@ async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: ApplyInput, cha
         proposal_id: proposal.id,
         kind: proposal.kind,
         ...(proposal.kind === 'suggestion' ? { document_id: proposal.documentId } : {}),
+        ...auditTargetOf(proposal, applied),
         count,
         skipped_count: skipped,
       },
@@ -662,60 +703,170 @@ async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: ApplyInput, cha
   )
 }
 
+/** The services a proposal is applied through, with the request's contexts. */
+function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
+  return {
+    checkSpecs: env.checkSpecs,
+    specs: input.specs,
+    workItems: input.workItems,
+    suggestions: env.suggestions,
+    ...(env.comments ? { comments: env.comments } : {}),
+    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx) } } : {}),
+  }
+}
+
+/** What the first transaction of an apply left to do after its commit. */
+type Rest =
+  | { kind: 'done'; message: AgentChatMessageRow }
+  | { kind: 'suggestion'; chat: AgentChatRow; proposal: Extract<AgentChatProposal, { kind: 'suggestion' }> }
+  | { kind: 'sections'; chat: AgentChatRow; proposal: DocumentProposal; created: NonNullable<AgentChatApplied['created']> }
+  | { kind: 'note'; chat: AgentChatRow; proposal: DocumentProposal }
+  | { kind: 'comment'; chat: AgentChatRow; proposal: TargetProposal }
+
 /**
  * Applies one proposal of an answer, as its owner: work items in one transaction with the mark (all or none); a
  * suggestion is marked first (so a second press waits on the lock and gets 409 `proposal_applied`), then each change
  * becomes an SPC-04 suggestion in its own server change, and the mark records what was made. A change whose text is
  * not in the document once (anchor not found or ambiguous) is skipped; when no change could be placed, the mark is
  * taken back and the refusal of the first change answers.
+ *
+ * AGT-2.2: a `move` or `delete` needs `confirm: true` (409 `confirmation_required`, nothing changed). A rename, move or
+ * delete of a spec, project document or work item happens in the transaction of the mark. A new spec or project
+ * document is made in that transaction too (its mark names it, so a second press never makes a second one), then its
+ * sections become suggestions, and the mark records them. A knowledge note and a comment's deletion go through their
+ * own services after the mark, which is taken back when they refuse.
  */
 export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promise<Applied> {
   const person: SpecsActor = { userId: input.actor.userId, source: 'person' }
-  const first = await env.db.withOrg(
+  const changer: SpecsChangeActor = { ...person, ...(input.actor.meta ? { meta: input.actor.meta } : {}) }
+  const services = servicesOf(env, input)
+  const rest: Rest = await env.db.withOrg(
     input.orgId,
-    async (tx) => {
+    async (tx): Promise<Rest> => {
       const { chat, message, proposal } = await lockedProposal(tx, input)
       if (proposal.applied) throw new ApiError('proposal_applied', 'This proposal was applied already.', { details: { applied: proposal.applied } })
-      const at = new Date(env.now()).toISOString()
-      if (proposal.kind === 'work_items') {
-        await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
-        const made: Array<{ id: string; key: string }> = []
-        for (const item of proposal.items) {
-          const row = await createWorkItem(
-            tx,
-            input.workItems,
-            { ...person, ...(input.actor.meta ? { meta: input.actor.meta } : {}) },
-            chat.projectId,
-            {
-              title: item.title,
-              ...(proposal.specId ? { specId: proposal.specId } : {}),
-              ...(item.type ? { type: item.type } : {}),
-              ...(item.purpose ? { description: { purpose: item.purpose } } : {}),
-            },
-            { sourceRef: `agent-chat:${chat.id}` },
-          )
-          made.push({ id: row.id, key: keyOf(row) })
-        }
-        const row = await setApplied(tx, message, proposal.id, { at, workItems: made })
-        await auditApplied(env, tx, input, chat, proposal, made.length, 0)
-        return { done: true as const, message: row, chat, proposal }
+      if (AGENT_CHAT_CONFIRMED_KINDS.includes(proposal.kind) && input.confirm !== true) {
+        const target = 'target' in proposal ? proposal.target : null
+        throw new ApiError('confirmation_required', `Confirm the ${proposal.kind} first: the person is asked in a dialog naming the item.`, { details: { kind: proposal.kind, target } })
       }
-      await env.checkSpecs(tx, person, 'document.suggest', { projectId: chat.projectId, documentId: proposal.documentId })
-      const row = await setApplied(tx, message, proposal.id, { at, suggestionIds: [], skipped: 0 })
-      return { done: false as const, message: row, chat, proposal }
+      const at = new Date(env.now()).toISOString()
+      switch (proposal.kind) {
+        case 'work_items': {
+          await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
+          const made: Array<{ id: string; key: string }> = []
+          for (const item of proposal.items) {
+            const row = await createWorkItem(
+              tx,
+              input.workItems,
+              changer,
+              chat.projectId,
+              {
+                title: item.title,
+                ...(proposal.specId ? { specId: proposal.specId } : {}),
+                ...(item.type ? { type: item.type } : {}),
+                ...(item.purpose ? { description: { purpose: item.purpose } } : {}),
+              },
+              { sourceRef: `agent-chat:${chat.id}` },
+            )
+            made.push({ id: row.id, key: keyOf(row) })
+          }
+          const row = await setApplied(tx, message, proposal.id, { at, workItems: made })
+          await auditApplied(env, tx, input, chat, proposal, made.length, 0)
+          return { kind: 'done', message: row }
+        }
+        case 'suggestion': {
+          await env.checkSpecs(tx, person, 'document.suggest', { projectId: chat.projectId, documentId: proposal.documentId })
+          await setApplied(tx, message, proposal.id, { at, suggestionIds: [], skipped: 0 })
+          return { kind: 'suggestion', chat, proposal }
+        }
+        case 'document': {
+          if (proposal.documentType === 'note') {
+            if (!services.knowledge?.enabled({ orgId: tx.orgId, userId: person.userId })) throw new ApiError('feature_disabled', 'Knowledge files are turned off for this organisation.')
+            if (!(await mayManageKnowledge(tx, person.userId, chat.projectId))) throw new ApiError('forbidden', 'Your role does not allow adding knowledge files to this project.')
+            if (await knowledgeNameTaken(tx, chat.projectId, proposal.name ?? proposal.title)) throw new ApiError('name_taken', 'A knowledge file or note of this name exists.')
+            await setApplied(tx, message, proposal.id, { at })
+            return { kind: 'note', chat, proposal }
+          }
+          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal)
+          await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
+          return { kind: 'sections', chat, proposal, created }
+        }
+        case 'rename':
+        case 'move':
+        case 'delete': {
+          if (proposal.kind === 'delete' && proposal.target.type === 'comment') {
+            await setApplied(tx, message, proposal.id, { at })
+            return { kind: 'comment', chat, proposal }
+          }
+          await applyTargetChange(tx, services, changer, chat.projectId, proposal)
+          const applied: AgentChatApplied = { at }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          await auditApplied(env, tx, input, chat, proposal, 1, 0, applied)
+          return { kind: 'done', message: row }
+        }
+      }
     },
     { userId: input.actor.userId, name: 'specs.agent_chat.apply' },
   )
-  if (first.done) {
-    env.metrics.proposalsApplied.inc({ kind: 'work_items' })
-    return { message: first.message, proposal: first.message.proposals.find((p) => p.id === input.proposalId)! }
+  if (rest.kind === 'done') return appliedOut(env, rest.message, input.proposalId)
+  if (rest.kind === 'suggestion') return applySuggestionRest(env, input, rest.chat, rest.proposal)
+  let applied: AgentChatApplied
+  let count = 1
+  let skipped = 0
+  if (rest.kind === 'sections') {
+    const actor: SuggestionActor = {
+      userId: input.actor.userId,
+      source: 'agent',
+      sourceRef: `agent-chat:${rest.chat.id}`,
+      sourceDetails: { agentChatId: rest.chat.id, agentChatMessageId: input.messageId },
+      ...(input.actor.meta ? { meta: input.actor.meta } : {}),
+    }
+    const out = await suggestSections(env.suggestions, actor, input.orgId, rest.created.id, rest.proposal.markdown, (reason) =>
+      env.logger.info('Ask the agent: the rest of a new document was not suggested', { event: 'specs.agent_chat.sections_skipped', org_id: input.orgId, chat_id: rest.chat.id, reason }),
+    )
+    count = out.ids.length
+    skipped = out.skipped
+    applied = { at: new Date(env.now()).toISOString(), created: rest.created, suggestionIds: out.ids, skipped }
+  } else {
+    try {
+      if (rest.kind === 'note') {
+        const created = await createProposedNote(services, env.db, changer, input.orgId, rest.chat.projectId, rest.proposal)
+        applied = { at: new Date(env.now()).toISOString(), created }
+      } else {
+        await deleteProposedComment(services, env.db, changer, input.orgId, rest.chat.projectId, rest.proposal.target.id)
+        applied = { at: new Date(env.now()).toISOString() }
+      }
+    } catch (err) {
+      await takeBack(env, input)
+      throw err
+    }
   }
-  const proposal = first.proposal as Extract<AgentChatProposal, { kind: 'suggestion' }>
+  const message = await env.db.withOrg(
+    input.orgId,
+    async (tx) => {
+      const { chat, message: locked, proposal } = await lockedProposal(tx, input)
+      const row = await setApplied(tx, locked, proposal.id, applied)
+      await auditApplied(env, tx, input, chat, proposal, count, skipped, applied)
+      return row
+    },
+    { userId: input.actor.userId, name: 'specs.agent_chat.applied' },
+  )
+  return appliedOut(env, message, input.proposalId)
+}
+
+function appliedOut(env: AgentChatEnv, message: AgentChatMessageRow, proposalId: string): Applied {
+  const proposal = message.proposals.find((p) => p.id === proposalId)!
+  env.metrics.proposalsApplied.inc({ kind: proposal.kind })
+  return { message, proposal }
+}
+
+/** Suggest this change after its mark: each change as a suggestion (see `applyProposal`). */
+async function applySuggestionRest(env: AgentChatEnv, input: ApplyInput, chat: AgentChatRow, proposal: Extract<AgentChatProposal, { kind: 'suggestion' }>): Promise<Applied> {
   const actor: SuggestionActor = {
     userId: input.actor.userId,
     source: 'agent',
-    sourceRef: `agent-chat:${first.chat.id}`,
-    sourceDetails: { agentChatId: first.chat.id },
+    sourceRef: `agent-chat:${chat.id}`,
+    sourceDetails: { agentChatId: chat.id },
     ...(input.actor.meta ? { meta: input.actor.meta } : {}),
   }
   const made: string[] = []
@@ -748,15 +899,14 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
   const message = await env.db.withOrg(
     input.orgId,
     async (tx) => {
-      const { chat, message: locked } = await lockedProposal(tx, input)
-      const row = await setApplied(tx, locked, proposal.id, { at: new Date(env.now()).toISOString(), suggestionIds: made, skipped })
-      await auditApplied(env, tx, input, chat, proposal, made.length, skipped)
-      return row
+      const { chat: locked, message: row } = await lockedProposal(tx, input)
+      const out = await setApplied(tx, row, proposal.id, { at: new Date(env.now()).toISOString(), suggestionIds: made, skipped })
+      await auditApplied(env, tx, input, locked, proposal, made.length, skipped)
+      return out
     },
     { userId: input.actor.userId, name: 'specs.agent_chat.applied' },
   )
-  env.metrics.proposalsApplied.inc({ kind: 'suggestion' })
-  return { message, proposal: message.proposals.find((p) => p.id === input.proposalId)! }
+  return appliedOut(env, message, input.proposalId)
 }
 
 /**

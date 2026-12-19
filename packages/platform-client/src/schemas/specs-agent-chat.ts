@@ -10,7 +10,7 @@
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/events                       specs.agentChats.events   the owner (Server-Sent Events)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/cancel                       specs.agentChats.cancel   the owner
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.delete   the owner (204)
- * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with specs.document.suggest or specs.workItem.write
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with the right the proposal's change needs
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/changes                      specs.agentChats.changes  the owner (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide               specs.agentChats.decideChanges  the owner, per document with specs.suggestion.decide (EDT-1)
  *
@@ -26,14 +26,22 @@
  * in the project's documents, and the ones the person applied from its answers. **changes** lists each document with
  * its counts; **decideChanges** accepts or rejects the pending ones across documents, each document through SPC-04's
  * bulk decision (all or nothing in that document; a suggestion someone typed in since is left pending and reported).
+ *
+ * AGT-2 (decision SD-2): with `specs.agent_writes` on, the agent also proposes through its Specs tools a new document
+ * (`document`: a spec, a product, steering or system design document, or a knowledge note, created with its starter
+ * text and the agent's Markdown as suggestions), work items (`work_items`), a new title (`rename`), a new parent
+ * (`move`) or a deletion (`delete`). A `move` or `delete` is applied only with `confirm: true`, which the web app sends
+ * once the person confirmed in a dialog naming the item (else 409 `confirmation_required`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
 import { AgentJobSelection } from './specs-agent-jobs.ts'
+import { KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
+import { DesignScopeSchema } from './specs-project-docs.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES } from './specs-work-items.ts'
-import { SpecDocumentKindSchema } from './specs.ts'
+import { SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -48,8 +56,8 @@ export const AGENT_CHAT_LIMITS = {
   titleChars: 200,
   /** Chats one page of the list holds. */
   listMax: 100,
-  /** Proposals one answer may carry (more are dropped). */
-  proposalsPerMessage: 10,
+  /** Proposals one answer may carry (more are dropped; AGT-2 raised it from 10 for the proposal tools). */
+  proposalsPerMessage: 30,
   /** Changes of one Suggest this change. */
   changesPerProposal: 10,
   /** Work items of one Propose work items. */
@@ -60,6 +68,12 @@ export const AGENT_CHAT_LIMITS = {
   workItemPurposeChars: 4000,
   /** EDT-1: documents one chat's changes list (the first changed first), and one decision goes through. */
   changedDocuments: 200,
+  /** AGT-2: characters of the Markdown a new document is proposed with. */
+  documentMarkdownChars: 20_000,
+  /** AGT-2: top-level sections of that Markdown (each becomes one suggestion when the document is created). */
+  sectionsPerDocument: 50,
+  /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
+  targetLabelChars: 300,
 } as const
 
 export const AGENT_CHAT_MESSAGE_ROLES = ['person', 'agent'] as const
@@ -144,21 +158,62 @@ export const AgentChatProposedItem = z.strictObject({
 })
 export type AgentChatProposedItem = z.infer<typeof AgentChatProposedItem>
 
+/** AGT-2: what a `document` proposal creates. */
+export const AGENT_CHAT_DOCUMENT_TYPES = ['spec', 'product', 'steering', 'system_design', 'note'] as const
+export type AgentChatDocumentType = (typeof AGENT_CHAT_DOCUMENT_TYPES)[number]
+
+/** AGT-2: what a `rename`, `move` or `delete` proposal is about. */
+export const AGENT_CHAT_TARGET_TYPES = ['spec', 'document', 'work_item', 'comment'] as const
+export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
+
+/** Every kind of proposal. */
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete'] as const
+export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
+
+/** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
+export const AGENT_CHAT_CONFIRMED_KINDS: readonly AgentChatProposalKind[] = ['move', 'delete']
+
+/** An item a proposal names, as the card and the confirmation name it (its label is from when the agent proposed). */
+export const AgentChatTarget = z.strictObject({
+  type: z.enum(AGENT_CHAT_TARGET_TYPES),
+  id: Id,
+  /** A spec's or document's title, a work item's key and title, a comment's first words. */
+  label: z.string().max(AGENT_CHAT_LIMITS.targetLabelChars),
+})
+export type AgentChatTarget = z.infer<typeof AgentChatTarget>
+
 /** What happened when the person pressed the proposal's button (each proposal is applied at most once). */
 export const AgentChatApplied = z.strictObject({
   at: Timestamp,
-  /** Suggest this change: the suggestions made, and how many changes found no unique place in the document. */
-  suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.changesPerProposal).optional(),
-  skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.changesPerProposal).optional(),
+  /**
+   * Suggest this change: the suggestions made, and how many changes found no unique place in the document. A new
+   * document (AGT-2): the suggestions its sections became, and how many could not be made.
+   */
+  suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
+  skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
+  /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
+  created: z
+    .strictObject({
+      type: z.enum(AGENT_CHAT_DOCUMENT_TYPES),
+      /** The document's id (the first document of a spec), or the knowledge file's. */
+      id: Id,
+      specId: Id.nullable(),
+      specSlug: z.string().max(100).nullable(),
+      /** A project document's or knowledge note's name. */
+      name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS).nullable(),
+    })
+    .optional(),
 })
 export type AgentChatApplied = z.infer<typeof AgentChatApplied>
+
+const ProposalId = z.string().regex(/^p[0-9]{1,2}$/)
 
 export const AgentChatProposal = z.discriminatedUnion('kind', [
   z.strictObject({
     /** `p1`, `p2`, … in the answer's order. */
-    id: z.string().regex(/^p[0-9]{1,2}$/),
+    id: ProposalId,
     kind: z.literal('suggestion'),
     documentId: Id,
     /** The document's title, for the button (null when the person cannot read it any more). */
@@ -168,12 +223,57 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({
-    id: z.string().regex(/^p[0-9]{1,2}$/),
+    id: ProposalId,
     kind: z.literal('work_items'),
     summary: z.string().max(300),
     /** The spec the items belong to (null: the project's backlog). */
     specId: Id.nullable(),
     items: z.array(AgentChatProposedItem).min(1).max(AGENT_CHAT_LIMITS.workItemsPerProposal),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /** AGT-2: a new document of the chat's project: **Create** makes it with its starter text and the Markdown as suggestions. */
+    kind: z.literal('document'),
+    summary: z.string().max(300),
+    documentType: z.enum(AGENT_CHAT_DOCUMENT_TYPES),
+    /** The spec's or document's title (a knowledge note's is its name). */
+    title: z.string().min(1).max(200),
+    /** A project document's file name (`product`, `tech`, …) or a knowledge note's name; null for a spec. */
+    name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS).nullable(),
+    /** A spec's type and flow (null for the other types; a null flow is the type's default). */
+    specType: SpecTypeSchema.nullable(),
+    flow: SpecFlowSchema.nullable(),
+    /** A system design document's scope (null for the other types). */
+    scope: DesignScopeSchema.nullable(),
+    /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
+    markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /** AGT-2: a new title for a spec, a project document or a work item. */
+    kind: z.literal('rename'),
+    summary: z.string().max(300),
+    target: AgentChatTarget,
+    title: z.string().min(1).max(200),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /** AGT-2: a work item under another parent (`to`), or at the top (`to: null`); documents once DOC-2 gives them parents. */
+    kind: z.literal('move'),
+    summary: z.string().max(300),
+    target: AgentChatTarget,
+    to: AgentChatTarget.nullable(),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /** AGT-2: a spec, a project document, a work item, or a comment the agent made, deleted once the person confirmed. */
+    kind: z.literal('delete'),
+    summary: z.string().max(300),
+    target: AgentChatTarget,
     applied: AgentChatApplied.nullable(),
   }),
 ])
@@ -306,7 +406,11 @@ export const CanceledAgentChatTurn = z.strictObject({
   message: AgentChatMessage.nullable(),
 })
 
-export const ApplyAgentChatProposalBody = z.strictObject({ proposalId: z.string().regex(/^p[0-9]{1,2}$/) })
+export const ApplyAgentChatProposalBody = z.strictObject({
+  proposalId: ProposalId,
+  /** AGT-2: the person confirmed a `move` or `delete` in the dialog naming the item (409 `confirmation_required` without it). */
+  confirm: z.literal(true).optional(),
+})
 export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
 
 export const AppliedAgentChatProposal = z.strictObject({ message: AgentChatMessage, proposal: AgentChatProposal })

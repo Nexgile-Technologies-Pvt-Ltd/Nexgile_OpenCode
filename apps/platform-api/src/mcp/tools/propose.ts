@@ -1,0 +1,218 @@
+/**
+ * AGT-2.2: the proposal tools of an Ask the agent turn (`propose_document`, `propose_work_items`, `propose_rename`,
+ * `propose_move`, `propose_delete`). Each checks what it names and whether the person who asked may do the change it
+ * proposes, then adds the proposal to the turn's streaming answer and answers its id; nothing else changes. The person
+ * applies it in the chat (apps/platform-api/src/specs/agent-chat/proposals.ts), where a move or a delete is confirmed
+ * first. The right is checked against the person's role only, not the turn token's scopes: the token never makes the
+ * change (its `specs:write` allows no spec, document or delete action), and applying checks the role again.
+ *
+ * They act in the chat's own project: they take no organisation or project, and they answer `forbidden` for any caller
+ * but a turn's token (they are not even listed then: `chatOnly`), and like every write of a turn while
+ * `specs.agent_writes` is off or once the answer ended (agent-turn.ts).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { knowledgeNameProblem, PROJECT_DOC_NAME_PATTERN, WORK_ITEM_LIMITS, type AgentChatProposal } from '@nexgile/platform-client'
+import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
+import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { ApiError } from '../../http/errors.ts'
+import { addTurnProposal, findProposalTarget, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
+import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
+import { getSpecBySlug } from '../../specs/reads.ts'
+import { checkParent } from '../../specs/work-items/service.ts'
+import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
+import { McpToolFailure } from '../errors.ts'
+import type { McpOrganisation } from '../store.ts'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { authorizeAction, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
+
+/** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write. */
+interface TurnPlace {
+  turn: AgentTurnRef
+  org: McpOrganisation
+  projectId: string
+}
+
+async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
+  const turn = agentTurnOf(ctx)
+  if (!turn) throw new McpToolFailure('forbidden', 'Proposals belong to an answer of Ask the agent: only the chat can make them.')
+  const org = (await organisationsOf(deps, ctx)).find((o) => o.id === turn.orgId)
+  if (!org) throw new McpToolFailure('forbidden', 'You may change only the project of this chat.')
+  const projectId = await inOrg(deps, ctx, org, name, async (tx) => {
+    const rows = await tx.named('mcp.propose.chat')<{ projectId: string }>`select project_id as "projectId" from spec_agent_chats where id = ${turn.chatId} and org_id = ${tx.orgId}`
+    return rows[0]?.projectId ?? null
+  })
+  if (!projectId) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
+  await checkTurnWrite(deps, ctx, { orgId: org.id, projectId })
+  noteScope(ctx, org, projectId)
+  return { turn, org, projectId }
+}
+
+const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
+  suggestion: 'change',
+  work_items: 'work items',
+  document: 'new document',
+  rename: 'new title',
+  move: 'move',
+  delete: 'deletion',
+}
+
+/** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */
+async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>) {
+  const made = await inOrg(deps, ctx, place.org, name, async (tx) => addTurnProposal(tx, place.turn.messageId, await check(tx)))
+  const confirm = made.kind === 'move' || made.kind === 'delete' ? ' They confirm it in a dialog before anything happens.' : ''
+  return {
+    result: { proposal: { id: made.id, kind: made.kind } },
+    text: `Proposed a ${KIND_WORDS[made.kind]} as ${made.id}: the person sees it under your answer and decides.${confirm} Nothing has changed yet.`,
+  }
+}
+
+/** A project document's file name from its title: lower-case letters, digits and dashes (null when nothing is left). */
+function docNameOf(title: string): string | null {
+  const name = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+    .replace(/-+$/, '')
+  return PROJECT_DOC_NAME_PATTERN.test(name) ? name : null
+}
+
+/** The person who asked, with their role's rights and none of the token's narrowing: what applying will check. */
+const personOf = (ctx: McpToolContext): SpecsActor => ({ userId: ctx.actor.userId, source: ctx.actor.source })
+
+/** What each refused right means, in the words the agent passes on to the person. */
+const RIGHT_WORDS: Partial<Record<SpecsAction, string>> = {
+  'spec.create': 'create specs or project documents',
+  'workItem.write': 'create or change work items',
+  'document.edit': 'rename specs or documents',
+  'spec.delete': 'delete specs or documents (a project Admin or Owner may)',
+  'workItem.delete': 'delete work items (a project Admin or Owner may)',
+  'document.comment': 'comment',
+}
+
+/**
+ * Whether the person may make the change proposed (`personOf`); a refusal says that their role does not allow it, so
+ * the answer can tell them instead of proposing it.
+ */
+async function checkRight(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, action: SpecsAction, on: SpecsTarget): Promise<void> {
+  try {
+    await authorizeAction(deps, tx, personOf(ctx), action, on)
+  } catch (err) {
+    if (!(err instanceof SpecsForbidden)) throw err
+    throw new McpToolFailure('forbidden', `The person's role in this project does not allow them to ${RIGHT_WORDS[action] ?? 'make this change'}, so you cannot propose it. Tell them so in your answer.`)
+  }
+}
+
+const notInProject = (what: string) => new McpToolFailure('not_found', `${what} was not found in the project of this chat, or you cannot open it.`)
+
+export const proposeDocumentTool = defineSpecsTool('propose_document', async (deps, input, ctx) => {
+  const place = await turnPlace(deps, ctx, 'propose_document')
+  const sections = agentChatDocumentSections(input.markdown)
+  if (sections.length > SPECS_MCP_LIMITS.proposalSections) {
+    throw new McpToolFailure('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}. Merge some, or propose more than one document.`)
+  }
+  return propose(deps, ctx, 'propose_document', place, async (tx) => {
+    const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }
+    if (input.type === 'note') {
+      const problem = knowledgeNameProblem(input.title)
+      if (problem) throw new McpToolFailure('invalid_input', `title: a note's title is its name, which ${problem}.`)
+      if (!input.markdown.trim()) throw new McpToolFailure('invalid_input', 'markdown: a note needs its text.')
+      if (!deps.app.flags.isEnabled('specs.knowledge', { orgId: tx.orgId, userId: ctx.principal.userId })) throw new McpToolFailure('forbidden', 'Knowledge files are turned off for this organisation.')
+      if (!(await mayManageKnowledge(tx, ctx.principal.userId, place.projectId))) throw new McpToolFailure('forbidden', "The person's role in this project does not allow them to add knowledge files, so you cannot propose a note. Tell them so in your answer.")
+      if (await knowledgeNameTaken(tx, place.projectId, input.title)) throw new McpToolFailure('invalid_input', `title: the project has a knowledge file or note named "${input.title}". Choose another title.`)
+      return { ...base, documentType: 'note', name: input.title, specType: null, flow: null, scope: null }
+    }
+    await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })
+    if (input.type === 'spec') {
+      const slug = slugifySpecName(input.title)
+      if (!SPEC_NAME_REGEX.test(slug)) throw new McpToolFailure('invalid_input', 'title: a spec needs a title with letters or digits.')
+      if (await getSpecBySlug(tx, place.projectId, slug)) throw new McpToolFailure('invalid_input', `title: the project has a spec named "${slug}". Choose another title.`)
+      const specType = input.specType ?? 'feature'
+      return { ...base, documentType: 'spec', name: null, specType, flow: specType === 'bugfix' ? null : (input.flow ?? null), scope: null }
+    }
+    const name = input.name ?? docNameOf(input.title)
+    if (!name) throw new McpToolFailure('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
+    const taken = await tx.named('mcp.propose.doc_name')`
+      select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}`
+    if (taken.length > 0) throw new McpToolFailure('invalid_input', `name: the project has a document named "${name}". Choose another name.`)
+    return { ...base, documentType: input.type, name, specType: null, flow: null, scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null }
+  })
+})
+
+export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async (deps, input, ctx) => {
+  const place = await turnPlace(deps, ctx, 'propose_work_items')
+  return propose(deps, ctx, 'propose_work_items', place, async (tx) => {
+    await checkRight(deps, tx, ctx, 'workItem.write', { projectId: place.projectId })
+    let specId: string | null = null
+    if (input.spec !== undefined) {
+      const spec = await findSpec(tx, place.projectId, input.spec)
+      if (!spec) throw notInProject(`The spec ${input.spec}`)
+      specId = spec.id
+    }
+    const items = input.items.map((i) => ({
+      title: [...i.title].slice(0, WORK_ITEM_LIMITS.titleChars).join(''),
+      ...(i.purpose?.trim() ? { purpose: i.purpose.trim() } : {}),
+      ...(i.type ? { type: i.type } : {}),
+    }))
+    return { kind: 'work_items', summary: input.summary, specId, items }
+  })
+})
+
+/** The target a rename or delete names, checked in the chat's project, with the person's right to change it. */
+async function checkedTarget(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, place: TurnPlace, kind: 'rename' | 'move' | 'delete', ref: TargetRef, what: string) {
+  const target = await findProposalTarget(tx, place.projectId, ctx.principal.userId, ref)
+  if (!target) throw notInProject(what)
+  const right = rightOf(kind, target, place.projectId)
+  if (!right) throw new McpToolFailure('invalid_input', `${what} cannot be changed this way.`)
+  await checkRight(deps, tx, ctx, right.action, right.on)
+  return target
+}
+
+function targetRefOf(input: { spec?: string | undefined; document?: string | undefined; item?: string | undefined; comment?: string | undefined }): { ref: TargetRef; what: string } {
+  if (input.spec !== undefined) return { ref: { type: 'spec', ref: input.spec }, what: `The spec ${input.spec}` }
+  if (input.document !== undefined) return { ref: { type: 'document', id: input.document }, what: `The product, steering or system design document ${input.document} (a spec's own documents go with their spec)` }
+  if (input.item !== undefined) return { ref: { type: 'work_item', ref: input.item }, what: `The work item ${input.item}` }
+  return { ref: { type: 'comment', id: input.comment ?? '' }, what: `A comment ${input.comment ?? ''} that you made` }
+}
+
+export const proposeRenameTool = defineSpecsTool('propose_rename', async (deps, input, ctx) => {
+  const place = await turnPlace(deps, ctx, 'propose_rename')
+  const { ref, what } = targetRefOf(input)
+  return propose(deps, ctx, 'propose_rename', place, async (tx) => {
+    const target = await checkedTarget(deps, ctx, tx, place, 'rename', ref, what)
+    return { kind: 'rename', summary: input.summary, target, title: input.title }
+  })
+})
+
+export const proposeMoveTool = defineSpecsTool('propose_move', async (deps, input, ctx) => {
+  const place = await turnPlace(deps, ctx, 'propose_move')
+  return propose(deps, ctx, 'propose_move', place, async (tx) => {
+    const target = await checkedTarget(deps, ctx, tx, place, 'move', { type: 'work_item', ref: input.item }, `The work item ${input.item}`)
+    let to = null
+    if (input.parent !== null) {
+      to = await findProposalTarget(tx, place.projectId, ctx.principal.userId, { type: 'work_item', ref: input.parent })
+      if (!to) throw notInProject(`The work item ${input.parent}`)
+      if (to.id === target.id) throw new McpToolFailure('invalid_input', 'parent: a work item cannot go under itself.')
+      try {
+        await checkParent(tx, target.id, to.id)
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'validation_failed') throw new McpToolFailure('invalid_input', `parent: ${input.parent} is under ${input.item}; a work item cannot go under one of its own sub-items.`)
+        throw err
+      }
+    }
+    return { kind: 'move', summary: input.summary, target, to }
+  })
+})
+
+export const proposeDeleteTool = defineSpecsTool('propose_delete', async (deps, input, ctx) => {
+  const place = await turnPlace(deps, ctx, 'propose_delete')
+  const { ref, what } = targetRefOf(input)
+  return propose(deps, ctx, 'propose_delete', place, async (tx) => {
+    const target = await checkedTarget(deps, ctx, tx, place, 'delete', ref, what)
+    return { kind: 'delete', summary: input.summary, target }
+  })
+})

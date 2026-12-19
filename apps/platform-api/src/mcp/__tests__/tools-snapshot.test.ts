@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import type { McpToolContext, McpToolDeps } from '../tools/define.ts'
@@ -17,7 +17,8 @@ import { principal } from './helpers.ts'
 
 const REPO = join(import.meta.dir, '../../../../..')
 
-async function listedTools(): Promise<Array<Record<string, unknown>>> {
+/** The tools as listed; with `turn`, as an Ask the agent turn sees them (AGT-2.2's proposal tools too). */
+async function listedTools(turn = true): Promise<Array<Record<string, unknown>>> {
   const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
   const ctx: McpToolContext = {
     principal: principal(),
@@ -28,6 +29,7 @@ async function listedTools(): Promise<Array<Record<string, unknown>>> {
     log: createCapturingLogger().logger,
     signal: new AbortController().signal,
     scope: newCallScope(),
+    ...(turn ? { agentTurn: { orgId: 'o', chatId: 'c', messageId: 'm' } } : {}),
   }
   registerSpecsMcpTools(server, {} as McpToolDeps, ctx)
   const handlers = (server.server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers
@@ -41,6 +43,12 @@ describe('the tools clients see', () => {
     const tools = await listedTools()
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
+  })
+
+  test('AGT-2.2: without an Ask the agent turn, the proposal tools are not listed', async () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete'])
+    const tools = await listedTools(false)
+    expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n)))
   })
 
   test('docs/specs/mcp.md describes every tool and keeps a Changes list', () => {

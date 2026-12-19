@@ -36,6 +36,19 @@ describe("an automation's turn", () => {
     expect(automationToolPolicy(t, 'constructor')).toBe('deny')
   })
 
+  test("the chat's proposal tools (AGT-2.2) are never an automation's: hidden and refused with why, whatever the run's tools say", () => {
+    const reason = (tool: string) => `${tool} makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.`
+    for (const tool of ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete']) {
+      expect([automationToolRefusal(turn(), tool), automationHidesTool(turn(), tool)]).toEqual([reason(tool), true])
+      // a run whose stored tools name one as Allow still may not call it
+      expect(automationToolRefusal(turn(automation({ tools: { [tool]: 'allow' } })), tool)).toBe(reason(tool))
+    }
+    // an ended run says that first
+    expect(automationToolRefusal(turn(automation({ runStatus: 'done' })), 'propose_document')).toBe('This automation run has ended; nothing more can be done from it.')
+    // a person's own turn may propose
+    expect(automationToolRefusal(turn(null), 'propose_document')).toBeNull()
+  })
+
   test('a run that ended or is gone: every tool is refused with why, and listed, so the agent gets the reason rather than "unknown tool"', () => {
     const ended = turn(automation({ runStatus: 'canceled' }))
     expect(automationToolRefusal(ended, 'comment_on_document')).toBe('This automation run has ended; nothing more can be done from it.')

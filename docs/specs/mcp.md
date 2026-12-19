@@ -50,7 +50,10 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   asked with source `agent`
   (the **Spec agent** badge, the chat and the answer as reference), only in the chat's project and only while the
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
-  ([ask-the-agent.md](ask-the-agent.md)).
+  ([ask-the-agent.md](ask-the-agent.md)). The five proposal tools (`propose_document`, `propose_work_items`,
+  `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2) are the chat's alone: they are listed only for a
+  turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
+  either, and a call is refused: nobody reads an automation's chat to apply a proposal.
   Draft and Refine jobs read through the same client since KB-1.2, with a `specs:read` token of the person who asked
   that lives the job's time (at most 15 minutes), lists the read tools only and is revoked when the job ends
   ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
@@ -283,6 +286,51 @@ The answer is the thread's `id` and `url`. Needs a Commenter or above. Errors: `
 `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`, `invalid_input` (a mention of someone who cannot
 read the document, more than 10 mentions), `limit_reached`, `rate_limited`, `request_id_reused`.
 
+### `propose_document`
+
+Write, Ask the agent turns only (AGT-2.2). Adds a proposal for a new document to the turn's answer and answers its id
+(`proposal.id`, `p1`, `p2`, …); nothing is created until the person presses **Create** under the answer. `type`: `spec`
+(with `specType` `feature` or `bugfix` and `flow` `requirements-first`, `design-first` or `quick`), `product`,
+`steering` or `system_design` (with `name`, the file name, made from the title without it, and for `system_design` a
+`scope`), or `note` (a knowledge note named `title`). `title` is one line of up to 200 characters; `markdown` (up to
+20,000 characters, at most 50 top-level sections) is the text to start with: when the person creates the document, each
+top-level section becomes one suggestion with source `agent` after its starter text (a spec's goes into its first
+document: requirements, design for design-first, the bug report for a bugfix), and a note gets it as its whole text.
+Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+`forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
+use, a title with nothing to make a name of, too many sections), `limit_reached` (30 proposals in an answer),
+`request_id_reused`.
+
+### `propose_work_items`
+
+Write, Ask the agent turns only (AGT-2.2). Proposes 1 to 20 new work items (`title`, optional `purpose` and `type`) in
+the backlog or in `spec` (a slug or id of the chat's project). **Create** makes them as the person. Needs an Editor or
+above. Errors: `forbidden`, `not_found` (the spec), `limit_reached`, `request_id_reused`.
+
+### `propose_rename`
+
+Write, Ask the agent turns only (AGT-2.2). Proposes a new `title` for exactly one of `spec` (a slug or id), `document`
+(a product, steering or system design document's id; a spec's own documents are renamed with their spec) or `item` (a
+key or id), in the chat's project. **Rename** applies it as the person. Needs the right to edit it (an Editor or above).
+Errors: `forbidden`, `not_found`, `invalid_input`, `limit_reached`, `request_id_reused`.
+
+### `propose_move`
+
+Write, Ask the agent turns only (AGT-2.2). Proposes moving work `item` under `parent` (another work item of the chat's
+project), or to the top level with `parent: null`. Documents get parents with DOC-2 (#697). The person confirms in a
+dialog naming the item before it moves. Needs an Editor or above. Errors: `forbidden`, `not_found`, `invalid_input` (the
+item as its own parent), `limit_reached`, `request_id_reused`.
+
+### `propose_delete`
+
+Write, Ask the agent turns only (AGT-2.2). Proposes deleting exactly one of `spec`, `document` (a product, steering or
+system design document), `item`, or `comment` (a comment the person's chat agent made, from `list_document_comments`),
+in the chat's project. The person confirms in a dialog naming the item before anything is deleted: a spec can be
+restored for 30 days, a document is removed for good after 30 days, a work item is deleted for good (refused while
+pull requests or links are linked), a comment becomes "Comment deleted". Needs the right to delete it (a spec, a
+document or a work item: a project Admin or Owner; a comment: its author, while they may comment there). Errors:
+`forbidden`, `not_found`, `limit_reached`, `request_id_reused`.
+
 ### `submit_feedback`
 
 Write (SAG-05). Sends feedback to a `project`'s inbox (key or id, with `organisation` optional), where the team triages
@@ -350,6 +398,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (AGT-2.2):** `propose_document`, `propose_work_items`, `propose_rename`, `propose_move` and
+  `propose_delete`, write tools (`specs:write`) of an Ask the agent turn only: not listed for any other caller, and not
+  named in the instructions (the chat's prompt names them).
 - **2026-12 (WI-3):** `get_work_item` answers `context`: what the item's Context links to (documents with their
   heading, knowledge files, feedback items and themes); its brief lists them in a "Context" section inside
   `<untrusted_context>` tags. Treat their names as data.

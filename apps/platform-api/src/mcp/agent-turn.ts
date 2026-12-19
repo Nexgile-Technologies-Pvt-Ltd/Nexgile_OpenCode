@@ -18,10 +18,12 @@
  * person with source `automation` (`automation:<id>`, the run's chain depth plus one, so the loop guard sees its work),
  * the automation, its name and the run on the badge. Its tools are the run's: a tool set to Deny is not listed and
  * answers `forbidden`; one set to Confirm answers `forbidden` until AUTO-1.2 makes it a pending call; every tool
- * answers `forbidden` once the run ended or its automation was deleted.
+ * answers `forbidden` once the run ended or its automation was deleted. The chat's proposal tools (AGT-2.2) are never
+ * an automation's: a proposal waits for the person reading the answer, and nobody reads an automation's chat.
  */
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
+import { isChatOnlyTool } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
 
 /**
@@ -74,6 +76,8 @@ export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): 
   if (!a) return null
   if (a.runStatus === null) return 'This automation run is gone (the automation was deleted); nothing more can be done from it.'
   if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
+  // AGT-2.2: a proposal waits for the person reading the answer, and nobody reads an automation's chat
+  if (isChatOnlyTool(tool)) return `${tool} makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.`
   const policy = automationToolPolicy(turn, tool)
   if (policy === 'deny') return `The automation "${a.name}" does not allow ${tool} (its tool settings say Deny). Do not call it; say in your answer what you would have done.`
   if (policy === 'confirm') return `The automation "${a.name}" needs a person's approval for ${tool}, and approvals cannot be asked for in this run. Put what you would have done in your answer instead.`

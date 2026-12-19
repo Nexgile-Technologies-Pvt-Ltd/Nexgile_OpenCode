@@ -1,9 +1,11 @@
 /**
  * AUTO-1.1: the rules of an `agent_prompt` action that need no database (unit tests cover them alone).
  *
- * - The tools: the project agent's Specs tools (the Ask the agent chat's allow-list, mcp/client-tools.ts). A policy
- *   names some of them; the others get their default (read tools `allow`, write tools `confirm`). `effectiveAgentTools`
- *   is what a run uses: the policy with its defaults, each write the run-as person's role does not allow set to `deny`.
+ * - The tools: the project agent's Specs tools (the Ask the agent chat's allow-list, mcp/client-tools.ts) except the
+ *   chat's proposal tools (AGT-2.2, `chatOnly`): a proposal waits for the person reading the answer to apply it, and
+ *   nobody reads an automation's chat. A policy names some of them; the others get their default (read tools `allow`,
+ *   write tools `confirm`). `effectiveAgentTools` is what a run uses: the policy with its defaults, each write the
+ *   run-as person's role does not allow set to `deny`.
  * - The writes and the permission each needs (`AGENT_WRITE_ACTIONS`), as the MCP tools check them as the person: an
  *   Editor may not save a write tool as Allow for a run-as person whose role does not allow that write
  *   (`toolsTheRoleMayNotAllow`).
@@ -12,13 +14,16 @@
  *   that wait for a person, and that open questions become comments (nobody answers in the conversation).
  */
 import type { AgentPromptToolPolicy, AutomationAction, SpecsAction } from '@nexgile/platform-client'
-import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
+import { isChatOnlyTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 
 export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt' }>
 
+/** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person. */
+export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter((t) => !isChatOnlyTool(t)))
+
 /** The tools a policy may name: the project agent's read tools, then its writes. */
-export const AGENT_PROMPT_TOOLS: readonly string[] = Object.freeze([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS])
+export const AGENT_PROMPT_TOOLS: readonly string[] = Object.freeze([...SPECS_AGENT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
 
 /** The permission each write of the project agent needs (as the MCP tool checks it as the person). */
 export const AGENT_WRITE_ACTIONS: Readonly<Record<string, SpecsAction>> = Object.freeze({
@@ -34,7 +39,7 @@ const WRITE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   add_comment: 'comment on work items',
 })
 
-export const isAgentWriteTool = (tool: string): boolean => (SPECS_AGENT_WRITE_TOOLS as readonly string[]).includes(tool)
+export const isAgentWriteTool = (tool: string): boolean => AGENT_PROMPT_WRITE_TOOLS.includes(tool)
 
 /** The policy's names that are not tools of the project agent, in order. */
 export function unknownAgentTools(tools: Readonly<Record<string, AgentPromptToolPolicy>>): string[] {
@@ -62,7 +67,7 @@ export function effectiveAgentTools(action: Pick<AgentPromptAction, 'tools'>, ro
 
 /** The write tools the policy sets to `allow` that `role` does not allow (refused at save), in order. Pure. */
 export function toolsTheRoleMayNotAllow(action: Pick<AgentPromptAction, 'tools'>, role: SpecsRole | null): string[] {
-  return SPECS_AGENT_WRITE_TOOLS.filter((t) => agentToolPolicy(action.tools, t) === 'allow' && !roleAllowsAgentTool(role, t))
+  return AGENT_PROMPT_WRITE_TOOLS.filter((t) => agentToolPolicy(action.tools, t) === 'allow' && !roleAllowsAgentTool(role, t))
 }
 
 /** The words of a write tool ("comment on documents"); the tool's name for a read tool. */

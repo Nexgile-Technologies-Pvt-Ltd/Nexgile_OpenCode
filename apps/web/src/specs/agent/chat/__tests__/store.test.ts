@@ -349,4 +349,40 @@ describe('the open chat', () => {
     expect(calls.at(-1)).toEqual({ route: 'specs.agentChats.apply', input: { params: { orgId: ORG, chatId: CHAT, messageId: A }, body: { proposalId: 'p1' } }, opts: { idempotencyKey: 'key-1' } })
     expect(store.snapshot().messages[0]!.proposals[0]!.applied?.suggestionIds).toEqual([Q])
   })
+
+  test('AGT-2.2: a confirmed move or delete sends confirm: true; refused without it, the sentence says to confirm', async () => {
+    const proposal = { id: 'p1', kind: 'delete' as const, summary: 'A duplicate', target: { type: 'work_item' as const, id: Q, label: 'AGT-7 Lock' }, applied: null }
+    const applied = { ...proposal, applied: { at: AT } }
+    let confirmed = false
+    const { store, calls } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [proposal] })] }),
+      'specs.agentChats.apply': () => (confirmed ? { message: message({ status: 'done', proposals: [applied] }), proposal: applied } : { status: 409, code: 'confirmation_required', details: { kind: 'delete' } }),
+    })
+    await store.open(CHAT)
+    expect(await store.apply(A, 'p1')).toBeNull()
+    expect(calls.at(-1)!.input).toEqual({ params: { orgId: ORG, chatId: CHAT, messageId: A }, body: { proposalId: 'p1' } })
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.confirmationRequired')
+    expect(store.snapshot().busy).toBe(false)
+    confirmed = true
+    expect(await store.apply(A, 'p1', true)).toEqual(applied)
+    expect(calls.at(-1)!.input).toEqual({ params: { orgId: ORG, chatId: CHAT, messageId: A }, body: { proposalId: 'p1', confirm: true } })
+    expect(store.snapshot().problem).toBeNull()
+    expect(store.snapshot().messages[0]!.proposals[0]!.applied).toEqual({ at: AT })
+  })
+
+  test("AGT-2.2: a refused apply shows the change's own sentence (the role, a target gone), not the agent job's", async () => {
+    const proposal = { id: 'p1', kind: 'rename' as const, summary: 'Clearer', target: { type: 'work_item' as const, id: Q, label: 'AGT-7 Lock' }, title: 'Lock it', applied: null }
+    let answer: unknown = { status: 403, code: 'forbidden' }
+    const { store } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [proposal] })] }),
+      'specs.agentChats.apply': () => answer,
+    })
+    await store.open(CHAT)
+    expect(await store.apply(A, 'p1')).toBeNull()
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.applyForbidden')
+    answer = { status: 404, code: 'not_found' }
+    await store.apply(A, 'p1')
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.applyGone')
+    expect(store.snapshot().messages[0]!.proposals[0]!.applied).toBeNull()
+  })
 })

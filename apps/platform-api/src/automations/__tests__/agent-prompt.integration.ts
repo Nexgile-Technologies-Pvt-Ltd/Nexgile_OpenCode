@@ -567,6 +567,30 @@ describe('a run', () => {
     expect((await runRow(run.runId)).status).toBe('succeeded')
   })
 
+  test("the chat's proposal tools (AGT-2.2) are never an automation's: 400 at save, not listed in a run, a call refused with why and nothing proposed", async () => {
+    const p = await project()
+    const res = await save(p.id, { action: agentPrompt({ propose_document: 'allow' }) })
+    expect([res.status, res.body.error?.code, ((res.body.error?.details ?? []) as Array<{ path: string }>).map((i) => i.path)]).toEqual([400, 'validation_failed', ['body.action.tools.propose_document']])
+    const a = await automation(p.id, { name: 'All writes', action: agentPrompt({ suggest_spec_change: 'allow', comment_on_document: 'allow', add_comment: 'allow' }) })
+    const run = await started((await runNow(a.id)).id)
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).not.toContain('propose_')
+    await asAgent(run.turn, async (c) => {
+      const names = await toolNames(c)
+      expect(names).toContain('comment_on_document')
+      expect(names.filter((n) => n.startsWith('propose_'))).toEqual([])
+      const refused = await tool(c, 'propose_document', { type: 'note', name: 'From an automation', summary: 'Should not exist', markdown: '# Hi' })
+      expect(codeOf(refused)).toBe('forbidden')
+      expect(messageOf(refused)).toBe("propose_document makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.")
+      expect(codeOf(await tool(c, 'propose_rename', { target: { type: 'document', id: p.designId }, name: 'Renamed', summary: 'No' }))).toBe('forbidden')
+    })
+    const [answer] = (await w.t.admin`select proposals from spec_agent_chat_messages where id = ${run.messageId}`) as Array<{ proposals: unknown[] }>
+    expect(answer!.proposals).toEqual([])
+    finish(run.turn, { done: true, costUsd: 0.001 })
+    await ended(run.messageId)
+    await answerCheck(run.runId)
+  })
+
   test("a run-as person whose role dropped since the save: the run's writes are denied; a failed answer fails the run with its code", async () => {
     const p = await project()
     const a = await automation(p.id, { action: agentPrompt({ comment_on_document: 'allow', add_comment: 'allow' }) })

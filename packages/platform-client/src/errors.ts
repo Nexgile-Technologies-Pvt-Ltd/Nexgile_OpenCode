@@ -155,6 +155,8 @@ export const ERROR_CODES = {
   chat_full: { status: 409, i18nKey: 'specs.agent.chat.errors.chatFull' },
   /** The proposal's button was pressed already (`details.applied`: what it made). */
   proposal_applied: { status: 409, i18nKey: 'specs.agent.chat.errors.proposalApplied' },
+  /** AGT-2: a `move` or `delete` proposal is applied only with `confirm: true`, once the person confirmed in a dialog. */
+  confirmation_required: { status: 409, i18nKey: 'specs.agent.chat.errors.confirmationRequired' },
   // SAG-08: agent checks and status proposals.
   /** A check against code of more than 100 work items (`details.max`, `details.count`): choose fewer. */
   too_many_items: { status: 422, i18nKey: 'specs.agent.check.errors.tooManyItems' },

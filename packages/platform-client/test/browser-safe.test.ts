@@ -160,6 +160,11 @@
  * variant of a project document's create), which the Skills tab and its dialogs call, add 1,596 bytes minified and 407
  * gzip (320,398 and 77,881 on Linux before them, 321,994 and 78,288 with them), past 314 KB. The budgets are now 316 KB
  * and 77 KB, which keeps the room TST-1.2 needs.
+ * AGT-2.2: Ask the agent's four new proposal kinds (a new document, a rename, a move, a delete) with what they name and
+ * what applying made, and `confirmation_required`, which the chat's cards and its confirmation dialog read, add 1,407
+ * bytes minified and 213 gzip (321,994 and 78,288 on Linux before them, 323,401 and 78,501 with them), within 316 KB
+ * and 77 KB but into the room TST-1 left TST-1.2 (about 1,500 bytes minified and 460 gzip). The budgets are now 318 KB
+ * and 78 KB, so that TST-1.2 keeps it.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -175,7 +180,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 316 * 1024, gzipBytes: 77 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 318 * 1024, gzipBytes: 78 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

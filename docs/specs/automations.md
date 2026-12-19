@@ -78,6 +78,9 @@ Each of the project agent's tools has a setting:
   **Deny** in the run, whatever the setting says. Saving a write tool as **Allow** for a run-as person whose role does
   not allow it (a project Viewer) is refused: "<Name> may not comment on documents in this project, so
   comment_on_document cannot be set to Allow."
+- The Ask the agent chat's proposal tools (a new document, work items, a rename, a move or a delete; AGT-2.2) are not
+  among an automation's tools and cannot be set: a proposal waits for the person reading the chat to apply it, and
+  nobody reads an automation's chat. A call is refused with that reason.
 - The agent writes only in the automation's project, and only while its run is going: once the run ended, was canceled
   or its automation deleted, every tool answers why it cannot be used.
 - The run ends with the agent's answer: **Succeeded** with the answer's cost, **Failed** with its reason (for example

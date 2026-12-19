@@ -2,7 +2,7 @@
  * HND-01 step 5: the server instructions are short, name only tools that exist, and are what `initialize` answers.
  */
 import { describe, expect, test } from 'bun:test'
-import { SPECS_MCP_TOOL_NAMES, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPECS_MCP_INSTRUCTIONS, SPECS_MCP_INSTRUCTIONS_MAX_CHARS } from '../instructions.ts'
 import { initialize, setup } from './helpers.ts'
 
@@ -12,8 +12,11 @@ describe('SPECS_MCP_INSTRUCTIONS', () => {
     expect(SPECS_MCP_INSTRUCTIONS.length).toBeLessThanOrEqual(SPECS_MCP_INSTRUCTIONS_MAX_CHARS)
   })
 
-  test('names where to start and every write tool, and each tool-like name it uses is a tool', () => {
-    for (const tool of ['list_work_items', 'get_work_item', 'read_spec_document', ...SPECS_MCP_WRITE_TOOLS]) expect(SPECS_MCP_INSTRUCTIONS).toContain(tool)
+  test('names where to start and every write tool (but the chat\'s own proposal tools), and each tool-like name it uses is a tool', () => {
+    const writes = SPECS_MCP_WRITE_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t))
+    for (const tool of ['list_work_items', 'get_work_item', 'read_spec_document', ...writes]) expect(SPECS_MCP_INSTRUCTIONS).toContain(tool)
+    // AGT-2.2: every client gets these instructions, and only an Ask the agent turn has the proposal tools (its prompt names them)
+    for (const tool of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_INSTRUCTIONS).not.toContain(tool)
     const named = SPECS_MCP_INSTRUCTIONS.match(/\b(?:list|get|read|update|link|add|suggest)_[a-z_]+\b/g) ?? []
     expect(named.filter((n) => !(SPECS_MCP_TOOL_NAMES as readonly string[]).includes(n))).toEqual([])
   })
