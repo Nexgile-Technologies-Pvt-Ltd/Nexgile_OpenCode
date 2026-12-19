@@ -14,7 +14,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { historyGroups, KIND_KEYS } from './history-model'
-import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
+import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
 import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
 import { filtersOfSearch, timelineDocuments, timelineQuery, type TimelineFilters } from './timeline-model'
 
@@ -140,6 +140,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
                     <span className="flex min-w-0 flex-wrap items-center gap-2">
                       <Authors version={version} />
                       <SourceBadges sources={version.sources} />
+                      <VersionChats version={version} orgSlug={org.slug} projectKey={project.key} />
                       {doc && (
                         <ShellLink
                           href={doc.href}

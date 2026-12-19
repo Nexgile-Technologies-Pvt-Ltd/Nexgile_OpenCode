@@ -491,6 +491,10 @@ The base tables:
   object's row goes. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. It also adds `attachments`
   (jsonb, null for none) to `spec_agent_chat_messages`: the chips of the files a question sent (1 to 20, 64,000
   characters at most). Expand only.
+- `0113_specs_version_agent_chats.sql` (AGT-2.4) adds `spec_documents.agent_chats_since_version` and
+  `spec_document_versions.agent_chats` (`uuid[]`, empty by default): the Ask the agent chats whose suggestions a
+  version took in, collected with the version's `sources` from the updates of source `agent`
+  ([versions](../specs/versions.md#what-a-version-is)). The API names only the reader's own chats. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

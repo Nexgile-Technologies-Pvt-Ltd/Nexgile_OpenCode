@@ -790,6 +790,9 @@ describe('AGT-2: with specs.agent_writes on', () => {
       token = t.req.mcp!.token
       release = (text) => t.push({ kind: 'done', text, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 3 } })
     }
+    // a version first, so that the one below holds this turn's changes alone (earlier tests suggested in this document)
+    const versionsPath = `/api/v1/orgs/${A}/documents/${docId}/versions`
+    expect((await api.call(P.editor, 'POST', versionsPath, { name: `AGT-2.4 before ${Date.now().toString(36)}` })).status).toBe(201)
     const chatId = await newChat(P.editor, { context: { documentId: docId } })
     const s = await sent(P.editor, chatId, 'Tighten sign-in, and ask who wrote the imported notes.')
     const stream = await openStream(P.editor, chatId)
@@ -840,6 +843,25 @@ describe('AGT-2: with specs.agent_writes on', () => {
     expect((await read())[1]!.changes as unknown).toEqual([signIn])
     // another member reading the chat gets 404, as before (nothing of the list either)
     expect((await api.call(P.second, 'GET', chatPath(chatId))).status).toBe(404)
+
+    // the document's history: the version that took in the agent's suggestions names the chat, to its person only
+    const named = await api.call(P.editor, 'POST', versionsPath, { name: `AGT-2.4 ${Date.now().toString(36)}` })
+    expect(named.status).toBe(201)
+    expect([named.body.sources.includes('agent'), named.body.agentChats]).toEqual([true, [chatId]])
+    const newest = async (who: Person) => (await api.call(who, 'GET', `${versionsPath}?limit=1`)).body.items[0] as { id: string; sources: string[]; agentChats?: string[] }
+    expect((await newest(P.editor)).agentChats).toEqual([chatId])
+    expect((await newest(P.second)).agentChats).toEqual([])
+    expect((await newest(P.second)).sources).toContain('agent')
+    const timeline = async (who: Person) => ((await api.call(who, 'GET', `/api/v1/orgs/${A}/spec-projects/${projectId}/versions?documentId=${docId}&limit=1`)).body.items[0] as { agentChats?: string[] }).agentChats
+    expect([await timeline(P.editor), await timeline(P.second)]).toEqual([[chatId], []])
+    const one = async (who: Person) => (await api.call(who, 'GET', `/api/v1/orgs/${A}/document-versions/${named.body.id}`)).body.agentChats
+    expect([await one(P.editor), await one(P.second)]).toEqual([[chatId], []])
+    // the next version took in nothing of the agent's: it names no chat
+    const plain = await api.call(P.editor, 'POST', versionsPath, { name: `AGT-2.4 plain ${Date.now().toString(36)}` })
+    expect([plain.status, plain.body.agentChats]).toEqual([201, []])
+    // a deleted chat is named to nobody
+    expect((await api.call(P.editor, 'DELETE', chatPath(chatId))).status).toBe(204)
+    expect(await one(P.editor)).toEqual([])
   })
 })
 

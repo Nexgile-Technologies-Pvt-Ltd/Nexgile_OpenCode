@@ -19,7 +19,10 @@ Versions are made on their own; nobody has to save:
 
 Each version shows the people whose changes are in it (not in the previous version) and a badge for each kind of
 program that changed it (the spec agent, an automation, an MCP client, an API token, an import, a restore, an accepted
-suggestion). Who changed what is kept even after the editor has folded old changes together.
+suggestion). Who changed what is kept even after the editor has folded old changes together. A version that took in
+suggestions your own [Ask the agent](ask-the-agent.md) chat made shows **Open the chat** (or **Chat 1**, **Chat 2**,
+… for several), which opens that chat; a chat is its person's alone, so nobody else sees it named, and a deleted chat
+is named to nobody (AGT-2.4).
 
 ## Where to find it
 

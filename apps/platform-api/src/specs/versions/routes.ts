@@ -8,6 +8,7 @@
 import { SPEC_MARKDOWN_CONTENT_TYPE, type SPECS_VERSIONS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specResource, traceProject, WRITES } from '../http.ts'
@@ -29,6 +30,11 @@ export function versionsEnv(deps: AppDeps): VersionsEnv {
   }
 }
 
+/** The person reading, whose own agent chats a version names (AGT-2.4); none for any other caller. */
+function viewerOf(ctx: RequestContext): string | null {
+  return ctx.principal.kind === 'user' ? ctx.principal.userId : null
+}
+
 export function versionHandlers(deps: AppDeps): Handlers<R> {
   const env = () => versionsEnv(deps)
   return {
@@ -37,7 +43,7 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(_ctx, { params, query }) {
-        return listVersions(orgScope(_ctx).tx, params.documentId, { ...query, limit: query.limit ?? 25 })
+        return listVersions(orgScope(_ctx).tx, params.documentId, { ...query, limit: query.limit ?? 25 }, viewerOf(_ctx))
       },
     },
 
@@ -57,7 +63,7 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const version = await readVersionText(orgScope(ctx).tx, params.versionId)
+        const version = await readVersionText(orgScope(ctx).tx, params.versionId, viewerOf(ctx))
         if (!version) throw new ApiError('not_found')
         traceProject(ctx, version.projectId)
         return version
@@ -115,7 +121,7 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        return previewSpecRestore(orgScope(ctx).tx, params.specId, query.at)
+        return previewSpecRestore(orgScope(ctx).tx, params.specId, query.at, viewerOf(ctx))
       },
     },
 
@@ -133,7 +139,7 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        return projectTimeline(orgScope(ctx).tx, params.projectId, { ...query, limit: query.limit ?? 25 })
+        return projectTimeline(orgScope(ctx).tx, params.projectId, { ...query, limit: query.limit ?? 25 }, viewerOf(ctx))
       },
     },
   }

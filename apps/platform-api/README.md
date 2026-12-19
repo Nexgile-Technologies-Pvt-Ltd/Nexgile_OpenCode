@@ -1013,7 +1013,10 @@ the same as a chat that is not there, to project members, admins and other organ
   with their counts and the first comment thread, the first changed first; deleted documents and specs and deleted
   comments are left out. Read from EDT-1's indexes on the chat reference in one query per chat; the chat route adds it
   to every answer (`AgentChatMessage.changes`), the answer stream to its `done`, and cancel and apply to the answer
-  they return.
+  they return. The document's history names the chat too: SPC-06's collection (`src/specs/collab/authors.ts`) gathers
+  the `agentChatId` of the suggestions that updates of source `agent` inserted into `agent_chats_since_version`, a
+  version keeps them as `agent_chats` (migration 0113), and the version routes answer the reader's own ones as
+  `agentChats` (a chat is its person's alone; a deleted chat is named to nobody).
 - **The internal agent token** (`src/modules/oauth/internal-agent.ts`): the turn calls `/mcp` as the person with a token
   of the first-party client `nexgile-specs-agent` (migration 0073): `specs:read` only, at most 15 minutes, no refresh
   token, revoked when the turn ends. The client is refused by the authorization endpoint, its grants are not in

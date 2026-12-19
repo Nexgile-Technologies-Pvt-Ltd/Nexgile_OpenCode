@@ -83,6 +83,7 @@ interface VersionRow {
   namedAt: Date | null
   authors: Array<{ id: string; name: string | null }> | null
   sources: string[] | null
+  agentChats: string[] | null
   restoredFromVersionId: string | null
 }
 
@@ -91,13 +92,22 @@ interface VersionTextRow extends VersionRow {
   markdownSha256: string
 }
 
-const COLUMNS = (tx: OrgTx) => tx.fragment`
+/**
+ * The columns of a version. `viewer`: the person reading, whose own agent chats among the version's are named
+ * (`agentChats`, AGT-2.4: a chat is its person's alone, and a deleted chat is named to nobody); none without one.
+ */
+const COLUMNS = (tx: OrgTx, viewer: string | null = null) => tx.fragment`
   v.id, v.project_id as "projectId", d.spec_id as "specId", v.document_id as "documentId", d.kind as "documentKind", v.kind, v.name,
   v.revision::text as revision, coalesce(v.size_bytes, octet_length(v.markdown)) as "sizeBytes", v.created_at as "createdAt",
   v.created_by as "createdBy", uc.display_name as "createdByName", v.named_by as "namedBy", v.named_at as "namedAt",
   (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', ua.display_name) order by a.ord), '[]'::jsonb)
      from unnest(v.authors) with ordinality a(id, ord) left join users ua on ua.id = a.id) as authors,
-  v.sources, v.restored_from_version_id as "restoredFromVersionId"`
+  v.sources,
+  case when ${viewer}::uuid is null or cardinality(v.agent_chats) = 0 then '{}'::uuid[] else array(
+    select c.id from spec_agent_chats c
+    where c.org_id = v.org_id and c.id = any(v.agent_chats) and c.user_id = ${viewer}::uuid and c.deleted_at is null order by c.id
+  ) end as "agentChats",
+  v.restored_from_version_id as "restoredFromVersionId"`
 
 const FROM = (tx: OrgTx) => tx.fragment`
   spec_document_versions v join spec_documents d on d.id = v.document_id and d.org_id = v.org_id left join users uc on uc.id = v.created_by`
@@ -122,6 +132,7 @@ export function versionJson(r: VersionRow): DocumentVersionSummary {
     namedAt: iso(r.namedAt),
     authors: (r.authors ?? []).map((a) => ({ id: a.id, name: a.name ?? null })),
     sources: r.sources ?? [],
+    agentChats: r.agentChats ?? [],
     restoredFromVersionId: r.restoredFromVersionId,
   }
 }
@@ -131,15 +142,15 @@ function versionTextJson(r: VersionTextRow): DocumentVersion {
 }
 
 /** One version (no text), or null when the organisation has none of that id. */
-export async function readVersion(tx: OrgTx, versionId: string): Promise<DocumentVersionSummary | null> {
-  const rows = await tx.named('specs.versions.read')<VersionRow>`select ${COLUMNS(tx)} from ${FROM(tx)} where v.id = ${versionId} and v.org_id = ${tx.orgId}`
+export async function readVersion(tx: OrgTx, versionId: string, viewer: string | null = null): Promise<DocumentVersionSummary | null> {
+  const rows = await tx.named('specs.versions.read')<VersionRow>`select ${COLUMNS(tx, viewer)} from ${FROM(tx)} where v.id = ${versionId} and v.org_id = ${tx.orgId}`
   return rows[0] ? versionJson(rows[0]) : null
 }
 
 /** One version with its Markdown, or null. */
-export async function readVersionText(tx: OrgTx, versionId: string): Promise<DocumentVersion | null> {
+export async function readVersionText(tx: OrgTx, versionId: string, viewer: string | null = null): Promise<DocumentVersion | null> {
   const rows = await tx.named('specs.versions.read_text')<VersionTextRow>`
-    select ${COLUMNS(tx)}, v.markdown, v.markdown_sha256 as "markdownSha256" from ${FROM(tx)} where v.id = ${versionId} and v.org_id = ${tx.orgId}`
+    select ${COLUMNS(tx, viewer)}, v.markdown, v.markdown_sha256 as "markdownSha256" from ${FROM(tx)} where v.id = ${versionId} and v.org_id = ${tx.orgId}`
   return rows[0] ? versionTextJson(rows[0]) : null
 }
 
@@ -170,11 +181,11 @@ function page(rows: VersionRow[], limit: number): { items: DocumentVersionSummar
 }
 
 /** A document's versions, newest first. */
-export async function listVersions(tx: OrgTx, documentId: string, query: ListQuery): Promise<{ items: DocumentVersionSummary[]; nextCursor: string | null }> {
+export async function listVersions(tx: OrgTx, documentId: string, query: ListQuery, viewer: string | null = null): Promise<{ items: DocumentVersionSummary[]; nextCursor: string | null }> {
   const after = decodeVersionCursor(query.cursor)
   const named = query.named === undefined ? null : query.named === 'true'
   const rows = await tx.named('specs.versions.list')<VersionRow>`
-    select ${COLUMNS(tx)} from ${FROM(tx)}
+    select ${COLUMNS(tx, viewer)} from ${FROM(tx)}
     where v.org_id = ${tx.orgId} and v.document_id = ${documentId}
       and (${query.kind ?? null}::text is null or v.kind = ${query.kind ?? null})
       and (${named}::boolean is null or (v.name is not null) = ${named}::boolean)
@@ -187,11 +198,11 @@ export async function listVersions(tx: OrgTx, documentId: string, query: ListQue
 type TimelineQuery = Omit<ProjectVersionTimelineQuery, 'limit'> & { limit: number }
 
 /** A project's versions, newest first: documents that are not deleted, of specs that are not deleted. */
-export async function projectTimeline(tx: OrgTx, projectId: string, query: TimelineQuery): Promise<{ items: DocumentVersionSummary[]; nextCursor: string | null }> {
+export async function projectTimeline(tx: OrgTx, projectId: string, query: TimelineQuery, viewer: string | null = null): Promise<{ items: DocumentVersionSummary[]; nextCursor: string | null }> {
   const after = decodeVersionCursor(query.cursor)
   const user = query.userId ?? null
   const rows = await tx.named('specs.versions.timeline')<VersionRow>`
-    select ${COLUMNS(tx)} from ${FROM(tx)} left join specs s on s.id = d.spec_id
+    select ${COLUMNS(tx, viewer)} from ${FROM(tx)} left join specs s on s.id = d.spec_id
     where v.org_id = ${tx.orgId} and v.project_id = ${projectId}
       and d.deleted_at is null and s.deleted_at is null
       and (${query.specId ?? null}::uuid is null or d.spec_id = ${query.specId ?? null}::uuid)
@@ -264,7 +275,7 @@ export async function nameCurrentVersion(env: VersionsEnv, actor: SpecsChangeAct
         ...(actor.meta ? { meta: actor.meta } : {}),
         data: { project_id: doc.projectId, document_id: documentId, kind: 'named', revision: written.revision, name_chars: name.length },
       })
-      const version = await readVersion(tx, written.versionId)
+      const version = await readVersion(tx, written.versionId, actor.userId)
       if (!version) throw new Error('specs versions: the new version was not read back')
       return { version, materialized: written.materialized }
     },
@@ -280,7 +291,7 @@ export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, o
   return env.db.withOrg(
     orgId,
     async (tx) => {
-      const before = await readVersion(tx, versionId)
+      const before = await readVersion(tx, versionId, actor.userId)
       if (!before) throw new ApiError('not_found')
       const doc = await lockDocument(tx, before.documentId)
       if (!doc) throw new ApiError('not_found')
@@ -303,7 +314,7 @@ export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, o
         ...(actor.meta ? { meta: actor.meta } : {}),
         data: { project_id: doc.projectId, document_id: before.documentId, kind: before.kind, revision: before.revision, name_chars: name?.length ?? 0 },
       })
-      const after = await readVersion(tx, versionId)
+      const after = await readVersion(tx, versionId, actor.userId)
       if (!after) throw new ApiError('not_found')
       return after
     },

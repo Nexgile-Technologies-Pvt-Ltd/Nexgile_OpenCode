@@ -11,7 +11,8 @@
  * Every kind of version is listed: `auto` (an open document after a pause in its changes), `named` (a person named the
  * current state), `approval` (SPC-07), `import` and `export` (SPC-13), `restore` (the state a restore produced). A
  * version holds the document's Markdown at one revision, who changed the document since the previous version
- * (`authors`) and the kinds of server changes among those changes (`sources`: `agent`, `import`, `restore`, …).
+ * (`authors`) and the kinds of server changes among those changes (`sources`: `agent`, `import`, `restore`, …), and
+ * the reader's own agent chats whose suggestions it took in (`agentChats`, AGT-2.4).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -32,6 +33,8 @@ export const VERSION_LIMITS = {
   /** Restores one person makes in a minute (of a document, or of a spec to a point in time). */
   restoresPerMinute: 10,
   pageMax: 100,
+  /** AGT-2.4: the most Ask the agent chats a version keeps (`agentChats`). */
+  agentChats: 20,
 } as const
 
 /** A version name: 1 to 100 characters, unique among the document's versions (409 `name_taken`). */
@@ -65,6 +68,11 @@ export const DocumentVersionSummary = z.strictObject({
   authors: z.array(DocumentVersionAuthor).max(1000),
   /** Kinds of the server changes among them (`agent`, `automation`, `mcp`, `api`, `import`, `restore`, `suggestions`, …). */
   sources: z.array(z.string().max(32)).max(20),
+  /**
+   * AGT-2.4: the reader's own Ask the agent chats whose suggestions this version took in (the changes of source
+   * `agent`). A chat is its person's alone, so nobody else's chats are named here; absent from servers before AGT-2.4.
+   */
+  agentChats: z.array(Id).max(VERSION_LIMITS.agentChats).optional(),
   /** The version a `restore` version copied. */
   restoredFromVersionId: Id.nullable(),
 })

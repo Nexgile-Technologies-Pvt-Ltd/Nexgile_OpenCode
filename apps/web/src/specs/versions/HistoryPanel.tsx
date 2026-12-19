@@ -14,7 +14,7 @@ import { projectHistoryPath, projectOfPath } from '../paths'
 import { SecondaryButton } from '../../pages/page-parts'
 import { comparePairFor, historyGroups, historyRights } from './history-model'
 import { NameVersionDialog } from './NameVersionDialog'
-import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
+import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
 import { SpecRestoreDialog } from './SpecRestoreDialog'
 import { historyStoreFor, onProjectEvent, setVersionView, useVersionView, versionProblem, type VersionsClient } from './store'
 
@@ -115,7 +115,8 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
                       <SourceBadges sources={version.sources} />
                     </span>
                   </button>
-                  <span className="flex gap-2 px-2 pb-1 text-label-sm">
+                  <span className="flex flex-wrap gap-2 px-2 pb-1 text-label-sm">
+                    {where && <VersionChats version={version} orgSlug={where.orgSlug} projectKey={where.key} />}
                     {pair && (
                       <button type="button" className="underline underline-offset-2" onClick={() => void compare(version.id)} aria-label={t('specs.versions.panel.compareOf', { name: title })} data-history-compare="">
                         {t('specs.versions.panel.compare')}

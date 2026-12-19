@@ -4,6 +4,8 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentVersionSummary } from '@nexgile/platform-client'
 import { formatDate, formatShortDateTime } from '../../settings/format'
+import { ShellLink } from '../components/parts'
+import { askPath } from '../paths'
 import { authorNames, initialsOf, KIND_KEYS, versionSourceBadges, versionTitle } from './history-model'
 
 /** "14:05" in the person's language and time zone. */
@@ -48,6 +50,33 @@ export function SourceBadges({ sources }: { sources: readonly string[] }) {
         </span>
       ))}
     </span>
+  )
+}
+
+/**
+ * AGT-2.4: the reader's own Ask the agent chats whose suggestions the version took in, each opening on the project's
+ * Agent page ("Open the chat", or "Chat 1", "Chat 2" for several). Nobody else's chats are named (the API leaves them
+ * out).
+ */
+export function VersionChats({ version, orgSlug, projectKey }: { version: Pick<DocumentVersionSummary, 'agentChats'>; orgSlug: string; projectKey: string }) {
+  const { t } = useTranslation()
+  const chats = version.agentChats ?? []
+  if (chats.length === 0) return null
+  const one = chats.length === 1
+  return (
+    <>
+      {chats.map((id, i) => (
+        <ShellLink
+          key={id}
+          href={`${askPath(orgSlug, projectKey)}?chat=${encodeURIComponent(id)}`}
+          className="text-label-sm underline underline-offset-2"
+          aria-label={one ? t('specs.versions.chat.label') : t('specs.versions.chat.labelN', { n: i + 1 })}
+          data-history-chat={id}
+        >
+          {one ? t('specs.versions.chat.open') : t('specs.versions.chat.openN', { n: i + 1 })}
+        </ShellLink>
+      ))}
+    </>
   )
 }
 

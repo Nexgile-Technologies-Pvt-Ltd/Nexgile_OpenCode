@@ -76,9 +76,9 @@ export async function writeDocumentVersion(tx: OrgTx, documentId: string, v: Doc
     const named = v.name !== undefined
     await tx.named('specs.collab.version.insert')`
       insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, state, markdown, markdown_sha256, created_by, revision, size_bytes,
-                                          authors, sources, named_by, named_at, restored_from_version_id)
+                                          authors, sources, agent_chats, named_by, named_at, restored_from_version_id)
       select ${versionId}, ${tx.orgId}, ${documentId}, ${loaded.projectId}, ${v.kind}, ${v.name ?? null}, ${Y.encodeStateAsUpdate(doc)}, ${markdown}, ${sha},
-             ${v.createdBy ?? null}::uuid, ${out.revision}, ${Buffer.byteLength(markdown)}, d.authors_since_version, d.sources_since_version,
+             ${v.createdBy ?? null}::uuid, ${out.revision}, ${Buffer.byteLength(markdown)}, d.authors_since_version, d.sources_since_version, d.agent_chats_since_version,
              ${named ? (v.createdBy ?? null) : null}::uuid, ${named ? tx.fragment`now()` : tx.fragment`null`}, ${v.restoredFromVersionId ?? null}::uuid
       from spec_documents d where d.id = ${documentId} and d.org_id = ${tx.orgId}`
     await resetAuthorsInTx(tx, documentId)

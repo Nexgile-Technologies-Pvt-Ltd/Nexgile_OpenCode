@@ -217,6 +217,10 @@
  * composer and its chips call, add 3,018 bytes minified and 336 gzip (350,116 and 83,602 on Linux before them, with
  * SSK-3.1; 353,134 and 83,938 with them), past 344 KB. The budgets are now 348 KB and 83 KB, which leaves TST-3.2 about
  * 3.2 KB and 1 KB gzip.
+ *
+ * AGT-2.4 follow-up (2026-12-19): a version's `agentChats` (the reader's own chats whose suggestions it took in, which
+ * the history links to) adds 66 bytes minified and 8 gzip (353,134 and 83,938 on Linux before it, with AGT-4.2;
+ * 353,200 and 83,946 with it), within 348 KB and 83 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

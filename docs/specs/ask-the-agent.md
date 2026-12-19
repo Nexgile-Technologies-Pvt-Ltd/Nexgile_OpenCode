@@ -191,7 +191,8 @@ below 1280 px the drawer closes so that the document shows.
 
 In the document, each of these suggestions carries the **Spec agent** badge and you as its author; on the
 suggestions of your own agent, **Open the chat** leads back to the chat (only you see the link: chats are yours
-alone). The document's history shows **Spec agent** on the versions that took them in.
+alone). The document's history shows **Spec agent** on the versions that took them in and, to you, **Open the chat**
+([versions](versions.md#what-a-version-is)).
 
 ### Why this is safe (threat model)
 

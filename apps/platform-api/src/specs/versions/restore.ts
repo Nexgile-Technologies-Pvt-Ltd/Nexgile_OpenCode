@@ -319,7 +319,7 @@ interface PlanItem {
 }
 
 /** Each live document of the spec with its latest version at or before `at`. */
-async function plan(tx: OrgTx, specId: string, at: Date): Promise<PlanItem[]> {
+async function plan(tx: OrgTx, specId: string, at: Date, viewer: string | null = null): Promise<PlanItem[]> {
   const rows = await tx.named('specs.versions.restore_to.plan')<{ documentId: string; versionId: string | null }>`
     select d.id as "documentId", (
       select v.id from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_at <= ${at}
@@ -333,7 +333,7 @@ async function plan(tx: OrgTx, specId: string, at: Date): Promise<PlanItem[]> {
     const doc = await readDocument(tx, r.documentId)
     if (!doc) continue
     const version = r.versionId ? await readVersionRow(tx, r.versionId) : null
-    out.push({ doc, version, summary: r.versionId ? await readVersion(tx, r.versionId) : null })
+    out.push({ doc, version, summary: r.versionId ? await readVersion(tx, r.versionId, viewer) : null })
   }
   return out
 }
@@ -347,8 +347,8 @@ const previewOf = (p: PlanItem): SpecRestoreDocument => ({
   version: p.summary,
 })
 
-export async function previewSpecRestore(tx: OrgTx, specId: string, at: string): Promise<SpecRestorePreview> {
-  const items = await plan(tx, specId, new Date(at))
+export async function previewSpecRestore(tx: OrgTx, specId: string, at: string, viewer: string | null = null): Promise<SpecRestorePreview> {
+  const items = await plan(tx, specId, new Date(at), viewer)
   if (items.length === 0) {
     const [spec] = await tx.named('specs.versions.restore_to.spec')<{ id: string }>`select id from specs where id = ${specId} and org_id = ${tx.orgId} and deleted_at is null`
     if (!spec) throw new ApiError('not_found')
