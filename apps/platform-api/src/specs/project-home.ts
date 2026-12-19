@@ -50,6 +50,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { codingAgentWorkedOn } from '../audit/recorded.ts'
 import { roleMayUseRiskySettings } from '../automations/authz.ts'
 import { policyOf, roleMayApprove } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
@@ -330,7 +331,6 @@ interface ChecklistRow {
   knowledge: boolean
   repository: boolean
   workItems: boolean
-  codingAgent: boolean
   /** A spec's requirements or bug report approved, or Get started finished. */
   featureSettled: boolean
 }
@@ -369,7 +369,6 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
 
 /** The five steps, done or not, in `PROJECT_CHECKLIST_STEPS` order. */
 export async function checklistFor(tx: OrgTx, projectId: string): Promise<ProjectHome['checklist']> {
-  // `action` and `outcome` are written in the text, not bound, so that the planner takes 0127's partial index
   const rows = await tx.named('specs.home.checklist')<ChecklistRow>`
     select
       exists (
@@ -378,9 +377,6 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
           and (status in ('processing', 'ready') or (status = 'uploading' and current_version > 1))) as knowledge,
       exists (select 1 from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId}) as repository,
       exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId}) as "workItems",
-      exists (
-        select 1 from audit_events
-        where org_id = ${tx.orgId} and action = 'mcp.tool_called' and outcome = 'success' and details ->> 'projectId' = ${projectId}::text) as "codingAgent",
       (
         exists (
           select 1 from specs
@@ -391,13 +387,15 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
           where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'get_started' and state ->> 'step' = 'done')
       ) as "featureSettled"`
   const row = rows[0]!
+  // the audit log is read through src/audit/ only (the module-boundary test)
+  const codingAgent = await codingAgentWorkedOn(tx, projectId)
   const firstFeature = row.featureSettled || (await hasWrittenRequirements(tx, projectId))
   return [
     { step: 'knowledge', done: row.knowledge },
     { step: 'repository', done: row.repository },
     { step: 'first_feature', done: firstFeature },
     { step: 'work_items', done: row.workItems },
-    { step: 'coding_agent', done: row.codingAgent },
+    { step: 'coding_agent', done: codingAgent },
   ]
 }
 
