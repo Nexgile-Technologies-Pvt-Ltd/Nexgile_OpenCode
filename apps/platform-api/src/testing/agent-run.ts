@@ -1,0 +1,1203 @@
+/**
+ * Run with agent (TST-4 steps 4 and 5): the platform runs a test run's executions one turn each, in order, in the
+ * project's agent workspace's browser (TST-4.1's runner channel `specs:runTestExecution`), and each turn records its
+ * execution's result through the Specs MCP tool `record_test_result` (mcp/tools/record-test-result.ts).
+ *
+ * The routes (testing/routes.ts):
+ *
+ * - `POST /api/v1/orgs/:orgId/test-runs/:runId/agent-run` (`tests.write`, kill switch `specs.tests_agent`: 403
+ *   `feature_disabled`). 409 `run_not_in_progress` unless the run is In progress; 422 `invalid_agent_run` for a bad
+ *   address (http or https, no user name or password, port 80 or 443: the cloud browser reaches no other), a bad
+ *   environment name, notes with control characters, or executions that are not Untested executions of this run the
+ *   person may record (tester nobody or them, or the run's owner or `tests.manage`), or none left, or more than
+ *   `SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS`; 422 `host_not_allowed` (`details.host`, `details.settingsPath`: the
+ *   organisation's Network access page) when the address's host is not one the agent workspace's browser may reach
+ *   (RUN-09's starting list, the organisation's hosts, the `specs_agent` kind's); 409 `agent_not_ready` (ACC-2's
+ *   `details.reason`) without an AI connection the agent can use; 409 `agent_run_active` while the project has an
+ *   agent run queued or running (one at a time per project, the table's unique index). Then the row is `queued`, the
+ *   first execution's job is enqueued, and the answer is 201 with the agent run.
+ * - `POST …/agent-run/stop`: its starter, the run's owner or `tests.manage`. The agent run ends `stopped` / `stopped`;
+ *   the wait sees it within 2 seconds and stops the running turn (`specs:cancelTestExecution`); the executions it had
+ *   not reached stay Untested. Stopping one that already ended answers it as it is.
+ * - `GET …/agent-run`: the run's latest agent run, and whether the caller may start one now or stop it.
+ *
+ * The job, in the worker role: `tests.agent_run.execution` (`{ agentRunId, position }`, dedupe key
+ * `test-agent-run:<id>:<position>`, 4 attempts). In the run's organisation it locks the agent run and does nothing
+ * unless it is queued or running at that position. It ends the agent run `stopped` with `feature_disabled` (either
+ * kill switch off for the organisation and the person), `run_not_in_progress` (the test run was deleted, ended or put
+ * back), `run_cost_limit` (it spent `max_cost_usd`); `failed` with `agent_not_ready` or `not_allowed` (the person who
+ * started it lost `tests.write`, or their account). An execution recorded meanwhile, or given to someone else, is
+ * passed over. Then it marks the execution's turn running, enqueues the watchdog, and outside the transaction finds or
+ * makes the project's agent workspace (as agent jobs do), issues the turn's token (HND-06's internal client for the
+ * person, `specs:read specs:write`, bound to the agent run and the execution: test-turn.ts), builds the prompt
+ * (`@nexgile/shared/specs/test-execution-prompt`: the case and the notes inside untrusted tags), and calls
+ * `specs:runTestExecution` with the turn's limits (`SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS` and
+ * `SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD`, the cost capped by what the run has left). A runner that cannot be reached
+ * fails the PLT-02 job (retried with backoff); after the 4th attempt the agent run ends `failed` / `runner_unavailable`.
+ *
+ * The wait, in this process: the `specs:testExecutionFinished` push, the agent run's row every 2 seconds (Stop, the
+ * test run deleted or ended: the turn is stopped) and the kill switch every 10. When the turn ends:
+ *
+ * - its cost is added to the agent run's;
+ * - nothing recorded at the time limit or the cost limit: the execution is recorded **Blocked** with "stopped at the
+ *   time limit" or "cost limit" (as the person, source `agent`); a turn that ended without recording: Blocked with that
+ *   reason; a failed turn, or the runner's browser or tools missing, ends the agent run `failed` (`turn_failed`,
+ *   `runner_unavailable`) and leaves the execution Untested; a stopped turn leaves it Untested;
+ * - an execution with a result gets the turn's evidence: the files `record_test_result` named (else the runner's
+ *   recording) and the final screenshot, read from the runner in parts, checked (type, size, the file's first bytes)
+ *   and stored as `test_execution` attachments (`ATTACHMENT_LIMITS`: 10 MB an image, 100 MB a video, 10 files an
+ *   execution; a file over a limit is left out and logged);
+ * - the runner's files are released, the token revoked, and the next execution's job enqueued (or the agent run is
+ *   `finished` and the runner's session for it closed).
+ *
+ * `tests.agent_run.watchdog` (the turn's timeout plus 90 seconds): a turn still running then (the instance that waited
+ * restarted) ends the agent run `failed` / `lost`.
+ *
+ * Logs carry ids, codes, counts, durations and cost: never the notes, the environment's address, a prompt, a comment,
+ * a token or the agent's text.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { createJobQueue, sqlState } from '@nexgile/db'
+import {
+  ATTACHMENT_LIMITS,
+  attachmentMaxBytes,
+  isEvidenceAttachmentType,
+  TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN,
+  TEST_AGENT_LIMITS,
+  testCaseKey,
+  type StartTestAgentRunBody,
+  type TestAgentRun,
+  type TestAgentRunAnswer,
+  type TestAgentRunError,
+  type TestAgentRunStatus,
+  type TestsAction,
+} from '@nexgile/platform-client'
+import { isHostAllowed, normalizeDomainPattern } from '@nexgile/shared/sandbox/settings'
+import { buildTestExecutionPrompt } from '@nexgile/shared/specs/test-execution-prompt'
+import {
+  SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES,
+  specTestExecutionResultOf,
+  type SpecTestExecutionEvidence,
+  type SpecTestExecutionEvidenceChunk,
+  type SpecTestExecutionRequest,
+  type SpecTestExecutionResult,
+  type SpecTestExecutionStart,
+} from '@nexgile/shared/specs/test-execution-runner'
+import type { SpecsTestAgentConfig } from '../config.ts'
+import { ApiError } from '../http/errors.ts'
+import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { testAgentSourceRef } from '../mcp/test-turn.ts'
+import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../modules/oauth/internal-agent.ts'
+import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
+import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
+import { egressAllowList } from '../modules/runners/env.ts'
+import type { RunnerServices } from '../modules/runners/index.ts'
+import type { ObjectsService } from '../modules/storage/objects-service.ts'
+import type { Logger } from '../observability/logger.ts'
+import { recordSpecsEvent } from '../specs/activity.ts'
+import { addServerEvidence, evidenceCountOf } from '../specs/attachments.ts'
+import { followProjectRepositories, projectRunnerFacts } from '../specs/agent-jobs/dispatcher.ts'
+import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
+import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
+import { mayOnTests } from './authz.ts'
+import { readExecution, readRun, type ExecutionRow, type RunRow } from './run-store.ts'
+import { mayManageRun, recordEvidenceChange, updateTestExecution } from './runs.ts'
+import type { TestsActor, TestsEnv } from './service.ts'
+
+export const EXECUTION_JOB = 'tests.agent_run.execution'
+export const WATCHDOG_JOB = 'tests.agent_run.watchdog'
+/** PLT-02 attempts of one execution's job; after the last, a runner that cannot be reached fails the agent run. */
+export const EXECUTION_MAX_ATTEMPTS = 4
+/** The watchdog ends a turn this long after its timeout. */
+export const WATCHDOG_GRACE_MS = 90_000
+/** The in-process wait gives the runner's own timeout this much more before it gives up. */
+export const WAIT_GRACE_MS = 30_000
+/** After asking the runner to stop a turn, the wait takes its result this long at most (to release its files). */
+export const CANCEL_WAIT_MS = 15_000
+/** How long `specs:runTestExecution` may take to answer (it checks the MCP address and opens the browser first). */
+export const START_CALL_TIMEOUT_MS = 120_000
+
+const PUSH = 'specs:testExecutionFinished'
+const SERVICE = 'specs-agent'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/
+const FINAL: ReadonlySet<TestAgentRunStatus> = new Set(['finished', 'stopped', 'failed'])
+
+/** The Blocked comments the platform records for a turn that ended without a result (stored text, in English). */
+export const BLOCKED_COMMENTS = {
+  timeout: (minutes: number) =>
+    `**Expected:** the test agent runs the case and records a result. **Actual:** the agent was stopped at the time limit (${minutes} minutes) before it recorded a result. **Environment:** Run with agent. **Evidence:** the recording attached, as far as it got.`,
+  cost: (usd: number) =>
+    `**Expected:** the test agent runs the case and records a result. **Actual:** the agent was stopped at the cost limit (${usd.toFixed(2)} USD for one execution) before it recorded a result. **Environment:** Run with agent. **Evidence:** the recording attached, as far as it got.`,
+  noRecord: () =>
+    '**Expected:** the test agent runs the case and records a result. **Actual:** the agent ended its turn without recording a result. **Environment:** Run with agent. **Evidence:** the recording attached.',
+} as const
+
+// ── the environment ─────────────────────────────────────────────────────────
+
+/** What the agent run functions need. main.ts sets it once per process (`configureTestAgent`); tests set their own. */
+export interface TestAgentEnv {
+  db: Db
+  config: SpecsTestAgentConfig
+  now: () => number
+  logger: Logger
+  /** `specs.tests_agent` and `specs.tests` for the organisation and the person who started the agent run. */
+  flagEnabled: (key: 'specs.tests_agent' | 'specs.tests', ctx: { orgId: string; userId?: string }) => boolean
+  /** PLT-15's runner calls. */
+  runnerCalls: RunnerCallDeps
+  /** PLT-07's project agent workspace. */
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  /** PLT-17's objects (the evidence). */
+  objects: Pick<ObjectsService, 'putFromServer' | 'delete'>
+  /** TST-3's service context (the Blocked results, the evidence's activity and audit rows, this module's events). */
+  tests: () => TestsEnv
+  /** The Specs MCP address the turn's session records through (`SPECS_AGENT_MCP_URL`). */
+  mcpUrl: string
+  /** The wait: how often it reads the agent run (default 2 s) and the kill switch (default 10 s). */
+  waitPollMs?: number
+  flagPollMs?: number
+  /** How long the runner keeps the run's session after a turn (tests pass a short one). */
+  idleMs?: number
+  /** The largest part of an evidence file one call asks for (tests pass a small one). */
+  evidenceChunkBytes?: number
+}
+
+let active: TestAgentEnv | null = null
+
+/** Sets the environment of the agent run jobs (main.ts; tests). */
+export function configureTestAgent(env: TestAgentEnv | null): void {
+  active = env
+}
+
+export function testAgentEnv(): TestAgentEnv {
+  if (!active) throw new Error('the test agent is not configured (configureTestAgent)')
+  return active
+}
+
+// ── waits in this process ───────────────────────────────────────────────────
+
+const waits = new Set<Promise<void>>()
+
+/** Resolves when every wait this process started has ended (tests, shutdown). */
+export async function testAgentWaitsIdle(): Promise<void> {
+  while (waits.size > 0) await Promise.allSettled([...waits])
+}
+
+function track(p: Promise<void>): void {
+  waits.add(p)
+  void p.finally(() => waits.delete(p))
+}
+
+// ── the row ─────────────────────────────────────────────────────────────────
+
+export interface AgentRunRow {
+  id: string
+  orgId: string
+  projectId: string
+  runId: string
+  status: TestAgentRunStatus
+  environmentUrl: string
+  browserEnvironment: string | null
+  notes: string
+  executionIds: string[]
+  position: number
+  currentExecutionId: string | null
+  turnStartedAt: Date | null
+  turnEvidence: string[]
+  turnRecorded: boolean
+  costUsd: number
+  maxCostUsd: number
+  errorCode: TestAgentRunError | null
+  startedBy: string | null
+  startedByName: string | null
+  stoppedBy: string | null
+  stoppedByName: string | null
+  workspaceId: string | null
+  createdAt: Date
+  startedAt: Date | null
+  finishedAt: Date | null
+}
+
+const COLUMNS = (tx: OrgTx) => tx.fragment`
+  a.id, a.org_id as "orgId", a.project_id as "projectId", a.run_id as "runId", a.status, a.environment_url as "environmentUrl",
+  a.browser_environment as "browserEnvironment", a.notes, a.execution_ids::text[] as "executionIds", a.position,
+  a.current_execution_id as "currentExecutionId", a.turn_started_at as "turnStartedAt", a.turn_evidence as "turnEvidence",
+  a.turn_recorded as "turnRecorded", a.cost_usd::float8 as "costUsd", a.max_cost_usd::float8 as "maxCostUsd", a.error_code as "errorCode",
+  a.started_by as "startedBy", sb.display_name as "startedByName", a.stopped_by as "stoppedBy", st.display_name as "stoppedByName",
+  a.workspace_id as "workspaceId", a.created_at as "createdAt", a.started_at as "startedAt", a.finished_at as "finishedAt"`
+
+const JOINS = (tx: OrgTx) => tx.fragment`left join users sb on sb.id = a.started_by left join users st on st.id = a.stopped_by`
+
+/** An agent run of the organisation, locked for the transaction with `lock`. */
+export async function readAgentRun(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<AgentRunRow | null> {
+  if (!UUID.test(id)) return null
+  const lock = opts.lock ? tx.fragment`for update of a` : tx.fragment``
+  const rows = await tx.named('tests.agent_run_read')<AgentRunRow>`select ${COLUMNS(tx)} from test_agent_runs a ${JOINS(tx)} where a.org_id = ${tx.orgId} and a.id = ${id} ${lock}`
+  return rows[0] ?? null
+}
+
+/** The test run's latest agent run. */
+export async function latestAgentRun(tx: OrgTx, runId: string, opts: { lock?: boolean } = {}): Promise<AgentRunRow | null> {
+  const lock = opts.lock ? tx.fragment`for update of a` : tx.fragment``
+  const rows = await tx.named('tests.agent_run_latest')<AgentRunRow>`
+    select ${COLUMNS(tx)} from test_agent_runs a ${JOINS(tx)} where a.org_id = ${tx.orgId} and a.run_id = ${runId} order by a.created_at desc, a.id desc limit 1 ${lock}`
+  return rows[0] ?? null
+}
+
+/** The project's agent run that is queued or running, if any. */
+async function activeAgentRun(tx: OrgTx, projectId: string): Promise<{ id: string; runId: string } | null> {
+  const rows = await tx.named('tests.agent_run_active')<{ id: string; runId: string }>`
+    select id, run_id as "runId" from test_agent_runs where org_id = ${tx.orgId} and project_id = ${projectId} and status in ('queued', 'running') limit 1`
+  return rows[0] ?? null
+}
+
+const person = (id: string | null, name: string | null) => (id ? { id, name: name ? name.slice(0, 200) : null } : null)
+const iso = (d: Date | string): string => new Date(d).toISOString()
+
+export function agentRunJson(row: AgentRunRow): TestAgentRun {
+  return {
+    id: row.id,
+    runId: row.runId,
+    projectId: row.projectId,
+    status: row.status,
+    startedBy: person(row.startedBy, row.startedByName),
+    environmentUrl: row.environmentUrl,
+    browserEnvironment: row.browserEnvironment,
+    executionIds: row.executionIds,
+    done: row.position,
+    currentExecutionId: row.status === 'running' ? row.currentExecutionId : null,
+    costUsd: Math.round(row.costUsd * 1_000_000) / 1_000_000,
+    maxCostUsd: row.maxCostUsd,
+    errorCode: row.errorCode,
+    stoppedBy: person(row.stoppedBy, row.stoppedByName),
+    createdAt: iso(row.createdAt),
+    startedAt: row.startedAt ? iso(row.startedAt) : null,
+    finishedAt: row.finishedAt ? iso(row.finishedAt) : null,
+  }
+}
+
+// ── the routes ──────────────────────────────────────────────────────────────
+
+/** What the routes need besides the request's transaction. */
+export interface AgentRunRouteDeps {
+  config: SpecsTestAgentConfig
+  flagEnabled: TestAgentEnv['flagEnabled']
+  env: TestsEnv
+}
+
+const invalidRun = (field: string, rule: string, message: string, extra: Record<string, unknown> = {}) => new ApiError('invalid_agent_run', message, { details: { field, rule, ...extra } })
+
+/** Jobs are enqueued only in the transaction that changes the agent run, so this queue never connects itself. */
+const IN_TX = createJobQueue(
+  new Proxy({} as Db, {
+    get() {
+      throw new Error('agent runs enqueue their PLT-02 jobs in the transaction of the change only')
+    },
+  }),
+)
+
+/** The environment's address after the checks of the file comment (422 `invalid_agent_run`, field `environmentUrl`). */
+export function checkEnvironmentUrl(value: string): URL {
+  const text = value.trim()
+  let url: URL
+  try {
+    url = new URL(text)
+  } catch {
+    throw invalidRun('environmentUrl', 'url', 'Enter the test environment\'s address, starting with https:// or http://.')
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw invalidRun('environmentUrl', 'url', 'The address must start with https:// or http://.')
+  if (url.username || url.password) throw invalidRun('environmentUrl', 'userinfo', 'Leave the user name and password out of the address: give the agent test accounts instead.')
+  if (text.length > TEST_AGENT_LIMITS.environmentUrlChars) throw invalidRun('environmentUrl', 'max_chars', `The address is longer than ${TEST_AGENT_LIMITS.environmentUrlChars} characters.`, { max: TEST_AGENT_LIMITS.environmentUrlChars })
+  if (url.port && url.port !== '80' && url.port !== '443') throw invalidRun('environmentUrl', 'port', 'The agent\'s browser reaches web ports 80 and 443 only.')
+  if (!url.hostname) throw invalidRun('environmentUrl', 'url', 'Enter the test environment\'s address, starting with https:// or http://.')
+  return url
+}
+
+/** The hosts the project's agent workspace's browser may reach (RUN-09's list, the organisation's, the kind's), as patterns. */
+export async function agentHostPatterns(tx: OrgTx): Promise<{ slug: string; patterns: string[] }> {
+  const [org] = await tx.named('tests.agent_run_org')<{ slug: string; hosts: unknown }>`select slug, settings->'egress'->'allowedHosts' as hosts from organizations where id = ${tx.orgId}`
+  const hosts = Array.isArray(org?.hosts) ? org.hosts.filter((h): h is string => typeof h === 'string') : []
+  const list = egressAllowList({ workspace: { id: '', orgId: tx.orgId, kind: 'specs_agent', timeZone: 'UTC' }, orgEgressHosts: hosts, workspaceEgressHosts: [] })
+  return { slug: org?.slug ?? '', patterns: list.map((h) => normalizeDomainPattern(h)).filter((p): p is string => p !== null) }
+}
+
+/** The executions an agent run takes: those named (checked), or every Untested one the person may record, by case number. */
+async function pickExecutions(tx: OrgTx, run: RunRow, userId: string, manage: boolean, ids: readonly string[] | undefined, max: number): Promise<string[]> {
+  const rows = await tx.named('tests.agent_run_executions')<{ id: string; result: string; testerId: string | null }>`
+    select id, result, tester_id as "testerId" from test_executions where org_id = ${tx.orgId} and run_id = ${run.id} order by case_number, id`
+  const mayRecord = (r: { testerId: string | null }) => manage || r.testerId === null || r.testerId === userId
+  let picked: string[]
+  if (ids === undefined) {
+    picked = rows.filter((r) => r.result === 'untested' && mayRecord(r)).map((r) => r.id)
+    if (picked.length === 0) throw invalidRun('executionIds', 'none_untested', 'This run has no Untested execution you may record.')
+  } else {
+    const byId = new Map(rows.map((r) => [r.id.toLowerCase(), r]))
+    const wanted = new Set(ids.map((id) => id.toLowerCase()))
+    for (const id of wanted) {
+      const r = byId.get(id)
+      if (!r) throw invalidRun('executionIds', 'not_in_run', 'One of the executions is not in this test run.', { id })
+      if (r.result !== 'untested') throw invalidRun('executionIds', 'not_untested', 'The agent runs Untested executions only: one of them has a result.', { id })
+      if (!mayRecord(r)) throw invalidRun('executionIds', 'not_yours', 'One of the executions is given to another tester: only they, the run\'s owner or a project admin may record it.', { id })
+    }
+    // in the run's order (by case number), whatever order they were named in
+    picked = rows.filter((r) => wanted.has(r.id.toLowerCase())).map((r) => r.id)
+    if (picked.length === 0) throw invalidRun('executionIds', 'none_untested', 'Pick at least one Untested execution.')
+  }
+  if (picked.length > max) throw invalidRun('executionIds', 'max_items', `One agent run takes at most ${max} executions: pick fewer.`, { max, count: picked.length })
+  return picked
+}
+
+/** The answer of the three routes: the latest agent run, and what the caller may do. */
+export async function agentRunAnswer(tx: OrgTx, deps: Pick<AgentRunRouteDeps, 'flagEnabled'>, run: RunRow, viewer: { userId: string | null; allowed: readonly TestsAction[] }): Promise<TestAgentRunAnswer> {
+  const latest = await latestAgentRun(tx, run.id)
+  const writer = viewer.allowed.includes('tests.write') && viewer.userId !== null
+  const manage = viewer.allowed.includes('tests.manage')
+  const live = latest !== null && !FINAL.has(latest.status)
+  const projectBusy = live || (await activeAgentRun(tx, run.projectId)) !== null
+  const flagOn = viewer.userId !== null && deps.flagEnabled('specs.tests_agent', { orgId: tx.orgId, userId: viewer.userId })
+  return {
+    agentRun: latest ? agentRunJson(latest) : null,
+    mayStart: writer && flagOn && run.status === 'in_progress' && !projectBusy,
+    mayStop: writer && latest !== null && live && (latest.startedBy === viewer.userId || mayManageRun(run, { userId: viewer.userId as string }, { manage })),
+  }
+}
+
+/** `POST …/agent-run` (see the file comment): the new agent run, queued, with its first job enqueued. */
+export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, actor: TestsActor, runId: string, body: StartTestAgentRunBody, rights: { manage: boolean }): Promise<AgentRunRow> {
+  const run = await readRun(tx, runId, { forUpdate: true })
+  if (!run) throw new ApiError('not_found')
+  if (run.status !== 'in_progress') throw new ApiError('run_not_in_progress', 'Start the test run before the agent runs its cases.', { details: { status: run.status } })
+  if (!run.name.trim()) throw invalidRun('run', 'no_name', 'Give the test run a name first.')
+  const url = checkEnvironmentUrl(body.environmentUrl)
+  const browserEnvironment = body.browserEnvironment?.trim() || null
+  if (browserEnvironment !== null && !TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN.test(browserEnvironment)) {
+    throw invalidRun('browserEnvironment', 'name', 'Pick an environment of the project\'s .nexgile/browser.json: a letter, then up to 31 letters, digits, - or _.')
+  }
+  const notes = (body.notes ?? '').trim()
+  if ([...notes].length > TEST_AGENT_LIMITS.notesChars) throw invalidRun('notes', 'max_chars', `The notes are longer than ${TEST_AGENT_LIMITS.notesChars} characters.`, { max: TEST_AGENT_LIMITS.notesChars })
+  if (CONTROL.test(notes)) throw invalidRun('notes', 'control_characters', 'The notes hold control characters: paste them as plain text.')
+  const max = Math.min(deps.config.runMaxExecutions, TEST_AGENT_LIMITS.executionsPerRun)
+  const executionIds = await pickExecutions(tx, run, actor.userId, mayManageRun(run, actor, rights), body.executionIds, max)
+
+  // the host first: nothing about the AI connection matters for an address the browser cannot open
+  const { slug, patterns } = await agentHostPatterns(tx)
+  if (!isHostAllowed(url.hostname, patterns)) {
+    throw new ApiError('host_not_allowed', `The agent's browser cannot reach ${url.hostname}: add it to the organisation's Network access list first.`, {
+      details: { host: url.hostname, settingsPath: `/o/${encodeURIComponent(slug)}/settings/network` },
+    })
+  }
+  await refuseWhenNotReady(tx, run.projectId)
+
+  // one agent run at a time per project: the project's row serializes two starts, the unique index backs it
+  await tx.named('tests.agent_run_project_lock')`select id from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId} for update`
+  const busy = await activeAgentRun(tx, run.projectId)
+  if (busy) throw new ApiError('agent_run_active', 'The agent is already running test cases in this project: wait for it to finish, or stop it.', { details: { agentRunId: busy.id, runId: busy.runId } })
+  const id = Bun.randomUUIDv7()
+  const maxCostUsd = deps.config.runMaxCostUsd
+  try {
+    await tx.named('tests.agent_run_insert')`
+      insert into test_agent_runs (id, org_id, project_id, run_id, status, environment_url, browser_environment, notes, execution_ids, max_cost_usd, started_by, created_at, updated_at)
+      values (${id}, ${tx.orgId}, ${run.projectId}, ${run.id}, 'queued', ${url.href}, ${browserEnvironment}, ${notes}, ${`{${executionIds.join(',')}}`}::uuid[],
+              ${maxCostUsd}, ${actor.userId}, ${new Date(deps.env.now())}, ${new Date(deps.env.now())})`
+  } catch (err) {
+    if (sqlState(err) === '23505') throw new ApiError('agent_run_active', 'The agent is already running test cases in this project: wait for it to finish, or stop it.')
+    throw err
+  }
+  await IN_TX.enqueue({ kind: EXECUTION_JOB, payload: { agentRunId: id, position: 0 }, dedupeKey: `test-agent-run:${id}:0`, maxAttempts: EXECUTION_MAX_ATTEMPTS }, tx)
+  await recordSpecsEvent(tx, deps.env, {
+    projectId: run.projectId,
+    verb: 'specs.test_agent_run.started',
+    objectType: 'test_run',
+    objectId: run.id,
+    source: actor.source,
+    actorUserId: actor.userId,
+    data: { projectId: run.projectId, runId: run.id, agentRunId: id, executions: executionIds.length, maxCostUsd, testAccounts: browserEnvironment !== null },
+    ...(actor.meta ? { meta: actor.meta } : {}),
+  })
+  return (await readAgentRun(tx, id)) as AgentRunRow
+}
+
+/** `POST …/agent-run/stop` (see the file comment). */
+export async function stopTestAgentRun(tx: OrgTx, env: TestsEnv, actor: TestsActor, run: RunRow, rights: { manage: boolean }): Promise<AgentRunRow> {
+  const row = await latestAgentRun(tx, run.id, { lock: true })
+  if (!row) throw new ApiError('not_found', 'The agent has not run on this test run.')
+  if (FINAL.has(row.status)) return row
+  if (row.startedBy !== actor.userId && !mayManageRun(run, actor, rights)) throw new ApiError('forbidden', "Only the person who started the agent, the run's owner or a project admin may stop it.")
+  const at = new Date(env.now())
+  await tx.named('tests.agent_run_stop')`
+    update test_agent_runs set status = 'stopped', error_code = 'stopped', stopped_by = ${actor.userId}, finished_at = ${at}, updated_at = ${at}
+    where org_id = ${tx.orgId} and id = ${row.id}`
+  await recordSpecsEvent(tx, env, {
+    projectId: row.projectId,
+    verb: 'specs.test_agent_run.stopped',
+    objectType: 'test_run',
+    objectId: row.runId,
+    source: actor.source,
+    actorUserId: actor.userId,
+    data: { projectId: row.projectId, runId: row.runId, agentRunId: row.id, done: row.position, executions: row.executionIds.length },
+    ...(actor.meta ? { meta: actor.meta } : {}),
+  })
+  const ended = (await readAgentRun(tx, row.id)) as AgentRunRow
+  await recordFinished(tx, env, ended)
+  return ended
+}
+
+// ── ending ──────────────────────────────────────────────────────────────────
+
+async function recordFinished(tx: OrgTx, env: TestsEnv, row: AgentRunRow): Promise<void> {
+  await recordSpecsEvent(tx, env, {
+    projectId: row.projectId,
+    verb: 'specs.test_agent_run.finished',
+    objectType: 'test_run',
+    objectId: row.runId,
+    source: 'system',
+    actorUserId: null,
+    data: {
+      projectId: row.projectId,
+      runId: row.runId,
+      agentRunId: row.id,
+      status: row.status as 'finished' | 'stopped' | 'failed',
+      errorCode: row.errorCode,
+      done: row.position,
+      executions: row.executionIds.length,
+      costUsd: Math.round(row.costUsd * 1_000_000) / 1_000_000,
+    },
+  })
+}
+
+type EndStatus = 'finished' | 'stopped' | 'failed'
+
+/** Ends the (locked) agent run in `tx` unless it already ended; returns the ended row. */
+async function endInTx(env: TestAgentEnv, tx: OrgTx, row: AgentRunRow, status: EndStatus, errorCode: TestAgentRunError | null): Promise<AgentRunRow | null> {
+  if (FINAL.has(row.status)) return null
+  const at = new Date(env.now())
+  await tx.named('tests.agent_run_end')`
+    update test_agent_runs set status = ${status}, error_code = ${status === 'finished' ? null : errorCode}, finished_at = ${at}, updated_at = ${at}
+    where org_id = ${tx.orgId} and id = ${row.id}`
+  const ended = (await readAgentRun(tx, row.id)) as AgentRunRow
+  await recordFinished(tx, env.tests(), ended)
+  return ended
+}
+
+/** Ends the agent run in its own transaction when it has not ended; logs why. */
+async function endRun(env: TestAgentEnv, orgId: string, agentRunId: string, status: EndStatus, errorCode: TestAgentRunError | null, detail?: string): Promise<AgentRunRow | null> {
+  const ended = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const row = await readAgentRun(tx, agentRunId, { lock: true })
+      return row ? endInTx(env, tx, row, status, errorCode) : null
+    },
+    { name: 'tests.agent_run.end' },
+  )
+  if (ended) logEnded(env, ended, detail)
+  return ended
+}
+
+function logEnded(env: TestAgentEnv, row: AgentRunRow, detail?: string): void {
+  env.logger.info('Agent run ended', {
+    event: 'tests.agent_run.ended',
+    agent_run_id: row.id,
+    org_id: row.orgId,
+    status: row.status,
+    ...(row.errorCode ? { error_code: row.errorCode } : {}),
+    ...(detail ? { detail } : {}),
+    done: row.position,
+    executions: row.executionIds.length,
+    cost_usd: Math.round(row.costUsd * 1_000_000) / 1_000_000,
+  })
+}
+
+const detailOf = (err: unknown): string => {
+  if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
+  if (err instanceof ApiError) return err.code
+  return err instanceof Error ? err.name : 'error'
+}
+
+// ── the execution job ───────────────────────────────────────────────────────
+
+/** The turn's token lives its timeout plus a minute, at most 15 minutes (HND-06's limit). */
+export function testTurnTokenSeconds(timeoutMs: number): number {
+  return Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(timeoutMs / 1000) + 60)
+}
+
+interface Turn {
+  row: AgentRunRow
+  execution: ExecutionRow
+  startedBy: string
+  organisation: string
+  projectKey: string
+  workspaceId: string | null
+  ownerUserId: string | null
+  repositoryIds: string[]
+  workspaceRepositoryIds: string[]
+  maxCostUsd: number
+}
+
+type PhaseOne = { kind: 'skip' } | { kind: 'ended'; row: AgentRunRow } | ({ kind: 'go' } & Turn)
+
+/** Moves the (locked) agent run past `position`: the next execution's job, or `finished` after the last. */
+async function advanceInTx(env: TestAgentEnv, tx: OrgTx, ctx: Pick<JobContext, 'queue'> | null, row: AgentRunRow, position: number): Promise<AgentRunRow | null> {
+  const next = position + 1
+  const at = new Date(env.now())
+  await tx.named('tests.agent_run_advance')`
+    update test_agent_runs set position = ${next}, current_execution_id = null, turn_started_at = null, turn_evidence = '{}', turn_recorded = false, updated_at = ${at}
+    where org_id = ${tx.orgId} and id = ${row.id}`
+  const moved = { ...row, position: next, currentExecutionId: null }
+  if (next >= row.executionIds.length) return endInTx(env, tx, moved, 'finished', null)
+  const queue = ctx?.queue ?? IN_TX
+  await queue.enqueue({ kind: EXECUTION_JOB, payload: { agentRunId: row.id, position: next }, dedupeKey: `test-agent-run:${row.id}:${next}`, maxAttempts: EXECUTION_MAX_ATTEMPTS }, tx)
+  return null
+}
+
+async function runExecution(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const env = testAgentEnv()
+  const agentRunId = String(payload.agentRunId ?? '')
+  const position = Number.isInteger(payload.position) ? Number(payload.position) : -1
+  const orgId = ctx.orgId
+  if (!orgId || !UUID.test(agentRunId) || position < 0) {
+    ctx.log.warn('Agent run job without an agent run', { event: 'tests.agent_run.invalid_payload' })
+    return
+  }
+  const one: PhaseOne = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<PhaseOne> => {
+      let row = await readAgentRun(tx, agentRunId, { lock: true })
+      if (!row || FINAL.has(row.status) || row.position !== position) return { kind: 'skip' }
+      const end = async (status: EndStatus, code: TestAgentRunError | null): Promise<PhaseOne> => {
+        const ended = await endInTx(env, tx, row as AgentRunRow, status, code)
+        return ended ? { kind: 'ended', row: ended } : { kind: 'skip' }
+      }
+      if (!row.startedBy) return end('failed', 'not_allowed')
+      const who = { orgId, userId: row.startedBy }
+      if (!env.flagEnabled('specs.tests_agent', who) || !env.flagEnabled('specs.tests', who)) return end('stopped', 'feature_disabled')
+      const run = await readRun(tx, row.runId)
+      if (!run || run.status !== 'in_progress') return end('stopped', 'run_not_in_progress')
+      if (row.costUsd >= row.maxCostUsd) return end('stopped', 'run_cost_limit')
+      const readiness = await agentReadiness(tx, row.projectId, { flagOn: true, canFix: false })
+      if (!readiness.ready) return end('failed', 'agent_not_ready')
+      if (!(await mayOnTests(tx, row.startedBy, row.projectId, 'tests.write'))) return end('failed', 'not_allowed')
+      const manage = mayManageRun(run, { userId: row.startedBy }, { manage: await mayOnTests(tx, row.startedBy, row.projectId, 'tests.manage') })
+      // an execution recorded meanwhile, given to someone else, or gone is passed over (its turn's job is the next one)
+      if (row.position >= row.executionIds.length) return end('finished', null)
+      const execution = await readExecution(tx, row.executionIds[row.position] as string)
+      const runnable = execution !== null && execution.runId === row.runId && execution.result === 'untested' && (manage || execution.testerId === null || execution.testerId === row.startedBy)
+      if (!execution || !runnable) {
+        const ended = await advanceInTx(env, tx, ctx, row, row.position)
+        return ended ? { kind: 'ended', row: ended } : { kind: 'skip' }
+      }
+      const at = new Date(env.now())
+      await tx.named('tests.agent_run_turn')`
+        update test_agent_runs set status = 'running', started_at = coalesce(started_at, ${at}), current_execution_id = ${execution.id}, turn_started_at = ${at},
+          turn_evidence = '{}', turn_recorded = false, updated_at = ${at}
+        where org_id = ${tx.orgId} and id = ${row.id}`
+      const deadline = at.getTime() + env.config.executionTimeoutMs + WATCHDOG_GRACE_MS
+      await ctx.queue.enqueue(
+        { kind: WATCHDOG_JOB, payload: { agentRunId, position, deadline }, dedupeKey: `test-agent-run-watchdog:${agentRunId}:${position}:${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
+        tx,
+      )
+      row = (await readAgentRun(tx, agentRunId)) as AgentRunRow
+      const [names] = await tx.named('tests.agent_run_names')<{ orgSlug: string; projectKey: string }>`
+        select o.slug as "orgSlug", p.key as "projectKey" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
+      const facts = await projectRunnerFacts(tx, row.projectId)
+      return {
+        kind: 'go',
+        row,
+        execution,
+        startedBy: row.startedBy as string,
+        organisation: names?.orgSlug ?? '',
+        projectKey: names?.projectKey ?? '',
+        workspaceId: facts.workspaceId,
+        ownerUserId: facts.ownerUserId,
+        repositoryIds: facts.repositoryIds,
+        workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        maxCostUsd: Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd)),
+      }
+    },
+    { name: 'tests.agent_run.execution' },
+  )
+  if (one.kind === 'ended') return logEnded(env, one.row)
+  if (one.kind !== 'go') return
+  await runTurn(env, ctx, one)
+}
+
+/** Ends the agent run `runner_unavailable` on the last attempt (or a refusal), else fails the PLT-02 job to be tried again. */
+async function unreachable(env: TestAgentEnv, ctx: JobContext, turn: Turn, err: unknown, detail: string): Promise<void> {
+  const permanent = err instanceof ApiError || (err instanceof RunnerCallError && err.reason === 'refused')
+  if (permanent || ctx.attempt >= ctx.maxAttempts) {
+    await endRun(env, turn.row.orgId, turn.row.id, 'failed', 'runner_unavailable', detail)
+    return
+  }
+  ctx.log.warn('Agent run: the runner could not be reached, the job is tried again', { event: 'tests.agent_run.runner_retry', agent_run_id: turn.row.id, org_id: turn.row.orgId, attempt: ctx.attempt, detail })
+  throw err
+}
+
+async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<void> {
+  const { row } = turn
+  let workspaceId = turn.workspaceId
+  if (!workspaceId) {
+    if (!turn.ownerUserId) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
+    try {
+      const ws = await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds })
+      workspaceId = ws.id
+      await env.db.withOrg(
+        row.orgId,
+        (tx) => tx.named('tests.agent_run.keep_workspace')`update spec_projects set agent_workspace_id = ${ws.id} where org_id = ${tx.orgId} and id = ${row.projectId}`,
+        { name: 'tests.agent_run.keep_workspace' },
+      )
+    } catch (err) {
+      return unreachable(env, ctx, turn, err, `workspace:${detailOf(err)}`)
+    }
+  } else {
+    await followProjectRepositories(env.runners, env.logger, row.orgId, workspaceId, turn, { agent_run_id: row.id })
+  }
+  const target: RunnerCallTarget = { orgId: row.orgId, workspaceId }
+  const actingFor = { userId: turn.startedBy }
+  let runnerWs: RunnerWorkspace
+  try {
+    runnerWs = await runnerWorkspaceId(env.runnerCalls, target, { service: SERVICE, actingFor })
+  } catch (err) {
+    return unreachable(env, ctx, turn, err, detailOf(err))
+  }
+  await env.db.withOrg(row.orgId, (tx) => tx.named('tests.agent_run.workspace')`update test_agent_runs set workspace_id = ${workspaceId} where org_id = ${tx.orgId} and id = ${row.id}`, { name: 'tests.agent_run.workspace' })
+  let token: string
+  try {
+    token = (
+      await issueInternalAgentToken(env.db, {
+        userId: turn.startedBy,
+        orgId: row.orgId,
+        projectId: row.projectId,
+        scopes: ['specs:read', 'specs:write'],
+        ttlSeconds: testTurnTokenSeconds(env.config.executionTimeoutMs),
+        now: new Date(env.now()),
+        testTurn: { agentRunId: row.id, executionId: turn.execution.id },
+      })
+    ).accessToken
+  } catch (err) {
+    return unreachable(env, ctx, turn, err, `token:${detailOf(err)}`)
+  }
+  let waiting = false
+  try {
+    await callAndWait(env, ctx, turn, { target, actingFor, runnerWs, token, onWait: () => (waiting = true) })
+  } finally {
+    if (!waiting) await revokeToken(env, row, token)
+  }
+}
+
+async function revokeToken(env: TestAgentEnv, row: Pick<AgentRunRow, 'id' | 'orgId'>, token: string): Promise<void> {
+  try {
+    await revokeInternalAgentToken(env.db, token, new Date(env.now()))
+  } catch (err) {
+    env.logger.warn('Agent run: the turn\'s token could not be revoked, it expires on its own', { event: 'tests.agent_run.token_revoke_failed', agent_run_id: row.id, org_id: row.orgId, error: err instanceof Error ? err.name : 'error' })
+  }
+}
+
+interface RunnerTurn {
+  target: RunnerCallTarget
+  actingFor: { userId: string }
+  runnerWs: RunnerWorkspace
+  token: string
+  onWait(): void
+}
+
+/** The request of one turn (the prompt built here, never by the runner). */
+export function turnRequest(env: Pick<TestAgentEnv, 'config' | 'mcpUrl' | 'idleMs'>, turn: Turn, token: string): SpecTestExecutionRequest {
+  const e = turn.execution
+  const { prompt, followUp } = buildTestExecutionPrompt({
+    organisation: turn.organisation,
+    project: turn.projectKey,
+    execution: { id: e.id, caseKey: testCaseKey(e.caseNumber), caseTitle: e.caseTitle, preconditions: e.casePreconditions, steps: e.caseSteps },
+    environmentUrl: turn.row.environmentUrl,
+    browserEnvironment: turn.row.browserEnvironment,
+    notes: turn.row.notes,
+    fileBugs: true,
+    minutes: Math.round(env.config.executionTimeoutMs / 60_000),
+  })
+  return {
+    runId: turn.row.id,
+    executionId: e.id,
+    prompt,
+    followUp,
+    environmentUrl: turn.row.environmentUrl,
+    mcp: { url: env.mcpUrl, token },
+    fileBugs: true,
+    maxCostUsd: Math.round(turn.maxCostUsd * 100) / 100 || 0.01,
+    timeoutMs: env.config.executionTimeoutMs,
+    // the checkouts folder holds the project's `.nexgile/browser.json` (its test accounts); none without repositories
+    ...(turn.repositoryIds.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
+    recording: 'webm',
+    ...(env.idleMs ? { idleMs: env.idleMs } : {}),
+  }
+}
+
+async function callAndWait(env: TestAgentEnv, ctx: JobContext, turn: Turn, rt: RunnerTurn): Promise<void> {
+  const { row } = turn
+  const request = turnRequest(env, turn, rt.token)
+  // the subscription is opened before the call, so the result cannot arrive before it
+  const abort = new AbortController()
+  const it = env.runnerCalls.subscribeRunner(rt.target, PUSH, { service: SERVICE, actingFor: rt.actingFor, signal: abort.signal })[Symbol.asyncIterator]()
+  const first = it.next()
+  first.catch(() => {})
+  let start: SpecTestExecutionStart
+  try {
+    const answer = await env.runnerCalls.callRunner<Partial<SpecTestExecutionStart>>(rt.target, 'specs:runTestExecution', [rt.runnerWs.id, request], {
+      service: SERVICE,
+      actingFor: rt.actingFor,
+      timeoutMs: START_CALL_TIMEOUT_MS,
+    })
+    start = { sessionId: typeof answer?.sessionId === 'string' ? answer.sessionId : null, continued: answer?.continued === true, toolsReachable: answer?.toolsReachable !== false }
+  } catch (err) {
+    abort.abort()
+    if (err instanceof RunnerCallError && err.reason === 'runner_error') {
+      if (/workspace not found/i.test(err.message)) forgetRunnerWorkspace(rt.target.workspaceId)
+      await endRun(env, row.orgId, row.id, 'failed', 'turn_failed', detailOf(err))
+      return
+    }
+    return unreachable(env, ctx, turn, err, detailOf(err))
+  }
+  if (!start.toolsReachable || !start.sessionId) {
+    // no turn ran: the runner could not reach the Specs tools (the agent could not record a result)
+    abort.abort()
+    await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'tools_unreachable')
+    await releaseAndClose(env, row, rt, turn.execution.id, true)
+    return
+  }
+  ctx.log.info('Agent run turn started', { event: 'tests.agent_run.turn_started', agent_run_id: row.id, org_id: row.orgId, position: row.position, attempt: ctx.attempt, continued: start.continued })
+  rt.onWait()
+  track(
+    waitForResult(env, turn, rt, { it, first, abort })
+      .catch((err) => {
+        env.logger.error('Agent run wait failed', { event: 'tests.agent_run.wait_failed', agent_run_id: row.id, org_id: row.orgId, error: err instanceof Error ? err.name : 'error' })
+      })
+      .finally(() => revokeToken(env, row, rt.token)),
+  )
+}
+
+// ── the wait ────────────────────────────────────────────────────────────────
+
+interface Subscription {
+  it: AsyncIterator<unknown>
+  first: Promise<IteratorResult<unknown>>
+  abort: AbortController
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0, ms)))
+
+/** Tells the runner to stop the run's turn (best effort; the turn's own limits stop it anyway). */
+async function cancelTurn(env: TestAgentEnv, row: AgentRunRow, rt: RunnerTurn): Promise<void> {
+  try {
+    await env.runnerCalls.callRunner(rt.target, 'specs:cancelTestExecution', [rt.runnerWs.id, row.id], { service: SERVICE, actingFor: rt.actingFor, wake: false, timeoutMs: 10_000 })
+  } catch (err) {
+    env.logger.info('Agent run: the runner was not told to stop the turn', { event: 'tests.agent_run.cancel_unsent', agent_run_id: row.id, org_id: row.orgId, detail: detailOf(err) })
+  }
+}
+
+/** Deletes the turn's files on the runner and, when the agent run ended, closes its session there (best effort). */
+async function releaseAndClose(env: TestAgentEnv, row: Pick<AgentRunRow, 'id' | 'orgId'>, rt: Pick<RunnerTurn, 'target' | 'actingFor' | 'runnerWs'>, executionId: string, close: boolean): Promise<void> {
+  const opts = { service: SERVICE, actingFor: rt.actingFor, wake: false, timeoutMs: 10_000 }
+  try {
+    await env.runnerCalls.callRunner(rt.target, 'specs:releaseTestExecutionEvidence', [rt.runnerWs.id, { runId: row.id, executionId }], opts)
+  } catch (err) {
+    env.logger.info('Agent run: the runner kept the turn\'s files (they go with its session)', { event: 'tests.agent_run.release_failed', agent_run_id: row.id, org_id: row.orgId, detail: detailOf(err) })
+  }
+  if (!close) return
+  try {
+    await env.runnerCalls.callRunner(rt.target, 'specs:closeTestRun', [rt.runnerWs.id, row.id], opts)
+  } catch (err) {
+    env.logger.info('Agent run: the runner\'s session was not closed (it closes when idle)', { event: 'tests.agent_run.close_failed', agent_run_id: row.id, org_id: row.orgId, detail: detailOf(err) })
+  }
+}
+
+type Interrupt = { status: EndStatus; code: TestAgentRunError | null } | null
+
+async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub: Subscription): Promise<void> {
+  const { row } = turn
+  const executionId = turn.execution.id
+  const pollMs = env.waitPollMs ?? 2_000
+  const flagPollMs = env.flagPollMs ?? 10_000
+  let deadline = Date.now() + env.config.executionTimeoutMs + WAIT_GRACE_MS
+  let lastFlag = Date.now()
+  let next = sub.first
+  let canceled = false
+  try {
+    for (;;) {
+      const left = deadline - Date.now()
+      if (left <= 0) {
+        if (canceled) {
+          // stopped and the runner did not hand its result back: its files go with its session
+          await releaseAndClose(env, row, rt, executionId, true)
+          return
+        }
+        await cancelTurn(env, row, rt)
+        await recordBlocked(env, turn, BLOCKED_COMMENTS.timeout(Math.round(env.config.executionTimeoutMs / 60_000)))
+        await endRun(env, row.orgId, row.id, 'failed', 'lost', 'no_answer')
+        await releaseAndClose(env, row, rt, executionId, true)
+        return
+      }
+      const step = await Promise.race([
+        next.then(
+          (r) => ({ type: 'value' as const, r }),
+          (e: unknown) => ({ type: 'error' as const, e }),
+        ),
+        sleep(Math.min(pollMs, left)).then(() => ({ type: 'tick' as const })),
+      ])
+      if (step.type === 'value') {
+        if (step.r.done) {
+          await endRun(env, row.orgId, row.id, 'failed', 'lost', 'subscription_closed')
+          return
+        }
+        const result = specTestExecutionResultOf(step.r.value)
+        if (!result || result.runId !== row.id || result.executionId !== executionId) {
+          next = sub.it.next()
+          continue
+        }
+        sub.abort.abort()
+        await processResult(env, turn, rt, result)
+        return
+      }
+      if (step.type === 'error') {
+        await cancelTurn(env, row, rt)
+        await endRun(env, row.orgId, row.id, 'failed', 'lost', detailOf(step.e))
+        await releaseAndClose(env, row, rt, executionId, true)
+        return
+      }
+      if (canceled) continue
+      const interrupt = await interruptOf(env, turn, Date.now() - lastFlag >= flagPollMs)
+      if (Date.now() - lastFlag >= flagPollMs) lastFlag = Date.now()
+      if (interrupt !== undefined) {
+        // Stop, the kill switch, or the test run deleted or ended: the turn stops, and its result (canceled) still
+        // comes with the evidence so far; the wait takes it for a little while, then lets go
+        if (interrupt) await endRun(env, row.orgId, row.id, interrupt.status, interrupt.code)
+        await cancelTurn(env, row, rt)
+        canceled = true
+        deadline = Math.min(deadline, Date.now() + CANCEL_WAIT_MS)
+      }
+    }
+  } finally {
+    sub.abort.abort()
+    void sub.it.return?.().catch(() => {})
+  }
+}
+
+/**
+ * What stops the turn now: `undefined` nothing; `null` the agent run already ended (Stop) or moved on; else how to
+ * end it (the kill switch, read when `flags` is true; the test run deleted or no longer In progress).
+ */
+async function interruptOf(env: TestAgentEnv, turn: Turn, flags: boolean): Promise<Interrupt | undefined> {
+  const { row } = turn
+  const now = await env.db.withOrg(
+    row.orgId,
+    async (tx) => {
+      const current = await readAgentRun(tx, row.id)
+      const run = current ? await readRun(tx, current.runId) : null
+      return { current, runLive: run !== null && run.status === 'in_progress' }
+    },
+    { name: 'tests.agent_run.status' },
+  )
+  if (!now.current || FINAL.has(now.current.status) || now.current.currentExecutionId !== turn.execution.id) return null
+  if (!now.runLive) return { status: 'stopped', code: 'run_not_in_progress' }
+  if (flags) {
+    const who = { orgId: row.orgId, userId: turn.startedBy }
+    if (!env.flagEnabled('specs.tests_agent', who) || !env.flagEnabled('specs.tests', who)) return { status: 'stopped', code: 'feature_disabled' }
+  }
+  return undefined
+}
+
+/** A test agent turn's actor: the person who started the agent run, source `agent`, the agent run as its reference. */
+const agentActorOf = (turn: Pick<Turn, 'startedBy' | 'row'>): TestsActor => ({ userId: turn.startedBy, source: 'agent', sourceRef: testAgentSourceRef({ agentRunId: turn.row.id }) })
+
+/**
+ * Records the turn's execution Blocked with `comment` when it is still Untested, its run In progress, and the person
+ * who started the agent run may still record it (else nothing). Returns whether it recorded.
+ */
+async function recordBlocked(env: TestAgentEnv, turn: Turn, comment: string): Promise<boolean> {
+  const { row } = turn
+  try {
+    return await env.db.withOrg(
+      row.orgId,
+      async (tx) => {
+        const e = await readExecution(tx, turn.execution.id, { forUpdate: true })
+        if (!e || e.result !== 'untested' || e.runStatus !== 'in_progress') return false
+        if (!(await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.write'))) return false
+        const manage = await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.manage')
+        if (!manage && e.runOwnerId !== turn.startedBy && e.testerId !== null && e.testerId !== turn.startedBy) return false
+        await updateTestExecution(tx, env.tests(), agentActorOf(turn), e.id, { version: e.version, result: 'blocked', comment }, { manage })
+        return true
+      },
+      { userId: turn.startedBy, name: 'tests.agent_run.blocked' },
+    )
+  } catch (err) {
+    env.logger.warn('Agent run: the execution could not be recorded Blocked', { event: 'tests.agent_run.blocked_failed', agent_run_id: row.id, org_id: row.orgId, detail: detailOf(err) })
+    return false
+  }
+}
+
+const usd = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(v, 1_000_000) : 0)
+
+/** The turn's result (see the file comment). */
+async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, result: SpecTestExecutionResult): Promise<void> {
+  const { row } = turn
+  const executionId = turn.execution.id
+  const cost = usd(result.usage?.costUsd)
+  // the cost first, whatever happened to the agent run meanwhile
+  const now = await env.db.withOrg(
+    row.orgId,
+    async (tx) => {
+      await tx.named('tests.agent_run_cost')`update test_agent_runs set cost_usd = cost_usd + ${cost}, updated_at = now() where org_id = ${tx.orgId} and id = ${row.id}`
+      return readAgentRun(tx, row.id)
+    },
+    { name: 'tests.agent_run.cost' },
+  )
+  const onIt = now !== null && now.status === 'running' && now.currentExecutionId === executionId
+  const recorded = result.recorded || (now?.currentExecutionId === executionId && now.turnRecorded)
+  let failed: { code: TestAgentRunError; detail: string } | null = null
+  if (!recorded && onIt) {
+    if (result.kind === 'error' && result.error === 'timeout') await recordBlocked(env, turn, BLOCKED_COMMENTS.timeout(Math.round(env.config.executionTimeoutMs / 60_000)))
+    else if (result.kind === 'error' && result.error === 'cost_limit') await recordBlocked(env, turn, BLOCKED_COMMENTS.cost(turn.maxCostUsd))
+    else if (result.kind === 'done') await recordBlocked(env, turn, BLOCKED_COMMENTS.noRecord())
+    else if (result.error === 'tools_unreachable' || result.error === 'browser_unavailable') failed = { code: 'runner_unavailable', detail: result.error }
+    else failed = { code: 'turn_failed', detail: result.error ?? 'turn_failed' }
+  }
+  const names = now?.currentExecutionId === executionId ? now.turnEvidence : []
+  const stored = await storeEvidence(env, turn, rt, result.evidence ?? [], names)
+  env.logger.info('Agent run turn ended', {
+    event: 'tests.agent_run.turn_ended',
+    agent_run_id: row.id,
+    org_id: row.orgId,
+    position: row.position,
+    kind: result.kind,
+    ...(result.error ? { error: result.error } : {}),
+    recorded,
+    evidence_stored: stored.stored,
+    evidence_skipped: stored.skipped,
+    cost_usd: cost,
+    tool_calls: Number.isFinite(result.usage?.toolCalls) ? result.usage.toolCalls : 0,
+  })
+  let close = true
+  if (failed) {
+    await endRun(env, row.orgId, row.id, 'failed', failed.code, failed.detail)
+  } else if (onIt) {
+    const ended = await env.db.withOrg(
+      row.orgId,
+      async (tx) => {
+        const current = await readAgentRun(tx, row.id, { lock: true })
+        if (!current || current.status !== 'running' || current.currentExecutionId !== executionId) return null
+        return advanceInTx(env, tx, null, current, current.position)
+      },
+      { name: 'tests.agent_run.advance' },
+    )
+    if (ended) logEnded(env, ended)
+    // the session stays for the next execution (its page and sign-ins) unless the agent run ended
+    close = ended !== null
+  }
+  await releaseAndClose(env, row, rt, executionId, close)
+}
+
+// ── evidence ────────────────────────────────────────────────────────────────
+
+/** The first bytes each evidence format starts with. */
+const MAGIC: Readonly<Record<string, (b: Uint8Array) => boolean>> = {
+  'video/webm': (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
+  'image/gif': (b) => b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38,
+  'image/png': (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+}
+
+/** Which of the turn's files become evidence: those the agent named (else the runner's own recording), and the final screenshot. */
+export function evidenceToStore(files: readonly SpecTestExecutionEvidence[], named: readonly string[]): SpecTestExecutionEvidence[] {
+  const recordings = files.filter((f) => f.kind === 'recording')
+  const wanted = new Set(named)
+  const picked = wanted.size > 0 ? recordings.filter((f) => wanted.has(f.name)) : recordings.slice(0, 1)
+  return [...picked, ...files.filter((f) => f.kind === 'screenshot')]
+}
+
+/** Stores the turn's evidence on its execution when the execution has a result (see the file comment). */
+async function storeEvidence(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, files: readonly SpecTestExecutionEvidence[], named: readonly string[]): Promise<{ stored: number; skipped: number }> {
+  const { row } = turn
+  const executionId = turn.execution.id
+  const out = { stored: 0, skipped: 0 }
+  const wanted = evidenceToStore(files, named)
+  if (wanted.length === 0) return out
+  // only an execution that has a result now (the agent's, or Blocked) in a run that is not Completed
+  const open = await env.db.withOrg(
+    row.orgId,
+    async (tx) => {
+      const e = await readExecution(tx, executionId)
+      return e !== null && e.result !== 'untested' && e.runStatus !== 'completed' ? await evidenceCountOf(tx, executionId) : null
+    },
+    { name: 'tests.agent_run.evidence_open' },
+  )
+  if (open === null) return out
+  let room = ATTACHMENT_LIMITS.perTestExecution - open
+  const caseKey = testCaseKey(turn.execution.caseNumber)
+  for (const file of wanted) {
+    const type = file.contentType
+    if (room <= 0 || !isEvidenceAttachmentType(type) || !MAGIC[type] || !Number.isSafeInteger(file.bytes) || file.bytes <= 0 || file.bytes > attachmentMaxBytes(type)) {
+      out.skipped++
+      env.logger.info('Agent run: an evidence file was left out', { event: 'tests.agent_run.evidence_skipped', agent_run_id: row.id, org_id: row.orgId, reason: room <= 0 ? 'limit' : file.bytes > attachmentMaxBytes(type) ? 'too_large' : 'type', bytes: file.bytes })
+      continue
+    }
+    try {
+      const ok = await storeOne(env, turn, rt, file, `${caseKey}-${file.name}`)
+      if (ok) {
+        out.stored++
+        room--
+      } else out.skipped++
+    } catch (err) {
+      out.skipped++
+      env.logger.warn('Agent run: an evidence file could not be stored', { event: 'tests.agent_run.evidence_failed', agent_run_id: row.id, org_id: row.orgId, detail: detailOf(err) })
+    }
+  }
+  return out
+}
+
+/** Reads one file from the runner in parts into PLT-17, then adds its attachment; false when it was refused on the way. */
+async function storeOne(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, file: SpecTestExecutionEvidence, name: string): Promise<boolean> {
+  const { row } = turn
+  const executionId = turn.execution.id
+  const chunkBytes = Math.min(env.evidenceChunkBytes ?? SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES, SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES)
+  const read = async (offset: number): Promise<{ bytes: Uint8Array; chunk: SpecTestExecutionEvidenceChunk }> => {
+    const chunk = await env.runnerCalls.callRunner<SpecTestExecutionEvidenceChunk>(
+      rt.target,
+      'specs:testExecutionEvidence',
+      [rt.runnerWs.id, { runId: row.id, executionId, name: file.name, offset, maxBytes: chunkBytes }],
+      { service: SERVICE, actingFor: rt.actingFor, wake: false, timeoutMs: 60_000 },
+    )
+    if (!chunk || typeof chunk.data !== 'string' || chunk.offset !== offset || !Number.isSafeInteger(chunk.totalBytes)) throw new RunnerCallError('runner_error', 'bad evidence chunk', 'bad_chunk')
+    const bytes = new Uint8Array(Buffer.from(chunk.data, 'base64'))
+    if (bytes.byteLength !== chunk.bytes || chunk.totalBytes !== file.bytes || offset + bytes.byteLength > file.bytes) throw new RunnerCallError('runner_error', 'bad evidence chunk', 'bad_size')
+    if (bytes.byteLength === 0 && !chunk.done) throw new RunnerCallError('runner_error', 'empty evidence chunk', 'empty_chunk')
+    return { bytes, chunk }
+  }
+  const head = await read(0)
+  if (!MAGIC[file.contentType]?.(head.bytes)) {
+    env.logger.warn('Agent run: an evidence file is not what it says it is', { event: 'tests.agent_run.evidence_refused', agent_run_id: row.id, org_id: row.orgId, content_type: file.contentType })
+    return false
+  }
+  let offset = head.bytes.byteLength
+  let done = head.chunk.done
+  let first: Uint8Array | null = head.bytes
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (first) {
+        controller.enqueue(first)
+        first = null
+        if (done) controller.close()
+        return
+      }
+      if (done) return controller.close()
+      const part = await read(offset)
+      offset += part.bytes.byteLength
+      done = part.chunk.done
+      if (part.bytes.byteLength > 0) controller.enqueue(part.bytes)
+      if (done) {
+        if (offset !== file.bytes) controller.error(new RunnerCallError('runner_error', 'evidence ended early', 'short_file'))
+        else controller.close()
+      }
+    },
+  })
+  const id = Bun.randomUUIDv7()
+  let object: Awaited<ReturnType<TestAgentEnv['objects']['putFromServer']>>
+  try {
+    object = await env.objects.putFromServer({ orgId: row.orgId, class: 'spec_attachment', fileName: name, contentType: file.contentType, body, createdBy: turn.startedBy, ownerRef: `spec_attachment:${id}` })
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'quota_exceeded') {
+      env.logger.info('Agent run: an evidence file was left out (storage quota)', { event: 'tests.agent_run.evidence_skipped', agent_run_id: row.id, org_id: row.orgId, reason: 'quota_exceeded', bytes: file.bytes })
+      return false
+    }
+    throw err
+  }
+  if (object.sizeBytes !== file.bytes) {
+    await env.db.withOrg(row.orgId, (tx) => env.objects.delete(tx, row.orgId, object.id), { name: 'tests.agent_run.evidence_drop' })
+    throw new RunnerCallError('runner_error', 'evidence size changed', 'size_mismatch')
+  }
+  return env.db.withOrg(
+    row.orgId,
+    async (tx) => {
+      // as an upload: the execution and its run locked first; not once Completed, reset to Untested or full
+      const e = await readExecution(tx, executionId, { forUpdate: true })
+      if (!e || e.result === 'untested' || e.runStatus === 'completed' || (await evidenceCountOf(tx, executionId)) >= ATTACHMENT_LIMITS.perTestExecution) {
+        await env.objects.delete(tx, row.orgId, object.id)
+        return false
+      }
+      const actor = { userId: turn.startedBy, source: 'agent' as const }
+      await addServerEvidence(tx, env.tests().audit, { id, projectId: e.projectId, executionId, name, contentType: file.contentType, sizeBytes: object.sizeBytes, sha256: object.sha256 ?? '', objectId: object.id }, actor)
+      await recordEvidenceChange(tx, executionId, actor, true, new Date(env.now()))
+      return true
+    },
+    { userId: turn.startedBy, name: 'tests.agent_run.evidence' },
+  )
+}
+
+// ── the watchdog ────────────────────────────────────────────────────────────
+
+async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const env = testAgentEnv()
+  const agentRunId = String(payload.agentRunId ?? '')
+  const position = Number.isInteger(payload.position) ? Number(payload.position) : -1
+  const orgId = ctx.orgId
+  if (!orgId || !UUID.test(agentRunId) || position < 0) return
+  const planned = typeof payload.deadline === 'number' ? payload.deadline : 0
+  const nowMs = ctx.now().getTime()
+  const ended = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const row = await readAgentRun(tx, agentRunId, { lock: true })
+      if (!row || row.status !== 'running' || row.position !== position || !row.currentExecutionId) return null
+      // a later attempt of the same turn started after this watchdog was set: its own deadline counts
+      const due = Math.max(planned, row.turnStartedAt ? row.turnStartedAt.getTime() + env.config.executionTimeoutMs + WATCHDOG_GRACE_MS : 0)
+      if (due > nowMs) {
+        await ctx.queue.enqueue({ kind: WATCHDOG_JOB, payload: { agentRunId, position, deadline: due }, dedupeKey: `test-agent-run-watchdog:${agentRunId}:${position}:at:${due}`, maxAttempts: 3, runAt: new Date(due) }, tx)
+        return null
+      }
+      return endInTx(env, tx, row, 'failed', 'lost')
+    },
+    { name: 'tests.agent_run.watchdog' },
+  )
+  if (!ended) return
+  logEnded(env, ended, 'watchdog')
+  if (ended.workspaceId && ended.startedBy) {
+    const target = { orgId, workspaceId: ended.workspaceId }
+    const actingFor = { userId: ended.startedBy }
+    const ws = await runnerWorkspaceId(env.runnerCalls, target, { service: SERVICE, actingFor, wake: false }).catch(() => null)
+    if (ws) {
+      await cancelTurn(env, ended, { target, actingFor, runnerWs: ws, token: '', onWait: () => {} })
+      await releaseAndClose(env, ended, { target, actingFor, runnerWs: ws }, ended.currentExecutionId as string, true)
+    }
+  }
+}
+
+/** The worker's agent run jobs: one execution's turn, and the watchdog of a lost turn. */
+export function registerTestAgentJobs(registry: JobRegistry): void {
+  if (!registry.has(EXECUTION_JOB)) {
+    registry.register(EXECUTION_JOB, { samplePayload: { agentRunId: '01a2273d-97a2-7000-9e62-918f72541cb5', position: 0 }, maxAttempts: EXECUTION_MAX_ATTEMPTS, handler: runExecution })
+  }
+  if (!registry.has(WATCHDOG_JOB)) {
+    registry.register(WATCHDOG_JOB, { samplePayload: { agentRunId: '01a2273d-97a2-7000-9e62-918f72541cb5', position: 0, deadline: 1_764_000_000_000 }, maxAttempts: 3, handler: watchdog })
+  }
+}
+
+/** The agent run environment from platform-api's dependencies (main.ts). */
+export function testAgentEnvOf(deps: {
+  db: Db
+  config: { specsTestAgent: SpecsTestAgentConfig; specsAgent: { mcpUrl: string } }
+  now: () => number
+  logger: Logger
+  flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests', ctx: { orgId: string; userId?: string }): boolean }
+  runnerCalls: RunnerCallDeps
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  objects: Pick<ObjectsService, 'putFromServer' | 'delete'>
+  tests: () => TestsEnv
+}): TestAgentEnv {
+  return {
+    db: deps.db,
+    config: deps.config.specsTestAgent,
+    now: deps.now,
+    logger: deps.logger,
+    flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
+    runnerCalls: deps.runnerCalls,
+    runners: deps.runners,
+    objects: deps.objects,
+    tests: deps.tests,
+    mcpUrl: deps.config.specsAgent.mcpUrl,
+  }
+}

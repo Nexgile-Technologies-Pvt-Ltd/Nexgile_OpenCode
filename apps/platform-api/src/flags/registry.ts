@@ -499,6 +499,10 @@ export const FLAGS = [
         'specs.testExecutions.attachments',
         'specs.testExecutions.get',
         'specs.testExecutions.update',
+        // TST-4: the test agent
+        'specs.testRuns.agentRunGet',
+        'specs.testRuns.agentRun',
+        'specs.testRuns.agentRunStop',
         // TST-5: bugs
         'specs.testBugs.list',
         'specs.testBugs.create',
@@ -514,6 +518,17 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'mcp/tools/list-test-cases.ts, get-test-case.ts and file-bug.ts (feature_disabled), specs/attachments.ts (an upload to a test case, an execution or a bug answers 403 feature_disabled), testing/bugs.ts (the resolution job skips while off) and the web app (the Tests tab)',
+  },
+  {
+    key: 'specs.tests_agent',
+    description:
+      "Run with agent on a test run (TST-4): while off, starting an agent run answers 403 feature_disabled (the web app hides the button), an agent run that runs stops before its next execution and its current turn within 10 seconds (the run ends stopped / feature_disabled, the rest stays Untested), and record_test_result refuses with forbidden. Results the agent recorded and their evidence stay; Tests (specs.tests) keeps working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: { routes: ['specs.testRuns.agentRun'] },
+    enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn) and the web app (Run with agent)',
   },
   {
     key: 'cloud.uploads',

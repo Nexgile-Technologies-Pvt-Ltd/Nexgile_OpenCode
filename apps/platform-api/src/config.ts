@@ -272,6 +272,8 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  /** Run with agent (TST-4.2): the time and cost limits of the test agent's turns and runs. */
+  specsTestAgent: SpecsTestAgentConfig
   drift: DriftConfig
   /** Feedback and themes (SAG-05 step 10). */
   feedback: FeedbackConfig
@@ -835,6 +837,25 @@ export interface SpecsAgentConfig {
   chatCommentsPerTurn: number
 }
 
+/**
+ * Run with agent (TST-4.2, testing/agent-run.ts): one turn per execution of a test run in the project's agent workspace.
+ * The defaults are `TEST_AGENT_LIMITS` of `@nexgile/platform-client`.
+ */
+export interface SpecsTestAgentConfig {
+  /**
+   * SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS: the wall time of one execution's turn; the runner stops it there and the
+   * execution is recorded Blocked ("stopped at the time limit"). 60000 to 840000 (the turn's token lives this plus a
+   * minute, at most 15 minutes). Default 600000 (10 minutes).
+   */
+  executionTimeoutMs: number
+  /** SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD: the cap of one execution's turn; Blocked ("cost limit") at it. Default 1.00. */
+  executionMaxCostUsd: number
+  /** SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS: executions one agent run takes (1 to 100). Default 100. */
+  runMaxExecutions: number
+  /** SPECS_TEST_AGENT_RUN_MAX_COST_USD: what one agent run may cost; no execution starts once it spent this. Default 20.00. */
+  runMaxCostUsd: number
+}
+
 /** Drift checks on pull requests (SAG-06 step 6). */
 export interface DriftConfig {
   /** DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: drift checks one repository may start in an hour; more complete `skipped`. Default 20. */
@@ -1345,6 +1366,10 @@ const EnvSchema = z.object({
   SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN: int(1, 2000).default(200),
   SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN: int(1, 500).default(30),
   SPECS_AGENT_CHAT_COMMENTS_PER_TURN: int(1, 500).default(20),
+  SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS: int(60_000, 840_000).default(600_000),
+  SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD: usd(100).default(1),
+  SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS: int(1, 100).default(100),
+  SPECS_TEST_AGENT_RUN_MAX_COST_USD: usd(10_000).default(20),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
@@ -2874,6 +2899,12 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatDocumentsPerTurn: e.SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN,
       chatCommentsPerTurn: e.SPECS_AGENT_CHAT_COMMENTS_PER_TURN,
     },
+    specsTestAgent: {
+      executionTimeoutMs: e.SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS,
+      executionMaxCostUsd: e.SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD,
+      runMaxExecutions: e.SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS,
+      runMaxCostUsd: e.SPECS_TEST_AGENT_RUN_MAX_COST_USD,
+    },
     drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
     feedback: { submitterRetentionDays: e.FEEDBACK_SUBMITTER_RETENTION_DAYS },
     automations: { disabled: e.AUTOMATIONS_DISABLED, orgRunsPerHour: e.AUTOMATION_ORG_RUNS_PER_HOUR, projectMax: e.AUTOMATION_PROJECT_MAX },
@@ -3017,6 +3048,10 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_agent_org_daily_cost_usd: config.specsAgent.orgDailyCostUsd,
     specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
     specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
+    specs_test_agent_execution_timeout_ms: config.specsTestAgent.executionTimeoutMs,
+    specs_test_agent_execution_max_cost_usd: config.specsTestAgent.executionMaxCostUsd,
+    specs_test_agent_run_max_executions: config.specsTestAgent.runMaxExecutions,
+    specs_test_agent_run_max_cost_usd: config.specsTestAgent.runMaxCostUsd,
     hnd_cloud_run_default_budget_usd: config.handoff.defaultBudgetUsd,
     hnd_cloud_run_max_budget_usd: config.handoff.maxBudgetUsd,
     hnd_cloud_runs_per_person_per_hour: config.handoff.personRunsPerHour,

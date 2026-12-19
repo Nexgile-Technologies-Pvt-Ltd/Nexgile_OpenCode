@@ -11,6 +11,7 @@ import {
   SPECS_MCP_ERROR_CODES,
   SPECS_MCP_LIMITS,
   SPECS_MCP_READ_TOOLS,
+  SPECS_MCP_TEST_ONLY_TOOLS,
   SPECS_MCP_TOOL_NAMES,
   SPECS_MCP_TOOLS,
   SPECS_MCP_WRITE_TOOLS,
@@ -66,10 +67,11 @@ const VALID: Record<string, Record<string, unknown>> = {
   get_workflow_state: { organisation: 'acme', project: 'NEX', workflow: 'get_started' },
   set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
   file_bug: { execution: DOC, title: 'Checkout total is wrong', description: '## What went wrong\n\nThe total ignores the coupon.\n\n1. Add a coupon\n2. Open checkout' },
+  record_test_result: { execution: DOC, result: 'fail', comment: '**Expected:** the total drops by 10 %\n**Actual:** it stays the same 🙁', evidence: ['recording.webm', 'final-screenshot.png'] },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("thirty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one and BRN-1.1's one), snake_case, each read or write, with a title and a description", () => {
+  test("thirty-nine tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one and TST-4's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -108,6 +110,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_workflow_state',
       'set_workflow_state',
       'file_bug',
+      'record_test_result',
       'submit_feedback',
     ])
     for (const name of SPECS_MCP_TOOL_NAMES) {
@@ -289,8 +292,35 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(def.output.safeParse({ ...answer, repositories: many }).success).toBe(false)
   })
 
+  test("TST-4: record_test_result is the test agent's alone: one execution, a recordable result, the turn's evidence names", () => {
+    expect(SPECS_MCP_TEST_ONLY_TOOLS).toEqual(['record_test_result'])
+    const def = SPECS_MCP_TOOLS.record_test_result
+    expect(def.access).toBe('write')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('record_test_result')
+    const input = def.input
+    expect(input.safeParse({ execution: DOC, result: 'pass' }).success).toBe(true)
+    for (const result of ['pass', 'fail', 'blocked', 'skipped', 'invalid']) expect(input.safeParse({ execution: DOC, result, comment: 'why' }).success).toBe(true)
+    // Untested is never the agent's to record, and the execution is an id
+    expect(input.safeParse({ execution: DOC, result: 'untested' }).success).toBe(false)
+    expect(input.safeParse({ execution: 'TC-12', result: 'pass' }).success).toBe(false)
+    expect(input.safeParse({ result: 'pass' }).success).toBe(false)
+    // the comment's limit, and multi-line text with other scripts and emoji
+    expect(input.safeParse({ execution: DOC, result: 'fail', comment: 'x'.repeat(20_000) }).success).toBe(true)
+    expect(input.safeParse({ execution: DOC, result: 'fail', comment: 'x'.repeat(20_001) }).success).toBe(false)
+    expect(input.safeParse({ execution: DOC, result: 'blocked', comment: 'Шаг 2: 登录失败 🚫\nsecond line' }).success).toBe(true)
+    // evidence: the runner's file names only, at most six
+    expect(input.safeParse({ execution: DOC, result: 'pass', evidence: ['recording.webm', 'recording-2.gif', 'final-screenshot.jpg'] }).success).toBe(true)
+    for (const name of ['../etc/passwd', 'recording.mp4', 'recording-1.webm', 'recording-10.webm', 'final-screenshot.webp', 'RECORDING.webm', '']) {
+      expect({ name, ok: input.safeParse({ execution: DOC, result: 'pass', evidence: [name] }).success }).toEqual({ name, ok: false })
+    }
+    expect(input.safeParse({ execution: DOC, result: 'pass', evidence: Array.from({ length: 7 }, () => 'recording.webm') }).success).toBe(false)
+    const output = def.output
+    expect(output.safeParse({ execution: { id: DOC, result: 'fail', recordedSource: 'agent' }, evidence: ['recording.webm'] }).success).toBe(true)
+    expect(output.safeParse({ execution: { id: DOC, result: 'fail', recordedSource: 'person' }, evidence: [] }).success).toBe(false)
+  })
+
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input

@@ -39,7 +39,7 @@ describe('the registry', () => {
     // not); HND-02: so is Run in cloud (reading and stopping runs are not); SPC-17: an attachment upload is behind
     // OPS-16's cloud.uploads (reading attachments is not); SAG-02: adding knowledge files is behind specs.knowledge; SPC-09:
     // checking links and searching repository paths are behind specs.repo_sync
-    const own: Record<string, string> = {
+    const own: Record<string, string | string[]> = {
       'specs.agentJobs.create': 'specs.agent_drafting',
       // SAG-09: starting an Ask the agent chat and sending a message (reading, applying and deleting are not)
       'specs.agentChats.create': 'specs.agent_chat',
@@ -99,6 +99,10 @@ describe('the registry', () => {
       'specs.testRuns.executions': 'specs.tests',
       'specs.testRuns.assign': 'specs.tests',
       'specs.testRuns.export': 'specs.tests',
+      // TST-4.2: Run with agent's start also needs its own kill switch; reading it and Stop do not
+      'specs.testRuns.agentRunGet': 'specs.tests',
+      'specs.testRuns.agentRun': ['specs.tests', 'specs.tests_agent'],
+      'specs.testRuns.agentRunStop': 'specs.tests',
       'specs.testExecutions.attachments': 'specs.tests',
       'specs.testExecutions.get': 'specs.tests',
       'specs.testExecutions.update': 'specs.tests',
@@ -115,7 +119,7 @@ describe('the registry', () => {
       'specs.testBugs.comment': 'specs.tests',
       'specs.testBugs.attachments': 'specs.tests',
     }
-    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
+    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])

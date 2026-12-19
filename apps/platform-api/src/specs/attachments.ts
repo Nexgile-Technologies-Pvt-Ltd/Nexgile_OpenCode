@@ -454,6 +454,33 @@ export async function addImportedImage(
   await recordAttachment(tx, audit, 'specs.attachment.added', (await readAttachment(tx, a.id))!, actor)
 }
 
+/**
+ * TST-4.2: a file a test agent turn made on the runner (its recording or final screenshot), stored by the server as the
+ * execution's evidence (testing/agent-run.ts): its type and size were checked and its bytes put with PLT-17's
+ * `putFromServer`, so it is `ready` at once (activity and audit `specs.attachment.added`; the caller writes the
+ * execution's history with `recordEvidenceChange`). The caller holds the execution's lock.
+ */
+export async function addServerEvidence(
+  tx: OrgTx,
+  audit: AuditSink,
+  a: { id: string; projectId: string; executionId: string; name: string; contentType: string; sizeBytes: number; sha256: string; objectId: string },
+  actor: { userId: string | null; source: SpecsEventSource },
+): Promise<void> {
+  await tx.named('specs.attachments.insert_server_evidence')`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, object_id, status, created_by, created_at, ready_at)
+    values (${a.id}, ${tx.orgId}, ${a.projectId}, 'test_execution', ${a.executionId}, null, ${a.name}, ${a.contentType}, ${a.sizeBytes}, ${a.sha256},
+            ${a.objectId}, 'ready', ${actor.userId}, now(), now())`
+  await recordAttachment(tx, audit, 'specs.attachment.added', (await readAttachment(tx, a.id))!, actor)
+}
+
+/** TST-4.2: the execution's evidence files that count toward `ATTACHMENT_LIMITS.perTestExecution` (not deleted, not refused). */
+export async function evidenceCountOf(tx: OrgTx, executionId: string): Promise<number> {
+  const [row] = await tx.named('specs.attachments.evidence_count')<{ n: number }>`
+    select count(*)::int as n from spec_attachments
+    where org_id = ${tx.orgId} and target_type = 'test_execution' and target_id = ${executionId} and deleted_at is null and status <> 'refused'`
+  return row?.n ?? 0
+}
+
 // ── the upload ──────────────────────────────────────────────────────────────
 
 interface LockedTarget {

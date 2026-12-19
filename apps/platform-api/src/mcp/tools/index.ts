@@ -14,11 +14,12 @@
  * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off). TST-5 added the write tool
  * `file_bug`, agent-only too (TST-4's test agent files bugs with it). AGT-6 added the read tool `read_shared_chats`
  * (the chats shared on a work item), for every client. BRN-1.1 added the read tool `get_code_index_status`, for every
- * client.
+ * client. TST-4 added `record_test_result`, registered only for a test agent turn's token (`testOnly`), which lists
+ * `get_test_case`, `record_test_result` and `file_bug` and nothing else.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
+import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -44,6 +45,7 @@ import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSharedChatsTool } from './read-shared-chats.ts'
 import { readSkillTool } from './read-skill.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
+import { recordTestResultTool } from './record-test-result.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
 import { searchSpecsTool } from './search-specs.ts'
 import { submitFeedbackTool } from './submit-feedback.ts'
@@ -58,8 +60,8 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * AGT-3.1's two skill tools,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
  * SYNC-1.1's two push tools,
- * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools
- * and TST-5's `file_bug`, in the order `tools/list` names them.
+ * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools,
+ * TST-5's `file_bug` and TST-4's `record_test_result`, in the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -99,11 +101,13 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getWorkflowStateTool,
   setWorkflowStateTool,
   fileBugTool,
+  recordTestResultTool,
   submitFeedbackTool,
 ]
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
-  const allowed = allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
+  // TST-4: a test agent turn's token gets its own three tools in place of its client's list
+  const allowed = ctx.testTurn ? SPECS_TEST_AGENT_TOOLS : allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
   // AUTO-1: an automation's turn does not list the tools its run denies; AGT-2.2: a chat-only tool is listed only for a
   // turn; AGT-4.2: an agent-only tool only for the chat's own client
   // GRN-2: the Questions card only while its kill switch is on (a call then answers `feature_disabled`)
@@ -112,8 +116,11 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const workflowsOff = (name: string) => isWorkflowTool(name) && !workflowsOn(deps, ctx, ctx.agentTurn?.orgId)
   // TST-2: Draft test cases only while their kill switch is on
   const testCasesOff = (name: string) => name === 'propose_test_cases' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_test_cases', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
+  const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
   const listedWhenOn = (name: string) =>
     (allowed === null || allowed.includes(name)) &&
+    testTurnTool(name) &&
     !(isChatOnlyTool(name) && !ctx.agentTurn) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
     !automationHidesTool(ctx.agentTurn ?? null, name)

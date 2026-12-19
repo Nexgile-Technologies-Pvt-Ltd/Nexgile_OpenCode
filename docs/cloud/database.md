@@ -573,6 +573,15 @@ The base tables:
 - `0131_workflow_reverse_engineering.sql` (BRN-1.1) lets `spec_workflow_runs.workflow` be `reverse_engineering`
   (BRN-1's Reverse engineering) as well as `get_started`: the check is dropped and added again `not valid`, then
   validated. The state's shape is checked by platform-api, per workflow. Expand only.
+- `0132_specs_test_agent_runs.sql` (TST-4.2) adds `test_agent_runs` on the tenant convention: one row per **Run with
+  agent** of a test run ([docs/specs/tests.md](../specs/tests.md#running-cases-with-the-agent)): the executions the test
+  agent runs one turn each and in order (1 to 100), its progress (`position`, the current execution and what its turn
+  recorded), where it tests, the browser environment whose test accounts it may use, the person's setup notes, its
+  cost and cap, and why it stopped. At most one `queued` or `running` row per project (a partial unique index). It
+  goes with its test run and project; `started_by` and `stopped_by` are set to null when the person is deleted. It also
+  adds `test_agent_org_id`, `test_agent_run_id` and `test_agent_execution_id` to `oauth_tokens` (set together or not at
+  all, never with a chat turn): a test agent turn's token knows its execution, as an Ask the agent turn's knows its
+  answer (0087). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

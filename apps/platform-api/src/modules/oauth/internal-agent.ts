@@ -8,7 +8,9 @@
  * With AGT-2's `specs.agent_writes` on, a turn's token also carries `specs:write` and is bound to its turn (the chat and
  * the answer, stored with the token): HND-01's `CLIENT_TOOL_ALLOW_LIST` then gives the client the suggestions-only write
  * tools as well, and the MCP server records what they make with source `agent` and the turn. A `specs:write` token
- * without a turn is refused. `revokeInternalAgentToken` ends it when the chat turn ends.
+ * without a turn is refused. `revokeInternalAgentToken` ends it when the chat turn ends. TST-4: a test agent turn's
+ * token is bound to its agent run and its one execution instead (`testTurn`): the MCP server then lists only the test
+ * agent's tools (`get_test_case`, `record_test_result`, `file_bug`), for that execution.
  *
  * The token is never logged: callers pass it on to the runner only (as the per-chat source's credential). The organisation
  * and project are the turn's; a token carries no organisation access of its own (PLT-04 checks each call).
@@ -39,6 +41,11 @@ export interface InternalAgentTokenInput {
   now: Date
   /** The chat turn the token is for (AGT-2): needed for `specs:write`, stored with the token. */
   turn?: { chatId: string; messageId: string }
+  /**
+   * TST-4: the test agent turn the token is for instead (its agent run and the one execution it runs): `specs:write`
+   * with it lets the turn record that execution's result (`record_test_result`) and file its bugs, nothing else.
+   */
+  testTurn?: { agentRunId: string; executionId: string }
 }
 
 export interface InternalAgentToken {
@@ -71,7 +78,8 @@ export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenI
   if (!scopes.includes('specs:read') || input.scopes.some((s) => !INTERNAL_AGENT_SCOPES.includes(s as OAuthScope))) {
     throw new RangeError('an internal agent token carries specs:read, and specs:write with a turn')
   }
-  if (scopes.includes('specs:write') && !input.turn) throw new RangeError('an internal agent token with specs:write needs its turn')
+  if (input.turn && input.testTurn) throw new RangeError('an internal agent token is bound to a chat turn or to a test agent turn, not both')
+  if (scopes.includes('specs:write') && !input.turn && !input.testTurn) throw new RangeError('an internal agent token with specs:write needs its turn')
   const expiresAt = new Date(input.now.getTime() + input.ttlSeconds * 1000)
   return db.system(
     'oauth.verify',
@@ -85,7 +93,8 @@ export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenI
         returning id`
       if (!grant) throw new Error('the internal agent grant could not be made')
       const turn = input.turn ? { orgId: input.orgId, chatId: input.turn.chatId, messageId: input.turn.messageId } : undefined
-      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt, ...(turn ? { agentChat: turn } : {}) })
+      const testAgent = input.testTurn ? { orgId: input.orgId, agentRunId: input.testTurn.agentRunId, executionId: input.testTurn.executionId } : undefined
+      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt, ...(turn ? { agentChat: turn } : {}), ...(testAgent ? { testAgent } : {}) })
       return { accessToken, expiresAt, grantId: grant.id, scopes: [...scopes] }
     },
     { name: 'oauth.internal_agent.issue' },

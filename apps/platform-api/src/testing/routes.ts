@@ -21,6 +21,9 @@
  * from a bug also needs `specs.workItem.write` (`mayWriteWorkItems`), and deleting a bug is `tests.manage`, a person's
  * session only.
  *
+ * TST-4.2 adds Run with agent (agent-run.ts): a run's latest agent run, start (`tests.write`, kill switch
+ * `specs.tests_agent`) and stop (its starter, the run's owner or `tests.manage`).
+ *
  * Each change writes its own history, activity and audit rows (service.ts, runs.ts, bugs.ts), so the routes declare
  * `audit: { none }`; the export records `specs.test_run.exported` itself. Rate limits: SPC-01's, 600 reads and 120
  * writes a minute per person; comments also 30 a minute; WI-6's 10 exports a minute.
@@ -37,6 +40,7 @@ import { createSpecsNotifier } from '../notifications/producers.ts'
 import { attachmentsOfTestBug, attachmentsOfTestCase, attachmentsOfTestExecution } from '../specs/attachments.ts'
 import { OWN_AUDIT, READS, traceProject, WRITES } from '../specs/http.ts'
 import { EXPORTS } from '../specs/work-items/view-routes.ts'
+import { agentRunAnswer, startTestAgentRun, stopTestAgentRun, type AgentRunRouteDeps } from './agent-run.ts'
 import { allowedTestsActions, testBugResource, testCaseResource, testExecutionResource, testRunResource, testsProjectResource } from './authz.ts'
 import { bugJson, listBugEvents, listBugs, readBug, type BugRow } from './bug-store.ts'
 import { addTestBugComment, createTestBug, deleteTestBug, linkBugWorkItem, mayWriteWorkItems, recordResult, unlinkBugWorkItem, updateTestBug, type TestBugsEnv } from './bugs.ts'
@@ -60,19 +64,24 @@ export function testsEnv(deps: AppDeps, ctx: RequestContext): TestsEnv {
   }
 }
 
+/** Where a job's change writes besides its rows (the bug resolution's job, Run with agent's turns). */
+export function testsJobEnv(deps: AppDeps): TestsEnv {
+  return {
+    audit: deps.auditSink,
+    now: deps.now,
+    notifier: createSpecsNotifier(deps.notifier),
+    rateLimits: deps.rateLimitStore,
+    logger: deps.logger,
+    onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+  }
+}
+
 /** What the bug resolution's job needs (main.ts): the database, the same writes as a request, and the kill switch. */
 export function testBugsEnvOf(deps: AppDeps): TestBugsEnv {
   return {
     db: deps.db,
     logger: deps.logger,
-    env: () => ({
-      audit: deps.auditSink,
-      now: deps.now,
-      notifier: createSpecsNotifier(deps.notifier),
-      rateLimits: deps.rateLimitStore,
-      logger: deps.logger,
-      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
-    }),
+    env: () => testsJobEnv(deps),
     enabled: (orgId) => deps.flags.isEnabled('specs.tests', { orgId }),
   }
 }
@@ -180,6 +189,11 @@ async function bugAnswer(ctx: RequestContext, tx: OrgTx, row: BugRow) {
 }
 
 export function testsHandlers(deps: AppDeps): Handlers<R> {
+  const agentRunDeps = (ctx: RequestContext): AgentRunRouteDeps => ({
+    config: deps.config.specsTestAgent,
+    flagEnabled: (key, who) => deps.flags.isEnabled(key, who),
+    env: testsEnv(deps, ctx),
+  })
   return {
     'specs.testCases.list': {
       authz: readProject,
@@ -486,6 +500,48 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body: out.csv, contentType: 'text/csv; charset=utf-8', fileName: out.fileName }
+      },
+    },
+
+    // ---- Run with agent (TST-4.2) ----
+
+    'specs.testRuns.agentRunGet': {
+      authz: readRunAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedRun(ctx, tx, params.runId)
+        const { allowed } = await rightsOf(ctx, tx, row.projectId)
+        return agentRunAnswer(tx, agentRunDeps(ctx), row, { userId: viewerOf(ctx), allowed })
+      },
+    },
+
+    'specs.testRuns.agentRun': {
+      authz: writeRunAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedRun(ctx, tx, params.runId)
+        const { allowed, rights } = await rightsOf(ctx, tx, row.projectId)
+        const d = agentRunDeps(ctx)
+        await startTestAgentRun(tx, d, testsActorOf(ctx), row.id, body, rights)
+        return agentRunAnswer(tx, d, row, { userId: viewerOf(ctx), allowed })
+      },
+    },
+
+    'specs.testRuns.agentRunStop': {
+      authz: writeRunAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedRun(ctx, tx, params.runId)
+        const { allowed, rights } = await rightsOf(ctx, tx, row.projectId)
+        const d = agentRunDeps(ctx)
+        await stopTestAgentRun(tx, d.env, testsActorOf(ctx), row, rights)
+        return agentRunAnswer(tx, d, row, { userId: viewerOf(ctx), allowed })
       },
     },
 

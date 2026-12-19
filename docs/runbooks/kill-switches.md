@@ -525,6 +525,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   tools come back at once with every case, run, result and bug as it was. Runbook:
   [../specs/tests.md](../specs/tests.md).
 
+### specs.tests_agent
+
+- **When**: Run with agent (TST-4) misbehaves: the test agent records results it should not, its turns cost too much, a
+  test environment is hammered, or the agent's evidence shows something it should not.
+- **What people see**: **Run with agent** is hidden on the run page and `POST /api/v1/orgs/:orgId/test-runs/:runId/agent-run`
+  answers 403 `feature_disabled`; an agent run that runs stops its current turn within 10 seconds and starts no other
+  execution (it ends `stopped` / `feature_disabled`, the executions it did not reach stay Untested), and the test
+  agent's `record_test_result` and `file_bug` refuse with `forbidden`. **Keeps working**: the results the agent
+  recorded and their evidence, Stop, the agent run's progress, and the whole Tests module (`specs.tests`).
+- **Command and back on**: `kill specs.tests_agent`, then `set specs.tests_agent --enabled true`; **Run with agent**
+  comes back, and a person starts the executions that stayed Untested again. Runbook:
+  [../specs/tests.md](../specs/tests.md).
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in

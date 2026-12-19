@@ -67,6 +67,7 @@ import {
   TEST_BUG_LINK_ORIGINS,
   TEST_BUG_STATUSES,
   TEST_CASE_FIELDS,
+  TEST_AGENT_RUN_ERRORS,
   TEST_CASE_STATUSES,
   TEST_RESULTS,
   TEST_RESULT_SOURCES,
@@ -1633,6 +1634,34 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, runId: Uuid, count: Count, changed: Count, testerId: Uuid.nullable() }),
     description: "Someone gave executions of a test run to a tester, or to nobody (how many were named and how many changed).",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', count: 5, changed: 4, testerId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  // TST-4.2: Run with agent (ids, counts, codes and cost; never the setup notes, the environment's address or a comment).
+  'specs.test_agent_run.started': {
+    targetType: 'test_run',
+    details: z.strictObject({ projectId: Uuid, runId: Uuid, agentRunId: Uuid, executions: Count, maxCostUsd: z.number().min(0).max(1_000_000), testAccounts: z.boolean() }),
+    description: "Someone started Run with agent on a test run (how many executions it takes, its cost cap, whether test accounts were chosen).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', agentRunId: '01a2273d-97a2-7000-9e62-918f72541cb5', executions: 3, maxCostUsd: 20, testAccounts: false },
+  },
+  'specs.test_agent_run.stopped': {
+    targetType: 'test_run',
+    details: z.strictObject({ projectId: Uuid, runId: Uuid, agentRunId: Uuid, done: Count, executions: Count }),
+    description: "Someone pressed Stop on a test run's agent run: the running turn is stopped and the executions it had not reached stay Untested.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', agentRunId: '01a2273d-97a2-7000-9e62-918f72541cb5', done: 1, executions: 3 },
+  },
+  'specs.test_agent_run.finished': {
+    targetType: 'test_run',
+    details: z.strictObject({
+      projectId: Uuid,
+      runId: Uuid,
+      agentRunId: Uuid,
+      status: z.enum(['finished', 'stopped', 'failed']),
+      errorCode: z.enum(TEST_AGENT_RUN_ERRORS).nullable(),
+      done: Count,
+      executions: Count,
+      costUsd: z.number().min(0).max(1_000_000),
+    }),
+    description: "A test run's agent run ended: every execution had its turn, or it stopped (Stop, the kill switch, the run left In progress, its cost cap) or failed (the runner, the AI connection), with what it cost.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', agentRunId: '01a2273d-97a2-7000-9e62-918f72541cb5', status: 'finished', errorCode: null, done: 3, executions: 3, costUsd: 0.42 },
   },
   // TST-5: bugs (ids, keys, statuses and field names; never a title, a description, a reason or a comment's text).
   'specs.test_bug.created': {

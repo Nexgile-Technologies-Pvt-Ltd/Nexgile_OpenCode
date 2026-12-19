@@ -2331,6 +2331,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testRuns.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, query: { q: 'secret', groupBy: 'tester' } })),
   'specs.testRuns.assign': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { ids: [r.executionId], testerId: null } })),
   'specs.testRuns.export': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  // TST-4: Run with agent (org A's run seen from org B is a 404 before any check of the body or the allow-list)
+  'specs.testRuns.agentRunGet': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testRuns.agentRun': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { environmentUrl: 'https://app.example.test/' } })),
+  'specs.testRuns.agentRunStop': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
   'specs.testExecutions.attachments': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
   'specs.testExecutions.get': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
   'specs.testExecutions.update': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId }, body: { version: 2, result: 'pass' } })),

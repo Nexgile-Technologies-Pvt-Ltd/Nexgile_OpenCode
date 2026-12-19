@@ -30,6 +30,7 @@ import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
 import type { McpStore } from '../store.ts'
+import { testTurnKeyOf, type TestTurnRef } from '../test-turn.ts'
 
 /** A call that takes longer answers the tool error `timeout` (step 7). */
 export const TOOL_TIMEOUT_MS = 15_000
@@ -55,6 +56,8 @@ export interface McpToolContext {
   scope: McpCallScope
   /** The Ask the agent turn of a `nexgile-specs-agent` token bound to one (AGT-2, agent-turn.ts); absent otherwise. */
   agentTurn?: AgentTurnRef | null
+  /** TST-4: the test agent turn of a `nexgile-specs-agent` token bound to one (test-turn.ts); absent otherwise. */
+  testTurn?: TestTurnRef | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
   recordCall?: ToolCallRecorder
   /**
@@ -127,7 +130,9 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
         name,
         (input, call) => {
           const run = () => handler(deps, input as SpecsMcpToolInput<N>, call)
-          return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), call.agentTurn ?? null), name, input as Record<string, unknown>, run) : run()
+          // TST-4: a test agent turn's `requestId`s are its own too
+          const turn = call.agentTurn ?? (call.testTurn ? testTurnKeyOf(call.testTurn) : null)
+          return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), turn), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
         undefined,

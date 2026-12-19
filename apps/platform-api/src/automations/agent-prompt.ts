@@ -20,7 +20,7 @@
  *   instructions alone.
  */
 import { AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
-import { isChatOnlyTool, isWorkflowTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
+import { isChatOnlyTool, isTestOnlyTool, isWorkflowTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 
 export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt' }>
@@ -28,9 +28,9 @@ export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt'
 /**
  * An automation's run has no person reading its chat: never a tool that waits for one. Nor TST-5's `file_bug`, which
  * files bugs from a test run's execution for TST-4's test agent in a person's chat (an automation's policy cannot name
- * it, so its turn never lists it and a call answers Deny).
+ * it, so its turn never lists it and a call answers Deny). Nor TST-4's `record_test_result`, a test agent turn's alone.
  */
-const forAutomations = (t: string): boolean => !isChatOnlyTool(t) && !isWorkflowTool(t) && t !== 'file_bug'
+const forAutomations = (t: string): boolean => !isChatOnlyTool(t) && !isWorkflowTool(t) && t !== 'file_bug' && !isTestOnlyTool(t)
 
 /** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person, GRN-1.1's workflow progress and TST-5's `file_bug`. */
 export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter(forAutomations))

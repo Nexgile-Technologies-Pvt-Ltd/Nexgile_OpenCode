@@ -398,6 +398,9 @@
   "subprocessor_subscribers": {
     "optional": true
   },
+  "test_agent_runs": {
+    "optional": true
+  },
   "test_bug_events": {
     "optional": true
   },

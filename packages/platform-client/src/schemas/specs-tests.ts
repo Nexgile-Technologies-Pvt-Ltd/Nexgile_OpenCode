@@ -28,6 +28,9 @@
  * GET    /api/v1/orgs/:orgId/test-runs/:runId/executions                   specs.testRuns.executions tests.read
  * POST   /api/v1/orgs/:orgId/test-runs/:runId/executions/assign            specs.testRuns.assign     tests.write, and the run's owner or tests.manage
  * GET    /api/v1/orgs/:orgId/test-runs/:runId/export.csv                   specs.testRuns.export     tests.read (every execution, as CSV)
+ * GET    /api/v1/orgs/:orgId/test-runs/:runId/agent-run                    specs.testRuns.agentRunGet  tests.read (TST-4: the latest agent run)
+ * POST   /api/v1/orgs/:orgId/test-runs/:runId/agent-run                    specs.testRuns.agentRun     tests.write (TST-4: Run with agent)
+ * POST   /api/v1/orgs/:orgId/test-runs/:runId/agent-run/stop               specs.testRuns.agentRunStop tests.write (its starter, the run's owner or tests.manage)
  * GET    /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.get    tests.read
  * PATCH  /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.update tests.write (another tester's: the run's owner or tests.manage)
  * GET    /api/v1/orgs/:orgId/test-executions/:executionId/attachments      specs.testExecutions.attachments tests.read (its evidence, TST-3.2)
@@ -604,10 +607,12 @@ export function checkResultComment(comment: string, field = 'body.comment'): Tes
   return text(field, comment, { max: TEST_RUN_LIMITS.commentChars })
 }
 
-const RunIds = z
-  .array(Id)
-  .max(TEST_RUN_LIMITS.idsPerRequest)
-  .refine((ids) => new Set(ids).size === ids.length, { message: 'must not repeat an id' })
+const RunIdsOf = (max: number) =>
+  z
+    .array(Id)
+    .max(max)
+    .refine((ids) => new Set(ids).size === ids.length, { message: 'must not repeat an id' })
+const RunIds = RunIdsOf(TEST_RUN_LIMITS.idsPerRequest)
 
 /**
  * `POST …/test-runs`: a name, an environment, the cases to run (Active ones: 422 `cases_not_active` names the others,
@@ -965,6 +970,96 @@ export const TestBugEvent = TestCaseEvent
 export type TestBugEvent = TestCaseEvent
 export const TestBugEventsPage = TestCaseEventsPage
 
+// ---- the test agent (TST-4) ----
+
+/**
+ * TST-4's limits of Run with agent. The time and cost ones are the defaults of platform-api's settings
+ * `SPECS_TEST_AGENT_*` (docs/cloud/limits.md), which an operator may lower or raise; the others are fixed.
+ */
+export const TEST_AGENT_LIMITS = {
+  /** One execution's turn: the runner stops it here and the execution is recorded Blocked ("stopped at the time limit"). */
+  executionTimeoutMs: 10 * 60_000,
+  /** One execution's turn: the runner stops it at this model cost and the execution is recorded Blocked ("cost limit"). */
+  executionMaxCostUsd: 1,
+  /** Executions one agent run takes. */
+  executionsPerRun: 100,
+  /** What one agent run may cost: no execution starts once the run spent this. */
+  runMaxCostUsd: 20,
+  /** Agent runs running (or about to) at once in one project. */
+  activePerProject: 1,
+  /** The test environment's address. */
+  environmentUrlChars: 2048,
+  /** The setup notes the person gives the agent (test data, what to know about the environment). */
+  notesChars: 4000,
+} as const
+
+/** Queued (made, its first execution not begun), Running, Finished (every execution had its turn), Stopped (Stop, the kill switch, the run ended), Failed. */
+export const TEST_AGENT_RUN_STATUSES = ['queued', 'running', 'finished', 'stopped', 'failed'] as const
+export type TestAgentRunStatus = (typeof TEST_AGENT_RUN_STATUSES)[number]
+
+/** Why an agent run stopped or failed: a person pressed Stop, the kill switch, the run left In progress, a limit, the AI connection, the person who started it lost the right to record (or their account), the runner, or its turn. */
+export const TEST_AGENT_RUN_ERRORS = ['stopped', 'feature_disabled', 'run_not_in_progress', 'run_cost_limit', 'agent_not_ready', 'not_allowed', 'runner_unavailable', 'lost', 'turn_failed'] as const
+export type TestAgentRunError = (typeof TEST_AGENT_RUN_ERRORS)[number]
+
+/**
+ * The names of the evidence files a test agent turn makes on the runner (TST-4.1, `@nexgile/shared/specs/test-execution-runner`):
+ * its recordings (`recording.webm`, `recording-2.gif`, … at most 5) and its final screenshot.
+ */
+export const TEST_AGENT_EVIDENCE_NAME_PATTERN = /^(recording(-[2-9])?\.(webm|gif)|final-screenshot\.(png|jpg))$/
+/** Evidence files one turn names in `record_test_result` (5 recordings and the final screenshot). */
+export const TEST_AGENT_EVIDENCE_PER_TURN = 6
+
+/** An environment name of `.nexgile/browser.json` (BRW-12): the agent types fill names of its accounts. */
+export const TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/
+
+/**
+ * `POST …/test-runs/:runId/agent-run`: the executions to run (default: every Untested one, by case number), the test
+ * environment's address (http or https; its host must be on the organisation's network allow-list, 422
+ * `host_not_allowed`), the environment of `.nexgile/browser.json` whose test accounts the agent may sign in with, and
+ * setup notes. At most `TEST_AGENT_LIMITS.executionsPerRun` executions.
+ */
+export const StartTestAgentRunBody = z.strictObject({
+  executionIds: RunIdsOf(TEST_AGENT_LIMITS.executionsPerRun).optional(),
+  environmentUrl: z.string().max(TEST_AGENT_LIMITS.environmentUrlChars * 2),
+  browserEnvironment: z.string().max(64).optional(),
+  notes: Loose(TEST_AGENT_LIMITS.notesChars).optional(),
+})
+export type StartTestAgentRunBody = z.infer<typeof StartTestAgentRunBody>
+
+/** One agent run of a test run: what it takes, where it stands and what it cost. Never the notes' text in a list. */
+export const TestAgentRun = z.strictObject({
+  id: Id,
+  runId: Id,
+  projectId: Id,
+  status: z.enum(TEST_AGENT_RUN_STATUSES),
+  startedBy: TestPerson.nullable(),
+  environmentUrl: z.string().max(TEST_AGENT_LIMITS.environmentUrlChars),
+  browserEnvironment: z.string().max(32).nullable(),
+  /** The executions it takes, in the order it runs them. */
+  executionIds: z.array(Id).max(TEST_AGENT_LIMITS.executionsPerRun),
+  /** How many of them had their turn. */
+  done: z.number().int().min(0),
+  /** The execution whose turn runs now; null before the first and after the last. */
+  currentExecutionId: Id.nullable(),
+  /** What the turns cost so far, in USD. */
+  costUsd: z.number().min(0),
+  maxCostUsd: z.number().min(0),
+  errorCode: z.enum(TEST_AGENT_RUN_ERRORS).nullable(),
+  stoppedBy: TestPerson.nullable(),
+  createdAt: Timestamp,
+  startedAt: Timestamp.nullable(),
+  finishedAt: Timestamp.nullable(),
+})
+export type TestAgentRun = z.infer<typeof TestAgentRun>
+
+/** The test run's latest agent run (null before the first), and whether the caller may start one now or stop it. */
+export const TestAgentRunAnswer = z.strictObject({
+  agentRun: TestAgentRun.nullable(),
+  mayStart: z.boolean(),
+  mayStop: z.boolean(),
+})
+export type TestAgentRunAnswer = z.infer<typeof TestAgentRunAnswer>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const BugParams = z.strictObject({ orgId: Id, bugId: Id })
 const BugWorkItemParams = z.strictObject({ orgId: Id, bugId: Id, workItemId: Id })
@@ -1222,6 +1317,40 @@ export const SPECS_TESTS_ROUTES = {
     response: { kind: 'stream', contentTypes: ['text/csv'] },
     auth: 'session_or_token',
     scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  // ---- the test agent (TST-4) ----
+  'specs.testRuns.agentRunGet': defineRoute({
+    id: 'specs.testRuns.agentRunGet',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run',
+    params: RunParams,
+    response: TestAgentRunAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testRuns.agentRun': defineRoute({
+    id: 'specs.testRuns.agentRun',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run',
+    params: RunParams,
+    body: StartTestAgentRunBody,
+    response: TestAgentRunAnswer,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.testRuns.agentRunStop': defineRoute({
+    id: 'specs.testRuns.agentRunStop',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run/stop',
+    params: RunParams,
+    response: TestAgentRunAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
     scope: 'org',
   }),
   'specs.testExecutions.get': defineRoute({

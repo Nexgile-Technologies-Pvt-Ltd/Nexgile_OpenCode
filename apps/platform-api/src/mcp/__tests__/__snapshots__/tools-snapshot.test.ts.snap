@@ -7064,6 +7064,120 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Record a test result",
+    },
+    "description": "Record the result of the execution this turn runs, once you followed its steps: pass, fail, blocked, skipped or invalid, a comment (required unless pass) and the evidence files of this turn to attach. Only the execution named in your instructions is accepted. Never put a password or other secret in the comment.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "description": "Required unless pass: Expected, Actual, Environment and Evidence, in Markdown, at most 10000 characters; never a password or other secret",
+          "maxLength": 20000,
+          "type": "string",
+        },
+        "evidence": {
+          "description": "The evidence files of this turn to attach (recording.webm, recording-2.gif…); the final screenshot is always attached",
+          "items": {
+            "pattern": "^(recording(-[2-9])?\\.(webm|gif)|final-screenshot\\.(png|jpg))$",
+            "type": "string",
+          },
+          "maxItems": 6,
+          "type": "array",
+        },
+        "execution": {
+          "description": "The id of the execution this turn runs (the prompt names it; any other is refused)",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "result": {
+          "description": "pass only when every expected result was observed; fail when one was not; blocked when the environment, a sign-in or the browser stopped a step (say what); skipped; invalid when the case refers to something the app no longer has",
+          "enum": [
+            "pass",
+            "fail",
+            "blocked",
+            "skipped",
+            "invalid",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "execution",
+        "result",
+      ],
+      "type": "object",
+    },
+    "name": "record_test_result",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "items": {
+            "maxLength": 40,
+            "type": "string",
+          },
+          "maxItems": 6,
+          "type": "array",
+        },
+        "execution": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "recordedSource": {
+              "const": "agent",
+              "type": "string",
+            },
+            "result": {
+              "enum": [
+                "untested",
+                "pass",
+                "fail",
+                "blocked",
+                "skipped",
+                "invalid",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "result",
+            "recordedSource",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "execution",
+        "evidence",
+      ],
+      "type": "object",
+    },
+    "title": "Record a test result",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Send feedback",
     },
     "description": "Send feedback to a project's inbox (FB-12): a bug you ran into, something missing in the product, a request a person asked you to pass on. The team triages it with feedback from their users. Give a one-line title and a body that says what happened; never put credentials or personal data in it.",

@@ -40,8 +40,12 @@
  *
  * AGT-6 adds `read_shared_chats` (the chats people shared on a work item) to the chat's reads; coding agents have it
  * too. With a token bound to a turn it reads only items of the chat's own project.
+ *
+ * TST-4 adds the write tool `record_test_result` (the result of one execution of a test run), the chat's client's alone
+ * and only with a token bound to a test agent turn (`testOnly`): a chat turn never lists or calls it. A test agent
+ * turn's token lists `SPECS_TEST_AGENT_TOOLS` and nothing else (tools/index.ts).
  */
-import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
@@ -78,7 +82,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
 /**
  * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's and TST-2's proposals
  * the person applies; GRN-1.1's saved progress of a workflow; nothing that decides. TST-5: `file_bug` (an Unresolved
- * bug the team triages).
+ * bug the team triages). TST-4's `record_test_result` is not here: a test agent turn's token lists
+ * `SPECS_TEST_AGENT_TOOLS` instead of this list (tools/index.ts), and no other token lists it.
  */
 export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'suggest_spec_change',
@@ -93,6 +98,15 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'set_workflow_state',
   'file_bug',
 ] as const)
+
+/**
+ * TST-4: the only tools a test agent turn's token lists and calls (test-turn.ts): the case it runs, the result of its
+ * one execution, and a bug for a failure.
+ */
+export const SPECS_TEST_AGENT_TOOLS: readonly SpecsMcpToolName[] = Object.freeze(['get_test_case', 'record_test_result', 'file_bug'] as const)
+
+/** TST-4: a tool only a test agent turn lists and calls. */
+export const isTestOnlyTool = (tool: string): boolean => (SPECS_MCP_TEST_ONLY_TOOLS as readonly string[]).includes(tool)
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [SPECS_AGENT_CLIENT_ID]: Object.freeze([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]),
@@ -129,7 +143,7 @@ export function allowedToolsOf(clientId: string, scopes?: readonly string[]): re
  */
 export function clientMayCall(clientId: string, tool: string, scopes?: readonly string[]): boolean {
   const allowed = allowedToolsOf(clientId, scopes)
-  if (allowed === null) return !isChatOnlyTool(tool) && !isAgentOnlyTool(tool)
+  if (allowed === null) return !isChatOnlyTool(tool) && !isAgentOnlyTool(tool) && !isTestOnlyTool(tool)
   return allowed.includes(tool)
 }
 

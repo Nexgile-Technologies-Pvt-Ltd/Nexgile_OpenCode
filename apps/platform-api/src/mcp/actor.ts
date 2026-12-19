@@ -12,6 +12,7 @@ import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
 import { principalKey } from '../http/middleware/idempotency.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import { agentChatSourceRef, type AgentTurnRef } from './agent-turn.ts'
+import { testAgentSourceRef, type TestTurnRef } from './test-turn.ts'
 
 /** The client id of a call made with a personal API token (audit details, the per-client allow-list). */
 export const API_TOKEN_CLIENT_ID = 'api_token'
@@ -102,7 +103,9 @@ export const HISTORY_CLIENT_NAME_MAX_CHARS = 200
  * (AGT-2, agent-turn.ts), the person who asked through their chat's agent (source `agent`, `agent-chat:<chat id>`), or,
  * for an automation's `agent_prompt` turn (AUTO-1), its run-as person through the automation (source `automation`).
  */
-export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | null, turn: AgentTurnRef | null = null): SpecsActor {
+export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | null, turn: AgentTurnRef | null = null, testTurn: TestTurnRef | null = null): SpecsActor {
+  // TST-4: a test agent turn acts as the person who started the agent run, as their agent
+  if (testTurn) return { userId: principal.userId, source: 'agent', sourceRef: testAgentSourceRef(testTurn), scopes: specsScopesOf(principal) }
   // AUTO-1: an automation's turn acts as its run-as person with source `automation`, one deeper than its run
   if (turn?.automation) {
     return { userId: principal.userId, source: 'automation', sourceRef: `automation:${turn.automation.automationId}`, chainDepth: turn.automation.chainDepth + 1, scopes: specsScopesOf(principal) }

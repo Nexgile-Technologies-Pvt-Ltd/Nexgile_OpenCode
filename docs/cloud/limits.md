@@ -429,6 +429,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testExecutions.get` (GET /api/v1/orgs/:orgId/test-executions/:executionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testExecutions.update` (PATCH /api/v1/orgs/:orgId/test-executions/:executionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.addCases` (POST /api/v1/orgs/:orgId/test-runs/:runId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.agentRun` (POST /api/v1/orgs/:orgId/test-runs/:runId/agent-run) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testRuns.agentRunGet` (GET /api/v1/orgs/:orgId/test-runs/:runId/agent-run) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testRuns.agentRunStop` (POST /api/v1/orgs/:orgId/test-runs/:runId/agent-run/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testRuns.assign` (POST /api/v1/orgs/:orgId/test-runs/:runId/executions/assign) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.delete` (DELETE /api/v1/orgs/:orgId/test-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
@@ -887,6 +890,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A result's comment | execution | 10,000 characters | — | 422 `invalid_test_run` (`body.comment`) | TST-3 |
 | Evidence files of an execution (screenshots, logs, MP4 or WebM recordings) | execution | 10 files; a video 100 MiB, another file 10 MiB | — | 422 `limit_reached` (`details.limit`: `attachments_per_test_execution`); 413 `payload_too_large` (`details.maxBytes`) | TST-3 |
 | Test cases a run create or add names, executions an assignment names | request | 500 | — | 400 `validation_failed` | TST-3 |
+| One execution's turn of Run with agent | execution | 10 min (`SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("stopped at the time limit") and the agent run goes on | TST-4 |
+| One execution's model cost in Run with agent (at most what the agent run has left) | execution | 1.00 USD (`SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("cost limit") and the agent run goes on | TST-4 |
+| Executions one agent run takes | agent run | 100 (`SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS`) | — | 422 `invalid_agent_run` (`details.rule`: `max_items`) | TST-4 |
+| One agent run's model cost | agent run | 20.00 USD (`SPECS_TEST_AGENT_RUN_MAX_COST_USD`) | — | no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested | TST-4 |
+| Agent runs queued or running | spec project | 1 | at once | 409 `agent_run_active` (`details.agentRunId`, `details.runId`) | TST-4 |
+| Setup notes of an agent run | agent run | 4,000 characters | — | 422 `invalid_agent_run` (`details.field`: `notes`) | TST-4 |
+| Evidence files one turn's `record_test_result` names | turn | 6 | — | the call is refused as invalid input; nothing is recorded | TST-4 |
 | Bugs (not deleted) | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `bugs_per_project`) | TST-5 |
 | A bug's title, description and decline reason | bug | 300, 20,000 and 2,000 characters | — | 422 `invalid_test_bug` naming the field; nothing is stored | TST-5 |
 | Work items a bug is planned in | bug | 20 | — | 422 `limit_reached` (`details.limit`: `work_items_per_bug`) | TST-5 |

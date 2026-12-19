@@ -61,6 +61,7 @@ describe('writeToolsCalled', () => {
       'propose_test_cases',
       'set_workflow_state',
       'file_bug',
+      'record_test_result',
       'submit_feedback',
     ])
   })

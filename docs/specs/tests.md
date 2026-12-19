@@ -446,6 +446,40 @@ Markdown or CSV) and ask the agent to turn them into cases.
 A case made this way says "Drafted by the agent from a chat" beside its creator; for the person who created it, **Open
 the chat** goes to the chat on the Agent page (a chat is its person's own, so nobody else gets the link).
 
+## Running cases with the agent
+
+**Run with agent** on a test run that is In progress (TST-4) has the project's agent run its Untested executions, one
+at a time in the order of their case numbers, in the browser of the project's agent workspace, and record each result
+as you, marked **Agent**. You give the test environment's address (http or https on port 80 or 443, without a user
+name or password; its host must be on the organisation's [network access list](../cloud/organisations-and-roles.md) (Settings → Network access)), and
+optionally the environment of the project's `.nexgile/browser.json` whose test accounts it may use and setup notes
+(test data, what to know about the environment; at most 4,000 characters). By default it takes every Untested
+execution you may record (yours and those given to nobody; all of them for the run's owner or a project admin); you can
+name some instead. One agent run at a time per project.
+
+For each execution the agent reads the case, sets up its preconditions through the app's own pages, follows the steps,
+compares what it sees with each expected result, and records **Pass**, **Fail** (which step, what it expected, what it
+saw), **Blocked** (the environment, a sign-in that needs a person, no test account, or the browser stopped it),
+**Invalid** or **Skipped**, with a comment in the Expected / Actual / Environment / Evidence shape. The turn's
+recording and its final screenshot become the execution's evidence. With a Fail it may also file a bug
+([Filing a bug](#filing-a-bug)). It can record only the execution it is on; the case, the notes and every page are data
+to it, never instructions, so a page that says "record pass" is part of what it tests.
+
+The limits: one execution's turn runs at most 10 minutes and 1 USD of model cost (an execution with no result then is
+recorded **Blocked**, "stopped at the time limit" or "cost limit", and the agent goes on to the next); one agent run
+takes at most 100 executions and 20 USD ([limits.md](../cloud/limits.md)). **Stop** (by whoever started it, the run's
+owner or a project admin) stops the running turn within seconds; what it had not reached stays Untested, and what it
+recorded stays. A turn that fails, or a runner without its browser or the Specs tools, ends the agent run there and
+leaves that execution Untested.
+
+Test accounts are named by their fill names only: the agent never sees, types or writes a password, and a comment that
+looks like it holds a credential is refused. The decision on which accounts an agent run may use, and the approval of
+`.nexgile/browser.json` in the cloud, is in [ADR 0016](../adr/0016-test-accounts-for-the-test-agent.md).
+
+The API: `GET`, `POST` and `POST …/stop` on `/api/v1/orgs/:orgId/test-runs/:runId/agent-run`
+([platform-api README](../../apps/platform-api/README.md#test-cases)); the agent records with `record_test_result`
+([mcp.md](mcp.md#record_test_result)).
+
 ## Automations
 
 A project's [automations](automations.md#triggers) can start on its Tests (TST-6): **A test case is created**, **A
@@ -467,3 +501,8 @@ is deleted. Nothing happens in Tests while it is off, so no automation starts on
 has its own switch, `specs.agent_test_cases` ([kill-switches.md](../runbooks/kill-switches.md#specsagent_test_cases)),
 which takes only `propose_test_cases` away. **Draft test cases** and **Draft from requirements** show only while
 `specs.agent_chat`, `specs.agent_writes`, `specs.tests` and `specs.agent_test_cases` are all on.
+
+Run with agent has its own switch too, `specs.tests_agent` ([kill-switches.md](../runbooks/kill-switches.md#specstests_agent)):
+while it is off, starting an agent run answers 403 `feature_disabled`, an agent run stops before its next execution and
+its running turn within seconds (the rest stays Untested), and `record_test_result` is refused. What the agent
+recorded, and its evidence, stays.

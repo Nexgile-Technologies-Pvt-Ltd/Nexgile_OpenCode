@@ -23,6 +23,14 @@ import {
   TEST_LIMITS,
   TEST_RESULTS,
   TEST_RUN_LIMITS,
+  TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN,
+  TEST_AGENT_EVIDENCE_NAME_PATTERN,
+  TEST_AGENT_LIMITS,
+  TEST_AGENT_RUN_ERRORS,
+  TEST_AGENT_RUN_STATUSES,
+  StartTestAgentRunBody,
+  TestAgentRun,
+  TestAgentRunAnswer,
   TestBugListQuery,
   testBugKey,
   testBugTitle,
@@ -283,7 +291,7 @@ describe('TST-5: bugs', () => {
 describe('SPECS_TESTS_ROUTES', () => {
   const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.') || id.startsWith('specs.testRuns.') || id.startsWith('specs.testExecutions.'))
 
-  test('twenty-six routes, in ROUTES', () => {
+  test('twenty-nine routes, in ROUTES', () => {
     expect(ids.sort()).toEqual([
       'specs.testCases.attachments',
       'specs.testCases.bulk',
@@ -301,6 +309,9 @@ describe('SPECS_TESTS_ROUTES', () => {
       'specs.testExecutions.get',
       'specs.testExecutions.update',
       'specs.testRuns.addCases',
+      'specs.testRuns.agentRun',
+      'specs.testRuns.agentRunGet',
+      'specs.testRuns.agentRunStop',
       'specs.testRuns.assign',
       'specs.testRuns.create',
       'specs.testRuns.delete',
@@ -320,5 +331,67 @@ describe('SPECS_TESTS_ROUTES', () => {
       if (id === 'specs.testCases.delete' || id === 'specs.testRuns.delete') expect(r.auth).toBe('session')
       else expect(r.scopes).toEqual([r.method === 'GET' ? 'specs:read' : 'specs:write'])
     }
+  })
+})
+
+describe('Run with agent (TST-4)', () => {
+  const ID = '01a2273d-97a2-7000-9e62-918f72541cb1'
+  const agentRun = {
+    id: ID,
+    runId: ID,
+    projectId: ID,
+    status: 'running',
+    startedBy: { id: ID, name: 'Eddie Editor' },
+    environmentUrl: 'https://app.example.test/',
+    browserEnvironment: 'staging',
+    executionIds: [ID],
+    done: 0,
+    currentExecutionId: ID,
+    costUsd: 0.0123,
+    maxCostUsd: 20,
+    errorCode: null,
+    stoppedBy: null,
+    createdAt: '2026-12-19T10:00:00.000Z',
+    startedAt: '2026-12-19T10:00:01.000Z',
+    finishedAt: null,
+  }
+
+  test("the limits are the story's: 10 minutes and 1 USD a turn, 100 executions and 20 USD a run, one at a time", () => {
+    expect(TEST_AGENT_LIMITS).toMatchObject({ executionTimeoutMs: 600_000, executionMaxCostUsd: 1, executionsPerRun: 100, runMaxCostUsd: 20, activePerProject: 1 })
+    expect(TEST_AGENT_RUN_STATUSES).toEqual(['queued', 'running', 'finished', 'stopped', 'failed'])
+    expect(TEST_AGENT_RUN_ERRORS).toContain('feature_disabled')
+    expect(TEST_AGENT_RUN_ERRORS).toContain('run_cost_limit')
+  })
+
+  test('the start body: an address, optional executions (at most 100, no duplicates), an environment name and notes (the route counts their characters)', () => {
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test' }).success).toBe(true)
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', executionIds: [ID], browserEnvironment: 'staging', notes: 'Use the coupon SAVE10 🎟️' }).success).toBe(true)
+    expect(StartTestAgentRunBody.safeParse({}).success).toBe(false)
+    // an empty pick is the route's to refuse (422 invalid_agent_run, none_untested), as is a repeated id here
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', executionIds: [ID, ID] }).success).toBe(false)
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', executionIds: Array.from({ length: 101 }, (_, i) => `01a2273d-97a2-7000-9e62-${String(i).padStart(12, '0')}`) }).success).toBe(false)
+    // notes: 4,000 characters, counted by the route (code points); the schema bounds the bytes it reads
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', notes: 'x'.repeat(16_001) }).success).toBe(false)
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', unexpected: true }).success).toBe(false)
+  })
+
+  test('names: environments of browser.json, and the evidence files of a turn', () => {
+    for (const name of ['staging', 'Prod_2', 'a-b']) expect(TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN.test(name)).toBe(true)
+    for (const name of ['', '2fast', 'has space', 'x'.repeat(33), 'ünï']) expect(TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN.test(name)).toBe(false)
+    for (const name of ['recording.webm', 'recording-5.gif', 'final-screenshot.png']) expect(TEST_AGENT_EVIDENCE_NAME_PATTERN.test(name)).toBe(true)
+    for (const name of ['recording.mov', 'final-screenshot.svg', 'x/recording.webm']) expect(TEST_AGENT_EVIDENCE_NAME_PATTERN.test(name)).toBe(false)
+  })
+
+  test('the answer: the latest agent run (or none) and what the caller may do', () => {
+    expect(TestAgentRunAnswer.safeParse({ agentRun, mayStart: false, mayStop: true }).success).toBe(true)
+    expect(TestAgentRunAnswer.safeParse({ agentRun: null, mayStart: true, mayStop: false }).success).toBe(true)
+    expect(TestAgentRun.safeParse({ ...agentRun, status: 'paused' }).success).toBe(false)
+    expect(TestAgentRun.safeParse({ ...agentRun, notes: 'never answered' }).success).toBe(false)
+  })
+
+  test('the three routes: read with specs:read, start (201, idempotent) and stop with specs:write', () => {
+    expect(ROUTES['specs.testRuns.agentRunGet']).toMatchObject({ method: 'GET', path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run' })
+    expect(ROUTES['specs.testRuns.agentRun']).toMatchObject({ method: 'POST', path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run', status: 201, idempotency: 'supported' })
+    expect(ROUTES['specs.testRuns.agentRunStop']).toMatchObject({ method: 'POST', path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run/stop' })
   })
 })

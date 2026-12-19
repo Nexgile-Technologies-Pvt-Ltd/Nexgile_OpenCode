@@ -287,6 +287,11 @@
  * `specs.features.connected` route), which the tab and its graph read, add 2,193 bytes minified and 202 gzip: 382,185
  * and 89,667 on Linux with them (after AGT-5, TST-4.1 and AGT-1), past 372 KB by 1,257 bytes. The budget is now 374 KB
  * minified; 88 KB gzip holds.
+ * TST-4.2 (2026-12-19): Run with agent's three routes and schemas (the start body, the agent run and its answer, the
+ * limits, statuses and error codes), its three error codes, the `specs.tests_agent` flag and `record_test_result`'s
+ * input and output, which TST-4.3's Run with agent dialog and progress read, add 2,473 bytes minified and 627 gzip
+ * (382,209 and 89,677 on Linux before them, after DOC-6, BRN-1.1 and SSK-3.3; 384,682 and 90,304 with them), past
+ * 374 KB by 1,706 bytes and 88 KB gzip by 192. The budget is now 376 KB minified and 89 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -302,7 +307,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 374 * 1024, gzipBytes: 88 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 376 * 1024, gzipBytes: 89 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

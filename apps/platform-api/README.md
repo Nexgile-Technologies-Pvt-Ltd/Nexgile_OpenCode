@@ -2613,6 +2613,30 @@ project, or whose new role may not write tests, stops being the tester of their 
 completed. Each CSV download writes `specs.test_run.exported` (the number of rows). The `specs.tests` kill switch
 covers every route.
 
+**Run with agent** (TST-4.2, [docs/specs/tests.md](../../docs/specs/tests.md#running-cases-with-the-agent)):
+`agent-run.ts` runs a test run's executions one turn each, in order, in the project's agent workspace's browser
+(TST-4.1's runner channel `specs:runTestExecution`), as the person who started it. The table is `test_agent_runs`
+(migration `0132_specs_test_agent_runs.sql`; one queued or running per project, a unique index), and a turn's token is
+HND-06's internal agent token bound to the agent run and the execution (`oauth_tokens.test_agent_run_id` and
+`test_execution_id`, `mcp/test-turn.ts`): it lists `get_test_case`, `record_test_result` and `file_bug` only, and
+records only its own execution, with source `agent`.
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /test-runs/:runId/agent-run` | `specs.testRuns.agentRunGet` (the latest agent run, `mayStart`, `mayStop`) | `tests.read` |
+| `POST /test-runs/:runId/agent-run` `{ environmentUrl, browserEnvironment?, notes?, executionIds? }` | `specs.testRuns.agentRun` (201, `Idempotency-Key`; kill switch `specs.tests_agent`) | `tests.write`; executions given to another tester: the owner or `tests.manage` |
+| `POST /test-runs/:runId/agent-run/stop` | `specs.testRuns.agentRunStop` | `tests.write`, and the starter, the owner or `tests.manage` |
+
+Refusals: 409 `run_not_in_progress`, 422 `invalid_agent_run` (`details.field` and `rule`: the address must be http or
+https on port 80 or 443 with no user name or password; the executions Untested ones of the run the person may
+record), 422 `host_not_allowed` (`details.host`, `details.settingsPath`), 409 `agent_not_ready`, 409 `agent_run_active`.
+The worker's job `tests.agent_run.execution` runs one turn and waits for its result in the process
+(`specs:testExecutionFinished`; the agent run read every 2 s for Stop, the kill switch every 10 s), stores the turn's
+evidence as `test_execution` attachments, records Blocked a turn that ended without a result (time limit, cost limit,
+or none recorded), and enqueues the next; `tests.agent_run.watchdog` ends a turn nobody waits for (`lost`). Limits:
+`SPECS_TEST_AGENT_*` ([docs/cloud/limits.md](../../docs/cloud/limits.md)). Audit: `specs.test_agent_run.started`,
+`.stopped` and `.finished`, with ids, counts and the cost, never the notes or the address.
+
 **Bugs** (TST-5, [docs/specs/tests.md](../../docs/specs/tests.md#bugs)): `bugs.ts` the rules and changes (each writes
 `test_bug_events` and its activity and audit row in the same transaction), `bug-store.ts` the queries and answers.
 The tables are `test_bugs`, `test_bug_work_items` and `test_bug_events` (migration `0122_specs_test_bugs.sql`;

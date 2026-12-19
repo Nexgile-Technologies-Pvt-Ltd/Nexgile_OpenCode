@@ -13,8 +13,9 @@
  * - At most `TEST_BUG_LIMITS.agentBugsPerTurn` (10) bugs per answer (`limit_reached`), counted by the bug's reference
  *   `agent-chat:<chat id>:<answer id>`; the project's 20,000 holds too. A retry with the same `requestId` files nothing
  *   new (idempotency.ts).
- * - TST-4 (the test agent, #765) binds its turn to one execution: when it adds `record_test_result`, this tool must
- *   take the turn's execution in the same way (until then any execution of the chat's project is accepted).
+ * - TST-4: a test agent turn's token (test-turn.ts) files bugs for the turn's one execution only: another execution
+ *   answers `forbidden`, as does a call once the agent run stopped or moved on, or while `specs.tests_agent` is off. Its
+ *   bugs are counted per turn by the reference `test-agent:<agent run id>:<execution id>`, at the same 10.
  * - The tool's audit and activity rows carry ids and keys, never the bug's title or description.
  */
 import { testBugKey, TEST_BUG_LIMITS } from '@nexgile/platform-client'
@@ -28,6 +29,7 @@ import { createTestBug } from '../../testing/bugs.ts'
 import { readExecution } from '../../testing/run-store.ts'
 import type { TestsEnv } from '../../testing/service.ts'
 import { agentTurnOf, checkTurnWrite } from '../agent-turn.ts'
+import { checkTestTurnWrite, testTurnBugRef, testTurnOf } from '../test-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { requireTests } from './list-test-cases.ts'
@@ -64,8 +66,12 @@ export const fileBugTool = defineSpecsTool('file_bug', async (deps, input, ctx) 
   const found = await findOne(deps, ctx, orgs, 'file_bug', `The execution ${input.execution}`, (tx) => visibleExecution(deps, tx, ctx, input.execution))
   requireTests(deps, ctx, found.org)
   await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
+  // TST-4: a test agent turn files bugs for its own execution only, while its agent run runs it
+  const testTurn = testTurnOf(ctx)
+  if (testTurn && found.org.id !== testTurn.orgId) throw new McpToolFailure('forbidden', `This turn runs the execution ${testTurn.executionId} only: file bugs for that execution, never for another one.`)
+  await checkTestTurnWrite(deps, ctx, found.hit.id)
   const turn = agentTurnOf(ctx)
-  const sourceRef = turn ? fileBugRefOf(turn) : undefined
+  const sourceRef = turn ? fileBugRefOf(turn) : testTurn ? testTurnBugRef(testTurn) : undefined
   const out = await inOrg(deps, ctx, found.org, 'file_bug', async (tx) => {
     if (!(await mayOnTests(tx, ctx.actor.userId, found.hit.projectId, 'tests.write'))) throw new McpToolFailure('forbidden', 'You cannot file bugs in this project: it needs the Editor role or above.')
     if (sourceRef) {

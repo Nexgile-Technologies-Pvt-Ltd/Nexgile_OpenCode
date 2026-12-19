@@ -283,6 +283,10 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN` | `200` | 1–2000 suggestions one Ask the agent answer may make (AGT-2.3); the next `suggest_spec_change` answers `limit_reached` and the agent says what it did not do |
 | `SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN` | `30` | 1–500 documents one Ask the agent answer may suggest in or comment on (AGT-2.3); a write to another document answers `limit_reached` |
 | `SPECS_AGENT_CHAT_COMMENTS_PER_TURN` | `20` | 1–500 comments one Ask the agent answer may write, on documents and work items together (AGT-2.3); the next answers `limit_reached` |
+| `SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS` | `600000` | 60000–840000 ms one execution's turn of Run with agent may run (TST-4; at most 14 minutes, so the turn's token, which lives a minute more, stays within HND-06's 15): the runner stops it there and an execution with no result is recorded Blocked ("stopped at the time limit") |
+| `SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD` | `1` | Above 0 and at most 100 USD: the model cost one execution's turn may reach (at most what the agent run has left); Blocked ("cost limit") at it |
+| `SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS` | `100` | 1–100 executions one agent run takes; more answer 422 `invalid_agent_run` (`max_items`) |
+| `SPECS_TEST_AGENT_RUN_MAX_COST_USD` | `20` | Above 0 and at most 10000 USD: what one agent run may cost; no execution starts once it spent this (`stopped` / `run_cost_limit`) |
 | `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` | `5` | Above 0 and at most 10000 USD, at most `HND_CLOUD_RUN_MAX_BUDGET_USD`: a cloud run's budget when Run in cloud names none (HND-02); the runner stops the thread at it and the run ends `stopped` / `budget_reached` |
 | `HND_CLOUD_RUN_MAX_BUDGET_USD` | `50` | Above 0 and at most 10000 USD: the largest budget of one cloud run; above it the request answers 422 `budget_invalid` |
 | `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR` | `20` | 1–10000 cloud runs one person starts in an hour; the next answers 429 `rate_limited` with `Retry-After` |

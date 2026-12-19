@@ -4,15 +4,17 @@
  * The tools' work items, projects and documents go through the SPC services.
  *
  * A personal API token (HND-04) keeps its client on `api_tokens.last_client_info`, in its organisation's transaction,
- * and sees only that organisation (`onlyOrgId`). An Ask the agent turn's token knows its turn (AGT-2, `agentTurn`).
+ * and sees only that organisation (`onlyOrgId`). An Ask the agent turn's token knows its turn (AGT-2, `agentTurn`), a test
+ * agent turn's its agent run and execution (TST-4, `testTurn`).
  */
 import type { Db } from '@nexgile/db'
 import type { AgentPromptToolPolicy, OrgRole } from '@nexgile/platform-client'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
-import { agentChatTurnOfToken } from '../modules/oauth/store.ts'
+import { agentChatTurnOfToken, testAgentTurnOfToken } from '../modules/oauth/store.ts'
 import { hashCredential, isCredential } from '../modules/oauth/tokens.ts'
 import type { McpClientInfo, McpPrincipal } from './actor.ts'
 import type { AgentTurnRef, AutomationTurnRef } from './agent-turn.ts'
+import type { TestTurnRef } from './test-turn.ts'
 import { heldCallMessage, holdAutomationCall } from '../automations/pending-calls.ts'
 import type { HeldCallAnswer } from './tools/define.ts'
 
@@ -52,6 +54,11 @@ export interface McpStore {
   organisations(userId: string, limit: number, onlyOrgId?: string | null): Promise<McpOrganisation[]>
   /** AGT-2: the Ask the agent turn a `nexgile-specs-agent` access token was issued for, or null (absent: none). */
   agentTurn?(accessToken: string): Promise<AgentTurnRef | null>
+  /**
+   * TST-4: the test agent turn a `nexgile-specs-agent` access token was issued for (its agent run, test run, project and
+   * execution), or null (absent: none). A token whose agent run is gone has none.
+   */
+  testTurn?(accessToken: string): Promise<TestTurnRef | null>
   /**
    * AUTO-1.2: keeps an automation turn's call of a Confirm tool as a pending call of its run (absent: such a call is
    * refused).
@@ -172,6 +179,20 @@ export function dbMcpStore(db: Db): McpStore {
       if (!turn) return null
       const automation = await automationOfTurn(db, turn)
       return automation ? { ...turn, automation } : turn
+    },
+    async testTurn(accessToken) {
+      const bound = isCredential(accessToken, 'access') ? await testAgentTurnOfToken(db, hashCredential(accessToken)) : null
+      if (!bound) return null
+      const row = await db.withOrg(
+        bound.orgId,
+        async (tx) => {
+          const rows = await tx.named('mcp.test_turn')<{ projectId: string; runId: string }>`
+            select project_id as "projectId", run_id as "runId" from test_agent_runs where org_id = ${tx.orgId} and id = ${bound.agentRunId}`
+          return rows[0] ?? null
+        },
+        { name: 'mcp.test_turn' },
+      )
+      return row ? { orgId: bound.orgId, projectId: row.projectId, agentRunId: bound.agentRunId, testRunId: row.runId, executionId: bound.executionId } : null
     },
     async holdAutomationCall(turn, tool, input, nowMs) {
       const held = await holdAutomationCall(db, nowMs, turn, tool, input)

@@ -581,10 +581,31 @@ links) and `url`. Only a turn's token with `specs:write` (`specs.agent_writes` o
 project and while the answer streams; any other client gets `forbidden`. The person needs `tests.write` on the project
 (Editor and above); an execution they cannot read, of a deleted run, or in another organisation is `not_found`. An
 automation's turn (AUTO-1) never has it. At
-most 10 bugs an answer, and the project's 20,000. Until TST-4 (#765) binds a test agent's turn to its execution, any
-execution of the chat's project is accepted. Never put credentials or personal data in it ([tests.md](tests.md#bugs)).
+most 10 bugs an answer, and the project's 20,000. A test agent's turn (TST-4) lists it too, and files only from the
+one execution it runs (any other is `forbidden`), as the person who started the agent run, with reference
+`test-agent:<agent run id>:<execution id>`. Never put credentials or personal data in it ([tests.md](tests.md#bugs)).
 Errors: `not_found`, `ambiguous_item`, `forbidden`, `invalid_input` (`details.field`), `limit_reached`
 (`details.limit` `bugs_per_turn` or `bugs_per_project`), `feature_disabled` (`specs.tests` off), `request_id_reused`.
+
+### `record_test_result`
+
+Write, a test agent turn's alone (TST-4, Run with agent): no chat turn, no other client and no automation lists or
+calls it. Records the result of the one execution the turn runs, through the same service as the run page, as the
+person who started the agent run with source `agent` (the run page's Agent mark): `execution` (its id, named in the
+turn's prompt), `result` (`pass`, `fail`, `blocked`, `skipped` or `invalid`), `comment` (Markdown, at most 10,000
+characters, required unless pass: Expected, Actual, Environment, Evidence), `evidence` (optional, at most 10 names of
+the turn's own files, such as `recording.webm` or `recording-2.gif`; none named: the turn's recording) and `requestId`.
+The answer is the execution's `id`, `result` and `recordedSource` (`agent`), and the evidence names that will be
+attached. The platform stores the files, with the final screenshot, as the execution's evidence after the turn ends.
+Calling it again in the same turn replaces the result and the comment.
+
+A test turn's token lists exactly `get_test_case`, `record_test_result` and `file_bug`, for the turn's project and
+execution: another execution's id, a call after the agent run was stopped or moved on, and every call while the kill
+switch `specs.tests_agent` is off are `forbidden`. A comment that looks like it holds a credential is refused
+(`secret_found`, with the rule, never the value): a test account is named by its fill name, never its password. The
+audit and activity rows carry ids, the result and counts, never the comment. Errors: `not_found`, `forbidden`,
+`invalid_input` (`details.field`, `details.rule`), `secret_found`, `feature_disabled` (`specs.tests` off),
+`request_id_reused`.
 
 ## Instructions
 
@@ -646,6 +667,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (TST-4):** `record_test_result`, a write tool (`specs:write`) of a test agent turn alone (`testOnly`):
+  the result, comment and evidence of the one execution the turn runs. A test turn's token lists only
+  `get_test_case`, `record_test_result` and `file_bug`, bound to that execution. Kill switch `specs.tests_agent`.
 - **2026-12 (BRN-1.1):** `get_code_index_status`, a read tool of every client (`specs:read`): the code index state
   of each repository connected to a project, and whether all are ready. `get_workflow_state` and `set_workflow_state`
   take the workflow `reverse_engineering` too, with its own state (mode, scope, feature tree, steering documents);

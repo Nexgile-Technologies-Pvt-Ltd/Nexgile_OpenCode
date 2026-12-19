@@ -107,6 +107,12 @@ export const ERROR_CODES = {
   run_completed: { status: 409, i18nKey: 'specs.tests.runs.errors.runCompleted' },
   /** TST-3: only a run in progress can be ended (a draft one is started first; `details.status`). */
   run_not_in_progress: { status: 409, i18nKey: 'specs.tests.runs.errors.runNotInProgress' },
+  /** TST-4: a Run with agent field breaks its limits (`details.field`: `body.environmentUrl`, `body.notes`, `body.executionIds`…, `details.rule`, `details.max`). */
+  invalid_agent_run: { status: 422, i18nKey: 'specs.tests.agent.errors.invalid' },
+  /** TST-4: the project runs an agent run already (one at a time per project; `details.agentRunId`, `details.runId`). */
+  agent_run_active: { status: 409, i18nKey: 'specs.tests.agent.errors.agentRunActive' },
+  /** TST-4: the test environment's host is not on the organisation's network allow-list (`details.host`, `details.settingsPath`). */
+  host_not_allowed: { status: 422, i18nKey: 'specs.tests.agent.errors.hostNotAllowed' },
   /** TST-5: a bug's field breaks its limits or rules (`details.field`, `details.rule`, `details.max`): no description, a work item of another project, a bug filed with Pass. */
   invalid_test_bug: { status: 422, i18nKey: 'specs.tests.bugs.errors.invalid' },
   /** SAG-04: an automation's action names an agent job kind that cannot be automated, or a target its project does not have (`details.field`). */

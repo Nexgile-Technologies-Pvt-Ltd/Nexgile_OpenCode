@@ -21,8 +21,11 @@ const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state', 'file_bug']
 /** The chat's own tools: the proposals and GRN-2's Questions card. */
 const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions'].sort()
-/** AGT-4.2's file tool, AGT-3.1's skill tools, GRN-1.1's workflow progress and TST-5's `file_bug`: the chat's own client's alone. */
-const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug']
+/**
+ * AGT-4.2's file tool, AGT-3.1's skill tools, GRN-1.1's workflow progress, TST-5's `file_bug` and TST-4's
+ * `record_test_result`: the chat's own client's alone (the last for a test agent turn's token only).
+ */
+const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result']
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {

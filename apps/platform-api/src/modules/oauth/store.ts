@@ -372,10 +372,28 @@ export async function issuePair(tx: Tx, i: IssueInput): Promise<IssuedPair> {
  */
 export async function issueAccessOnly(
   tx: Tx,
-  i: { grantId: string; resource: OAuthResourcePath; scopes: readonly OAuthScope[]; now: Date; expiresAt: Date; agentChat?: { orgId: string; chatId: string; messageId: string } },
+  i: {
+    grantId: string
+    resource: OAuthResourcePath
+    scopes: readonly OAuthScope[]
+    now: Date
+    expiresAt: Date
+    agentChat?: { orgId: string; chatId: string; messageId: string }
+    /** TST-4: a test agent turn's agent run and execution. */
+    testAgent?: { orgId: string; agentRunId: string; executionId: string }
+  },
 ): Promise<string> {
   const accessToken = newCredential('access')
   const turn = i.agentChat
+  if (i.testAgent) {
+    if (turn) throw new RangeError('a token is bound to a chat turn or to a test agent turn, not both')
+    const t = i.testAgent
+    await tx.named('oauth.token.issue_access_test_turn')`
+      insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, test_agent_org_id, test_agent_run_id, test_agent_execution_id)
+      values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt},
+              ${t.orgId}::uuid, ${t.agentRunId}::uuid, ${t.executionId}::uuid)`
+    return accessToken
+  }
   if (!turn) {
     await tx.named('oauth.token.issue_access')`
       insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at)
@@ -401,6 +419,20 @@ export async function agentChatTurnOfToken(db: Db, hash: Buffer): Promise<{ orgI
   )
   const r = rows[0]
   return r?.orgId && r.chatId && r.messageId ? { orgId: r.orgId, chatId: r.chatId, messageId: r.messageId } : null
+}
+
+/** The test agent turn an internal agent token was issued for (TST-4), or null for any other token. */
+export async function testAgentTurnOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; agentRunId: string; executionId: string } | null> {
+  const rows = await db.system(
+    'oauth.verify',
+    (tx) => tx.named('oauth.token.test_agent')<{ orgId: string | null; agentRunId: string | null; executionId: string | null }>`
+      select t.test_agent_org_id as "orgId", t.test_agent_run_id as "agentRunId", t.test_agent_execution_id as "executionId"
+      from oauth_tokens t join oauth_grants g on g.id = t.grant_id
+      where t.token_hash = ${hash} and t.kind = 'access' and g.client_id = ${INTERNAL_AGENT_CLIENT_ID}`,
+    { name: 'oauth.token.test_agent' },
+  )
+  const r = rows[0]
+  return r?.orgId && r.agentRunId && r.executionId ? { orgId: r.orgId, agentRunId: r.agentRunId, executionId: r.executionId } : null
 }
 
 /** The token endpoint's refusals (RFC 6749 §5.2, RFC 8707 `invalid_target`). */

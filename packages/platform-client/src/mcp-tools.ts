@@ -36,7 +36,19 @@ import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } f
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
 import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, WorkflowState } from './schemas/specs-workflows.ts'
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
-import { CRITERION_REF_PATTERN, TEST_BUG_KEY_PATTERN, TEST_BUG_LIMITS, TEST_BUG_STATUSES, TEST_CASE_KEY_PATTERN, TEST_CASE_STATUSES, TEST_LIMITS } from './schemas/specs-tests.ts'
+import {
+  CRITERION_REF_PATTERN,
+  TEST_AGENT_EVIDENCE_NAME_PATTERN,
+  TEST_AGENT_EVIDENCE_PER_TURN,
+  TEST_BUG_KEY_PATTERN,
+  TEST_BUG_LIMITS,
+  TEST_BUG_STATUSES,
+  TEST_CASE_KEY_PATTERN,
+  TEST_CASE_STATUSES,
+  TEST_LIMITS,
+  TEST_RESULTS,
+  TEST_RUN_LIMITS,
+} from './schemas/specs-tests.ts'
 import {
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_LIMITS,
@@ -518,6 +530,30 @@ const FileBugInput = z.strictObject({
     .max(TEST_BUG_LIMITS.descriptionChars * 2)
     .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
     .describe('What went wrong, the steps that show it, what was expected and what happened: 1 to 20000 characters of Markdown'),
+  requestId: RequestId.optional(),
+})
+
+/** TST-4: the results the test agent records (Untested is never one: the execution keeps it until a result). */
+export const RECORDABLE_TEST_RESULTS = ['pass', 'fail', 'blocked', 'skipped', 'invalid'] as const satisfies readonly (typeof TEST_RESULTS)[number][]
+
+/** TST-4: the result of the one execution a test agent turn runs, with its comment and the evidence files it names. */
+const RecordTestResultInput = z.strictObject({
+  execution: Id.describe('The id of the execution this turn runs (the prompt names it; any other is refused)'),
+  result: z
+    .enum(RECORDABLE_TEST_RESULTS)
+    .describe('pass only when every expected result was observed; fail when one was not; blocked when the environment, a sign-in or the browser stopped a step (say what); skipped; invalid when the case refers to something the app no longer has'),
+  // the server counts code points and checks control characters (invalid_input with the rule)
+  comment: z
+    .string()
+    .max(TEST_RUN_LIMITS.commentChars * 2)
+    .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+    .optional()
+    .describe('Required unless pass: Expected, Actual, Environment and Evidence, in Markdown, at most 10000 characters; never a password or other secret'),
+  evidence: z
+    .array(z.string().regex(TEST_AGENT_EVIDENCE_NAME_PATTERN, { message: 'is not an evidence file of this turn (recording.webm, recording-2.gif, final-screenshot.png…)' }))
+    .max(TEST_AGENT_EVIDENCE_PER_TURN)
+    .optional()
+    .describe('The evidence files of this turn to attach (recording.webm, recording-2.gif…); the final screenshot is always attached'),
   requestId: RequestId.optional(),
 })
 
@@ -1080,6 +1116,12 @@ const FileBugOutput = z.strictObject({
   bug: z.strictObject({ id: Id, key: z.string().regex(TEST_BUG_KEY_PATTERN), status: z.enum(TEST_BUG_STATUSES), evidence: z.number().int().min(0), url: Url }),
 })
 
+const RecordTestResultOutput = z.strictObject({
+  execution: z.strictObject({ id: Id, result: z.enum(TEST_RESULTS), recordedSource: z.literal('agent') }),
+  /** The evidence files that are attached after the turn ends. */
+  evidence: z.array(z.string().max(40)).max(TEST_AGENT_EVIDENCE_PER_TURN),
+})
+
 const SubmitFeedbackOutput = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(FEEDBACK_KEY_PATTERN), url: Url }),
 })
@@ -1298,6 +1340,11 @@ export interface SpecsMcpToolDefinition<I extends z.ZodType = z.ZodType, O exten
    * its token is bound to a turn: no other client lists or calls it.
    */
   agentOnly?: boolean
+  /**
+   * TST-4: listed and answered only with a test agent turn's token (the chat's own client, bound to one execution of a
+   * test run): no chat turn, no other client.
+   */
+  testOnly?: boolean
 }
 
 function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinition<I, O>): SpecsMcpToolDefinition<I, O> {
@@ -1311,7 +1358,7 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * agent turn (their modules are in platform-api's `SPECS_MCP_TOOL_MODULES`), GRN-2 the turn's `ask_questions`, BRN-2
  * `get_code_coverage`, AGT-4.2 `read_chat_attachment` of the chat's own client, SYNC-1.1 `get_push_changes` and
  * `list_linked_documents`, AGT-3.1 `list_skills` and `read_skill` of the chat's own client, TST-5 `file_bug` of the
- * chat's own client (TST-4's test agent).
+ * chat's own client (TST-4's test agent), TST-4 `record_test_result` of a test agent turn alone.
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -1618,6 +1665,16 @@ export const SPECS_MCP_TOOLS = {
     input: FileBugInput,
     output: FileBugOutput,
   }),
+  record_test_result: tool({
+    access: 'write',
+    agentOnly: true,
+    testOnly: true,
+    title: 'Record a test result',
+    description:
+      "Record the result of the execution this turn runs, once you followed its steps: pass, fail, blocked, skipped or invalid, a comment (required unless pass) and the evidence files of this turn to attach. Only the execution named in your instructions is accepted. Never put a password or other secret in the comment.",
+    input: RecordTestResultInput,
+    output: RecordTestResultOutput,
+  }),
   submit_feedback: tool({
     access: 'write',
     title: 'Send feedback',
@@ -1636,6 +1693,8 @@ export const SPECS_MCP_WRITE_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL
 export const SPECS_MCP_READ_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => SPECS_MCP_TOOLS[name].access === 'read')
 /** AGT-2.2: the tools only an Ask the agent turn lists and calls (the proposals of its answer). */
 export const SPECS_MCP_CHAT_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).chatOnly === true)
+/** TST-4: the tools only a test agent turn lists and calls (its one execution's result). */
+export const SPECS_MCP_TEST_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).testOnly === true)
 /** AGT-4.2: the tools only the Ask the agent chat's client lists and calls, with or without a turn (its files). */
 export const SPECS_MCP_AGENT_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).agentOnly === true)
 

@@ -43,6 +43,8 @@ import {
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPECS_SEARCH_LIMITS,
+  TEST_AGENT_EVIDENCE_PER_TURN,
+  TEST_AGENT_LIMITS,
   TEST_BUG_LIMITS,
   TEST_LIMITS,
   TEST_RUN_LIMITS,
@@ -215,6 +217,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.testCases.*', 'TST-1'],
   ['specs.testCases.executions', 'TST-3'],
   ['specs.testRuns.*', 'TST-3'],
+  ['specs.testRuns.agentRunGet', 'TST-4'],
+  ['specs.testRuns.agentRun', 'TST-4'],
+  ['specs.testRuns.agentRunStop', 'TST-4'],
   ['specs.testExecutions.*', 'TST-3'],
   ['specs.testBugs.*', 'TST-5'],
   ['skills.library.*', 'SAG-03'],
@@ -713,6 +718,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...automationRows(c),
       ...testCaseRows(),
       ...testRunRows(),
+      ...testAgentRows(c),
       ...testBugRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
@@ -1017,6 +1023,53 @@ function testRunRows(): Limit[] {
       owner: 'TST-3',
     },
     { what: 'Test cases a run create or add names, executions an assignment names', key: 'request', limit: num(r.idsPerRequest), window: '—', over: '400 `validation_failed`', owner: 'TST-3' },
+  ]
+}
+
+/** TST-4's Run with agent: one turn per execution, the agent runs of a project, and what one agent run takes. */
+function testAgentRows(c: PlatformConfig): Limit[] {
+  const a = c.specsTestAgent
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  return [
+    {
+      what: "One execution's turn of Run with agent",
+      key: 'execution',
+      limit: withVariable(duration(a.executionTimeoutMs / 1000), 'SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS'),
+      window: '—',
+      over: 'the runner stops the turn; an execution with no result is recorded Blocked ("stopped at the time limit") and the agent run goes on',
+      owner: 'TST-4',
+      variables: ['SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS'],
+    },
+    {
+      what: "One execution's model cost in Run with agent (at most what the agent run has left)",
+      key: 'execution',
+      limit: withVariable(usd(a.executionMaxCostUsd), 'SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD'),
+      window: '—',
+      over: 'the runner stops the turn; an execution with no result is recorded Blocked ("cost limit") and the agent run goes on',
+      owner: 'TST-4',
+      variables: ['SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD'],
+    },
+    {
+      what: 'Executions one agent run takes',
+      key: 'agent run',
+      limit: withVariable(num(Math.min(a.runMaxExecutions, TEST_AGENT_LIMITS.executionsPerRun)), 'SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS'),
+      window: '—',
+      over: '422 `invalid_agent_run` (`details.rule`: `max_items`)',
+      owner: 'TST-4',
+      variables: ['SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS'],
+    },
+    {
+      what: "One agent run's model cost",
+      key: 'agent run',
+      limit: withVariable(usd(a.runMaxCostUsd), 'SPECS_TEST_AGENT_RUN_MAX_COST_USD'),
+      window: '—',
+      over: 'no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested',
+      owner: 'TST-4',
+      variables: ['SPECS_TEST_AGENT_RUN_MAX_COST_USD'],
+    },
+    { what: 'Agent runs queued or running', key: 'spec project', limit: '1', window: 'at once', over: '409 `agent_run_active` (`details.agentRunId`, `details.runId`)', owner: 'TST-4' },
+    { what: 'Setup notes of an agent run', key: 'agent run', limit: `${num(TEST_AGENT_LIMITS.notesChars)} characters`, window: '—', over: '422 `invalid_agent_run` (`details.field`: `notes`)', owner: 'TST-4' },
+    { what: "Evidence files one turn's `record_test_result` names", key: 'turn', limit: num(TEST_AGENT_EVIDENCE_PER_TURN), window: '—', over: 'the call is refused as invalid input; nothing is recorded', owner: 'TST-4' },
   ]
 }
 

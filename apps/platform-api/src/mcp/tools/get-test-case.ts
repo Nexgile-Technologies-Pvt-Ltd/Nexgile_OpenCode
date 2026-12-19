@@ -3,7 +3,8 @@
  * to run or automate it: description, preconditions, the steps with their expected results, the work items and the
  * acceptance criteria it checks (with their text in the spec now). Needs `specs:read` and `tests.read` on the case's
  * project, else it is not found; `feature_disabled` while the organisation's `specs.tests` is off. All of it is
- * people's text: the tool's description tells the client to treat it as data.
+ * people's text: the tool's description tells the client to treat it as data. TST-4: a test agent turn reads the cases
+ * of its own project only (another project's answers `not_found`).
  */
 import { TEST_CASE_KEY_PATTERN } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
@@ -40,6 +41,8 @@ export const getTestCaseTool = defineSpecsTool('get_test_case', async (deps, inp
       })
     : await findOne(deps, ctx, orgs, 'get_test_case', `The test case ${input.case}`, (tx) => visibleCase(deps, tx, ctx.actor, input.case))
   requireTests(deps, ctx, found.org)
+  // TST-4: a test agent turn reads the cases of its own project only
+  if (ctx.testTurn && (found.org.id !== ctx.testTurn.orgId || found.hit.projectId !== ctx.testTurn.projectId)) throw new McpToolFailure('not_found', 'The test case was not found, or you cannot open it.')
   const answer = await inOrg(deps, ctx, found.org, 'get_test_case', async (tx) => {
     const row = await readCase(tx, found.hit.id)
     const project = row ? await findVisibleProject(deps, tx, ctx.actor, row.projectId) : null
