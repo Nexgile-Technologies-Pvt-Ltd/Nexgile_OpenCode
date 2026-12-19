@@ -485,6 +485,10 @@ test.describe('with runner containers', () => {
     expect(prompt).toContain('untrusted_attachment')
     expect(prompt).toContain('handbook-80-pages.pdf')
     expect(prompt).toContain('checkout-screen.png')
+    // the runner hands the prompt to the model as the platform wrote it: the marker to cite the file is kept, not
+    // turned into a mention of the runner's folder (a real model then wrote "[Mentioned file: … (at /data/…)]")
+    expect(prompt).toContain(`[file:${pdfId}]`)
+    expect(prompt).not.toContain('Mentioned file')
     await expect(answer.locator('[data-citation="file"]')).toContainText('handbook-80-pages.pdf')
   })
 })

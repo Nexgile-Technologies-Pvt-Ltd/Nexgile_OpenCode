@@ -38,7 +38,7 @@
  */
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
-import { setSessionUnwatched } from '@nexgile/shared/agent'
+import { setSessionUnwatched, setSessionVerbatim } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -250,6 +250,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     kept.idle = null
     if (runs.get(kept.runId) === kept) runs.delete(kept.runId)
     setSessionUnwatched(kept.sessionId, false)
+    setSessionVerbatim(kept.sessionId, false)
     try {
       // the browser, its recordings and its step files (screenshots of pages, traces) go with the session
       browser?.destroyForSession(kept.sessionId)
@@ -371,6 +372,8 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       }
       // nobody watches the turn: the app's own question tools are not offered
       setSessionUnwatched(session.id, true)
+      // AGT-4: the platform writes every message: its `[file:…]` markers reach the model as written
+      setSessionVerbatim(session.id, true)
       kept = { runId: req.runId, workspaceRoot: root, sessionId: session.id, slug, fileBugs, idle: null, running: null, closing: false }
       runs.set(req.runId, kept)
     }

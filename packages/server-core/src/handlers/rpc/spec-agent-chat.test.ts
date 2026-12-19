@@ -22,7 +22,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { isUnwatchedSession } from '@nexgile/shared/agent'
+import { isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
 import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -560,17 +560,17 @@ describe('specs:agentChatSend', () => {
     expect(isSpecAgentChatAskTool(`mcp__${slug}__ask_questions`, null)).toBe(false)
   })
 
-  it("marks the chat's session as one nobody watches (the app's own question tools are not offered), and clears it when the session goes", async () => {
+  it("marks the chat's session as one nobody watches (the app's own question tools are not offered) and as verbatim (AGT-4: the prompt's `[file:…]` markers reach the model as written), and clears both when the session goes", async () => {
     const id = ids()
     const h = harness((t) => { setTimeout(() => t.finish('Done.'), 5) })
     const { sessionId } = (await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))) as SpecAgentChatStart
-    expect(isUnwatchedSession(sessionId)).toBe(true)
+    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId)]).toEqual([true, true])
     expect((await h.ended(id.messageId)).kind).toBe('done')
-    expect(isUnwatchedSession(sessionId)).toBe(true)
-    // idle: the session goes, and its mark with it
+    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId)]).toEqual([true, true])
+    // idle: the session goes, and its marks with it
     await Bun.sleep(SHORT_IDLE + 200)
     expect(h.deleted).toContain(sessionId)
-    expect(isUnwatchedSession(sessionId)).toBe(false)
+    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId)]).toEqual([false, false])
   })
 
   it('cancels a turn still being set up: no turn runs', async () => {
