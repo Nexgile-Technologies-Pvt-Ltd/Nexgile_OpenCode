@@ -6,8 +6,9 @@
  * spec project, and to the whole internet on a public repository. So:
  * - public repository: the title, the counts and the link to Nexgile only (no evidence, path, item title or spec text);
  * - private repository: a table of the linked items (key with a link, verdict, evidence of at most 300 characters),
- *   the changed files no item covers, and how many spec sections would change with the link to review them; never
- *   quoted spec text (not even a heading) and never an item's title.
+ *   the changed files no item covers, the changed files no document covers (SYNC-6, information only: at most 50 by
+ *   path, the rest counted), and how many spec sections would change with the link to review them; never quoted spec
+ *   text (not even a heading) and never an item's title. A public repository gets the uncovered files' count only.
  *
  * The agent's words come from a model that read untrusted pull request text: each sits in a code span (no mention,
  * link, image, HTML or issue reference renders), with `|` escaped for the table. The caller masks the whole output
@@ -18,6 +19,7 @@ import type { DriftCounts, DriftReport } from '@nexgile/platform-client'
 import type { DriftEnv } from './env.ts'
 import { OUTPUT_MAX_CHARS } from './github-writes.ts'
 import type { CheckOutput } from './output.ts'
+import { DRIFT_MAX_FILES } from './pull-request-job.ts'
 import type { DriftCheckRow } from './store.ts'
 
 /** Evidence on GitHub is at most this long. */
@@ -50,8 +52,13 @@ export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches'>): string 
 /** The counts in words (the whole summary of a public repository's check). */
 export function countsLine(c: DriftCounts): string {
   const parts = [`${c.matches} match`, `${c.partial} partial`, `${c.differs} differ`, `${c.notAddressed} not addressed`]
-  return `${verdictTitle(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}.`
+  // SYNC-6: the changed files no document covers, when they could be read (information only)
+  const uncovered = c.uncovered === undefined ? '' : `; ${plural(c.uncovered, 'changed file no document covers', 'changed files no document covers')}`
+  return `${verdictTitle(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${uncovered}.`
 }
+
+/** The heading of SYNC-6's list of changed files no document covers. */
+export const UNCOVERED_HEADING = '**Not covered by any document**'
 
 export interface VerdictSummaryInput {
   repositoryPrivate: boolean
@@ -113,6 +120,22 @@ export function verdictOutput(input: VerdictSummaryInput): CheckOutput {
       lines.push(line)
       used += line.length + 1
     }
+  }
+  const uncovered = verdict.uncovered
+  if (uncovered && uncovered.total > 0) {
+    const head = ['', `${UNCOVERED_HEADING} (information only: no code link of the project's documents names these changed files or a folder above them)`]
+    lines.push(...head)
+    used += head.join('\n').length + 1
+    let shown = 0
+    for (const path of uncovered.paths) {
+      const line = `- ${codeSpan(path, 200)}`
+      if (!fits(line)) break
+      lines.push(line)
+      used += line.length + 1
+      shown++
+    }
+    if (uncovered.total > shown) lines.push(`- and ${uncovered.total - shown} more`)
+    if (uncovered.truncated) lines.push(`- (only the first ${DRIFT_MAX_FILES} changed files were read)`)
   }
   return { title, summary: [...lines, ...tail].join('\n').slice(0, OUTPUT_MAX_CHARS) }
 }

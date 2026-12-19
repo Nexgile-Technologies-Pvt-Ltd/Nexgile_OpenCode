@@ -52,6 +52,16 @@ For each linked work item the agent gives a verdict, **Matches**, **Partial**, *
 a short piece of evidence. It also lists changed files that no linked item covers, and the spec sections it would
 update.
 
+Nexgile adds the changed files that **no document covers**, under **Not covered by any document** (SYNC-6). A file is
+covered when a code link of one of the project's live documents names it or a folder above it, as the Design page's
+[Code coverage](design-documents.md) counts it: links of a system design document bound to a repository count for that
+repository, every other document's links for the project's first repository. Files the code index leaves out
+(dependency and generated folders, binary files), the project's own spec and steering folders, the system design
+documents' exported files and removed files are not listed. The list is read from GitHub once the agent has answered
+(the first 300 changed files), at most 50 paths are shown and the rest are counted, and it is **information only**: it
+never changes the conclusion. When GitHub cannot list the files, the check completes without the list. The "Drift
+checks" list in the project's settings shows the count ("3 changed files no document covers").
+
 | Result | Conclusion on GitHub |
 |---|---|
 | every linked item matches, no spec update proposed, nothing unexpected | **Success** |
@@ -65,10 +75,12 @@ because it passed.
 What GitHub shows depends on who can read the repository:
 
 - **Private repository**: a table of the linked items (key with a link to the item in Nexgile, verdict, evidence of at
-  most 300 characters), the changed files no linked item covers, how many spec sections would change in which
-  document, and a link to review the suggestions. Never quoted spec text, never an item's title.
-- **Public repository**: only the title (for example "1 of 2 work items match the spec"), the counts and the link to
-  Nexgile. No evidence, no path, no item title, no spec text, and no comment whatever the setting says.
+  most 300 characters), the changed files no linked item covers, the changed files no document covers, how many spec
+  sections would change in which document, and a link to review the suggestions. Never quoted spec text, never an
+  item's title.
+- **Public repository**: only the title (for example "1 of 2 work items match the spec"), the counts (with how many
+  changed files no document covers) and the link to Nexgile. No evidence, no path, no item title, no spec text, and no
+  comment whatever the setting says.
 
 Every text is checked for secrets before it is sent (a key the diff contains is masked), and the agent's words are
 shown as code, so a mention, a link or HTML in them does not render.

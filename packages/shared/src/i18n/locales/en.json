@@ -9360,6 +9360,8 @@
   "specs.drift.counts.partial_other": "{{count}} partly match",
   "specs.drift.counts.suggestions_one": "{{count}} suggestion to review",
   "specs.drift.counts.suggestions_other": "{{count}} suggestions to review",
+  "specs.drift.counts.uncovered_one": "{{count}} changed file no document covers",
+  "specs.drift.counts.uncovered_other": "{{count}} changed files no document covers",
   "specs.drift.counts.unexpected_one": "{{count}} change no item covers",
   "specs.drift.counts.unexpected_other": "{{count}} changes no item covers",
   "specs.drift.featureDisabled": "Agent drafting is turned off for the organisation, so the check could not run.",

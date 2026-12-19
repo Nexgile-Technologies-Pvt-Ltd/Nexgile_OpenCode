@@ -326,6 +326,9 @@ export const CheckReport = z.object({
 })
 export type CheckReport = z.infer<typeof CheckReport>
 
+/** SYNC-6: the changed files a drift check's report lists by path (the rest are counted). */
+export const DRIFT_UNCOVERED_LISTED_MAX = 50
+
 /** SAG-06: a drift check's verdict on one work item. */
 export const DRIFT_ITEM_VERDICTS = ['matches', 'partial', 'differs', 'not_addressed'] as const
 
@@ -349,6 +352,12 @@ export const DriftReport = z.object({
       specUpdates: z
         .array(z.object({ document: z.enum(['requirements', 'bugfix', 'design']), heading: z.string().max(300), reason: z.string().max(500), suggestions: z.number().int().min(0) }))
         .max(20),
+      /**
+       * SYNC-6: the changed files no document's code link covers (BRN-2's coverage), information only: at most
+       * `DRIFT_UNCOVERED_LISTED_MAX` paths of `total`; `truncated` when the pull request changes more files than were read.
+       * Absent when they could not be read, and on checks made before.
+       */
+      uncovered: z.object({ paths: z.array(z.string().max(1000)).max(DRIFT_UNCOVERED_LISTED_MAX), total: z.number().int().min(0), truncated: z.boolean() }).optional(),
     })
     .optional(),
   counts: z.record(z.string(), z.number().int().min(0)),

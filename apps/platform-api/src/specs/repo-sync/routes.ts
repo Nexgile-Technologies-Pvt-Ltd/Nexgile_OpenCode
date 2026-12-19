@@ -54,7 +54,7 @@ export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (or
  * route call or job run) and never stored; the GitLab project is the repository's (`external_id` `<project id>@<connection>`).
  * A credential PLT-06 marked invalid or expired is `GitLabAccessError` before any call.
  */
-export function gitlabHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>): (orgId: string, repo: ConnectedRepository) => GitHostClient {
+export function gitlabHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>): (orgId: string, repo: Pick<ConnectedRepository, 'installationId' | 'gitRepositoryId'>) => GitLabHostClient {
   return (orgId, repo) =>
     new GitLabHostClient(
       () =>

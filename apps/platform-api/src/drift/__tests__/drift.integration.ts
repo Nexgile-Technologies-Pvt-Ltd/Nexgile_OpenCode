@@ -925,10 +925,65 @@ describe('the agent job and its verdict (M2)', () => {
     const text = `${checkRun!.output!.title}\n${checkRun!.output!.summary}`
     for (const hidden of ['rotate.ts', 'keeps the logs', 'Rotate the logs', 'debug-endpoint', 'OPS-1', '|']) expect(text).not.toContain(hidden)
     expect(checkRun!.output!.summary).toContain('1 change no linked item covers')
+    // SYNC-6: the changed files no document covers as a count only (the head's one empty commit changes none)
+    expect(checkRun!.output!.summary).toContain('; 0 changed files no document covers.')
+    expect(checkRun!.output!.summary).not.toContain('Not covered by any document')
     expect(checkRun!.output!.summary).toContain(`[Details in Nexgile](${BASE}/o/${c.orgA.slug}/specs/OPS/settings/drift?check=${row!.id})`)
     expect(gh.state.pull(REPO.beta, n)!.comments).toEqual([])
     // the project's members still read the evidence in Nexgile
     expect((await agentJob(row!.jobId!)).result.verdict.items[0].evidence).toContain('rotate.ts:9')
+  })
+
+  test('SYNC-6: changed files no document covers are listed under "Not covered by any document", as information only; a public repository gets the count', async () => {
+    const [k1, k2] = lockout.keys as [string, string]
+    // a code link of the requirements document to the folder src/lock (it resolves into alpha, the project's repository)
+    const link = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_path, status)
+      values (${link}, ${A}, ${project.nex}, ${lockout.requirementsId}, 9000, 'code', 'src/lock', 'src/lock', 'ok')`
+    try {
+      answer({ [k1]: 'matches', [k2]: 'matches' })
+      const n = await open(REPO.alpha, `${k1} ${k2} Covered and uncovered`, { head: 'sync6-uncovered' })
+      await dev(REPO.alpha, `/${n}/push`, { files: { 'src/lock/attempts.ts': 'export const n = 5\n', 'src/unlock-mail.ts': 'export {}\n', 'assets/logo.png': 'png', 'src/ünï/файл.ts': 'x\n' } })
+      await deliver()
+      await agentRuns()
+      const rows = await rowsOf(REPO.alpha, n)
+      const row = rows.at(-1)!
+      // information only: every item matches, so the check succeeds although two files are not covered
+      expect(row).toMatchObject({ status: 'completed', conclusion: 'success', counts: { items: 2, matches: 2, uncovered: 2 } })
+      const summary = runsOf(REPO.alpha, headOf(REPO.alpha, n)).at(-1)!.output!.summary!
+      expect(summary).toContain('; 2 changed files no document covers.')
+      const lines = summary.split('\n')
+      const at = lines.findIndex((l) => l.startsWith('**Not covered by any document**'))
+      expect(at).toBeGreaterThan(0)
+      expect(lines.slice(at + 1, at + 3)).toEqual(['- `src/unlock-mail.ts`', '- `src/ünï/файл.ts`'])
+      expect(summary).not.toContain('src/lock/attempts.ts')
+      expect(summary).not.toContain('logo.png')
+      // kept in the job's report for the project's members
+      expect((await agentJob(row.jobId!)).result.verdict.uncovered).toEqual({ paths: ['src/unlock-mail.ts', 'src/ünï/файл.ts'], total: 2, truncated: false })
+      expect(seen.requests).toContain('read_files:200')
+      // the list route answers the count
+      const listed = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?limit=5`)
+      expect(listed.status).toBe(200)
+      expect(listed.body.items.find((x: { id: string }) => x.id === row.id).counts.uncovered).toBe(2)
+
+      // GitHub cannot list the files: the check still completes, without the list or its count
+      const off = gh.fault({ method: 'GET', path: `/repos/${REPO.alpha}/pulls/${n}/files`, status: 502, body: { message: 'Bad gateway' } })
+      try {
+        await dev(REPO.alpha, `/${n}/push`, { files: { 'src/another.ts': 'export {}\n' } })
+        await deliver()
+        await agentRuns()
+      } finally {
+        off()
+      }
+      const later = (await rowsOf(REPO.alpha, n)).at(-1)!
+      expect(later).toMatchObject({ status: 'completed', conclusion: 'success' })
+      expect(later.counts!.uncovered).toBeUndefined()
+      expect(runsOf(REPO.alpha, headOf(REPO.alpha, n)).at(-1)!.output!.summary).not.toContain('Not covered by any document')
+      expect(log.lines.some((l) => l.includes('"event":"drift.uncovered_unread"') && !l.includes('src/'))).toBe(true)
+    } finally {
+      await w.t.admin`delete from spec_document_links where id = ${link}`
+    }
   })
 
   test('A12: evidence holding a key-shaped secret reaches GitHub masked, in the check run and the comment, and is stored masked', async () => {

@@ -190,13 +190,17 @@ export interface CoverageEnv {
   metrics?: Pick<LinkCheckMetrics, 'treeCache'>
 }
 
-interface ProjectLinks {
+export interface ProjectLinks {
   repositories: ConnectedRepository[]
   links: Array<CoverageLink & { repositoryId: string | null }>
   exportPaths: Array<{ path: string; repositoryId: string | null }>
 }
 
-async function readProject(tx: OrgTx, projectId: string): Promise<ProjectLinks> {
+/**
+ * The project's connected repositories, the code links of its live documents with the connection each resolves into,
+ * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`).
+ */
+export async function readProject(tx: OrgTx, projectId: string): Promise<ProjectLinks> {
   // one query at a time on the transaction (Bun's SQL could hang on queries sent together)
   const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
@@ -225,6 +229,14 @@ async function readProject(tx: OrgTx, projectId: string): Promise<ProjectLinks> 
     from spec_documents d
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'system_design' and d.deleted_at is null and d.export_path is not null`
   return { repositories, links, exportPaths }
+}
+
+/** What is not code in one connected repository: its spec and steering folders and the export paths that land in it. */
+export function exclusionsOf(project: Pick<ProjectLinks, 'exportPaths'>, repo: Pick<ConnectedRepository, 'id' | 'specsRoot' | 'steeringRoot'>): CoverageExclusions {
+  return {
+    folders: [repo.specsRoot, repo.steeringRoot].map((f) => f.replace(/\/+$/, '')).filter((f) => f.length > 0),
+    files: new Set(project.exportPaths.filter((e) => e.repositoryId === repo.id).map((e) => e.path)),
+  }
 }
 
 const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageError | null): RepositoryCoverage => ({
@@ -271,10 +283,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
         })
         return unread(repo, links.length, f.error === 'no_repository' ? 'repository_removed' : f.error)
       }
-      const excluded: CoverageExclusions = {
-        folders: [repo.specsRoot, repo.steeringRoot].map((f) => f.replace(/\/+$/, '')).filter((f) => f.length > 0),
-        files: new Set(project.exportPaths.filter((e) => e.repositoryId === repo.id).map((e) => e.path)),
-      }
+      const excluded = exclusionsOf(project, repo)
       const n = coverageOf(tree, links, excluded)
       for (const d of n.documents) covering.add(d)
       return {

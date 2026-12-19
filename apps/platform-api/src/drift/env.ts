@@ -10,6 +10,11 @@ import type { InstallationTokenService } from '../modules/git/github/tokens.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import { specsCheckOf, type SpecsCheck } from '../specs/authz.ts'
+import type { GitLabHostClient } from '../specs/repo-sync/gitlab-host-client.ts'
+import { gitlabHost } from '../specs/repo-sync/routes.ts'
+
+/** What drift checks call on GitLab (SYNC-6): a merge request's changed files. */
+export type DriftGitLab = Pick<GitLabHostClient, 'listMergeRequestFiles'>
 
 /** Step 6: drift checks one repository may start in an hour (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`). */
 export const DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR = 20
@@ -41,6 +46,11 @@ export interface DriftEnv {
     /** The App's bot login (the author of the optional comment), or null when it cannot be told. */
     botLogin(): Promise<string | null>
   }
+  /**
+   * SYNC-6: the GitLab client of a repository's PLT-06 connection (the connection's token, decrypted when it first
+   * calls GitLab, never stored); null when GitLab connections cannot be used in this process.
+   */
+  gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => DriftGitLab) | null
   /** The web app's address, for the check run's links. */
   publicUrl: string
   /** Drift checks one repository may start in an hour. */
@@ -76,6 +86,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
             return null
           })),
     },
+    gitlab: gitlabHost(deps),
     publicUrl: deps.config.publicUrl,
     perRepositoryPerHour: deps.config.drift.perRepositoryPerHour,
     metrics: { checks: m.driftChecks, seconds: m.driftCheckSeconds, githubRequests: m.driftGithubRequests },

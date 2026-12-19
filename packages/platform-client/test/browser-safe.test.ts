@@ -371,6 +371,11 @@
  * UX-3 (2026-12-19): `read_wireframe` in the automation editor's list of read tools adds 17 bytes minified and 9 gzip
  * (403,537 and 94,306 on Linux before it, with SYNC-3, SYNC-4 and GRN-7, already past 394 KB by 81 bytes; 403,554 and
  * 94,315 with it), past 394 KB by 98 bytes. The budget is now 395 KB minified; 93 KB gzip holds.
+ *
+ * SYNC-6 (2026-12-19): the drift check's `uncovered` count and its report's list of changed files no document covers
+ * (`DRIFT_UNCOVERED_LISTED_MAX`), which the "Drift checks" list reads, add 214 bytes minified and 50 gzip
+ * (403,554 and 94,315 on Linux before them, with UX-3; 403,768 and 94,365 with them). 395 KB minified and 93 KB gzip
+ * hold.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

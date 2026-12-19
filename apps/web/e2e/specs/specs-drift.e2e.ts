@@ -182,7 +182,7 @@ test.describe('drift checks with runner containers', () => {
     await expect.poll(async () => (await fakeGithub.checkRuns(repo, head)).filter(r => r.name === CHECK_NAME).length, { message: 'a check run on the head', timeout: 15_000, intervals: [250] }).toBe(1)
     const queuedMs = Date.now() - opened
     const check = await finalCheck(team, target.project.id, head)
-    expect(check).toMatchObject({ status: 'completed', conclusion: 'neutral', reason: null, counts: { items: 1, differs: 1, specUpdates: 1, suggestions: 1 } })
+    expect(check).toMatchObject({ status: 'completed', conclusion: 'neutral', reason: null, counts: { items: 1, differs: 1, specUpdates: 1, suggestions: 1, uncovered: 1 } })
     expect(asked.at(-1)).toEqual({ number, keys: [item.key] })
 
     // the fake's record: completed neutral, the item's key, verdict and evidence (as code), a link to review
@@ -195,6 +195,9 @@ test.describe('drift checks with runner containers', () => {
     expect(summary).toContain('`src/lockout.ts:1 <img src=x onerror="window.__sag06=1"> locks after 3 failures, the design says 5`')
     expect(summary).toContain('**Spec updates:** design.md (1 section)')
     expect(summary).not.toContain('After 5 failed sign-ins')
+    // SYNC-6: the changed file no document's code link covers, as information (the conclusion stays the verdict's)
+    expect(summary).toContain('; 1 changed file no document covers.')
+    expect(summary).toMatch(/\*\*Not covered by any document\*\* \(information only[^\n]*\n- `src\/lockout\.ts`/)
     const review = /\[Review the suggested spec changes\]\(([^)]+)\)/.exec(summary)?.[1]
     expect(review).toContain(`/s/${target.spec.slug}/design?drift=${check.id}`)
 
@@ -224,7 +227,7 @@ test.describe('drift checks with runner containers', () => {
     await expect(row).toContainText(`${repo}#${number}`)
     await expect(row).toContainText(head.slice(0, 7))
     await expect(row.locator('[data-drift-state]')).toHaveText('Neutral')
-    await expect(row.locator('[data-drift-counts]')).toHaveText('0 of 1 item matches · 1 differs · 1 suggestion to review')
+    await expect(row.locator('[data-drift-counts]')).toHaveText('0 of 1 item matches · 1 differs · 1 suggestion to review · 1 changed file no document covers')
     await expectNoSeriousViolations(owner)
     await driftTab(owner).locator('[data-drift-setting="comment"]').click()
     await driftTab(owner).locator('[data-drift-conclusion-option="failure"]').check()
