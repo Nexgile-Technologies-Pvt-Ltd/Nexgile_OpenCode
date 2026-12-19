@@ -80,7 +80,8 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
   const [scope, setScope] = useState<TemplateScope>('project')
   const [list, setList] = useState<Loaded<TemplateSummary[]>>({ status: 'loading' })
   const [selected, setSelected] = useState<TemplateTypeName>(TEMPLATE_TYPES[0])
-  const [detail, setDetail] = useState<Loaded<TemplateDetail>>({ status: 'loading' })
+  /** The template on screen, with the scope and type it was read for (`scope:type`). */
+  const [detail, setDetail] = useState<Loaded<TemplateDetail & { key: string }>>({ status: 'loading' })
   /** Unsaved text, per scope and type. */
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null)
@@ -90,6 +91,11 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
   const round = useRef(0)
   const editable = canEditTemplates(scope, org, project)
   const draftKey = `${scope}:${selected}`
+  /** The scope and type on screen now: a save or reset that ends after the person moved on leaves the screen alone. */
+  const showing = useRef(draftKey)
+  useEffect(() => {
+    showing.current = draftKey
+  }, [draftKey])
 
   const listParams = useCallback(() => (scope === 'org' ? { orgId: org.orgId } : { orgId: org.orgId, projectId: project.id }), [org.orgId, project.id, scope])
 
@@ -120,7 +126,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       const answer = scope === 'org'
         ? await client.call('specs.orgTemplates.get', { params: { orgId: org.orgId, type: selected } })
         : await client.call('specs.templates.get', { params: { orgId: org.orgId, projectId: project.id, type: selected } })
-      if (mine === round.current) setDetail({ status: 'ready', value: answer })
+      if (mine === round.current) setDetail({ status: 'ready', value: { ...answer, key: `${scope}:${selected}` } })
     } catch (error) {
       if (mine === round.current) setDetail({ status: 'error', problem: failed(error, null) })
     }
@@ -138,7 +144,8 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
     void loadDetail()
   }, [loadDetail])
 
-  const current = detail.status === 'ready' ? detail.value : null
+  // only the text read for the scope and type on screen: never, for a moment, the last type's under the new name
+  const current = detail.status === 'ready' && detail.value.key === draftKey ? detail.value : null
   const text = Object.hasOwn(drafts, draftKey) ? drafts[draftKey]! : (current?.markdown ?? '')
   const dirty = current !== null && text !== current.markdown
   const bytes = utf8Bytes(text)
@@ -151,23 +158,27 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
     setProblem(null)
   }
 
-  function forgetDraft() {
+  /** Drop the unsaved text of `key`; with `ifStill`, only while it is still that text (typing during a save stays). */
+  function forgetDraft(key: string, ifStill?: string) {
     setDrafts(all => {
+      if (!Object.hasOwn(all, key) || (ifStill !== undefined && all[key] !== ifStill)) return all
       const next = { ...all }
-      delete next[draftKey]
+      delete next[key]
       return next
     })
   }
 
-  function applyAnswer(answer: TemplateDetail) {
-    setDetail({ status: 'ready', value: answer })
-    forgetDraft()
-    setList(state => (state.status === 'ready' ? { status: 'ready', value: state.value.map(item => (item.type === answer.type ? { type: answer.type, group: answer.group, customised: answer.customised, updatedAt: answer.updatedAt, updatedBy: answer.updatedBy } : item)) } : state))
+  /** The answer of a save or reset of `key`, which may no longer be the template on screen. */
+  function applyAnswer(answer: TemplateDetail, key: string) {
+    const sameScope = showing.current.split(':')[0] === key.split(':')[0]
+    if (showing.current === key) setDetail({ status: 'ready', value: { ...answer, key } })
+    if (sameScope) setList(state => (state.status === 'ready' ? { status: 'ready', value: state.value.map(item => (item.type === answer.type ? { type: answer.type, group: answer.group, customised: answer.customised, updatedAt: answer.updatedAt, updatedBy: answer.updatedBy } : item)) } : state))
   }
 
   async function save() {
     if (!current || busy || !dirty) return
     if (tooLong) return setProblem({ key: 'specs.project.templates.tooLong', values: { kb: Math.round(limit / 1024) } })
+    const key = draftKey
     setBusy('save')
     setProblem(null)
     setSaved(null)
@@ -175,10 +186,12 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       const answer = scope === 'org'
         ? await client.call('specs.orgTemplates.put', { params: { orgId: org.orgId, type: selected }, body: { markdown: text } })
         : await client.call('specs.templates.put', { params: { orgId: org.orgId, projectId: project.id, type: selected }, body: { markdown: text } })
-      applyAnswer(answer)
-      setSaved('saved')
+      applyAnswer(answer, key)
+      forgetDraft(key, text)
+      if (showing.current === key) setSaved('saved')
     } catch (error) {
-      setProblem(failed(error, selected))
+      const found = failed(error, selected)
+      if (showing.current === key) setProblem(found)
     } finally {
       setBusy(null)
     }
@@ -186,17 +199,22 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
 
   async function reset() {
     if (!current || busy) return
+    const key = draftKey
     setBusy('reset')
     setProblem(null)
     setSaved(null)
     try {
       if (scope === 'org') await client.call('specs.orgTemplates.reset', { params: { orgId: org.orgId, type: selected } })
       else await client.call('specs.templates.reset', { params: { orgId: org.orgId, projectId: project.id, type: selected } })
-      applyAnswer({ ...current, customised: false, markdown: current.builtIn, updatedAt: null, updatedBy: null })
-      setConfirmReset(false)
-      setSaved('reset')
+      applyAnswer({ ...current, customised: false, markdown: current.builtIn, updatedAt: null, updatedBy: null }, key)
+      forgetDraft(key)
+      if (showing.current === key) {
+        setConfirmReset(false)
+        setSaved('reset')
+      }
     } catch (error) {
-      setProblem(failed(error, selected))
+      const found = failed(error, selected)
+      if (showing.current === key) setProblem(found)
     } finally {
       setBusy(null)
     }
@@ -272,7 +290,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
         </nav>
 
         <div className="flex min-w-0 flex-1 flex-col gap-3" data-template-editor={selected}>
-          {detail.status === 'loading' && <SkeletonRows rows={8} />}
+          {(detail.status === 'loading' || (detail.status === 'ready' && !current)) && <SkeletonRows rows={8} />}
           {detail.status === 'error' && <SpecsProblemNotice problem={detail.problem} onRetry={() => void loadDetail()} />}
           {current && (
             <>
@@ -308,7 +326,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
                   <PrimaryButton onClick={() => void save()} disabled={busy !== null || !dirty || tooLong} data-template-save="">
                     {busy === 'save' ? t('specs.project.templates.saving') : t('specs.project.templates.save')}
                   </PrimaryButton>
-                  <SecondaryButton onClick={() => { forgetDraft(); setProblem(null) }} disabled={busy !== null || !dirty} data-template-discard="">
+                  <SecondaryButton onClick={() => { forgetDraft(draftKey); setProblem(null) }} disabled={busy !== null || !dirty} data-template-discard="">
                     {t('specs.project.templates.discard')}
                   </SecondaryButton>
                   {confirmReset ? (

@@ -12,6 +12,10 @@
  * - Organisation templates (criterion 3): only an organisation owner or admin has the switch; a template saved for the
  *   organisation is copied into a project created afterwards, not into one made before.
  * - Keyboard: the types are buttons in the tab order, and Enter opens one.
+ * - Corner cases: a slow save while the person opens another type (the other type keeps its text), typing during a
+ *   save (kept, unsaved), a double click (one save), a save the network drops (said, text kept), the UTF-8 limit with
+ *   'é', other scripts and emoji in a new spec, two tabs (the last save wins), 320 px with axe, and a save after the
+ *   project was archived (not found).
  */
 import type { Page } from '@playwright/test'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
@@ -181,4 +185,114 @@ test('an organisation template is copied into projects created afterwards; the k
   await page.keyboard.press('Enter')
   await expect(typeButton(page, 'spec-design')).toHaveAttribute('aria-current', 'true')
   await expect(text(page)).toHaveValue(builtInTemplate('spec-design'))
+})
+
+test('corner cases: a slow save while the person moves on, typing during a save, a double click, a failed save, other scripts and emoji, two tabs, an archived project, 320 px', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(150_000)
+  // the dropped save below is a network error, and the save to the archived project a 404, which browsers log
+  consoleGuard.allow(/ERR_FAILED|Failed to fetch|status of 404/)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Corners', key: 'CRN' })
+  const templateUrl = (type: string) => `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/templates/${type}`
+  await openTemplates(page, team, 'CRN')
+
+  // A slow save, and the person opens another type before it ends: the other type keeps its own text, the saved one
+  // is marked Edited, and coming back shows what was saved.
+  await page.route(templateUrl('spec-requirements'), async route => {
+    if (route.request().method() === 'PUT') await new Promise(resolve => setTimeout(resolve, 1_500))
+    await route.continue()
+  })
+  await text(page).fill('# Slow {{title}}\n')
+  await page.locator('[data-template-save]').click()
+  await typeButton(page, 'spec-design').click()
+  await expect(text(page)).toHaveValue(builtInTemplate('spec-design'))
+  await expect(typeButton(page, 'spec-requirements')).toHaveAttribute('data-template-customised', '', { timeout: 10_000 })
+  await expect(text(page)).toHaveValue(builtInTemplate('spec-design'))
+  await expect(state(page)).toHaveAttribute('data-template-state', 'built-in')
+  await expect(page.getByText(en('specs.project.templates.saved'))).toHaveCount(0)
+  await typeButton(page, 'spec-requirements').click()
+  await expect(text(page)).toHaveValue('# Slow {{title}}\n')
+  await expect(typeButton(page, 'spec-requirements')).not.toContainText(en('specs.project.templates.unsaved'))
+
+  // Typing while a save is on its way stays, still unsaved; what was saved is the text at the click.
+  await text(page).fill('# Saved {{title}}\n')
+  await page.locator('[data-template-save]').click()
+  await text(page).press('End')
+  await text(page).pressSequentially('More.')
+  await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible({ timeout: 10_000 })
+  await expect(text(page)).toHaveValue('# Saved {{title}}\nMore.')
+  await expect(typeButton(page, 'spec-requirements')).toContainText(en('specs.project.templates.unsaved'))
+  const stored = await clientOf(team).call('specs.templates.get', { params: { orgId: team.orgId, projectId: project.id, type: 'spec-requirements' } })
+  expect(stored.markdown).toBe('# Saved {{title}}\n')
+  await page.unroute(templateUrl('spec-requirements'))
+
+  // A double click saves once.
+  const puts: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'PUT' && request.url().includes('/templates/')) puts.push(request.url())
+  })
+  await text(page).fill('# Once {{title}}\n')
+  await page.locator('[data-template-save]').dblclick()
+  await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible()
+  expect(puts).toHaveLength(1)
+
+  // A save the network drops says so and keeps the text; the next one works.
+  await page.route(templateUrl('spec-tasks'), route => (route.request().method() === 'PUT' ? route.abort() : route.continue()))
+  await typeButton(page, 'spec-tasks').click()
+  await text(page).fill('# Tasks {{title}}\n')
+  await page.locator('[data-template-save]').click()
+  await expect(page.getByText(en('specs.project.errors.offline'))).toBeVisible()
+  await expect(text(page)).toHaveValue('# Tasks {{title}}\n')
+  await expect(typeButton(page, 'spec-tasks')).toContainText(en('specs.project.templates.unsaved'))
+  await page.unroute(templateUrl('spec-tasks'))
+  await page.locator('[data-template-save]').click()
+  await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible()
+
+  // Other scripts and emoji: the limit counts UTF-8 bytes (8,192 'é' are the work item's 16 KB, one more byte is too
+  // many), and the text is copied into the new spec as it is.
+  await typeButton(page, 'work-item').click()
+  await text(page).fill('é'.repeat(8_192))
+  await expect(text(page)).not.toHaveAttribute('aria-invalid', 'true')
+  await text(page).fill('é'.repeat(8_192) + 'a')
+  await expect(text(page)).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.locator('[data-template-save]')).toBeDisabled()
+  await page.locator('[data-template-discard]').click()
+  const world = '# {{title}} 🚀\n\nÜberblick · 日本語 · مرحبا · Ελληνικά\n\n{{description}}\n'
+  await typeButton(page, 'spec-requirements').click()
+  await text(page).fill(world)
+  await page.locator('[data-template-save]').click()
+  await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible()
+  const spec = await createSpec(team, project.id, { name: 'Checkout', type: 'feature', description: 'Bezahlen 💳 in einem Schritt' })
+  expect(await specDocument(team, spec.id, 'requirements')).toBe('# Checkout 🚀\n\nÜberblick · 日本語 · مرحبا · Ελληνικά\n\nBezahlen 💳 in einem Schritt\n')
+
+  // Two tabs: each saves its own text, and the last save wins (as the docs say).
+  const second = await page.context().newPage()
+  await openTemplates(second, team, 'CRN')
+  await typeButton(second, 'product-users').click()
+  await typeButton(page, 'product-users').click()
+  await text(page).fill('# First tab\n')
+  await page.locator('[data-template-save]').click()
+  await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible()
+  await text(second).fill('# Second tab\n')
+  await second.locator('[data-template-save]').click()
+  await expect(second.getByText(en('specs.project.templates.saved'))).toBeVisible()
+  await page.reload()
+  await typeButton(page, 'product-users').click()
+  await expect(text(page)).toHaveValue('# Second tab\n')
+  await second.close()
+
+  // 320 px wide: no horizontal scroll, the text and Save reachable.
+  await page.setViewportSize({ width: 320, height: 720 })
+  await expect(text(page)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.locator('[data-template-save]').scrollIntoViewIfNeeded()
+  await expect(page.locator('[data-template-save]')).toBeInViewport()
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // The project archived meanwhile: the save is refused as not found, and nothing is stored.
+  await text(page).fill('# After the archive\n')
+  await clientOf(team).call('specs.projects.delete', { params: { orgId: team.orgId, projectId: project.id } })
+  await page.locator('[data-template-save]').click()
+  await expect(page.getByText(en('specs.project.errors.notFound'))).toBeVisible()
 })
