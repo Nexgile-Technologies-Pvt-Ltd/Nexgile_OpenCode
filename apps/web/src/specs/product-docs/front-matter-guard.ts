@@ -155,7 +155,27 @@ function sharedFrontMatter(state: EditorState): { doc: Y.Doc; text: Y.XmlText } 
  * rules (a size limit, say) refused the change. Throws `FrontMatterNotEditable` as `frontMatterFieldsTransaction`.
  */
 export function writeFrontMatterFields(editor: Editor, fields: FrontMatterFields, options: { replace?: boolean } = {}): boolean {
-  const tr = frontMatterFieldsTransaction(editor.state, fields, options)
+  return writeFrontMatterTransaction(editor, frontMatterFieldsTransaction(editor.state, fields, options))
+}
+
+/** The transaction that makes the front matter `next` (a panel's change), or null when the text would not change. */
+export function frontMatterTextTransaction(state: EditorState, next: string): Transaction | null {
+  if (next === frontMatterOfDoc(state.doc)) return null
+  const tr = state.tr
+  replaceFrontMatter(tr, next)
+  if (!tr.docChanged) return null
+  return tr.setMeta(FRONT_MATTER_PANEL_META, true)
+}
+
+/**
+ * Makes the document's front matter `next` as `writeFrontMatterFields` does, a whole line at a time: SSK-1's Skill
+ * tab writes a skill's description and category with it. False when nothing changed or the editor refused it.
+ */
+export function writeFrontMatterText(editor: Editor, next: string): boolean {
+  return writeFrontMatterTransaction(editor, frontMatterTextTransaction(editor.state, next))
+}
+
+function writeFrontMatterTransaction(editor: Editor, tr: Transaction | null): boolean {
   if (!tr) return false
   const before = frontMatterOfDoc(editor.state.doc)
   const after = frontMatterOfDoc(tr.doc)

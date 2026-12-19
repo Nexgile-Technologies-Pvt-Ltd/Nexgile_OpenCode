@@ -22,7 +22,7 @@ export function isProjectDocKind(kind: SpecDocumentKind | null | undefined): kin
 
 /**
  * The line for a provider status; `pending` is the number of local edits the server has not been sent yet. `kind`
- * names the size limit of `too-large` (256 KB for product and steering documents, SPC-08).
+ * names the size limit of `too-large` (256 KB for product and steering documents, SPC-08, and skills, SSK-1).
  */
 export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number, kind?: SpecDocumentKind): StatusLine {
   switch (status) {
@@ -40,7 +40,7 @@ export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | 
     case 'denied':
       return { key: 'specs.editor.status.noAccess', tone: 'danger', status }
     case 'too-large':
-      return { key: isProjectDocKind(kind) ? 'specs.productDocs.status.tooLarge' : 'specs.editor.status.tooLarge', tone: 'danger', status }
+      return { key: kind && documentByteLimit(kind) < SPECS_MAX_DOCUMENT_BYTES ? 'specs.productDocs.status.tooLarge' : 'specs.editor.status.tooLarge', tone: 'danger', status }
     case 'signed-out':
       return { key: 'specs.editor.status.signedOut', tone: 'warning', status }
     case 'offline-stale':
@@ -119,5 +119,6 @@ export function pasteRefusal(pastedText: string, documentBytes: number, maxBytes
 
 /** The sentence of a refused paste in a document of `kind` (it names that document's limit). */
 export function pasteRefusalKey(kind: SpecDocumentKind): string {
+  if (kind === 'skill') return 'specs.skills.pasteTooLarge'
   return documentByteLimit(kind) < SPECS_MAX_DOCUMENT_BYTES ? 'specs.productDocs.pasteTooLarge' : 'specs.editor.pasteTooLarge'
 }

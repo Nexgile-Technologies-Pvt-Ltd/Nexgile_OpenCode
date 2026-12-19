@@ -6,7 +6,7 @@
 
 export type SpecsRoleName = 'owner' | 'admin' | 'editor' | 'commenter' | 'viewer'
 export type SpecProjectVisibility = 'private' | 'organisation'
-export type SpecDocumentKindName = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'product' | 'steering' | 'system_design'
+export type SpecDocumentKindName = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'product' | 'steering' | 'system_design' | 'skill'
 export type SpecDocumentVersionKind = 'auto' | 'named' | 'approval' | 'import' | 'export' | 'restore'
 export type SpecActivitySource = 'person' | 'agent' | 'automation' | 'mcp' | 'api' | 'github' | 'system'
 

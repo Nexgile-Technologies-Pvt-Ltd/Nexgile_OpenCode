@@ -124,7 +124,7 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
         })
       case N.frontMatter:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
-          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('front-matter', node, view, t),
+          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(kind === 'skill' ? 'skill-front-matter' : 'front-matter', node, view, t),
         })
       case N.image:
         if (!attachments) return extension

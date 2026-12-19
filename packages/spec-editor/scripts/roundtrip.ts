@@ -20,6 +20,8 @@ const KIND_BY_FILE: Record<string, SpecDocumentKind> = {
   'tasks.md': 'tasks',
   'product.md': 'product',
   'system-design.md': 'system_design',
+  'skill.md': 'skill',
+  'SKILL.md': 'skill',
 }
 
 function usage(message: string): never {

@@ -9,18 +9,21 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import type { Translate } from './SpecTaskItemView'
 
-export type TextBlockKind = 'raw-block' | 'front-matter'
+/** `skill-front-matter`: a skill's front matter (SSK-1), changed in the Skill tab. */
+export type TextBlockKind = 'raw-block' | 'front-matter' | 'skill-front-matter'
 
 export const TEXT_BLOCK_LABELS: Record<TextBlockKind, string> = {
   'raw-block': 'specs.editor.rawBlock.label',
   'front-matter': 'specs.editor.frontMatter.label',
+  'skill-front-matter': 'specs.skills.frontMatterLabel',
 }
 
 export function createTextBlockView(kind: TextBlockKind, node: ProseMirrorNode, view: EditorView, t: Translate): NodeView {
   const doc = view.dom.ownerDocument
   const dom = doc.createElement('div')
-  dom.className = `spec-text-block spec-${kind}`
-  dom.setAttribute('data-type', kind)
+  const frontMatter = kind !== 'raw-block'
+  dom.className = `spec-text-block spec-${frontMatter ? 'front-matter' : kind}`
+  dom.setAttribute('data-type', frontMatter ? 'front-matter' : kind)
 
   const label = doc.createElement('span')
   label.className = 'spec-text-block-label'
@@ -28,7 +31,7 @@ export function createTextBlockView(kind: TextBlockKind, node: ProseMirrorNode, 
   label.textContent = t(TEXT_BLOCK_LABELS[kind])
 
   // front matter is changed through its panel: the browser offers no caret in it
-  if (kind === 'front-matter') dom.contentEditable = 'false'
+  if (frontMatter) dom.contentEditable = 'false'
 
   const pre = doc.createElement('pre')
   pre.setAttribute('aria-label', t(TEXT_BLOCK_LABELS[kind]))

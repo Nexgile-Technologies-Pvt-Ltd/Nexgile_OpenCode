@@ -448,6 +448,60 @@ outdated, withdraw, approved documents, register, bulk decisions, notifications,
 `src/specs/__tests__/api.integration.ts`, `packages/spec-editor/src/__tests__/suggestion-marks.test.ts` and the web
 app's `apps/web/src/specs/suggestions/__tests__/` and `e2e/specs/specs-suggestions.e2e.ts`.
 
+## Project skills
+
+`src/specs/skills.ts` and the skill branches of `src/specs/project-docs.ts` are a project's skills for the Specs agent
+(SSK-1): `spec_documents` rows of kind `skill` with `spec_id` null and a `name`, whose front matter holds `name`,
+`description` (what the agent reads to decide whether the skill fits, at most 1,024 characters) and `category`
+(`general`, `knowledge`, `requirements`, `design`, `work_items`, `feedback`, `tests`). Their text is written only by
+live editing (SPC-02), so versions, suggestions, comments, search and the checks work as on any document. SPC-13
+exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
+([docs/specs/skills.md](../../docs/specs/skills.md)). Migration `0098_specs_skills.sql` allows the kind.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-skills.ts` and
+`specs-project-docs.ts`, all under `/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/skills` | `specs.skills.list` | `specs.document.read` |
+| `POST /spec-projects/:projectId/documents` `{ kind: 'skill', name, title, description?, category?, markdown? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `DELETE /spec-projects/:projectId/skills/:documentId` | `specs.skills.delete` (204) | `specs.document.edit` |
+
+- **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
+  category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
+  `category_unknown`, `front_matter_invalid`), revision, size and times, by category in the order above, then by
+  title; never the text.
+- **Create** without `markdown` writes the starter text (`newSkillMarkdown`: the front matter, the title as a heading
+  and three sections to replace). With `markdown` (an uploaded file, at most 256 KB) the file's text is kept and its
+  front matter's `name` set; its own `description` and `category` win over the request's. Front matter that is not YAML,
+  or over 16 KB or with an alias chain, is 422 `skill_front_matter_invalid` (`details.problem`) and nothing is made.
+  The rate limit is SPC-08's: 30 an hour a person on top of the write limit.
+- **Names** match `^[a-z0-9][a-z0-9-]{0,63}$` and are unique among the project's skills only, since each exports to
+  its own folder (0012's `spec_documents_project_kind_name_key`, which keeps a deleted skill's name until
+  `specs.purge`; not 0045's index of product and steering names, a deviation from the plan's step 1): 409
+  `name_taken`. A rename does not change the text: the export writes the right `name` line. Once exported, the name
+  is locked (409 `name_locked`), as for every project document.
+- **Delete** is `specs.document.edit` (Editors and above), where SPC-08's `DELETE /documents/:documentId` of other
+  project documents is `specs.spec.delete`; only a skill of the project in the path is deleted, anything else is 404.
+  There is no restore route.
+- **Limits.** 200 skills a project (422 `limit_reached`, `skills_per_project`), within SPC-01's documents a project;
+  256 KB of Markdown each (`document_bytes`; co-editing refuses growth past it).
+- **Checks** (`runSpecChecks` with kind `skill`): `SKILL_DESCRIPTION_MISSING`, `SKILL_DESCRIPTION_TOO_LONG`,
+  `SKILL_CATEGORY_UNKNOWN`, `SKILL_FRONT_MATTER_INVALID`.
+- **Repository.** The export writes `skillExportText`: the stored text with its `name` line set to the skill's name
+  (byte for byte when it already is), never another file of the folder. The import reads only
+  `.nexgile/skills/<name>/SKILL.md`; a bad folder name is `invalid_name`, a file over 256 KB `too_large`, and a new
+  skill whose name a deleted skill still holds `name_reserved`. A stored name line that differs only after a rename
+  is not a change of ours in the merge.
+- **Audit and activity.** `specs.project_document.created|renamed|deleted` with kind `skill` (sizes, whether it was
+  uploaded, field names; never a name, title or text).
+
+Tests: `packages/spec-model/src/__tests__/skills.test.ts`, `src/specs/__tests__/skills.test.ts`,
+`src/specs/__tests__/project-skills.integration.ts` (create, upload, names, rights per role, limits, versions, search,
+another organisation), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
+`apply.integration.ts`), and the web app's `apps/web/src/specs/skills/__tests__/` and `e2e/specs/specs-skills.e2e.ts`.
+
 ## System design documents
 
 `src/specs/design-docs/` and `project-docs.ts` (SPC-09): a project's documents about its system as a whole, one

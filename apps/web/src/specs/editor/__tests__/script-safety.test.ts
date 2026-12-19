@@ -97,7 +97,7 @@ describe('script injection (T9)', () => {
   test('a raw block or front matter with <script> is drawn as a label and an empty <pre><code> that ProseMirror fills with text', () => {
     const schema = specSchema('requirements')
     const node = schema.nodes[N.rawBlock]!.create(null, schema.text(HOSTILE))
-    for (const kind of ['raw-block', 'front-matter'] as const) {
+    for (const kind of ['raw-block', 'front-matter', 'skill-front-matter'] as const) {
       const doc = new FakeDocument()
       const nodeView = createTextBlockView(kind, node, viewOn(doc), t)
       const dom = nodeView.dom as unknown as FakeElement

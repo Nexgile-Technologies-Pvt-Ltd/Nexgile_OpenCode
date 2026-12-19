@@ -22,6 +22,8 @@
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
  *   '<KEY>/design'                       the project's system design documents (SPC-09)
  *   '<KEY>/design/<name>'                a system design document (SPC-09)
+ *   '<KEY>/skills'                       the project's skills for the Specs agent (SSK-1)
+ *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
@@ -76,6 +78,9 @@ export type SpecsRoute =
   | { page: 'projectDoc'; key: string; name: string }
   | { page: 'design'; key: string }
   | { page: 'designDoc'; key: string; name: string }
+  /** SSK-1: the project's skills, and one skill by its name. */
+  | { page: 'skills'; key: string }
+  | { page: 'skill'; key: string; name: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -183,6 +188,11 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'designDoc', key, name: third }
   }
+  if (second === 'skills') {
+    if (third === undefined) return { page: 'skills', key }
+    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    return { page: 'skill', key, name: third }
+  }
   if (second === 'items') {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
@@ -269,6 +279,16 @@ export function designPath(orgSlug: string, key: string): string {
 /** A system design document of the project (SPC-09). */
 export function designDocPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/design/${enc(name)}`
+}
+
+/** The project's skills for the Specs agent (SSK-1). */
+export function skillsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/skills`
+}
+
+/** A skill of the project (SSK-1). */
+export function skillPath(orgSlug: string, key: string, name: string): string {
+  return `${projectPath(orgSlug, key)}/skills/${enc(name)}`
 }
 
 /** A product or steering document of the project (SPC-08). */

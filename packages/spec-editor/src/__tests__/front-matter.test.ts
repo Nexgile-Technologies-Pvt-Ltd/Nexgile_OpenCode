@@ -9,6 +9,7 @@ import { EditorState } from '@tiptap/pm/state'
 import { parse } from 'yaml'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
 import { DESIGN_SCOPES, newDesignDocMarkdown, STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
+import { newSkillMarkdown } from '@nexgile/spec-model/skills'
 import { parseSpecMarkdown, roundTrip, serializeSpecDoc } from '../codec.ts'
 import {
   FRONT_MATTER_EDIT_MAX_BYTES,
@@ -296,11 +297,21 @@ describe('the system design templates (SPC-09 step 2) in the editor', () => {
   })
 })
 
+describe('the skill starter (SSK-1) in the editor', () => {
+  it('goes through the codec byte for byte and keeps its front matter', () => {
+    const markdown = newSkillMarkdown({ name: 'write-api-errors', description: 'How we word "API errors".', category: 'design' }, 'Write API errors')
+    expect(roundTrip(markdown, 'skill')).toBe(markdown)
+    expect(parseSpecMarkdown(markdown, 'skill').doc.content?.[0]?.type).toBe('frontMatter')
+    expect(frontMatterProblem(frontMatterOfMarkdown(markdown))).toBeNull()
+  })
+})
+
 describe('documentByteLimit', () => {
-  it('is 256 KB for product, steering and system design documents and 512 KB for the others', () => {
+  it('is 256 KB for product, steering, system design and skill documents and 512 KB for the others', () => {
     expect(documentByteLimit('steering')).toBe(256 * 1024)
     expect(documentByteLimit('product')).toBe(256 * 1024)
     expect(documentByteLimit('system_design')).toBe(256 * 1024)
+    expect(documentByteLimit('skill')).toBe(256 * 1024)
     for (const kind of ['requirements', 'bugfix', 'design', 'tasks'] as const) expect(documentByteLimit(kind)).toBe(SPECS_MAX_DOCUMENT_BYTES)
   })
 })

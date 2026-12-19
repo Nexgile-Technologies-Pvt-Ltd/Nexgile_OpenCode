@@ -1,0 +1,224 @@
+/**
+ * A project's skills for its agent, `/o/:orgSlug/specs/:projectKey/skills` (SSK-1 step 4): the skills grouped by
+ * category (`SKILL_CATEGORIES` order, then by title), each with its file in a repository, its description and what
+ * would not work in its front matter; New skill and Upload for people allowed `spec.create`, Rename and Delete for
+ * people allowed `document.edit` (the server checks both; a Viewer or Commenter sees the list read only). A skill
+ * opens on its own page (`ProjectDocPage`, the collaborative editor with the Skill tab).
+ *
+ * The list is read again when SPC-02's project event stream says something changed, and every minute. A failure
+ * reading it shows the Specs sentence with Retry; a quiet read that fails keeps the list and says so under it.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { MAX_SKILLS_PER_PROJECT, SKILL_CATEGORIES, type SkillSummary, type SpecProjectDetail } from '@nexgile/platform-client'
+import { skillFilePath } from '@nexgile/spec-model/skills'
+import { formatNumber } from '../../format'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { nameProps } from '../../shell/display'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { skillPath } from '../paths'
+import { projectAllows } from '../permissions'
+import { specsProblem } from '../specs-errors'
+import { DeleteSkillDialog, NewSkillDialog, RenameSkillDialog, UploadSkillsDialog } from './SkillDialogs'
+import { SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS } from './skills-model'
+
+/** How often an open Skills tab reads its list again when no event came. */
+export const SKILLS_REFRESH_MS = 60_000
+
+export type SkillListState = { status: 'loading' } | { status: 'ready'; items: SkillSummary[]; error: unknown } | { status: 'error'; error: unknown }
+
+export interface SkillListsProps {
+  orgSlug: string
+  projectKey: string
+  state: SkillListState
+  now: number
+  mayCreate: boolean
+  mayEdit: boolean
+  onNew(): void
+  onUpload(): void
+  onRename(skill: SkillSummary): void
+  onDelete(skill: SkillSummary): void
+  onRetry(): void
+}
+
+/** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
+export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit, onNew, onUpload, onRename, onDelete, onRetry }: SkillListsProps) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.skills.page.loading')} />
+  if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
+  const items = state.items
+  const full = items.length >= MAX_SKILLS_PER_PROJECT
+  const actions = mayCreate && (
+    <div className="flex flex-wrap gap-2">
+      <PrimaryButton onClick={onNew} disabled={full} aria-disabled={full} data-new-skill="">{t('specs.skills.page.newSkill')}</PrimaryButton>
+      <SecondaryButton onClick={onUpload} disabled={full} aria-disabled={full} data-upload-skills-open="">{t('specs.skills.page.upload')}</SecondaryButton>
+    </div>
+  )
+  if (items.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6" data-skills-empty="">
+        <h2 className="text-label-lg font-semibold">{t('specs.skills.page.emptyTitle')}</h2>
+        <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.skills.page.emptyCreate') : t('specs.skills.page.emptyReadOnly')}</p>
+        {actions}
+        {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
+      </div>
+    )
+  }
+  const groups = SKILL_CATEGORIES.map((category) => ({ category, skills: items.filter((skill) => skill.category === category) })).filter((group) => group.skills.length > 0)
+  return (
+    <div className="flex flex-col gap-6" data-skill-lists="">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <p className="text-label-sm" data-skills-count={items.length}>{t('specs.skills.page.count', { count: items.length, shown: formatNumber(items.length, { locale }), max: formatNumber(MAX_SKILLS_PER_PROJECT, { locale }) })}</p>
+          {full && mayCreate && <p className="text-label-sm text-foreground/70" data-skills-full="">{t('specs.skills.page.full', { max: MAX_SKILLS_PER_PROJECT })}</p>}
+        </div>
+        {actions}
+      </div>
+      {groups.map(({ category, skills }) => {
+        const id = `skills-${category}`
+        return (
+          <section key={category} aria-labelledby={id} className="flex flex-col gap-2" data-skill-category-section={category}>
+            <h2 id={id} className="text-label-lg font-semibold">{t(SKILL_CATEGORY_KEYS[category].label)}</h2>
+            <p className="text-label-sm text-foreground/70">{t(SKILL_CATEGORY_KEYS[category].hint)}</p>
+            <ul className="flex flex-col gap-2" aria-labelledby={id}>
+              {skills.map((skill) => (
+                <li key={skill.id} className="flex flex-col gap-3 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between" data-skill={skill.name}>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <ShellLink href={skillPath(orgSlug, projectKey, skill.name)} className="break-words text-label-md font-medium underline-offset-2 hover:underline" data-skill-link="">
+                      <span {...nameProps(skill.title, 120)} />
+                    </ShellLink>
+                    <span className="break-all font-mono text-label-sm text-foreground/70">{skillFilePath(skill.name)}</span>
+                    {skill.description ? (
+                      <p className="line-clamp-3 break-words text-label-sm" data-skill-description="">{skill.description}</p>
+                    ) : (
+                      <p className="text-label-sm italic text-foreground/60">{t('specs.skills.page.noDescription')}</p>
+                    )}
+                    {skill.issues.length > 0 && (
+                      <ul className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-label={t('specs.skills.page.issues')} data-skill-issues={skill.issues.join(' ')}>
+                        {skill.issues.map((issue) => (
+                          <li key={issue}>{t(SKILL_ISSUE_KEYS[issue])}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <span className="text-label-sm text-foreground/60">
+                      {t('specs.skills.page.updated')} <time dateTime={skill.updatedAt}>{relativeTime(skill.updatedAt, now, locale) ?? ''}</time>
+                    </span>
+                  </div>
+                  {mayEdit && (
+                    <div className="flex shrink-0 gap-2">
+                      <SecondaryButton onClick={() => onRename(skill)} aria-label={t('specs.skills.page.renameOf', { title: skill.title })} data-rename-skill="">
+                        {t('specs.skills.page.rename')}
+                      </SecondaryButton>
+                      <SecondaryButton onClick={() => onDelete(skill)} aria-label={t('specs.skills.page.deleteOf', { title: skill.title })} data-delete-skill="">
+                        {t('specs.skills.page.delete')}
+                      </SecondaryButton>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      })}
+      {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
+    </div>
+  )
+}
+
+type Dialog = { kind: 'new' } | { kind: 'upload' } | { kind: 'rename'; skill: SkillSummary } | { kind: 'delete'; skill: SkillSummary } | null
+
+function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<SkillListState>({ status: 'loading' })
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const round = useRef(0)
+  const mounted = useRef(true)
+
+  const load = useCallback(
+    async (quiet: boolean) => {
+      const mine = ++round.current
+      if (!quiet) setState({ status: 'loading' })
+      try {
+        const list = await client.call('specs.skills.list', { params: { orgId: org.orgId, projectId: project.id } })
+        if (mine === round.current && mounted.current) setState({ status: 'ready', items: list.items, error: null })
+      } catch (error) {
+        if (mine !== round.current || !mounted.current) return
+        setState((prev) => (quiet && prev.status === 'ready' ? { ...prev, error } : { status: 'error', error }))
+      }
+    },
+    [client, org.orgId, project.id],
+  )
+
+  useEffect(() => {
+    mounted.current = true
+    void load(false)
+    return () => {
+      mounted.current = false
+    }
+  }, [load])
+  useProjectEvents(org.orgId, project.id, () => void load(true))
+  usePeriodicRefresh(() => void load(true), SKILLS_REFRESH_MS)
+
+  const base = { orgId: org.orgId, projectId: project.id, client, onClose: () => setDialog(null) }
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="skills" title={t('specs.skills.page.title')}>
+      <p className="mb-4 max-w-prose text-label-sm text-foreground/70">{t('specs.skills.page.intro')}</p>
+      <SkillLists
+        orgSlug={org.slug}
+        projectKey={project.key}
+        state={state}
+        now={Date.now()}
+        mayCreate={projectAllows(project, 'spec.create')}
+        mayEdit={projectAllows(project, 'document.edit')}
+        onNew={() => setDialog({ kind: 'new' })}
+        onUpload={() => setDialog({ kind: 'upload' })}
+        onRename={(skill) => setDialog({ kind: 'rename', skill })}
+        onDelete={(skill) => setDialog({ kind: 'delete', skill })}
+        onRetry={() => void load(false)}
+      />
+      {dialog?.kind === 'new' && (
+        <NewSkillDialog
+          {...base}
+          onCreated={(doc) => {
+            setDialog(null)
+            navigateShell(skillPath(org.slug, project.key, doc.name))
+          }}
+        />
+      )}
+      {dialog?.kind === 'upload' && <UploadSkillsDialog {...base} skillHref={(name) => skillPath(org.slug, project.key, name)} onUploaded={() => void load(true)} />}
+      {dialog?.kind === 'rename' && (
+        <RenameSkillDialog
+          {...base}
+          skill={dialog.skill}
+          onRenamed={() => {
+            setDialog(null)
+            void load(true)
+          }}
+        />
+      )}
+      {dialog?.kind === 'delete' && (
+        <DeleteSkillDialog
+          {...base}
+          skill={dialog.skill}
+          onDeleted={() => {
+            setDialog(null)
+            void load(true)
+          }}
+        />
+      )}
+    </ProjectFrame>
+  )
+}
+
+export default function SkillsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <SkillsView key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}

@@ -59,6 +59,8 @@ export type SpecsLimitName =
   | 'template_bytes'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
+  // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)
+  | 'skills_per_project'
 
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void

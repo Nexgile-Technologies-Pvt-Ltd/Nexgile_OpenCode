@@ -17,6 +17,12 @@
  *   a connected repository. Once exported, the path and repository are fixed (409 `export_path_locked`). Their events
  *   are `specs.design_document.created|updated|deleted` and `specs.design_document.export_path_changed`; when the
  *   document's file appears at or leaves a path, the project's links to it follow (design-docs/store.ts).
+ * - SSK-1: create, update and delete also take project skills (`kind: 'skill'`): front matter with the skill's name,
+ *   description and category (`newSkillMarkdown`), or an uploaded file's text with those keys set
+ *   (`withSkillFrontMatter`). A skill exports to its own folder (`.nexgile/skills/<name>/SKILL.md`), so its name is
+ *   unique among the project's skills only (0012's `spec_documents_project_kind_name_key`), at most
+ *   `MAX_SKILLS_PER_PROJECT` of them. Their events are `specs.project_document.*` with kind `skill`; their list and an
+ *   Editor's delete are skills.ts.
  */
 import { sqlState, type OrgTx, type SpecDocumentRow } from '@nexgile/db'
 import { type DesignScopeName, type ProjectDocKindName, type ProjectDocumentSummary, type ProjectLevelDocKind, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
@@ -32,6 +38,7 @@ import {
   starterProjectDoc,
   steeringPromptChars,
 } from '@nexgile/spec-model/project-docs'
+import { MAX_SKILL_BYTES, MAX_SKILLS_PER_PROJECT, newSkillMarkdown, SkillFrontMatterInvalid, withSkillFrontMatter, type SkillCategory } from '@nexgile/spec-model/skills'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
 import { designTemplateType, renderedTemplateBytes, starterTemplateType, type TemplateType } from '@nexgile/spec-model/templates'
 import { orgScope } from '../authz/authorize.ts'
@@ -151,11 +158,13 @@ async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { lock?: b
       select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null for update`
   }
   if (!doc) throw new ApiError('not_found')
-  if (doc.specId !== null || (doc.kind !== 'product' && doc.kind !== 'steering' && doc.kind !== 'system_design')) {
-    throw new ApiError('conflict', 'Only product, steering and system design documents can be changed or deleted here.', { details: { reason: 'not_project_document' } })
+  if (doc.specId !== null || !isProjectLevelKind(doc.kind)) {
+    throw new ApiError('conflict', 'Only product, steering, system design and skill documents can be changed or deleted here.', { details: { reason: 'not_project_document' } })
   }
   return doc
 }
+
+const isProjectLevelKind = (kind: string): kind is ProjectLevelDocKind => kind === 'product' || kind === 'steering' || kind === 'system_design' || kind === 'skill'
 
 // ---- names ----
 
@@ -181,21 +190,24 @@ async function systemDesignExportTaken(tx: OrgTx, projectId: string, name: strin
 interface DocumentCounts {
   projectDocs: number
   designDocs: number
+  skills: number
   documents: number
 }
 
-/** The project's live product and steering documents, its live system design documents, and all of its live documents (SPC-01's limit). */
-async function documentCounts(tx: OrgTx, projectId: string): Promise<DocumentCounts> {
+/** The project's live product and steering documents, its live system design documents, its live skills, and all of its live documents (SPC-01's limit). */
+export async function documentCounts(tx: OrgTx, projectId: string): Promise<DocumentCounts> {
   const [counts] = await tx.named('specs.project_docs.counts')<DocumentCounts>`
     select (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null) as "projectDocs",
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null) as "designDocs",
+           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'skill' and deleted_at is null) as skills,
            (${liveDocumentCount(tx, projectId)}) as documents`
   return counts as DocumentCounts
 }
 
-function checkRoom(ctx: SpecsContext, counts: DocumentCounts, adding: number, kind: 'project' | 'design' = 'project'): void {
+export function checkRoom(ctx: SpecsContext, counts: DocumentCounts, adding: number, kind: 'project' | 'design' | 'skill' = 'project'): void {
   if (kind === 'project' && counts.projectDocs + adding > MAX_PROJECT_DOCS_PER_PROJECT) throw limitReached(ctx, 'project_documents_per_project', MAX_PROJECT_DOCS_PER_PROJECT)
   if (kind === 'design' && counts.designDocs + adding > MAX_DESIGN_DOCS_PER_PROJECT) throw limitReached(ctx, 'design_documents_per_project', MAX_DESIGN_DOCS_PER_PROJECT)
+  if (kind === 'skill' && counts.skills + adding > MAX_SKILLS_PER_PROJECT) throw limitReached(ctx, 'skills_per_project', MAX_SKILLS_PER_PROJECT)
   if (counts.documents + adding > ctx.limits.maxDocumentsPerProject) throw limitReached(ctx, 'documents_per_project', ctx.limits.maxDocumentsPerProject)
 }
 
@@ -221,7 +233,39 @@ export interface CreateDesignDocInput {
   repositoryId?: string
 }
 
-export type CreateProjectDocInput = CreateSteeringDocInput | CreateDesignDocInput
+export interface CreateSkillDocInput {
+  kind: 'skill'
+  name: string
+  title: string
+  description?: string
+  category?: SkillCategory
+  /** An uploaded file's text: its own description and category win over the fields above. */
+  markdown?: string
+}
+
+export type CreateProjectDocInput = CreateSteeringDocInput | CreateDesignDocInput | CreateSkillDocInput
+
+const skillFrontMatterInvalid = (problem: string) =>
+  new ApiError('skill_front_matter_invalid', 'The front matter of the file is not YAML, or too large or complex to read; the skill was not made.', { details: { problem } })
+
+/** The text a new skill starts with: the uploaded file's with the skill's front matter set, or the starter text. */
+export function skillMarkdownOf(input: CreateSkillDocInput): string {
+  const fields = { name: input.name, description: input.description ?? '', category: input.category ?? 'general' }
+  if (input.markdown === undefined) return newSkillMarkdown(fields, input.title)
+  try {
+    return withSkillFrontMatter(input.markdown, fields, { description: true, category: true })
+  } catch (err) {
+    if (err instanceof SkillFrontMatterInvalid) throw skillFrontMatterInvalid(err.problem)
+    throw err
+  }
+}
+
+/** A new document's text: a skill's (SSK-1), else the project's own template of its type (DOC-5) or the built-in one. */
+function markdownOf(input: CreateProjectDocInput, projectTemplate?: string): string {
+  if (input.kind === 'system_design') return newDesignDocMarkdown(input.scope, input.title, projectTemplate)
+  if (input.kind === 'skill') return skillMarkdownOf(input)
+  return newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)
+}
 
 /** A system design document's resolved place: its repository's roots and its export path. */
 interface DesignPlace {
@@ -232,6 +276,8 @@ interface DesignPlace {
 /** The template type a new document starts from (DOC-5): its design scope's, or the starter document's it names. */
 function templateTypeOf(input: CreateProjectDocInput): TemplateType | null {
   if (input.kind === 'system_design') return designTemplateType(input.scope)
+  // SSK-1: a skill starts from its own starter text or an uploaded file, never a document template
+  if (input.kind === 'skill') return null
   return input.template !== undefined ? starterTemplateType(input.template) : null
 }
 
@@ -245,9 +291,9 @@ async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   if (projectTemplate !== undefined && renderedTemplateBytes(projectTemplate, { title: input.title }) > MAX_PROJECT_DOC_BYTES) {
     throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   }
-  const markdown = design
-    ? newDesignDocMarkdown(design.scope, input.title, projectTemplate)
-    : newProjectDocMarkdown(input.kind as ProjectDocKindName, input.title, (input as CreateSteeringDocInput).template, projectTemplate)
+  // an upload's size is checked before its front matter is read
+  if (input.kind === 'skill' && input.markdown !== undefined && utf8Bytes(input.markdown) > MAX_SKILL_BYTES) throw limitReached(ctx, 'document_bytes', MAX_SKILL_BYTES)
+  const markdown = markdownOf(input, projectTemplate)
   const size = utf8Bytes(markdown)
   if (size > MAX_PROJECT_DOC_BYTES) throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   const sha = sha256Hex(markdown)
@@ -271,7 +317,9 @@ async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     ...eventActor(actor),
     data: design
       ? { project_id: projectId, scope: design.scope, repository_id: place?.roots.repositoryId ?? null, default_export_path: design.exportPath === undefined, size_bytes: size }
-      : { project_id: projectId, kind: input.kind as ProjectDocKindName, from_template: (input as CreateSteeringDocInput).template !== undefined && starterProjectDoc((input as CreateSteeringDocInput).template!) !== undefined, size_bytes: size },
+      : input.kind === 'skill'
+        ? { project_id: projectId, kind: 'skill', from_template: false, size_bytes: size, uploaded: input.markdown !== undefined }
+        : { project_id: projectId, kind: (input as CreateSteeringDocInput).kind, from_template: (input as CreateSteeringDocInput).template !== undefined && starterProjectDoc((input as CreateSteeringDocInput).template!) !== undefined, size_bytes: size },
     meta: actor.meta,
   })
   return doc
@@ -298,6 +346,8 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (input.kind === 'system_design') {
     place = await designPlace(tx, projectId, input.name, input, null)
     checkRoom(ctx, await documentCounts(tx, projectId), 1, 'design')
+  } else if (input.kind === 'skill') {
+    checkRoom(ctx, await documentCounts(tx, projectId), 1, 'skill')
   } else {
     if (await systemDesignExportTaken(tx, projectId, input.name)) throw nameTaken(input.name)
     checkRoom(ctx, await documentCounts(tx, projectId), 1)
@@ -369,7 +419,7 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const fields: Array<'name' | 'title' | 'scope' | 'export_path' | 'repository'> = []
   if (input.name !== undefined && input.name !== doc.name) {
     if (await exported()) throw new ApiError('name_locked')
-    if (!design && (await systemDesignExportTaken(tx, doc.projectId, input.name))) throw nameTaken(input.name)
+    if (!design && doc.kind !== 'skill' && (await systemDesignExportTaken(tx, doc.projectId, input.name))) throw nameTaken(input.name)
     fields.push('name')
   }
   if (input.title !== undefined && input.title !== doc.title) {
@@ -414,7 +464,7 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     objectId: documentId,
     documentId,
     ...eventActor(actor),
-    data: design ? { project_id: doc.projectId, fields } : { project_id: doc.projectId, kind: doc.kind as ProjectDocKindName, fields: fields as Array<'name' | 'title'> },
+    data: design ? { project_id: doc.projectId, fields } : { project_id: doc.projectId, kind: doc.kind as ProjectDocKindName | 'skill', fields: fields as Array<'name' | 'title'> },
     meta: actor.meta,
   })
   if (moved && place) {
@@ -437,9 +487,13 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   return rows[0] as ProjectDocRow
 }
 
-/** Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days. */
-export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string): Promise<{ projectId: string }> {
+/**
+ * Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days.
+ * `skillOf` (SSK-1's delete route): only a skill of that project is deleted; any other document answers 404.
+ */
+export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, opts: { skillOf?: string } = {}): Promise<{ projectId: string }> {
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
+  if (opts.skillOf !== undefined && (doc.kind !== 'skill' || doc.projectId !== opts.skillOf)) throw new ApiError('not_found')
   const at = new Date(ctx.now())
   await tx.named('specs.project_docs.delete')`update spec_documents set deleted_at = ${at}, updated_at = ${at} where id = ${documentId} and org_id = ${tx.orgId}`
   const design = doc.kind === 'system_design'
@@ -450,7 +504,7 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     objectId: documentId,
     documentId,
     ...eventActor(actor),
-    data: design ? { project_id: doc.projectId, scope: doc.designScope ?? 'overview' } : { project_id: doc.projectId, kind: doc.kind as ProjectDocKindName },
+    data: design ? { project_id: doc.projectId, scope: doc.designScope ?? 'overview' } : { project_id: doc.projectId, kind: doc.kind as ProjectDocKindName | 'skill' },
     meta: actor.meta,
   })
   await documentLeft(tx, documentId)

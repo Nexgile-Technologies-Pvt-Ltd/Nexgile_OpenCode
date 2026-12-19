@@ -411,6 +411,29 @@ async function aProjectDoc(ctx: TwoOrgContext): Promise<{ id: string; ids: strin
   return { id: doc.id, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
 }
 
+/** SSK-1: a skill of A's project (its id and its project's id). */
+async function aSkill(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const doc = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => createProjectDoc(tx, sctx, { userId: owner, source: 'person' }, p.projectId, { kind: 'skill', name: `a-secret-skill-${p.key.toLowerCase()}`, title: 'A secret skill', description: 'A secret description' }),
+    { userId: owner },
+  )
+  return { id: doc.id, projectId: p.projectId, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256, 'A secret description'] }
+}
+
+function skillFixture(make: (skill: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const d = await aSkill(ctx)
+      const input = make(d, ctx)
+      return { input, ids: d.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
@@ -1839,6 +1862,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projectDocs.starterSet': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projectDocs.update': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { title: 'Renamed by B' } })),
   'specs.projectDocs.delete': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  // SSK-1: A's skills, and an Editor's delete of A's skill
+  'specs.skills.list': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
+  'specs.skills.delete': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
   'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

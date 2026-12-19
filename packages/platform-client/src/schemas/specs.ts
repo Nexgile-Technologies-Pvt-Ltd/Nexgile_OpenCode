@@ -76,8 +76,8 @@ export const SPEC_PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}$/
 export const SpecTypeSchema = z.enum(['feature', 'bugfix'])
 export const SpecFlowSchema = z.enum(['requirements-first', 'design-first', 'bugfix', 'quick'])
 export const SpecDesignLevelSchema = z.enum(['high-level', 'low-level'])
-/** The documents of a spec, and the project-level documents of later issues. */
-export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design'])
+/** The documents of a spec, and the project-level documents of later issues (project skills: SSK-1). */
+export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'skill'])
 export const SpecDocumentLockSchema = z.enum(['none', 'approved'])
 export const SPEC_ACTIVITY_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', 'github', 'system'] as const
 export const SpecActivitySourceSchema = z.enum(SPEC_ACTIVITY_SOURCES)

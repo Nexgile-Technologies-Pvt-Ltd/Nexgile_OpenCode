@@ -107,6 +107,8 @@ interface Scene {
   suggestionId: string | null
   /** A steering document of the project (SPC-08's routes), when asked for one. */
   projectDocId: string | null
+  /** A skill of the project (SSK-1's routes), when asked for one. */
+  skillId: string | null
   /** A queued agent job drafting the spec's requirements, started by the owner (SAG-01's routes), when asked for one. */
   agentJobId: string | null
   /** A thread on the design document (SPC-05's routes) and its first comment, when asked for one. */
@@ -147,7 +149,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -170,6 +172,7 @@ async function scene(
       const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
       const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
       const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
+      const skill = opts.skill ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'skill', name: 'write-api-errors', title: 'Write API errors', category: 'design' }) : null
       // queued: no worker runs in this file, so it never reaches a runner
       const agentJob = opts.agentJob
         ? await createAgentJobWith(agentJobsEnvOf(w.deps), tx, { projectId: project.id, kind: 'draft', target: 'requirements', specId: spec.id, requestedBy: P.owner.userId, source: 'person' })
@@ -187,6 +190,7 @@ async function scene(
         designId,
         suggestionId: null,
         projectDocId: projectDoc?.id ?? null,
+        skillId: skill?.id ?? null,
         agentJobId: agentJob?.id ?? null,
         threadId: null,
         commentId: null,
@@ -355,7 +359,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -454,6 +458,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projectDocs.starterSet': { action: 'spec.create', ok: 200, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents/starter-set`) },
   'specs.projectDocs.update': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.projectDocId}`, { name: 'http-rules' }) },
   'specs.projectDocs.delete': { action: 'spec.delete', ok: 204, fresh: { projectDoc: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.projectDocId}`) },
+  // SSK-1 project skills: an Editor deletes one (the rest of their cases: src/specs/__tests__/project-skills.integration.ts)
+  'specs.skills.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills`) },
+  'specs.skills.delete': { action: 'document.edit', ok: 204, fresh: { skill: true }, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/skills/${s.skillId}`) },
   // SPC-09 system design documents and links (the rest of their cases: src/specs/design-docs/__tests__/design-docs.integration.ts)
   'specs.designDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-documents`) },
   'specs.designDocs.links': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/links`) },

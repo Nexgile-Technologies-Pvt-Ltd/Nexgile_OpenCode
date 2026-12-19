@@ -66,6 +66,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   suggestions_paused: 'Too many suggestions from this source in this document in the last hour. Try again later.',
   name_taken: 'Another product or steering document of the project, or a system design document\'s export file, has this name.',
   name_locked: 'The document has been exported to a repository, where its name is its file name: it cannot change.',
+  skill_front_matter_invalid: 'The front matter of the file is not YAML, or too large or complex to read; the skill was not made.',
   invalid_target: 'The agent job names no document it can work on.',
   document_too_large: 'This document is too long for the agent to return whole: select the passage to change.',
   phase_gate: "The spec's flow does not let this document be written yet.",

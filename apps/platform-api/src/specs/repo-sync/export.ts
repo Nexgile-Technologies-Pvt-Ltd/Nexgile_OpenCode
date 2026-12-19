@@ -59,6 +59,7 @@ import { assetPath } from '../attachment-names.ts'
 import { ASSET_LIMITS, assetIdsIn, attachmentIdsIn, documentImages, toAssetLinks, type AssetAttachment } from './assets.ts'
 import { gitBlobSha, GitHostBranchMovedError, type GitHostClient, type RepoRef } from './git-host.ts'
 import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, isGitLabUnavailable } from './gitlab-host-client.ts'
+import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 import {
@@ -355,8 +356,8 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
   return { exportId }
 }
 
-/** The folders an export writes under (the GitLab client lists just these). */
-const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot]
+/** The folders an export writes under (the GitLab client lists just these): the roots and the skills' folder (SSK-1). */
+const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT]
 
 /** An error as the API's refusal: GitHub's, GitLab's and PLT-05's become 409 or 503 answers that name no secret. */
 export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): ApiError {

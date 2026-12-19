@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, specPath, specsHomePath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -33,6 +33,9 @@ describe('matchSpecsRoute', () => {
     ['NEX/product/tech', { page: 'projectDoc', key: 'NEX', name: 'tech' }],
     ['NEX/product/api-rules', { page: 'projectDoc', key: 'NEX', name: 'api-rules' }],
     [`NEX/product/0${'a'.repeat(63)}`, { page: 'projectDoc', key: 'NEX', name: `0${'a'.repeat(63)}` }],
+    // SSK-1: the project's skills, and one by its name
+    ['NEX/skills', { page: 'skills', key: 'NEX' }],
+    ['NEX/skills/write-api-errors', { page: 'skill', key: 'NEX', name: 'write-api-errors' }],
     // SPC-06: the project's history
     ['NEX/history', { page: 'history', key: 'NEX' }],
     // SAG-05: the feedback inbox, an item, the themes and a theme
@@ -63,6 +66,7 @@ describe('matchSpecsRoute', () => {
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
+    'NEX/skills/', 'NEX/skills/Write', 'NEX/skills/SKILL.md', 'NEX/skills/-x', 'NEX/skills/../x', `NEX/skills/${'a'.repeat(65)}`, 'NEX/skills/x/SKILL.md', 'nex/skills',
     'NEX/feedback/', 'NEX/feedback/FB-0', 'NEX/feedback/fb-1', 'NEX/feedback/NEX-1', 'NEX/feedback/FB-1234567890', 'NEX/feedback/FB-1/edit',
     'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
     'NEX/knowledge/', 'NEX/knowledge/x', 'nex/knowledge',
@@ -95,6 +99,8 @@ describe('paths', () => {
     expect(workItemsPath('acme-dev', 'NEX', 'roadmap')).toBe('/o/acme-dev/specs/NEX/items/roadmap')
     expect(projectDocPath('acme-dev', 'NEX', 'tech')).toBe('/o/acme-dev/specs/NEX/product/tech')
     expect(productPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/product')
+    expect(skillsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/skills')
+    expect(skillPath('acme-dev', 'NEX', 'write-api-errors')).toBe('/o/acme-dev/specs/NEX/skills/write-api-errors')
     expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')
     expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
     expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')

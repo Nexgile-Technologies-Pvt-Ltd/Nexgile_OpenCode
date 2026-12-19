@@ -20,6 +20,7 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 | The spec's phases and approvals | `<specs folder>/<slug>/workflow.json`, as the desktop app writes it (two-space JSON and a newline), without the desktop's session id |
 | Product and steering documents | `<steering folder>/<name>.md`, front matter included |
 | System design documents | the document's export path: `<steering folder>/design-<name>.md` unless set otherwise when it was made ([design documents](design-documents.md)) |
+| Project skills | `.nexgile/skills/<name>/SKILL.md`, whatever the two folders are: where the desktop app reads a repository's skills; the front matter's `name` line is set to the skill's name ([skills](skills.md)) |
 | The images of a spec's documents | `<specs folder>/<slug>/assets/<attachment id>-<name>` ([attachments.md](attachments.md)) |
 
 Each Markdown file is the document's text byte for byte, without pending suggestions: a suggestion becomes part of the
@@ -36,15 +37,16 @@ such a file is never brought back.
 
 An export writes nothing else. A file under `.github/`, a path with `..` or a `.git` folder, a symlink, an `assets/`
 file whose name is not `<attachment id>-<safe name>`, or anything outside the two folders (other than a system design
-document's own export path, a `.md` file outside the specs folder) is refused (`path_not_allowed`) before anything
+document's own export path, a `.md` file outside the specs folder, and a skill's `.nexgile/skills/<name>/SKILL.md`) is
+refused (`path_not_allowed`) before anything
 reaches the repository, whatever the folders were set to. An export to a repository writes the system design documents
 of that repository and those that belong to none.
 
 ## Export
 
 **Export to repository** on a project (Editors, Admins and Owners) picks the connected repository, the specs (all of
-them when none is picked), whether to include the product and steering documents, the base branch (the repository's
-default branch unless changed) and the pull request's title.
+them when none is picked), whether to include the product, steering and design documents and the skills, the base
+branch (the repository's default branch unless changed) and the pull request's title.
 
 1. Before anything is written to the repository, the export checks the files: a file that looks like it holds a
    password, key or token stops it (`secret_in_export`, naming the file and line, never the value); a file someone
@@ -124,6 +126,11 @@ becomes a system design document (its scope from `scope:`, overview when there i
 other new file becomes a steering document. The desktop's steering editor writes front matter with only its four
 keys, so a design file edited there loses `kind`: the sync match keeps it a system design document, and the preview
 says "kind taken from the earlier export".
+
+**Skills.** Each `.nexgile/skills/<name>/SKILL.md` goes to the skill last synced from that path, else to the skill of
+that name, else becomes a new skill titled by its first heading. The folder's other files are left alone. A folder name
+the name rule refuses is `invalid_name`, a file over 256 KB `too_large`, and a new skill whose name a skill deleted in
+the last 30 days still holds `name_reserved` ([skills](skills.md#in-a-repository)).
 
 **Images.** A spec folder's `assets/` files are never refused for being there; they are read only when a document the
 import changes links to one. A link `assets/<id>-<name>` to an image of a document of the project reads back as that

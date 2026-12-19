@@ -15,7 +15,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ConflictView } from './ConflictView'
-import { IMPORT_STATUS_KEYS, planChangesSomething, planCounts, REFUSAL_KEYS, repoProblem, resolutionsFor, sortedPlan, type ConflictChoice, type RepoProblem } from './model'
+import { IMPORT_STATUS_KEYS, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionsFor, sortedPlan, type ConflictChoice, type RepoProblem } from './model'
 import { ProblemWithPaths, type RepoChoice } from './parts'
 
 export interface ImportDialogProps {
@@ -253,7 +253,7 @@ export function Plan({ plan, files, choices, onChoice, busy, changes }: { plan: 
               <th scope="row" className="break-all px-2 py-1 text-left font-mono font-normal">{f.path}</th>
               <td className="px-2 py-1">
                 {t(IMPORT_STATUS_KEYS[f.status])}
-                {f.reason && <> ({t(REFUSAL_KEYS[f.reason])})</>}
+                {f.reason && <> ({t(refusalKey(f)!)})</>}
                 {f.approvals.length > 0 && <> · {t('specs.repo.import.approves', { files: f.approvals.map((p) => SPEC_DOC_FILE_NAMES[p]).join(', ') })}</>}
                 {applied.has(f.path) && <> · {t('specs.repo.import.done')}</>}
               </td>

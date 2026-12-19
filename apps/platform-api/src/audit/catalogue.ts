@@ -98,7 +98,7 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
-const ProjectDocKind = z.enum(['product', 'steering'])
+const ProjectDocKind = z.enum(['product', 'steering', 'skill'])
 const DesignScope = z.enum(['overview', 'service', 'module'])
 /** DOC-5: a document template's type. */
 const TemplateType = z.enum(TEMPLATE_TYPES)
@@ -1189,23 +1189,23 @@ export const AUDIT_ACTIONS = {
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
   },
 
-  // SPC-08: product and steering documents (ids, kinds and field names; never a name, title, text or front matter value).
+  // SPC-08: product and steering documents, and SSK-1's project skills (ids, kinds and field names; never a name, title, text or front matter value).
   'specs.project_document.created': {
     targetType: 'spec_document',
-    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count }),
-    description: 'A product or steering document was created (its kind, whether from a starter template, and its size).',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count, uploaded: z.boolean().optional() }),
+    description: 'A product or steering document or a project skill was created (its kind, whether from a starter template, its size, and for a skill whether it was uploaded from a file).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', from_template: true, size_bytes: 312 },
   },
   'specs.project_document.renamed': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, fields: z.array(z.enum(['name', 'title'])).min(1).max(2) }),
-    description: "A product or steering document's name (its file name in a repository) or title changed.",
+    description: "A product or steering document's or a project skill's name (its file or folder name in a repository) or title changed.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'product', fields: ['title'] },
   },
   'specs.project_document.deleted': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),
-    description: 'A product or steering document was deleted; it is purged after 30 days and its name stays taken until then.',
+    description: 'A product or steering document or a project skill was deleted; it is purged after 30 days and its name stays taken until then.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering' },
   },
   'specs.steering.front_matter_changed': {

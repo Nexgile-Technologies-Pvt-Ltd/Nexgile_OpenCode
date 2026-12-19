@@ -163,11 +163,19 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
   invalid_workflow: 'specs.repo.import.refusal.invalidWorkflow',
   type_changed: 'specs.repo.import.refusal.typeChanged',
   document_locked: 'specs.repo.import.refusal.documentLocked',
+  name_reserved: 'specs.repo.import.refusal.nameReserved',
   asset_too_large: 'specs.repo.import.refusal.assetTooLarge',
   asset_type_not_allowed: 'specs.repo.import.refusal.assetTypeNotAllowed',
   image_too_large: 'specs.repo.import.refusal.imageTooLarge',
   asset_limit_reached: 'specs.repo.import.refusal.assetLimitReached',
   quota_exceeded: 'specs.repo.import.refusal.quotaExceeded',
+}
+
+/** The words for a refused file: a skill's own size limit (SSK-1: 256 KB, where other files are refused past 512 KB). */
+export function refusalKey(file: Pick<SpecImportFile, 'reason' | 'kind'>): string | null {
+  if (file.reason === null) return null
+  if (file.reason === 'too_large' && file.kind === 'skill') return 'specs.repo.import.refusal.tooLargeSkill'
+  return REFUSAL_KEYS[file.reason]
 }
 
 /** The plan's order on screen: what needs a decision first, then what changes, then the rest. */

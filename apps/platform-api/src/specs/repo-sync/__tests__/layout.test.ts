@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createWorkflowState } from '@nexgile/spec-model'
 import { ApiError } from '../../../http/errors.ts'
-import { layoutOf, LayoutClashError, projectDocumentPath, specFiles, workflowJson, type LayoutDocument, type LayoutSpec } from '../layout.ts'
+import { layoutOf, LayoutClashError, projectDocumentPath, projectFiles, specFiles, workflowJson, type LayoutDocument, type LayoutSpec } from '../layout.ts'
 import { assertExportPath, exportPathAllowed, unsafePathReason } from '../paths.ts'
 
 const ROOTS = { specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering' }
@@ -51,6 +51,22 @@ describe('the layout', () => {
     expect(text).toBe(`${JSON.stringify(parsed, null, 2)}\n`)
     // a state the parser refuses is written as stored, still without sessionId
     expect(JSON.parse(workflowJson({ odd: true, sessionId: 'x' }))).toEqual({ odd: true })
+  })
+
+  test('SSK-1: a skill goes to .nexgile/skills/<name>/SKILL.md whatever the roots, its front matter naming it', () => {
+    expect(projectDocumentPath(ROOTS, { kind: 'skill', name: 'write-api-errors' })).toBe('.nexgile/skills/write-api-errors/SKILL.md')
+    expect(projectDocumentPath({ steeringRoot: 'docs/steering' }, { kind: 'skill', name: 'x' })).toBe('.nexgile/skills/x/SKILL.md')
+    const right = '---\nname: errors\ncategory: design\n---\n\n# Errors\n'
+    const files = projectFiles(ROOTS, [doc('k1', 'skill', right, 'errors'), doc('k2', 'skill', right.replace('name: errors', 'name: old'), 'renamed'), doc('s1', 'steering', '# Tech\n', 'tech')])
+    expect(files.map((f) => [f.path, f.content])).toEqual([
+      ['.nexgile/skills/errors/SKILL.md', right],
+      ['.nexgile/skills/renamed/SKILL.md', right.replace('name: errors', 'name: renamed')],
+      ['.nexgile/steering/tech.md', '# Tech\n'],
+    ])
+    expect(layoutOf(ROOTS, [], [doc('k1', 'skill', right, 'errors')]).map((f) => f.path)).toEqual(['.nexgile/skills/errors/SKILL.md'])
+    // only SKILL.md of a folder named by the document name rule
+    expect(exportPathAllowed('.nexgile/skills/errors/SKILL.md', ROOTS)).toBe(true)
+    for (const bad of ['.nexgile/skills/Errors/SKILL.md', '.nexgile/skills/errors/other.md', '.nexgile/skills/errors/scripts/SKILL.md', '.nexgile/skills/SKILL.md', '.nexgile/skills/../x/SKILL.md', '.nexgile/skills/errors/skill.md']) expect(exportPathAllowed(bad, ROOTS)).toBe(false)
   })
 
   test('product and steering documents go to <steeringRoot>/<name>.md, system design documents to design-<name>.md', () => {

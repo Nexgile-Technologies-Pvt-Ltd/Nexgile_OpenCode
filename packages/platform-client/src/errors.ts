@@ -129,6 +129,9 @@ export const ERROR_CODES = {
   name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },
   /** The document has been exported to a repository, where its name is its file name: it can no longer change. */
   name_locked: { status: 409, i18nKey: 'specs.productDocs.errors.nameLocked' },
+  // SSK-1: project skills.
+  /** An uploaded skill's front matter is not YAML, or too large or complex to edit (`details.problem`): the file is not taken as written. */
+  skill_front_matter_invalid: { status: 422, i18nKey: 'specs.skills.errors.frontMatterInvalid' },
   // SAG-01: agent jobs (the job's own error codes are AGENT_JOB_ERRORS of schemas/specs-agent-jobs.ts).
   /** The agent job's target is not a document it can draft: no such spec or steering document, or the wrong kind. */
   invalid_target: { status: 422, i18nKey: 'specs.agent.errors.invalidTarget' },

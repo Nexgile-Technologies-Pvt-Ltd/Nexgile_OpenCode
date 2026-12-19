@@ -1,0 +1,106 @@
+/**
+ * SSK-1 step 3 without a database: the client's lists and limits equal the spec model's, the list's summary of a
+ * skill (front matter fields and issues, never the body), and the text a new or uploaded skill starts with.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { SpecDocumentRow } from '@nexgile/db'
+import { MAX_SKILLS_PER_PROJECT, SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, SKILL_ISSUES, SKILL_MAX_BYTES, SkillSummary } from '@nexgile/platform-client'
+import * as model from '@nexgile/spec-model/skills'
+import { ApiError } from '../../http/errors.ts'
+import { skillMarkdownOf, type ProjectDocRow } from '../project-docs.ts'
+import { skillSummary } from '../skills.ts'
+
+describe('one list everywhere', () => {
+  test('the categories, issues and limits of the client equal the spec model', () => {
+    expect([...SKILL_CATEGORIES]).toEqual([...model.SKILL_CATEGORIES])
+    expect([...SKILL_ISSUES]).toEqual([...model.SKILL_ISSUES])
+    expect(SKILL_DESCRIPTION_MAX_CHARS).toBe(model.MAX_SKILL_DESCRIPTION_CHARS)
+    expect(MAX_SKILLS_PER_PROJECT).toBe(model.MAX_SKILLS_PER_PROJECT)
+    expect(SKILL_MAX_BYTES).toBe(model.MAX_SKILL_BYTES)
+  })
+})
+
+const at = new Date('2026-12-18T10:00:00.000Z')
+function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow {
+  return {
+    id: '01a2273d-97a2-7000-9e62-918f72541c91',
+    orgId: '01a2273d-97a2-7000-9e62-918f72541c92',
+    projectId: '01a2273d-97a2-7000-9e62-918f72541c90',
+    specId: null,
+    kind: 'skill',
+    name: 'write-api-errors',
+    title: 'Write API errors',
+    markdown,
+    markdownSha256: '0'.repeat(64),
+    sizeBytes: Buffer.byteLength(markdown),
+    revision: 3,
+    lock: 'none',
+    deletedAt: null,
+    createdAt: at,
+    updatedAt: at,
+    designScope: null,
+    exportPath: null,
+    repositoryId: null,
+    ...over,
+  } as SpecDocumentRow as ProjectDocRow
+}
+
+describe('the summary of a skill', () => {
+  test('its front matter fields and no issues, never its body', () => {
+    const md = model.newSkillMarkdown({ name: 'write-api-errors', description: 'How we word API errors.', category: 'design' }, 'Write API errors')
+    const s = skillSummary(row(md))
+    expect(SkillSummary.parse(s)).toEqual(s)
+    expect(s).toEqual({
+      id: '01a2273d-97a2-7000-9e62-918f72541c91',
+      projectId: '01a2273d-97a2-7000-9e62-918f72541c90',
+      name: 'write-api-errors',
+      title: 'Write API errors',
+      description: 'How we word API errors.',
+      category: 'design',
+      issues: [],
+      revision: 3,
+      sizeBytes: Buffer.byteLength(md),
+      createdAt: at.toISOString(),
+      updatedAt: at.toISOString(),
+    })
+    expect(JSON.stringify(s)).not.toContain('Instructions')
+  })
+
+  test('a skill without front matter is general and lacks a description; a description past 4,096 characters is cut', () => {
+    expect(skillSummary(row('# Only text\n'))).toMatchObject({ description: null, category: 'general', issues: ['description_required'] })
+    const long = skillSummary(row(`---\ndescription: "${'x'.repeat(5000)}"\ncategory: nonsense\n---\n`))
+    expect({ chars: long.description?.length, category: long.category, issues: long.issues }).toEqual({ chars: 4096, category: 'general', issues: ['description_too_long', 'category_unknown'] })
+    expect(SkillSummary.safeParse(long).success).toBe(true)
+  })
+})
+
+describe('the text a skill starts with', () => {
+  test('a new skill: the starter text with its name, description and category (general by default)', () => {
+    expect(skillMarkdownOf({ kind: 'skill', name: 'triage', title: 'Triage feedback', description: 'Sort feedback into themes.', category: 'feedback' })).toBe(
+      model.newSkillMarkdown({ name: 'triage', description: 'Sort feedback into themes.', category: 'feedback' }, 'Triage feedback'),
+    )
+    expect(model.readSkillFrontMatter(skillMarkdownOf({ kind: 'skill', name: 'x', title: 'X' }))).toEqual({ name: 'x', description: null, category: 'general', problem: null })
+  })
+
+  test("an upload: the file's text with the skill's name; its own description and category win, the body's when it has none", () => {
+    const own = skillMarkdownOf({ kind: 'skill', name: 'triage', title: 'Triage', description: 'Body words', markdown: '---\ndescription: File words\ncategory: tests\n---\n# Triage\n' })
+    expect(model.readSkillFrontMatter(own)).toEqual({ name: 'triage', description: 'File words', category: 'tests', problem: null })
+    const fileWins = skillMarkdownOf({ kind: 'skill', name: 'triage', title: 'Triage', category: 'feedback', markdown: '---\ncategory: tests\n---\n# Triage\n' })
+    expect(model.readSkillFrontMatter(fileWins).category).toBe('tests')
+    const unknown = skillMarkdownOf({ kind: 'skill', name: 'triage', title: 'Triage', category: 'feedback', markdown: '---\ncategory: blueprints\n---\n# Triage\n' })
+    expect(model.readSkillFrontMatter(unknown)).toEqual({ name: 'triage', description: null, category: 'feedback', problem: null })
+    const plain = skillMarkdownOf({ kind: 'skill', name: 'notes', title: 'Notes', category: 'knowledge', markdown: 'Plain text notes.\n' })
+    expect(plain).toBe('---\nname: notes\ndescription: ""\ncategory: knowledge\n---\n\nPlain text notes.\n')
+  })
+
+  test('an upload whose front matter is not YAML is 422 skill_front_matter_invalid', () => {
+    let err: unknown
+    try {
+      skillMarkdownOf({ kind: 'skill', name: 'globs', title: 'Globs', markdown: '---\nfileMatchPattern: **/*.ts\n---\nBody\n' })
+    } catch (e) {
+      err = e
+    }
+    expect(err).toBeInstanceOf(ApiError)
+    expect({ code: (err as ApiError).code, details: (err as ApiError).details }).toEqual({ code: 'skill_front_matter_invalid', details: { problem: 'invalid' } })
+  })
+})

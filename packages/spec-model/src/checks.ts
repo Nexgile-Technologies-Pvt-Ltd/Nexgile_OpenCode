@@ -29,12 +29,13 @@ import { parseSpec } from './grammar/spec/document.ts';
 import type { SpecDiagnostic, SpecFiles, SpecType, SpecWorkflow } from './grammar/spec/schema.ts';
 import { findTemplatePlaceholders, type PlaceholderFinding } from './placeholders.ts';
 import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS, steeringPromptChars } from './project-docs.ts';
+import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, skillIssues, type SkillIssue } from './skills.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 
 /** The documents the Specs product edits (`SpecDocumentKind` of `@nexgile/spec-editor`). */
-export type SpecCheckDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design';
+export type SpecCheckDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill';
 
-export const SPEC_CHECK_DOCUMENT_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design'];
+export const SPEC_CHECK_DOCUMENT_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill'];
 
 export interface SpecCheckFile {
   kind: SpecCheckDocumentKind;
@@ -195,7 +196,31 @@ const FIELD_ISSUE: Record<FrontMatterFieldIssue, { code: string; key: string; me
   },
 };
 
-/** The checks of a spec's documents, or of one product or steering document. Pure. */
+/** SSK-1: what the checks say about a skill's front matter. */
+const SKILL_ISSUE_WORDS: Record<SkillIssue, { code: string; key: string; message: string }> = {
+  description_required: {
+    code: 'SKILL_DESCRIPTION_MISSING',
+    key: 'specs.skills.checks.descriptionRequired',
+    message: 'This skill has no description; the agent reads the description to decide when to use the skill.',
+  },
+  description_too_long: {
+    code: 'SKILL_DESCRIPTION_TOO_LONG',
+    key: 'specs.skills.checks.descriptionTooLong',
+    message: `The description is longer than ${MAX_SKILL_DESCRIPTION_CHARS} characters; shorten it to what the agent needs to choose the skill.`,
+  },
+  category_unknown: {
+    code: 'SKILL_CATEGORY_UNKNOWN',
+    key: 'specs.skills.checks.categoryUnknown',
+    message: `The category is none of ${SKILL_CATEGORIES.join(', ')}; the skill is listed under general.`,
+  },
+  front_matter_invalid: {
+    code: 'SKILL_FRONT_MATTER_INVALID',
+    key: 'specs.skills.checks.frontMatterInvalid',
+    message: 'The front matter is not valid YAML, or too large or complex to read; the agent may not read the skill as written.',
+  },
+};
+
+/** The checks of a spec's documents, or of one product, steering or skill document. Pure. */
 export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChecksOptions = {}): SpecChecksResult {
   const byKind = new Map<SpecCheckDocumentKind, string>();
   for (const file of files) if (!byKind.has(file.kind)) byKind.set(file.kind, file.markdown);
@@ -327,6 +352,23 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
           message: `Only the first ${STEERING_FILE_MAX_CHARS} characters reach the agent in a chat. This document has ${promptChars}.`,
           messageKey: 'specs.productDocs.promptTooLong',
           values: { max: STEERING_FILE_MAX_CHARS, count: promptChars },
+        });
+      }
+    }
+
+    if (kind === 'skill') {
+      const fm = readSkillFrontMatter(markdown);
+      for (const issue of skillIssues(fm)) {
+        const words = SKILL_ISSUE_WORDS[issue];
+        findings.push({
+          code: words.code,
+          source: 'frontMatter',
+          severity: 'warning',
+          file: kind,
+          line: 1,
+          message: words.message,
+          messageKey: words.key,
+          values: { max: MAX_SKILL_DESCRIPTION_CHARS },
         });
       }
     }

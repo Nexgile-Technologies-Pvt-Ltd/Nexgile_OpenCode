@@ -174,6 +174,40 @@ describe('buildPlan', () => {
     ])
   })
 
+  test('SSK-1: skills by folder name: the skill of its sync state, else of its name, else a new skill; a stale name line is not a change of ours; over 256 KB refused; a name a deleted skill holds refused', () => {
+    const exported = '---\nname: errors\ndescription: Use it.\ncategory: design\n---\n\n# Errors\n'
+    const projectDocs = [
+      // renamed from errors-old after its export: its stored text still says the old name
+      doc('k-errors', 'skill', exported.replace('name: errors', 'name: errors-old'), { specId: null, name: 'errors' }),
+      doc('k-triage', 'skill', '---\nname: triage\n---\n\n# Triage\n', { specId: null, name: 'triage' }),
+      doc('p-errors', 'steering', '# Steering errors\n', { specId: null, name: 'errors' }),
+    ]
+    const states = new Map([['k-errors', { documentId: 'k-errors', path: '.nexgile/skills/errors/SKILL.md', baseMarkdown: exported, baseBlobSha: 'b', baseCommitSha: 'c' }]])
+    const changed = exported.replace('Use it.', 'Use it for 4xx.')
+    const out = plan(
+      {
+        '.nexgile/skills/errors/SKILL.md': changed,
+        '.nexgile/skills/triage/SKILL.md': '---\nname: triage\n---\n\n# Triage\n',
+        '.nexgile/skills/review/SKILL.md': '# Review\n',
+        '.nexgile/skills/huge/SKILL.md': `# Huge\n${'x'.repeat(256 * 1024)}`,
+        '.nexgile/skills/review/scripts/run.sh': 'echo\n',
+        '.nexgile/skills/README.md': '# Skills\n',
+        '.nexgile/skills/Bad_Name/SKILL.md': '# Bad\n',
+        '.nexgile/skills/deleted/SKILL.md': '# Deleted\n',
+      },
+      // a skill named `deleted` was deleted here in the last 30 days: applying would fail on its name
+      { projectDocs, states, reservedSkillNames: new Set(['deleted']) },
+    )
+    expect(out.map((f) => [f.path.replace('.nexgile/skills/', ''), f.status, f.reason, f.kind, f.documentId])).toEqual([
+      ['Bad_Name/SKILL.md', 'refused', 'invalid_name', 'skill', null],
+      ['deleted/SKILL.md', 'refused', 'name_reserved', 'skill', null],
+      ['errors/SKILL.md', 'fast_forward', null, 'skill', 'k-errors'],
+      ['huge/SKILL.md', 'refused', 'too_large', 'skill', null],
+      ['review/SKILL.md', 'new', null, 'skill', null],
+      ['triage/SKILL.md', 'unchanged', null, 'skill', 'k-triage'],
+    ])
+  })
+
   test('SPC-09: a file goes to the document of its sync state first, then to the system design document exported there', () => {
     const md = '---\ninclusion: manual\nkind: system-design\nscope: service\n---\n# Billing\n'
     const projectDocs = [

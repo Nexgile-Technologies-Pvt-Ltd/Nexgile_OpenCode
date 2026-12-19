@@ -22,13 +22,14 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { ApiError } from '../../../http/errors.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { approvalsEnv } from '../../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
-import { createProjectDoc, updateProjectDoc } from '../../project-docs.ts'
+import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { generateWorkItems } from '../../work-items/generate.ts'
 import { startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
@@ -428,6 +429,83 @@ describe('steering documents', () => {
     const [row] = await w.t.admin`select branch, status from spec_exports where id = ${exportId}`
     expect((row as { status: string }).status).toBe('opened')
     expect(host.fileAt((row as { branch: string }).branch, '.nexgile/steering/web.md')).toBe(text)
+  })
+})
+
+describe('skills (SSK-1)', () => {
+  test('export writes .nexgile/skills/<name>/SKILL.md with its front matter; another project imports it back; a change in the repository comes back; other files of the folder are left alone', async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const doc = await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'skill', name: 'old-name', title: 'Write API errors', category: 'design', description: 'Use when an endpoint returns an error.' })
+        // renamed before its first export: the file is named, and names itself, after the new name
+        return updateProjectDoc(tx, sctx, actor, doc.id, { name: 'write-api-errors' })
+      },
+      { userId: P.owner.userId },
+    )
+    const stored = await markdownOf(made.id)
+    expect(readSkillFrontMatter(stored).name).toBe('old-name')
+    const path = '.nexgile/skills/write-api-errors/SKILL.md'
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    const exported = host.fileAt('main', path)!
+    expect(exported).toBe(stored.replace('name: old-name', 'name: write-api-errors'))
+    expect(readSkillFrontMatter(exported)).toMatchObject({ name: 'write-api-errors', description: 'Use when an endpoint returns an error.', category: 'design', problem: null })
+    expect(host.pathsAt('main').filter((p) => !p.startsWith('.nexgile/specs/'))).toEqual([path, 'README.md'])
+    // the merge makes the repository's text the sync base (it differs from the stored text by its name line)
+    expect(await syncStateOf(made.id)).toMatchObject({ path, baseMarkdown: exported, baseBlobSha: gitBlobSha(exported) })
+
+    // another project connected to the same repository imports the skill back
+    const other = await newProject()
+    host.push('main', { '.nexgile/skills/write-api-errors/scripts/check.sh': 'echo ok\n', '.nexgile/skills/README.md': '# Skills\n' })
+    const first = await preview(other)
+    expect(first.files.filter((f) => !f.path.startsWith('.nexgile/specs/')).map((f) => [f.path, f.status, f.kind])).toEqual([[path, 'new', 'skill']])
+    await apply(first.id)
+    const restored = await w.t.admin`select kind, name, title, markdown from spec_documents where project_id = ${other.projectId} and spec_id is null and deleted_at is null`
+    expect(restored).toEqual([{ kind: 'skill', name: 'write-api-errors', title: 'Write API errors', markdown: exported }])
+
+    // a change made in the repository comes back to the first project as a fast forward; bad folders are refused
+    const changed = exported.replace('Use when an endpoint returns an error.', 'Use when an endpoint answers 4xx or 5xx.')
+    host.push('main', {
+      [path]: changed,
+      '.nexgile/skills/Bad_Name/SKILL.md': '---\nname: Bad_Name\n---\n\n# Bad\n',
+      '.nexgile/skills/huge/SKILL.md': `---\nname: huge\n---\n\n${'x'.repeat(300 * 1024)}\n`,
+    })
+    const second = await preview(m)
+    expect(statusOf(second.files.filter((f) => f.path.startsWith('.nexgile/skills/')))).toEqual({
+      'skills/Bad_Name/SKILL.md': 'refused:invalid_name',
+      'skills/huge/SKILL.md': 'refused:too_large',
+      'skills/write-api-errors/SKILL.md': 'fast_forward',
+    })
+    await apply(second.id)
+    expect(await markdownOf(made.id)).toBe(changed)
+    const listed = await w.t.admin`select name from spec_documents where project_id = ${m.projectId} and kind = 'skill' and deleted_at is null`
+    expect(listed).toEqual([{ name: 'write-api-errors' }])
+    // the export writes it back byte for byte (its name is right now): nothing to change
+    const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, includeProjectDocuments: true } as never })
+    await runExport(exportEnv(), A, exportId)
+    const [row] = await w.t.admin`select branch, files from spec_exports where id = ${exportId}`
+    expect(host.fileAt((row as { branch: string }).branch, path)).toBe(changed)
+    expect(host.fileAt((row as { branch: string }).branch, '.nexgile/skills/write-api-errors/scripts/check.sh')).toBe('echo ok\n')
+
+    // the other project deletes its copy: for its 30 days the name is reserved, so the preview refuses the file
+    // (applying it would fail on the name and stop the import there), and the rest of the import still applies
+    const [imported] = restored as Array<{ name: string }>
+    expect(imported!.name).toBe('write-api-errors')
+    const [otherSkill] = await w.t.admin`select id from spec_documents where project_id = ${other.projectId} and kind = 'skill'`
+    await w.t.db.withOrg(A, (tx) => deleteProjectDoc(tx, sctx, actor, (otherSkill as { id: string }).id, { skillOf: other.projectId }), { userId: P.owner.userId })
+    host.push('main', { '.nexgile/skills/triage/SKILL.md': '# Triage feedback\n' })
+    const third = await preview(other)
+    expect(statusOf(third.files.filter((f) => f.path.startsWith('.nexgile/skills/')))).toEqual({
+      'skills/Bad_Name/SKILL.md': 'refused:invalid_name',
+      'skills/huge/SKILL.md': 'refused:too_large',
+      'skills/triage/SKILL.md': 'new',
+      'skills/write-api-errors/SKILL.md': 'refused:name_reserved',
+    })
+    await apply(third.id)
+    const live = await w.t.admin`select name, title from spec_documents where project_id = ${other.projectId} and kind = 'skill' and deleted_at is null`
+    expect(live).toEqual([{ name: 'triage', title: 'Triage feedback' }])
   })
 })
 

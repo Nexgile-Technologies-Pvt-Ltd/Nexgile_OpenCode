@@ -362,7 +362,7 @@ describe('validateUpdate refuses, with the reason', () => {
   })
 
   it('every kind refuses a node no kind has, and accepts what every kind has', () => {
-    for (const kind of ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design'] as const) {
+    for (const kind of ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill'] as const) {
       const doc = new Y.Doc()
       const bad = updateOf(doc, () => doc.getXmlFragment(SPEC_COLLAB_FIELD).insert(0, [new Y.XmlElement('iframe')]))
       expect(A.validateUpdate(bad, kind)).toEqual({ ok: false, reason: 'unknown_node', name: 'iframe' })

@@ -1,0 +1,104 @@
+/**
+ * The Skills tab's rules without React (SSK-1 step 4), so unit tests read them: the words of each category, what a
+ * new skill's form lacks, the body it sends, and what an upload makes of each file (its name and title from the file
+ * name, refused before any request when it is not `.md` or `.txt`, too large, or has no usable name).
+ */
+import { MAX_SKILLS_PER_PROJECT, PROJECT_DOC_NAME_PATTERN, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, type CreateProjectDocBody, type SkillCategoryName } from '@nexgile/platform-client'
+import { isSkillUploadFileName, skillNameFrom, skillTitleFromFileName, skillTitleOf } from '@nexgile/spec-model/skills'
+import { codeOf, detailString } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** The i18n keys of each category's name and one line on what it is for. */
+export const SKILL_CATEGORY_KEYS: Record<SkillCategoryName, { label: string; hint: string }> = {
+  general: { label: 'specs.skills.category.general', hint: 'specs.skills.category.generalHint' },
+  knowledge: { label: 'specs.skills.category.knowledge', hint: 'specs.skills.category.knowledgeHint' },
+  requirements: { label: 'specs.skills.category.requirements', hint: 'specs.skills.category.requirementsHint' },
+  design: { label: 'specs.skills.category.design', hint: 'specs.skills.category.designHint' },
+  work_items: { label: 'specs.skills.category.workItems', hint: 'specs.skills.category.workItemsHint' },
+  feedback: { label: 'specs.skills.category.feedback', hint: 'specs.skills.category.feedbackHint' },
+  tests: { label: 'specs.skills.category.tests', hint: 'specs.skills.category.testsHint' },
+}
+
+/** The words of each issue the list reports. */
+export const SKILL_ISSUE_KEYS = {
+  description_required: 'specs.skills.issues.descriptionRequired',
+  description_too_long: 'specs.skills.issues.descriptionTooLong',
+  category_unknown: 'specs.skills.issues.categoryUnknown',
+  front_matter_invalid: 'specs.skills.issues.frontMatterInvalid',
+} as const
+
+export const TITLE_MAX = 200
+
+export interface NewSkillValues {
+  title: string
+  name: string
+  /** True once the person typed a name: the title no longer fills it. */
+  nameTouched: boolean
+  category: SkillCategoryName
+  description: string
+}
+
+export type NewSkillField = 'title' | 'name' | 'description'
+
+/** What the New skill form lacks, field by field. */
+export function checkNewSkill(values: Pick<NewSkillValues, 'title' | 'name' | 'description'>): Array<{ field: NewSkillField; key: string }> {
+  const faults: Array<{ field: NewSkillField; key: string }> = []
+  const title = values.title.trim()
+  if (!title) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRequired' })
+  else if (title.length > TITLE_MAX || /[\u0000-\u001f\u007f]/.test(title)) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRule' })
+  if (!values.name) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRequired' })
+  else if (!PROJECT_DOC_NAME_PATTERN.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRule' })
+  if ([...values.description.trim()].length > SKILL_DESCRIPTION_MAX_CHARS) faults.push({ field: 'description', key: 'specs.skills.new.descriptionTooLong' })
+  return faults
+}
+
+/** The form after the title changed: the name follows the title until the person types one. */
+export function withTitle(values: NewSkillValues, title: string): NewSkillValues {
+  return { ...values, title, name: values.nameTouched ? values.name : (skillNameFrom(title) ?? '') }
+}
+
+export function newSkillBody(values: NewSkillValues): CreateProjectDocBody {
+  const description = values.description.replace(/\s+/g, ' ').trim()
+  return { kind: 'skill', name: values.name, title: values.title.trim(), category: values.category, ...(description ? { description } : {}) }
+}
+
+/** What an upload makes of one file before any request: a body to send, or why the file is refused. */
+export type UploadPlan = { file: string; ok: true; name: string; title: string } | { file: string; ok: false; key: string; values?: Record<string, string | number> }
+
+/** UTF-8 bytes of a text. */
+export const utf8Bytes = (text: string) => new TextEncoder().encode(text).length
+
+/** One file of an upload: `.md` or `.txt`, at most 256 KB, with a name made of its file name. */
+export function planUpload(file: { name: string; size: number }): UploadPlan {
+  if (!isSkillUploadFileName(file.name)) return { file: file.name, ok: false, key: 'specs.skills.upload.wrongType' }
+  if (file.size > SKILL_MAX_BYTES) return { file: file.name, ok: false, key: 'specs.skills.upload.tooLarge', values: { max: SKILL_MAX_BYTES / 1024 } }
+  const name = skillNameFrom(file.name)
+  if (!name) return { file: file.name, ok: false, key: 'specs.skills.upload.noName' }
+  return { file: file.name, ok: true, name, title: skillTitleFromFileName(file.name) }
+}
+
+/**
+ * The body of one uploaded file (its text as read): its title from its first `#` heading (else its file name), and the
+ * category chosen for the upload, which the file's own front matter overrides on the server.
+ */
+export function uploadBody(plan: Extract<UploadPlan, { ok: true }>, markdown: string, category: SkillCategoryName): CreateProjectDocBody {
+  return { kind: 'skill', name: plan.name, title: skillTitleOf(markdown, plan.file), category, markdown }
+}
+
+/**
+ * The words for a failed skill call: the Specs sentence (`specsProblem`), with the skills' own for a taken or locked
+ * name, the 200-skill limit, a file over 256 KB and front matter that cannot be read.
+ */
+export function skillProblem(error: unknown): SpecsProblem {
+  const problem = specsProblem(error)
+  const code = codeOf(error)
+  if (code === 'name_taken') return { ...problem, key: 'specs.skills.errors.nameTaken' }
+  if (code === 'name_locked') return { ...problem, key: 'specs.skills.errors.nameLocked' }
+  if (code === 'skill_front_matter_invalid') return { key: 'specs.skills.errors.frontMatterInvalid' }
+  if (code === 'limit_reached') {
+    const limit = detailString(error, 'limit')
+    if (limit === 'skills_per_project') return { key: 'specs.skills.errors.tooMany', values: { max: MAX_SKILLS_PER_PROJECT } }
+    if (limit === 'document_bytes') return { key: 'specs.skills.errors.tooLarge', values: { max: SKILL_MAX_BYTES / 1024 } }
+  }
+  return problem
+}

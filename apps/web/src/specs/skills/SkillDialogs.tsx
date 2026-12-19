@@ -1,0 +1,514 @@
+/**
+ * The Skills tab's dialogs (SSK-1 step 4):
+ *
+ * - **New skill**: title, name (it follows the title until the person types one; the folder of the skill in a
+ *   repository), category and description. The skill starts with the starter text and opens in the editor.
+ * - **Upload skills**: one or more `.md` or `.txt` files, one skill each, named after the file, with a category for
+ *   the files whose front matter names none. A file that is not `.md` or `.txt`, over 256 KB or without a usable name
+ *   is refused before any request; the others are sent one at a time, and each says what happened (created, the name
+ *   is taken, the front matter cannot be read, …). Upload again sends only the files that failed.
+ * - **Rename**: the title and the name of a skill (`specs.projectDocs.update`); a taken name is said under it.
+ * - **Delete**: asks first; a skill deleted meanwhile (404) counts as deleted.
+ *
+ * Every create sends one `Idempotency-Key` per submission (`Submitter`): a double click creates one skill, and a
+ * retry after a network failure does not create a second. The dialogs keep their values after any failure.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, type CreateProjectDocBody, type ProjectDocumentSummary, type SkillCategoryName, type SkillSummary, type UpdateProjectDocBody } from '@nexgile/platform-client'
+import { skillFilePath } from '@nexgile/spec-model/skills'
+import { formatNumber } from '../../format'
+import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { nameProps } from '../../shell/display'
+import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import type { SpecsProblem } from '../specs-errors'
+import { Submitter } from '../submission'
+import { checkNewSkill, newSkillBody, planUpload, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
+
+/** Files one upload takes (the API lets one person create 30 documents an hour). */
+export const UPLOAD_MAX_FILES = 20
+
+const FIELD = 'rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
+
+function useOpen() {
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+  return open
+}
+
+/** The category select of the New skill and Upload dialogs. */
+export function CategoryField({ value, onChange, busy, label, hint }: { value: SkillCategoryName; onChange(next: SkillCategoryName): void; busy: boolean; label: string; hint?: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={`${id}-category`} className="text-label-sm font-medium">{label}</label>
+      <select
+        id={`${id}-category`}
+        value={value}
+        disabled={busy}
+        aria-describedby={`${id}-category-hint`}
+        onChange={(event) => onChange(event.target.value as SkillCategoryName)}
+        className={`${FIELD} h-9 border-border`}
+        data-skill-category=""
+      >
+        {SKILL_CATEGORIES.map((category) => (
+          <option key={category} value={category}>{t(SKILL_CATEGORY_KEYS[category].label)}</option>
+        ))}
+      </select>
+      <p id={`${id}-category-hint`} className="text-label-sm text-foreground/70">{hint ?? t(SKILL_CATEGORY_KEYS[value].hint)}</p>
+    </div>
+  )
+}
+
+export const NEW_SKILL_DEFAULTS: NewSkillValues = { title: '', name: '', nameTouched: false, category: 'general', description: '' }
+
+/** The New skill form, apart from the dialog and the request (unit tests render it with `react-dom/server`). */
+export function NewSkillFields({ values, onChange, errors, busy }: { values: NewSkillValues; onChange(next: NewSkillValues): void; errors: Partial<Record<NewSkillField, string>>; busy: boolean }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  const chars = [...values.description].length
+  const described = (field: NewSkillField, hint?: string) => [hint, errors[field] ? `${id}-${field}-error` : null].filter(Boolean).join(' ') || undefined
+  return (
+    <div className="flex flex-col gap-4" data-new-skill-fields="">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-title`} className="text-label-sm font-medium">{t('specs.productDocs.new.title')}</label>
+        <input
+          id={`${id}-title`}
+          autoFocus
+          autoComplete="off"
+          maxLength={TITLE_MAX + 20}
+          value={values.title}
+          disabled={busy}
+          aria-invalid={errors.title ? true : undefined}
+          aria-describedby={described('title')}
+          onChange={(event) => onChange(withTitle(values, event.target.value))}
+          className={`${FIELD} h-9 ${errors.title ? 'border-destructive' : 'border-border'}`}
+          data-new-skill-title=""
+        />
+        {errors.title && <p id={`${id}-title-error`} className="text-label-sm text-destructive">{errors.title}</p>}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-name`} className="text-label-sm font-medium">{t('specs.productDocs.new.name')}</label>
+        <input
+          id={`${id}-name`}
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={84}
+          value={values.name}
+          disabled={busy}
+          aria-invalid={errors.name ? true : undefined}
+          aria-describedby={described('name', `${id}-name-hint`)}
+          onChange={(event) => onChange({ ...values, name: event.target.value, nameTouched: true })}
+          className={`${FIELD} h-9 font-mono ${errors.name ? 'border-destructive' : 'border-border'}`}
+          data-new-skill-name=""
+        />
+        <p id={`${id}-name-hint`} className="break-all text-label-sm text-foreground/70">{t('specs.skills.new.nameHint', { file: skillFilePath(values.name || 'name') })}</p>
+        {errors.name && <p id={`${id}-name-error`} className="text-label-sm text-destructive" data-new-skill-name-error="">{errors.name}</p>}
+      </div>
+      <CategoryField value={values.category} busy={busy} label={t('specs.skills.fields.category')} onChange={(category) => onChange({ ...values, category })} />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.skills.fields.description')}</label>
+        <textarea
+          id={`${id}-description`}
+          rows={4}
+          maxLength={SKILL_DESCRIPTION_MAX_CHARS * 2}
+          value={values.description}
+          disabled={busy}
+          aria-invalid={errors.description ? true : undefined}
+          aria-describedby={described('description', `${id}-description-hint ${id}-description-count`)}
+          onChange={(event) => onChange({ ...values, description: event.target.value })}
+          className={`${FIELD} py-1.5 ${errors.description ? 'border-destructive' : 'border-border'}`}
+          data-new-skill-description=""
+        />
+        <p id={`${id}-description-hint`} className="text-label-sm text-foreground/70">{t('specs.skills.fields.descriptionHint')}</p>
+        <p id={`${id}-description-count`} className={`text-label-sm ${chars > SKILL_DESCRIPTION_MAX_CHARS ? 'text-destructive' : 'text-foreground/70'}`}>
+          {t('specs.skills.fields.descriptionCount', { count: chars, chars: formatNumber(chars, { locale }), max: formatNumber(SKILL_DESCRIPTION_MAX_CHARS, { locale }) })}
+        </p>
+        {errors.description && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{errors.description}</p>}
+      </div>
+    </div>
+  )
+}
+
+export interface SkillDialogBase {
+  orgId: string
+  projectId: string
+  client: SpecsClient
+  onClose(): void
+}
+
+export function NewSkillDialog({ orgId, projectId, client, onClose, onCreated }: SkillDialogBase & { onCreated(doc: ProjectDocumentSummary): void }) {
+  const { t, i18n } = useTranslation()
+  const [values, setValues] = useState<NewSkillValues>(NEW_SKILL_DEFAULTS)
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const open = useOpen()
+  const submitter = useMemo(
+    () => new Submitter<CreateProjectDocBody, ProjectDocumentSummary>((body, idempotencyKey) => client.call('specs.projectDocs.create', { params: { orgId, projectId }, body }, { idempotencyKey })),
+    [client, orgId, projectId],
+  )
+  const faults = touched ? checkNewSkill(values) : []
+  const errors: Partial<Record<NewSkillField, string>> = {}
+  for (const fault of faults) errors[fault.field] ??= t(fault.key, { max: formatNumber(fault.field === 'description' ? SKILL_DESCRIPTION_MAX_CHARS : TITLE_MAX, { locale: i18n.language || 'en' }) })
+  if (!errors.name && problem?.field === 'name') errors.name = t(problem.key, problem.values)
+  const formProblem = problem && problem.field !== 'name' ? problem : null
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (submitter.busy) return
+    setTouched(true)
+    if (checkNewSkill(values).length > 0) return
+    setBusy(true)
+    setProblem(null)
+    const outcome = await submitter.submit(newSkillBody(values))
+    if (!open.current) return
+    setBusy(false)
+    if (outcome.kind === 'done') onCreated(outcome.value)
+    else if (outcome.kind === 'failed') setProblem(skillProblem(outcome.error))
+  }
+
+  return (
+    <SettingsDialog
+      name="new-skill"
+      title={t('specs.skills.new.dialogTitle')}
+      description={t('specs.skills.new.intro')}
+      busy={busy}
+      wide
+      onClose={onClose}
+      onSubmit={(event) => void submit(event)}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-create-skill="">
+            {busy ? t('specs.productDocs.new.creating') : t('specs.productDocs.new.create')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <NewSkillFields
+        values={values}
+        errors={errors}
+        busy={busy}
+        onChange={(next) => {
+          setValues(next)
+          if (problem?.field === 'name' && next.name !== values.name) setProblem(null)
+        }}
+      />
+      <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
+    </SettingsDialog>
+  )
+}
+
+/** One file of an upload and what became of it. */
+export type UploadRow = { plan: UploadPlan; file: File | null; state: 'waiting' | 'sending' | 'created' | 'failed' | 'refused' | 'skipped'; problem?: SpecsProblem; created?: ProjectDocumentSummary }
+
+/** The rows of the chosen files: refused before any request, or waiting (at most `UPLOAD_MAX_FILES`). */
+export function uploadRows(files: readonly File[]): UploadRow[] {
+  return files.map((file, index) => {
+    const plan = planUpload(file)
+    if (!plan.ok) return { plan, file, state: 'refused' }
+    if (index >= UPLOAD_MAX_FILES) return { plan, file, state: 'skipped' }
+    return { plan, file, state: 'waiting' }
+  })
+}
+
+/** The rows' list (unit tests render it with `react-dom/server`). */
+export function UploadResults({ rows, skillHref }: { rows: readonly UploadRow[]; skillHref(name: string): string }) {
+  const { t } = useTranslation()
+  if (rows.length === 0) return null
+  return (
+    // focusable, so a keyboard can scroll a long list (axe: scrollable-region-focusable)
+    <ul tabIndex={0} className="flex max-h-72 flex-col gap-1.5 overflow-y-auto rounded-md text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.skills.upload.files')} data-upload-results="">
+      {rows.map((row, index) => (
+        <li key={`${index}:${row.plan.file}`} className="flex flex-col rounded-md border border-border px-3 py-2" data-upload-file={row.plan.file} data-upload-state={row.state}>
+          <span className="break-all font-mono">{row.plan.file}</span>
+          {row.plan.ok && row.state !== 'refused' && <span className="text-foreground/70">{t('specs.skills.upload.becomes', { file: skillFilePath(row.plan.name) })}</span>}
+          {row.state === 'refused' && !row.plan.ok && <span className="text-destructive">{t(row.plan.key, row.plan.values)}</span>}
+          {row.state === 'skipped' && <span className="text-foreground/70">{t('specs.skills.upload.tooManyFiles', { max: UPLOAD_MAX_FILES })}</span>}
+          {row.state === 'sending' && <span className="text-foreground/70" role="status">{t('specs.skills.upload.sending')}</span>}
+          {row.state === 'created' && row.created && (
+            <span className="text-foreground">
+              {t('specs.skills.upload.created')}{' '}
+              <ShellLink href={skillHref(row.created.name)} className="underline underline-offset-2" data-upload-created-link="">{t('specs.skills.upload.open', { title: row.created.title })}</ShellLink>
+            </span>
+          )}
+          {row.state === 'failed' && row.problem && <span className="text-destructive" data-upload-problem={row.problem.key}>{t(row.problem.key, row.problem.values)}</span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUploaded, skillHref }: SkillDialogBase & { onUploaded(): void; skillHref(name: string): string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [category, setCategory] = useState<SkillCategoryName>('general')
+  const [rows, setRows] = useState<UploadRow[]>([])
+  const [busy, setBusy] = useState(false)
+  const open = useOpen()
+  // one submitter per file name, so a retry of the same file reuses its key
+  const submitters = useRef(new Map<string, Submitter<CreateProjectDocBody, ProjectDocumentSummary>>())
+  const submitterFor = (fileKey: string) => {
+    let submitter = submitters.current.get(fileKey)
+    if (!submitter) {
+      submitter = new Submitter((body, idempotencyKey) => client.call('specs.projectDocs.create', { params: { orgId, projectId }, body }, { idempotencyKey }))
+      submitters.current.set(fileKey, submitter)
+    }
+    return submitter
+  }
+  const toSend = rows.filter((row) => row.state === 'waiting' || row.state === 'failed')
+  const done = rows.length > 0 && toSend.length === 0
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    setRows(uploadRows(Array.from(event.target.files ?? [])))
+  }
+
+  async function upload(event?: FormEvent) {
+    event?.preventDefault()
+    if (busy || toSend.length === 0) return
+    setBusy(true)
+    let created = 0
+    const next = [...rows]
+    const update = (index: number, row: UploadRow) => {
+      next[index] = row
+      if (open.current) setRows([...next])
+    }
+    for (let index = 0; index < next.length; index++) {
+      const row = next[index]!
+      if ((row.state !== 'waiting' && row.state !== 'failed') || !row.plan.ok || !row.file) continue
+      update(index, { ...row, state: 'sending', problem: undefined })
+      let markdown: string
+      try {
+        markdown = await row.file.text()
+      } catch {
+        update(index, { ...row, state: 'failed', problem: { key: 'specs.skills.upload.unreadable' } })
+        continue
+      }
+      const outcome = await submitterFor(`${row.plan.file}:${row.file.size}:${row.file.lastModified}`).submit(uploadBody(row.plan, markdown, category))
+      if (outcome.kind === 'done') {
+        created++
+        update(index, { ...row, state: 'created', created: outcome.value })
+      } else if (outcome.kind === 'failed') {
+        const problem = skillProblem(outcome.error)
+        update(index, { ...row, state: 'failed', problem })
+        // the project is full, or too many requests: the files after this one would be refused the same way
+        if (problem.key === 'specs.skills.errors.tooMany' || problem.key === 'specs.project.errors.rateLimited' || problem.silent || problem.notAllowed || problem.gone) break
+      }
+    }
+    if (!open.current) return
+    setBusy(false)
+    if (created > 0) onUploaded()
+  }
+
+  const counts = { created: rows.filter((r) => r.state === 'created').length, failed: rows.filter((r) => r.state === 'failed' || r.state === 'refused' || r.state === 'skipped').length }
+  return (
+    <SettingsDialog
+      name="upload-skills"
+      title={t('specs.skills.upload.dialogTitle')}
+      description={t('specs.skills.upload.intro', { max: UPLOAD_MAX_FILES })}
+      busy={busy}
+      wide
+      onClose={onClose}
+      onSubmit={(event) => void upload(event)}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{done ? t('specs.skills.upload.close') : t('specs.project.cancel')}</SecondaryButton>
+          {!done && (
+            <PrimaryButton type="submit" disabled={busy || toSend.length === 0} aria-disabled={busy || toSend.length === 0} data-upload-skills="">
+              {busy ? t('specs.skills.upload.uploading') : t('specs.skills.upload.submit', { count: toSend.length })}
+            </PrimaryButton>
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-files`} className="text-label-sm font-medium">{t('specs.skills.upload.choose')}</label>
+          <input
+            id={`${id}-files`}
+            type="file"
+            multiple
+            accept=".md,.txt,text/markdown,text/plain"
+            disabled={busy}
+            aria-describedby={`${id}-files-hint`}
+            onChange={choose}
+            className="text-label-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
+            data-upload-input=""
+          />
+          <p id={`${id}-files-hint`} className="text-label-sm text-foreground/70">{t('specs.skills.upload.hint')}</p>
+        </div>
+        <CategoryField value={category} busy={busy} label={t('specs.skills.upload.category')} hint={t('specs.skills.upload.categoryHint')} onChange={setCategory} />
+        <UploadResults rows={rows} skillHref={skillHref} />
+        {rows.length > 0 && !busy && (counts.created > 0 || counts.failed > 0) && (
+          <p className="text-label-sm" role="status" data-upload-summary="">
+            {t('specs.skills.upload.createdCount', { count: counts.created })}
+            {counts.failed > 0 && ` ${t('specs.skills.upload.failedCount', { count: counts.failed })}`}
+          </p>
+        )}
+      </div>
+    </SettingsDialog>
+  )
+}
+
+export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: Omit<SkillDialogBase, 'projectId'> & { skill: SkillSummary; onRenamed(doc: ProjectDocumentSummary): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [title, setTitle] = useState(skill.title)
+  const [name, setName] = useState(skill.name)
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const open = useOpen()
+  const faults = touched ? checkNewSkill({ title, name, description: '' }) : []
+  const titleFault = faults.find((f) => f.field === 'title')
+  const nameFault = faults.find((f) => f.field === 'name')
+  const titleError = titleFault ? t(titleFault.key) : null
+  const nameError = nameFault ? t(nameFault.key) : problem?.field === 'name' ? t(problem.key, problem.values) : null
+  const formProblem = problem && problem.field !== 'name' ? problem : null
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (busy) return
+    setTouched(true)
+    if (checkNewSkill({ title, name, description: '' }).length > 0) return
+    const body: Partial<UpdateProjectDocBody> = {}
+    if (title.trim() !== skill.title) body.title = title.trim()
+    if (name !== skill.name) body.name = name
+    if (Object.keys(body).length === 0) {
+      onClose()
+      return
+    }
+    setBusy(true)
+    setProblem(null)
+    try {
+      const doc = await client.call('specs.projectDocs.update', { params: { orgId, documentId: skill.id }, body: body as UpdateProjectDocBody })
+      if (open.current) onRenamed(doc)
+    } catch (error) {
+      if (!open.current) return
+      setProblem(skillProblem(error))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="rename-skill"
+      title={t('specs.skills.rename.dialogTitle')}
+      description={t('specs.skills.rename.intro')}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={(event) => void submit(event)}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-rename-skill-save="">
+            {busy ? t('specs.skills.rename.saving') : t('specs.skills.rename.save')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-title`} className="text-label-sm font-medium">{t('specs.productDocs.new.title')}</label>
+          <input
+            id={`${id}-title`}
+            autoFocus
+            autoComplete="off"
+            maxLength={TITLE_MAX + 20}
+            value={title}
+            disabled={busy}
+            aria-invalid={titleError ? true : undefined}
+            aria-describedby={titleError ? `${id}-title-error` : undefined}
+            onChange={(event) => setTitle(event.target.value)}
+            className={`${FIELD} h-9 ${titleError ? 'border-destructive' : 'border-border'}`}
+            data-rename-skill-title=""
+          />
+          {titleError && <p id={`${id}-title-error`} className="text-label-sm text-destructive">{titleError}</p>}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-name`} className="text-label-sm font-medium">{t('specs.productDocs.new.name')}</label>
+          <input
+            id={`${id}-name`}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={84}
+            value={name}
+            disabled={busy}
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={[`${id}-name-hint`, nameError ? `${id}-name-error` : null].filter(Boolean).join(' ')}
+            onChange={(event) => {
+              setName(event.target.value)
+              if (problem?.field === 'name') setProblem(null)
+            }}
+            className={`${FIELD} h-9 font-mono ${nameError ? 'border-destructive' : 'border-border'}`}
+            data-rename-skill-name=""
+          />
+          <p id={`${id}-name-hint`} className="break-all text-label-sm text-foreground/70">{t('specs.skills.new.nameHint', { file: skillFilePath(name || 'name') })}</p>
+          {nameError && <p id={`${id}-name-error`} className="text-label-sm text-destructive" data-rename-skill-name-error="">{nameError}</p>}
+        </div>
+      </div>
+      <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
+    </SettingsDialog>
+  )
+}
+
+export function DeleteSkillDialog({ orgId, projectId, client, skill, onClose, onDeleted }: SkillDialogBase & { skill: SkillSummary; onDeleted(): void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const open = useOpen()
+
+  async function remove() {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      await client.call('specs.skills.delete', { params: { orgId, projectId, documentId: skill.id } })
+      if (open.current) onDeleted()
+    } catch (error) {
+      if (!open.current) return
+      const found = skillProblem(error)
+      // deleted meanwhile (another tab, another person): it is gone either way
+      if (found.gone) {
+        onDeleted()
+        return
+      }
+      setProblem(found)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="delete-skill"
+      title={t('specs.skills.delete.dialogTitle')}
+      description={<span>{t('specs.skills.delete.question', { title: skill.title })}</span>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void remove()}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy} autoFocus>{t('specs.project.cancel')}</SecondaryButton>
+          <DangerButton type="submit" disabled={busy} aria-disabled={busy} data-delete-skill-confirm="">
+            {busy ? t('specs.skills.delete.deleting') : t('specs.skills.delete.confirm')}
+          </DangerButton>
+        </>
+      }
+    >
+      <p className="text-label-sm text-foreground/70">
+        <span className="font-mono" {...nameProps(skillFilePath(skill.name), 120)} />
+      </p>
+      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void remove() : undefined} retrying={busy} />
+    </SettingsDialog>
+  )
+}

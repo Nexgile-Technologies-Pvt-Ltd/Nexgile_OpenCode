@@ -30,8 +30,8 @@ import { ChecksCache, ChecksStopped, createChecksRunner, type ChecksRunner } fro
 /** 60 calls a minute a person (Production readiness of SPC-08). */
 export const CHECKS_RATE: readonly RateLimitRule[] = [{ key: 'user', limit: 60, windowSeconds: 60 }]
 
-/** The kinds the checks read; a system design document is not checked. */
-const CHECKED: readonly string[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product']
+/** The kinds the checks read (a skill's front matter too, SSK-1); a system design document is not checked. */
+const CHECKED: readonly string[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'skill']
 
 /** How long a stopped run's 503 asks the caller to wait. */
 export const CHECKS_RETRY_AFTER_SECONDS = 5

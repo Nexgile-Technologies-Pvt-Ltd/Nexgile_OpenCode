@@ -27,7 +27,7 @@ import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { gitBlobSha } from './git-host.ts'
-import type { LayoutDocument, LayoutSpec } from './layout.ts'
+import { projectDocumentText, type LayoutDocument, type LayoutSpec } from './layout.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
 
@@ -73,7 +73,7 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
 
 /**
  * The project's live specs (all of them, or `specIds`, each of which must be one of them: 404 otherwise) with their
- * live documents, and, with `projectDocuments`, its live product, steering and system design documents: with
+ * live documents, and, with `projectDocuments`, its live product, steering and system design documents and skills: with
  * `repositoryId`, only the system design documents of that repository and of none (SPC-09).
  */
 export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null }): Promise<Selection> {
@@ -96,7 +96,7 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     select id, spec_id as "specId", kind, name, markdown, revision::int as revision, export_path as "exportPath" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[])
-           or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design')
+           or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design', 'skill')
                and (kind <> 'system_design' or repository_id is null or ${repositoryId}::uuid is null or repository_id = ${repositoryId}::uuid)))
     order by kind, name, id`
   return {
@@ -401,13 +401,19 @@ export async function exportsOfPullRequest(tx: OrgTx, gitRepositoryId: string, b
  * it; the text returned is the stored one (the sync base keeps the attachment addresses).
  */
 export async function exportedText(tx: OrgTx, documentId: string, revision: number | null, blobSha: string): Promise<string | null> {
-  const rows = await tx.named('specs.repo_sync.exported_text')<{ markdown: string; projectId: string; specId: string | null }>`
-    select v.markdown, d.project_id as "projectId", d.spec_id as "specId" from spec_document_versions v
+  const rows = await tx.named('specs.repo_sync.exported_text')<{ markdown: string; projectId: string; specId: string | null; kind: string; name: string | null }>`
+    select v.markdown, d.project_id as "projectId", d.spec_id as "specId", d.kind, d.name from spec_document_versions v
     join spec_documents d on d.id = v.document_id and d.org_id = v.org_id
     where v.org_id = ${tx.orgId} and v.document_id = ${documentId} and v.kind = 'export' and (${revision}::bigint is null or v.revision = ${revision}::bigint)
     order by v.created_at desc, v.id desc limit 5`
   const same = rows.find((r) => gitBlobSha(r.markdown) === blobSha)
   if (same) return same.markdown
+  // a skill is exported with its name in its front matter (SSK-1): the repository holds that text
+  for (const r of rows) {
+    if (r.kind !== 'skill') continue
+    const exported = projectDocumentText({ kind: 'skill', name: r.name, markdown: r.markdown })
+    if (gitBlobSha(exported) === blobSha) return exported
+  }
   for (const r of rows) {
     const ids = r.specId ? attachmentIdsIn(r.markdown, tx.orgId) : []
     if (ids.length === 0) continue
@@ -531,8 +537,16 @@ export interface ImportTargetSpec {
   documents: ImportTargetDocument[]
 }
 
-/** The project's live specs with these slugs and their live documents, and its live product, steering and system design documents. */
-export async function importTargets(tx: OrgTx, projectId: string, slugs: readonly string[]): Promise<{ specs: Map<string, ImportTargetSpec>; projectDocs: ImportTargetDocument[] }> {
+/**
+ * The project's live specs with these slugs and their live documents, its live product, steering and system design
+ * documents and skills, and the names its deleted skills still hold (SSK-1: until `specs.purge`, so an import cannot
+ * make a skill of that name).
+ */
+export async function importTargets(
+  tx: OrgTx,
+  projectId: string,
+  slugs: readonly string[],
+): Promise<{ specs: Map<string, ImportTargetSpec>; projectDocs: ImportTargetDocument[]; reservedSkillNames: Set<string> }> {
   const specs = await tx.named('specs.repo_sync.import.specs')<Omit<ImportTargetSpec, 'documents'>>`
     select id, slug, type, workflow from specs
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
@@ -540,11 +554,15 @@ export async function importTargets(tx: OrgTx, projectId: string, slugs: readonl
   const docs = await tx.named('specs.repo_sync.import.documents')<ImportTargetDocument>`
     select id, spec_id as "specId", kind, name, markdown, revision::int as revision, lock, export_path as "exportPath", repository_id as "repositoryId" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
-      and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design')))
+      and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design', 'skill')))
     order by created_at, id`
+  const reserved = await tx.named('specs.repo_sync.import.reserved_skill_names')<{ name: string }>`
+    select name from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is not null and name is not null`
   return {
     specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id) }])),
     projectDocs: docs.filter((d) => d.specId === null),
+    reservedSkillNames: new Set(reserved.map((r) => r.name)),
   }
 }
 

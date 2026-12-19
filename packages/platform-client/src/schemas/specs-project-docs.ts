@@ -17,18 +17,25 @@
  * and the specs folder, else 422 `path_not_allowed`; unique per repository, else 409 `export_path_taken`; fixed once
  * exported, 409 `export_path_locked`) and a `repositoryId` (a repository connected to the project, else 404; default
  * the project's first one). Their other routes are in `specs-design-docs.ts`.
+ *
+ * SSK-1: create, list (`?kind=skill`), patch and delete also take project skills (`kind: 'skill'`), with a
+ * `description` and a `category` for their front matter, or the text of an uploaded `.md` or `.txt` file as `markdown`
+ * (its own description and category win over the body's; front matter that is not YAML is 422
+ * `skill_front_matter_invalid`). A skill's name is unique among the project's skills only, since it exports to its own
+ * folder (`.nexgile/skills/<name>/SKILL.md`). Their list and an Editor's delete are in `specs-skills.ts`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SkillCategorySchema } from './specs-skills.ts'
 
 /** The kinds of the Product area (SPC-08): what the list returns. */
 export const PROJECT_DOC_KINDS = ['product', 'steering'] as const
 export type ProjectDocKindName = (typeof PROJECT_DOC_KINDS)[number]
 export const ProjectDocKindSchema = z.enum(PROJECT_DOC_KINDS)
 
-/** Every kind a project document (one without a spec) has: the Product area's and system design (SPC-09). */
-export const PROJECT_LEVEL_DOC_KINDS = ['product', 'steering', 'system_design'] as const
+/** Every kind a project document (one without a spec) has: the Product area's, system design (SPC-09) and skills (SSK-1). */
+export const PROJECT_LEVEL_DOC_KINDS = ['product', 'steering', 'system_design', 'skill'] as const
 export type ProjectLevelDocKind = (typeof PROJECT_LEVEL_DOC_KINDS)[number]
 
 /** What a system design document describes (`@nexgile/spec-model/project-docs` `DESIGN_SCOPES`; a test keeps them equal). */
@@ -123,6 +130,21 @@ export const CreateProjectDocBody = z.discriminatedUnion('kind', [
     exportPath: ExportPathInput.optional(),
     /** A repository connected to the project; default the project's first one. */
     repositoryId: Id.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('skill'),
+    name: ProjectDocName,
+    title: TitleText,
+    /** What the agent reads to decide whether the skill fits a request; empty when not given. */
+    description: z.string().max(SKILL_DESCRIPTION_MAX_CHARS).optional(),
+    /** Default `general`. */
+    category: SkillCategorySchema.optional(),
+    /**
+     * The text of an uploaded `.md` or `.txt` file (one skill per file); its front matter's own description and
+     * category win over the fields above. Without it the skill starts with the starter text. Over 256 KB is 422
+     * `limit_reached` (`document_bytes`).
+     */
+    markdown: z.string().max(SKILL_MAX_BYTES * 4).optional(),
   }),
 ])
 

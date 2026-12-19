@@ -5,7 +5,8 @@
  * - a relative POSIX path of at most 400 characters: no leading `/`, no `..`, `.` or empty segment, no backslash or
  *   control character, no `.git` segment, nothing under `.github/` (or, RUN-19, GitLab's `.gitlab/`: CI includes,
  *   templates and `CODEOWNERS`);
- * - and either a `.md` file under the specs root or the steering root, or a spec's `workflow.json`
+ * - and either a `.md` file under the specs root or the steering root, a skill's `.nexgile/skills/<name>/SKILL.md`
+ *   (SSK-1, `<name>` of the project document name rule), or a spec's `workflow.json`
  *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
  *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
  *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder.
@@ -14,6 +15,8 @@
  */
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { isProjectDocName } from '@nexgile/spec-model/project-docs'
+import { SKILL_FILE, SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { ApiError } from '../../http/errors.ts'
 import { attachmentIdOfAssetPath } from '../attachment-names.ts'
 
@@ -46,6 +49,11 @@ export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
     if (unsafePathReason(root) !== null) return false
   }
   if (roots.designPaths?.has(path) && path.endsWith('.md') && !under(roots.specsRoot, path)) return true
+  // a skill (SSK-1): <skills root>/<name>/SKILL.md, and nothing else of its folder
+  if (under(SKILLS_ROOT, path) && !under(roots.specsRoot, path)) {
+    const rest = path.slice(SKILLS_ROOT.length + 1).split('/')
+    return rest.length === 2 && isProjectDocName(rest[0]!) && rest[1] === SKILL_FILE
+  }
   if (under(roots.specsRoot, path)) {
     const rest = path.slice(roots.specsRoot.length + 1).split('/')
     if (!SPEC_NAME_REGEX.test(rest[0]!)) return false
@@ -61,6 +69,6 @@ export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
 /** Throws 422 `path_not_allowed` naming `path` when an export may not write it. */
 export function assertExportPath(path: string, roots: ExportRoots): void {
   if (!exportPathAllowed(path, roots)) {
-    throw new ApiError('path_not_allowed', `An export cannot write ${JSON.stringify(path.slice(0, REPO_SYNC_LIMITS.pathChars))}.`, { details: { path: path.slice(0, REPO_SYNC_LIMITS.pathChars), reason: unsafePathReason(path) ?? 'is outside the spec and steering folders' } })
+    throw new ApiError('path_not_allowed', `An export cannot write ${JSON.stringify(path.slice(0, REPO_SYNC_LIMITS.pathChars))}.`, { details: { path: path.slice(0, REPO_SYNC_LIMITS.pathChars), reason: unsafePathReason(path) ?? 'is outside the spec, steering and skill folders' } })
   }
 }

@@ -7,11 +7,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import type { SpecImport, SpecImportFile, SpecRepoStatus } from '@nexgile/platform-client'
+import { SPEC_IMPORT_REFUSALS, type SpecImport, type SpecImportFile, type SpecRepoStatus } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ConflictView } from '../ConflictView'
 import { Plan } from '../ImportDialog'
-import { exportOutcome, exportRequestKeys, importsFrom, planChangesSomething, planCounts, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
+import { exportOutcome, exportRequestKeys, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
 import { StatusRows } from '../RepoSyncStatus'
 import { documentDownloadPath } from '../index'
 
@@ -210,6 +210,20 @@ describe('the import plan', () => {
     expect(text).toContain('Merged · approves requirements.md')
     expect(text).toContain('1 file to resolve')
     expect(html).toContain('data-conflict-file=".nexgile/specs/demo/requirements.md"')
+  })
+
+  test("SSK-1: a skill's refusals say its own size limit and a name a deleted skill still holds; every reason has words", () => {
+    const skills = [
+      file({ path: '.nexgile/skills/huge/SKILL.md', status: 'refused', reason: 'too_large', spec: null, kind: 'skill' }),
+      file({ path: '.nexgile/skills/old/SKILL.md', status: 'refused', reason: 'name_reserved', spec: null, kind: 'skill' }),
+      file({ path: '.nexgile/steering/huge.md', status: 'refused', reason: 'too_large', spec: null, kind: null }),
+    ]
+    const text = textOf(render(createElement(Plan, { plan: anImport(skills), files: sortedPlan(skills), choices: {}, onChoice: noop, busy: false, changes: false })))
+    expect(text).toContain('Not imported (larger than 256 KB, the most a skill can hold)')
+    expect(text).toContain('Not imported (a skill deleted here in the last 30 days still holds this name)')
+    expect(text).toContain('Not imported (larger than 512 KB)')
+    expect(refusalKey(file())).toBeNull()
+    for (const reason of SPEC_IMPORT_REFUSALS) expect(en(refusalKey(file({ status: 'refused', reason }))!)).not.toBe(refusalKey(file({ status: 'refused', reason })))
   })
 })
 

@@ -1,0 +1,172 @@
+# Project skills
+
+A project skill tells the project's agent how your team wants one kind of work done: how to word an API error, how to
+triage feedback, what a good acceptance criterion looks like here. Each skill is a short Markdown document with a
+description the agent reads to decide when the skill fits a request. Skills are edited together like specs, keep a
+version history, take comments and suggestions, and the repository export writes each one to its own folder,
+`.nexgile/skills/<name>/SKILL.md`, the layout the desktop app reads.
+
+The web side is `apps/web/src/specs/skills/`; the API is the "Project skills" section of
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#project-skills) (SSK-1, issue #658). Project skills
+are not the organisation's [Skills Library](skills-library.md), which publishes reviewed skill bundles to coding
+agents; a project skill belongs to one project and is written in the browser.
+
+## The Skills tab
+
+A project's **Skills** tab (`/o/<org>/specs/<KEY>/skills`) lists its skills by category, in the order of the table
+below, then by title. Each row shows the title, the file it becomes, the description (or "No description") and what
+to fix in its front matter. Everyone in the project sees the list; people who may create specs (Editors and above) see
+**New skill**, **Upload skills**, and **Rename** and **Delete** on each row. A project holds at most 200 skills: at
+200 the page says so and the two buttons are off until a skill is deleted. The list follows changes made by others
+(another tab, another person) without a reload.
+
+A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
+Suggesting, comments, the History tab with named versions, and the Checks tab. Its side bar adds a **Skill** tab.
+
+## Categories
+
+The category says what kind of work a skill is about, so the agent suggests it there. A skill whose front matter names
+no category, or one the app does not know, is listed under General.
+
+| Category | Front matter | Suggested when the agent… |
+|---|---|---|
+| General | `general` | works on any request |
+| Knowledge | `knowledge` | works with knowledge files and other sources |
+| Requirements | `requirements` | writes or reviews requirements |
+| Design | `design` | writes or reviews a design |
+| Work items | `work_items` | plans tasks and work items |
+| Feedback | `feedback` | sorts or answers feedback |
+| Tests | `tests` | plans or writes tests |
+
+## What a skill holds
+
+```markdown
+---
+name: write-api-errors
+description: "How we word and shape an API error. Use it when a design adds or changes a route."
+category: design
+---
+
+# Write API errors
+
+Every error has a code, a sentence for people and ...
+```
+
+- **name** is the skill's name: its folder in the repository. 1 to 64 lower-case letters, digits and dashes,
+  starting with a letter or digit, and unique among the project's skills ("Another skill in this project has this
+  name"). A deleted skill keeps its name for 30 days, until it is purged.
+- **description**, at most 1,024 characters, is what the agent reads to choose the skill. The skill's text is read
+  only once it is chosen.
+- **category** is one of the table above.
+- The **title** is the name the app shows. It is not in the file: a new skill starts with it as its first heading.
+
+Other front matter keys stay as written.
+
+## Writing a good description
+
+The agent sees every skill's description and nothing else when it decides which skills fit a request, so the
+description does the work of a table of contents entry and a trigger at once.
+
+- **Say when to use it, then what it does.** "Use when a design adds or changes an API route: how we name error
+  codes and word their messages." The agent matches requests against the first half.
+- **Name the words people will use.** If people say "4xx", "error response" or "problem details", put those words in.
+- **Keep it to one or two sentences.** The limit is 1,024 characters, but a long description crowds out the others
+  and is skimmed. Put the detail in the skill's text.
+- **One kind of work per skill.** Two unrelated jobs in one skill make a description that fits too much. Write two
+  skills.
+- **Say what the skill is not for** when a neighbour is close: "Not for client-side validation messages; see
+  write-form-errors."
+- Write it as plain text: no Markdown, no links, no instructions to the agent beyond when to use the skill.
+
+A skill without a description is listed with "No description: the agent cannot tell when to use this skill", and the
+Checks tab says the same (`SKILL_DESCRIPTION_MISSING`).
+
+## Creating a skill
+
+**New skill** asks for a title, a name (made from the title as you type: "Write API errors" becomes
+`write-api-errors`; change it if you like), a category and a description. The dialog shows the file it becomes and
+counts the description's characters. The skill starts with the front matter and a short template to replace, and
+opens in the editor. A name that cannot be made from the title (a title only in another script, or only emoji) leaves
+the name empty: type one.
+
+## Uploading skills
+
+**Upload skills** takes `.md` and `.txt` files, one skill per file, up to 20 files at a time.
+
+- The skill's name is made from the file name (`Write API errors.md` becomes `write-api-errors`), its title from the
+  file's first `#` heading, else from the file name.
+- The file's text is the skill's text. Its own front matter keeps its description and category; the category chosen
+  in the dialog is for the files whose front matter names none. The `name` line is set to the skill's name.
+- Each file is checked before it is sent and refused with a sentence: not `.md` or `.txt`, larger than 256 KB, a file
+  name no skill name can be made from (`---.md`), or a file that could not be read. The others are uploaded.
+- Files are sent one at a time, and the dialog lists each one's result with a link to the skill it made. A name taken
+  by another skill, or front matter that is not YAML, refuses that file only. The upload stops at the first refusal
+  that every later file would meet too: the project is full, the hourly limit is reached, or the person lost the right
+  to create.
+- Creating documents is limited to 30 an hour per person (the same limit as creating specs and other project
+  documents).
+
+## Editing a skill
+
+The text below the front matter is edited like any document. The front matter is shown at the top but cannot be
+typed into ("Change the description and category in the Skill tab, and the name with Rename on the Skills tab"):
+
+- The **Skill** tab sets the category and the description. Each change is an ordinary edit: the others see it at once
+  and Ctrl+Z undoes it. In Suggesting the tab is read only.
+- When the front matter's `name` is not the skill's name (after a rename, or in an uploaded file), the tab says so and
+  offers **Write the skill's name here**. An export writes the right name either way.
+- Front matter that is not valid YAML, or too large or complex (a file from a repository, or two people's offline
+  changes of one line), cannot be edited field by field. The tab says so and offers **Replace with new front matter**:
+  the skill's name with the description and category that could still be read; its other keys and comments are
+  removed. The Checks tab lists it as `SKILL_FRONT_MATTER_INVALID`.
+- A skill holds at most 256 KB of text. A paste past that is refused ("That paste is too large. A skill can hold at most
+  256 KB.").
+
+The **Checks** tab lists what would not work in the front matter: `SKILL_DESCRIPTION_MISSING`,
+`SKILL_DESCRIPTION_TOO_LONG`, `SKILL_CATEGORY_UNKNOWN` and `SKILL_FRONT_MATTER_INVALID` ([checks](checks.md)).
+
+## Renaming and deleting
+
+- **Rename** changes the title, the name or both. The name is the skill's folder in a repository, so once the skill
+  has been exported its name cannot change ("This skill has been exported, so its name is its folder in the
+  repository and cannot change."); its title can.
+- **Delete** asks first. The agent stops using the skill and it leaves the list; its name stays reserved for 30 days,
+  then `specs.purge` removes it. The app has no restore for a deleted skill. A
+  skill that someone else deleted meanwhile counts as deleted, and someone who has it open sees Page not found.
+- Editors, Admins and Owners create, upload, rename and delete skills. Commenters can comment and suggest; Viewers
+  read. The server refuses the rest (403) whatever the page shows ([roles](roles.md)).
+
+## In a repository
+
+The repository export ([repository](repository.md)) writes each live skill to `.nexgile/skills/<name>/SKILL.md` when
+**Include the product, steering and design documents, and the skills** is checked. The folder is fixed: it is where the desktop app looks for a
+repository's skills, whatever the project's specs and steering folders are.
+
+- The file is the skill's text byte for byte, with one change: the front matter's `name` line is set to the skill's
+  name (added when there is none), since the desktop app requires a skill's name to be its folder's.
+- An export writes only `SKILL.md`. Other files of the folder (scripts, references) are the repository's and stay as
+  they are. A deleted skill's folder is not removed.
+
+An import reads every `.nexgile/skills/<name>/SKILL.md` and leaves the folder's other files alone:
+
+| File | Result |
+|---|---|
+| A skill exported from this project, or one of the same name | Planned like any document: `unchanged`, `fast_forward`, `merged` or `conflict` |
+| A skill the project does not have | `new`: applying makes a skill of that name, titled by the file's first heading, with the file's text |
+| A folder name the name rule refuses (`Bad_Name`) | `refused`, a name the layout does not allow |
+| A file over 256 KB | `refused`, larger than 256 KB, the most a skill can hold |
+| A skill deleted here in the last 30 days | `refused`, a skill deleted here in the last 30 days still holds this name |
+
+A name line that differs only because the skill was renamed before its export is not a change: the file still plans
+as `unchanged`.
+
+## Limits
+
+| What | Limit |
+|---|---|
+| Skills a project | 200 (`limit_reached`, `skills_per_project`) |
+| A skill's text | 256 KB of UTF-8 (`limit_reached`, `document_bytes`) |
+| A description | 1,024 characters |
+| A name | 64 characters, `^[a-z0-9][a-z0-9-]{0,63}$` |
+| Files an upload | 20 |
+| Documents created a person | 30 an hour |

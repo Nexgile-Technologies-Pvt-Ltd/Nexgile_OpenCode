@@ -156,6 +156,7 @@ Written by hand for this package.
 | `edge-steering-no-front-matter/steering.md` | A `---` that is not at the start (a thematic break, not front matter) |
 | `edge-product/product.md` | Product document with front matter |
 | `edge-system-design/system-design.md` | System design document with a Mermaid fence (kind `system_design`) |
+| `edge-skill/skill.md` | Project skill with name, description, category and an unknown key with a comment in its front matter (kind `skill`, SSK-1) |
 | `edge-blockquote-nesting/requirements.md` | Nested quotes and a lazy continuation line |
 | `edge-nested-lists/design.md` | Bullet and ordered lists nested three levels |
 | `edge-bugfix-ids/bugfix.md` | Bugfix criteria with C/E/U ids (`SPEC_CRITERION_ID_REGEX`) |

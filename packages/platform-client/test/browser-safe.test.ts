@@ -155,6 +155,11 @@
  * WI-6: the CSV export route of a project's work items, its query and the table's columns (which the web table now
  * reads from here), add 679 bytes minified and 154 gzip (319,719 and 77,727 on Linux before them, 320,398 and 77,881
  * with them), within 314 KB and 77 KB.
+ *
+ * SSK-1: the project skills' two routes and their schemas (a skill's summary, its categories and issues, the skill
+ * variant of a project document's create), which the Skills tab and its dialogs call, add 1,596 bytes minified and 407
+ * gzip (320,398 and 77,881 on Linux before them, 321,994 and 78,288 with them), past 314 KB. The budgets are now 316 KB
+ * and 77 KB, which keeps the room TST-1.2 needs.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -170,7 +175,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 314 * 1024, gzipBytes: 77 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 316 * 1024, gzipBytes: 77 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

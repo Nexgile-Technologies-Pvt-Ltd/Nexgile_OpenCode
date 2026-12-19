@@ -7,8 +7,13 @@
  * document whose sync state with this repository is at its path, else to the system design document exported there
  * (SPC-09), else to the product or steering document of its name (or the system design document `<x>` of an older
  * `design-<x>.md`); a new one whose front matter says `kind: system-design` becomes a system design document (its
- * `scope`, its path as the export path), any other a product or steering document. The sync state keeps the kind of a
- * file whose front matter the desktop rewrote without `kind` (the plan notes `kind_from_export`). Before any blob is read, the listing is checked: a file
+ * `scope`, its path as the export path), any other a product or steering document. Each `.nexgile/skills/<name>/SKILL.md`
+ * (SSK-1) goes to the skill whose sync state is at its path, else to the skill of that name, else becomes a new skill
+ * named after its folder (titled by its first heading); the folder's other files are left alone, a folder name the
+ * document name rule refuses is `invalid_name`, a file over 256 KB `too_large`, and a new skill whose name a skill
+ * deleted in the last 30 days still holds `name_reserved` (applying it would fail on the name and stop the import
+ * there). The sync state keeps the kind of a file whose front matter the desktop rewrote without `kind` (the plan
+ * notes `kind_from_export`). Before any blob is read, the listing is checked: a file
  * over 512 KB is `refused: too_large` and never read, a folder or file name the layout does not allow `invalid_name`,
  * a symlink or submodule `not_a_file`, any other file of a spec folder `unknown_file`; more than 2,000 files, 200
  * specs or 50 MB of text answers 422 `import_too_large`. Each spec's type is its `workflow.json` flow, or, without one,
@@ -60,6 +65,7 @@ import {
 import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { designFrontMatterOf, starterProjectDoc } from '@nexgile/spec-model/project-docs'
+import { MAX_SKILL_BYTES, SKILL_FILE, SKILLS_ROOT, skillTitleOf } from '@nexgile/spec-model/skills'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -75,7 +81,7 @@ import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from
 import { refusalOf, repoRefOf } from './export.ts'
 import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, toAddedAssets } from './assets.ts'
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
-import { SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
+import { projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
 import {
   connectedRepository,
@@ -144,6 +150,8 @@ export interface Listing {
   specs: Map<string, Map<string, ListedFile>>
   /** Steering files by name (`<name>.md` without `.md`). */
   steering: Map<string, ListedFile>
+  /** Skills by name (SSK-1): each `.nexgile/skills/<name>/SKILL.md`. */
+  skills: Map<string, ListedFile>
   /** The files of each spec folder's `assets/` (SPC-17), by slug and file name: read only when a document links to one. */
   assets: Map<string, Map<string, ListedFile>>
   /** Files refused before anything was read. */
@@ -173,7 +181,7 @@ const blobShaOf = (e: GitTreeEntry) => (e.type === 'blob' && SHA.test(e.sha) ? e
  */
 export function listRepository(entries: readonly GitTreeEntry[], roots: { specsRoot: string; steeringRoot: string }, paths?: readonly string[]): Listing {
   const wanted = (path: string) => !paths || paths.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
-  const out: Listing = { specs: new Map(), steering: new Map(), assets: new Map(), refused: [] }
+  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), assets: new Map(), refused: [] }
   const badFolders = new Set<string>()
   let files = 0
   let bytes = 0
@@ -192,6 +200,18 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
   }
   for (const entry of [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
     if (entry.type === 'tree') continue
+    // a skill (SSK-1): <skills root>/<name>/SKILL.md; the folder's other files (scripts, references) are left alone
+    if (entry.path.startsWith(`${SKILLS_ROOT}/`) && !entry.path.startsWith(`${roots.specsRoot}/`)) {
+      const rest = entry.path.slice(SKILLS_ROOT.length + 1).split('/')
+      if (rest.length !== 2 || rest[1] !== SKILL_FILE || !wanted(entry.path)) continue
+      if (!PROJECT_DOC_NAME_PATTERN.test(rest[0]!)) {
+        out.refused.push(refusedFile(entry.path, 'invalid_name', { kind: 'skill' }))
+        continue
+      }
+      const f = { path: entry.path, entry }
+      if (take(f)) out.skills.set(rest[0]!, f)
+      continue
+    }
     if (entry.path.startsWith(`${roots.specsRoot}/`)) {
       const rest = entry.path.slice(roots.specsRoot.length + 1).split('/')
       // a spec folder's images (SPC-17): any file may be there; one a document links to is checked when it is planned
@@ -250,7 +270,7 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
 
 /** Each listed file's text, by path; null for one that is not UTF-8. */
 async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>, listing: Listing): Promise<Map<string, string | null>> {
-  const all = [...[...listing.specs.values()].flatMap((m) => [...m.values()]), ...listing.steering.values()]
+  const all = [...[...listing.specs.values()].flatMap((m) => [...m.values()]), ...listing.steering.values(), ...listing.skills.values()]
   const out = new Map<string, string | null>()
   let bytes = 0
   const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -365,6 +385,8 @@ export interface PlanTargets {
   states: Map<string, SyncState>
   /** The repository imported from (`spec_project_repositories.id`): its system design documents and those of none. */
   repositoryId?: string
+  /** SSK-1: names the project's deleted skills hold until they are purged; a new skill of such a name is refused. */
+  reservedSkillNames?: ReadonlySet<string>
 }
 
 /** The parsed `workflow.json` of a spec folder: undefined without one, null when it does not parse. */
@@ -400,6 +422,12 @@ export function steeringTarget(path: string, name: string, targets: Pick<PlanTar
   return design ?? docs.find((d) => (d.kind === 'product' || d.kind === 'steering') && d.name === name) ?? null
 }
 
+/** Where a skill's `SKILL.md` goes (SSK-1): the skill whose sync state is at its path, else the skill of its folder's name. */
+export function skillTarget(path: string, name: string, targets: Pick<PlanTargets, 'projectDocs' | 'states'>): ImportTargetDocument | null {
+  const docs = targets.projectDocs.filter((d) => d.kind === 'skill')
+  return docs.find((d) => targets.states.get(d.id)?.path === path) ?? docs.find((d) => d.name === name) ?? null
+}
+
 /** The name of a system design document made from a new steering file: `design-<x>.md` is `<x>`, any other its file name. */
 export function designNameOf(fileName: string): string {
   const stripped = fileName.startsWith('design-') ? fileName.slice('design-'.length) : ''
@@ -409,9 +437,15 @@ export function designNameOf(fileName: string): string {
 /** The kind of a new steering file: a starter document's kind by name, else steering. */
 export const newSteeringKind = (name: string): 'product' | 'steering' => starterProjectDoc(name)?.kind ?? 'steering'
 
+/**
+ * The text here as the repository would hold it: a skill's front matter names the skill (SSK-1), whatever its stored
+ * text still says after a rename, so a stale name line is not a change of ours that the merge keeps.
+ */
+const mineOf = (doc: Pick<ImportTargetDocument, 'kind' | 'name' | 'markdown'>): string => (doc.kind === 'skill' ? projectDocumentText({ kind: 'skill', name: doc.name, markdown: doc.markdown }) : doc.markdown)
+
 function planDocument(path: string, spec: string | null, kind: SpecDocumentKind, doc: ImportTargetDocument, text: string, blobSha: string | null, states: Map<string, SyncState>): SpecImportFile {
   const base = states.get(doc.id)?.baseMarkdown ?? null
-  const p = planFile({ base, mine: doc.markdown, theirs: text, kind })
+  const p = planFile({ base, mine: mineOf(doc), theirs: text, kind })
   const file: SpecImportFile = { path, status: p.status, reason: null, spec, kind, documentId: doc.id, revision: doc.revision, blobSha, chunks: p.status === 'conflict' ? p.chunks : [], approvals: [] }
   if (p.status !== 'unchanged' && doc.lock === 'approved') return { ...file, status: 'refused', reason: 'document_locked', chunks: [] }
   return file
@@ -480,6 +514,29 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
     }
     const planned = planDocument(f.path, null, kind, doc, text, blobSha, targets.states)
     out.push(kind === 'system_design' && !systemDesign ? { ...planned, note: 'kind_from_export' } : planned)
+  }
+  for (const [name, f] of listing.skills) {
+    const blobSha = blobShaOf(f.entry)
+    const text = texts.get(f.path)
+    if (text === null || text === undefined) {
+      out.push(refusedFile(f.path, 'invalid_text', { kind: 'skill', blobSha }))
+      continue
+    }
+    // a skill holds at most 256 KB (the listing refused only what is over 512 KB)
+    if (new TextEncoder().encode(text).byteLength > MAX_SKILL_BYTES) {
+      out.push(refusedFile(f.path, 'too_large', { kind: 'skill', blobSha }))
+      continue
+    }
+    const doc = skillTarget(f.path, name, targets)
+    if (!doc && targets.reservedSkillNames?.has(name)) {
+      out.push(refusedFile(f.path, 'name_reserved', { kind: 'skill', blobSha }))
+      continue
+    }
+    if (!doc) {
+      out.push({ ...refusedFile(f.path, 'invalid_text'), status: 'new', reason: null, kind: 'skill', blobSha })
+      continue
+    }
+    out.push(planDocument(f.path, null, 'skill', doc, text, blobSha, targets.states))
   }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
@@ -590,6 +647,8 @@ interface DocumentNow {
   id: string
   projectId: string
   kind: SpecDocumentKind
+  /** A project document's name (a skill's front matter names it); null for a spec's. */
+  name: string | null
   revision: number
   lock: string
   markdown: string
@@ -597,7 +656,7 @@ interface DocumentNow {
 
 async function documentNow(tx: OrgTx, documentId: string, lock: boolean): Promise<DocumentNow | null> {
   const rows = await tx.named(lock ? 'specs.repo_sync.import.document_lock' : 'specs.repo_sync.import.document')<DocumentNow>`
-    select d.id, d.project_id as "projectId", d.kind, d.revision::int as revision, d.lock, d.markdown
+    select d.id, d.project_id as "projectId", d.kind, d.name, d.revision::int as revision, d.lock, d.markdown
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
     ${lock ? tx.fragment`for no key update of d` : tx.fragment``}`
@@ -718,7 +777,7 @@ async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> 
         const doc = await documentNow(tx, f.documentId!, true)
         if (!doc) throw new ApiError('not_found', `The document of ${f.path} was deleted meanwhile.`, { details: { path: f.path } })
         const state = (await syncStates(tx, c.repo.id)).get(doc.id) ?? null
-        const p = planFile({ base: state?.baseMarkdown ?? null, mine: doc.markdown, theirs, kind: doc.kind })
+        const p = planFile({ base: state?.baseMarkdown ?? null, mine: mineOf(doc), theirs, kind: doc.kind })
         let text: string | null
         // a resolution is for a file the preview showed as a conflict
         const resolution = f.status === 'conflict' ? c.resolutions[f.path] : undefined
@@ -857,6 +916,27 @@ async function applyNewSteering(c: ApplyContext, f: SpecImportFile): Promise<voi
   )
 }
 
+/** A skill the project does not have (SSK-1): SPC-08's document named after its folder and titled by its heading, then the repository's text. */
+async function applyNewSkill(c: ApplyContext, f: SpecImportFile): Promise<void> {
+  const { env, row, actor } = c
+  const name = f.path.slice(SKILLS_ROOT.length + 1, -(SKILL_FILE.length + 1))
+  const text = c.texts.get(f.path)!
+  const input: CreateProjectDocInput = { kind: 'skill', name, title: skillTitleOf(text, `${name}.md`) }
+  const doc = await env.db.withOrg(row.orgId, (tx) => createProjectDoc(tx, env.specs, actor, row.projectId, input), { userId: actor.userId, name: 'specs.repo_sync.import.new_skill' })
+  await applyText(row.orgId, row.id, doc.id, text, actor, null)
+  await env.db.withOrg(
+    row.orgId,
+    async (tx) => {
+      const v = await writeDocumentVersion(tx, doc.id, { kind: 'import', createdBy: actor.userId }, versionCtx(env))
+      if (v.materialized) c.after.push(v.materialized)
+      await putSyncState(tx, c.repo.id, { documentId: doc.id, path: f.path, baseMarkdown: text, baseBlobSha: f.blobSha!, baseCommitSha: row.commitSha! })
+      c.applied.push(f.path)
+      await updateImport(tx, row.id, { applied: c.applied })
+    },
+    { userId: actor.userId, name: 'specs.repo_sync.import.new_skill_applied' },
+  )
+}
+
 /** Marks the import `failed` with the refusal and records `specs.repo.import_failed`. */
 async function failImport(c: ApplyContext, err: ApiError): Promise<void> {
   const details: Record<string, unknown> = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? { ...(err.details as Record<string, unknown>) } : {}
@@ -951,7 +1031,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
             await applyNewSpec(c, f.spec, files)
           } else if (f.spec !== null && f.status === 'new') continue // applied with its spec
           else if (f.kind === 'workflow') await applyWorkflow(c, f)
-          else if (f.status === 'new') await applyNewSteering(c, f)
+          else if (f.status === 'new') await (f.kind === 'skill' ? applyNewSkill(c, f) : applyNewSteering(c, f))
           else await applyDocument(c, f)
           for (const m of c.after.splice(0)) await runMaterializedHandlers(m, env.logger)
         }

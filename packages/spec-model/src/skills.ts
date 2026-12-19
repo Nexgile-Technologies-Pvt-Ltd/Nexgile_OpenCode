@@ -1,0 +1,332 @@
+/**
+ * Project skills of the Specs agent (SSK-1): documents of kind `skill` that tell the project's agent how the team
+ * wants a kind of work done ("how to write an API error", "how to triage feedback"). A skill is a project document like
+ * a steering document (SPC-08): it has a name (its folder in the repository, `.nexgile/skills/<name>/SKILL.md`, the
+ * layout the desktop app reads), a title, and Markdown with YAML front matter:
+ *
+ *   ---
+ *   name: write-api-errors
+ *   description: "How we word and shape an API error: read it before writing a design that adds a route."
+ *   category: design
+ *   ---
+ *
+ *   # Write API errors
+ *   …
+ *
+ * `description` (at most {@link MAX_SKILL_DESCRIPTION_CHARS} characters) is what the agent reads to decide whether a
+ * skill fits a request; `category` decides where the skill is suggested. Pure and browser-safe: the web app, the
+ * checks and platform-api share it.
+ */
+import { isMap, parseDocument } from 'yaml';
+import { isProjectDocName, MAX_PROJECT_DOC_BYTES } from './project-docs.ts';
+import { FRONT_MATTER_MAX_ALIAS_COUNT, bodyOfMarkdown, frontMatterOfMarkdown, frontMatterProblem, type FrontMatterProblem } from './steering/front-matter-rules.ts';
+import { parseSteeringContent, yamlString } from './steering/front-matter.ts';
+
+/** Where a skill is suggested: what kind of work it is about. */
+export type SkillCategory = 'general' | 'knowledge' | 'requirements' | 'design' | 'work_items' | 'feedback' | 'tests';
+
+/** The categories, in the order the Skills tab lists them. */
+export const SKILL_CATEGORIES: readonly SkillCategory[] = ['general', 'knowledge', 'requirements', 'design', 'work_items', 'feedback', 'tests'];
+
+/** The category of a skill whose front matter names none. */
+export const DEFAULT_SKILL_CATEGORY: SkillCategory = 'general';
+
+export function isSkillCategory(value: unknown): value is SkillCategory {
+  return typeof value === 'string' && (SKILL_CATEGORIES as readonly string[]).includes(value);
+}
+
+/** Characters of a skill's description: what the agent reads to decide whether the skill fits (8090 and SKILL.md allow 1,024). */
+export const MAX_SKILL_DESCRIPTION_CHARS = 1024;
+
+/** Most skills one project may hold. */
+export const MAX_SKILLS_PER_PROJECT = 200;
+
+/** Largest skill, in UTF-8 bytes: a skill is exported as a file the desktop reads, like a steering document. */
+export const MAX_SKILL_BYTES = MAX_PROJECT_DOC_BYTES;
+
+/** The folder of the repository a project's skills are exported to: `<root>/<name>/SKILL.md`. */
+export const SKILLS_ROOT = '.nexgile/skills';
+
+/** The file of one skill in its folder. */
+export const SKILL_FILE = 'SKILL.md';
+
+/** File types a skill can be uploaded from (one skill per file). */
+export const SKILL_UPLOAD_EXTENSIONS: readonly string[] = ['.md', '.txt'];
+
+/** `<root>/<name>/SKILL.md`: where a skill of that name is exported. */
+export function skillFilePath(name: string, root: string = SKILLS_ROOT): string {
+  return `${root}/${name}/${SKILL_FILE}`;
+}
+
+/** The skill name of a path `<root>/<name>/SKILL.md`, or null for any other path. */
+export function skillNameOfPath(path: string, root: string = SKILLS_ROOT): string | null {
+  const prefix = `${root}/`;
+  if (!path.startsWith(prefix) || !path.endsWith(`/${SKILL_FILE}`)) return null;
+  const name = path.slice(prefix.length, path.length - SKILL_FILE.length - 1);
+  return isProjectDocName(name) ? name : null;
+}
+
+/**
+ * A skill name made from a file name or a title: lower case, letters and digits of any script folded to ASCII where
+ * they have a plain form, every other run of characters one dash, at most 64 characters. Null when nothing is left
+ * (a file named `---.md`).
+ */
+export function skillNameFrom(text: string): string | null {
+  const base = text.replace(/\.(md|markdown|txt)$/i, '');
+  const name = base
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, 64)
+    .replace(/-+$/, '');
+  return isProjectDocName(name) ? name : null;
+}
+
+/**
+ * A file's name without its extension, its dashes, underscores and white space made single spaces and its first
+ * letter in upper case: the title of an uploaded skill whose text has no heading (`write-api-errors.md` → "Write api
+ * errors").
+ */
+export function skillTitleFromFileName(fileName: string): string {
+  const title = fileName.replace(/\.(md|markdown|txt)$/i, '').replace(/[\s_-]+/g, ' ').trim();
+  if (!title) return 'Untitled';
+  return (title[0]!.toUpperCase() + title.slice(1)).slice(0, 200);
+}
+
+/**
+ * The title of an uploaded skill: the text of its first level-one heading (`# Write API errors`) before any code
+ * fence, when it is one line of at most 200 characters; else the file's name (`skillTitleFromFileName`).
+ */
+export function skillTitleOf(markdown: string, fileName: string): string {
+  for (const line of bodyOfMarkdown(markdown).split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) break;
+    const heading = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    if (!heading) continue;
+    const text = heading[1]!.trim();
+    if (text && text.length <= 200 && !/[\u0000-\u001f\u007f]/.test(text)) return text;
+    break;
+  }
+  return skillTitleFromFileName(fileName);
+}
+
+/** Whether a file of this name may be uploaded as a skill (`.md` or `.txt`). */
+export function isSkillUploadFileName(fileName: string): boolean {
+  const lower = fileName.toLowerCase();
+  return SKILL_UPLOAD_EXTENSIONS.some((ext) => lower.endsWith(ext)) && lower.length > 3;
+}
+
+/** What a skill's front matter says, as the agent and the export read it. */
+export interface SkillFrontMatter {
+  /** `name:` as written (the document's own name is what counts: the export writes it here). */
+  name: string | null;
+  description: string | null;
+  /** The category, {@link DEFAULT_SKILL_CATEGORY} when none is written (and when an unknown one is: see `unknownCategory`). */
+  category: SkillCategory;
+  /** A `category:` that is none of {@link SKILL_CATEGORIES}, cut to 100 characters. */
+  unknownCategory?: string;
+  /** Why the front matter cannot be read as YAML or edited (`steering/front-matter-rules.ts`); null when it can. */
+  problem: FrontMatterProblem | null;
+}
+
+const UNKNOWN_CATEGORY_MAX_CHARS = 100;
+
+/** The top-level keys of front matter that parses and that the panel may edit, as plain values; null when it may not be read so. */
+function frontMatterValues(raw: string): Record<string, unknown> | null {
+  if (frontMatterProblem(raw) !== null) return null;
+  const doc = parseDocument(raw, { uniqueKeys: true });
+  if (doc.contents === null) return {};
+  if (!isMap(doc.contents)) return null;
+  const value = doc.toJS({ maxAliasCount: FRONT_MATTER_MAX_ALIAS_COUNT }) as unknown;
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+
+/** A `category:` line of front matter that does not parse as YAML (read leniently, as the steering parser reads its keys). */
+const CATEGORY_LINE = /^category:[ \t]*["']?([^"'#\r\n]*?)["']?[ \t]*(?:#.*)?$/m;
+
+/**
+ * The front matter of a skill's Markdown. Only `name`, `description` and `category` are read; other keys are kept in
+ * the text but never reach the agent. Front matter that is not YAML is read leniently (the steering parser's
+ * `key: value` lines), front matter too large or complex to parse is not read at all; both say so in `problem`.
+ */
+export function readSkillFrontMatter(markdown: string): SkillFrontMatter {
+  const raw = frontMatterOfMarkdown(markdown);
+  if (raw === null) return { name: null, description: null, category: DEFAULT_SKILL_CATEGORY, problem: null };
+  const problem = frontMatterProblem(raw);
+  let name: string | null = null;
+  let description: string | null = null;
+  let category: string | null = null;
+  if (problem === null) {
+    const values = frontMatterValues(raw) ?? {};
+    name = text(values.name);
+    description = text(values.description);
+    category = text(values.category);
+  } else if (problem === 'invalid') {
+    // what the desktop would read from it: the lenient `key: value` lines
+    const parsed = parseSteeringContent(`---\n${raw}\n---\n`);
+    name = parsed.name ?? null;
+    description = parsed.description ?? null;
+    category = text(CATEGORY_LINE.exec(raw)?.[1]);
+  }
+  const out: SkillFrontMatter = { name, description, category: isSkillCategory(category) ? category : DEFAULT_SKILL_CATEGORY, problem };
+  if (category !== null && !isSkillCategory(category)) out.unknownCategory = category.slice(0, UNKNOWN_CATEGORY_MAX_CHARS);
+  return out;
+}
+
+/** Why a skill's front matter would not work as the team means it. */
+export type SkillIssue = 'description_required' | 'description_too_long' | 'category_unknown' | 'front_matter_invalid';
+
+export const SKILL_ISSUES: readonly SkillIssue[] = ['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid'];
+
+/** What would not work in a skill's front matter: no description (the agent cannot tell when to use it), one too long, an unknown category, front matter that is not YAML. */
+export function skillIssues(fm: SkillFrontMatter): SkillIssue[] {
+  const issues: SkillIssue[] = [];
+  if (fm.problem !== null) issues.push('front_matter_invalid');
+  if (!fm.description) issues.push('description_required');
+  else if ([...fm.description].length > MAX_SKILL_DESCRIPTION_CHARS) issues.push('description_too_long');
+  if (fm.unknownCategory !== undefined) issues.push('category_unknown');
+  return issues;
+}
+
+/** The fields of a skill's front matter that the app writes. */
+export interface SkillFrontMatterFields {
+  name: string;
+  description: string;
+  category: SkillCategory;
+}
+
+function frontMatterLines(fields: SkillFrontMatterFields): string[] {
+  const lines = [`name: ${fields.name}`];
+  const description = fields.description.replace(/\s+/g, ' ').trim();
+  lines.push(`description: ${yamlString(description)}`);
+  lines.push(`category: ${fields.category}`);
+  return lines;
+}
+
+/**
+ * New front matter with only the skill's three keys, without the `---` lines: what the Skill tab writes over front
+ * matter it cannot edit (not YAML, too large or complex), so the skill can be fixed in the browser. Other keys and
+ * comments are not kept.
+ */
+export function skillFrontMatterText(fields: SkillFrontMatterFields): string {
+  return frontMatterLines(fields).join('\n');
+}
+
+/**
+ * The Markdown a new skill starts with: its front matter, its title, and three sections with a line of guidance each
+ * (when to use it, the instructions, an example), which the team replaces.
+ */
+export function newSkillMarkdown(fields: SkillFrontMatterFields, title: string): string {
+  const heading = title.replace(/\s+/g, ' ').trim() || 'Untitled';
+  return [
+    '---',
+    ...frontMatterLines(fields),
+    '---',
+    '',
+    `# ${heading}`,
+    '',
+    '_What this skill is for, in a sentence or two. The agent reads the description above to decide when to use it._',
+    '',
+    '## When to use it',
+    '',
+    '_The requests and situations this skill is for, and those it is not for._',
+    '',
+    '## Instructions',
+    '',
+    '_The steps the agent follows, in order, and the rules it keeps._',
+    '',
+    '## Example',
+    '',
+    '_A short example of a good result._',
+    '',
+  ].join('\n');
+}
+
+/** The front matter of an uploaded file cannot be read, so the skill cannot be made from it as written. */
+export class SkillFrontMatterInvalid extends Error {
+  constructor(readonly problem: FrontMatterProblem) {
+    super(`The front matter of the file cannot be read (${problem}).`);
+    this.name = 'SkillFrontMatterInvalid';
+  }
+}
+
+/**
+ * The text of a skill with `name`, `description` and `category` set in its front matter, its other keys, their order
+ * and comments kept, and its body as it was. Text without front matter gets one. An uploaded `SKILL.md` keeps its own
+ * description and category when it has them (`keep`); the export writes the document's own name. Throws
+ * {@link SkillFrontMatterInvalid} for front matter that is not YAML or too large or complex to edit.
+ */
+export function withSkillFrontMatter(markdown: string, fields: SkillFrontMatterFields, keep: { description?: boolean; category?: boolean } = {}): string {
+  const raw = frontMatterOfMarkdown(markdown);
+  const body = bodyOfMarkdown(markdown).replace(/^\r?\n/, '');
+  if (raw === null) return `---\n${frontMatterLines(fields).join('\n')}\n---\n\n${body}`;
+  const problem = frontMatterProblem(raw);
+  if (problem !== null) throw new SkillFrontMatterInvalid(problem);
+  const doc = parseDocument(raw, { uniqueKeys: true });
+  if (doc.contents !== null && !isMap(doc.contents)) throw new SkillFrontMatterInvalid('invalid');
+  const values = frontMatterValues(raw) ?? {};
+  doc.set('name', fields.name);
+  if (!(keep.description && text(values.description) !== null)) doc.set('description', fields.description.replace(/\s+/g, ' ').trim());
+  if (!(keep.category && isSkillCategory(text(values.category)))) doc.set('category', fields.category);
+  const yaml = doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+  return `---\n${yaml}\n---\n\n${body}`;
+}
+
+/**
+ * A skill's text as it is exported to `<skills root>/<name>/SKILL.md` (SSK-1 step 5): its front matter's `name` set to
+ * the skill's name (its folder, which the desktop app requires the file to repeat), everything else as written. Text
+ * whose name is already right comes back unchanged, byte for byte; text without front matter gets `name` alone; front
+ * matter that is not YAML, or too large or complex to edit, is left as it is (the Checks tab reports it).
+ */
+export function skillExportText(markdown: string, name: string): string {
+  const raw = frontMatterOfMarkdown(markdown);
+  if (raw === null) return `---\nname: ${isProjectDocName(name) ? name : yamlString(name)}\n---\n\n${bodyOfMarkdown(markdown).replace(/^\r?\n/, '')}`;
+  if (frontMatterProblem(raw) !== null) return markdown;
+  const doc = parseDocument(raw, { uniqueKeys: true });
+  if (doc.errors.length > 0 || (doc.contents !== null && !isMap(doc.contents))) return markdown;
+  if (text(frontMatterValues(raw)?.name) === name) return markdown;
+  const current = isMap(doc.contents) ? doc.get('name', true) : undefined;
+  if (current && typeof current === 'object' && 'value' in current && typeof (current as { value: unknown }).value === 'string') (current as { value: string }).value = name;
+  else doc.set('name', name);
+  const yaml = doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+  return `---\n${yaml}\n---\n${bodyOfMarkdown(markdown)}`;
+}
+
+/**
+ * The front matter text of a skill (as the editor's `frontMatter` node holds it) with `name` set to the skill's name,
+ * everything else kept: the Skill tab's fix for a name line a rename left behind. Throws {@link SkillFrontMatterInvalid}
+ * for front matter that is not YAML or too large or complex to edit.
+ */
+export function setSkillFrontMatterName(raw: string | null, name: string): string {
+  const problem = frontMatterProblem(raw);
+  if (problem !== null) throw new SkillFrontMatterInvalid(problem);
+  const exported = skillExportText(`---\n${raw ?? ''}\n---\n`, name);
+  return frontMatterOfMarkdown(exported) ?? `name: ${name}`;
+}
+
+/**
+ * The front matter text of a skill (without its `---` lines and final line break, as the editor's `frontMatter` node
+ * holds it) with `description` and `category` set: the Skill tab's change. Other keys, their order and comments stay;
+ * a scalar keeps its quotes when only its value changes. Throws {@link SkillFrontMatterInvalid} for front matter that
+ * is not YAML or too large or complex to edit.
+ */
+export function setSkillFrontMatterFields(raw: string | null, fields: { description: string; category: SkillCategory }): string {
+  const problem = frontMatterProblem(raw);
+  if (problem !== null) throw new SkillFrontMatterInvalid(problem);
+  const doc = parseDocument(raw ?? '', { uniqueKeys: true });
+  if (doc.contents !== null && !isMap(doc.contents)) throw new SkillFrontMatterInvalid('invalid');
+  const put = (key: string, value: string) => {
+    const current = isMap(doc.contents) ? doc.get(key, true) : undefined;
+    if (current && typeof current === 'object' && 'value' in current && typeof (current as { value: unknown }).value === 'string') {
+      (current as { value: string }).value = value;
+      return;
+    }
+    doc.set(key, value);
+  };
+  put('description', fields.description.replace(/\s+/g, ' ').trim());
+  put('category', fields.category);
+  return doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+}

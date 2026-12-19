@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import { skillFilePath } from '@nexgile/spec-model/skills'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -40,17 +41,29 @@ import '../repo'
 import '../shares'
 // SPC-09: the Links, Linked from and Design level tabs, and Link to code
 import '../design-docs'
+// SSK-1: the Skill tab (description and category) of a skill
+import '../skills'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',
   steering: 'specs.productDocs.kind.steering',
   system_design: 'specs.productDocs.kind.systemDesign',
+  skill: 'specs.productDocs.kind.skill',
 }
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
-/** `tab`: the project tab the page is under (`design` for a system design document, SPC-09). */
-export default function ProjectDocPage({ projectKey, name, client = platform, tab = 'product' }: { projectKey: string; name: string; client?: SpecsClient; tab?: 'product' | 'design' }) {
+/** The project document kind listed under each tab: the Product tab's default list, system design, skills (SSK-1). */
+const TAB_KIND = { product: undefined, design: 'system_design', skills: 'skill' } as const
+
+/** Where a document is exported, as the page shows it. */
+export function projectDocFile(doc: Pick<ProjectDocumentSummary, 'kind' | 'name' | 'design'>): string {
+  if (doc.design?.exportPath) return doc.design.exportPath
+  return doc.kind === 'skill' ? skillFilePath(doc.name) : `${doc.name}.md`
+}
+
+/** `tab`: the project tab the page is under (`design` for a system design document, SPC-09; `skills` for a skill, SSK-1). */
+export default function ProjectDocPage({ projectKey, name, client = platform, tab = 'product' }: { projectKey: string; name: string; client?: SpecsClient; tab?: 'product' | 'design' | 'skills' }) {
   return (
     <WithProject
       projectKey={projectKey}
@@ -60,7 +73,7 @@ export default function ProjectDocPage({ projectKey, name, client = platform, ta
   )
 }
 
-function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; tab: 'product' | 'design'; onRightsChanged?: () => void }) {
+function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; tab: 'product' | 'design' | 'skills'; onRightsChanged?: () => void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const [doc, setDoc] = useState<Loaded<ProjectDocumentSummary>>({ status: 'loading' })
@@ -71,8 +84,9 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
       const mine = ++round.current
       if (!quiet) setDoc({ status: 'loading' })
       try {
-        // a system design document (the Design tab) is listed by its kind; the others are the default list
-        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: tab === 'design' ? { kind: 'system_design' } : {} })
+        // a system design document (the Design tab) and a skill (the Skills tab) are listed by their kind; the others are the default list
+        const kind = TAB_KIND[tab]
+        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind ? { kind } : {} })
         if (mine !== round.current) return
         const found = list.items.find(item => item.name === name)
         setDoc(found ? { status: 'ready', value: found } : { status: 'notFound' })
@@ -108,7 +122,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
             </div>
             <div className="flex gap-1.5">
               <dt className="text-foreground/70">{t('specs.productDocs.document.file')}</dt>
-              <dd className="font-mono">{ready.design?.exportPath ?? `${ready.name}.md`}</dd>
+              <dd className="font-mono">{projectDocFile(ready)}</dd>
             </div>
           </dl>
           {session && (
@@ -118,10 +132,15 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               projectId={project.id}
               allowed={project.allowed}
               specId={null}
-              document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: `${ready.name}.md`, name: ready.name }}
+              document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: ready.kind === 'skill' ? 'SKILL.md' : `${ready.name}.md`, name: ready.name }}
               approvedAt={null}
               user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
-              onRightsChanged={onRightsChanged}
+              // the room refused: the person's rights changed, or the document was deleted meanwhile (its deletion is
+              // not in the project's events for those who may no longer read it), so read the project and the list again
+              onRightsChanged={() => {
+                onRightsChanged?.()
+                void load(true)
+              }}
             />
           )}
         </div>

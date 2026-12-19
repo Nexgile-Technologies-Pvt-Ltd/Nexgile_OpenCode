@@ -89,7 +89,7 @@ export const CreateSpecExportBody = z.strictObject({
   repositoryId: Id,
   /** The specs to export; every spec of the project when left out. */
   specIds: z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer).optional(),
-  /** Also the project's product and steering documents. */
+  /** Also the project's product, steering and system design documents and its skills (SSK-1: `.nexgile/skills/<name>/SKILL.md`). */
   includeProjectDocuments: z.boolean().optional(),
   /** The branch the pull request is opened against; the repository's default branch when left out. */
   baseBranch: BranchName.optional(),
@@ -183,7 +183,8 @@ export type SpecImportFileStatus = (typeof SPEC_IMPORT_FILE_STATUSES)[number]
  * (`invalid_name`), a symlink or submodule (`not_a_file`), a file the layout does not know (`unknown_file`), text that
  * is not UTF-8 (`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec whose type in the
  * repository is not its type here (`type_changed`), or an approved document here that the repository changed
- * (`document_locked`: reopen the phase, then import again).
+ * (`document_locked`: reopen the phase, then import again). SSK-1: a new skill whose name a skill deleted here in the
+ * last 30 days still holds (`name_reserved`: the name is free once the deleted skill is purged).
  *
  * SPC-17: an image of a spec folder's `assets/` that a document links to and that is not imported: over 10 MB
  * (`asset_too_large`), not a PNG, JPEG, GIF or WebP by its name and bytes (`asset_type_not_allowed`), more than 20,000
@@ -201,6 +202,7 @@ export const SPEC_IMPORT_REFUSALS = [
   'invalid_workflow',
   'type_changed',
   'document_locked',
+  'name_reserved',
   'asset_too_large',
   'asset_type_not_allowed',
   'image_too_large',

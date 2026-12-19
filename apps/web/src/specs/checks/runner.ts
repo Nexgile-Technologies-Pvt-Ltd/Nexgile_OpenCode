@@ -28,8 +28,8 @@ export const CHECKS_DEBOUNCE_MS = 400
 /** The spec's other documents and the server's checks are read at most this often. */
 export const CHECKS_REFRESH_MS = 30_000
 
-/** The documents the checks read; a system design document is not checked. */
-export const CHECKED_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product']
+/** The documents the checks read; a system design document is not checked (a skill's front matter is: SSK-1). */
+export const CHECKED_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'skill']
 const SPEC_KINDS = new Set<string>(['requirements', 'bugfix', 'design', 'tasks'])
 
 export type ChecksEditor = Pick<Editor, 'state' | 'view' | 'on' | 'off' | 'registerPlugin' | 'unregisterPlugin' | 'isDestroyed'>

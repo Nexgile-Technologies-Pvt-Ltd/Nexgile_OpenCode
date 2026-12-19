@@ -1,0 +1,321 @@
+/**
+ * SSK-1's project skills on the local stack (a fresh organisation per test, SPC-16's `specsTeam`).
+ *
+ * - Create and edit (criteria 1 and 3): an Editor creates "Write API errors" in Design from the Skills tab; it opens
+ *   in the editor under the Skills tab with its file `.nexgile/skills/write-api-errors/SKILL.md`; the Editor and the
+ *   Owner type at once and both lines are stored; the Skill tab shows the category and writes a new description for
+ *   both people (other front matter keys stay); the History tab names a version; a Commenter is in Suggesting, and
+ *   their suggestion and comment are listed for the Owner. axe on the Skills tab, the New skill dialog and the panel.
+ * - Upload (criterion 2): three `.md` files make three skills named after the files (a file's own category wins, its
+ *   heading is the title); a `.pdf` and a file over 256 KB are refused with their sentence, before any request; a
+ *   file whose name is taken says so, and Upload again sends only that one.
+ * - Rights (criteria 4 and 5): a Commenter and a Viewer see the list without New skill, Upload, Rename or Delete and
+ *   the API answers them 403; a Viewer reads the skill read-only. An Editor renames a skill (a taken name is said
+ *   under the name), deletes one after the question, and a second delete of it from another tab counts as done; a
+ *   Viewer who has the deleted skill open sees Page not found.
+ * - Broken front matter (a file from a repository, or two people's offline changes of one line): the Skill tab and the
+ *   Checks tab say so, typing into it is refused, and Replace with new front matter writes the three keys from what
+ *   could be read, so the skill is fixed in the browser.
+ */
+import type { Page } from '@playwright/test'
+import type { ProjectDocumentSummary } from '@nexgile/platform-client'
+import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+
+const EDITOR = 'editor@acme.test'
+const COMMENTER = 'member@acme.test'
+const VIEWER = 'viewer@acme.test'
+
+const skillsPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/skills`
+
+async function skills(team: SpecsTeam, projectId: string) {
+  return (await clientOf(team).call('specs.skills.list', { params: { orgId: team.orgId, projectId } })).items
+}
+
+async function newSkill(team: SpecsTeam, projectId: string, name: string, title: string, category: 'general' | 'design' | 'tests' = 'general'): Promise<ProjectDocumentSummary> {
+  return clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'skill', name, title, category, description: `Use when ${title}.` } })
+}
+
+async function openSkill(page: Page, team: SpecsTeam, key: string, name: string): Promise<void> {
+  await page.goto(`${skillsPage(team, key)}/${name}`)
+  await expect(page.locator(`[data-project-doc="${name}"]`)).toBeVisible()
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+}
+
+const skillTab = (page: Page) => page.locator('[data-side-panel-tab="skill"]')
+const skillField = (page: Page, name: 'category' | 'description') => page.locator(`[data-skill-field="${name}"]`)
+
+test('an Editor creates "Write API errors" in Design; it opens in the editor; two people edit it; the Skill tab, a named version, a suggestion and a comment', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Skills', key: 'SK' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, COMMENTER, 'commenter')
+  const owner = team.owner.page
+  const editor = team.people[EDITOR]!.page
+
+  // the Skills tab, empty, from the project's tabs
+  await editor.goto(specsPaths.project(team.orgSlug, 'SK'))
+  await editor.locator('[data-project-tab="skills"]').click()
+  await expect(editor).toHaveURL(/\/specs\/SK\/skills$/)
+  await expect(editor.locator('[data-project-tab="skills"]')).toHaveAttribute('aria-current', 'page')
+  await expect(editor.locator('[data-skills-empty]')).toBeVisible()
+  await expectNoSeriousViolations(editor)
+
+  // New skill: the name follows the title; the category and description go into the front matter
+  await editor.locator('[data-new-skill]').click()
+  const dialog = editor.locator('[data-settings-dialog="new-skill"]')
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-new-skill-title]').fill('Write API errors')
+  await expect(dialog.locator('[data-new-skill-name]')).toHaveValue('write-api-errors')
+  await dialog.locator('[data-skill-category]').selectOption('design')
+  await dialog.locator('[data-new-skill-description]').fill('Use when an endpoint returns an error: the JSON error shape and its codes.')
+  await expectNoSeriousViolations(editor, { include: '[data-settings-dialog="new-skill"]' })
+  // a double click creates one skill
+  await dialog.locator('[data-create-skill]').dblclick()
+  await expect(editor).toHaveURL(/\/specs\/SK\/skills\/write-api-errors$/)
+  await expect(editor.locator('[data-project-doc="write-api-errors"]')).toHaveAttribute('data-project-doc-kind', 'skill')
+  await expect(editor.locator('[data-project-doc="write-api-errors"]')).toContainText('.nexgile/skills/write-api-errors/SKILL.md')
+  await expect(editor.locator('[data-project-tab="skills"]')).toHaveAttribute('aria-current', 'page')
+  await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  const listed = await skills(team, project.id)
+  expect(listed.map((s) => ({ name: s.name, title: s.title, category: s.category, issues: s.issues }))).toEqual([{ name: 'write-api-errors', title: 'Write API errors', category: 'design', issues: [] }])
+  const documentId = listed[0]!.id
+
+  // two people type at once
+  await openSkill(owner, team, 'SK', 'write-api-errors')
+  await caretAtEndOf(editor, 'Write API errors')
+  await caretAtEndOf(owner, 'to decide when to use it.')
+  await Promise.all([editor.keyboard.type(' (editor)'), owner.keyboard.type(' [owner]')])
+  const both = await untilStored(team, documentId, (md) => md.includes('(editor)') && md.includes('[owner]'), 'both people\'s typing')
+  expect(readSkillFrontMatter(both)).toMatchObject({ name: 'write-api-errors', category: 'design', problem: null })
+  await expect(editorContent(editor)).toContainText('[owner]')
+  await expect(editorContent(owner)).toContainText('(editor)')
+
+  // the Skill tab: the category, and a description written for both
+  await skillTab(owner).click()
+  await expect(owner.locator('[data-skill-panel]')).toHaveAttribute('data-skill-panel-access', 'edit')
+  await expect(skillField(owner, 'category')).toHaveValue('design')
+  await skillField(owner, 'description').fill('Use when an endpoint answers 4xx or 5xx.')
+  await skillField(owner, 'description').press('Tab')
+  const described = await untilStored(team, documentId, (md) => md.includes('4xx or 5xx'), 'the description')
+  expect(readSkillFrontMatter(described)).toMatchObject({ description: 'Use when an endpoint answers 4xx or 5xx.', category: 'design' })
+  await skillField(owner, 'category').selectOption('tests')
+  await untilStored(team, documentId, (md) => readSkillFrontMatter(md).category === 'tests', 'the category')
+  await skillTab(editor).click()
+  await expect(skillField(editor, 'description')).toHaveValue('Use when an endpoint answers 4xx or 5xx.')
+  await expect(skillField(editor, 'category')).toHaveValue('tests')
+  await expectNoSeriousViolations(owner, { include: '[data-side-panel]' })
+  // an empty description is said in the panel
+  await skillField(owner, 'description').fill('')
+  await skillField(owner, 'description').press('Tab')
+  await expect(owner.locator('[data-skill-issue="description_required"]')).toBeVisible()
+  await expect.poll(async () => (await skills(team, project.id))[0]!.issues, { timeout: 15_000 }).toEqual(['description_required'])
+
+  // a named version in the History tab
+  await owner.locator('[data-side-panel-tab="history"]').click()
+  await owner.locator('[data-history-panel] [data-name-current-version]').click()
+  await owner.locator('[data-version-name-input]').fill('First draft')
+  await owner.locator('[data-version-name-input]').press('Enter')
+  await expect.poll(async () => (await clientOf(team).call('specs.versions.list', { params: { orgId: team.orgId, documentId }, query: { limit: 100 } })).items.map((v) => v.name)).toContain('First draft')
+
+  // a Commenter is in Suggesting; their suggestion and comment are the Owner's to see
+  const commenter = team.people[COMMENTER]!.page
+  await openSkill(commenter, team, 'SK', 'write-api-errors')
+  await expect(commenter.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+  const asCommenter = clientOf(team, team.people[COMMENTER])
+  await asCommenter.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'insert', anchor: { quote: { exact: 'Write API errors' } }, text: ' for every route' } })
+  await asCommenter.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId }, body: { anchor: { type: 'document' }, body: 'Should this cover 429?' } })
+  await owner.locator('[data-side-panel-tab="suggestions"]').click()
+  await expect(owner.locator('[data-suggestions-pending] > li')).toHaveCount(1, { timeout: 15_000 })
+  await owner.locator('[data-side-panel-tab="comments"]').click()
+  await expect(owner.locator('[data-side-panel]')).toContainText('Should this cover 429?', { timeout: 15_000 })
+})
+
+test('upload: three .md files make three skills; a .pdf and a file over 256 KB are refused; a taken name is said and sent again alone', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(150_000)
+  // the taken name's 409 is an answer this test asks for
+  consoleGuard.allow(/status of 409 \(Conflict\)/)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Uploads', key: 'UP' })
+  await newSkill(team, project.id, 'triage', 'Triage')
+
+  await page.goto(skillsPage(team, 'UP'))
+  await expect(page.locator('[data-skill="triage"]')).toBeVisible()
+  await page.locator('[data-upload-skills-open]').click()
+  const dialog = page.locator('[data-settings-dialog="upload-skills"]')
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-skill-category]').selectOption('tests')
+  await dialog.locator('[data-upload-input]').setInputFiles([
+    { name: 'review-checklist.md', mimeType: 'text/markdown', buffer: Buffer.from('# Review checklist\n\nCheck the tests first.\n') },
+    { name: 'API errors.md', mimeType: 'text/markdown', buffer: Buffer.from('---\nname: whatever\ndescription: Use for API errors.\ncategory: design\nlicense: MIT\n---\n\n# API errors\n\nUse the one error shape.\n') },
+    { name: 'naming_rules.md', mimeType: 'text/markdown', buffer: Buffer.from('Names are nouns. ✅ 日本語\n') },
+    { name: 'triage.md', mimeType: 'text/markdown', buffer: Buffer.from('# Triage again\n') },
+    { name: 'diagram.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },
+    { name: 'huge.md', mimeType: 'text/markdown', buffer: Buffer.alloc(256 * 1024 + 1, 'a') },
+  ])
+  await expect(dialog.locator('[data-upload-file="diagram.pdf"]')).toHaveAttribute('data-upload-state', 'refused')
+  await expect(dialog.locator('[data-upload-file="diagram.pdf"]')).toContainText(en('specs.skills.upload.wrongType'))
+  await expect(dialog.locator('[data-upload-file="huge.md"]')).toContainText(en('specs.skills.upload.tooLarge', { max: 256 }))
+  await expectNoSeriousViolations(page, { include: '[data-settings-dialog="upload-skills"]' })
+  await dialog.locator('[data-upload-skills]').click()
+  await expect(dialog.locator('[data-upload-file="review-checklist.md"]')).toHaveAttribute('data-upload-state', 'created', { timeout: 30_000 })
+  await expect(dialog.locator('[data-upload-file="API errors.md"]')).toHaveAttribute('data-upload-state', 'created')
+  await expect(dialog.locator('[data-upload-file="naming_rules.md"]')).toHaveAttribute('data-upload-state', 'created')
+  await expect(dialog.locator('[data-upload-file="triage.md"]')).toHaveAttribute('data-upload-state', 'failed')
+  await expect(dialog.locator('[data-upload-file="triage.md"]')).toContainText(en('specs.skills.errors.nameTaken'))
+  await expect(dialog.locator('[data-upload-summary]')).toContainText(en('specs.skills.upload.createdCount_other', { count: 3 }))
+
+  const byName = Object.fromEntries((await skills(team, project.id)).map((s) => [s.name, s]))
+  expect(Object.keys(byName).sort()).toEqual(['api-errors', 'naming-rules', 'review-checklist', 'triage'])
+  expect(byName['review-checklist']).toMatchObject({ title: 'Review checklist', category: 'tests', issues: ['description_required'] })
+  // the file's own category and description win, and its name line follows the skill's name
+  expect(byName['api-errors']).toMatchObject({ title: 'API errors', category: 'design', description: 'Use for API errors.', issues: [] })
+  const stored = await storedMarkdown(team, byName['api-errors']!.id)
+  expect(readSkillFrontMatter(stored).name).toBe('api-errors')
+  expect(stored).toContain('license: MIT')
+  expect(byName['naming-rules']).toMatchObject({ title: 'Naming rules', category: 'tests' })
+  expect(await storedMarkdown(team, byName['naming-rules']!.id)).toContain('✅ 日本語')
+  // the list shows them by category
+  await expect(page.locator('[data-skill-category-section="design"] [data-skill="api-errors"]')).toBeVisible()
+  await expect(page.locator('[data-skill-category-section="tests"] [data-skill="review-checklist"]')).toBeVisible()
+
+  // Upload again sends only the failed file (still taken)
+  await dialog.locator('[data-upload-skills]').click()
+  await expect(dialog.locator('[data-upload-file="triage.md"]')).toHaveAttribute('data-upload-state', 'failed')
+  await expect(dialog.locator('[data-upload-file="review-checklist.md"]')).toHaveAttribute('data-upload-state', 'created')
+  expect(await skills(team, project.id)).toHaveLength(4)
+  // a created skill's link opens it
+  await dialog.locator('[data-upload-file="api-errors.md"], [data-upload-file="API errors.md"]').locator('[data-upload-created-link]').click()
+  await expect(page).toHaveURL(/\/skills\/api-errors$/)
+  await expect(page.locator('[data-project-doc="api-errors"]')).toBeVisible()
+})
+
+test('rights: a Commenter and a Viewer read only (403 from the API); an Editor renames and deletes; a taken name; a skill deleted meanwhile', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  // the taken name's 409 and the second delete's 404 are answers this test asks for
+  team.people[EDITOR]!.consoleGuard.allow(/status of 409 \(Conflict\)|status of 404 \(Not Found\)/)
+  const project = await createProject(team, { name: 'Rights', key: 'RI' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, COMMENTER, 'commenter')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const errors = await newSkill(team, project.id, 'write-api-errors', 'Write API errors', 'design')
+  await newSkill(team, project.id, 'triage', 'Triage')
+
+  for (const email of [COMMENTER, VIEWER]) {
+    const reader = team.people[email]!.page
+    await reader.goto(skillsPage(team, 'RI'))
+    await expect(reader.locator('[data-skill="write-api-errors"]')).toBeVisible()
+    for (const marker of ['[data-new-skill]', '[data-upload-skills-open]', '[data-rename-skill]', '[data-delete-skill]']) await expect(reader.locator(marker)).toHaveCount(0)
+    const as = clientOf(team, team.people[email])
+    await expect(as.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'skill', name: 'mine', title: 'Mine' } })).rejects.toMatchObject({ status: 403 })
+    await expect(as.call('specs.projectDocs.update', { params: { orgId: team.orgId, documentId: errors.id }, body: { name: 'renamed' } })).rejects.toMatchObject({ status: 403 })
+    await expect(as.call('specs.skills.delete', { params: { orgId: team.orgId, projectId: project.id, documentId: errors.id } })).rejects.toMatchObject({ status: 403 })
+  }
+  // a Viewer reads the skill: the editor and the Skill tab read only. The page stays open while the Editor deletes the
+  // skill at the end, so its reads of the deleted document (its mentions) answer 404
+  team.people[VIEWER]!.consoleGuard.allow(/status of 404 \(Not Found\)/)
+  const viewer = team.people[VIEWER]!.page
+  await openSkill(viewer, team, 'RI', 'write-api-errors')
+  await expect(viewer.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'viewing')
+  await skillTab(viewer).click()
+  await expect(skillField(viewer, 'category')).toBeDisabled()
+  await expect(skillField(viewer, 'description')).toBeDisabled()
+
+  // an Editor renames: a taken name is said under the name, then a free one
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(skillsPage(team, 'RI'))
+  await editor.locator('[data-skill="triage"] [data-rename-skill]').click()
+  const rename = editor.locator('[data-settings-dialog="rename-skill"]')
+  await rename.locator('[data-rename-skill-name]').fill('write-api-errors')
+  await rename.locator('[data-rename-skill-save]').click()
+  await expect(rename.locator('[data-rename-skill-name-error]')).toHaveText(en('specs.skills.errors.nameTaken'))
+  await rename.locator('[data-rename-skill-name]').fill('feedback-triage')
+  await rename.locator('[data-rename-skill-title]').fill('Feedback triage')
+  await expectNoSeriousViolations(editor, { include: '[data-settings-dialog="rename-skill"]' })
+  await rename.locator('[data-rename-skill-save]').click()
+  await expect(editor.locator('[data-skill="feedback-triage"]')).toContainText('Feedback triage')
+  await expect(editor.locator('[data-skill="triage"]')).toHaveCount(0)
+  // its text still names it triage: the Skill tab says so and writes the new name on request
+  await openSkill(editor, team, 'RI', 'feedback-triage')
+  await skillTab(editor).click()
+  await expect(editor.locator('[data-skill-name-differs="triage"]')).toContainText(en('specs.skills.panel.nameDiffers', { written: 'triage', name: 'feedback-triage' }))
+  await editor.locator('[data-skill-write-name]').click()
+  const renamedId = (await skills(team, project.id)).find((s) => s.name === 'feedback-triage')!.id
+  await untilStored(team, renamedId, (md) => readSkillFrontMatter(md).name === 'feedback-triage', 'the new name line')
+  await expect(editor.locator('[data-skill-name-differs]')).toHaveCount(0)
+  await editor.goto(skillsPage(team, 'RI'))
+
+  // Delete asks first; Cancel keeps it
+  await editor.locator('[data-skill="feedback-triage"] [data-delete-skill]').click()
+  const remove = editor.locator('[data-settings-dialog="delete-skill"]')
+  await expect(remove).toContainText(en('specs.skills.delete.question', { title: 'Feedback triage' }))
+  await expectNoSeriousViolations(editor, { include: '[data-settings-dialog="delete-skill"]' })
+  await remove.getByRole('button', { name: en('specs.project.cancel') }).click()
+  await expect(editor.locator('[data-skill="feedback-triage"]')).toBeVisible()
+  // deleted in another tab meanwhile: the second delete counts as done
+  await editor.locator('[data-skill="feedback-triage"] [data-delete-skill]').click()
+  const triage = (await skills(team, project.id)).find((s) => s.name === 'feedback-triage')!
+  await clientOf(team).call('specs.skills.delete', { params: { orgId: team.orgId, projectId: project.id, documentId: triage.id } })
+  await remove.locator('[data-delete-skill-confirm]').click()
+  await expect(remove).toHaveCount(0)
+  await expect(editor.locator('[data-skill="feedback-triage"]')).toHaveCount(0)
+  // the Editor deletes the other one; its page is then not found
+  await editor.locator('[data-skill="write-api-errors"] [data-delete-skill]').click()
+  await remove.locator('[data-delete-skill-confirm]').click()
+  await expect(editor.locator('[data-skills-empty]')).toBeVisible()
+  expect(await skills(team, project.id)).toEqual([])
+  // the Viewer, who still had it open, is told it is gone (Page not found) without a reload
+  await expect(viewer.locator('[data-project-doc]')).toHaveCount(0)
+  await page.goto(`${skillsPage(team, 'RI')}/write-api-errors`)
+  await expect(page.locator('[data-project-doc]')).toHaveCount(0)
+})
+
+test('broken front matter: said in the Skill tab and the Checks tab; Replace with new front matter fixes it in the browser', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Broken', key: 'BF' })
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const made = await newSkill(team, project.id, 'write-api-errors', 'Write API errors', 'design')
+  await seedDocument(team, made.id, '---\nname: write-api-errors\ndescription: Use when a route answers 4xx.\ncategory: design\nowner: [unclosed\n---\n\n# Write API errors\n\nBody.\n')
+  expect((await skills(team, project.id))[0]!.issues).toEqual(['front_matter_invalid'])
+
+  // a Viewer is told, without the button
+  const viewer = team.people[VIEWER]!.page
+  await openSkill(viewer, team, 'BF', 'write-api-errors')
+  await skillTab(viewer).click()
+  await expect(viewer.locator('[data-skill-front-matter-problem="invalid"]')).toContainText(en('specs.skills.panel.notEditable'))
+  await expect(viewer.locator('[data-skill-replace]')).toHaveCount(0)
+
+  await openSkill(page, team, 'BF', 'write-api-errors')
+  await page.locator('[data-side-panel-tab="checks"]').click()
+  await expect(page.locator('[data-checks-panel] [data-check-code="SKILL_FRONT_MATTER_INVALID"]')).toContainText(en('specs.skills.checks.frontMatterInvalid'))
+  // typing into the front matter is refused with where to change it
+  await editorContent(page).focus()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('x')
+  await expect(page.locator('[data-edit-refused="specs.skills.usePanel"]')).toHaveText(en('specs.skills.usePanel'))
+  expect(await storedMarkdown(team, made.id)).toContain('owner: [unclosed')
+  await skillTab(page).click()
+  await expect(page.locator('[data-skill-front-matter-problem="invalid"]')).toContainText(en('specs.skills.panel.replaceHint'))
+  // what could be read leniently is shown, read only
+  await expect(skillField(page, 'description')).toHaveValue('Use when a route answers 4xx.')
+  await expect(skillField(page, 'description')).toBeDisabled()
+  await expectNoSeriousViolations(page, { include: '[data-skill-panel]' })
+  await page.locator('[data-skill-replace]').click()
+  await expect(page.locator('[data-skill-front-matter-problem]')).toHaveCount(0)
+  const fixed = await untilStored(team, made.id, (md) => readSkillFrontMatter(md).problem === null, 'the new front matter')
+  expect(readSkillFrontMatter(fixed)).toMatchObject({ name: 'write-api-errors', description: 'Use when a route answers 4xx.', category: 'design' })
+  expect(fixed).not.toContain('owner:')
+  expect(fixed).toContain('# Write API errors\n\nBody.')
+  // the fields work again, and the Viewer's tab follows
+  await skillField(page, 'category').selectOption('tests')
+  await untilStored(team, made.id, (md) => readSkillFrontMatter(md).category === 'tests', 'category tests')
+  await expect(viewer.locator('[data-skill-front-matter-problem]')).toHaveCount(0)
+  await expect(skillField(viewer, 'category')).toHaveValue('tests')
+  expect((await skills(team, project.id))[0]!.issues).toEqual([])
+})
