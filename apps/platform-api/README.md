@@ -680,14 +680,27 @@ the same as a chat that is not there, to project members, admins and other organ
 | Route | Id | Notes |
 |---|---|---|
 | `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=` | `specs.agentChats.list` | the caller's chats, newest first |
-| `POST /spec-projects/:projectId/agent-chats` `{ context?: { documentId } }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; the document must be one of the project's the person reads |
+| `POST /spec-projects/:projectId/agent-chats` `{ context? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
-| `POST /agent-chats/:chatId/messages` `{ text }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute |
+| `POST /agent-chats/:chatId/messages` `{ text, context? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
 | `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
 
+- **The context** (AGT-1, context.ts): what the agent reads first. `AgentChatContext` is `{ kind: 'document', documentId,
+  headingId? }`, `{ kind: 'workItem', itemId }`, `{ kind: 'feedbackItem', itemId }`, `{ kind: 'theme', themeId }`,
+  `{ kind: 'knowledgeFile', fileId }` or `{ kind: 'page', page }` (a project tab's name). The chat keeps the one it was
+  started on (`spec_agent_chats.context`; a chat stored as `{ documentId }` reads as a document); each question stores
+  its own in `spec_agent_chat_messages.context` (migration 0093; a document's may carry the passage the person
+  selected, `{ exact, prefix?, suffix? }`), `{}` for none and null for questions from before. `readableContext` checks
+  that the target is the chat's project's (a knowledge file may be the organisation's), not deleted (a work item of a
+  deleted spec neither) and the person's to read (`documentAccess`, `knowledge.read` with `specs.knowledge` on); any
+  other answers 404 `not_found`, on create and send alike, and nothing is stored. The turn reads it again as the person
+  (`promptContextOf`) and puts it first in the instructions inside its `<untrusted_…>` tag: a work item with its
+  description, a feedback item with its theme (never its submitter), a theme with its newest 20 items, a knowledge
+  file's text, a page's name; a heading the document no longer has is left out. A follow-up (`followUp`) carries the
+  context only when it changed since the person's previous question, or when they may no longer read it.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's
@@ -722,7 +735,8 @@ the same as a chat that is not there, to project members, admins and other organ
   suggestions only on documents the person reads, work items with their spec only when it is one of the chat's project;
   ids `p1`…); its markers become citations (citations.ts: a document the person reads, with a heading's slug as the
   block and where its chip leads, the spec's slug or the project document's name; a knowledge file they may read; a file of a repository connected to the project, linked at the commit the turn
-  read). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
+  read; AGT-1's `[item:NC-12]`, a work item of the chat's project by its key, while the person has a role there and its
+  spec is not deleted). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
   model.
 - **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref
   `agent-chat:<chatId>`); Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then

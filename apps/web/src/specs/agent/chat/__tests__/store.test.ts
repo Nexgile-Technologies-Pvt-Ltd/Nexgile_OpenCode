@@ -16,7 +16,7 @@ const Q = '01a2273d-97a2-7000-9e62-0000000000b1'
 const A = '01a2273d-97a2-7000-9e62-0000000000b2'
 const AT = '2026-12-04T10:00:00.000Z'
 
-const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: 'How does sign-in work?', context: {}, messageCount: 0, streaming: false, createdAt: AT, updatedAt: AT, ...over })
+const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: 'How does sign-in work?', context: null, messageCount: 0, streaming: false, createdAt: AT, updatedAt: AT, ...over })
 const message = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
   id: A,
   chatId: CHAT,
@@ -162,7 +162,7 @@ describe('asking', () => {
     expect(await store.send()).toBe(true)
     store.setDraft('And?')
     expect(await store.send()).toBe(false)
-    expect(calls).toEqual([`specs.agentChats.create {"context":{"documentId":"${OTHER}"}}`, 'specs.agentChats.send {"text":"Why?"}'])
+    expect(calls).toEqual([`specs.agentChats.create {"context":{"kind":"document","documentId":"${OTHER}"}}`, 'specs.agentChats.send {"text":"Why?"}'])
     store.stop()
   })
 

@@ -14,6 +14,10 @@
  * `specs.agent_chat`, retention, the OPS-07 deletion step and the personal export, the internal agent token (issue,
  * verify, revoke, expiry, scope and life limits, hidden from Connected apps), and that no question, answer or token
  * reaches a log line or an audit row.
+ *
+ * AGT-1 (#638): the chat's typed context (a document with its heading, a work item, a feedback item, a theme, a
+ * knowledge file, a list page; the shape chats had before), the read checks that answer 404 for a target the person
+ * cannot read, a question's own context, and `[item:KEY]` citations.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -28,7 +32,10 @@ import { listGrants } from '../../../modules/oauth/grants.ts'
 import type { ExportPartContext } from '../../../privacy/export-job.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
+import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { keyOf } from '../../work-items/records.ts'
+import { createWorkItem } from '../../work-items/service.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
 import { agentChatsPersonalPart, deleteAgentChatsOf, purgeAgentChats } from '../privacy.ts'
 import { finishTurn, type AgentChatEnv, type AgentChatTurnStart } from '../service.ts'
@@ -72,10 +79,12 @@ let specId = ''
 let docId = ''
 let otherDocId = ''
 let knowledgeId = ''
+/** AGT-1's targets: in the chat's project, and in the other project. */
+const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost', Person>
-const flag = { on: true }
+const flag = { on: true, knowledge: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 const started: AgentChatTurnStart[] = []
@@ -103,6 +112,7 @@ beforeAll(async () => {
   for (const p of [P.editor2, P.limits, P.cost]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
+  let doomedSpecId = ''
 
   const installationId = Bun.randomUUIDv7()
   const gitRepositoryId = Bun.randomUUIDv7()
@@ -130,11 +140,52 @@ beforeAll(async () => {
       otherProjectId = other.id
       const otherSpec = await createSpec(tx, sctx, actor, other.id, { name: 'Billing', type: 'feature', markdown: { requirements: '# Requirements Document: Billing\n' } })
       otherDocId = otherSpec.documents.find((d) => d.kind === 'requirements')!.id
+
+      // AGT-1: a work item, a feedback item in a theme, in each project; an item of a spec that is then deleted
+      const wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+      const item = await createWorkItem(tx, wctx, actor, project.id, { title: 'Ask for the code', specId, description: { purpose: 'The second step.', acceptance: ['A wrong code is refused'], outOfScope: '' } })
+      T.itemId = item.id
+      T.itemKey = keyOf(item)
+      const otherItem = await createWorkItem(tx, wctx, actor, other.id, { title: 'Charge the card' })
+      T.otherItemId = otherItem.id
+      T.otherItemKey = keyOf(otherItem)
+      const doomed = await createSpec(tx, sctx, actor, project.id, { name: 'Doomed', type: 'feature', markdown: { requirements: '# Requirements Document: Doomed\n' } })
+      const gone = await createWorkItem(tx, wctx, actor, project.id, { title: 'Gone with its spec', specId: doomed.spec.id })
+      T.deletedSpecItemId = gone.id
+      T.deletedSpecItemKey = keyOf(gone)
+      doomedSpecId = doomed.spec.id
+      const at = new Date(w.clock.now)
+      const newFeedback = (pid: string, title: string) =>
+        insertFeedbackItem(tx, { projectId: pid, title, body: 'The code arrives late.', source: 'member', submitter: { kind: 'member', userId: P.viewer.userId }, metadata: {}, now: at })
+      const theme = await insertTheme(tx, { projectId: project.id, title: 'Slow codes', description: 'Codes that arrive late', createdBy: P.owner.userId, now: at })
+      T.themeId = theme.id
+      const fb = await newFeedback(project.id, 'My code took a minute')
+      T.feedbackId = fb.id
+      await writeItemTriage(tx, fb.id, { status: 'planned', themeId: theme.id, duplicateOf: null }, at)
+      T.otherFeedbackId = (await newFeedback(other.id, 'Invoices are late')).id
+      T.otherThemeId = (await insertTheme(tx, { projectId: other.id, title: 'Invoices', description: null, createdBy: P.owner.userId, now: at })).id
     },
     { userId: P.owner.userId },
   )
+  await w.t.admin`update specs set deleted_at = ${new Date(w.clock.now)} where id = ${doomedSpecId}`
   knowledgeId = Bun.randomUUIDv7()
+  T.orgFileId = Bun.randomUUIDv7()
+  T.otherFileId = Bun.randomUUIDv7()
+  T.deletedFileId = Bun.randomUUIDv7()
   await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${knowledgeId}, ${A}, ${projectId}, 'Glossary.md', 'note', 'ready', ${P.owner.userId})`
+  await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${T.orgFileId}, ${A}, null, 'Style guide.md', 'note', 'ready', ${P.owner.userId})`
+  await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${T.otherFileId}, ${A}, ${otherProjectId}, 'Prices.md', 'note', 'ready', ${P.owner.userId})`
+  await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${T.deletedFileId}, ${A}, ${projectId}, 'Old.md', 'note', 'deleted', ${P.owner.userId})`
+  await w.t.db.withOrg(
+    B,
+    async (tx) => {
+      const actorB = { userId: P.outsider.userId, source: 'person' as const }
+      const projectB = await createProject(tx, sctx, actorB, { name: 'Globex', key: 'AGB', description: 'SAG-09', visibility: 'private' })
+      const specB = await createSpec(tx, sctx, actorB, projectB.id, { name: 'Theirs', type: 'feature', markdown: { requirements: '# Requirements Document: Theirs\n' } })
+      T.orgBDocId = specB.documents.find((d) => d.kind === 'requirements')!.id
+    },
+    { userId: P.outsider.userId },
+  )
 
   api = w.app()
   apps.push(api)
@@ -156,7 +207,7 @@ beforeAll(async () => {
     ...base,
     config: cfg,
     now: () => w.clock.now,
-    flagEnabled: () => flag.on,
+    flagEnabled: (key) => (key === 'specs.knowledge' ? flag.knowledge : flag.on),
     get startTurn() {
       return runnerOn ? (t: AgentChatTurnStart) => void started.push(t) : undefined
     },
@@ -187,14 +238,14 @@ beforeEach(() => {
 const chatsPath = (orgId = A, project = projectId) => `/api/v1/orgs/${orgId}/spec-projects/${project}/agent-chats`
 const chatPath = (id: string, orgId = A) => `/api/v1/orgs/${orgId}/agent-chats/${id}`
 
-async function newChat(who: Person, context?: { documentId: string }, app = api): Promise<string> {
+async function newChat(who: Person, context?: Record<string, unknown>, app = api): Promise<string> {
   const res = await app.call(who, 'POST', chatsPath(), context ? { context } : {})
   if (res.status !== 201) throw new Error(`create answered ${res.status} ${res.text}`)
   return res.body.chat.id as string
 }
 
-async function send(who: Person, chatId: string, text: string, headers?: Record<string, string>, app = api): Promise<Answer> {
-  return app.call(who, 'POST', `${chatPath(chatId)}/messages`, { text }, headers)
+async function send(who: Person, chatId: string, text: string, headers?: Record<string, string>, app = api, extra: Record<string, unknown> = {}): Promise<Answer> {
+  return app.call(who, 'POST', `${chatPath(chatId)}/messages`, { text, ...extra }, headers)
 }
 
 async function sent(who: Person, chatId: string, text: string): Promise<SentAgentChatMessage> {
@@ -239,10 +290,11 @@ describe('starting and reading chats', () => {
   })
 
   test("a document of another project, one the person cannot read, or a project that is not there is refused", async () => {
+    // AGT-1: a target the person may not use is not found, as one that is not there (it was 400 before)
     const other = await api.call(P.owner, 'POST', chatsPath(), { context: { documentId: otherDocId } })
-    expect([other.status, other.body.error.code, other.body.error.details?.[0]?.path]).toEqual([400, 'validation_failed', 'body.context.documentId'])
+    expect([other.status, other.body.error.code]).toEqual([404, 'not_found'])
     const unknown = await api.call(P.editor, 'POST', chatsPath(), { context: { documentId: Bun.randomUUIDv7() } })
-    expect(unknown.status).toBe(400)
+    expect(unknown.status).toBe(404)
     expect((await api.call(P.editor, 'POST', chatsPath(A, Bun.randomUUIDv7()), {})).status).toBe(404)
     // the editor is no member of the other private project
     expect((await api.call(P.editor, 'POST', chatsPath(A, otherProjectId), {})).status).toBe(404)
@@ -310,6 +362,170 @@ describe('starting and reading chats', () => {
     expect(second.body.items.map((x: { id: string }) => x.id)).toEqual([mine[1]])
     const bad = await api.call(P.editor2, 'GET', `${chatsPath()}?cursor=not-a-cursor`)
     expect([bad.status, bad.body.error.details?.[0]?.path]).toEqual([400, 'query.cursor'])
+  })
+})
+
+// ── AGT-1: what a chat and a question are about ─────────────────────────────
+
+describe('AGT-1: the context of a chat and of a question', () => {
+  const chatCount = async () => ((await w.t.admin`select count(*)::int as n from spec_agent_chats where org_id = ${A}`) as Array<{ n: number }>)[0]!.n
+  const messageCount = async (chatId: string) => ((await w.t.admin`select count(*)::int as n from spec_agent_chat_messages where chat_id = ${chatId}`) as Array<{ n: number }>)[0]!.n
+  const create = (who: Person, context: unknown) => api.call(who, 'POST', chatsPath(), { context })
+  /** Ends the streaming answer, so the next question may be sent. */
+  const finish = async (messageId: string) => {
+    if (!(await finishTurn(env, { orgId: A, messageId, status: 'done', text: 'OK', usage: { costUsd: 0.001 } }))) throw new Error('the turn did not finish')
+  }
+
+  test('each kind of target starts a chat, for a viewer too, and comes back on it; the shape from before AGT-1 is a document', async () => {
+    const contexts = [
+      { kind: 'document', documentId: docId, headingId: 'requirement-1-two-steps' },
+      { kind: 'document', documentId: docId },
+      { kind: 'workItem', itemId: T.itemId },
+      { kind: 'feedbackItem', itemId: T.feedbackId },
+      { kind: 'theme', themeId: T.themeId },
+      { kind: 'knowledgeFile', fileId: knowledgeId },
+      // a file of the organisation: every project reads those
+      { kind: 'knowledgeFile', fileId: T.orgFileId },
+      { kind: 'page', page: 'feedback' },
+    ]
+    for (const context of contexts) {
+      const res = await create(P.viewer, context)
+      expect([res.status, res.body.chat?.context]).toEqual([201, context])
+      expect((await detail(P.viewer, res.body.chat.id)).chat.context as unknown).toEqual(context)
+    }
+    const legacy = await create(P.viewer, { documentId: docId })
+    expect([legacy.status, legacy.body.chat.context]).toEqual([201, { kind: 'document', documentId: docId }])
+    const none = await create(P.viewer, {})
+    expect([none.status, none.body.chat.context]).toEqual([201, null])
+    // a chat stored before AGT-1 ({ documentId }) is read as a document; the list's document filter finds both shapes
+    await w.t.admin`update spec_agent_chats set context = ${JSON.stringify({ documentId: docId })}::text::jsonb where id = ${legacy.body.chat.id}`
+    expect((await detail(P.viewer, legacy.body.chat.id)).chat.context).toEqual({ kind: 'document', documentId: docId })
+    const onDoc = await api.call(P.viewer, 'GET', `${chatsPath()}?documentId=${docId}&limit=100`)
+    const ids = onDoc.body.items.map((x: { id: string }) => x.id)
+    expect(ids).toContain(legacy.body.chat.id)
+    expect(onDoc.body.items.filter((x: { context: { kind?: string } | null }) => x.context?.kind !== 'document')).toEqual([])
+  })
+
+  test('a target of another project or organisation, a deleted one, a wrong kind or a made-up id is not found, and no chat is stored', async () => {
+    const refused = [
+      { kind: 'document', documentId: otherDocId },
+      { kind: 'document', documentId: T.orgBDocId },
+      { kind: 'document', documentId: Bun.randomUUIDv7() },
+      { kind: 'workItem', itemId: T.otherItemId },
+      { kind: 'workItem', itemId: T.deletedSpecItemId },
+      { kind: 'workItem', itemId: T.feedbackId },
+      { kind: 'feedbackItem', itemId: T.otherFeedbackId },
+      { kind: 'feedbackItem', itemId: T.itemId },
+      { kind: 'theme', themeId: T.otherThemeId },
+      { kind: 'theme', themeId: T.feedbackId },
+      { kind: 'knowledgeFile', fileId: T.otherFileId },
+      { kind: 'knowledgeFile', fileId: T.deletedFileId },
+      { kind: 'knowledgeFile', fileId: Bun.randomUUIDv7() },
+    ]
+    const before = await chatCount()
+    // the organisation's owner may read the other project: the target must be in the chat's own project
+    for (const context of refused) {
+      const res = await create(P.owner, context)
+      expect([context, res.status, res.body.error?.code]).toEqual([context, 404, 'not_found'])
+    }
+    // knowledge files while specs.knowledge is off for the organisation
+    flag.knowledge = false
+    try {
+      expect((await create(P.owner, { kind: 'knowledgeFile', fileId: knowledgeId })).status).toBe(404)
+      expect((await create(P.owner, { kind: 'knowledgeFile', fileId: T.orgFileId })).status).toBe(404)
+    } finally {
+      flag.knowledge = true
+    }
+    expect(await chatCount()).toBe(before)
+  })
+
+  test('a context of the wrong shape is refused with 400', async () => {
+    const bad: unknown[] = [
+      { kind: 'spreadsheet', id: docId },
+      { kind: 'document' },
+      { kind: 'workItem', itemId: T.itemKey },
+      { kind: 'page', page: 'billing' },
+      { kind: 'page', page: 'feedback', extra: 1 },
+      { kind: 'document', documentId: docId, headingId: '../etc/passwd' },
+      { kind: 'document', documentId: docId, headingId: 'x'.repeat(101) },
+      // a passage belongs to a question, not to the chat
+      { kind: 'document', documentId: docId, selection: { exact: 'code' } },
+      { documentId: 'not-a-uuid' },
+      { documentId: docId, kind: 'workItem' },
+      'document',
+      [],
+    ]
+    const before = await chatCount()
+    for (const context of bad) {
+      const res = await create(P.editor, context)
+      expect([context, res.status, res.body.error?.code]).toEqual([context, 400, 'validation_failed'])
+    }
+    expect(await chatCount()).toBe(before)
+  })
+
+  test("a question takes its own context, the chat's when it names none, none with null; a forged one is not found and stores nothing", async () => {
+    const chatContext = { kind: 'workItem', itemId: T.itemId }
+    const chatId = await newChat(P.editor, chatContext)
+    const onDoc = { kind: 'document', documentId: docId, headingId: 'requirement-1-two-steps', selection: { exact: 'one-time code', prefix: 'ask for a ', suffix: ' after the' } }
+    // the largest passage, in characters JSON writes six to a character
+    const widest = { kind: 'document', documentId: docId, selection: { exact: '\u0001'.repeat(2000), prefix: '\u0002'.repeat(64), suffix: '\u0003'.repeat(64) } }
+    const asked: unknown[] = []
+    for (const extra of [{}, { context: onDoc }, { context: null }, { context: { kind: 'page', page: 'items' } }, { context: widest }]) {
+      const res = await send(P.editor, chatId, kept(`Question ${Bun.randomUUIDv7()}`), undefined, api, extra)
+      expect(res.status).toBe(202)
+      await finish(SentAgentChatMessage.parse(res.body).messageId)
+      asked.push('context' in extra ? extra.context : chatContext)
+    }
+    const count = await messageCount(chatId)
+    for (const [context, status] of [
+      [{ kind: 'theme', themeId: T.otherThemeId }, 404],
+      [{ kind: 'document', documentId: otherDocId, selection: { exact: 'Billing' } }, 404],
+      [{ kind: 'workItem', itemId: T.deletedSpecItemId }, 404],
+      [{ kind: 'page', page: 'nowhere' }, 400],
+      [{ kind: 'document', documentId: docId, selection: { exact: '' } }, 400],
+      [{ kind: 'document', documentId: docId, selection: { exact: 'x'.repeat(2001) } }, 400],
+    ] as const) {
+      const res = await send(P.editor, chatId, 'Should not be stored', undefined, api, { context })
+      expect([context, res.status]).toEqual([context, status])
+    }
+    expect(await messageCount(chatId)).toBe(count)
+    const got = await detail(P.editor, chatId)
+    expect(got.chat.context as unknown).toEqual(chatContext)
+    expect(got.messages.filter((m) => m.role === 'person').map((m) => m.context as unknown)).toEqual(asked)
+    // answers carry no context of their own
+    expect(got.messages.filter((m) => m.role === 'agent').every((m) => m.context === undefined)).toBe(true)
+    // a question stored before AGT-1 has none of its own (the chat's applies)
+    const first = got.messages.find((m) => m.role === 'person')!
+    await w.t.admin`update spec_agent_chat_messages set context = null where id = ${first.id}`
+    expect((await detail(P.editor, chatId)).messages.find((m) => m.id === first.id)!.context).toBeUndefined()
+  })
+
+  test("the chat's context is not taken for a question once the person may no longer read it", async () => {
+    const chatId = await newChat(P.editor, { kind: 'knowledgeFile', fileId: knowledgeId })
+    flag.knowledge = false
+    try {
+      const s = await sent(P.editor, chatId, 'And now?')
+      await finish(s.messageId)
+      const refused = await send(P.editor, chatId, 'This file?', undefined, api, { context: { kind: 'knowledgeFile', fileId: knowledgeId } })
+      expect(refused.status).toBe(404)
+    } finally {
+      flag.knowledge = true
+    }
+    const got = await detail(P.editor, chatId)
+    expect(got.messages.filter((m) => m.role === 'person').map((m) => m.context)).toEqual([null])
+    // the chat keeps its context: it applies again when the person may read it
+    expect(got.chat.context).toEqual({ kind: 'knowledgeFile', fileId: knowledgeId })
+  })
+
+  test('a work item citation leads to an item of the chat\'s project only, by its key in any case', async () => {
+    const text = `Track it in [item:${T.itemKey}] and [item:${T.itemKey.toLowerCase()}]. Not here: [item:${T.otherItemKey}], [item:AGC-999999999], [item:${T.deletedSpecItemKey}], [item:not a key].`
+    const { message } = await answered(P.viewer, text)
+    expect(message.citations).toEqual([
+      { kind: 'item', marker: `[item:${T.itemKey}]`, itemId: T.itemId, key: T.itemKey, title: 'Ask for the code' },
+      { kind: 'item', marker: `[item:${T.itemKey.toLowerCase()}]`, itemId: T.itemId, key: T.itemKey, title: 'Ask for the code' },
+    ])
+    for (const gone of [T.otherItemKey, 'AGC-999999999', T.deletedSpecItemKey, 'not a key']) expect(message.text).not.toContain(gone)
+    expect(message.text).toContain(`[item:${T.itemKey}]`)
   })
 })
 
@@ -434,7 +650,7 @@ describe('an answer that ends', () => {
     expect(message.text).not.toContain(otherDocId)
     expect(message.text).not.toContain('someone/else')
     expect(message.text).toContain(`[doc:${docId}#requirement-1-two-steps]`)
-    const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : ['code', c.repository, c.url]))
+    const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : c.kind === 'code' ? ['code', c.repository, c.url] : ['item', c.key, c.title]))
     // M3: where the chip leads (a spec document by its spec's slug; a project document would carry its name)
     expect(message.citations.find((c) => c.kind === 'doc')).toMatchObject({ specSlug: expect.stringMatching(/^[a-z0-9][a-z0-9-]*$/), documentName: null })
     expect(cites).toEqual([

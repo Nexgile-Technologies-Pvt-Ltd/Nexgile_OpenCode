@@ -80,6 +80,17 @@ describe('citations', () => {
     expect(citationLabel(kb)).toBe('Security handbook › Lockout')
   })
 
+  test('AGT-1: an item chip leads to the work item by its key and reads its key and title', () => {
+    const item = { kind: 'item' as const, marker: '[item:AGT-12]', itemId: DOC, key: 'AGT-12', title: 'Ask for the code' }
+    expect(citationHref(item, place)).toBe('/o/acme/specs/AGT/items/AGT-12')
+    expect(citationHref(item, null)).toBeNull()
+    expect(citationLabel(item)).toBe('AGT-12 Ask for the code')
+    const html = render(createElement(AnswerMarkdown, { text: `Track it in ${item.marker}.`, citations: [item], place }))
+    expect(html).toContain('href="/o/acme/specs/AGT/items/AGT-12"')
+    expect(html).toContain('AGT-12 Ask for the code')
+    expect(html).not.toContain('[item:')
+  })
+
   test('a code chip is a link only to an http(s) address without ..', () => {
     expect(citationHref(code('https://github.com/acme/app/blob/abc/src/lock.ts#L12'), place)).toBe('https://github.com/acme/app/blob/abc/src/lock.ts#L12')
     expect(citationHref(code('https://github.com/acme/app/blob/abc/../x', '../x'), place)).toBeNull()
@@ -94,6 +105,9 @@ describe('citations', () => {
 describe('a streaming answer', () => {
   test('its raw markers, a marker still arriving and its proposals block are hidden', () => {
     expect(visibleAnswerText(`Two steps [doc:${DOC}#a] then [kb:x`, true)).toBe('Two steps then ')
+    // AGT-1: a work item's marker, whole or still arriving
+    expect(visibleAnswerText('Track it [item:AGT-12]. Also [ite', true)).toBe('Track it. Also ')
+    expect(visibleAnswerText('Also [item:AG', true)).toBe('Also ')
     expect(visibleAnswerText('Done.\n\n```json\n{"proposals": [', true)).toBe('Done.')
     expect(visibleAnswerText(`Kept [doc:${DOC}#a]`, false)).toBe(`Kept [doc:${DOC}#a]`)
   })

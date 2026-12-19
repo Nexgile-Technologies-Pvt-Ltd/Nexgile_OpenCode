@@ -18,7 +18,7 @@ import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { parseCommentInline, type CommentInline } from '../../comments/markdown'
-import { knowledgePath, projectDocPath, specPath, SPEC_DOCUMENT_KINDS } from '../../paths'
+import { knowledgePath, projectDocPath, specPath, SPEC_DOCUMENT_KINDS, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
 
@@ -28,10 +28,10 @@ export type AnswerBlock =
   | { type: 'list'; ordered: boolean; items: AnswerInline[][] }
   | { type: 'code'; text: string }
 
-/** A marker as the prompt asks for it (`[doc:…]`, `[kb:…]`, `[code:…]`), with the space before it. */
-const MARKER = /[ \t]*\[(?:doc|kb|code):[^\]\n]{1,600}\]/g
+/** A marker as the prompt asks for it (`[doc:…]`, `[kb:…]`, `[code:…]`, `[item:…]`), with the space before it. */
+const MARKER = /[ \t]*\[(?:doc|kb|code|item):[^\]\n]{1,600}\]/g
 /** The start of a marker at the very end of streaming text (the rest has not arrived yet). */
-const PARTIAL_MARKER = /\[(?:d(?:o(?:c)?)?|k(?:b)?|c(?:o(?:d(?:e)?)?)?)?(?::[^\]\n]{0,600})?$/
+const PARTIAL_MARKER = /\[(?:d(?:o(?:c)?)?|k(?:b)?|c(?:o(?:d(?:e)?)?)?|i(?:t(?:e(?:m)?)?)?)?(?::[^\]\n]{0,600})?$/
 /** Placeholders for citations inside the text while it is read (never typed by anyone: a NUL). */
 const SLOT = /\u0000(\d{1,3})\u0000/g
 
@@ -144,16 +144,19 @@ export function citationHref(c: AgentChatCitation, place: ChatPlace | null): str
   }
   if (!place) return null
   if (c.kind === 'kb') return knowledgePath(place.orgSlug, place.projectKey)
+  // AGT-1: a work item of the chat's project
+  if (c.kind === 'item') return workItemPath(place.orgSlug, place.projectKey, c.key)
   const hash = c.blockId ? `#${encodeURIComponent(c.blockId)}` : ''
   if (c.specSlug && (SPEC_DOCUMENT_KINDS as readonly string[]).includes(c.documentKind)) return `${specPath(place.orgSlug, place.projectKey, c.specSlug, c.documentKind as SpecDocKind)}${hash}`
   if (c.documentName) return `${projectDocPath(place.orgSlug, place.projectKey, c.documentName)}${hash}`
   return null
 }
 
-/** A chip's words: the document and its heading, the knowledge file and its section, or the file and its line. */
+/** A chip's words: the document and its heading, the knowledge file and its section, the file and its line, or the work item's key and title. */
 export function citationLabel(c: AgentChatCitation): string {
   if (c.kind === 'code') return `${c.repository}/${c.path}${c.line ? `:${c.line}` : ''}`
   if (c.kind === 'kb') return c.section ? `${c.title} › ${c.section}` : c.title
+  if (c.kind === 'item') return `${c.key} ${c.title}`
   const doc = c.specName ? `${c.specName} › ${c.title}` : c.title
   return c.blockId ? `${doc} › ${c.blockId}` : doc
 }

@@ -8,7 +8,8 @@
  *   (`agentChatHeadingSlugs`); a slug the document has no heading for keeps the citation, pointing at the document;
  * - a knowledge file: `knowledge.read` on it (SAG-02's rules), and the file not deleted;
  * - code: a repository connected to the chat's project (not removed), as `<owner>/<name>` in any case; the link is the
- *   file on its host at the commit the turn read, else the repository's default branch.
+ *   file on its host at the commit the turn read, else the repository's default branch;
+ * - a work item (AGT-1, `[item:NC-12]`): an item of the chat's project, by its key, while the person has a role there.
  *
  * Everything else is dropped, and its marker is removed from the text (so no id of something the person cannot see
  * stays behind). Lookups are made once per document, file and project.
@@ -17,7 +18,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
-import { documentAccess } from '../authz.ts'
+import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
 
 export interface CitationReader {
   userId: string
@@ -82,6 +83,8 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
   const docs = new Map<string, DocInfo | null>()
   const files = new Map<string, string | null>()
   let repos: Map<string, RepoInfo> | null = null
+  const items = new Map<string, { id: string; title: string } | null>()
+  let viewsProject: boolean | null = null
 
   for (const c of parsed) {
     if ('invalid' in c) {
@@ -115,6 +118,15 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
         continue
       }
       citations.push({ kind: 'kb', marker: c.marker, fileId: c.fileId, section: c.section === null ? null : fitText(c.section, 200), title: fitText(name, 300) })
+    } else if (c.kind === 'item') {
+      viewsProject ??= await mayViewProject(tx, who)
+      if (viewsProject && !items.has(c.key)) items.set(c.key, await projectItem(tx, who.projectId, c.key))
+      const item = viewsProject ? items.get(c.key) : null
+      if (!item) {
+        dropped.add(c.marker)
+        continue
+      }
+      citations.push({ kind: 'item', marker: c.marker, itemId: item.id, key: c.key, title: fitText(item.title, 300) })
     } else {
       repos ??= await projectRepositories(tx, who.projectId)
       const repo = repos.get(c.repository.toLowerCase())
@@ -138,6 +150,26 @@ async function readableDocument(tx: OrgTx, userId: string, documentId: string): 
   const row = rows[0]
   if (!row) return null
   return { documentId, kind: row.kind, title: row.title, specId: row.specId, specName: row.specName, specSlug: row.specSlug, documentName: row.documentName, slugs: new Set(agentChatHeadingSlugs(row.markdown ?? '')) }
+}
+
+/** The person still has a role on the chat's project (which reads its work items), and it is not archived. */
+async function mayViewProject(tx: OrgTx, who: CitationReader): Promise<boolean> {
+  const project = await findLiveProject(tx, who.projectId)
+  return project !== null && (await effectiveRole(tx, { userId: who.userId }, project)) !== null
+}
+
+/**
+ * The work item `key` (`NC-12`) of the project, or null (another project's key, no such number, or an item of a deleted
+ * spec, which work items treat as not found).
+ */
+async function projectItem(tx: OrgTx, projectId: string, key: string): Promise<{ id: string; title: string } | null> {
+  const dash = key.lastIndexOf('-')
+  const rows = await tx.named('specs.agent_chat.citation_item')<{ id: string; title: string }>`
+    select w.id, w.title from work_items w join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
+    left join specs s on s.id = w.spec_id and s.org_id = w.org_id
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and p.key = ${key.slice(0, dash)}
+      and w.number = ${Number(key.slice(dash + 1))} and s.deleted_at is null`
+  return rows[0] ?? null
 }
 
 async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string): Promise<string | null> {

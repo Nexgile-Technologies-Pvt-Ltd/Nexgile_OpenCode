@@ -133,6 +133,7 @@ interface MessageExportRow {
   tools_unreachable: boolean
   cost_usd: string | null
   model: string | null
+  context: unknown
   created_at: Date
   finished_at: Date | null
 }
@@ -160,7 +161,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
-                 m.cost_usd::text as cost_usd, m.model, m.created_at, m.finished_at
+                 m.cost_usd::text as cost_usd, m.model, m.context, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by m.created_at, m.id`
@@ -195,6 +196,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           toolsUnreachable: m.tools_unreachable,
           costUsd: m.cost_usd === null ? null : Number(m.cost_usd),
           model: m.model,
+          // AGT-1: what a question was about (null for answers and for questions from before AGT-1)
+          context: m.context ?? null,
           createdAt: iso(m.created_at),
           finishedAt: iso(m.finished_at),
         })),

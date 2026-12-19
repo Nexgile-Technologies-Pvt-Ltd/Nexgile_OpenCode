@@ -24,7 +24,16 @@
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import { AGENT_CHAT_PROMPT_DOCUMENT_CHARS, buildAgentChatInstructions, renderAgentChatTurn, type AgentChatPromptDocument, type AgentChatTurnMessage } from '@nexgile/shared/specs/agent-chat-prompt'
+import {
+  AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
+  agentChatContextLines,
+  agentChatHeadingSlugs,
+  buildAgentChatInstructions,
+  renderAgentChatTurn,
+  type AgentChatPromptContext,
+  type AgentChatPromptDocument,
+  type AgentChatTurnMessage,
+} from '@nexgile/shared/specs/agent-chat-prompt'
 import { specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
@@ -34,6 +43,7 @@ import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
@@ -177,6 +187,29 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
   return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
 }
 
+/** The prompt's context from what `promptContextOf` read: a document with the text `promptDocuments` read for it. */
+function promptContext(loaded: LoadedContext | null, document: AgentChatPromptDocument | null): AgentChatPromptContext | null {
+  if (!loaded) return null
+  if (loaded.kind !== 'document') return loaded
+  // the document may have gone, or the person may not read documents any more
+  if (!document || document.id !== loaded.documentId) return null
+  // a heading the document no longer has is left out (a document without its text keeps it: the agent reads it)
+  const heading = loaded.headingId && (document.markdown === null || agentChatHeadingSlugs(document.markdown).includes(loaded.headingId)) ? loaded.headingId : null
+  return { kind: 'document', document, headingId: heading, selection: loaded.selection }
+}
+
+/**
+ * For a follow-up in a session that holds the chat: what the person looks at now, as the prompt says it, when it is not
+ * what they looked at for their last question. A document the session read already comes without its text again; a
+ * question without a context, or with one the person may no longer read, is about nothing in particular (so the session
+ * does not answer about what it was shown before).
+ */
+function contextChange(context: AgentChatPromptContext | null, before: MessageContext | null): string[] {
+  if (!context) return ['## Where the person is', '', 'This question is not about a particular page, document or item.', '']
+  const sameDocument = context.kind === 'document' && before?.kind === 'document' && before.documentId === context.document.id
+  return agentChatContextLines(context, { documentText: (d) => (sameDocument ? '' : (d.markdown ?? '').slice(0, AGENT_CHAT_PROMPT_DOCUMENT_CHARS)) })
+}
+
 type Prepared =
   | { kind: 'final' }
   | { kind: 'gone'; detail: string }
@@ -211,17 +244,28 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
       const facts = await projectRunnerFacts(tx, project.id)
-      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, chat.context.documentId ?? null) : { context: null, others: [] }
       const all = await readMessages(tx, chat.id)
       const question = all.find((m) => m.id === turn.questionId)
       if (!question) return { kind: 'gone', detail: 'question_gone' }
+      // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
+      const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }) }
+      const asked = question.context === undefined ? chat.context : question.context
+      const loaded = asked ? await promptContextOf(tx, reader, asked) : null
+      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null) : { context: null, others: [] }
+      const context = promptContext(loaded, docs.context)
+      // a session that holds the chat gets what the person looks at now when it changed since their last question, or
+      // when they may no longer read it
+      const before = [...all].reverse().find((m) => m.role === 'person' && m.createdAt < question.createdAt && m.id !== question.id)
+      const askedBefore = before ? (before.context === undefined ? chat.context : before.context) : null
+      const changed = !sameContext(askedBefore, asked) || (asked !== null && context === null)
+      const contextNow = before && changed ? contextChange(context, askedBefore) : null
       const messages: AgentChatTurnMessage[] = all
         .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
         .map((m) => ({ role: m.role, text: m.text }))
       messages.push({ role: 'person', text: question.text })
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
-        contextDocument: docs.context,
+        context,
         documents: docs.others,
         repositories: facts.repositoryNames,
         knowledgeAvailable: knowledge,
@@ -233,7 +277,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         messageId: turn.messageId,
         prompt: renderAgentChatTurn({ instructions: withTools, messages, continued: false }),
         promptWithoutTools: renderAgentChatTurn({ instructions: withoutTools, messages, continued: false }),
-        followUp: renderAgentChatTurn({ instructions: withTools, messages, continued: true }),
+        followUp: renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow }),
         maxCostUsd: turn.maxCostUsd,
         timeoutMs: env.config.chatTimeoutMs,
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there

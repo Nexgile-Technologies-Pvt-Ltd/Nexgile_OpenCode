@@ -21,11 +21,13 @@
  */
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
 
-export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code'] as const;
+export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item'] as const;
 export type AgentChatCitationKind = (typeof AGENT_CHAT_CITATION_KINDS)[number];
 
-/** Every marker of an answer: `[doc:…]`, `[kb:…]` or `[code:…]` on one line. */
-const MARKER = /\[(doc|kb|code):([^\]\n]{1,500})\]/g;
+/** Every marker of an answer: `[doc:…]`, `[kb:…]`, `[code:…]` or `[item:…]` (AGT-1) on one line. */
+const MARKER = /\[(doc|kb|code|item):([^\]\n]{1,500})\]/g;
+/** A work item's key (`WORK_ITEM_KEY_PATTERN` of the API). */
+const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
 const REPO_PART = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -140,6 +142,7 @@ export type ParsedAgentChatCitation =
   | { marker: string; kind: 'doc'; documentId: string; blockId: string | null }
   | { marker: string; kind: 'kb'; fileId: string; section: string | null }
   | { marker: string; kind: 'code'; repository: string; path: string; line: number | null }
+  | { marker: string; kind: 'item'; key: string }
   /** A marker that names nothing valid (a bad id, a path with `..`): the platform removes it. */
   | { marker: string; kind: AgentChatCitationKind; invalid: true };
 
@@ -165,6 +168,10 @@ function parseMarker(kind: AgentChatCitationKind, body: string, marker: string):
     const section = hash < 0 ? '' : body.slice(hash + 1).trim();
     if (!UUID.test(id) || section.length > AGENT_CHAT_PARSE_LIMITS.sectionChars) return invalid;
     return { marker, kind, fileId: id.toLowerCase(), section: section || null };
+  }
+  if (kind === 'item') {
+    const key = body.trim().toUpperCase();
+    return ITEM_KEY.test(key) ? { marker, kind, key } : invalid;
   }
   // code: <owner>/<repo>/<path>[:<line>[-<line>]]
   const m = /^(.+?)(?::([1-9][0-9]{0,7})(?:-[1-9][0-9]{0,7})?)?$/.exec(body.trim());
@@ -194,7 +201,7 @@ export function parseAgentChatCitations(text: string): ParsedAgentChatCitation[]
 /** `text` without the markers named (and the one space before each), so no dropped citation leaves its id behind. */
 export function removeAgentChatMarkers(text: string, markers: ReadonlySet<string>): string {
   if (markers.size === 0) return text;
-  return text.replace(/([ \t]?)(\[(?:doc|kb|code):[^\]\n]{1,500}\])/g, (whole: string, _space: string, marker: string) => (markers.has(marker) ? '' : whole));
+  return text.replace(/([ \t]?)(\[(?:doc|kb|code|item):[^\]\n]{1,500}\])/g, (whole: string, _space: string, marker: string) => (markers.has(marker) ? '' : whole));
 }
 
 // ── proposals ───────────────────────────────────────────────────────────────
@@ -348,10 +355,94 @@ export interface AgentChatPromptDocument {
   markdown: string | null;
 }
 
+/** A passage the person selected in a document (a quote as SPC-04 anchors it). */
+export interface AgentChatPromptSelection {
+  exact: string;
+  prefix?: string | undefined;
+  suffix?: string | undefined;
+}
+
+export interface AgentChatPromptWorkItem {
+  id: string;
+  /** `NC-12`. */
+  key: string;
+  title: string;
+  type: string;
+  status: string;
+  priority: string;
+  specName: string | null;
+  purpose: string;
+  acceptance: readonly string[];
+  outOfScope: string;
+}
+
+export interface AgentChatPromptFeedbackItem {
+  id: string;
+  number: number;
+  title: string;
+  status: string;
+  /** The title of its theme, when it has one. */
+  themeTitle: string | null;
+  /** The feedback's text (who sent it is never in the prompt). */
+  body: string;
+}
+
+export interface AgentChatPromptTheme {
+  id: string;
+  number: number;
+  title: string;
+  status: string;
+  description: string | null;
+  /** How many feedback items the theme holds, and the newest of them (`AGENT_CHAT_PROMPT_THEME_ITEMS` at most). */
+  itemCount: number;
+  items: ReadonlyArray<{ number: number; title: string }>;
+}
+
+export interface AgentChatPromptKnowledgeFile {
+  id: string;
+  name: string;
+  /** Its text (cut at `AGENT_CHAT_PROMPT_CONTEXT_CHARS`), or null when it has none yet. */
+  text: string | null;
+}
+
+/**
+ * AGT-1: what the person is looking at, first in the prompt inside its `<untrusted_…>` tag: a document (with the
+ * heading they are at and the passage they selected), a work item, a feedback item, a theme, a knowledge file, or a
+ * list page of the project (its name only).
+ */
+export type AgentChatPromptContext =
+  | { kind: 'document'; document: AgentChatPromptDocument; headingId?: string | null; selection?: AgentChatPromptSelection | null }
+  | { kind: 'workItem'; item: AgentChatPromptWorkItem }
+  | { kind: 'feedbackItem'; item: AgentChatPromptFeedbackItem }
+  | { kind: 'theme'; theme: AgentChatPromptTheme }
+  | { kind: 'knowledgeFile'; file: AgentChatPromptKnowledgeFile }
+  | { kind: 'page'; page: AgentChatPromptPage };
+
+/** The project's list pages a context names (`AGENT_CHAT_CONTEXT_PAGES` of the API), and how the prompt calls them. */
+export const AGENT_CHAT_PROMPT_PAGES = {
+  specs: 'list of specs',
+  items: 'work items',
+  feedback: 'feedback inbox',
+  product: 'product documents',
+  design: 'design documents',
+  knowledge: 'knowledge files',
+  automations: 'automations',
+  history: 'history',
+  settings: 'settings',
+} as const;
+export type AgentChatPromptPage = keyof typeof AGENT_CHAT_PROMPT_PAGES;
+
+/** Characters of a work item's, feedback item's, theme's or knowledge file's text the context carries at most. */
+export const AGENT_CHAT_PROMPT_CONTEXT_CHARS = 30_000;
+/** Feedback items of a theme the context lists at most (the newest). */
+export const AGENT_CHAT_PROMPT_THEME_ITEMS = 20;
+
 export interface AgentChatPromptInput {
   /** `orgSlug`: the tools name an organisation by its slug, never its id. */
   project: { name: string; key: string; orgId: string; orgSlug: string; projectId: string };
-  /** The document the chat was started on: always in the prompt with its text. */
+  /** AGT-1: what the person is looking at (the question's context, else the chat's); first in the prompt. */
+  context?: AgentChatPromptContext | null;
+  /** The document the chat was started on: always in the prompt with its text (`context` of kind `document` when `context` is absent). */
   contextDocument?: AgentChatPromptDocument | null;
   /** The project's other documents: ids and titles, and their text when the tools are not reachable. */
   documents: AgentChatPromptDocument[];
@@ -437,7 +528,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     'Cite the source of each claim right after it, with one of these markers:',
     '- `[doc:<document id>#<heading>]` for a document, where `<heading>` is the slug of the heading above the passage: its words in lower case joined by hyphens ("### Requirement 3: Account lockout" is `requirement-3-account-lockout`). Leave `#<heading>` out when there is none.',
   );
-  if (input.knowledgeAvailable) lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under.');
+  const context = contextOf(input);
+  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under.');
+  lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.repositories.length > 0) lines.push('- `[code:<owner>/<repo>/<path>:<line>]` for code, with the path from the repository\'s root, such as `[code:acme/app/src/auth/lockout.ts:42]`.');
   lines.push(
     'Use only ids the tools or this prompt gave you. Never write a marker for something you did not read.',
@@ -467,18 +560,111 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     budget -= text.length;
     return text.length < d.markdown.length ? `${text}\n[… the rest of this document is not included]` : text;
   };
-  if (input.contextDocument) {
-    lines.push('## The document this chat is about', '');
-    lines.push(...documentTag(input.contextDocument, take(input.contextDocument) ?? ''), '');
-  }
+  if (context) lines.push(...agentChatContextLines(context, { documentText: (d) => take(d) ?? '' }));
+  const contextDocumentId = context?.kind === 'document' ? context.document.id : null;
   for (const d of input.documents) {
-    if (input.contextDocument && d.id === input.contextDocument.id) continue;
+    if (d.id === contextDocumentId) continue;
     docs.push(...documentTag(d, input.toolsAvailable ? null : take(d)));
   }
   if (docs.length > 0) {
     lines.push(input.toolsAvailable ? '## The project\'s documents (read them with read_spec_document)' : '## The project\'s documents', '', ...docs, '');
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** The context of `input`: `context`, else `contextDocument` as a document context. */
+function contextOf(input: Pick<AgentChatPromptInput, 'context' | 'contextDocument'>): AgentChatPromptContext | null {
+  if (input.context !== undefined) return input.context;
+  return input.contextDocument ? { kind: 'document', document: input.contextDocument } : null;
+}
+
+/** `text` cut at `max` characters, saying so. */
+function within(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max)}\n[… the rest is not included]`;
+}
+
+/**
+ * The prompt's section for what the person is looking at (AGT-1): a heading, then the target inside its
+ * `<untrusted_…>` tag with any closing tag in its text made harmless. `documentText` gives a document's text as the
+ * budget allows ('' for none: then only its tag, the agent reads it with its tools).
+ */
+export function agentChatContextLines(context: AgentChatPromptContext, opts: { documentText: (d: AgentChatPromptDocument) => string }): string[] {
+  const max = AGENT_CHAT_PROMPT_CONTEXT_CHARS;
+  switch (context.kind) {
+    case 'document': {
+      const text = opts.documentText(context.document);
+      const lines = ['## The document this chat is about', '', ...documentTag(context.document, text || null), ''];
+      const heading = context.headingId ? agentChatHeadingSlug(context.headingId) : '';
+      if (heading) lines.push(`The person is at the heading \`#${heading}\` of this document.`, '');
+      if (context.selection && context.selection.exact.trim()) {
+        const attrs = [`document="${untrustedAttr(context.document.id)}"`];
+        if (context.selection.prefix) attrs.push(`before="${untrustedAttr(context.selection.prefix)}"`);
+        if (context.selection.suffix) attrs.push(`after="${untrustedAttr(context.selection.suffix)}"`);
+        lines.push(
+          'The person selected this passage of the document; their question is about it. Cite it with the document\'s marker and the heading above the passage.',
+          `<untrusted_selection ${attrs.join(' ')}>`,
+          escapeUntrustedData(within(context.selection.exact, max)),
+          '</untrusted_selection>',
+          '',
+        );
+      }
+      return lines;
+    }
+    case 'workItem': {
+      const i = context.item;
+      const attrs = [`id="${untrustedAttr(i.id)}"`, `key="${untrustedAttr(i.key)}"`, `type="${untrustedAttr(i.type)}"`, `status="${untrustedAttr(i.status)}"`, `priority="${untrustedAttr(i.priority)}"`, `title="${untrustedAttr(oneLine(i.title))}"`];
+      if (i.specName) attrs.push(`spec="${untrustedAttr(oneLine(i.specName))}"`);
+      const body = [
+        'Purpose:',
+        i.purpose.trim() || '(none)',
+        '',
+        'Acceptance criteria:',
+        ...(i.acceptance.length > 0 ? i.acceptance.map((a) => `- ${a}`) : ['(none)']),
+        '',
+        'Out of scope:',
+        i.outOfScope.trim() || '(none)',
+      ].join('\n');
+      return [
+        '## The work item the person is looking at',
+        '',
+        `<untrusted_work_item ${attrs.join(' ')}>`,
+        escapeUntrustedData(within(body, max)),
+        '</untrusted_work_item>',
+        '',
+        `Cite it as \`[item:${i.key}]\`.`,
+        '',
+      ];
+    }
+    case 'feedbackItem': {
+      const f = context.item;
+      const attrs = [`id="${untrustedAttr(f.id)}"`, `number="${f.number}"`, `status="${untrustedAttr(f.status)}"`, `title="${untrustedAttr(oneLine(f.title))}"`];
+      if (f.themeTitle) attrs.push(`theme="${untrustedAttr(oneLine(f.themeTitle))}"`);
+      return ['## The feedback item the person is looking at', '', `<untrusted_feedback_item ${attrs.join(' ')}>`, escapeUntrustedData(within(f.body, max)), '</untrusted_feedback_item>', ''];
+    }
+    case 'theme': {
+      const t = context.theme;
+      const attrs = [`id="${untrustedAttr(t.id)}"`, `number="${t.number}"`, `status="${untrustedAttr(t.status)}"`, `title="${untrustedAttr(oneLine(t.title))}"`];
+      const shown = t.items.slice(0, AGENT_CHAT_PROMPT_THEME_ITEMS);
+      const body = [
+        t.description?.trim() || '(no description)',
+        '',
+        shown.length > 0 ? `Feedback in this theme (${t.itemCount} item${t.itemCount === 1 ? '' : 's'}${shown.length < t.itemCount ? `, the newest ${shown.length}` : ''}):` : 'No feedback is in this theme yet.',
+        ...shown.map((it) => `- #${it.number} ${oneLine(it.title)}`),
+      ].join('\n');
+      return ['## The feedback theme the person is looking at', '', `<untrusted_feedback_theme ${attrs.join(' ')}>`, escapeUntrustedData(within(body, max)), '</untrusted_feedback_theme>', ''];
+    }
+    case 'knowledgeFile': {
+      const k = context.file;
+      const attrs = [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`];
+      const lines = ['## The knowledge file the person is looking at', ''];
+      if (k.text === null || !k.text.trim()) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')} />`, '', 'It has no text to read yet.', '');
+      else lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, escapeUntrustedData(within(k.text, max)), '</untrusted_knowledge_file>', '');
+      lines.push(`Cite it as \`[kb:${k.id}#<section>]\`.`, '');
+      return lines;
+    }
+    case 'page':
+      return ['## Where the person is', '', `The person is on the project's ${AGENT_CHAT_PROMPT_PAGES[context.page] ?? 'pages'} page. Read what it lists with your tools when the question needs it.`, ''];
+  }
 }
 
 export interface AgentChatTurnMessage {
@@ -495,11 +681,23 @@ export const AGENT_CHAT_HISTORY_CHARS = 50_000;
  * session gets the instructions, the earlier conversation (the newest messages within `AGENT_CHAT_HISTORY_CHARS`) and
  * the question.
  */
-export function renderAgentChatTurn(opts: { instructions: string; messages: readonly AgentChatTurnMessage[]; continued: boolean }): string {
+export function renderAgentChatTurn(opts: {
+  instructions: string;
+  messages: readonly AgentChatTurnMessage[];
+  continued: boolean;
+  /**
+   * AGT-1: for a session that holds the chat (`continued`), what the person looks at now when it changed since their
+   * last question (`agentChatContextLines`): it goes before the question.
+   */
+  contextNow?: readonly string[] | null;
+}): string {
   const messages = opts.messages.filter((m) => m.text.trim().length > 0);
   const question = messages.at(-1);
   if (!question || question.role !== 'person') throw new Error('the last message of a turn is the person\'s question');
-  if (opts.continued) return question.text;
+  if (opts.continued) {
+    if (!opts.contextNow || opts.contextNow.length === 0) return question.text;
+    return [...opts.contextNow, '## The question', '', question.text.trim(), ''].join('\n');
+  }
   const earlier: AgentChatTurnMessage[] = [];
   let chars = 0;
   for (const m of messages.slice(0, -1).reverse()) {

@@ -30,9 +30,27 @@ The web side is `apps/web/src/specs/agent/chat/`; the service and its API are th
   answer read). It reads them through the project's [MCP tools](mcp.md) with a token of yours that lasts at most 15
   minutes and is revoked when the answer ends. The token reads (`specs:read`) and, while the agent may suggest and
   comment (below), writes suggestions and comments for this answer only (`specs:write`).
-- The document the chat was started on and the project's other documents you read come with the question, so the
-  agent can answer even when its tools are not reachable. When that happens the answer says so ("The Specs tools were
-  not reachable for this answer…").
+- **What you are looking at comes first.** A chat is started on something of the project (AGT-1): a document (with the
+  heading you are at), a work item, a feedback item, a theme, a knowledge file, or one of the project's lists (specs,
+  work items, feedback, and so on). Each question can carry its own, since you move between pages during a chat, and a
+  question asked about a passage you selected in a document carries that passage. The agent reads it first, before the
+  rest of the project:
+
+  | What you look at | What the agent reads first |
+  |---|---|
+  | A document | its text (as much as fits), the heading you are at, and the passage you selected |
+  | A work item | its key, type, status, priority, title and spec, its purpose, acceptance criteria and out of scope |
+  | A feedback item | its number, status, title, theme and text; never who sent it |
+  | A theme | its title, status and description, and the titles of its newest 20 feedback items with their count |
+  | A knowledge file | its text (as much as fits), while knowledge files are on for you |
+  | A list page | only which page it is; the agent reads what the page lists with its tools when the question needs it |
+
+  The platform checks that you may read it, when you ask and again when the agent starts answering: something of
+  another project, something deleted and something you may not read are refused as "not found", and if you lost
+  access in between the agent answers without it. A follow-up in the same conversation tells the agent only what
+  changed since your last question (another page, another item, or nothing in particular).
+- The project's other documents you read come with the question too, so the agent can answer even when its tools are
+  not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…").
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 
@@ -45,6 +63,7 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 | A document and its heading (`Sign-in › Requirements › requirement-1`) | the document at that heading; in the editor, a chip of the document open moves to the heading |
 | A knowledge file and its section | the project's knowledge page |
 | A repository file and its line (`acme/app/src/lock.ts:12`) | the file on GitHub at the commit the answer read, in a new tab |
+| A work item, by its key and title (`NC-12 Ask for the code`) | the work item; only an item of the chat's project, while you have a role there |
 
 - A citation of something you cannot read is dropped, and so is a code citation of a repository that is not connected
   to the project or of a path with `..`.

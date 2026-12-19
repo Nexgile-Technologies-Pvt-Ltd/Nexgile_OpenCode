@@ -246,7 +246,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       let chatId = state.chatId
       try {
         if (!chatId) {
-          const made = await o.client.call('specs.agentChats.create', { params: scope, body: o.documentId ? { context: { documentId: o.documentId } } : {} }, { idempotencyKey: newKey() })
+          const made = await o.client.call('specs.agentChats.create', { params: scope, body: o.documentId ? { context: { kind: 'document', documentId: o.documentId } } : {} }, { idempotencyKey: newKey() })
           if (stopped) return false
           chatId = made.chat.id
           generation++

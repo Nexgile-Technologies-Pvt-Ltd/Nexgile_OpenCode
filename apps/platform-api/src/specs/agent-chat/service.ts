@@ -1,7 +1,8 @@
 /**
  * Ask the agent (SAG-09): the one place a chat changes.
  *
- * - `startChat`: a person starts a chat in a project (on a document they can read, optionally).
+ * - `startChat`: a person starts a chat in a project, optionally on a target they can read (AGT-1's context, context.ts:
+ *   a document, a work item, a feedback item, a theme, a knowledge file or a list page; 404 for one they cannot read).
  * - `sendMessage`: stores the question and the agent's answer `streaming`, after the limits of step 7 (limits.ts),
  *   under the chat's row lock and SAG-01's organisation lock; once that committed the turn is handed to the runner
  *   (`AgentChatEnv.startTurn`, turns.ts), with the PLT-02 job `agent_chat.watchdog` for the answer's last moment.
@@ -26,6 +27,7 @@ import {
   type AgentChatApplied,
   type AgentChatErrorCode,
   type AgentChatProposal,
+  type AgentChatMessageContext,
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
 import { agentChatChangeForms, extractAgentChatProposals, parseAgentChatCitations, removeAgentChatMarkers, type AgentChatRawProposal } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -43,6 +45,7 @@ import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { fitText, resolveCitations } from './citations.ts'
+import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import { notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
@@ -95,8 +98,8 @@ export interface AgentChatEnv {
   now: () => number
   logger: Logger
   metrics: AgentChatMetrics
-  /** OPS-16's kill switch `specs.agent_chat` for the organisation and person. */
-  flagEnabled: (key: 'specs.agent_chat', ctx: { orgId: string; userId?: string }) => boolean
+  /** OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's context. */
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -134,23 +137,34 @@ function refused(env: AgentChatEnv, orgId: string, limit: AgentLimit): void {
   env.logger.info('Ask the agent message refused at a limit', { event: 'specs.agent_chat.refused', org_id: orgId, limit })
 }
 
+// ── context ─────────────────────────────────────────────────────────────────
+
+/** Who reads a chat's context: its owner, in its project. */
+function readerOf(env: AgentChatEnv, orgId: string, userId: string, projectId: string): ContextReader {
+  return { userId, projectId, knowledgeOn: env.flagEnabled('specs.knowledge', { orgId, userId }) }
+}
+
+/** A create body's context: a typed one, or `{ documentId }` as chats were made before AGT-1. */
+function bodyContext(context: CreateAgentChatBody['context']): ChatContext | null {
+  if (!context) return null
+  if ('kind' in context) return context
+  return context.documentId ? { kind: 'document', documentId: context.documentId } : null
+}
+
 // ── start ───────────────────────────────────────────────────────────────────
 
 /** A new chat of `actor` in the project (`tx` is the route's; the route checked `specs.project.view`). */
 export async function startChat(env: AgentChatEnv, tx: OrgTx, actor: ChatActor, projectId: string, body: CreateAgentChatBody): Promise<AgentChatRow> {
   if (featureOff(env, tx.orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
   if (!(await findLiveProject(tx, projectId))) throw new ApiError('not_found')
-  const documentId = body.context?.documentId
-  if (documentId) {
-    const rows = await tx.named('specs.agent_chat.context_document')<{ projectId: string }>`
-      select project_id as "projectId" from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null`
-    if (rows[0]?.projectId !== projectId || (await documentAccess(tx, actor, documentId)) === 'none') throw invalid('body.context.documentId', 'is not a document of this project you can read')
-  }
+  // AGT-1: a target the person cannot read is not found, a forged one alike
+  const context = bodyContext(body.context)
+  if (context) await requireReadableContext(tx, readerOf(env, tx.orgId, actor.userId, projectId), context)
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
   await tx.named('specs.agent_chat.insert')`
     insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(documentId ? { documentId } : {})}::text::jsonb, ${at}, ${at})`
+    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at})`
   const chat = await readChat(tx, id)
   if (!chat) throw new Error('spec_agent_chats: the insert returned no row')
   return chat
@@ -164,11 +178,16 @@ export interface SentMessage {
   answer: AgentChatMessageRow
 }
 
+/** AGT-1: what a question is about: absent, the chat's own context (when the person may still read it); null, none. */
+export interface SendOptions {
+  context?: AgentChatMessageContext | null | undefined
+}
+
 /**
  * Stores the question and a streaming answer in the chat (every check of step 7), then starts the turn. Answers the
  * question and the answer as they are once the turn started (or ended, without a runner).
  */
-export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string, text: string): Promise<SentMessage> {
+export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string, text: string, opts: SendOptions = {}): Promise<SentMessage> {
   const question = text.replace(/\r\n?/g, '\n')
   if (!question.trim()) throw invalid('body.text', 'must not be empty')
   if ([...question].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
@@ -179,6 +198,16 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
       if (featureOff(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
+      // AGT-1: the question's context, checked as the person (404 for one they cannot read); the chat's own when none
+      // is given and they may still read it
+      const reader = readerOf(env, orgId, actor.userId, chat.projectId)
+      let context: AgentChatMessageContext | null
+      if (opts.context === undefined) context = chat.context && (await readableContext(tx, reader, chat.context)) ? chat.context : null
+      else if (opts.context === null) context = null
+      else {
+        await requireReadableContext(tx, reader, opts.context)
+        context = opts.context
+      }
       if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
       // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
       await refuseWhenNotReady(tx, chat.projectId)
@@ -205,8 +234,8 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const at = new Date(nowMs)
       try {
         await tx.named('specs.agent_chat.insert_question')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, created_at, finished_at)
-          values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${at}, ${at})`
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
+          values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb, ${at}, ${at})`
         await tx.named('specs.agent_chat.insert_answer')`
           insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
           values (${answerId}, ${orgId}, ${chatId}, 'agent', '', 'streaming', ${cap}, ${at})`

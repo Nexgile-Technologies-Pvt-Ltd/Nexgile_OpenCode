@@ -13,12 +13,19 @@
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with specs.document.suggest or specs.workItem.write
  *
  * Chats are personal: nobody else, not even an Admin, can list, open, stream or apply another person's chat (404).
+ *
+ * AGT-1: what the agent reads first. A chat keeps the target it was started on (`AgentChatContext`: a document, a work
+ * item, a feedback item, a theme, a knowledge file or a list page of the project), and each question may carry its own
+ * (`AgentChatMessageContext`, a document's with the passage the person selected), since the person moves between pages
+ * during a chat; `context: null` asks without one. The platform checks that the person may read the target (404
+ * otherwise, a forged one alike) and puts it first in the prompt, inside its `<untrusted_…>` tag.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
+import { AgentJobSelection } from './specs-agent-jobs.ts'
 import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
-import { WORK_ITEM_LIMITS, WORK_ITEM_TYPES } from './specs-work-items.ts'
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES } from './specs-work-items.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -60,8 +67,8 @@ export type AgentChatMessageStatus = (typeof AGENT_CHAT_MESSAGE_STATUSES)[number
 export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
-/** The markers an answer cites with, as the prompt asks for them. */
-export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code'] as const
+/** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1). */
+export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item'] as const
 export type AgentChatCitationKind = (typeof AGENT_CHAT_CITATION_KINDS)[number]
 
 const Marker = z.string().min(1).max(600)
@@ -101,6 +108,14 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     line: z.number().int().min(1).max(10_000_000).nullable(),
     /** The file on GitHub at the commit the turn read (or the default branch when it is not known). */
     url: z.url({ protocol: /^https?$/ }).max(2048),
+  }),
+  z.strictObject({
+    kind: z.literal('item'),
+    marker: Marker,
+    /** A work item of the chat's project (`[item:NC-12]`). */
+    itemId: Id,
+    key: z.string().regex(WORK_ITEM_KEY_PATTERN),
+    title: z.string().max(300),
   }),
 ])
 export type AgentChatCitation = z.infer<typeof AgentChatCitation>
@@ -154,6 +169,42 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
 ])
 export type AgentChatProposal = z.infer<typeof AgentChatProposal>
 
+/** What the agent reads first (AGT-1): a target of the chat's project the person may read, or a list page's name. */
+export const AGENT_CHAT_CONTEXT_KINDS = ['document', 'workItem', 'feedbackItem', 'theme', 'knowledgeFile', 'page'] as const
+export type AgentChatContextKind = (typeof AGENT_CHAT_CONTEXT_KINDS)[number]
+
+/** The project's list pages a `page` context names (the project tabs of the web app; the agent gets the name only). */
+export const AGENT_CHAT_CONTEXT_PAGES = ['specs', 'items', 'feedback', 'product', 'design', 'knowledge', 'automations', 'history', 'settings'] as const
+export type AgentChatContextPage = (typeof AGENT_CHAT_CONTEXT_PAGES)[number]
+
+/** A heading of a document, as its slug (`agentChatHeadingSlug`, the `#<heading>` of a `[doc:…]` citation). */
+const HeadingSlug = z.string().regex(/^[\p{L}\p{N}-]{1,100}$/u)
+
+const DocumentContextFields = {
+  kind: z.literal('document'),
+  documentId: Id,
+  /** The heading the person is at (dropped when the document has no such heading). */
+  headingId: HeadingSlug.optional(),
+}
+const OtherContexts = [
+  z.strictObject({ kind: z.literal('workItem'), itemId: Id }),
+  z.strictObject({ kind: z.literal('feedbackItem'), itemId: Id }),
+  z.strictObject({ kind: z.literal('theme'), themeId: Id }),
+  z.strictObject({ kind: z.literal('knowledgeFile'), fileId: Id }),
+  z.strictObject({ kind: z.literal('page'), page: z.enum(AGENT_CHAT_CONTEXT_PAGES) }),
+] as const
+
+/** The target a chat was started on: the agent reads it first, unless a question carries its own. */
+export const AgentChatContext = z.discriminatedUnion('kind', [z.strictObject(DocumentContextFields), ...OtherContexts])
+export type AgentChatContext = z.infer<typeof AgentChatContext>
+
+/** A question's context: the chat's kinds, and on a document the passage the person selected (a quote as SPC-04 anchors it). */
+export const AgentChatMessageContext = z.discriminatedUnion('kind', [z.strictObject({ ...DocumentContextFields, selection: AgentJobSelection.optional() }), ...OtherContexts])
+export type AgentChatMessageContext = z.infer<typeof AgentChatMessageContext>
+
+/** The context as chats were created before AGT-1 (`{ documentId? }`); still taken, and stored as a `document` context. */
+export const LegacyAgentChatContext = z.strictObject({ documentId: Id.optional() })
+
 export const AgentChatMessage = z.strictObject({
   id: Id,
   chatId: Id,
@@ -168,6 +219,11 @@ export const AgentChatMessage = z.strictObject({
   proposals: z.array(AgentChatProposal).max(AGENT_CHAT_LIMITS.proposalsPerMessage),
   /** The answer was made without the Specs MCP tools (from the documents in the prompt only). */
   toolsUnreachable: z.boolean(),
+  /**
+   * AGT-1: a question's context as the platform took it (null: asked without one). Absent on answers and on questions
+   * asked before AGT-1.
+   */
+  context: AgentChatMessageContext.nullable().optional(),
   costUsd: z.number().min(0).nullable(),
   model: z.string().max(100).nullable(),
   createdAt: Timestamp,
@@ -175,18 +231,13 @@ export const AgentChatMessage = z.strictObject({
 })
 export type AgentChatMessage = z.infer<typeof AgentChatMessage>
 
-export const AgentChatContext = z.strictObject({
-  /** The document the chat was started on: the agent reads it first. */
-  documentId: Id.optional(),
-})
-export type AgentChatContext = z.infer<typeof AgentChatContext>
-
 export const AgentChat = z.strictObject({
   id: Id,
   projectId: Id,
   /** The start of the first question; '' until there is one. */
   title: z.string().max(AGENT_CHAT_LIMITS.titleChars),
-  context: AgentChatContext,
+  /** The target the chat was started on (null: none). */
+  context: AgentChatContext.nullable(),
   messageCount: z.number().int().min(0),
   /** True while an answer streams. */
   streaming: z.boolean(),
@@ -209,7 +260,7 @@ export const AgentChatsQuery = z.strictObject({
   cursor: z.string().min(1).max(512).optional(),
 })
 
-export const CreateAgentChatBody = z.strictObject({ context: AgentChatContext.optional() })
+export const CreateAgentChatBody = z.strictObject({ context: z.union([AgentChatContext, LegacyAgentChatContext]).optional() })
 export type CreateAgentChatBody = z.infer<typeof CreateAgentChatBody>
 
 export const SendAgentChatMessageBody = z.strictObject({
@@ -218,6 +269,8 @@ export const SendAgentChatMessageBody = z.strictObject({
     .max(AGENT_CHAT_LIMITS.messageChars * 2)
     .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
     .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.messageChars, { message: `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters` }),
+  /** AGT-1: what this question is about; absent: the chat's own context; null: none (the person removed the chip). */
+  context: AgentChatMessageContext.nullable().optional(),
 })
 export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
 

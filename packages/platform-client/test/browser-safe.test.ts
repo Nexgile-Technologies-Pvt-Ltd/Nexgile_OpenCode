@@ -127,6 +127,11 @@
  * filters), which the item page's Context section and the views' filters call, add 3,104 bytes minified and 646 gzip
  * (299,251 and 73,570 on Linux before them, 302,355 and 74,216 with them), past 293 KB and 72 KB. The budgets are now
  * 297 KB and 73 KB.
+ *
+ * AGT-1: Ask the agent's typed context (a document with its heading, a work item, a feedback item, a theme, a knowledge
+ * file or a list page, on the chat and on each question with the passage the person selected) and its work item
+ * citation, which the chat panel sends and reads, add 1,049 bytes minified and 370 gzip (302,355 and 74,216 on Linux
+ * before them, 303,404 and 74,586 with them), within 297 KB and 73 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
