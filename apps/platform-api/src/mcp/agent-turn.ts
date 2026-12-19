@@ -19,7 +19,7 @@
  * the automation, its name and the run on the badge. Its tools are the run's: a tool set to Deny is not listed and
  * answers `forbidden`; every tool answers `forbidden` once the run ended or its automation was deleted. The chat's
  * proposal tools (AGT-2.2) are never an automation's: a proposal waits for the person reading the answer, and nobody
- * reads an automation's chat.
+ * reads an automation's chat. Nor GRN-1.1's workflow progress (a guided workflow is followed with that person).
  *
  * AGT-2.3: a turn's suggestions and comments count against its limits (`withTurnWrite`, the settings
  * `SPECS_AGENT_CHAT_*_PER_TURN`): each one reserves its place in the answer's `turn_writes` under the answer's row lock
@@ -36,7 +36,7 @@
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
-import { isChatOnlyTool } from './client-tools.ts'
+import { isChatOnlyTool, isWorkflowTool } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
 
 /**
@@ -96,14 +96,18 @@ export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): 
     "Nobody reads an automation's chat to answer questions. Do not call ask_questions: leave each question as a comment on the document or work item it is about, if you may comment, or put it in your answer."
   // AGT-2.2: a proposal waits for the person reading the answer, and nobody reads an automation's chat
   const chatOnly = `${tool} makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.`
+  // GRN-1.1: a guided workflow is followed with the person reading the chat
+  const workflow = `${tool} keeps the progress of a guided workflow followed with the person reading the chat, and nobody reads an automation's chat. Do not call it.`
   if (a.approved) {
     if (tool === 'ask_questions') return noQuestions
     if (isChatOnlyTool(tool)) return chatOnly
+    if (isWorkflowTool(tool)) return workflow
     return a.runStatus === 'running' || a.runStatus === 'waiting' ? null : 'This automation run has ended; nothing more can be done from it.'
   }
   if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
   if (tool === 'ask_questions') return noQuestions
   if (isChatOnlyTool(tool)) return chatOnly
+  if (isWorkflowTool(tool)) return workflow
   const policy = automationToolPolicy(turn, tool)
   if (policy === 'deny') return `The automation "${a.name}" does not allow ${tool} (its tool settings say Deny). Do not call it; say in your answer what you would have done.`
   return null

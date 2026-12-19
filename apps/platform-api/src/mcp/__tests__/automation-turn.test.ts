@@ -62,6 +62,18 @@ describe("an automation's turn", () => {
     expect(automationToolRefusal(turn(null), 'ask_questions')).toBeNull()
   })
 
+  test("GRN-1.1: a guided workflow's progress is never an automation's: hidden and refused, approved or not, whatever the run's tools say", () => {
+    const reason = (tool: string) => `${tool} keeps the progress of a guided workflow followed with the person reading the chat, and nobody reads an automation's chat. Do not call it.`
+    for (const tool of ['get_workflow_state', 'set_workflow_state']) {
+      expect([automationToolRefusal(turn(), tool), automationHidesTool(turn(), tool)]).toEqual([reason(tool), true])
+      expect(automationToolRefusal(turn(automation({ tools: { [tool]: 'allow' } })), tool)).toBe(reason(tool))
+      expect(automationToolRefusal(turn(automation({ runStatus: 'waiting', approved: true, tools: { [tool]: 'confirm' } })), tool)).toBe(reason(tool))
+      expect(automationToolRefusal(turn(automation({ runStatus: 'done' })), tool)).toBe('This automation run has ended; nothing more can be done from it.')
+      // a person's own turn follows the workflow
+      expect([automationToolRefusal(turn(null), tool), automationHidesTool(turn(null), tool)]).toEqual([null, false])
+    }
+  })
+
   test('a run that ended or is gone: every tool is refused with why, and listed, so the agent gets the reason rather than "unknown tool"', () => {
     const ended = turn(automation({ runStatus: 'canceled' }))
     expect(automationToolRefusal(ended, 'comment_on_document')).toBe('This automation run has ended; nothing more can be done from it.')

@@ -200,10 +200,10 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 // ── the tools of a turn ─────────────────────────────────────────────────────
 
 describe('the tools of a turn', () => {
-  test("a turn's token lists the read tools, the three suggestions-only write tools and the five proposal tools; never a tool that decides", async () => {
+  test("a turn's token lists the read tools, the three suggestions-only write tools, the five proposal tools and GRN-1.1's workflow progress; never a tool that decides", async () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
-      expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
+      expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change', 'set_workflow_state', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
       // GRN-2's Questions card is the chat's own too
       expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)

@@ -3,7 +3,8 @@
  *
  * - The tools: the project agent's Specs tools (the Ask the agent chat's allow-list, mcp/client-tools.ts) except the
  *   chat's proposal tools (AGT-2.2, `chatOnly`): a proposal waits for the person reading the answer to apply it, and
- *   nobody reads an automation's chat. A policy names some of them; the others get their default (read tools `allow`,
+ *   nobody reads an automation's chat. Nor GRN-1.1's workflow progress, a guided workflow followed with that person.
+ *   A policy names some of them; the others get their default (read tools `allow`,
  *   write tools `confirm`). `effectiveAgentTools` is what a run uses: the policy with its defaults, each write the
  *   run-as person's role does not allow set to `deny`.
  * - The writes and the permission each needs (`AGENT_WRITE_ACTIONS`), as the MCP tools check them as the person: an
@@ -18,16 +19,19 @@
  *   instructions alone.
  */
 import { AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
-import { isChatOnlyTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
+import { isChatOnlyTool, isWorkflowTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 
 export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt' }>
 
-/** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person. */
-export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter((t) => !isChatOnlyTool(t)))
+/** An automation's run has no person reading its chat: never a tool that waits for one. */
+const forAutomations = (t: string): boolean => !isChatOnlyTool(t) && !isWorkflowTool(t)
 
-/** The project agent's reads an automation may use: all but GRN-2's ask_questions, which waits for a person too. */
-export const AGENT_PROMPT_READ_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_READ_TOOLS.filter((t) => !isChatOnlyTool(t)))
+/** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person, and GRN-1.1's workflow progress. */
+export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter(forAutomations))
+
+/** The project agent's reads an automation may use: all but GRN-2's ask_questions, which waits for a person too, and GRN-1.1's workflow progress. */
+export const AGENT_PROMPT_READ_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_READ_TOOLS.filter(forAutomations))
 
 /** The tools a policy may name: the project agent's read tools, then its writes. */
 export const AGENT_PROMPT_TOOLS: readonly string[] = Object.freeze([...AGENT_PROMPT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])

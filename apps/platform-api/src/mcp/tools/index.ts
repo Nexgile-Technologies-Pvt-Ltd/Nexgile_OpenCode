@@ -9,11 +9,12 @@
  * token (`chatOnly`). GRN-2 added the turn's `ask_questions` (chat-only too, and not listed while `specs.agent_questions`
  * is off). BRN-2 added the read tool `get_code_coverage`. AGT-4.2 added `read_chat_attachment`, registered only for the
  * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`. AGT-3.1 added
- * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`.
+ * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`. GRN-1.1 added the chat's `get_workflow_state`
+ * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
+import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -43,13 +44,15 @@ import { suggestSpecChangeTool } from './suggest-spec-change.ts'
 import { updateWorkItemStatusTool } from './update-work-item-status.ts'
 import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
 import { whoamiTool } from './whoami.ts'
+import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn } from './workflow-state.ts'
 
 /**
  * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, AGT-4.2's chat file tool,
  * AGT-3.1's two skill tools,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool,
  * SYNC-1.1's two push tools,
- * AGT-2.2's five proposal tools and GRN-2's `ask_questions`, in the order `tools/list` names them.
+ * AGT-2.2's five proposal tools, GRN-2's `ask_questions` and GRN-1.1's two workflow tools, in the order `tools/list`
+ * names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -83,6 +86,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeMoveTool,
   proposeDeleteTool,
   askQuestionsTool,
+  getWorkflowStateTool,
+  setWorkflowStateTool,
   submitFeedbackTool,
 ]
 
@@ -92,16 +97,21 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // turn; AGT-4.2: an agent-only tool only for the chat's own client
   // GRN-2: the Questions card only while its kill switch is on (a call then answers `feature_disabled`)
   const questionsOff = (name: string) => name === 'ask_questions' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_questions', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
-  const listed = (name: string) =>
+  // GRN-1.1: the workflow tools only while their kill switch is on (for the turn's organisation when there is a turn)
+  const workflowsOff = (name: string) => isWorkflowTool(name) && !workflowsOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listedWhenOn = (name: string) =>
     (allowed === null || allowed.includes(name)) &&
     !(isChatOnlyTool(name) && !ctx.agentTurn) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
-    !automationHidesTool(ctx.agentTurn ?? null, name) &&
-    !questionsOff(name)
+    !automationHidesTool(ctx.agentTurn ?? null, name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
+  // GRN-1.1: a workflow tool the caller would have, while its switch is off, says so (`feature_disabled`)
+  const switchedOff = (name: string) => (listedWhenOn(name) && workflowsOff(name) ? WORKFLOWS_OFF : null)
   installToolCalls(
     server,
     modules.map((m) => m.name),
     ctx,
+    switchedOff,
   )
 }

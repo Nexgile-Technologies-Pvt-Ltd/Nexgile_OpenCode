@@ -259,9 +259,10 @@ export async function callRegisteredTool(server: McpServer, name: string, args: 
 /**
  * Answer `tools/call` through the tools registered with `registerSpecsTool`. `known` are the names of every tool
  * module, so a tool the client's allow-list left out answers `forbidden` rather than "unknown tool". Call it after the
- * tools are registered; a server with no tool registered has no `tools/call`.
+ * tools are registered; a server with no tool registered has no `tools/call`. `switchedOff` names a tool the caller
+ * would have but for a kill switch: it answers `feature_disabled` with that sentence (GRN-1.1).
  */
-export function installToolCalls(server: McpServer, known: readonly string[], ctx?: McpToolContext): void {
+export function installToolCalls(server: McpServer, known: readonly string[], ctx?: McpToolContext, switchedOff?: (name: string) => string | null): void {
   const calls = callsOf(server)
   if (calls.size === 0) return
   server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -270,6 +271,11 @@ export function installToolCalls(server: McpServer, known: readonly string[], ct
     if (call) return call(request.params.arguments)
     if (known.includes(name)) {
       const refusal = automationToolRefusal(ctx?.agentTurn ?? null, name)
+      const off = refusal ? null : (switchedOff?.(name) ?? null)
+      if (off !== null) {
+        await ctx?.recordCall?.({ tool: name, code: 'feature_disabled', durationMs: 0, input: request.params.arguments, scope: newCallScope() })
+        return toolError('feature_disabled', off)
+      }
       await ctx?.recordCall?.({ tool: name, code: 'forbidden', durationMs: 0, input: request.params.arguments, scope: refusal ? automationRefusalScope(ctx?.agentTurn ?? null) : newCallScope() })
       return toolError('forbidden', refusal ?? `This client may not call ${name}.`)
     }

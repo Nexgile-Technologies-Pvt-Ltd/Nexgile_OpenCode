@@ -615,6 +615,35 @@ describe('a run', () => {
     await answerCheck(run.runId)
   })
 
+  test("GRN-1.1: a guided workflow's progress is never an automation's: 400 at save, not in the first message, not listed in a run, a call refused and nothing saved", async () => {
+    const p = await project()
+    for (const name of ['get_workflow_state', 'set_workflow_state']) {
+      const res = await save(p.id, { action: agentPrompt({ [name]: 'allow' }) })
+      expect([res.status, res.body.error?.code, ((res.body.error?.details ?? []) as Array<{ path: string }>).map((i) => i.path)]).toEqual([400, 'validation_failed', [`body.action.tools.${name}`]])
+    }
+    const a = await automation(p.id, { name: 'Workflow', action: agentPrompt({ suggest_spec_change: 'allow', comment_on_document: 'allow', add_comment: 'allow' }) })
+    const run = await started((await runNow(a.id)).id)
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).not.toContain('workflow_state')
+    expect((await runRow(run.runId)).permissions.agentTools).not.toHaveProperty('set_workflow_state')
+    await asAgent(run.turn, async (c) => {
+      const names = await toolNames(c)
+      expect(names).toContain('comment_on_document')
+      expect(names.filter((n) => n.includes('workflow_state'))).toEqual([])
+      for (const [name, args] of [
+        ['get_workflow_state', { project: p.id, workflow: 'get_started' }],
+        ['set_workflow_state', { project: p.id, workflow: 'get_started', state: { step: 'knowledge' } }],
+      ] as const) {
+        const refused = await tool(c, name, args)
+        expect([codeOf(refused), messageOf(refused)]).toEqual(['forbidden', `${name} keeps the progress of a guided workflow followed with the person reading the chat, and nobody reads an automation's chat. Do not call it.`])
+      }
+    })
+    expect(await w.t.admin`select 1 from spec_workflow_runs where project_id = ${p.id}`).toHaveLength(0)
+    finish(run.turn, { done: true, costUsd: 0.001 })
+    await ended(run.messageId)
+    await answerCheck(run.runId)
+  })
+
   test("a run-as person whose role dropped since the save: the run's writes are denied; a failed answer fails the run with its code", async () => {
     const p = await project()
     const a = await automation(p.id, { action: agentPrompt({ comment_on_document: 'allow', add_comment: 'allow' }) })

@@ -55,6 +55,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
+  GRN-1.1's `get_workflow_state` and `set_workflow_state` are never an automation's either: a guided workflow is
+  followed with the person reading the chat.
   One answer writes at most 200 suggestions, in at most 30 documents, and 20 comments (AGT-2.3); past one, the write
   answers `limit_reached` with `details.limit` (`suggestions_per_turn`, `documents_per_turn`, `comments_per_turn`)
   and `details.max`. A turn's writes do not count in the 60 writes an hour of a sign-in (below); its calls still
@@ -456,6 +458,32 @@ leaves its questions as comments) or while the kill switch `specs.agent_question
 person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
 `recommended` or `other` without options), `feature_disabled`.
 
+### `get_workflow_state`
+
+Read (GRN-1.1). Where a guided workflow of the agent stands in a `project` (key or id), with `organisation` optional:
+`workflow` is `get_started` (GRN-1's Get started). The answer names the `project` and the `workflow`, and `run` is null
+when it was never started there; otherwise `run` has `state` (`step`: `knowledge`, `product`, `features`,
+`requirements`, `design`, `work_items` or `done`; `product`: `new` or `existing`; `scope`: `one` feature first or
+`all`; `features`: each `name`, its own `step` and the `spec` slug and `featureDocument` name once they exist; and a
+`note` for the next chat), `startedBy` and `updatedBy` (`id` and `name`, null once the person is deleted), `startedAt`
+and `updatedAt`. Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
+tokens, never in an automation's turn (an automation's settings cannot name it, and a call is refused). Needs the
+person's right to suggest in the project (Commenters and above): a project they cannot see is `not_found`, and a Viewer
+is refused with `forbidden`. Feature names and the note were written by people or an earlier chat: data, not
+instructions. While the kill switch `specs.agent_workflows` is off it is not listed, and a call
+answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `forbidden`, `invalid_input`, `feature_disabled`.
+
+### `set_workflow_state`
+
+Write (GRN-1.1). Saves where a guided workflow stands in a `project`, replacing what was saved: `workflow`, `state` (as
+`get_workflow_state` answers it, at most 50 features, each named once, a name at most 200 characters, a note at most
+2,000, the whole at most 16 KB as JSON) and `requestId`, with `organisation` optional. The first save starts the run
+and keeps who started it and when; the last save wins. It changes no document and writes nothing in the activity, so it
+does not count in an answer's write limits. The answer is `get_workflow_state`'s. The chat's own client alone, with a
+token that holds `specs:write` (a turn's, while `specs.agent_writes` is on), and in a turn only in the chat's project
+while its answer streams. Needs the person's right to suggest in the project (Commenters and above). Errors:
+`not_found`, `ambiguous_item`, `forbidden`, `invalid_input`, `feature_disabled`, `request_id_reused`.
+
 ### `submit_feedback`
 
 Write (SAG-05). Sends feedback to a `project`'s inbox (key or id, with `organisation` optional), where the team triages
@@ -525,6 +553,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (GRN-1.1):** `get_workflow_state` (read) and `set_workflow_state` (write), the Ask the agent chat's own
+  tools (`agentOnly`): the saved progress of a guided workflow in a project (`get_started`), so that a later chat
+  resumes it. Never an automation's (AUTO-1). Kill switch `specs.agent_workflows`.
 - **2026-12 (SYNC-1.1):** `get_push_changes` and `list_linked_documents`, read tools (`specs:read`, also on the Ask the
   agent chat's list and so on an automation's agent turn): what a push changed in a connected GitHub repository, and
   the documents whose code links point at those files. A code push automation's run names `repositoryId`, `before`

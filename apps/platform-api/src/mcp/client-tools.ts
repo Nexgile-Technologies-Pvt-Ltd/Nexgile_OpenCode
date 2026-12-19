@@ -29,6 +29,9 @@
  * AGT-3.1 adds `list_skills` and `read_skill` (the project's skills, SSK-1), the chat's client's alone in the same way
  * (`agentOnly`); with a token bound to a turn they read only the chat's own project, and `read_skill` records the skill
  * on the turn's answer.
+ * GRN-1.1 adds a guided workflow's progress (`agentOnly` too): `get_workflow_state` (read) and `set_workflow_state` (a
+ * write: it changes no document, only the project's saved progress of the workflow). A workflow is followed with the
+ * person reading the chat, so an automation's run never has them (`isWorkflowTool`, automations/agent-prompt.ts).
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -36,7 +39,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1), and GRN-2's Questions card. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -59,11 +62,12 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'get_push_changes',
   'list_linked_documents',
   'ask_questions',
+  'get_workflow_state',
 ] as const)
 
 /**
  * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's proposals the person
- * applies; nothing that decides.
+ * applies; GRN-1.1's saved progress of a workflow; nothing that decides.
  */
 export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'suggest_spec_change',
@@ -74,6 +78,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_rename',
   'propose_move',
   'propose_delete',
+  'set_workflow_state',
 ] as const)
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
@@ -84,6 +89,12 @@ const isWrite = (tool: string): boolean => Object.hasOwn(SPECS_MCP_TOOLS, tool) 
 
 /** AGT-2.2: a tool only an Ask the agent turn lists and calls. */
 export const isChatOnlyTool = (tool: string): boolean => (SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(tool)
+
+/** GRN-1.1: the tools of a guided workflow's progress, followed with the person reading the chat (never an automation's). */
+export const SPECS_AGENT_WORKFLOW_TOOLS: readonly SpecsMcpToolName[] = Object.freeze(['get_workflow_state', 'set_workflow_state'] as const)
+
+/** GRN-1.1: a tool of a guided workflow's progress. */
+export const isWorkflowTool = (tool: string): boolean => (SPECS_AGENT_WORKFLOW_TOOLS as readonly string[]).includes(tool)
 
 /** AGT-4.2: a tool only the Ask the agent chat's client lists and calls, with or without a turn. */
 export const isAgentOnlyTool = (tool: string): boolean => (SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(tool)

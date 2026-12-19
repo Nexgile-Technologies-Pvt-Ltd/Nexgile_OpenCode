@@ -226,6 +226,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/turns.ts (the prompt), mcp/tools/index.ts (tools/list) and mcp/tools/ask-questions.ts (each call)',
   },
   {
+    key: 'specs.agent_workflows',
+    description:
+      "The agent's guided workflows (GRN-1, Get started): while off, the Ask the agent chat is not offered the Specs tools get_workflow_state and set_workflow_state (not listed; a call answers feature_disabled), so a chat neither reads nor saves a workflow's progress. Progress already saved is kept for when it is on again; the chat itself keeps working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/index.ts (tools/list, and a call of an unlisted tool) and mcp/tools/workflow-state.ts (each call)',
+  },
+  {
     key: 'specs.agent_chat_attachments',
     description:
       "Files attached to Ask the agent questions (AGT-4.2): while off, a new upload and a question that sends files answer 403 feature_disabled, a turn that starts leaves the files of its question out of the prompt, and the agent's read_chat_attachment finds nothing. Files already attached can still be listed, opened and deleted; the chat itself keeps working.",

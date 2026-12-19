@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete']
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'set_workflow_state']
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
@@ -45,7 +45,8 @@ describe('writeToolsCalled', () => {
 
   test('every write tool of SPECS_MCP_TOOLS is gated', () => {
     // a proposal tool is the chat's alone (AGT-2.2): another client is never challenged for it, the tool answers forbidden
-    for (const name of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(name), 'c')).toEqual(SPECS_MCP_CHAT_ONLY_TOOLS.includes(name) ? [] : [name])
+    // nor for GRN-1.1's set_workflow_state, the chat's own client's alone (agent-only)
+    for (const name of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(name), 'c')).toEqual(SPECS_MCP_CHAT_ONLY_TOOLS.includes(name) || SPECS_MCP_AGENT_ONLY_TOOLS.includes(name) ? [] : [name])
     expect(SPECS_MCP_WRITE_TOOLS).toEqual([
       'update_work_item_status',
       'link_pull_request',
@@ -57,6 +58,7 @@ describe('writeToolsCalled', () => {
       'propose_rename',
       'propose_move',
       'propose_delete',
+      'set_workflow_state',
       'submit_feedback',
     ])
   })
@@ -112,7 +114,8 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     // Stub modules for every tool, so the test does not depend on which tools have landed.
     const modules = SPECS_MCP_TOOL_NAMES.map((name) => defineSpecsTool(name, async () => ({ result: {} as never, text: name })))
     let questionsOn = true
-    const deps = { app: { flags: { isEnabled: (key: string) => key !== 'specs.agent_questions' || questionsOn } } } as unknown as McpToolDeps
+    let workflowsOn = true
+    const deps = { app: { flags: { isEnabled: (key: string) => (key !== 'specs.agent_questions' || questionsOn) && (key !== 'specs.agent_workflows' || workflowsOn) } } } as unknown as McpToolDeps
     const listed = async (clientId: string, scopes: string[] = ['specs:read', 'specs:write'], refused = 'update_work_item_status', turn = true) => {
       const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
       const ctx: McpToolContext = {
@@ -166,5 +169,22 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     expect(switchedOff.names).not.toContain('ask_questions')
     expect(switchedOff.names.sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => t !== 'ask_questions').sort())
     expect(switchedOff.forbidden.structuredContent?.code).toBe('forbidden')
+    questionsOn = true
+    // GRN-1.1: the workflow progress is the chat's own client's, with or without a turn; the save needs specs:write;
+    // neither is listed while specs.agent_workflows is off (a call of the chat's client then answers feature_disabled;
+    // another client is refused as before, without a word on the switch)
+    expect(agent.names).toEqual(expect.arrayContaining(['get_workflow_state', 'set_workflow_state']))
+    expect(reader.names).toContain('get_workflow_state')
+    expect(reader.names).not.toContain('set_workflow_state')
+    expect(noTurn.names).toEqual(expect.arrayContaining(['get_workflow_state', 'set_workflow_state']))
+    expect((await listed('client-1', undefined, 'set_workflow_state', false)).forbidden.structuredContent?.code).toBe('forbidden')
+    expect((await listed('client-1', undefined, 'get_workflow_state', true)).forbidden.structuredContent?.code).toBe('forbidden')
+    workflowsOn = false
+    const workflowsOff = await listed(SPECS_AGENT_CLIENT_ID, undefined, 'set_workflow_state')
+    expect(workflowsOff.names.filter((t) => t.endsWith('_workflow_state'))).toEqual([])
+    expect(workflowsOff.forbidden.structuredContent?.code).toBe('feature_disabled')
+    expect((workflowsOff.forbidden.structuredContent as { message?: string } | undefined)?.message).toStartWith('Guided workflows are turned off for this organisation')
+    expect((await listed('client-1', undefined, 'get_workflow_state', true)).forbidden.structuredContent?.code).toBe('forbidden')
+    workflowsOn = true
   })
 })

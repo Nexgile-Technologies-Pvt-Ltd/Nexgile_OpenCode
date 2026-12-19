@@ -17,6 +17,7 @@ import {
   SpecsMcpToolError,
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
+import { WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
 
 const ITEM = 'NEX-2'
 const DOC = '01900000-0000-7000-8000-000000000001'
@@ -55,10 +56,12 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_move: { item: ITEM, parent: null, summary: 'Make it a top-level item' },
   propose_delete: { comment: DOC, summary: 'My comment is answered' },
   ask_questions: { questions: [{ question: 'Which database?', options: ['PostgreSQL', 'SQLite'], recommended: 0, other: true }, { question: 'Anything else? 🙂' }] },
+  get_workflow_state: { organisation: 'acme', project: 'NEX', workflow: 'get_started' },
+  set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("thirty-two tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, GRN-2's one, AGT-4.2's one and AGT-3.1's two), snake_case, each read or write, with a title and a description", () => {
+  test("thirty-four tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, GRN-2's one, AGT-4.2's one, AGT-3.1's two and GRN-1.1's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -91,6 +94,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_move',
       'propose_delete',
       'ask_questions',
+      'get_workflow_state',
+      'set_workflow_state',
       'submit_feedback',
     ])
     for (const name of SPECS_MCP_TOOL_NAMES) {
@@ -239,7 +244,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -411,5 +416,46 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(SpecsMcpToolError.safeParse({ code: 'nope', message: 'm' }).success).toBe(false)
     expect(SPECS_MCP_ERROR_CODES).toContain('needs_person')
     expect(new Set(SPECS_MCP_ERROR_CODES).size).toBe(SPECS_MCP_ERROR_CODES.length)
+  })
+})
+
+describe('GRN-1.1: a workflow\'s progress', () => {
+  const state = { step: 'design', product: 'new', scope: 'all', features: [{ name: 'Checkout', step: 'design', spec: 'checkout', featureDocument: 'checkout' }, { name: '登录 Sign-in', step: 'requirements' }], note: 'Refunds next.\nThen exports.' }
+
+  test('the chat reads and saves it in its own client only: get is a read, set a write with a request id', () => {
+    expect(SPECS_MCP_TOOLS.get_workflow_state.access).toBe('read')
+    expect(SPECS_MCP_TOOLS.set_workflow_state.access).toBe('write')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('get_workflow_state')
+    expect(SPECS_MCP_TOOLS.get_workflow_state.input.safeParse({ project: 'NEX', workflow: 'onboarding' }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.get_workflow_state.input.safeParse({ project: 'NEX' }).success).toBe(false)
+    const set = SPECS_MCP_TOOLS.set_workflow_state.input
+    expect(set.safeParse({ project: 'NEX', workflow: 'get_started', state, requestId: 'req_0001' }).success).toBe(true)
+    expect(set.safeParse({ project: 'NEX', workflow: 'get_started' }).success).toBe(false)
+  })
+
+  test('the state: known steps, each feature named once, no control characters, the limits', () => {
+    expect(WorkflowState.parse(state) as unknown).toEqual(state)
+    expect(WorkflowState.parse({ step: 'knowledge' })).toEqual({ step: 'knowledge' })
+    // names are trimmed; a name may not be blank
+    expect(WorkflowState.parse({ step: 'features', features: [{ name: '  Search  ', step: 'requirements' }] }).features![0]!.name).toBe('Search')
+    expect(WorkflowState.safeParse({ step: 'features', features: [{ name: '   ', step: 'requirements' }] }).success).toBe(false)
+    expect(WorkflowState.safeParse({ step: 'launch' }).success).toBe(false)
+    expect(WorkflowState.safeParse({ step: 'design', extra: 1 }).success).toBe(false)
+    expect(WorkflowState.safeParse({ step: 'design', features: [{ name: 'Checkout', step: 'features' }] }).success).toBe(false)
+    // the same feature twice, also in another case or with an accent
+    expect(WorkflowState.safeParse({ step: 'features', features: [{ name: 'Checkout', step: 'requirements' }, { name: 'checkout', step: 'design' }] }).success).toBe(false)
+    expect(WorkflowState.safeParse({ step: 'features', features: [{ name: 'Café', step: 'requirements' }, { name: 'Cafe', step: 'design' }] }).success).toBe(false)
+    expect(WorkflowState.safeParse({ step: 'design', features: [{ name: 'Check\u0007out', step: 'design' }] }).success).toBe(false)
+    expect(WorkflowState.safeParse({ step: 'design', note: 'tab\tand\nbreak' }).success).toBe(true)
+    expect(WorkflowState.safeParse({ step: 'design', note: 'bell\u0007' }).success).toBe(false)
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Feature ${i}`, step: 'requirements' as const }))
+    expect(WorkflowState.safeParse({ step: 'features', features: many(WORKFLOW_STATE_LIMITS.features) }).success).toBe(true)
+    expect(WorkflowState.safeParse({ step: 'features', features: many(WORKFLOW_STATE_LIMITS.features + 1) }).success).toBe(false)
+    expect(WorkflowState.safeParse({ step: 'design', note: 'x'.repeat(WORKFLOW_STATE_LIMITS.noteChars) }).success).toBe(true)
+    expect(WorkflowState.safeParse({ step: 'design', note: 'x'.repeat(WORKFLOW_STATE_LIMITS.noteChars + 1) }).success).toBe(false)
+    expect(WorkflowState.safeParse({ step: 'design', features: [{ name: 'x'.repeat(WORKFLOW_STATE_LIMITS.nameChars + 1), step: 'design' }] }).success).toBe(false)
+    // under each field's own limit, but over 16 KB as a whole: 50 features with long names in 4-byte characters
+    const heavy = Array.from({ length: 50 }, (_, i) => ({ name: `${i} ${'🛒'.repeat(90)}`, step: 'design' as const, spec: 's'.repeat(200) }))
+    expect(WorkflowState.safeParse({ step: 'design', features: heavy }).success).toBe(false)
   })
 })

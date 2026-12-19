@@ -372,6 +372,9 @@
   "spec_templates": {
     "optional": true
   },
+  "spec_workflow_runs": {
+    "optional": true
+  },
   "specs": {
     "optional": true
   },

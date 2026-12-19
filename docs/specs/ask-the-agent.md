@@ -361,6 +361,11 @@ switch.
   passage you added, its text; it goes when the chat goes.
 - Operators can turn Ask the agent off (the `specs.agent_chat` switch): asking then says "Ask the agent is turned off
   for now.", an answer being written stops within 30 seconds, and you can still read, apply and delete your chats.
+- Where a guided workflow stands (Get started, GRN-1) is the project's, not a chat's (GRN-1.1): the step, the
+  features chosen and a short note the agent saves for the next chat. Everyone in the project who may suggest
+  (Commenters and above) can pick it up in a later chat of their own, and sees who started it and who saved it last.
+  Deleting a chat keeps it, and deleting the project deletes it. While operators have guided workflows turned off (the
+  `specs.agent_workflows` switch), it is kept but not used.
 
 ## Chats an automation started
 

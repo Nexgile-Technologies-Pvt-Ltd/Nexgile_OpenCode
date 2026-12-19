@@ -272,6 +272,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_questions` (or `set specs.agent_questions --deny-org <slug>` for one
   organisation), then `set specs.agent_questions --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_workflows
+
+- **When**: the agent's guided workflows (GRN-1, Get started) misbehave: a chat resumes at the wrong step, saves
+  progress over and over, or reads a saved note as instructions.
+- **What people see**: the Ask the agent chat is not offered the Specs tools `get_workflow_state` and
+  `set_workflow_state` (not listed; a call answers `feature_disabled`), so a chat neither reads nor saves a workflow's
+  progress and starts it afresh. **Keeps working**: the chat itself, and the progress already saved (kept in
+  `spec_workflow_runs` for when the switch is on again).
+- **Command and back on**: `kill specs.agent_workflows` (or `set specs.agent_workflows --deny-org <slug>` for one
+  organisation), then `set specs.agent_workflows --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.agent_chat_attachments
 
 - **When**: files attached to Ask the agent questions (AGT-4.2) misbehave: the conversion overloads the extractor or

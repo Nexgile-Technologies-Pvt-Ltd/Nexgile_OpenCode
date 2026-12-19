@@ -161,6 +161,7 @@ describe('bun run db:migrate', () => {
       'spec_sync_states',
       'spec_templates',
       'spec_work_item_statuses',
+      'spec_workflow_runs',
       'specs',
       'sso_break_glass_uses',
       'sso_saml_assertions',
