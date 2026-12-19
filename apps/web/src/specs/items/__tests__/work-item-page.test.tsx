@@ -34,6 +34,7 @@ function page(overrides: Partial<WorkItemViewProps> = {}): string {
       onAddDependency={noop}
       onRemoveDependency={noop}
       onAddLink={noop}
+      onAddExternalLink={noop}
       onUnlink={noop}
       onComment={noop}
       {...overrides}
@@ -158,6 +159,40 @@ describe('the item page', () => {
     expect(commenter).not.toContain('data-pr-unlink')
   })
 
+  test('WI-7: an external link shows its title and host, opens in a new tab without a referrer, and has Unlink for an editor only', () => {
+    const external = (id: string, url: string, title: string | null) => ({ id, kind: 'external' as const, origin: 'manual' as const, createdBy: ME, createdAt: '2026-12-01T11:00:00.000Z', ref: { url, title } })
+    const jira = external('01a2273d-97a2-7000-9e62-0000000000e1', 'https://example.atlassian.net/browse/ABC-1', 'ABC-1 in Jira')
+    const bare = external('01a2273d-97a2-7000-9e62-0000000000e2', 'https://www.figma.com/file/x?node=1#a', null)
+    // an address the server would not take (an old row, a bad import) is shown as text, never as a link
+    const bad = external('01a2273d-97a2-7000-9e62-0000000000e3', 'javascript:alert(1)', 'Click me')
+    const item = workItem({ taskRef: null, links: [jira, bare, bad] })
+    const html = page({ item })
+    const text = textOf(html)
+    expect(html).toContain('href="https://example.atlassian.net/browse/ABC-1"')
+    expect(html).toContain('target="_blank" rel="noopener noreferrer nofollow"')
+    expect(text).toContain('ABC-1 in Jira')
+    expect(text).toContain('example.atlassian.net')
+    // no title: the address is the link's text
+    expect(text).toContain('https://www.figma.com/file/x?node=1#a')
+    expect(text).toContain('www.figma.com')
+    expect(html).not.toContain('href="javascript:')
+    expect(text).toContain('Click me')
+    expect(html.match(/data-item-link="external"/g)?.length).toBe(3)
+    expect(html.match(/data-item-link-unlink=""/g)?.length).toBe(3)
+    expect(html).toContain(`aria-label="${en('specs.workItems.page.unlinkExternal', { name: 'ABC-1 in Jira' })}"`)
+    // the add form: an address and an optional title, both labelled
+    expect(html).toContain('data-item-external-add=""')
+    expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
+    const viewer = page({ item, project: project({ myRole: 'viewer', allowed: ALLOWED.viewer }) })
+    expect(viewer).toContain('href="https://example.atlassian.net/browse/ABC-1"')
+    expect(viewer).not.toContain('data-item-link-unlink')
+    expect(viewer).not.toContain('data-item-external-add')
+    // a canceled item keeps its links and offers no changes
+    const canceled = page({ item: workItem({ taskRef: null, status: 'canceled', links: [jira] }) })
+    expect(canceled).toContain('href="https://example.atlassian.net/browse/ABC-1"')
+    expect(canceled).not.toContain('data-item-link-unlink')
+  })
+
   test('comments are Markdown drawn as text, with an agent badge', () => {
     const comment: WorkItemComment = { id: '00000000-0000-4000-8000-00000000c0c0', authorUserId: ME, authorName: 'Dana Owner', source: 'agent', sourceRef: null, body: '**Done** <img src=x onerror=alert(1)>', createdAt: '2026-12-01T11:00:00.000Z' }
     const html = page({ comments: [comment] })
@@ -213,5 +248,6 @@ describe('the model', () => {
     const t = (k: string) => en(k)
     expect(historyWords({ field: 'dependencies', old: null, new: { waitsFor: 'NEX-1', origin: 'tasks' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Dependencies', value: 'NEX-1' } })
     expect(historyWords({ field: 'links', old: { kind: 'pull_request', repo: 'acme/app', number: 7 }, new: null }, t, () => null).values.value).toBe('acme/app#7')
+    expect(historyWords({ field: 'links', old: null, new: { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Links', value: 'https://example.atlassian.net/browse/ABC-1' } })
   })
 })

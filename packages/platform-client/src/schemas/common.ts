@@ -38,3 +38,44 @@ export type Slug = z.infer<typeof Slug>
 export type Email = z.infer<typeof Email>
 export type Locale = z.infer<typeof Locale>
 export type PageQuery = z.input<typeof PageQuery>
+
+/**
+ * WI-7: an address outside Nexgile that a person links an item to (a ticket, a support case, a design file): `https`
+ * only, with a host and without a user name or password, no spaces or control characters, at most 2048 characters.
+ * The server stores it and never fetches it. `http:`, `javascript:` and every other scheme are refused.
+ */
+export function isExternalUrl(value: string): boolean {
+  if (value.length > EXTERNAL_URL_MAX || /[\s\p{Cc}]/u.test(value)) return false
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  return url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === ''
+}
+
+/** The form an external address is stored in (`new URL(...).href`: the host in lower case, the default port dropped), or null when it is not one. */
+export function normalizeExternalUrl(value: string): string | null {
+  if (!isExternalUrl(value)) return null
+  const href = new URL(value).href
+  return href.length <= EXTERNAL_URL_MAX ? href : null
+}
+
+/** The host an external link is shown with (`example.atlassian.net`), or null for an address that is not one. */
+export function externalUrlHost(value: string): string | null {
+  return isExternalUrl(value) ? new URL(value).host : null
+}
+
+const EXTERNAL_URL_MAX = 2048
+
+/** An external link's address in a request body (see `isExternalUrl`). */
+export const ExternalUrl = z.string().max(EXTERNAL_URL_MAX).refine(isExternalUrl, { message: 'must be an https address with a host' })
+
+/** An external link's optional title: one line, 1 to 200 characters after trimming. */
+export const ExternalLinkTitle = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .regex(/^[^\p{Cc}]*$/u, { message: 'must not contain control characters' })

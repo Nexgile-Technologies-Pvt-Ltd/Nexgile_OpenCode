@@ -50,7 +50,11 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
     acceptance: acceptanceOf(row.acceptance, detail.criteria ?? []),
     dependencies: (detail.waitsFor ?? []).map((d) => ({ key: d.key, title: d.title, status: d.status })),
     links: (detail.links ?? []).map((l) =>
-      l.kind === 'pull_request' ? { kind: l.kind, url: l.ref.url, state: l.ref.state ?? null, title: l.ref.title ?? null } : { kind: l.kind, url: l.ref.url ?? null, state: null, title: null },
+      l.kind === 'pull_request'
+        ? { kind: l.kind, url: l.ref.url, state: l.ref.state ?? null, title: l.ref.title ?? null }
+        : l.kind === 'external'
+          ? { kind: l.kind, url: l.ref.url, state: null, title: l.ref.title }
+          : { kind: l.kind, url: l.ref.url ?? null, state: null, title: null },
     ),
     spec: spec
       ? {

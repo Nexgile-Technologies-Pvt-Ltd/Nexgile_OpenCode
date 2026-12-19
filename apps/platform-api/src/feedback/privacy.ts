@@ -234,7 +234,7 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
           select id, org_id, project_id, number, title, description, status, created_by, created_at, updated_at
           from feedback_themes where org_id = ${orgId} and project_id = ${p.id} order by number`,
         links: await tx.named('feedback.export_links')<Record<string, unknown>>`
-          select id, org_id, project_id, from_kind, from_id, to_kind, to_id, created_by, created_at
+          select id, org_id, project_id, from_kind, from_id, to_kind, to_id, url, title, created_by, created_at
           from feedback_links where org_id = ${orgId} and project_id = ${p.id} order by created_at, id`,
       }),
       { name: 'feedback.export_project' },
@@ -267,6 +267,8 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         fromId: l.from_id,
         toKind: l.to_kind,
         toId: l.to_id,
+        url: l.url ?? null,
+        title: l.title ?? null,
         createdBy: l.created_by,
         createdAt: iso(l.created_at as Date),
       })),

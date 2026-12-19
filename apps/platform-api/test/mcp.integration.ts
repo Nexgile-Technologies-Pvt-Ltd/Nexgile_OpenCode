@@ -42,7 +42,7 @@ import { applyServerChange, startCollab, type CollabService } from '../src/specs
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { connectRepository } from '../src/specs/store.ts'
 import { commentJson, eventJson, findItem, listComments, listEvents, readItem, type WorkItemRow } from '../src/specs/work-items/records.ts'
-import { updateWorkItem } from '../src/specs/work-items/service.ts'
+import { addLink, updateWorkItem } from '../src/specs/work-items/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
@@ -312,6 +312,10 @@ describe('reading work items', () => {
       const read = await call(c, 'read_spec_document', { project: f.project.key, spec: f.spec.slug, kind: 'requirements' })
       expect(read.structuredContent).toMatchObject({ id: doc('requirements').id, kind: 'requirements', offset: 0, truncated: false })
       expect(read.structuredContent.markdown).toContain('THE SYSTEM SHALL accept each link once')
+      // WI-7: an external link reaches the agent with its address and title
+      const k4 = items.items[K[4]!]!.id
+      await w.t.db.withOrg(f.orgA.id, (tx) => addLink(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, { userId: P.dana.userId, source: 'person' }, k4, { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1', title: 'ABC-1 in Jira' }), { userId: P.dana.userId })
+      expect((await call(c, 'get_work_item', { item: K[4]! })).structuredContent.links).toEqual([{ kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1', state: null, title: 'ABC-1 in Jira' }])
     })
   })
 

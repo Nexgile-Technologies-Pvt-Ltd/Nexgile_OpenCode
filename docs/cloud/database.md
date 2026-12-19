@@ -381,6 +381,11 @@ The base tables:
   the connection (`last_error_code`, a code and never the provider's text; `last_error_at`; `last_error_workspace_id`,
   null once that workspace is deleted) and `errors_from_version`, the organisation's AI settings version from which a
   runner's report counts (a new key or provider settings clear the last error). Expand only.
+- `0085_specs_external_links.sql` (WI-7) lets a work item, a feedback item and a theme link an `https` address outside
+  Nexgile: `work_item_links.kind` takes `external` (ref `{ url, title }`), and `feedback_links.to_kind` takes
+  `external` with no `to_id` and new columns `url` (`https://…`, 9 to 2,048 characters) and `title` (1 to 200), a check
+  keeping them null on the other kinds. The routes bound the count (20 each) under the row lock of the item or theme.
+  Expand only (`to_id` loses `not null`).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -11,6 +11,8 @@
  *   and nothing is lost after a reload.
  * - A10: a theme made on the Themes page groups items set with the inbox's bulk change; **Create work item** makes a
  *   work item that lists the theme's item keys, and the theme page links to it.
+ * - WI-7: on an item and on a theme, an Editor links a web address with an optional title (an `http:` address is
+ *   refused in words); it shows its host and opens in a new tab; a Viewer reads it without Remove; Remove; axe.
  * - A8 (with runner containers, `NEXGILE_DEV_RUNNERS=provider`; skipped without): **Suggest themes** with a scripted
  *   model: proposals grouped by theme, nothing changes until Accept; an item triaged meanwhile is Stale with no
  *   Accept; **Accept all** makes the new theme once; a Viewer sees the proposals without buttons; axe.
@@ -197,6 +199,61 @@ test('A4: two Editors change one item at once; the second is told, sees the firs
   await second.reload()
   await expect(second.locator('[data-feedback-item] [data-feedback-status]').first()).toHaveAttribute('data-feedback-status', 'planned')
   expect((await itemOf(team, project.id, 'FB-1')).status).toBe('planned')
+})
+
+test('WI-7: an item and a theme link a web address with its host; http is refused in words; a Viewer only reads; Remove; axe', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await newProject(team, 'FBW', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
+  await memberItems(team, project.id, ['Checkout is slow'])
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(itemPath(team, project.key, 'FB-1'))
+  const form = editor.locator('[data-feedback-link-add]')
+  await form.getByLabel(en('specs.feedback.links.kind')).selectOption('external')
+  const url = form.locator('[data-feedback-link-url-input]')
+  await url.fill('http://support.example.com/case/77')
+  await form.getByRole('button', { name: en('specs.feedback.links.add') }).click()
+  await expect(form).toContainText(en('specs.feedback.links.badUrl'))
+  await expect(editor.locator('[data-feedback-link="external"]')).toHaveCount(0)
+  await url.fill('https://support.example.com/case/77')
+  await form.locator('[data-feedback-link-title-input]').fill('Case 77')
+  await form.getByRole('button', { name: en('specs.feedback.links.add') }).click()
+  const external = editor.locator('[data-feedback-link="external"]')
+  await expect(external).toHaveCount(1)
+  await expect(external.locator('[data-feedback-link-url]')).toHaveText('Case 77')
+  await expect(external.locator('[data-feedback-link-url]')).toHaveAttribute('href', 'https://support.example.com/case/77')
+  await expect(external.locator('[data-feedback-link-url]')).toHaveAttribute('rel', 'noopener noreferrer nofollow')
+  await expect(external.locator('[data-feedback-link-host]')).toHaveText('support.example.com')
+  await expect(form).not.toContainText(en('specs.feedback.links.badUrl'))
+  await expect(url).toHaveValue('')
+  // the same address typed another way is the same link, listed once
+  await url.fill('HTTPS://SUPPORT.example.com:443/case/77')
+  await form.getByRole('button', { name: en('specs.feedback.links.add') }).click()
+  await expect(url).toHaveValue('')
+  await expect(external).toHaveCount(1)
+  expect((await itemOf(team, project.id, 'FB-1')).links.map(l => [l.toKind, l.url, l.title])).toEqual([['external', 'https://support.example.com/case/77', 'Case 77']])
+  await expectNoSeriousViolations(editor)
+
+  // a theme takes one too
+  const theme = await clientOf(team).call('specs.themes.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Speed' } })
+  await editor.goto(`${themesPath(team, project.key)}/${theme.theme.key}`)
+  const themeForm = editor.locator('[data-feedback-link-add]')
+  await themeForm.getByLabel(en('specs.feedback.links.kind')).selectOption('external')
+  await themeForm.locator('[data-feedback-link-url-input]').fill('https://www.figma.com/file/abc')
+  await themeForm.locator('[data-feedback-link-url-input]').press('Enter')
+  await expect(editor.locator('[data-feedback-link="external"] [data-feedback-link-url]')).toHaveText('https://www.figma.com/file/abc')
+
+  // a Viewer reads the item's link without Remove
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(itemPath(team, project.key, 'FB-1'))
+  await expect(viewer.locator('[data-feedback-link="external"] [data-feedback-link-host]')).toHaveText('support.example.com')
+  await expect(viewer.locator('[data-feedback-link-remove]')).toHaveCount(0)
+  await expect(viewer.locator('[data-feedback-link-add]')).toHaveCount(0)
+
+  // Remove
+  await editor.goto(itemPath(team, project.key, 'FB-1'))
+  await editor.locator('[data-feedback-link="external"] [data-feedback-link-remove]').click()
+  await expect(editor.locator('[data-feedback-link="external"]')).toHaveCount(0)
+  expect((await itemOf(team, project.id, 'FB-1')).links).toEqual([])
 })
 
 test('A10: a theme groups items set in bulk; Create work item lists their keys and links back; the theme page shows it', async ({ browser, specsTeam }) => {

@@ -883,7 +883,7 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `POST /work-items/:key/cancel` `{ version?, children? }`, `/restore` `{ version? }` | `specs.workItems.cancel`, `.restore` | `specs.workItem.write` |
 | `DELETE /work-items/:key` | `specs.workItems.delete` (204) | `specs.workItem.delete` |
 | `POST /work-items/:key/dependencies` `{ waitsFor }`, `DELETE …/dependencies/:otherKey` | `specs.workItems.addDependency`, `.removeDependency` | `specs.workItem.write` |
-| `POST /work-items/:key/links` `{ kind: 'pull_request', url }` or `{ kind: 'thread', workspaceId, threadId, url? }`, `DELETE …/links/:linkId` | `specs.workItems.addLink` (201, or 200 with the link already there), `.removeLink` (204) | `specs.workItem.write` |
+| `POST /work-items/:key/links` `{ kind: 'pull_request', url }`, `{ kind: 'thread', workspaceId, threadId, url? }` or (WI-7) `{ kind: 'external', url, title? }` (an `https` address, at most 20 an item, never fetched), `DELETE …/links/:linkId` | `specs.workItems.addLink` (201, or 200 with the link already there; 422 `limit_reached` `external_links_per_item`), `.removeLink` (204) | `specs.workItem.write` |
 | `GET /work-items/:key/events` | `specs.workItems.events` | `specs.project.view` |
 | `GET`, `POST /work-items/:key/comments` `{ body }` | `specs.workItems.comments`, `.comment` (201) | `specs.project.view`, `specs.document.comment` |
 | `POST /specs/:specId/work-items/generate` | `specs.workItems.generate` → `{ created, linked }` | `specs.workItem.write` |

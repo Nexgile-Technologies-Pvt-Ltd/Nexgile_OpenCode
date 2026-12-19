@@ -122,9 +122,9 @@ const text = (value: unknown): string => {
   if (Array.isArray(value)) return value.map(text).filter(Boolean).join(', ')
   if (typeof value === 'object') {
     const v = value as Record<string, unknown>
-    // a dependency `{ waitsFor }`, a pull request `{ repo, number }`, a thread `{ threadId }`, an item `{ key }`
+    // a dependency `{ waitsFor }`, a pull request `{ repo, number }`, a thread `{ threadId }`, an external link `{ url }` (WI-7), an item `{ key }`
     if (typeof v.repo === 'string' && typeof v.number === 'number') return `${v.repo}#${v.number}`
-    return text(v.waitsFor ?? v.key ?? v.threadId ?? v.title ?? v.name ?? '')
+    return text(v.waitsFor ?? v.key ?? v.threadId ?? v.url ?? v.title ?? v.name ?? '')
   }
   return String(value)
 }

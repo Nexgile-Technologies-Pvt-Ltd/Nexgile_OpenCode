@@ -693,7 +693,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Reopen reason', key: 'reopen', limit: `${num(APPROVAL_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
       { what: 'Work items', key: 'spec project', limit: num(WORK_ITEM_LIMITS.itemsPerProject), window: '—', over: reached('work_items_per_project'), owner: 'SPC-10' },
       { what: 'Items a work item waits for', key: 'work item', limit: num(WORK_ITEM_LIMITS.dependenciesPerItem), window: '—', over: reached('dependencies_per_item'), owner: 'SPC-10' },
-      { what: 'Pull requests and threads linked to a work item', key: 'work item', limit: num(WORK_ITEM_LIMITS.linksPerItem), window: '—', over: reached('links_per_item'), owner: 'SPC-10' },
+      { what: 'Pull requests, threads and external links linked to a work item', key: 'work item', limit: num(WORK_ITEM_LIMITS.linksPerItem), window: '—', over: reached('links_per_item'), owner: 'SPC-10' },
+      { what: 'External links (`https` addresses) of a work item', key: 'work item', limit: num(WORK_ITEM_LIMITS.externalLinksPerItem), window: '—', over: reached('external_links_per_item'), owner: 'WI-7' },
       { what: 'Work item labels', key: 'spec project', limit: num(WORK_ITEM_LIMITS.labelsPerProject), window: '—', over: reached('labels_per_project'), owner: 'SPC-10' },
       {
         what: 'One work item',
@@ -836,6 +837,14 @@ function feedbackRows(c: PlatformConfig): Limit[] {
     { what: "A feedback item's title and text", key: 'item', limit: `${num(f.titleChars)} and ${num(f.bodyChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
     { what: "A feedback item's metadata (flat: text, numbers and true or false)", key: 'item', limit: bytes(f.metadataBytes), window: '—', over: invalid, owner: 'SAG-05' },
     { what: "A public form sender's name and email", key: 'item', limit: `${num(f.nameChars)} and ${num(f.emailChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
+    {
+      what: 'External links (`https` addresses) of a feedback item or a theme',
+      key: 'item or theme',
+      limit: num(f.externalLinks),
+      window: '—',
+      over: '422 `limit_reached` (`details.limit`: `external_links_per_feedback_item` or `external_links_per_theme`)',
+      owner: 'WI-7',
+    },
     {
       what: 'Items one public feedback form takes',
       key: 'spec project',

@@ -22,6 +22,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   COMMENT_LIMITS,
+  normalizeExternalUrl,
   parsePullRequestUrl,
   WORK_ITEM_LIMITS,
   WORK_ITEM_REF_PATTERN,
@@ -629,7 +630,7 @@ export async function restoreWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Wor
   return updateWorkItem(tx, c, actor, itemId, { status: back })
 }
 
-/** Delete an item (admins): refused (409 `work_item_linked`) while pull requests or threads are linked. Its number is never used again. */
+/** Delete an item (admins): refused (409 `work_item_linked`) while pull requests, threads or web addresses are linked. Its number is never used again. */
 export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string): Promise<void> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
@@ -718,15 +719,23 @@ export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAct
     const repo = repos[0]
     if (!repo) throw new ApiError('repository_not_connected', undefined, { details: { repo: pr.repo.slice(0, 200) } })
     ref = { repo: repo.fullName, number: pr.number, url: `https://github.com/${repo.fullName}/pull/${pr.number}`, title: null, state: null, checks: null, review: null }
+  } else if (body.kind === 'external') {
+    // WI-7: stored as `new URL(...).href`, so one address typed two ways is one link; never fetched
+    const url = normalizeExternalUrl(body.url)
+    if (!url) throw invalid('body.url', 'must be an https address with a host')
+    ref = { url, title: body.title ?? null }
   } else {
     ref = { workspaceId: body.workspaceId, threadId: body.threadId, url: body.url ?? null }
   }
+  // the item's row lock (above) keeps two requests from adding the same link, or one past a limit, at once
   const existing = await sameLink(tx, row.id, body.kind, ref)
   if (existing) return { link: existing, created: false }
-  const [{ n }] = (await tx.named('specs.work_items.link_count_active')<{ n: number }>`
-    select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`) as [{ n: number }]
+  const [{ n, external }] = (await tx.named('specs.work_items.link_count_by_kind')<{ n: number; external: number }>`
+    select count(*)::int as n, (count(*) filter (where kind = 'external'))::int as external
+    from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`) as [{ n: number; external: number }]
   const max = limitsOf(c).linksPerItem
   if (n >= max) throw limitReached(c, 'links_per_item', max)
+  if (body.kind === 'external' && external >= WORK_ITEM_LIMITS.externalLinksPerItem) throw limitReached(c, 'external_links_per_item', WORK_ITEM_LIMITS.externalLinksPerItem)
   const id = Bun.randomUUIDv7()
   const at = new Date(c.now())
   const inserted = await tx.named('specs.work_items.link_insert')<{ id: string }>`
@@ -761,7 +770,11 @@ export async function removeLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
 }
 
 const linkSummary = (l: Pick<LinkRow, 'kind' | 'ref'>) =>
-  l.kind === 'pull_request' ? { kind: l.kind, repo: l.ref.repo, number: l.ref.number } : { kind: l.kind, workspaceId: l.ref.workspaceId, threadId: l.ref.threadId }
+  l.kind === 'pull_request'
+    ? { kind: l.kind, repo: l.ref.repo, number: l.ref.number }
+    : l.kind === 'external'
+      ? { kind: l.kind, url: l.ref.url }
+      : { kind: l.kind, workspaceId: l.ref.workspaceId, threadId: l.ref.threadId }
 
 async function sameLink(tx: OrgTx, itemId: string, kind: string, ref: Record<string, unknown>): Promise<LinkRow | null> {
   const rows =
@@ -770,7 +783,11 @@ async function sameLink(tx: OrgTx, itemId: string, kind: string, ref: Record<str
           select id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt" from work_item_links
           where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null
             and lower(ref->>'repo') = lower(${String(ref.repo)}) and ref->>'number' = ${String(ref.number)}`
-      : await tx.named('specs.work_items.link_same_thread')<LinkRow>`
+      : kind === 'external'
+        ? await tx.named('specs.work_items.link_same_external')<LinkRow>`
+          select id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt" from work_item_links
+          where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'external' and unlinked_at is null and ref->>'url' = ${String(ref.url)}`
+        : await tx.named('specs.work_items.link_same_thread')<LinkRow>`
           select id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt" from work_item_links
           where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'thread' and unlinked_at is null
             and ref->>'workspaceId' = ${String(ref.workspaceId)} and ref->>'threadId' = ${String(ref.threadId)}`

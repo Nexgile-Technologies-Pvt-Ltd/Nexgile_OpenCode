@@ -95,7 +95,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   needs_person: 'Only a person can make this change.',
   assigned_to_other: 'This item is assigned to someone else.',
   repository_not_connected: "This pull request's repository is not connected to the project.",
-  work_item_linked: 'This item has pull requests or threads linked: unlink them, or cancel the item instead.',
+  work_item_linked: 'This item has pull requests, threads or web addresses linked: unlink them, or cancel the item instead.',
   rescan_too_soon: 'This repository was re-scanned less than 10 minutes ago. Try again later.',
   run_active: 'This item has a cloud run that has not ended: open it, or stop it first.',
   item_closed: 'This item is done or canceled: it cannot run in the cloud.',

@@ -44,7 +44,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, Timestamp } from './common.ts'
+import { ExternalLinkTitle, ExternalUrl, Id, Page, Timestamp } from './common.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { SpecTypeSchema } from './specs.ts'
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
@@ -58,7 +58,8 @@ export const THEME_STATUSES = ['open', 'planned', 'shipped', 'archived'] as cons
 export type ThemeStatus = (typeof THEME_STATUSES)[number]
 export const FEEDBACK_LINK_FROM_KINDS = ['item', 'theme'] as const
 export type FeedbackLinkFromKind = (typeof FEEDBACK_LINK_FROM_KINDS)[number]
-export const FEEDBACK_LINK_TO_KINDS = ['spec', 'work_item'] as const
+/** WI-7 adds `external`: an `https` address outside Nexgile with an optional title, never fetched by the server. */
+export const FEEDBACK_LINK_TO_KINDS = ['spec', 'work_item', 'external'] as const
 export type FeedbackLinkToKind = (typeof FEEDBACK_LINK_TO_KINDS)[number]
 
 /** SAG-05 step 2 (characters are Unicode code points, as PostgreSQL's `char_length` counts them). */
@@ -77,6 +78,8 @@ export const FEEDBACK_LIMITS = {
   pageItems: 100,
   /** What a search matches against (title and body), at most. */
   queryChars: 200,
+  /** WI-7: the `external` links of one item or one theme. */
+  externalLinks: 20,
 } as const
 
 /** The keys people read: `FB-12`, `THM-3`. */
@@ -296,16 +299,21 @@ export type ThemeRef = z.infer<typeof ThemeRef>
 export const FeedbackRef = z.strictObject({ id: Id, key: z.string().regex(FEEDBACK_KEY_PATTERN), title: z.string().max(FEEDBACK_LIMITS.titleChars * 4) })
 export type FeedbackRef = z.infer<typeof FeedbackRef>
 
-/** A link of an item or a theme to a spec or a work item; `title` and `key` are null when the target was deleted. */
+/**
+ * A link of an item or a theme to a spec or a work item; `title` and `key` are null when the target was deleted. An
+ * `external` link (WI-7) has no `toId` and no `key`: its `url`, and the title the person gave it (or null).
+ */
 export const FeedbackLink = z.strictObject({
   id: Id,
   fromKind: z.enum(FEEDBACK_LINK_FROM_KINDS),
   fromId: Id,
   toKind: z.enum(FEEDBACK_LINK_TO_KINDS),
-  toId: Id,
+  toId: Id.nullable(),
   /** The work item's key (`NEX-12`) or the spec's slug. */
   key: z.string().max(200).nullable(),
   title: z.string().max(2000).nullable(),
+  /** WI-7: the address of an `external` link; null for the other kinds. */
+  url: z.string().max(2048).nullable(),
   createdAt: Timestamp,
 })
 export type FeedbackLink = z.infer<typeof FeedbackLink>
@@ -411,12 +419,22 @@ export const ThemeWorkItemAnswer = z.strictObject({ workItem: z.strictObject({ i
 export const CreateThemeSpecBody = z.strictObject({ type: SpecTypeSchema.default('feature') })
 export const ThemeSpecAnswer = z.strictObject({ spec: z.strictObject({ id: Id, slug: z.string().max(200) }), link: FeedbackLink })
 
-export const CreateFeedbackLinkBody = z.strictObject({
-  fromKind: z.enum(FEEDBACK_LINK_FROM_KINDS),
-  fromId: Id,
-  toKind: z.enum(FEEDBACK_LINK_TO_KINDS),
-  toId: Id,
-})
+export const CreateFeedbackLinkBody = z.discriminatedUnion('toKind', [
+  z.strictObject({
+    fromKind: z.enum(FEEDBACK_LINK_FROM_KINDS),
+    fromId: Id,
+    toKind: z.enum(['spec', 'work_item']),
+    toId: Id,
+  }),
+  z.strictObject({
+    fromKind: z.enum(FEEDBACK_LINK_FROM_KINDS),
+    fromId: Id,
+    toKind: z.literal('external'),
+    /** WI-7: an `https` address with a host (no user name or password); `http:` and `javascript:` are refused. */
+    url: ExternalUrl,
+    title: ExternalLinkTitle.optional(),
+  }),
+])
 export type CreateFeedbackLinkBody = z.infer<typeof CreateFeedbackLinkBody>
 export const FeedbackLinkAnswer = z.strictObject({ link: FeedbackLink })
 

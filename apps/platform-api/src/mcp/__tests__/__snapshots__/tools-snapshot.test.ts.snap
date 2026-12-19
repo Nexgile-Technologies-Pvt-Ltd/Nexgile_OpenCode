@@ -592,6 +592,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "enum": [
                   "pull_request",
                   "thread",
+                  "external",
                 ],
                 "type": "string",
               },

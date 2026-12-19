@@ -13,6 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import {
   feedbackKey,
   FEEDBACK_FORM_TOKEN_PATTERN,
+  FEEDBACK_LIMITS,
   themeKey,
   type FeedbackItem,
   type FeedbackLink,
@@ -82,7 +83,11 @@ export interface LinkRow {
   fromKind: FeedbackLinkFromKind
   fromId: string
   toKind: FeedbackLinkToKind
-  toId: string
+  /** Null for an `external` link (WI-7). */
+  toId: string | null
+  /** WI-7: an `external` link's address and the title a person gave it; null for the other kinds. */
+  url: string | null
+  title: string | null
   createdBy: string | null
   createdAt: Date
 }
@@ -374,27 +379,58 @@ export async function listThemes(tx: OrgTx, projectId: string, status?: ThemeSta
 
 // ---- links ----
 
-export async function insertLink(tx: OrgTx, input: Omit<LinkRow, 'id' | 'createdAt'> & { now: Date }): Promise<{ row: LinkRow; created: boolean }> {
+/** A link to a spec or a work item, or the one already there (external links: `insertExternalLink`). */
+export async function insertLink(
+  tx: OrgTx,
+  input: Omit<LinkRow, 'id' | 'createdAt' | 'toKind' | 'toId' | 'url' | 'title'> & { toKind: 'spec' | 'work_item'; toId: string; now: Date },
+): Promise<{ row: LinkRow; created: boolean }> {
   const rows = await tx.named('feedback.link_insert')<LinkRow>`
     insert into feedback_links (id, org_id, project_id, from_kind, from_id, to_kind, to_id, created_by, created_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.projectId}, ${input.fromKind}, ${input.fromId}, ${input.toKind}, ${input.toId}, ${input.createdBy}, ${input.now})
     on conflict (org_id, from_kind, from_id, to_kind, to_id) do nothing
     returning id, project_id as "projectId", from_kind as "fromKind", from_id as "fromId", to_kind as "toKind", to_id as "toId",
-      created_by as "createdBy", created_at as "createdAt"`
+      url, title, created_by as "createdBy", created_at as "createdAt"`
   if (rows[0]) return { row: rows[0], created: true }
   const existing = await tx.named('feedback.link_existing')<LinkRow>`
     select id, project_id as "projectId", from_kind as "fromKind", from_id as "fromId", to_kind as "toKind", to_id as "toId",
-      created_by as "createdBy", created_at as "createdAt"
+      url, title, created_by as "createdBy", created_at as "createdAt"
     from feedback_links where org_id = ${tx.orgId} and from_kind = ${input.fromKind} and from_id = ${input.fromId}
       and to_kind = ${input.toKind} and to_id = ${input.toId}`
   return { row: existing[0]!, created: false }
+}
+
+/**
+ * WI-7: an `external` link of an item or a theme, or the one with the same address already there. The caller holds the
+ * row lock of the item or theme it links from, so two requests cannot add the same address, or one past the limit
+ * (`FEEDBACK_LIMITS.externalLinks`), at once. `full` when the limit is reached and the address is not linked yet.
+ */
+export async function insertExternalLink(
+  tx: OrgTx,
+  input: { projectId: string; fromKind: FeedbackLinkFromKind; fromId: string; url: string; title: string | null; createdBy: string | null; now: Date },
+): Promise<{ row: LinkRow; created: boolean } | { full: true }> {
+  const existing = await tx.named('feedback.link_existing_external')<LinkRow>`
+    select id, project_id as "projectId", from_kind as "fromKind", from_id as "fromId", to_kind as "toKind", to_id as "toId",
+      url, title, created_by as "createdBy", created_at as "createdAt"
+    from feedback_links where org_id = ${tx.orgId} and from_kind = ${input.fromKind} and from_id = ${input.fromId}
+      and to_kind = 'external' and url = ${input.url}`
+  if (existing[0]) return { row: existing[0], created: false }
+  const [{ n }] = (await tx.named('feedback.link_count_external')<{ n: number }>`
+    select count(*)::int as n from feedback_links
+    where org_id = ${tx.orgId} and from_kind = ${input.fromKind} and from_id = ${input.fromId} and to_kind = 'external'`) as [{ n: number }]
+  if (n >= FEEDBACK_LIMITS.externalLinks) return { full: true }
+  const rows = await tx.named('feedback.link_insert_external')<LinkRow>`
+    insert into feedback_links (id, org_id, project_id, from_kind, from_id, to_kind, to_id, url, title, created_by, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.projectId}, ${input.fromKind}, ${input.fromId}, 'external', null, ${input.url}, ${input.title}, ${input.createdBy}, ${input.now})
+    returning id, project_id as "projectId", from_kind as "fromKind", from_id as "fromId", to_kind as "toKind", to_id as "toId",
+      url, title, created_by as "createdBy", created_at as "createdAt"`
+  return { row: rows[0]!, created: true }
 }
 
 export async function readLink(tx: OrgTx, id: string): Promise<LinkRow | null> {
   if (!UUID.test(id)) return null
   const rows = await tx.named('feedback.link')<LinkRow>`
     select id, project_id as "projectId", from_kind as "fromKind", from_id as "fromId", to_kind as "toKind", to_id as "toId",
-      created_by as "createdBy", created_at as "createdAt"
+      url, title, created_by as "createdBy", created_at as "createdAt"
     from feedback_links where org_id = ${tx.orgId} and id = ${id}`
   return rows[0] ?? null
 }
@@ -404,18 +440,18 @@ export async function deleteLink(tx: OrgTx, id: string): Promise<boolean> {
   return rows.length > 0
 }
 
+/** `title`: the work item's or the spec's title, or an external link's own (WI-7). */
 interface LinkViewRow extends LinkRow {
   key: string | null
-  title: string | null
 }
 
 /** The links of an item or a theme, oldest first, with the target's key and title (null when it was deleted). */
 export async function linksOf(tx: OrgTx, fromKind: FeedbackLinkFromKind, fromId: string): Promise<FeedbackLink[]> {
   const rows = await tx.named('feedback.links_of')<LinkViewRow>`
     select l.id, l.project_id as "projectId", l.from_kind as "fromKind", l.from_id as "fromId", l.to_kind as "toKind", l.to_id as "toId",
-      l.created_by as "createdBy", l.created_at as "createdAt",
-      case when l.to_kind = 'work_item' then p.key || '-' || w.number::text else s.slug end as key,
-      case when l.to_kind = 'work_item' then w.title else s.title end as title
+      l.url, l.created_by as "createdBy", l.created_at as "createdAt",
+      case l.to_kind when 'work_item' then p.key || '-' || w.number::text when 'spec' then s.slug end as key,
+      case l.to_kind when 'work_item' then w.title when 'spec' then s.title else l.title end as title
     from feedback_links l
     left join work_items w on l.to_kind = 'work_item' and w.org_id = l.org_id and w.id = l.to_id
     left join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
@@ -431,9 +467,9 @@ export async function linkView(tx: OrgTx, id: string): Promise<FeedbackLink | nu
   if (!UUID.test(id)) return null
   const rows = await tx.named('feedback.link_view')<LinkViewRow>`
     select l.id, l.project_id as "projectId", l.from_kind as "fromKind", l.from_id as "fromId", l.to_kind as "toKind", l.to_id as "toId",
-      l.created_by as "createdBy", l.created_at as "createdAt",
-      case when l.to_kind = 'work_item' then p.key || '-' || w.number::text else s.slug end as key,
-      case when l.to_kind = 'work_item' then w.title else s.title end as title
+      l.url, l.created_by as "createdBy", l.created_at as "createdAt",
+      case l.to_kind when 'work_item' then p.key || '-' || w.number::text when 'spec' then s.slug end as key,
+      case l.to_kind when 'work_item' then w.title when 'spec' then s.title else l.title end as title
     from feedback_links l
     left join work_items w on l.to_kind = 'work_item' and w.org_id = l.org_id and w.id = l.to_id
     left join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
@@ -451,7 +487,7 @@ export async function deleteLinksOf(tx: OrgTx, side: 'from' | 'to', kind: Feedba
   return rows.length
 }
 
-export function linkJson(r: LinkRow & { key?: string | null; title?: string | null }): FeedbackLink {
+export function linkJson(r: LinkRow & { key?: string | null }): FeedbackLink {
   return {
     id: r.id,
     fromKind: r.fromKind,
@@ -460,12 +496,13 @@ export function linkJson(r: LinkRow & { key?: string | null; title?: string | nu
     toId: r.toId,
     key: r.key ?? null,
     title: r.title ?? null,
+    url: r.url ?? null,
     createdAt: iso(r.createdAt),
   }
 }
 
 /** The project of a spec or a work item of the organisation (null when there is none, or it was deleted). */
-export async function projectOfTarget(tx: OrgTx, kind: FeedbackLinkToKind, id: string): Promise<string | null> {
+export async function projectOfTarget(tx: OrgTx, kind: 'spec' | 'work_item', id: string): Promise<string | null> {
   if (!UUID.test(id)) return null
   const rows =
     kind === 'spec'

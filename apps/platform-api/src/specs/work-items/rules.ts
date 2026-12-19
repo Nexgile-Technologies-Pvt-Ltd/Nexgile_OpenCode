@@ -82,7 +82,7 @@ export const DEFAULT_WORK_ITEM_LIMITS: WorkItemLimits = Object.freeze({
 })
 
 /** `limit_reached` names: `details.limit`. */
-export type WorkItemLimitName = 'work_items_per_project' | 'dependencies_per_item' | 'links_per_item' | 'labels_per_project'
+export type WorkItemLimitName = 'work_items_per_project' | 'dependencies_per_item' | 'links_per_item' | 'external_links_per_item' | 'labels_per_project'
 
 /** A Postgres text[] literal of ids already checked against `RequirementId` (letters, digits, `.`, `_`, `:` and `-`). */
 export function textArray(values: readonly string[]): string {

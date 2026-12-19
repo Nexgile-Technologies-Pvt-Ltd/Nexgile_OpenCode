@@ -393,6 +393,116 @@ describe('links', () => {
     expect(await scalar(w.t.admin`select count(*)::int from work_item_links where item_id = ${made.body.id}`)).toBe(50)
   })
 
+  test('WI-7: an https address with an optional title is linked once (stored normalised), shown on the item, in its history, and unlinked', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Migrated from Jira' })
+    const links = `${item(made.body.key)}/links`
+    const first = await api(P.editor, 'POST', links, { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1', title: '  ABC-1 in Jira  ' })
+    expect(first.status).toBe(201)
+    expect(first.body).toMatchObject({ kind: 'external', origin: 'manual', createdBy: P.editor.userId, ref: { url: 'https://example.atlassian.net/browse/ABC-1', title: 'ABC-1 in Jira' } })
+    // the same address typed another way (scheme and host case, the default port) is the same link: 200 with it
+    const again = await api(P.owner, 'POST', links, { kind: 'external', url: 'HTTPS://Example.Atlassian.NET:443/browse/ABC-1' })
+    expect([again.status, again.body.id, again.body.ref.title]).toEqual([200, first.body.id, 'ABC-1 in Jira'])
+    // a different path, query or fragment is another address
+    const query = await api(P.editor, 'POST', links, { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1?focusedCommentId=7#c7' })
+    expect([query.status, query.body.ref.title]).toEqual([201, null])
+    const page = WorkItemDetail.parse((await api(P.viewer, 'GET', item(made.body.key))).body)
+    expect(page.links.map((l) => [l.kind, l.id])).toEqual([['external', first.body.id], ['external', query.body.id]])
+    // nothing is fetched: the stored row is the address and the title
+    const [row] = (await w.t.admin`select kind, ref, origin from work_item_links where id = ${first.body.id}`) as Array<{ kind: string; ref: unknown; origin: string }>
+    expect(row).toEqual({ kind: 'external', ref: { url: 'https://example.atlassian.net/browse/ABC-1', title: 'ABC-1 in Jira' }, origin: 'manual' })
+    // the history names the address; the audit row and the activity hold only the kind
+    const history = (await api(P.viewer, 'GET', `${item(made.body.key)}/events`)).body.items.filter((e: { field: string }) => e.field === 'links')
+    expect(history.map((e: { new: unknown }) => e.new)).toContainEqual({ kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1' })
+    const audit = (await w.t.admin`select details from audit_events where org_id = ${A} and target_id = ${made.body.id} and action = 'specs.work_item.linked'`) as Array<{ details: unknown }>
+    expect(audit.length).toBe(2)
+    expect(JSON.stringify(audit)).not.toContain('atlassian')
+    // unlink, then the same address may be linked again (a new link)
+    expect((await api(P.editor, 'DELETE', `${links}/${first.body.id}`)).status).toBe(204)
+    expect((await api(P.editor, 'DELETE', `${links}/${first.body.id}`)).status).toBe(404)
+    const relinked = await api(P.editor, 'POST', links, { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1' })
+    expect(relinked.status).toBe(201)
+    expect(relinked.body.id).not.toBe(first.body.id)
+    // an item with an external link is linked: not deleted until it is unlinked
+    expect((await api(P.owner, 'DELETE', item(made.body.key))).body.error.code).toBe('work_item_linked')
+  })
+
+  test('WI-7: http, javascript:, data:, a user name, no host, spaces and a bad title are refused (400); Commenters and Viewers may not link; another organisation answers 404', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Strict links' })
+    const links = `${item(made.body.key)}/links`
+    const refused = [
+      { kind: 'external', url: 'http://example.atlassian.net/browse/ABC-1' },
+      { kind: 'external', url: 'javascript:alert(1)' },
+      { kind: 'external', url: 'JavaScript:alert(document.cookie)//https://x' },
+      { kind: 'external', url: 'data:text/html,<script>alert(1)</script>' },
+      { kind: 'external', url: 'ftp://example.com/file' },
+      { kind: 'external', url: '//example.com/path' },
+      { kind: 'external', url: 'https://' },
+      { kind: 'external', url: 'https://user:secret@example.com/' },
+      { kind: 'external', url: 'https://user@example.com/' },
+      { kind: 'external', url: 'https://example.com/a b' },
+      { kind: 'external', url: 'https://example.com/\nx' },
+      { kind: 'external', url: `https://example.com/${'a'.repeat(2048)}` },
+      { kind: 'external', url: '' },
+      { kind: 'external' },
+      { kind: 'external', url: 'https://example.com/', title: '' },
+      { kind: 'external', url: 'https://example.com/', title: '   ' },
+      { kind: 'external', url: 'https://example.com/', title: 'x'.repeat(201) },
+      { kind: 'external', url: 'https://example.com/', title: 'two\nlines' },
+      { kind: 'external', url: 'https://example.com/', ref: { url: 'https://example.com/' } },
+    ]
+    for (const body of refused) {
+      const res = await api(P.editor, 'POST', links, body)
+      expect([JSON.stringify(body).slice(0, 80), res.status, res.body.error?.code]).toEqual([JSON.stringify(body).slice(0, 80), 400, 'validation_failed'])
+    }
+    expect(await scalar(w.t.admin`select count(*)::int from work_item_links where item_id = ${made.body.id}`)).toBe(0)
+    const ok = { kind: 'external', url: 'https://example.com/' }
+    expect((await api(P.commenter, 'POST', links, ok)).status).toBe(403)
+    expect((await api(P.viewer, 'POST', links, ok)).status).toBe(403)
+    expect((await api(P.outsider, 'POST', links, ok)).status).toBe(404)
+    expect((await api(P.outsider, 'POST', `${org(B)}/work-items/${made.body.key}/links`, ok)).status).toBe(404)
+    // a title of exactly 200 characters, an address with a port, a query and an IDN host are taken
+    const long = await api(P.editor, 'POST', links, { ...ok, url: 'https://example.com:8443/a?b=c', title: 'x'.repeat(200) })
+    expect([long.status, long.body.ref.url, long.body.ref.title.length]).toEqual([201, 'https://example.com:8443/a?b=c', 200])
+    const idn = await api(P.editor, 'POST', links, { ...ok, url: 'https://bücher.example/' })
+    expect([idn.status, idn.body.ref.url]).toEqual([201, 'https://xn--bcher-kva.example/'])
+  })
+
+  test('WI-7: the 21st external link of an item is 422 external_links_per_item; other links and an unlink still work', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Many addresses' })
+    const links = `${item(made.body.key)}/links`
+    const ids: string[] = []
+    for (let i = 0; i < 20; i++) {
+      const res = await api(P.editor, 'POST', links, { kind: 'external', url: `https://example.com/case/${i}` })
+      expect(res.status).toBe(201)
+      ids.push(res.body.id)
+    }
+    const over = await api(P.editor, 'POST', links, { kind: 'external', url: 'https://example.com/case/20' })
+    expect(over.status).toBe(422)
+    expect(over.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'external_links_per_item', max: 20 } })
+    // an address already linked answers its link, not the limit
+    const same = await api(P.editor, 'POST', links, { kind: 'external', url: 'https://example.com/case/0' })
+    expect([same.status, same.body.id]).toEqual([200, ids[0]])
+    // a thread is not an external link
+    expect((await api(P.editor, 'POST', links, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: 'thr_x' })).status).toBe(201)
+    // an unlinked one frees its place
+    expect((await api(P.editor, 'DELETE', `${links}/${ids[3]}`)).status).toBe(204)
+    expect((await api(P.editor, 'POST', links, { kind: 'external', url: 'https://example.com/case/20' })).status).toBe(201)
+    expect(await scalar(w.t.admin`select count(*)::int from work_item_links where item_id = ${made.body.id} and kind = 'external' and unlinked_at is null`)).toBe(20)
+  })
+
+  test('WI-7: two requests linking the same address at once make one link', async () => {
+    const p = await aProject()
+    const made = await create(P.editor, p.id, { title: 'Race' })
+    const links = `${item(made.body.key)}/links`
+    const answers = await Promise.all([0, 1, 2, 3].map(() => api(P.editor, 'POST', links, { kind: 'external', url: 'https://example.com/race' })))
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 200, 201])
+    expect(new Set(answers.map((a) => a.body.id)).size).toBe(1)
+    expect(await scalar(w.t.admin`select count(*)::int from work_item_links where item_id = ${made.body.id}`)).toBe(1)
+  })
+
   test('an item with links cannot be deleted (409 work_item_linked) until they are unlinked; deleting is for admins', async () => {
     const p = await aProject()
     const made = await create(P.editor, p.id, { title: 'Delete me' })

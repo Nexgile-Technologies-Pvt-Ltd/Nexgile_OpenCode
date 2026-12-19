@@ -315,7 +315,7 @@ export async function auditLink(
   env: FeedbackEnv,
   actor: FeedbackActor,
   action: 'feedback.link_added' | 'feedback.link_removed',
-  link: { id: string; projectId: string; fromKind: 'item' | 'theme'; fromId: string; toKind: 'spec' | 'work_item'; toId: string },
+  link: { id: string; projectId: string; fromKind: 'item' | 'theme'; fromId: string; toKind: 'spec' | 'work_item' | 'external'; toId: string | null },
 ): Promise<void> {
   await env.audit.record(
     {

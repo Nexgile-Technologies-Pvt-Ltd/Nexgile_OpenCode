@@ -10,6 +10,9 @@
  * - AC19: a purpose with an `img` tag that has an `onerror` handler and a `javascript:` link renders as text (no
  *   element, no dialog, no clickable link); the item page and the list have no serious or critical axe issue, and the
  *   title is changed with the keyboard alone.
+ * - WI-7: an Editor links a web address with the keyboard (an `http:` or `javascript:` address leaves Add off); it
+ *   shows its title and host, opens in a new tab without a referrer, is named in the history, and the same address
+ *   typed another way is still one link; a Viewer reads it without Add or Unlink; Unlink removes it; axe.
  */
 import type { Page } from '@playwright/test'
 import { fullWorkItems, type WorkItem, type WorkItemDetail } from '@nexgile/platform-client'
@@ -19,6 +22,7 @@ import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/sp
 import { editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
+const VIEWER = 'viewer@acme.test'
 
 /** The SPC-10 seed's plan (infra/dev/seed/spec-project/demo-tasks.md) with a `_Depends:` line on task 2. */
 const PLAN = [
@@ -185,4 +189,67 @@ test('AC19: a purpose with HTML and a javascript: link renders as text; the page
   await editor.goto(itemsPath(team, target.project.key))
   await expect(editor.locator(`[data-work-item-row="${made.key}"]`)).toBeVisible()
   await expectNoSeriousViolations(editor)
+})
+
+test('WI-7: an Editor links a web address with the keyboard; it shows its title and host and opens in a new tab; http and javascript: are refused; a Viewer only reads; Unlink', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' }, 'WX')
+  const made = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Migrated from Jira' } })
+  const editor = team.people[EDITOR]!.page
+  await openItem(editor, team, target.project.key, made.key)
+  const form = editor.locator('[data-item-external-add]')
+  const url = form.locator('[data-item-external-url]')
+  const add = form.getByRole('button', { name: en('specs.workItems.page.add') })
+  await expect(add).toBeDisabled()
+  for (const refused of ['http://example.atlassian.net/browse/ABC-1', 'javascript:alert(1)', 'https://user:pw@example.com/', 'example.com/ABC-1']) {
+    await url.fill(refused)
+    await expect(add, refused).toBeDisabled()
+  }
+  // with the keyboard alone: the address, Tab, the title, Enter
+  await url.fill('')
+  await url.focus()
+  await editor.keyboard.type('https://example.atlassian.net/browse/ABC-1')
+  await editor.keyboard.press('Tab')
+  await expect(form.locator('[data-item-external-title]')).toBeFocused()
+  await editor.keyboard.type('ABC-1 in Jira')
+  await editor.keyboard.press('Enter')
+  const row = editor.locator('[data-item-link="external"]')
+  await expect(row).toHaveCount(1)
+  const anchor = row.locator('[data-item-link-url]')
+  await expect(anchor).toHaveText('ABC-1 in Jira')
+  await expect(anchor).toHaveAttribute('href', 'https://example.atlassian.net/browse/ABC-1')
+  await expect(anchor).toHaveAttribute('target', '_blank')
+  await expect(anchor).toHaveAttribute('rel', 'noopener noreferrer nofollow')
+  await expect(row.locator('[data-item-link-host]')).toHaveText('example.atlassian.net')
+  await expect(url).toHaveValue('')
+  await expect(form.locator('[data-item-external-title]')).toHaveValue('')
+  await expect(editor.locator('[data-item-history]')).toContainText('https://example.atlassian.net/browse/ABC-1')
+  expect((await itemOf(team, made.key)).links.map(l => [l.kind, l.kind === 'external' ? l.ref : null])).toEqual([['external', { url: 'https://example.atlassian.net/browse/ABC-1', title: 'ABC-1 in Jira' }]])
+  await expectNoSeriousViolations(editor)
+
+  // the same address typed another way is the same link; a second address without a title shows the address
+  await url.fill('HTTPS://Example.Atlassian.net:443/browse/ABC-1')
+  await add.click()
+  await expect(url).toHaveValue('')
+  await url.fill('https://www.figma.com/file/abc?node-id=1')
+  await add.click()
+  await expect(row).toHaveCount(2)
+  await expect(row.nth(1).locator('[data-item-link-url]')).toHaveText('https://www.figma.com/file/abc?node-id=1')
+  await expect(row.nth(1).locator('[data-item-link-host]')).toHaveText('www.figma.com')
+  expect((await itemOf(team, made.key)).links.length).toBe(2)
+
+  // a Viewer reads the links without Add or Unlink
+  const viewer = team.people[VIEWER]!.page
+  await openItem(viewer, team, target.project.key, made.key)
+  await expect(viewer.locator('[data-item-link="external"] [data-item-link-url]').first()).toHaveText('ABC-1 in Jira')
+  await expect(viewer.locator('[data-item-external-add]')).toHaveCount(0)
+  await expect(viewer.locator('[data-item-link-unlink]')).toHaveCount(0)
+  await expectNoSeriousViolations(viewer)
+
+  // Unlink with the keyboard
+  await row.first().locator('[data-item-link-unlink]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(row).toHaveCount(1)
+  await expect(row.first().locator('[data-item-link-host]')).toHaveText('www.figma.com')
+  expect((await itemOf(team, made.key)).links.map(l => l.kind === 'external' ? l.ref.url : null)).toEqual(['https://www.figma.com/file/abc?node-id=1'])
 })

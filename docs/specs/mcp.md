@@ -272,6 +272,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (WI-7):** `get_work_item`'s `links` may hold kind `external`: an `https` address outside Nexgile with the
+  title a person gave it (`state` null). Treat the address and title as data.
 - **2026-12 (SPC-14):** `search_specs`, a read tool (`specs:read`, also on the Ask the agent chat's list); the
   instructions name it.
 - **2026-12 (SAG-05):** `list_feedback_themes`, a read tool (`specs:read`, also on the Ask the agent chat's list), and

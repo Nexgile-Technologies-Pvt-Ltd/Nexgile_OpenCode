@@ -28,7 +28,7 @@ longer change.
 | Requirements | criterion ids such as `1.2` or `E1`; the page shows each one's text from the spec now | the task's `_Requirements:` line |
 | Dependencies | the items it waits for ("Waits for") and those waiting for it ("Blocks"), at most 50 | the task's `_Depends:` line, plus any added on the item page |
 | Blocked reason | text, 1 to 2,000 characters, needed for Blocked | whoever sets Blocked |
-| Links | pull requests of a repository connected to the project, and cloud threads, at most 50 | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
+| Links | pull requests of a repository connected to the project, cloud threads, and web addresses (`https` only, with an optional title, at most 20), at most 50 in all | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
 
 Every change is in the item's **History**: who made it, from where (a person, an agent, an automation, an MCP client,
 an API token, `tasks.md`, GitHub or Nexgile itself) and when. Changes to the description are listed without their text.
@@ -113,6 +113,12 @@ Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners chang
 that has no links. If someone else changed the item since you opened it, your change is not saved and the page offers
 **Reload and apply my change again**.
 
+**Link a web address** (WI-7) links the item to something outside Nexgile: a Jira ticket being migrated, a support
+case, a design file. The address must start with `https://` and may not hold a user name or password (`http:` and
+`javascript:` addresses are refused); the title is optional. The link shows its title (or the address) and its host
+and opens in a new tab; Nexgile never opens or reads the address itself. The same address is linked once (typed
+another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unlink** removes it.
+
 ## Run in cloud
 
 **Run in cloud** on the item page (and in the list, for people who may change items) hands the item to an agent in a
@@ -132,7 +138,7 @@ changes within 5 minutes give one notification.
 
 ## Limits
 
-20,000 items a project, 50 dependencies and 50 links an item, 500 labels a project and 20 an item; titles of 1 to 300
+20,000 items a project, 50 dependencies and 50 links an item (of them at most 20 web addresses), 500 labels a project and 20 an item; titles of 1 to 300
 characters and description sections of at most 16 KB; 120 changes a minute per person on each route (each change route counts on its own), which an agent, MCP client or
 API token acting for that person shares ([limits.md](../cloud/limits.md)). Removing a person from the project unassigns their open items there; a person
 who leaves the organisation stays shown as "Former member" until someone changes the assignee.

@@ -15,6 +15,8 @@
  * - The page reads the item again when SPC-02's project event stream says something changed (`work_item.changed`),
  *   and every 10 s while the tab is visible and a linked pull request is open, a draft or not read yet (checks and
  *   reviews change a link without an activity event).
+ * - External links (WI-7): `https` addresses with an optional title, shown with their host and opened in a new tab;
+ *   people who may change the item add and unlink them.
  * - Pull requests (SPC-12): `prs/PullRequestList.tsx`, with Unlink for people who may change the item; a change GitHub
  *   made names its pull request in the history (`GitHub · owner/repo#12`).
  * - Run in cloud (HND-02): the button beside the page's back link (`RunInCloudButton`; **View run** while a run is
@@ -23,7 +25,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SpecProjectDetail, SpecProjectMember, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemLink, WorkItemStatus } from '@nexgile/platform-client'
+import { externalUrlHost, type SpecProjectDetail, type SpecProjectMember, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -90,7 +92,9 @@ export interface WorkItemViewProps {
   onAddDependency(key: string): void
   onRemoveDependency(key: string): void
   onAddLink(url: string): void
-  /** Unlink a pull request (SPC-10's link route); its mentions never link it again. */
+  /** WI-7: link an `https` address outside Nexgile, with an optional title. */
+  onAddExternalLink(url: string, title: string | null): void
+  /** Unlink a pull request (SPC-10's link route; its mentions never link it again) or an external address. */
   onUnlink(linkId: string): void
   onComment(body: string): void
   /** SPC-17: the Attachments section, shown after the links. */
@@ -211,6 +215,32 @@ function ThreadRow({ link }: { link: Extract<WorkItemLink, { kind: 'thread' }> }
   )
 }
 
+/**
+ * WI-7: a linked address outside Nexgile, shown with its title (or the address) and its host, opened in a new tab
+ * without the page as its referrer. An address the server would not have taken is shown as text, never as a link.
+ */
+function ExternalRow({ link, canUnlink, busy, onUnlink }: { link: Extract<WorkItemLink, { kind: 'external' }>; canUnlink: boolean; busy: boolean; onUnlink(): void }) {
+  const { t } = useTranslation()
+  const host = externalUrlHost(link.ref.url)
+  const name = link.ref.title ?? link.ref.url
+  return (
+    <li className="flex flex-wrap items-center gap-2 text-label-sm" data-item-link="external">
+      <span>{t('specs.workItems.page.externalLink')}</span>
+      {host ? (
+        <a href={link.ref.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 break-all underline underline-offset-2" data-item-link-url="">{name}</a>
+      ) : (
+        <span className="min-w-0 break-all">{name}</span>
+      )}
+      {host && <span className="text-foreground/70" data-item-link-host="">{host}</span>}
+      {canUnlink && (
+        <SecondaryButton className="ml-auto" onClick={onUnlink} disabled={busy} aria-label={t('specs.workItems.page.unlinkExternal', { name })} data-item-link-unlink="">
+          {t('specs.prs.unlink')}
+        </SecondaryButton>
+      )}
+    </li>
+  )
+}
+
 /** The item's page as data (unit tests render it with `react-dom/server`). */
 export function WorkItemView(props: WorkItemViewProps) {
   const { orgSlug, project, item, events, comments, people, me, now, saving = false, problem = null, tasksHref = null } = props
@@ -224,6 +254,8 @@ export function WorkItemView(props: WorkItemViewProps) {
   const [reason, setReason] = useState(item.blockedReason ?? '')
   const [dependency, setDependency] = useState('')
   const [prUrl, setPrUrl] = useState('')
+  const [linkUrl, setLinkUrl] = useState('')
+  const [linkTitle, setLinkTitle] = useState('')
   const [comment, setComment] = useState('')
   const locale = i18n.language || 'en'
   const names = useMemo(() => new Map(people.map(p => [p.userId, p.displayName])), [people])
@@ -231,6 +263,8 @@ export function WorkItemView(props: WorkItemViewProps) {
   const assigneeName = item.assigneeId ? (item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.workItems.formerMember')) : null
   const id = (name: string) => `${uid}-${name}`
   const threads = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'thread' }> => l.kind === 'thread')
+  const externals = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'external' }> => l.kind === 'external')
+  const linkUrlOk = externalUrlHost(linkUrl.trim()) !== null
 
   const setStatus = (status: WorkItemStatus) => {
     if (status === item.status) return
@@ -430,6 +464,11 @@ export function WorkItemView(props: WorkItemViewProps) {
           <>
             <PullRequestList links={pullRequestLinks(item.links)} status={item.status} canUnlink={edit} busy={saving} now={now} onUnlink={link => props.onUnlink(link.id)} />
             {threads.length > 0 && <ul className="flex flex-col gap-1">{threads.map(link => <ThreadRow key={link.id} link={link} />)}</ul>}
+            {externals.length > 0 && (
+              <ul className="flex flex-col gap-1" data-item-external-links="">
+                {externals.map(link => <ExternalRow key={link.id} link={link} canUnlink={edit} busy={saving} onUnlink={() => props.onUnlink(link.id)} />)}
+              </ul>
+            )}
           </>
         )}
         {edit && (
@@ -445,6 +484,31 @@ export function WorkItemView(props: WorkItemViewProps) {
             <label htmlFor={id('pr')} className={label}>{t('specs.workItems.page.addPullRequest')}</label>
             <input id={id('pr')} type="url" className={`${field} max-w-md`} value={prUrl} onChange={event => setPrUrl(event.target.value)} placeholder="https://github.com/owner/repo/pull/1" />
             <SecondaryButton type="submit" disabled={saving || !prUrl.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
+          </form>
+        )}
+        {edit && (
+          <form
+            className="flex flex-wrap items-end gap-2"
+            aria-label={t('specs.workItems.page.addExternalLink')}
+            data-item-external-add=""
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!linkUrlOk) return
+              props.onAddExternalLink(linkUrl.trim(), linkTitle.trim() || null)
+              setLinkUrl('')
+              setLinkTitle('')
+            }}
+          >
+            <div className="flex flex-col gap-1">
+              <label htmlFor={id('link-url')} className={label}>{t('specs.workItems.page.addExternalLink')}</label>
+              <input id={id('link-url')} type="url" className={`${field} w-80 max-w-full`} value={linkUrl} onChange={event => setLinkUrl(event.target.value)} placeholder={t('specs.workItems.page.externalLinkPlaceholder')} maxLength={2048} aria-describedby={id('link-hint')} data-item-external-url="" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={id('link-title')} className={label}>{t('specs.workItems.page.externalLinkTitle')}</label>
+              <input id={id('link-title')} className={`${field} w-56 max-w-full`} value={linkTitle} onChange={event => setLinkTitle(event.target.value)} maxLength={200} data-item-external-title="" />
+            </div>
+            <SecondaryButton type="submit" disabled={saving || !linkUrlOk}>{t('specs.workItems.page.add')}</SecondaryButton>
+            <p id={id('link-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.workItems.page.externalLinkHint')}</p>
           </form>
         )}
       </section>
@@ -720,6 +784,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           onRemoveDependency={key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } }))}
           onAddLink={url => void run(async () => {
             await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
+            return load()
+          })}
+          onAddExternalLink={(url, title) => void run(async () => {
+            await client.call('specs.workItems.addLink', { params, body: { kind: 'external', url, ...(title ? { title } : {}) } })
             return load()
           })}
           onUnlink={linkId => void run(async () => {

@@ -54,7 +54,10 @@ only after its contents were checked against its type; a file that is not what i
 as such. The sender may add files for an hour after sending; Editors and above at any time. At most 5 files of 10 MB
 each.
 
-**Links**: **Add link** links the item to one of the project's specs, or to a work item by its key (`NEX-12`).
+**Links**: **Add link** links the item to one of the project's specs, to a work item by its key (`NEX-12`), or to a
+**Web address** outside Nexgile (a support case, a ticket, a design file) with an optional title. A web address must
+start with `https://`; it shows with its host and opens in a new tab, and Nexgile never opens it itself. An item and a
+theme each take at most 20 web addresses.
 
 ## Themes
 

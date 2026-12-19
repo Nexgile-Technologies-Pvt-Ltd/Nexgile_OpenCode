@@ -1628,14 +1628,15 @@ export const AUDIT_ACTIONS = {
   },
   'feedback.link_added': {
     targetType: 'feedback_link',
-    details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid }),
-    description: 'A feedback item or theme was linked to a spec or a work item (also when Create work item or Create spec made the target).',
+    // WI-7: an `external` link has no to_id; its address is the project's content and stays out of the audit log
+    details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid.nullable() }),
+    description: 'A feedback item or theme was linked to a spec, a work item or an external address (also when Create work item or Create spec made the target); an external address is not recorded.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_kind: 'theme', from_id: '01a2273d-97a2-7000-9e62-918f72541c97', to_kind: 'work_item', to_id: '01a2273d-97a2-7000-9e62-918f72541c98' },
   },
   'feedback.link_removed': {
     targetType: 'feedback_link',
-    details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid }),
-    description: 'A link of a feedback item or theme to a spec or a work item was removed.',
+    details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid.nullable() }),
+    description: 'A link of a feedback item or theme to a spec, a work item or an external address was removed.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_kind: 'item', from_id: '01a2273d-97a2-7000-9e62-918f72541c97', to_kind: 'spec', to_id: '01a2273d-97a2-7000-9e62-918f72541c98' },
   },
   'feedback.form_changed': {

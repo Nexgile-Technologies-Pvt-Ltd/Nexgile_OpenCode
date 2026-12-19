@@ -22,7 +22,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
-import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink } from './FeedbackLinks'
+import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
@@ -277,7 +277,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         problem={problem}
         conflict={conflict}
         linkBusy={linkBusy}
-        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks([...item.links, link])} /> : null}
+        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         onStatus={(status) => void change({ status })}
         onTheme={(themeId) => void change({ themeId })}
         onDuplicate={(key) => void duplicate(key)}

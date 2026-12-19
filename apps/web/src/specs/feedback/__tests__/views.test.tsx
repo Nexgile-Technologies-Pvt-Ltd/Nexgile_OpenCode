@@ -6,10 +6,11 @@
  * "how many asked".
  */
 import { describe, expect, test } from 'bun:test'
-import type { FeedbackItem } from '@nexgile/platform-client'
+import type { FeedbackItem, FeedbackLink } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { FeedbackInboxView, type FeedbackInboxViewProps } from '../FeedbackInboxPage'
 import { FeedbackItemView, type FeedbackItemViewProps } from '../FeedbackItemPage'
+import { FeedbackLinksView, linkHref, withLink } from '../FeedbackLinks'
 import { FormSettingsView } from '../FeedbackFormSettings'
 import { NO_FILTERS } from '../model'
 import { EMPTY_FORM, PublicFormView, publicFormBody, publicFormProblems } from '../PublicFormPage'
@@ -219,5 +220,46 @@ describe('the form settings', () => {
     expect(html).not.toContain('data-form-rotate-confirm')
     const confirming = render(<FormSettingsView orgId={ORG} settings={settings as never} origin="https://app.example" intro="" confirmRotate onSwitch={noop} onIntro={noop} onSaveIntro={noop} onCopy={noop} onRotate={noop} onConfirmRotate={noop} />)
     expect(confirming).toContain('data-form-rotate-confirm')
+  })
+})
+
+describe('links (WI-7)', () => {
+  const at = '2026-12-02T11:00:00.000Z'
+  const link = (o: Partial<FeedbackLink>): FeedbackLink => ({ id: uuid('9e62', 900), fromKind: 'item', fromId: uuid('9e62', 1), toKind: 'work_item', toId: uuid('9e62', 901), key: 'NEX-4', title: 'Store users', url: null, createdAt: at, ...o })
+
+  test('an external link shows its title (or address) and host, opens in a new tab without a referrer, and keeps Remove for triage', () => {
+    const links = [
+      link({}),
+      link({ id: uuid('9e62', 902), toKind: 'external', toId: null, key: null, title: 'ABC-1 in Jira', url: 'https://example.atlassian.net/browse/ABC-1' }),
+      link({ id: uuid('9e62', 903), toKind: 'external', toId: null, key: null, title: null, url: 'https://support.example.com/case/7' }),
+      // never a link for an address the server would not take
+      link({ id: uuid('9e62', 904), toKind: 'external', toId: null, key: null, title: 'Old row', url: 'http://example.com' }),
+    ]
+    const html = render(<FeedbackLinksView orgSlug="acme" projectKey="NEX" links={links} canTriage onRemove={noop} />)
+    const text = textOf(html)
+    expect(html).toContain('href="/o/acme/specs/NEX/items/NEX-4"')
+    expect(html).toContain('href="https://example.atlassian.net/browse/ABC-1" target="_blank" rel="noopener noreferrer nofollow"')
+    expect(text).toContain('ABC-1 in Jira')
+    expect(text).toContain('example.atlassian.net')
+    expect(text).toContain('https://support.example.com/case/7')
+    expect(text).toContain('support.example.com')
+    expect(html).not.toContain('href="http://example.com"')
+    expect(text).toContain('Old row')
+    expect(html.match(/data-feedback-link="external"/g)?.length).toBe(3)
+    expect(html.match(/data-feedback-link-remove=""/g)?.length).toBe(4)
+    expect(html).toContain(`aria-label="${en('specs.feedback.links.removeOne', { name: 'ABC-1 in Jira' })}"`)
+    expect(render(<FeedbackLinksView orgSlug="acme" projectKey="NEX" links={links} canTriage={false} onRemove={noop} />)).not.toContain('data-feedback-link-remove')
+  })
+
+  test('a link the server answered again (the same address) is not listed twice', () => {
+    const first = link({ id: uuid('9e62', 910), toKind: 'external', toId: null, key: null, title: null, url: 'https://example.com/a' })
+    const other = link({ id: uuid('9e62', 911) })
+    expect(withLink([first], { ...first }).map((l) => l.id)).toEqual([first.id])
+    expect(withLink([first], other).map((l) => l.id)).toEqual([first.id, other.id])
+  })
+
+  test('linkHref never builds a page address for an external link', () => {
+    expect(linkHref('acme', 'NEX', { toKind: 'external', key: null })).toBeNull()
+    expect(linkHref('acme', 'NEX', { toKind: 'work_item', key: 'NEX-4' })).toBe('/o/acme/specs/NEX/items/NEX-4')
   })
 })

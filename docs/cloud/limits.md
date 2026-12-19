@@ -698,6 +698,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A feedback item's title and text | item | 200 and 10,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
 | A feedback item's metadata (flat: text, numbers and true or false) | item | 4 KiB | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
 | A public form sender's name and email | item | 100 and 254 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
+| External links (`https` addresses) of a feedback item or a theme | item or theme | 20 | — | 422 `limit_reached` (`details.limit`: `external_links_per_feedback_item` or `external_links_per_theme`) | WI-7 |
 | Items one public feedback form takes | spec project | 500 | 1 day (UTC) | 429 `rate_limited` with `Retry-After` until midnight UTC; API, MCP and member intake go on | SAG-05 |
 | Files of one feedback item (screenshots, logs, PDFs; not refused) | item | 5 | — | 422 `limit_reached` (`details.limit: attachments_per_feedback_item`) | SAG-05 |
 | Adding files to feedback one sent (later: someone who triages the project) | item | 1 hour after sending it | — | 403 `forbidden` | SAG-05 |
@@ -728,7 +729,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reopen reason | reopen | 500 characters | — | 400 `validation_failed` | SPC-07 |
 | Work items | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `work_items_per_project`) | SPC-10 |
 | Items a work item waits for | work item | 50 | — | 422 `limit_reached` (`details.limit`: `dependencies_per_item`) | SPC-10 |
-| Pull requests and threads linked to a work item | work item | 50 | — | 422 `limit_reached` (`details.limit`: `links_per_item`) | SPC-10 |
+| Pull requests, threads and external links linked to a work item | work item | 50 | — | 422 `limit_reached` (`details.limit`: `links_per_item`) | SPC-10 |
+| External links (`https` addresses) of a work item | work item | 20 | — | 422 `limit_reached` (`details.limit`: `external_links_per_item`) | WI-7 |
 | Work item labels | spec project | 500 | — | 422 `limit_reached` (`details.limit`: `labels_per_project`) | SPC-10 |
 | One work item | work item | title 300 characters, each description section 16 KiB, 100 acceptance lines, 20 labels, Blocked reason 2,000 characters | — | 400 `validation_failed` | SPC-10 |
 | Work item comments | work item | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_item`) | SPC-10 |

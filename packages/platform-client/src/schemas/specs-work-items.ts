@@ -1,7 +1,7 @@
 /**
  * Work items (SPC-10): records with a key people can say aloud (`NEX-12`), made from the task lines of `tasks.md` or
  * on their own (a project's backlog), with assignee, status, priority, type, parent, phase, dates, labels, a
- * description, the requirement ids they cover, dependencies, links to pull requests and cloud threads, a history and a
+ * description, the requirement ids they cover, dependencies, links to pull requests, cloud threads and external addresses (WI-7), a history and a
  * discussion. SPC-11 adds the views, saved views and phases; SPC-12 the pull request status (`specs-prs.ts`); HND-01/02/03
  * work on them.
  *
@@ -34,7 +34,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { ExternalLinkTitle, ExternalUrl, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 
 /** Statuses, in the order of the board (SPC-11). */
@@ -50,7 +50,8 @@ export type WorkItemActorSource = (typeof WORK_ITEM_ACTOR_SOURCES)[number]
 /** Where a change in an item's history came from: an actor, the task line in `tasks.md`, GitHub (SPC-12) or the platform. */
 export const WORK_ITEM_EVENT_SOURCES = [...WORK_ITEM_ACTOR_SOURCES, 'tasks_md', 'github', 'system'] as const
 export type WorkItemEventSource = (typeof WORK_ITEM_EVENT_SOURCES)[number]
-export const WORK_ITEM_LINK_KINDS = ['pull_request', 'thread'] as const
+/** WI-7 adds `external`: an `https` address outside Nexgile with an optional title. */
+export const WORK_ITEM_LINK_KINDS = ['pull_request', 'thread', 'external'] as const
 export type WorkItemLinkKind = (typeof WORK_ITEM_LINK_KINDS)[number]
 /** `manual`: added on the item; `mention`: SPC-12 found the key in a pull request; `thread`: HND-02's cloud run; `mcp`: HND-01. */
 export const WORK_ITEM_LINK_ORIGINS = ['manual', 'mention', 'thread', 'mcp'] as const
@@ -95,6 +96,8 @@ export const WORK_ITEM_LIMITS = {
   itemsPerProject: 20_000,
   dependenciesPerItem: 50,
   linksPerItem: 50,
+  /** WI-7: of an item's links, the `external` ones. */
+  externalLinksPerItem: 20,
   /** Characters (code points), as PostgreSQL's `length()` counts them. */
   titleChars: 300,
   /** UTF-8 bytes of each description section (`purpose`, `outOfScope`, and all of `acceptance` together). */
@@ -278,9 +281,16 @@ export const ThreadRef = z.strictObject({
   url: z.string().max(2048).nullable(),
 })
 
+/** WI-7: an address outside Nexgile (a ticket, a support case, a design file), never fetched by the server. */
+export const ExternalLinkRef = z.strictObject({
+  url: z.string().max(2048),
+  title: z.string().max(200).nullable(),
+})
+
 export const WorkItemLink = z.discriminatedUnion('kind', [
   z.strictObject({ id: Id, kind: z.literal('pull_request'), ref: PullRequestRef, origin: z.enum(WORK_ITEM_LINK_ORIGINS), createdBy: Id.nullable(), createdAt: Timestamp }),
   z.strictObject({ id: Id, kind: z.literal('thread'), ref: ThreadRef, origin: z.enum(WORK_ITEM_LINK_ORIGINS), createdBy: Id.nullable(), createdAt: Timestamp }),
+  z.strictObject({ id: Id, kind: z.literal('external'), ref: ExternalLinkRef, origin: z.enum(WORK_ITEM_LINK_ORIGINS), createdBy: Id.nullable(), createdAt: Timestamp }),
 ])
 export type WorkItemLink = z.infer<typeof WorkItemLink>
 
@@ -807,6 +817,12 @@ export const AddWorkItemLinkBody = z.discriminatedUnion('kind', [
     workspaceId: Id,
     threadId: z.string().min(1).max(200).regex(ONE_LINE, { message: 'must not contain control characters' }),
     url: z.url({ protocol: /^https$/ }).max(2048).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('external'),
+    /** WI-7: an `https` address with a host (no user name or password); `http:` and `javascript:` are refused. */
+    url: ExternalUrl,
+    title: ExternalLinkTitle.optional(),
   }),
 ])
 export type AddWorkItemLinkBody = z.infer<typeof AddWorkItemLinkBody>

@@ -19,7 +19,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, specPath, workItemPath } from '../paths'
-import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink } from './FeedbackLinks'
+import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { findThemeByKey } from './lookups'
 import { feedbackProblem, mayTriage, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge, ThemeStatusBadge } from './parts'
@@ -226,7 +226,7 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
             />
           ) : null
         }
-        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks([...theme.links, link])} /> : null}
+        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null}
         onEdit={() => setEditing(true)}
         onStatus={(status) =>
           void run('status', async () => {

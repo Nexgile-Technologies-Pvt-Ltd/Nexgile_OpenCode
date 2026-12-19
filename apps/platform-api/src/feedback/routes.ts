@@ -12,7 +12,7 @@
  * after an idempotent replay, which counts nothing), triage, theme, link and form writes 120 a minute per person,
  * reads 600 a minute.
  */
-import { themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, normalizeExternalUrl, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -49,6 +49,7 @@ import {
   deleteLink,
   ensureForm,
   formJson,
+  insertExternalLink,
   insertLink,
   itemJson,
   linkView,
@@ -62,6 +63,7 @@ import {
   themeCounts,
   themeItemNumbers,
   themeJson,
+  type LinkRow,
   type ThemeRow,
 } from './store.ts'
 
@@ -342,12 +344,28 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { body }) {
         const { tx } = orgScope(ctx)
         const person = personOf(ctx)
+        // the row lock of the item or theme serialises the links added to it (one address once, the external limit)
         const from = body.fromKind === 'item' ? await readItem(tx, body.fromId, { forUpdate: true }) : await readTheme(tx, body.fromId, { forUpdate: true })
         if (!from) throw new ApiError('not_found')
         traceProject(ctx, from.projectId)
-        // a spec or a work item of the same project (another project's, or one that is not there, is not found)
-        if ((await projectOfTarget(tx, body.toKind, body.toId)) !== from.projectId) throw new ApiError('not_found', 'There is no such spec or work item in this project.')
-        const { row, created } = await insertLink(tx, { projectId: from.projectId, fromKind: body.fromKind, fromId: from.id, toKind: body.toKind, toId: body.toId, createdBy: person.userId, now: new Date(deps.now()) })
+        const now = new Date(deps.now())
+        let added: { row: LinkRow; created: boolean }
+        if (body.toKind === 'external') {
+          // WI-7: an https address, stored as `new URL(...).href` and never fetched
+          const url = normalizeExternalUrl(body.url)
+          if (!url) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.url', message: 'must be an https address with a host' }] })
+          const out = await insertExternalLink(tx, { projectId: from.projectId, fromKind: body.fromKind, fromId: from.id, url, title: body.title ?? null, createdBy: person.userId, now })
+          if ('full' in out) {
+            const limit = body.fromKind === 'item' ? 'external_links_per_feedback_item' : 'external_links_per_theme'
+            throw new ApiError('limit_reached', `The limit ${limit} (${FEEDBACK_LIMITS.externalLinks}) is reached.`, { details: { limit, max: FEEDBACK_LIMITS.externalLinks } })
+          }
+          added = out
+        } else {
+          // a spec or a work item of the same project (another project's, or one that is not there, is not found)
+          if ((await projectOfTarget(tx, body.toKind, body.toId)) !== from.projectId) throw new ApiError('not_found', 'There is no such spec or work item in this project.')
+          added = await insertLink(tx, { projectId: from.projectId, fromKind: body.fromKind, fromId: from.id, toKind: body.toKind, toId: body.toId, createdBy: person.userId, now })
+        }
+        const { row, created } = added
         if (created) await auditLink(tx, feedbackEnv(deps, ctx), person, 'feedback.link_added', row)
         const link = await linkView(tx, row.id)
         if (!link) throw new Error('feedback: the new link was not found')

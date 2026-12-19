@@ -55,7 +55,8 @@ export interface CloudWorkItemDetail extends Omit<CloudWorkItemSummary, 'spec' |
   brief: string
   acceptance: string[]
   dependencies: Array<{ key: string; title: string; status: CloudWorkItemStatus }>
-  links: Array<{ kind: 'pull_request' | 'thread'; url: string | null; state: 'open' | 'draft' | 'merged' | 'closed' | null; title: string | null }>
+  /** `external` (WI-7): an https address outside Nexgile with the title a person gave it. */
+  links: Array<{ kind: 'pull_request' | 'thread' | 'external'; url: string | null; state: 'open' | 'draft' | 'merged' | 'closed' | null; title: string | null }>
   spec: { slug: string; title: string; repository: string | null } | null
   repositories: Array<{ fullName: string; defaultBranch: string | null }>
   version: number

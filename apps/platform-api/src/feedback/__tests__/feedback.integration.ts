@@ -738,6 +738,90 @@ describe('themes, work items, specs and links (A10)', () => {
     expect((await call(P.editor, 'DELETE', `${org()}/feedback-links/${first.body.link.id}`)).status).toBe(404)
     expect((await getItem(P.viewer, id)).body.item.links).toEqual([])
   })
+
+  test('WI-7: an item and a theme link an https address with an optional title, once; it shows with no key and is removed; the audit holds no address', async () => {
+    const p = await project()
+    const id = (await submit(P.editor, p, item(1))).body.item.id
+    const theme = (await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/themes`, { title: 'Outside' })).body.theme
+    const link = (body: Record<string, unknown>, who = P.editor) => call(who, 'POST', `${org()}/feedback-links`, body)
+    const first = await link({ fromKind: 'item', fromId: id, toKind: 'external', url: 'https://support.example.com/case/77', title: ' Case 77 ' })
+    expect(first.status).toBe(201)
+    expect(first.body.link).toMatchObject({ fromKind: 'item', fromId: id, toKind: 'external', toId: null, key: null, title: 'Case 77', url: 'https://support.example.com/case/77' })
+    // the same address typed another way is the same link
+    const again = await link({ fromKind: 'item', fromId: id, toKind: 'external', url: 'HTTPS://SUPPORT.example.com:443/case/77' })
+    expect([again.status, again.body.link.id, again.body.link.title]).toEqual([201, first.body.link.id, 'Case 77'])
+    const onTheme = await link({ fromKind: 'theme', fromId: theme.id, toKind: 'external', url: 'https://www.figma.com/file/abc' })
+    expect([onTheme.status, onTheme.body.link.title, onTheme.body.link.url]).toEqual([201, null, 'https://www.figma.com/file/abc'])
+    // the item and the theme pages show them, beside a work item link
+    const wi = (await call(P.editor, 'POST', `${org()}/themes/${theme.id}/work-items`)).body.workItem
+    expect((await link({ fromKind: 'item', fromId: id, toKind: 'work_item', toId: wi.id })).status).toBe(201)
+    const shown = (await getItem(P.viewer, id)).body.item.links as Array<{ toKind: string; url: string | null; key: string | null }>
+    expect(shown.map((l) => [l.toKind, l.url, l.key])).toEqual([
+      ['external', 'https://support.example.com/case/77', null],
+      ['work_item', null, wi.key],
+    ])
+    const themeLinks = (await call(P.viewer, 'GET', `${org()}/themes/${theme.id}`)).body.theme.links as Array<{ toKind: string }>
+    expect(themeLinks.map((l) => l.toKind).sort()).toEqual(['external', 'work_item'])
+    // audit rows name the kind, never the address
+    const added = (await auditRows(w.t.admin, A, 'feedback.link_added')).filter((r) => r.details.from_id === id || r.details.from_id === theme.id)
+    expect(added.filter((r) => r.details.to_kind === 'external').map((r) => r.details.to_id)).toEqual([null, null])
+    expect(JSON.stringify(added)).not.toContain('example.com')
+    expect(JSON.stringify(added)).not.toContain('figma')
+    // a Viewer may not remove it; an Editor may, once
+    expect((await call(P.viewer, 'DELETE', `${org()}/feedback-links/${first.body.link.id}`)).status).toBe(403)
+    expect((await call(P.editor, 'DELETE', `${org()}/feedback-links/${first.body.link.id}`)).status).toBe(200)
+    expect((await call(P.editor, 'DELETE', `${org()}/feedback-links/${first.body.link.id}`)).status).toBe(404)
+    const removed = (await auditRows(w.t.admin, A, 'feedback.link_removed')).filter((r) => r.details.from_id === id)
+    expect(removed.map((r) => [r.details.to_kind, r.details.to_id])).toEqual([['external', null]])
+    expect((await getItem(P.viewer, id)).body.item.links.map((l: { toKind: string }) => l.toKind)).toEqual(['work_item'])
+  })
+
+  test('WI-7: http, javascript:, a user name, no host and bad titles are refused (400); Viewers and another organisation may not link; the 21st address is 422', async () => {
+    const p = await project()
+    const id = (await submit(P.editor, p, item(1))).body.item.id
+    const theme = (await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/themes`, { title: 'Full' })).body.theme
+    const link = (body: Record<string, unknown>, who = P.editor) => call(who, 'POST', `${org()}/feedback-links`, body)
+    const base = { fromKind: 'item', fromId: id, toKind: 'external' }
+    for (const extra of [
+      { url: 'http://support.example.com/case/1' },
+      { url: 'javascript:alert(1)' },
+      { url: 'data:text/html,hi' },
+      { url: 'https://user:pw@example.com/' },
+      { url: 'https://' },
+      { url: 'https://example.com/a b' },
+      { url: 'x'.repeat(3000) },
+      {},
+      { url: 'https://example.com/', title: '' },
+      { url: 'https://example.com/', title: 'x'.repeat(201) },
+      { url: 'https://example.com/', title: 'a\u0007b' },
+      { url: 'https://example.com/', toId: Bun.randomUUIDv7() },
+    ]) {
+      const res = await link({ ...base, ...extra })
+      expect([JSON.stringify(extra).slice(0, 60), res.status, res.body.error?.code]).toEqual([JSON.stringify(extra).slice(0, 60), 400, 'validation_failed'])
+    }
+    // a spec or work item link still needs its id
+    expect((await link({ fromKind: 'item', fromId: id, toKind: 'work_item', url: 'https://example.com/' })).status).toBe(400)
+    expect(((await w.t.admin`select id from feedback_links where from_id = ${id}`) as unknown[]).length).toBe(0)
+    expect((await link({ ...base, url: 'https://example.com/' }, P.viewer)).status).toBe(403)
+    expect((await link({ ...base, url: 'https://example.com/' }, P.outsider)).status).toBe(404)
+    expect((await call(P.outsider, 'POST', `${org(B)}/feedback-links`, { ...base, url: 'https://example.com/' })).status).toBe(404)
+    // 20 addresses on a theme, then 422; a work item link is not counted, and an address already linked answers its link
+    const wi = (await call(P.editor, 'POST', `${org()}/themes/${theme.id}/work-items`)).body.workItem
+    for (let i = 0; i < 20; i++) expect((await link({ fromKind: 'theme', fromId: theme.id, toKind: 'external', url: `https://example.com/t/${i}` })).status).toBe(201)
+    const over = await link({ fromKind: 'theme', fromId: theme.id, toKind: 'external', url: 'https://example.com/t/20' })
+    expect([over.status, over.body.error.code, over.body.error.details]).toEqual([422, 'limit_reached', { limit: 'external_links_per_theme', max: 20 }])
+    expect((await link({ fromKind: 'theme', fromId: theme.id, toKind: 'external', url: 'https://example.com/t/7' })).status).toBe(201)
+    expect((await call(P.editor, 'GET', `${org()}/themes/${theme.id}`)).body.theme.links.filter((l: { toKind: string }) => l.toKind === 'work_item').map((l: { toId: string }) => l.toId)).toEqual([wi.id])
+    // the item's own count is separate
+    for (let i = 0; i < 20; i++) expect((await link({ ...base, url: `https://example.com/i/${i}` })).status).toBe(201)
+    const itemOver = await link({ ...base, url: 'https://example.com/i/20' })
+    expect([itemOver.status, itemOver.body.error.details]).toEqual([422, { limit: 'external_links_per_feedback_item', max: 20 }])
+    // the table refuses an external row without an address, or one with a target id (whatever writes it)
+    await expect(w.t.admin`insert into feedback_links (id, org_id, project_id, from_kind, from_id, to_kind) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, 'item', ${id}, 'external')`).rejects.toThrow()
+    await expect(w.t.admin`insert into feedback_links (id, org_id, project_id, from_kind, from_id, to_kind, to_id, url) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, 'item', ${id}, 'external', ${wi.id}, 'https://example.com/')`).rejects.toThrow()
+    await expect(w.t.admin`insert into feedback_links (id, org_id, project_id, from_kind, from_id, to_kind, url) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, 'item', ${id}, 'external', 'http://example.com/')`).rejects.toThrow()
+    await expect(w.t.admin`insert into feedback_links (id, org_id, project_id, from_kind, from_id, to_kind, to_id, url) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, 'item', ${id}, 'work_item', ${wi.id}, 'https://example.com/')`).rejects.toThrow()
+  })
 })
 
 // ---- privacy ----
@@ -795,6 +879,7 @@ describe('privacy (A16, A17, C11, C12)', () => {
     const mine = (await submit(P.viewer, p, item(2))).body.item.id
     const theme = (await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/themes`, { title: 'Exported' })).body.theme
     await call(P.editor, 'POST', `${org()}/themes/${theme.id}/work-items`)
+    expect((await call(P.editor, 'POST', `${org()}/feedback-links`, { fromKind: 'theme', fromId: theme.id, toKind: 'external', url: 'https://example.com/exported', title: 'Exported page' })).status).toBe(201)
 
     const run = async (fn: (ctx: ExportPartContext) => Promise<void>, kind: 'org' | 'personal', orgId: string | null, userId: string) => {
       const files = new Map<string, unknown>()
@@ -826,7 +911,10 @@ describe('privacy (A16, A17, C11, C12)', () => {
     ])
     expect(items[0]!.submitter).toEqual({ kind: 'external', name: 'Ada', email: 'ada@example.com' })
     expect((orgExport.files.get(`specs/${p.key}/themes.json`) as Array<Record<string, unknown>>).map((t) => t.key)).toEqual(['THM-1'])
-    expect((orgExport.files.get(`specs/${p.key}/feedback-links.json`) as Array<Record<string, unknown>>).map((l) => l.toKind)).toEqual(['work_item'])
+    expect((orgExport.files.get(`specs/${p.key}/feedback-links.json`) as Array<Record<string, unknown>>).map((l) => [l.toKind, l.url, l.title])).toEqual([
+      ['work_item', null, null],
+      ['external', 'https://example.com/exported', 'Exported page'],
+    ])
     expect(orgExport.counts.feedbackItems).toBeGreaterThanOrEqual(2)
     expect(orgExport.counts.feedbackThemes).toBeGreaterThanOrEqual(1)
 

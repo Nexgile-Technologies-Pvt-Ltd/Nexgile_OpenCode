@@ -275,6 +275,10 @@ export function linkJson(l: LinkRow): WorkItemLink {
       },
     }
   }
+  if (l.kind === 'external') {
+    const r = l.ref as { url: string; title?: string | null }
+    return { ...base, kind: 'external', ref: { url: r.url, title: r.title ?? null } }
+  }
   const r = l.ref as { workspaceId: string; threadId: string; url?: string | null }
   return { ...base, kind: 'thread', ref: { workspaceId: r.workspaceId, threadId: r.threadId, url: r.url ?? null } }
 }
