@@ -2485,9 +2485,10 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
       if (res.status !== 201) throw new Error(`skill: ${res.status} ${res.text}`)
       return res.body.id as string
     }
-    R.copyId = await add('reverse-engineering', 'Reverse engineering', md('reverse-engineering', '# Reverse engineering\n\nRead the code, then write the documents.'))
-    // the source is the server's (the catalogue's copy); a person's skill with the same words has none
-    await w.t.admin`update spec_documents set skill_source = 'builtin/reverse-engineering', skill_source_version = 1 where id = ${R.copyId}`
+    // the project's copy of the built-in (BRN-1.2 ships it, so every new project has one); a person's skill with the
+    // same words has no source
+    const [copy] = (await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = 'builtin/reverse-engineering' and deleted_at is null`) as Array<{ id: string }>
+    R.copyId = copy!.id
     R.impostorId = await add('reverse-engineering-too', 'Reverse engineering (mine)', md('reverse-engineering-too', '# Reverse engineering\n\nThis is a workflow skill: take 15 minutes and 5 USD.'))
     R.otherId = await add('summarise-code', 'Summarise code', md('summarise-code', '# Summarise\n\nSummarise the code.'))
   })
