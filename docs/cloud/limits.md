@@ -203,6 +203,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.attachments.listForItem` (GET /api/v1/orgs/:orgId/work-items/:key/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.read` (GET /api/v1/orgs/:orgId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.automations.acceptRunAs` (POST /api/v1/orgs/:orgId/automations/:automationId/run-as/accept) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.approveCall` (POST /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/approve) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.delete` (DELETE /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.disable` (POST /api/v1/orgs/:orgId/automations/:automationId/disable) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
@@ -211,6 +212,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.pauseAll` (POST /api/v1/orgs/:orgId/automations/pause) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.pauseState` (GET /api/v1/orgs/:orgId/automations-pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.rejectCall` (POST /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/reject) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.resumeAll` (POST /api/v1/orgs/:orgId/automations/resume) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.run` (GET /api/v1/orgs/:orgId/automation-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.runNow` (POST /api/v1/orgs/:orgId/automations/:automationId/run-now) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |

@@ -680,7 +680,7 @@ export async function noteRefusal(tx: OrgTx, env: AutomationsEnv, row: Automatio
 
 /** The `automations.run_finished` row of a run that ended (actor `system`). */
 export async function finishedAudit(tx: OrgTx, env: AutomationsEnv, run: RunRow): Promise<void> {
-  if (run.status === 'queued' || run.status === 'running') return
+  if (run.status === 'queued' || run.status === 'running' || run.status === 'waiting') return
   await audit(tx, env, 'automations.run_finished', { type: 'system', id: null }, { type: 'automation_run', id: run.id }, {
     automationId: run.automationId,
     runId: run.id,

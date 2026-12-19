@@ -184,6 +184,10 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       signal: ctx.signal,
       scope: newCallScope(),
       recordCall: toolCallRecorder(deps, metrics, { principal, client, meta, log: ctx.log }),
+      // AUTO-1.2: an automation's turn keeps its calls of Confirm tools for a person
+      ...(agentTurn?.automation && store.holdAutomationCall
+        ? { holdCall: (tool: string, input: Record<string, unknown>) => store.holdAutomationCall!({ ...agentTurn, automation: agentTurn.automation! }, tool, input, deps.now()) }
+        : {}),
     })
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     try {

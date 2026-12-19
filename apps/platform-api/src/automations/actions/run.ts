@@ -17,6 +17,12 @@
  *   The run keeps the chat and its answer in `thread_ref` (`agentChatId`, `agentChatMessageId`) and ends with the answer:
  *   done succeeds with its cost, a stop cancels it, anything else fails it with the answer's code. The Specs MCP server
  *   applies the run's tools (`effective_permissions.agentTools`) to that turn's calls (mcp/agent-turn.ts).
+ *   AUTO-1.2: an answer that ends done with calls kept for a person (Confirm tools, pending-calls.ts) leaves the run
+ *   `waiting`, with its cost so far. The watchdog looks at it hourly and when its first call expires (7 days: the open
+ *   calls expire and the run ends `canceled` / `approval_expired`), and at once when the last call was decided: then
+ *   the run's chat gets its next turn with what happened to each call (`storeAgentContinuation`), as the run-as person,
+ *   within what is left of the cost limit, and the run is `running` again until that answer ends (its cost is the sum
+ *   of its answers'). While the person's own answer streams in the chat, the next turn waits for it.
  *
  * A refusal of SAG-01 or HND-02 ends the run (`refusalEnd`): `quota_exceeded` (and `rate_limited`) skips it with the
  * limit key as its code and counts towards `failing`, `feature_disabled` and `run_as_no_access` skip it (the latter
@@ -43,10 +49,25 @@ import { endRun, type AutomationsEnv } from '../service.ts'
 import type { AgentChatTurnStart } from '../../specs/agent-chat/service.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { agentPromptMessage } from '../agent-prompt.ts'
-import { cloudRunOfRun, lockRun, markRunStarted, noteWebhookStatus, peopleNames, projectKeyOf, readAutomation, readOrgPause, runOfAgentJob, type AutomationRow, type RunEnd, type RunRow } from '../store.ts'
+import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls } from '../pending-calls.ts'
+import {
+  cloudRunOfRun,
+  lockRun,
+  markRunStarted,
+  markRunWaiting,
+  noteWebhookStatus,
+  peopleNames,
+  projectKeyOf,
+  readAutomation,
+  readOrgPause,
+  runOfAgentJob,
+  type AutomationRow,
+  type RunEnd,
+  type RunRow,
+} from '../store.ts'
 import { documentFacts, workItemFacts } from '../triggers/store.ts'
 import type { AutomationRunEnv } from './env.ts'
-import { enqueueStop, enqueueWatchdog, enqueueWebhookRetry } from './queue.ts'
+import { enqueueStop, enqueueWatchdog, enqueueWebhookRetry, WAITING_LOOK_EVERY_MS } from './queue.ts'
 import {
   secretNames,
   sendWebhook,
@@ -242,6 +263,19 @@ export function agentTurnEnd(answer: { status: string; errorCode: string | null;
 
 /** The answer an `agent_prompt` run waits for (its `thread_ref`), or null. */
 export const agentChatMessageOf = (run: Pick<RunRow, 'threadRef'>): string | null => str(run.threadRef?.agentChatMessageId)
+
+/** AUTO-1.2: a run's cost so far plus its last answer's (null when neither has one). Pure. */
+export function addCost(sofar: number | null, more: number | null | undefined): number | null {
+  if (sofar === null && (more === null || more === undefined)) return null
+  return Math.round(((sofar ?? 0) + (more ?? 0)) * 10_000) / 10_000
+}
+
+/** AUTO-1.2: how a refusal of the run's next turn ends a run that began (a skip becomes a failure with its code). Pure. */
+export function continuationRefusalEnd(err: Pick<ApiError, 'code' | 'details'>): RunEnd {
+  const end = refusalEnd(err)
+  if (end.status !== 'skipped') return end
+  return { status: 'failed', errorCode: end.errorCode ?? end.skippedReason ?? err.code }
+}
 
 // ── the run job ───────────────────────────────────────────────────────────────
 
@@ -491,35 +525,133 @@ async function waitingEnd(tx: OrgTx, run: RunRow, automation: AutomationRow, now
     case 'agent_prompt': {
       const messageId = agentChatMessageOf(run)
       const answer = messageId ? await readMessage(tx, messageId) : null
-      return agentTurnEnd(answer)
+      const end = agentTurnEnd(answer)
+      // AUTO-1.2: the run's cost is the sum of its answers'
+      return end && answer ? { ...end, costUsd: addCost(run.costUsd, answer.costUsd) } : end
     }
   }
 }
 
-/** `automations.run_watchdog`: see the module comment. Returns `ended`, `canceled`, the run's new status or `waiting`. */
+/** What the watchdog did, and a turn to hand to the runner once its transaction committed. */
+interface WatchdogOutcome {
+  status: string
+  turn?: AgentChatTurnStart
+}
+
+/**
+ * AUTO-1.2: an `agent_prompt` run whose answer ended done with calls of its own kept for a person waits (null: it does
+ * not, the answer streams or ended otherwise).
+ */
+async function heldAnswer(tx: OrgTx, run: RunRow): Promise<RunRow | null> {
+  const messageId = agentChatMessageOf(run)
+  const answer = messageId ? await readMessage(tx, messageId) : null
+  if (!answer || answer.status !== 'done') return null
+  const calls = await runCalls(tx, run.id)
+  if (!calls.some((c) => c.messageId === messageId)) return null
+  return markRunWaiting(tx, run.id, addCost(run.costUsd, answer.costUsd))
+}
+
+/** AUTO-1.2: a run waiting for a person: its calls expire, it waits on, or it goes on with its chat's next turn. */
+async function waitingRun(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automation: AutomationRow, nowMs: number): Promise<WatchdogOutcome> {
+  const lost = await failStaleApprovals(tx, run.id, new Date(nowMs))
+  if (lost > 0) env.log.warn('Approved automation calls never finished', { event: 'automations.pending_call_lost', run_id: run.id, calls: lost })
+  const calls = await runCalls(tx, run.id)
+  const open = calls.filter((c) => OPEN_CALL_STATUSES.includes(c.status))
+  if (open.length > 0) {
+    // a call that waits for a person expires; one being made (`approving`) ends, or is taken as lost
+    const expiries = open.filter((c) => c.status === 'pending').map((c) => c.expiresAt.getTime())
+    const first = Math.min(...expiries)
+    if (first <= nowMs) {
+      await closeOpenCalls(tx, run.id, 'expired', new Date(nowMs))
+      await endRun(tx, env, run, { status: 'canceled', errorCode: 'approval_expired' })
+      return { status: 'canceled' }
+    }
+    const staleAt = Math.min(...open.filter((c) => c.status === 'approving').map((c) => (c.decidedAt?.getTime() ?? nowMs) + APPROVING_STALE_MS))
+    await enqueueWatchdog(tx, run.id, nowMs, Math.max(1000, Math.min(WAITING_LOOK_EVERY_MS, first - nowMs, staleAt - nowMs)))
+    return { status: 'approval' }
+  }
+  const p = permissionsOf(run)
+  const messageId = agentChatMessageOf(run)
+  const chatId = str(run.threadRef?.agentChatId)
+  if (!p?.runAsUserId || !messageId || !chatId || automation.action.type !== 'agent_prompt') {
+    await endRun(tx, env, run, { status: 'failed', errorCode: 'lost' })
+    return { status: 'failed' }
+  }
+  if (!(await projectRoleOf(tx, p.runAsUserId, automation.projectId))) {
+    await endRun(tx, env, run, { status: 'failed', errorCode: 'run_as_no_access' })
+    return { status: 'failed' }
+  }
+  const left = Math.floor((p.maxCostUsd - (run.costUsd ?? 0)) * 10_000) / 10_000
+  if (left < 0.01) {
+    await endRun(tx, env, run, { status: 'failed', errorCode: 'cost_limit' })
+    return { status: 'failed' }
+  }
+  const decided = calls.filter((c) => c.messageId === messageId)
+  const names = await peopleNames(
+    tx,
+    decided.map((c) => c.decidedBy),
+  )
+  let turn: AgentChatTurnStart
+  try {
+    turn = await env.actions.storeAgentContinuation(tx, {
+      chatId,
+      runId: run.id,
+      userId: p.runAsUserId,
+      projectId: automation.projectId,
+      text: continuationMessage(automation.name, decided, names),
+      maxCostUsd: left,
+    })
+  } catch (err) {
+    if (!isApiError(err)) throw err
+    // the person's own answer streams in the chat: the next turn waits for it
+    if (err.code === 'turn_in_progress') {
+      await enqueueWatchdog(tx, run.id, nowMs)
+      return { status: 'approval' }
+    }
+    const end: RunEnd = err.code === 'not_found' ? { status: 'canceled', errorCode: 'chat_deleted' } : continuationRefusalEnd(err)
+    await endRun(tx, env, run, end)
+    return { status: end.status }
+  }
+  await markRunStarted(tx, run.id, new Date(nowMs), { threadRef: { agentChatId: chatId, agentChatMessageId: turn.messageId } })
+  await enqueueWatchdog(tx, run.id, nowMs)
+  env.log.info('Automation run continued', { event: 'automations.run_continued', automation_id: automation.id, run_id: run.id, calls: decided.length })
+  return { status: 'continued', turn }
+}
+
+/**
+ * `automations.run_watchdog`: see the module comment. Returns `ended`, `canceled`, the run's new status, `waiting`
+ * (its work goes on), `approval` (AUTO-1.2: it waits for a person) or `continued` (its chat's next turn started).
+ */
 export async function runWatchdogJob(env: AutomationRunEnv, orgId: string, runId: string): Promise<string> {
-  return env.db.withOrg(
+  const out = await env.db.withOrg(
     orgId,
-    async (tx) => {
+    async (tx): Promise<WatchdogOutcome> => {
       const run = await lockRun(tx, runId)
       const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
-      if (!run || !automation || run.status !== 'running') return 'ended'
+      if (!run || !automation || (run.status !== 'running' && run.status !== 'waiting')) return { status: 'ended' }
       const reason = await stopReason(tx, env)
       if (reason) {
         await cancelRun(tx, env, run, reason)
-        return 'canceled'
+        return { status: 'canceled' }
       }
       const now = env.now()
+      if (run.status === 'waiting') return waitingRun(tx, env, run, automation, now)
+      if (automation.action.type === 'agent_prompt') {
+        const waiting = await heldAnswer(tx, run)
+        if (waiting) return waitingRun(tx, env, waiting, automation, now)
+      }
       const end = await waitingEnd(tx, run, automation, now)
       if (end) {
         await endRun(tx, env, run, end)
-        return end.status
+        return { status: end.status }
       }
       await enqueueWatchdog(tx, run.id, now)
-      return 'waiting'
+      return { status: 'waiting' }
     },
     { name: 'automations.run_watchdog' },
   )
+  if (out.turn) await env.actions.startAgentTurn(out.turn)
+  return out.status
 }
 
 /**

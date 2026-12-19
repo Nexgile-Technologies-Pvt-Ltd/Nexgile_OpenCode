@@ -111,7 +111,12 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
     fired.length > 0 ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.` : 'This run was started by hand or on a schedule.',
   ]
   if (denied.length > 0) lines.push('', `These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: ${denied.join(', ')}.`)
-  if (confirm.length > 0) lines.push('', `These tools wait for a person's approval in this automation and cannot be used in this run; put what you would have done with them in your answer instead: ${confirm.join(', ')}.`)
+  if (confirm.length > 0) {
+    lines.push(
+      '',
+      `These tools wait for a person's approval in this automation: call them as usual, and each call is kept for the person the automation runs as, or a project admin, to approve or reject; once they decided, this conversation continues with what happened. After such a call, finish your answer: ${confirm.join(', ')}.`,
+    )
+  }
   lines.push('', 'Where you would ask a person a question, leave it as a comment on the document or work item it is about, if you may comment; otherwise put it in your answer.')
   return lines.join('\n')
 }

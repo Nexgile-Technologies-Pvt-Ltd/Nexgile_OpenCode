@@ -7,7 +7,8 @@
  * - input that does not match the tool's strict schema answers the tool error `invalid_input` with the issues (the
  *   SDK answers a text-only error);
  * - a tool the client's allow-list leaves out (client-tools.ts) answers `forbidden`, an unknown tool a JSON-RPC error;
- * - in an automation's turn (AUTO-1), a tool its run does not allow now answers `forbidden` with the reason;
+ * - in an automation's turn (AUTO-1), a tool its run does not allow now answers `forbidden` with the reason, and a call
+ *   of a tool set to Confirm is kept for a person (`holdCall`, AUTO-1.2) and answers `needs_person`;
  * - a call that takes longer than 15 seconds answers `timeout`;
  * - SPC refusals become tool errors (errors.ts), and anything else a JSON-RPC internal error with the request id, logged;
  * - each call runs with its own `scope` (where it acted) and ends in one `recordCall` (audit.ts: the `mcp.tool_called`
@@ -24,7 +25,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
-import { automationRefusalScope, automationToolRefusal, turnCallerKey, type AgentTurnRef } from '../agent-turn.ts'
+import { automationHoldsCall, automationRefusalScope, automationToolRefusal, confirmUnavailable, turnCallerKey, type AgentTurnRef } from '../agent-turn.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -56,7 +57,15 @@ export interface McpToolContext {
   agentTurn?: AgentTurnRef | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
   recordCall?: ToolCallRecorder
+  /**
+   * AUTO-1.2: keeps an automation turn's call of a Confirm tool (its input checked) as a pending call of the run
+   * (automations/pending-calls.ts); absent for every other caller, where such a call is refused.
+   */
+  holdCall?: (tool: string, input: Record<string, unknown>) => Promise<HeldCallAnswer>
 }
+
+/** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
+export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }
 
 export interface SpecsMcpToolModule {
   name: string
@@ -204,6 +213,15 @@ export async function runTool(
     const issues = issuesOf(parsed.error)
     return finish('invalid_input', toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues }))
   }
+  // AUTO-1.2: a Confirm tool's call in an automation's turn waits for a person instead of being made
+  const turn = ctx.agentTurn ?? null
+  if (turn && automationHoldsCall(turn, name)) {
+    call.scope = automationRefusalScope(turn)
+    if (!ctx.holdCall) return finish('forbidden', toolError('forbidden', confirmUnavailable(turn, name)))
+    const held = await ctx.holdCall(name, parsed.data as Record<string, unknown>)
+    if (held.kind === 'refused') return finish('forbidden', toolError('forbidden', held.message))
+    return finish('needs_person', toolError('needs_person', held.message, { pendingCallId: held.id, expiresAt: held.expiresAt.toISOString() }))
+  }
   let answer: { result: unknown; text: string; images?: ToolImage[] }
   try {
     answer = await withTimeout(run(parsed.data, call), timeoutMs)
@@ -227,6 +245,15 @@ export async function runTool(
   }
   const images = (answer.images ?? []).map((i) => ({ type: 'image' as const, data: i.data, mimeType: i.mimeType }))
   return finish('ok', { content: [{ type: 'text', text: answer.text }, ...images], structuredContent: checked.data as Record<string, unknown> })
+}
+
+/**
+ * AUTO-1.2: calls a tool registered on `server` as `tools/call` would (a pending call a person approved); null when the
+ * server does not hold that tool (the client's allow-list or the run's settings left it out).
+ */
+export async function callRegisteredTool(server: McpServer, name: string, args: unknown): Promise<CallToolResult | null> {
+  const call = callsOf(server).get(name)
+  return call ? call(args) : null
 }
 
 /**

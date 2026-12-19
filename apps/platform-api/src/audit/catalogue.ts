@@ -2551,6 +2551,19 @@ export const AUDIT_ACTIONS = {
     description: 'An automation run ended (actor `system`): succeeded, failed with its error code, skipped with its reason, or canceled; and what it cost.',
     sample: { automationId: '01a2273d-97a2-7000-9e62-918f72541c92', runId: '01a2273d-97a2-7000-9e62-918f72541c94', status: 'skipped', skippedReason: 'daily_limit', errorCode: null, costUsd: null },
   },
+  'automations.call_approved': {
+    targetType: 'automation_run',
+    details: z.strictObject({ automationId: Uuid, callId: Uuid, tool: Code, code: Code }),
+    description:
+      "AUTO-1.2: a person approved a tool call an automation's agent run kept for approval; it ran as the run-as person and answered `code` (`ok`, or the tool's refusal). Never the call's arguments.",
+    sample: { automationId: '01a2273d-97a2-7000-9e62-918f72541c92', callId: '01a2273d-97a2-7000-9e62-918f72541c95', tool: 'suggest_spec_change', code: 'ok' },
+  },
+  'automations.call_rejected': {
+    targetType: 'automation_run',
+    details: z.strictObject({ automationId: Uuid, callId: Uuid, tool: Code }),
+    description: "AUTO-1.2: a person rejected a tool call an automation's agent run kept for approval; it was not made. Never the call's arguments or the person's note.",
+    sample: { automationId: '01a2273d-97a2-7000-9e62-918f72541c92', callId: '01a2273d-97a2-7000-9e62-918f72541c95', tool: 'comment_on_document' },
+  },
 
   // SAG-03: the organisation Skills Library (ids, versions, hashes, counts and settings; never a file, its text or a
   // skill's description). The target is the skill; the settings' target is the organisation.

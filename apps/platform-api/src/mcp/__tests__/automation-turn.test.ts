@@ -1,10 +1,12 @@
 /**
- * AUTO-1.1 without a database (agent-turn.ts, actor.ts): what an automation's `agent_prompt` turn may call through the
- * Specs MCP server, what it lists, the reasons it is told, and whom its changes are recorded as.
+ * AUTO-1.1 and AUTO-1.2 without a database (agent-turn.ts, actor.ts): what an automation's `agent_prompt` turn may call
+ * through the Specs MCP server, what it keeps for a person, what it lists, the reasons it is told, and whom its changes
+ * are recorded as.
  */
 import { describe, expect, test } from 'bun:test'
 import { specsActorOf } from '../actor.ts'
-import { automationHidesTool, automationRefusalScope, automationToolPolicy, automationToolRefusal, type AgentTurnRef, type AutomationTurnRef } from '../agent-turn.ts'
+import { automationHidesTool, automationHoldsCall, automationRefusalScope, automationToolPolicy, automationToolRefusal, confirmUnavailable, type AgentTurnRef, type AutomationTurnRef } from '../agent-turn.ts'
+import { SPECS_MCP_CHAT_ONLY_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { ORG, principal, USER } from './helpers.ts'
 
 const AUTOMATION = '0193a1b2-0000-7000-8000-0000000a0701'
@@ -22,13 +24,16 @@ const automation = (over: Partial<AutomationTurnRef> = {}): AutomationTurnRef =>
 const turn = (a: AutomationTurnRef | null = automation()): AgentTurnRef => ({ orgId: ORG, chatId: '0193a1b2-0000-7000-8000-00000000c4a7', messageId: '0193a1b2-0000-7000-8000-00000000a115', automation: a })
 
 describe("an automation's turn", () => {
-  test("a running run: Allow is called, Deny is hidden and refused with the automation's reason, Confirm is listed and refused until approvals exist", () => {
+  test("a running run: Allow is called, Deny is hidden and refused with the automation's reason, Confirm is listed and its calls kept for a person", () => {
     const t = turn()
     expect(automationToolRefusal(t, 'comment_on_document')).toBeNull()
     expect(automationToolRefusal(t, 'read_spec_document')).toBeNull()
     expect(automationToolRefusal(t, 'add_comment')).toBe('The automation "Design review" does not allow add_comment (its tool settings say Deny). Do not call it; say in your answer what you would have done.')
-    expect(automationToolRefusal(t, 'suggest_spec_change')).toBe(
-      'The automation "Design review" needs a person\'s approval for suggest_spec_change, and approvals cannot be asked for in this run. Put what you would have done in your answer instead.',
+    // AUTO-1.2: Confirm is not refused; its call is held
+    expect(automationToolRefusal(t, 'suggest_spec_change')).toBeNull()
+    expect([automationHoldsCall(t, 'suggest_spec_change'), automationHoldsCall(t, 'comment_on_document'), automationHoldsCall(t, 'add_comment')]).toEqual([true, false, false])
+    expect(confirmUnavailable(t, 'suggest_spec_change')).toBe(
+      'The automation "Design review" needs a person\'s approval for suggest_spec_change, and approvals cannot be asked for here. Put what you would have done in your answer instead.',
     )
     expect([automationHidesTool(t, 'add_comment'), automationHidesTool(t, 'suggest_spec_change'), automationHidesTool(t, 'comment_on_document')]).toEqual([true, false, false])
     // a tool the run does not name (a tool added after the run started) is Deny
@@ -67,11 +72,31 @@ describe("an automation's turn", () => {
     expect([automationToolPolicy(gone, 'read_spec_document'), automationHidesTool(gone, 'add_comment')]).toEqual(['deny', false])
   })
 
+  test('AUTO-1.2: an approved call runs while its run runs or waits, whatever its policy, and is never held again; not once the run ended', () => {
+    for (const runStatus of ['running', 'waiting']) {
+      const approved = turn(automation({ runStatus, approved: true }))
+      expect(automationToolRefusal(approved, 'suggest_spec_change')).toBeNull()
+      expect(automationHoldsCall(approved, 'suggest_spec_change')).toBe(false)
+    }
+    // a running run's own turn: a waiting run calls nothing (its answer ended)
+    expect(automationToolRefusal(turn(automation({ runStatus: 'waiting' })), 'read_spec_document')).toBe('This automation run has ended; nothing more can be done from it.')
+    for (const runStatus of ['canceled', 'succeeded', 'failed']) {
+      expect(automationToolRefusal(turn(automation({ runStatus, approved: true })), 'suggest_spec_change')).toBe('This automation run has ended; nothing more can be done from it.')
+    }
+    expect(automationToolRefusal(turn(automation({ runStatus: null, approved: true })), 'suggest_spec_change')).toBe('This automation run is gone (the automation was deleted); nothing more can be done from it.')
+    // AGT-2.2's proposal tools and GRN-2's ask_questions are never an automation's, approved or not
+    for (const tool of SPECS_MCP_CHAT_ONLY_TOOLS) {
+      expect(automationToolRefusal(turn(automation({ runStatus: 'waiting', approved: true, tools: { [tool]: 'confirm' } })), tool)?.toLowerCase()).toContain("nobody reads an automation's chat")
+    }
+    expect(automationToolRefusal(turn(automation({ runStatus: 'running', approved: true, tools: { ask_questions: 'confirm' } })), 'ask_questions')).toStartWith("Nobody reads an automation's chat to answer questions.")
+  })
+
   test("a person's turn and any other client: none of this applies", () => {
     for (const t of [turn(null), null]) {
       expect(automationToolRefusal(t, 'add_comment')).toBeNull()
       expect(automationToolPolicy(t, 'add_comment')).toBeNull()
       expect(automationHidesTool(t, 'add_comment')).toBe(false)
+      expect(automationHoldsCall(t, 'suggest_spec_change')).toBe(false)
       expect(automationRefusalScope(t)).toEqual({ orgId: null, projectId: null })
     }
     expect(automationRefusalScope(turn())).toEqual({ orgId: ORG, projectId: null })

@@ -189,3 +189,5 @@ a chat of its run-as person for each run, titled with the automation's name and 
 chat: the automation, its name and the run). Its first message is the automation's, and its tools follow the
 automation's settings; what the agent writes in that turn is the automation's ("Automation <name>"), not your chat
 agent's. A question you ask in that chat afterwards is yours, as in any chat. Deleting the automation leaves the chat.
+When the automation's calls waited for approval (AUTO-1.2), the chat goes on once they were decided: a message of the
+automation says what happened to each call, and the agent's answer to it is the automation's turn again.

@@ -671,6 +671,24 @@ function automationFixture(
   }
 }
 
+/** AUTO-1.2: a fixture of a route that names a pending call of A's run (kept with arguments of A's). */
+function pendingCallFixture(make: (a: Awaited<ReturnType<typeof anAutomation>> & { callId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await anAutomation(ctx)
+      const callId = Bun.randomUUIDv7()
+      const chatId = Bun.randomUUIDv7()
+      const messageId = Bun.randomUUIDv7()
+      await ctx.world.t.admin`
+        insert into automation_pending_calls (id, org_id, run_id, chat_id, message_id, tool, arguments, reason, status, expires_at)
+        values (${callId}, ${ctx.orgA.id}, ${a.runId}, ${chatId}, ${messageId}, 'comment_on_document', ${JSON.stringify({ body: 'A secret pending comment' })}::text::jsonb,
+          'A secret reason', 'pending', now() + interval '7 days')`
+      const input = make({ ...a, callId }, ctx)
+      return { input, ids: [...a.ids, callId, 'A secret pending comment', 'A secret reason'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SAG-05 M2: a ready file of A's feedback item (its object and row, with a name of A's), with the feedback's ids. */
 async function aFeedbackAttachment(ctx: TwoOrgContext): Promise<{ itemId: string; attachmentId: string; ids: string[] }> {
   const f = await aFeedback(ctx)
@@ -2151,6 +2169,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.automations.acceptRunAs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
   'specs.automations.runs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
   'specs.automations.run': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId } })),
+  'specs.automations.approveCall': pendingCallFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId, callId: a.callId } })),
+  'specs.automations.rejectCall': pendingCallFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId, callId: a.callId }, body: { note: 'B says no' } })),
   'specs.automations.pauseState': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'specs.automations.pauseAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'specs.automations.resumeAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },

@@ -2124,13 +2124,15 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `POST /automations/:automationId/run-now` | `specs.automations.runNow` (202, `Idempotency-Key`) | `automations.manage` |
 | `POST /automations/:automationId/run-as/accept` | `specs.automations.acceptRunAs` | the member asked to press Take over |
 | `GET /automations/:automationId/runs?cursor&status` | `specs.automations.runs` | `automations.read` |
-| `GET /automation-runs/:runId` | `specs.automations.run` | `automations.read` |
+| `GET /automation-runs/:runId` | `specs.automations.run` (with `pendingCalls` and `canDecide`) | `automations.read` |
+| `POST /automation-runs/:runId/pending-calls/:callId/approve` | `specs.automations.approveCall` | `automations.read`, then the run-as person or a project Admin or Owner (else 403) |
+| `POST /automation-runs/:runId/pending-calls/:callId/reject` `{ note? }` | `specs.automations.rejectCall` | the same |
 | `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Rate limits per
-person: create, edit, delete, on and off and Take over 60 an hour; Run now 30 an hour; Pause all and Resume 10 a
-minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_disabled` on create, turn on and Run now.
+person: create, edit, delete, on and off, Take over, approve and reject 60 an hour; Run now 30 an hour; Pause all and
+Resume 10 a minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_disabled` on create, turn on and Run now.
 
 - **Run-as.** The creator runs a new automation. Naming another member asks them (`automations.run_as_requested`
   notice); runs keep using the previous person until they press Take over. An edit that widens a risky restriction
@@ -2200,10 +2202,25 @@ minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_dis
     `invalid_action` (`reason: run_as_not_allowed`, the tool and the person); an unknown tool is 400. The Specs MCP
     server reads the run with the turn's token (`mcp/store.ts`): the turn acts with source `automation`
     (`automation:<id>`, depth plus one; comments and suggestions keep the automation, its name, the run and the chat),
-    does not list a tool set to `deny`, refuses it and a `confirm` tool with the reason (approvals: AUTO-1.2), and
-    refuses every tool once the run ended or is gone. The answer ending enqueues the run's watchdog at once
-    (`automation-watchdog:<runId>:answer`): done succeeds with the cost, failed fails with the answer's code, canceled
-    cancels.
+    does not list a tool set to `deny` and refuses it with the reason, and refuses every tool once the run ended or is
+    gone. The answer ending enqueues the run's watchdog at once (`automation-watchdog:<runId>:answer:<answer id>`):
+    done succeeds with the cost, failed fails with the answer's code, canceled cancels.
+  - Pending calls (AUTO-1.2, `pending-calls.ts`, migration `0107`): a `confirm` tool's call, checked against the tool's
+    input, is kept in `automation_pending_calls` (the same call once per answer, at most 20 per run) and answered
+    `needs_person`; an answer that ends done with calls of its own leaves the run `waiting` with its cost so far. The
+    run-as person or a project Admin or Owner approves (the call runs outside any transaction through the Specs MCP
+    server as the run-as person, `mcp/approved-call.ts`: a 2-minute token of their `nexgile-specs-agent` grant bound to
+    the turn that asked, the pending call's id as `requestId`; `approving`, then `approved`, or `failed` with the tool's
+    code) or rejects (`{ note }`, 1,000 characters); a second decision is 409 `conflict` (`details.reason`: `decided`,
+    `expired`, `run_ended`). Audit: `automations.call_approved` (with the tool's code) and `automations.call_rejected`.
+    The last decision enqueues the watchdog at once (`automation-watchdog:<runId>:decided:<call id>`), which starts the
+    chat's next turn (`storeAutomationContinuation`: the outcomes as the message, what is left of the cost limit; it
+    waits while the person's own answer streams) and sets the run `running` on it; the run ends with its last answer
+    and the sum of their costs. A waiting run is looked at hourly and when its first call expires (7 days): the open
+    calls expire and the run ends `canceled` / `approval_expired`; a deleted chat ends it `canceled` / `chat_deleted`.
+    An `approving` call never expires: one still `approving` 10 minutes after its approval began (the server stopped
+    while it ran) is set `failed` / `internal` by that look (`failStaleApprovals`), and the run goes on.
+    Pause all, the kill switch and Delete cancel a waiting run and its open calls.
   - The watchdog (`automations.run_watchdog`, every 30 seconds while a run is going) ends a run with its agent job,
     cloud run or chat answer, cancels it within a minute when the kill switch is off or the organisation is paused, and
     ends it `lost` when its work cannot be found after 5 minutes (a webhook run after its last retry and 5 minutes).

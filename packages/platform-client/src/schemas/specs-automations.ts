@@ -14,6 +14,8 @@
  * POST   /api/v1/orgs/:orgId/automations/:automationId/run-as/accept       specs.automations.acceptRunAs  the pending run-as member
  * GET    /api/v1/orgs/:orgId/automations/:automationId/runs                specs.automations.runs       automations.read
  * GET    /api/v1/orgs/:orgId/automation-runs/:runId                        specs.automations.run        automations.read
+ * POST   /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/approve  specs.automations.approveCall  the run-as person, project Admins
+ * POST   /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/reject   specs.automations.rejectCall   the run-as person, project Admins
  * GET    /api/v1/orgs/:orgId/automations-pause                             specs.automations.pauseState automations.read on any project (members)
  * POST   /api/v1/orgs/:orgId/automations/pause                             specs.automations.pauseAll   automations.pause (owners and admins)
  * POST   /api/v1/orgs/:orgId/automations/resume                            specs.automations.resumeAll  automations.pause (owners and admins)
@@ -25,17 +27,27 @@
  * restrictions they agreed to. Field limits answer 400 `validation_failed`, an agent job kind that cannot be automated
  * 422 `invalid_action`, the 101st automation of a project 422 `limit_reached` (PLT-01's statuses of these codes). The
  * kill switch `specs.automations` answers create, enable and run-now with 403 `feature_disabled`.
+ *
+ * AUTO-1.2: an `agent_prompt` run's call of a tool set to Confirm waits as a pending call; the run is `waiting` once its
+ * answer ended. The run's page lists its calls (`pendingCalls`; their arguments and the agent's reason only for those
+ * who may decide, `canDecide`). Approve runs the call as the run-as person and answers what the tool did; reject takes an
+ * optional note for the agent. Once no call waits, the run's conversation continues with the outcomes. A call decided
+ * already, or whose run no longer waits, answers 409 `conflict` (`details.reason`: `decided`, `expired`, `run_ended`);
+ * anyone else than the run-as person and the project's Admins and Owners 403 `forbidden`.
  */
 import { z } from 'zod'
 import {
   AGENT_PROMPT_TOOL_POLICIES,
+  AUTOMATION_LIMITS,
   AUTOMATION_PAUSED_REASONS,
+  AUTOMATION_PENDING_CALL_STATUSES,
   AUTOMATION_RUN_STATUSES,
   AUTOMATION_SKIP_REASONS,
   AutomationAction,
   AutomationName,
   AutomationRestrictions,
   AutomationTrigger,
+  PendingCallNote,
 } from '../automations.ts'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
@@ -43,6 +55,7 @@ import { Id, Page, PageQuery, Timestamp } from './common.ts'
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const AutomationParams = z.strictObject({ orgId: Id, automationId: Id })
 const RunParams = z.strictObject({ orgId: Id, runId: Id })
+const PendingCallParams = z.strictObject({ orgId: Id, runId: Id, callId: Id })
 const OrgParams = z.strictObject({ orgId: Id })
 
 /** A member as an automation shows them (null `name` for a deleted account). */
@@ -168,6 +181,41 @@ export const AutomationRun = z.strictObject({
 })
 export type AutomationRun = z.infer<typeof AutomationRun>
 
+/**
+ * AUTO-1.2: a tool call of an `agent_prompt` run that waited for a person. `arguments` and `reason` (the agent's `note`)
+ * are null for a reader who may not decide; `result` is what the tool answered once approved (its code and its short
+ * text), `note` what the person who rejected it told the agent.
+ */
+export const AutomationPendingCall = z.strictObject({
+  id: Id,
+  runId: Id,
+  tool: z.string().max(64),
+  arguments: z.record(z.string(), z.unknown()).nullable(),
+  reason: z.string().max(4000).nullable(),
+  status: z.enum(AUTOMATION_PENDING_CALL_STATUSES),
+  result: z.strictObject({ code: z.string().max(64), text: z.string().max(4000) }).nullable(),
+  note: z.string().max(AUTOMATION_LIMITS.pendingCallNoteChars * 2).nullable(),
+  decidedBy: AutomationPerson.nullable(),
+  createdAt: Timestamp,
+  expiresAt: Timestamp,
+  decidedAt: Timestamp.nullable(),
+})
+export type AutomationPendingCall = z.infer<typeof AutomationPendingCall>
+
+export const RejectPendingCallBody = z.strictObject({ note: PendingCallNote.optional() })
+export type RejectPendingCallBody = z.input<typeof RejectPendingCallBody>
+
+/** A run's page: the run, its automation, its pending calls (AUTO-1.2) and whether the reader may decide them. */
+export const AutomationRunAnswer = z.strictObject({
+  run: AutomationRun,
+  automation: Automation,
+  orgPause: AutomationsPause,
+  pendingCalls: z.array(AutomationPendingCall).max(AUTOMATION_LIMITS.pendingCallsPerRun * 10),
+  canDecide: z.boolean(),
+})
+
+export const PendingCallAnswer = z.strictObject({ pendingCall: AutomationPendingCall, run: AutomationRun })
+
 export const AutomationRunsQuery = PageQuery.extend({
   status: z.enum(AUTOMATION_RUN_STATUSES).optional(),
 })
@@ -275,7 +323,26 @@ export const SPECS_AUTOMATIONS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/automation-runs/:runId',
     params: RunParams,
-    response: z.strictObject({ run: AutomationRun, automation: Automation, orgPause: AutomationsPause }),
+    response: AutomationRunAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.automations.approveCall': defineRoute({
+    id: 'specs.automations.approveCall',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/approve',
+    params: PendingCallParams,
+    response: PendingCallAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.automations.rejectCall': defineRoute({
+    id: 'specs.automations.rejectCall',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/reject',
+    params: PendingCallParams,
+    body: RejectPendingCallBody,
+    response: PendingCallAnswer,
     auth: 'session',
     scope: 'org',
   }),

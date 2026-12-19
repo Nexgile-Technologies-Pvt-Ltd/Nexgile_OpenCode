@@ -32,9 +32,19 @@ export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number]
 export const AUTOMATION_ACTION_TYPES = ['agent_job', 'cloud_task', 'webhook', 'agent_prompt'] as const
 export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number]
 
-export const AUTOMATION_RUN_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'skipped', 'canceled'] as const
+/** AUTO-1.2: `waiting` is an `agent_prompt` run whose answer ended with tool calls that wait for a person's approval. */
+export const AUTOMATION_RUN_STATUSES = ['queued', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'canceled'] as const
 export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number]
 export const AUTOMATION_FINAL_RUN_STATUSES = ['succeeded', 'failed', 'skipped', 'canceled'] as const satisfies readonly AutomationRunStatus[]
+
+/**
+ * AUTO-1.2: a tool call of an `agent_prompt` run that waits for a person (its tool set to Confirm): `pending` until the
+ * run-as person or a project Admin approves (`approving` while the call runs, then `approved`, or `failed` when the
+ * tool refused it) or rejects it (`rejected`); `expired` after `AUTOMATION_LIMITS.pendingCallDays` days, `canceled` when
+ * its run ended first.
+ */
+export const AUTOMATION_PENDING_CALL_STATUSES = ['pending', 'approving', 'approved', 'failed', 'rejected', 'expired', 'canceled'] as const
+export type AutomationPendingCallStatus = (typeof AUTOMATION_PENDING_CALL_STATUSES)[number]
 
 /**
  * Why a run did not start (`skipped`): the run-as person lost access, a limit, the loop guard, a pause or the kill
@@ -65,7 +75,9 @@ export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number]
  * and HND-02's, kept as they are): the webhook guard refused the address (nothing was sent), the receiver answered
  * 4xx, it answered 5xx, timed out or could not be reached after every retry, a header names a secret the organisation
  * does not have, the action could not be started as it is, the run's work could not be found, the run could not be
- * started after its attempts; and why a run was canceled (Pause all, the kill switch).
+ * started after its attempts; and why a run was canceled (Pause all, the kill switch). AUTO-1.2: an `agent_prompt` run
+ * whose calls waited 7 days for a person (`approval_expired`), or whose chat was deleted before it could go on
+ * (`chat_deleted`).
  */
 export const AUTOMATION_RUN_ERROR_CODES = [
   'webhook_refused',
@@ -77,6 +89,8 @@ export const AUTOMATION_RUN_ERROR_CODES = [
   'run_error',
   'org_paused',
   'feature_disabled',
+  'approval_expired',
+  'chat_deleted',
 ] as const
 export type AutomationRunErrorCode = (typeof AUTOMATION_RUN_ERROR_CODES)[number]
 
@@ -103,6 +117,11 @@ export const AUTOMATION_LIMITS = {
   agentInstructionsChars: 8000,
   /** AUTO-1: the tools an `agent_prompt` action's policy may name. */
   agentTools: 50,
+  /** AUTO-1.2: the calls one `agent_prompt` run may leave waiting for approval, and how long each waits. */
+  pendingCallsPerRun: 20,
+  pendingCallDays: 7,
+  /** AUTO-1.2: a rejection's note to the agent. */
+  pendingCallNoteChars: 1000,
   bodyTemplateBytes: 16 * 1024,
   webhookHosts: 20,
   webhookHeaders: 20,
@@ -240,6 +259,13 @@ export const AgentPromptTools = z
   .default({})
   .refine((t) => Object.keys(t).length <= AUTOMATION_LIMITS.agentTools, { message: `names at most ${AUTOMATION_LIMITS.agentTools} tools` })
 export type AgentPromptTools = z.output<typeof AgentPromptTools>
+
+/** AUTO-1.2: what a person tells the agent when they reject a call that waited for them (optional). */
+export const PendingCallNote = z
+  .string()
+  .max(AUTOMATION_LIMITS.pendingCallNoteChars * 2)
+  .refine((s) => codePoints(s) <= AUTOMATION_LIMITS.pendingCallNoteChars, { message: `must be at most ${AUTOMATION_LIMITS.pendingCallNoteChars} characters` })
+  .regex(NoControl, 'holds control characters')
 
 export const AutomationAction = z.discriminatedUnion('type', [
   z.strictObject({

@@ -467,6 +467,12 @@ The base tables:
 - `0106_knowledge_documents_indexes.sql` (KB-3, no transaction) builds two unique indexes concurrently: one
   `org_knowledge` project per organisation (`spec_projects (org_id) where kind = 'org_knowledge'`) and one note per
   document (`knowledge_files (org_id, document_id) where document_id is not null`). Expand only.
+- `0107_automation_pending_calls.sql` (AUTO-1.2) lets `automation_runs.status` be `waiting` (an `agent_prompt` run
+  whose answer ended with tool calls kept for a person) and adds `automation_pending_calls` on the tenant convention:
+  one row per call of a Confirm tool (the run, its chat and the answer that asked, the tool, its arguments and the
+  agent's reason, its status, the tool's answer once approved or the person's note once rejected, who decided and when,
+  and when it expires, 7 days on). Rows go with their run; `decided_by` is set to null when that person is deleted.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

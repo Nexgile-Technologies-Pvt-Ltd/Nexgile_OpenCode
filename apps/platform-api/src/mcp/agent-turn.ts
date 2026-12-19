@@ -17,15 +17,21 @@
  * AUTO-1.1: an automation's `agent_prompt` turn (a chat its run started, `automation` on the turn) acts as the run-as
  * person with source `automation` (`automation:<id>`, the run's chain depth plus one, so the loop guard sees its work),
  * the automation, its name and the run on the badge. Its tools are the run's: a tool set to Deny is not listed and
- * answers `forbidden`; one set to Confirm answers `forbidden` until AUTO-1.2 makes it a pending call; every tool
- * answers `forbidden` once the run ended or its automation was deleted. The chat's proposal tools (AGT-2.2) are never
- * an automation's: a proposal waits for the person reading the answer, and nobody reads an automation's chat.
+ * answers `forbidden`; every tool answers `forbidden` once the run ended or its automation was deleted. The chat's
+ * proposal tools (AGT-2.2) are never an automation's: a proposal waits for the person reading the answer, and nobody
+ * reads an automation's chat.
  *
  * AGT-2.3: a turn's suggestions and comments count against its limits (`withTurnWrite`, the settings
  * `SPECS_AGENT_CHAT_*_PER_TURN`): each one reserves its place in the answer's `turn_writes` under the answer's row lock
  * before it is made, and gives it back when it fails, so that parallel calls cannot pass a limit. Past one the tool
  * answers `limit_reached` with a sentence the agent passes on. A turn's writes do not count against the grant's
  * `MCP_WRITES_PER_HOUR_PER_GRANT` (limits.ts): these limits bound them.
+ *
+ * AUTO-1.2: a call of a tool set to Confirm is checked against the tool's input schema, then kept as a pending call of
+ * the run (`holdCall`, automations/pending-calls.ts) and answered `needs_person`. Once a person approved it, it runs as
+ * the run-as person through the same tool with `approved` on the run (mcp/approved-call.ts): the turn's answer has
+ * ended by then, so `checkTurnWrite` does not ask for it to stream, and the run may be `waiting`. It counts against the
+ * limits of the answer that asked, like the answer's other writes.
  */
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
@@ -44,6 +50,8 @@ export interface AutomationTurnRef {
   runStatus: string | null
   chainDepth: number
   tools: Readonly<Record<string, AgentPromptToolPolicy>>
+  /** AUTO-1.2: set only for a call a person approved (it runs after the turn's answer ended). */
+  approved?: boolean
 }
 
 /** The chat turn a token was issued for (and, for an automation's turn, its run). */
@@ -75,23 +83,41 @@ export function automationHidesTool(turn: AgentTurnRef | null, tool: string): bo
 export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation ? turn.orgId : null, projectId: null })
 
 /**
- * The refusal of a tool an automation's turn may not call now (null: it may): Deny, Confirm until approvals exist
- * (AUTO-1.2), and every tool once the run ended or is gone. A sentence the agent can pass on.
+ * The refusal of a tool an automation's turn may not call now (null: it may, a Confirm tool as a pending call): Deny,
+ * and every tool once the run ended or is gone. An approved call (AUTO-1.2) may run while its run runs or waits. A
+ * sentence the agent can pass on.
  */
 export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): string | null {
   const a = turn?.automation
   if (!a) return null
   if (a.runStatus === null) return 'This automation run is gone (the automation was deleted); nothing more can be done from it.'
-  if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
   // GRN-2: nobody answers questions in an automation's chat (its first message says to leave them as comments)
-  if (tool === 'ask_questions') return "Nobody reads an automation's chat to answer questions. Do not call ask_questions: leave each question as a comment on the document or work item it is about, if you may comment, or put it in your answer."
+  const noQuestions =
+    "Nobody reads an automation's chat to answer questions. Do not call ask_questions: leave each question as a comment on the document or work item it is about, if you may comment, or put it in your answer."
   // AGT-2.2: a proposal waits for the person reading the answer, and nobody reads an automation's chat
-  if (isChatOnlyTool(tool)) return `${tool} makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.`
+  const chatOnly = `${tool} makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.`
+  if (a.approved) {
+    if (tool === 'ask_questions') return noQuestions
+    if (isChatOnlyTool(tool)) return chatOnly
+    return a.runStatus === 'running' || a.runStatus === 'waiting' ? null : 'This automation run has ended; nothing more can be done from it.'
+  }
+  if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
+  if (tool === 'ask_questions') return noQuestions
+  if (isChatOnlyTool(tool)) return chatOnly
   const policy = automationToolPolicy(turn, tool)
   if (policy === 'deny') return `The automation "${a.name}" does not allow ${tool} (its tool settings say Deny). Do not call it; say in your answer what you would have done.`
-  if (policy === 'confirm') return `The automation "${a.name}" needs a person's approval for ${tool}, and approvals cannot be asked for in this run. Put what you would have done in your answer instead.`
   return null
 }
+
+/** AUTO-1.2: whether an automation turn's call of `tool` waits for a person (Confirm) rather than being made now. */
+export function automationHoldsCall(turn: AgentTurnRef | null, tool: string): boolean {
+  const a = turn?.automation
+  return Boolean(a && !a.approved && automationToolPolicy(turn, tool) === 'confirm')
+}
+
+/** The sentence of a Confirm tool's refusal where no call can be kept for a person (a server without the store's hold). */
+export const confirmUnavailable = (turn: AgentTurnRef, tool: string): string =>
+  `The automation "${turn.automation?.name ?? ''}" needs a person's approval for ${tool}, and approvals cannot be asked for here. Put what you would have done in your answer instead.`
 
 /** `sourceRef` of a turn's actor (as SAG-09's applied proposals keep it). */
 export const agentChatSourceRef = (turn: Pick<AgentTurnRef, 'chatId'>): string => `agent-chat:${turn.chatId}`
@@ -132,7 +158,8 @@ export async function checkTurnWrite(deps: McpToolDeps, ctx: McpToolContext, tar
     },
     { userId: ctx.principal.userId, name: 'mcp.agent_turn.chat' },
   )
-  if (!chat || chat.status !== 'streaming') throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
+  // AUTO-1.2: an approved call of an automation runs after its turn's answer ended
+  if (!chat || (chat.status !== 'streaming' && !turn.automation?.approved)) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
   if (chat.projectId !== target.projectId) throw new McpToolFailure('forbidden', 'You may change only the project of this chat.')
 }
 
@@ -168,7 +195,8 @@ export async function withTurnWrite<T>(deps: McpToolDeps, ctx: McpToolContext, w
   if (!turn) return run()
   const limits = turnWriteLimitsOf(deps)
   await changeTurnWrites(deps, ctx, turn, (writes, streaming) => {
-    if (!streaming) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
+    // AUTO-1.2: an approved call of an automation runs after its answer ended, and counts against that answer's limits
+    if (!streaming && !turn.automation?.approved) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
     const d = reserveTurnWrite(writes, write, limits)
     if (d.allowed) return d.writes
     deps.app.metrics.specsAgentLimitRefusals.inc({ limit: `chat_${d.limit}` })

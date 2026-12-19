@@ -160,6 +160,7 @@
  * variant of a project document's create), which the Skills tab and its dialogs call, add 1,596 bytes minified and 407
  * gzip (320,398 and 77,881 on Linux before them, 321,994 and 78,288 with them), past 314 KB. The budgets are now 316 KB
  * and 77 KB, which keeps the room TST-1.2 needs.
+ *
  * AGT-2.2: Ask the agent's four new proposal kinds (a new document, a rename, a move, a delete) with what they name and
  * what applying made, and `confirmation_required`, which the chat's cards and its confirmation dialog read, add 1,407
  * bytes minified and 213 gzip (321,994 and 78,288 on Linux before them, 323,401 and 78,501 with them), within 316 KB
@@ -186,6 +187,10 @@
  * tool and the `questions_closed` error, which the chat's card calls, add 1,642 bytes minified and 376 gzip (333,010
  * and 80,401 on Linux before them, with DOC-3; 334,652 and 80,777 with them), past 326 KB. The budgets are now 330 KB
  * and 80 KB.
+ *
+ * AUTO-1.2: a run's pending calls, the waiting status and the approve and reject routes, which the run page calls,
+ * add 1,575 bytes minified and 330 gzip (334,652 and 80,777 on Linux before them, with GRN-2; 336,227 and 81,107 with
+ * them), within 330 KB and 80 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

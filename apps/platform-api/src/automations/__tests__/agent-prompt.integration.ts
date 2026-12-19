@@ -20,6 +20,14 @@
  *   job, the kill switch `specs.agent_chat` skips a run `feature_disabled`, and the loop guard skips the automation's
  *   own event and a chain at depth 3;
  * - no instruction text in a log line, an audit row or a job payload.
+ *
+ * AUTO-1.2 (the story's third criterion through the API): a Confirm tool's call is kept as a pending call and answered
+ * `needs_person`; the run waits once its answer ended; the run-as person or a project Admin or Owner approves (the call
+ * is made as the automation's, the tool checking the run-as person's role then) or rejects with a note; viewers and
+ * commenters are refused, and see no arguments; a second decision answers 409; once no call waits the run's chat goes
+ * on with the outcomes, within what is left of the cost limit, after the person's own answer if one streams; the run
+ * ends with its last answer and the sum of the costs; a call past its 7 days answers 409 and expires the run
+ * (`approval_expired`); a deleted chat, Pause all and the 20-call limit.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -44,6 +52,7 @@ import { createWorkItem } from '../../specs/work-items/service.ts'
 import { automationActionsOf } from '../actions/env.ts'
 import { registerAutomationActionJobs } from '../actions/index.ts'
 import { RUN_JOB, STOP_JOB, WATCHDOG_JOB } from '../actions/queue.ts'
+import { APPROVING_STALE_MS, STALE_APPROVAL_TEXT } from '../pending-calls.ts'
 import { automationsEnvOf } from '../routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from '../triggers/index.ts'
 import { DEBOUNCE_JOB, EVENT_JOB } from '../triggers/queue.ts'
@@ -271,10 +280,10 @@ async function act(runId: string): Promise<void> {
   await runJob(RUN_JOB, job, w.clock.now)
 }
 
-/** The run's look the end of its answer asked for (`automation-watchdog:<runId>:answer`). */
+/** The run's look the end of its answer asked for (`automation-watchdog:<runId>:answer:<answer id>`). */
 async function answerCheck(runId: string): Promise<void> {
   const job = await until(
-    async () => (await queued(WATCHDOG_JOB, 'runId', runId)).find((j) => j.dedupeKey.endsWith(':answer')),
+    async () => (await queued(WATCHDOG_JOB, 'runId', runId)).find((j) => j.dedupeKey.includes(':answer:')),
     (j) => j !== undefined,
     10_000,
     "the answer's run check",
@@ -534,7 +543,7 @@ describe('a run', () => {
     expect(after.status).toBe(401)
   })
 
-  test("Deny: the tool is not listed, a call is refused with the automation's reason and writes nothing; Confirm is refused until approvals exist", async () => {
+  test("Deny: the tool is not listed, a call is refused with the automation's reason and writes nothing", async () => {
     const p = await project()
     const a = await automation(p.id, { name: 'No comments', action: agentPrompt({ comment_on_document: 'deny' }) })
     const run = await started((await runNow(a.id)).id)
@@ -548,19 +557,16 @@ describe('a run', () => {
       const denied = await tool(c, 'comment_on_document', { document: p.designId, body: 'Should not exist' })
       expect(codeOf(denied)).toBe('forbidden')
       expect(messageOf(denied)).toBe('The automation "No comments" does not allow comment_on_document (its tool settings say Deny). Do not call it; say in your answer what you would have done.')
-      // Confirm: listed, but refused in this run
+      // Confirm is listed (AUTO-1.2: its calls wait for a person, below)
       expect(await toolNames(c)).toContain('suggest_spec_change')
-      const confirm = await tool(c, 'suggest_spec_change', { document: p.designId, kind: 'replace', quote: { exact: '15 idle minutes' }, text: '30 idle minutes', note: 'Longer' })
-      expect(codeOf(confirm)).toBe('forbidden')
-      expect(messageOf(confirm)).toContain("needs a person's approval for suggest_spec_change")
       // reads still work
       expect(codeOf(await tool(c, 'list_document_comments', { document: p.designId }))).toBeNull()
     })
     expect(await commentsOf(p.designId)).toEqual([])
     expect(((await w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${p.designId}`) as Array<{ n: number }>)[0]!.n).toBe(0)
     // the refusals are recorded as MCP calls
-    const refusals = (await w.t.admin`select details->>'tool' as tool from audit_events where org_id = ${A} and action = 'mcp.tool_called' and details->>'code' = 'forbidden' order by id desc limit 2`) as Array<Record<string, any>>
-    expect(refusals.map((r) => r.tool).sort()).toEqual(['comment_on_document', 'suggest_spec_change'])
+    const refusals = (await w.t.admin`select details->>'tool' as tool from audit_events where org_id = ${A} and action = 'mcp.tool_called' and details->>'code' = 'forbidden' order by id desc limit 1`) as Array<Record<string, any>>
+    expect(refusals.map((r) => r.tool)).toEqual(['comment_on_document'])
 
     finish(run.turn, { done: true, costUsd: 0.001 })
     await ended(run.messageId)
@@ -695,7 +701,7 @@ describe('the chat afterwards', () => {
     await ended(sent.body.answer.id)
     // the run stays as it ended; the person's turn asks no run check
     expect((await runRow(run.runId)).status).toBe('succeeded')
-    expect((await queued(WATCHDOG_JOB, 'runId', run.runId)).filter((j) => j.dedupeKey.endsWith(':answer'))).toEqual([])
+    expect((await queued(WATCHDOG_JOB, 'runId', run.runId)).filter((j) => j.dedupeKey.includes(':answer:'))).toEqual([])
   })
 })
 
@@ -788,6 +794,350 @@ describe('the end of a run', () => {
     await ended(run.messageId)
     await answerCheck(run.runId)
     expect(await runRow(run.runId)).toMatchObject({ status: 'succeeded', costUsd: 0.05 })
+  })
+})
+
+// ── pending calls (AUTO-1.2) ─────────────────────────────────────────────────
+
+const callsOf = async (runId: string) =>
+  (await w.t.admin`
+    select id, tool, arguments, reason, status, result, note, decided_by::text as "decidedBy", message_id::text as "messageId", created_at as "createdAt", expires_at as "expiresAt"
+    from automation_pending_calls where run_id = ${runId} order by created_at, id`) as Array<Record<string, any>>
+
+const suggestionsOf = async (documentId: string) =>
+  (await w.t.admin`select source, source_ref as ref, author_user_id::text as author, kind from spec_suggestions where document_id = ${documentId} order by created_at`) as Array<Record<string, any>>
+
+const suggestion = (p: Project, text = '30 idle minutes', note = 'The security policy says thirty minutes') => ({
+  document: p.designId,
+  kind: 'replace',
+  quote: { exact: '15 idle minutes' },
+  text,
+  note,
+})
+
+const runPage = (runId: string, who: Person = P.editor) => w.call(who, 'GET', `${org()}/automation-runs/${runId}`)
+const approve = (runId: string, callId: string, who: Person = P.editor) => w.call(who, 'POST', `${org()}/automation-runs/${runId}/pending-calls/${callId}/approve`, {})
+const reject = (runId: string, callId: string, who: Person = P.editor, body: Record<string, unknown> = {}) => w.call(who, 'POST', `${org()}/automation-runs/${runId}/pending-calls/${callId}/reject`, body)
+
+/** The agent's calls of Confirm tools, then its answer ends: the run waits. */
+async function waiting(run: StartedRun, calls: Array<[string, Record<string, unknown>]>, costUsd = 0.01): Promise<string[]> {
+  const ids = await asAgent(run.turn, async (c) => {
+    const out: string[] = []
+    for (const [name, args] of calls) {
+      const res = await tool(c, name, args)
+      expect(codeOf(res)).toBe('needs_person')
+      out.push(res.structuredContent.details.pendingCallId as string)
+    }
+    return out
+  })
+  finish(run.turn, { done: true, costUsd })
+  await ended(run.messageId)
+  await answerCheck(run.runId)
+  expect((await runRow(run.runId)).status).toBe('waiting')
+  return ids
+}
+
+/** The watchdog's look the last decision asked for (`automation-watchdog:<runId>:decided:<call id>`), run now. */
+async function decidedCheck(runId: string): Promise<void> {
+  const [job] = (await queued(WATCHDOG_JOB, 'runId', runId)).filter((j) => j.dedupeKey.includes(':decided:'))
+  if (!job) throw new Error('no look after the decision')
+  await runJob(WATCHDOG_JOB, job, w.clock.now)
+}
+
+/** The run's next turn once it went on: its answer and the turn the runner got. */
+async function continued(runId: string): Promise<{ messageId: string; turn: RunnerTurn }> {
+  const row = await runRow(runId)
+  expect(row.status).toBe('running')
+  const messageId = row.threadRef.agentChatMessageId as string
+  const turn = await until(() => turnsByMessage.get(messageId), (t) => t !== undefined, 10_000, 'the next turn to reach the runner')
+  return { messageId, turn: turn! }
+}
+
+describe('pending calls (AUTO-1.2)', () => {
+  test('Confirm: the call waits for a person and the run waits once its answer ended; approving makes it as the automation, and the conversation goes on with it until the last answer, whose cost adds up', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Design review', action: agentPrompt({ comment_on_document: 'allow' }), restrictions: { maxCostUsdPerRun: 0.25 } })
+    const run = await started((await runNow(a.id)).id)
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toMatch(/wait for a person's approval in this automation: call them as usual[^\n]*suggest_spec_change/)
+
+    const callId = await asAgent(run.turn, async (c) => {
+      const held = await tool(c, 'suggest_spec_change', { ...suggestion(p), requestId: 'agent-request-0001' })
+      expect(codeOf(held)).toBe('needs_person')
+      const id = held.structuredContent.details.pendingCallId as string
+      expect(messageOf(held)).toBe(
+        `Waiting for a person: the automation "Design review" needs approval for suggest_spec_change, so the call was not made yet. It is kept as pending call ${id}; the person the automation runs as, or a project admin, approves or rejects it, and this conversation then continues with what happened. Do not call it again with the same arguments. Finish your answer now: say what you asked for and why.`,
+      )
+      // the same call again is the same pending call; arguments the tool would refuse are refused, and kept nowhere
+      expect((await tool(c, 'suggest_spec_change', { ...suggestion(p), requestId: 'agent-request-0002' })).structuredContent.details.pendingCallId).toBe(id)
+      expect(codeOf(await tool(c, 'suggest_spec_change', { document: p.designId, kind: 'replace', quote: { exact: '' } }))).toBe('invalid_input')
+      return id
+    })
+    expect(await suggestionsOf(p.designId)).toEqual([])
+    const [kept] = await callsOf(run.runId)
+    expect(kept).toMatchObject({ id: callId, tool: 'suggest_spec_change', reason: 'The security policy says thirty minutes', status: 'pending', messageId: run.messageId, result: null })
+    // its own requestId is not kept: the approved call runs with the pending call's
+    expect(kept!.arguments).toEqual(suggestion(p))
+    expect(kept!.expiresAt.getTime() - kept!.createdAt.getTime()).toBe(7 * 24 * 60 * 60_000)
+    // the run page shows it while the answer still streams; the run runs
+    const live = await runPage(run.runId)
+    expect([live.status, live.body.run.status, live.body.canDecide, live.body.pendingCalls.map((c: any) => [c.tool, c.status, c.reason])]).toEqual([
+      200,
+      'running',
+      true,
+      [['suggest_spec_change', 'pending', 'The security policy says thirty minutes']],
+    ])
+
+    finish(run.turn, { done: true, costUsd: 0.01 })
+    await ended(run.messageId)
+    await answerCheck(run.runId)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'waiting', costUsd: 0.01, finishedAt: null })
+    // the watchdog looks again within the hour (the call expires in 7 days)
+    const [next] = await queued(WATCHDOG_JOB, 'runId', run.runId)
+    expect(next!.runAt.getTime() - w.clock.now).toBeLessThanOrEqual(60 * 60_000)
+
+    // a viewer sees that a call waits, not its arguments, and may not decide; a commenter neither; another organisation finds nothing
+    const viewed = await runPage(run.runId, P.viewer)
+    expect([viewed.body.canDecide, viewed.body.pendingCalls[0].arguments, viewed.body.pendingCalls[0].reason, viewed.body.pendingCalls[0].status]).toEqual([false, null, null, 'pending'])
+    for (const who of [P.viewer, P.commenter]) {
+      const refused = await approve(run.runId, callId, who)
+      expect([refused.status, refused.body.error?.code]).toEqual([403, 'forbidden'])
+    }
+    expect((await approve(run.runId, Bun.randomUUIDv7())).status).toBe(404)
+
+    // the run-as person approves: the suggestion is made as the automation's, on the turn that asked
+    const ok = await approve(run.runId, callId)
+    expect(ok.status).toBe(200)
+    expect(ok.body.pendingCall).toMatchObject({ id: callId, status: 'approved', decidedBy: { userId: P.editor.userId }, result: { code: 'ok' } })
+    expect(ok.body.pendingCall.result.text.length).toBeGreaterThan(0)
+    expect(await suggestionsOf(p.designId)).toEqual([
+      {
+        source: 'automation',
+        ref: { automationId: a.id, automationName: 'Design review', runId: run.runId, agentChatId: run.chatId, agentChatMessageId: run.messageId },
+        author: P.editor.userId,
+        kind: 'replace',
+      },
+    ])
+    // a second approval (a double click, another tab) answers 409 and makes nothing more
+    const again = await approve(run.runId, callId)
+    expect([again.status, again.body.error?.code, again.body.error?.details?.reason]).toEqual([409, 'conflict', 'decided'])
+    expect(await suggestionsOf(p.designId)).toHaveLength(1)
+    const approvals = (await w.t.admin`select actor_id::text as actor, target_id::text as target, details from audit_events where org_id = ${A} and action = 'automations.call_approved' and target_id = ${run.runId}`) as Array<Record<string, any>>
+    expect(approvals).toEqual([{ actor: P.editor.userId, target: run.runId, details: { automationId: a.id, callId, tool: 'suggest_spec_change', code: 'ok' } }])
+
+    // no call waits now: the run goes on in its chat with what happened, within what is left of its cost limit
+    await decidedCheck(run.runId)
+    const next1 = await continued(run.runId)
+    expect((await chatRow(run.chatId)).messageId).toBe(next1.messageId)
+    const all = await messagesOf(run.chatId)
+    const told = all.find((m) => m.role === 'person' && m.text.includes('were decided'))
+    expect(told!.text).toContain(`1. suggest_spec_change (pending call ${callId}): approved by `)
+    expect(told!.text).toContain("Carry on with the automation's instructions from here.")
+    expect(next1.turn.req.maxCostUsd).toBe(0.24)
+    expect(next1.turn.req.prompt).toContain('were decided')
+    // the next turn is the automation's again: an Allow tool writes as the automation, on that turn
+    await asAgent(next1.turn, async (c) => {
+      expect(codeOf(await tool(c, 'comment_on_document', { document: p.designId, body: 'The suggestion is made; nothing else is missing.' }))).toBeNull()
+    })
+    expect((await commentsOf(p.designId)).map((c) => c.ref.agentChatMessageId)).toEqual([next1.messageId])
+    finish(next1.turn, { done: true, costUsd: 0.02 })
+    await ended(next1.messageId)
+    await answerCheck(run.runId)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'succeeded', costUsd: 0.03, errorCode: null })
+    // the run ended: its calls can no longer be decided
+    const late = await reject(run.runId, callId)
+    expect([late.status, late.body.error?.details?.reason]).toEqual([409, 'decided'])
+  })
+
+  test('two calls wait until both are decided: a project Admin rejects one with a note (nothing is made), the project Owner approves the other; the agent is told both', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Careful review', action: agentPrompt({ comment_on_document: 'confirm' }) })
+    const run = await started((await runNow(a.id)).id)
+    const [first, second] = await waiting(run, [
+      ['suggest_spec_change', suggestion(p)],
+      ['comment_on_document', { document: p.designId, body: 'Who unlocks the account early?' }],
+    ])
+    // a note too long or with control characters is refused
+    const long = await reject(run.runId, first!, P.admin, { note: 'x'.repeat(1001) })
+    expect([long.status, long.body.error?.code]).toEqual([400, 'validation_failed'])
+    expect((await reject(run.runId, first!, P.admin, { note: 'bell\u0007' })).status).toBe(400)
+    const no = await reject(run.runId, first!, P.admin, { note: 'Keep 15 minutes: the audit asked for it. 🔒' })
+    expect(no.status).toBe(200)
+    expect(no.body.pendingCall).toMatchObject({ status: 'rejected', note: 'Keep 15 minutes: the audit asked for it. 🔒', decidedBy: { userId: P.admin.userId }, result: null })
+    expect(no.body.run.status).toBe('waiting')
+    expect(await suggestionsOf(p.designId)).toEqual([])
+    // one call still waits: the run does not go on yet
+    expect((await queued(WATCHDOG_JOB, 'runId', run.runId)).filter((j) => j.dedupeKey.includes(':decided:'))).toEqual([])
+    const yes = await approve(run.runId, second!, P.owner)
+    expect(yes.body.pendingCall).toMatchObject({ status: 'approved', decidedBy: { userId: P.owner.userId } })
+    // the comment is the automation's and the run-as person's, whoever approved it
+    expect(await commentsOf(p.designId)).toEqual([
+      {
+        source: 'automation',
+        ref: { automationId: a.id, automationName: 'Careful review', runId: run.runId, agentChatId: run.chatId, agentChatMessageId: run.messageId },
+        author: P.editor.userId,
+        body: 'Who unlocks the account early?',
+      },
+    ])
+    expect(((await w.t.admin`select count(*)::int as n from audit_events where org_id = ${A} and action = 'automations.call_rejected' and target_id = ${run.runId}`) as Array<{ n: number }>)[0]!.n).toBe(1)
+    await decidedCheck(run.runId)
+    const next = await continued(run.runId)
+    const told = (await messagesOf(run.chatId)).find((m) => m.role === 'person' && m.text.includes('were decided'))!.text
+    expect(told).toContain(`1. suggest_spec_change (pending call ${first}): rejected by `)
+    expect(told).toContain('Keep 15 minutes: the audit asked for it. 🔒')
+    expect(told).toContain(`2. comment_on_document (pending call ${second}): approved by `)
+    finish(next.turn, { done: true, costUsd: 0.001 })
+    await ended(next.messageId)
+    await answerCheck(run.runId)
+    expect((await runRow(run.runId)).status).toBe('succeeded')
+  })
+
+  test('a call the tool refuses when it runs (the run-as person lost the right meanwhile) is failed with the code, and the agent is told', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Suggestions', action: agentPrompt() })
+    const run = await started((await runNow(a.id)).id)
+    const [callId] = await waiting(run, [['suggest_spec_change', suggestion(p)]])
+    const asOwner = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, asOwner, p.id, P.editor.userId, 'viewer'), { userId: P.owner.userId })
+    try {
+      // still the run-as person on the project: they may decide; the tool checks their role now
+      const res = await approve(run.runId, callId!)
+      expect(res.status).toBe(200)
+      expect(res.body.pendingCall).toMatchObject({ status: 'failed', result: { code: 'forbidden' } })
+      expect(await suggestionsOf(p.designId)).toEqual([])
+      await decidedCheck(run.runId)
+      const next = await continued(run.runId)
+      expect((await messagesOf(run.chatId)).find((m) => m.text.includes('were decided'))!.text).toContain('but the tool refused it (forbidden)')
+      finish(next.turn, { done: true, costUsd: 0.001 })
+      await ended(next.messageId)
+    } finally {
+      await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, asOwner, p.id, P.editor.userId, 'editor'), { userId: P.owner.userId })
+    }
+  })
+
+  test('an approved call that never finished (the server stopped while it ran) does not expire; after 10 minutes it is failed internal and the run goes on', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Lost call', action: agentPrompt() })
+    const run = await started((await runNow(a.id)).id)
+    const [callId] = await waiting(run, [['suggest_spec_change', suggestion(p)]])
+    // as the approval left it when the server stopped: approving, by the run-as person, 5 minutes ago; past its 7 days
+    const began = new Date(w.clock.now - 5 * 60_000)
+    await w.t.admin`
+      update automation_pending_calls set status = 'approving', decided_by = ${P.editor.userId}, decided_at = ${began},
+        expires_at = ${new Date(w.clock.now - 1000)}
+      where id = ${callId!}`
+    const [look] = await queued(WATCHDOG_JOB, 'runId', run.runId)
+    await runJob(WATCHDOG_JOB, look!, w.clock.now)
+    // a call being made does not expire: the run waits, and looks again once the call would be lost
+    expect(await runRow(run.runId)).toMatchObject({ status: 'waiting', errorCode: null })
+    expect((await callsOf(run.runId)).map((c) => c.status)).toEqual(['approving'])
+    const [again] = await queued(WATCHDOG_JOB, 'runId', run.runId)
+    expect(again!.runAt.getTime()).toBe(began.getTime() + APPROVING_STALE_MS)
+    // nobody may decide it meanwhile
+    const twice = await approve(run.runId, callId!)
+    expect([twice.status, twice.body.error?.details?.reason]).toEqual([409, 'decided'])
+
+    // 10 minutes after the approval began: failed internal, and the agent is told it is not known whether it was made
+    await w.t.admin`update automation_pending_calls set decided_at = ${new Date(w.clock.now - APPROVING_STALE_MS)} where id = ${callId!}`
+    await runJob(WATCHDOG_JOB, again!, w.clock.now)
+    const [lost] = await callsOf(run.runId)
+    expect(lost).toMatchObject({ status: 'failed', result: { code: 'internal', text: STALE_APPROVAL_TEXT }, decidedBy: P.editor.userId })
+    const page = await runPage(run.runId)
+    expect(page.body.pendingCalls[0]).toMatchObject({ status: 'failed', result: { code: 'internal', text: STALE_APPROVAL_TEXT } })
+    const next = await continued(run.runId)
+    const told = (await messagesOf(run.chatId)).find((m) => m.text.includes('were decided'))!.text
+    expect(told).toContain('but it could not be completed:')
+    expect(told).toContain(STALE_APPROVAL_TEXT)
+    finish(next.turn, { done: true, costUsd: 0.001 })
+    await ended(next.messageId)
+    await answerCheck(run.runId)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'succeeded' })
+  })
+
+  test("the person's own question while the run waits is theirs, and the run's next turn waits for its answer; a deleted chat cancels the run", async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Patient review', action: agentPrompt() })
+    const run = await started((await runNow(a.id)).id)
+    const [callId] = await waiting(run, [['suggest_spec_change', suggestion(p)]])
+    const sent = await w.call(P.editor, 'POST', `${org()}/agent-chats/${run.chatId}/messages`, { text: 'What did you ask for?' })
+    expect(sent.status).toBe(202)
+    const own = await until(() => turnsByMessage.get(sent.body.answer.id as string), (t) => t !== undefined, 10_000, "the person's turn")
+    expect((await reject(run.runId, callId!)).status).toBe(200)
+    await decidedCheck(run.runId)
+    // the person's answer streams: the run still waits, and looks again in 30 seconds
+    expect((await runRow(run.runId)).status).toBe('waiting')
+    expect((await chatRow(run.chatId)).messageId).toBe(run.messageId)
+    finish(own!, { done: true, costUsd: 0.001 })
+    await ended(sent.body.answer.id)
+    // the person's answer did not end the run; the next look starts the run's turn
+    expect((await runRow(run.runId)).status).toBe('waiting')
+    const [look] = await queued(WATCHDOG_JOB, 'runId', run.runId)
+    await runJob(WATCHDOG_JOB, look!, w.clock.now)
+    const next = await continued(run.runId)
+    finish(next.turn, { done: true, costUsd: 0.001 })
+    await ended(next.messageId)
+    await answerCheck(run.runId)
+    expect((await runRow(run.runId)).status).toBe('succeeded')
+
+    // another run: the person deletes the chat while it waits
+    const run2 = await started((await runNow(a.id)).id)
+    const [call2] = await waiting(run2, [['suggest_spec_change', suggestion(p, '20 idle minutes')]])
+    expect((await w.call(P.editor, 'DELETE', `${org()}/agent-chats/${run2.chatId}`)).status).toBe(204)
+    expect((await reject(run2.runId, call2!)).status).toBe(200)
+    await decidedCheck(run2.runId)
+    expect(await runRow(run2.runId)).toMatchObject({ status: 'canceled', errorCode: 'chat_deleted' })
+  })
+
+  test('a call waits 7 days at most: its run ends canceled approval_expired with its calls expired; a call past its time answers 409', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Slow review', action: agentPrompt() })
+    const run = await started((await runNow(a.id)).id)
+    const [first, second] = await waiting(run, [
+      ['suggest_spec_change', suggestion(p)],
+      ['suggest_spec_change', suggestion(p, '45 idle minutes')],
+    ])
+    // a call past its time (the watchdog has not looked yet) cannot be decided
+    await w.t.admin`update automation_pending_calls set expires_at = ${new Date(w.clock.now - 1000)} where id = ${second!}`
+    const late = await approve(run.runId, second!)
+    expect([late.status, late.body.error?.details?.reason]).toEqual([409, 'expired'])
+    expect(await suggestionsOf(p.designId)).toEqual([])
+    // the watchdog's look: the first call to expire ends the run, the open calls expire with it
+    const [look] = await queued(WATCHDOG_JOB, 'runId', run.runId)
+    await runJob(WATCHDOG_JOB, look!, w.clock.now)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'canceled', errorCode: 'approval_expired', costUsd: 0.01 })
+    expect((await callsOf(run.runId)).map((c) => c.status)).toEqual(['expired', 'expired'])
+    const after = await approve(run.runId, first!)
+    expect([after.status, after.body.error?.details?.reason]).toEqual([409, 'expired'])
+    const finished = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'automations.run_finished' and target_id = ${run.runId}`) as Array<Record<string, any>>
+    expect(finished.map((r) => [r.details.status, r.details.errorCode])).toEqual([['canceled', 'approval_expired']])
+  })
+
+  test('Pause all cancels a waiting run and its calls; at most 20 calls wait in one run', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Many suggestions', action: agentPrompt() })
+    const run = await started((await runNow(a.id)).id)
+    await asAgent(run.turn, async (c) => {
+      for (let i = 0; i < 20; i++) expect(codeOf(await tool(c, 'suggest_spec_change', suggestion(p, `${i + 16} idle minutes`)))).toBe('needs_person')
+      const over = await tool(c, 'suggest_spec_change', suggestion(p, '99 idle minutes'))
+      expect([codeOf(over), messageOf(over)]).toEqual(['forbidden', 'This run already keeps 20 calls for a person to approve, the most it may. Put the rest of what you would do in your answer.'])
+    })
+    finish(run.turn, { done: true, costUsd: 0.001 })
+    await ended(run.messageId)
+    await answerCheck(run.runId)
+    expect((await runRow(run.runId)).status).toBe('waiting')
+    const paused = await w.call(P.admin, 'POST', `${org()}/automations/pause`, {})
+    try {
+      expect(paused.status).toBe(200)
+      expect(paused.body.canceledRuns).toBeGreaterThanOrEqual(1)
+      expect(await runRow(run.runId)).toMatchObject({ status: 'canceled', errorCode: 'org_paused' })
+      const statuses = new Set((await callsOf(run.runId)).map((c) => c.status))
+      expect([...statuses]).toEqual(['canceled'])
+      const first = (await callsOf(run.runId))[0]!.id as string
+      const res = await approve(run.runId, first)
+      expect([res.status, res.body.error?.details?.reason]).toEqual([409, 'decided'])
+    } finally {
+      expect((await w.call(P.admin, 'POST', `${org()}/automations/resume`, {})).status).toBe(200)
+    }
   })
 })
 

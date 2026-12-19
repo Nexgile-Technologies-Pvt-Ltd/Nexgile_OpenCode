@@ -13,6 +13,8 @@ import { agentChatTurnOfToken } from '../modules/oauth/store.ts'
 import { hashCredential, isCredential } from '../modules/oauth/tokens.ts'
 import type { McpClientInfo, McpPrincipal } from './actor.ts'
 import type { AgentTurnRef, AutomationTurnRef } from './agent-turn.ts'
+import { heldCallMessage, holdAutomationCall } from '../automations/pending-calls.ts'
+import type { HeldCallAnswer } from './tools/define.ts'
 
 /**
  * The key of `oauth_grants.last_client_info` (HND-06 keeps `userAgent` there too) and of
@@ -50,6 +52,11 @@ export interface McpStore {
   organisations(userId: string, limit: number, onlyOrgId?: string | null): Promise<McpOrganisation[]>
   /** AGT-2: the Ask the agent turn a `nexgile-specs-agent` access token was issued for, or null (absent: none). */
   agentTurn?(accessToken: string): Promise<AgentTurnRef | null>
+  /**
+   * AUTO-1.2: keeps an automation turn's call of a Confirm tool as a pending call of its run (absent: such a call is
+   * refused).
+   */
+  holdAutomationCall?(turn: AgentTurnRef & { automation: AutomationTurnRef }, tool: string, input: Record<string, unknown>, nowMs: number): Promise<HeldCallAnswer>
 }
 
 function clientInfoOfValue(value: unknown): McpClientInfo | null {
@@ -165,6 +172,10 @@ export function dbMcpStore(db: Db): McpStore {
       if (!turn) return null
       const automation = await automationOfTurn(db, turn)
       return automation ? { ...turn, automation } : turn
+    },
+    async holdAutomationCall(turn, tool, input, nowMs) {
+      const held = await holdAutomationCall(db, nowMs, turn, tool, input)
+      return held.kind === 'held' ? { ...held, message: heldCallMessage(turn.automation.name, tool, held.id) } : held
     },
     async organisations(userId, limit, onlyOrgId = null) {
       const rows = await db.withUser(

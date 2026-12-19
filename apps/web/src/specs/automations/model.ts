@@ -113,6 +113,7 @@ export const MODE_KEYS: Readonly<Record<AutomationPermissionMode, string>> = {
 export const RUN_STATUS_KEYS: Readonly<Record<AutomationRunStatus, string>> = {
   queued: 'specs.automations.runStatus.queued',
   running: 'specs.automations.runStatus.running',
+  waiting: 'specs.automations.runStatus.waiting',
   succeeded: 'specs.automations.runStatus.succeeded',
   failed: 'specs.automations.runStatus.failed',
   skipped: 'specs.automations.runStatus.skipped',
@@ -146,6 +147,8 @@ export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)
   run_error: 'specs.automations.runErrors.runError',
   org_paused: 'specs.automations.runErrors.orgPaused',
   feature_disabled: 'specs.automations.runErrors.featureDisabled',
+  approval_expired: 'specs.automations.runErrors.approvalExpired',
+  chat_deleted: 'specs.automations.runErrors.chatDeleted',
 }
 
 /** A few codes of SAG-01 and HND-02 people meet often, in a sentence. */
@@ -321,13 +324,14 @@ export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReaso
 
 export function runStatusTone(status: AutomationRunStatus): StateTone {
   if (status === 'succeeded') return 'good'
-  if (status === 'failed') return 'attention'
+  // AUTO-1.2: a run waiting for a person needs one
+  if (status === 'failed' || status === 'waiting') return 'attention'
   return 'muted'
 }
 
-/** Whether a run is still going (its page reads it again). */
+/** Whether a run is still going (its page reads it again), also while it waits for a person (AUTO-1.2). */
 export function runIsGoing(run: Pick<AutomationRun, 'status'>): boolean {
-  return run.status === 'queued' || run.status === 'running'
+  return run.status === 'queued' || run.status === 'running' || run.status === 'waiting'
 }
 
 /** The banner of the organisation's Pause all: since when and who, or null. */

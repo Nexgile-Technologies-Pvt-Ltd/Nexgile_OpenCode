@@ -401,6 +401,65 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   return { orgId: tx.orgId, projectId: input.projectId, chatId, userId: input.userId, questionId, messageId: answerId, maxCostUsd: input.maxCostUsd, startedAt: nowMs }
 }
 
+/** AUTO-1.2: the next turn of an automation run's chat, once the calls that waited for a person were decided. */
+export interface AutomationContinuationInput {
+  chatId: string
+  runId: string
+  /** The run-as person (the chat's owner). */
+  userId: string
+  projectId: string
+  /** What happened to the calls (pending-calls.ts `continuationMessage`). */
+  text: string
+  /** What is left of the run's cost limit. */
+  maxCostUsd: number
+}
+
+/**
+ * AUTO-1.2: the run's next turn in its chat (in the watchdog's transaction): the message as the person's, the agent's
+ * answer `streaming` and its watchdog; the chat's turn becomes the automation's (`automation_message_id`), so the run's
+ * tools apply to it again. The same refusals as `storeAutomationTurn`, and 404 for a chat that is gone or not the run's,
+ * 409 `turn_in_progress` while the person's own answer streams (the caller looks first), 422 `chat_full`. Start it with
+ * `startStoredTurn` once the transaction committed.
+ */
+export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, input: AutomationContinuationInput): Promise<AgentChatTurnStart> {
+  if (featureOff(env, tx.orgId, input.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
+  if (!(await findLiveProject(tx, input.projectId))) throw new ApiError('not_found')
+  const chat = await readChat(tx, input.chatId, { lock: true })
+  if (!chat || chat.deletedAt || chat.automationRunId !== input.runId || chat.userId !== input.userId) throw new ApiError('not_found')
+  if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
+  if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
+  await refuseWhenNotReady(tx, input.projectId)
+  const nowMs = env.now()
+  await lockOrgAgentJobs(tx)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), input.maxCostUsd, env.config.orgDailyCostUsd, nowMs)
+  if (!spend.allowed) {
+    refused(env, tx.orgId, 'chat_daily_cost')
+    throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
+      details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
+    })
+  }
+  const context = chat.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId), chat.context)) ? chat.context : null
+  const questionId = Bun.randomUUIDv7()
+  const answerId = Bun.randomUUIDv7()
+  const at = new Date(nowMs)
+  await tx.named('specs.agent_chat.insert_question')`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
+    values (${questionId}, ${tx.orgId}, ${chat.id}, 'person', ${fitText(input.text.replace(/\r\n?/g, '\n'), AGENT_CHAT_LIMITS.textChars)}, 'done',
+      ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at})`
+  await tx.named('specs.agent_chat.insert_answer')`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
+    values (${answerId}, ${tx.orgId}, ${chat.id}, 'agent', '', 'streaming', ${input.maxCostUsd}, ${at})`
+  await tx.named('specs.agent_chat.automation_turn')`
+    update spec_agent_chats set automation_message_id = ${answerId}, updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
+  if (env.startTurn) {
+    await IN_TX.enqueue(
+      { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + env.config.chatTimeoutMs + WATCHDOG_GRACE_MS) },
+      tx,
+    )
+  }
+  return { orgId: tx.orgId, projectId: input.projectId, chatId: chat.id, userId: input.userId, questionId, messageId: answerId, maxCostUsd: input.maxCostUsd, startedAt: nowMs }
+}
+
 /** Hands a stored turn to the runner after its commit; without a runner the answer ends `failed` / `runner_unavailable`. */
 export async function startStoredTurn(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<void> {
   env.logger.info('Ask the agent turn started', { event: 'specs.agent_chat.turn_started', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, max_cost_usd: turn.maxCostUsd })
@@ -529,7 +588,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
   await tx.named('specs.agent_chat.touch_finished')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
   // AUTO-1: an automation's turn ended: its run ends with it now, not at the run's next 30-second look
-  if (chat.automationRunId && chat.automationMessageId === message.id) await enqueueRunEndCheck(tx, chat.automationRunId)
+  if (chat.automationRunId && chat.automationMessageId === message.id) await enqueueRunEndCheck(tx, chat.automationRunId, message.id)
   const durationMs = Math.max(0, at.getTime() - message.createdAt.getTime())
   await env.audit.record(
     {

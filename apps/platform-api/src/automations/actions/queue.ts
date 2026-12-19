@@ -6,7 +6,9 @@
  * - `automations.run_watchdog` `{ runId }` every 30 seconds while a run waits for its agent job, cloud run, chat answer
  *   or a webhook retry, key `automation-watchdog:<runId>:<due, ms>`: it ends the run when its work ended, cancels it
  *   when the organisation paused or the kill switch is off, and ends it `lost` when its work cannot be found; an
- *   `agent_prompt` run's answer that ends enqueues one more at once (key `automation-watchdog:<runId>:answer`);
+ *   `agent_prompt` run's answer that ends enqueues one more at once (key `automation-watchdog:<runId>:answer:<answer id>`);
+ *   AUTO-1.2: a run `waiting` for a person is looked at hourly and when its first call expires, and at once when its
+ *   last call was decided (key `automation-watchdog:<runId>:decided:<call id>`);
  * - `automations.stop` `{ runId, automationId, agentJobId, agentChatMessageId? }`, key `automation-stop:<runId>`: a
  *   canceled run's agent job is canceled through SAG-01, its cloud run stopped through HND-02 and its chat's answer
  *   canceled through SAG-09 (Pause all, the kill switch, a deleted automation);
@@ -40,18 +42,26 @@ export async function enqueueRun(tx: OrgTx, runId: string): Promise<void> {
   await IN_TX.enqueue({ kind: RUN_JOB, payload: { runId }, dedupeKey: `automation-run:${runId}`, maxAttempts: RUN_JOB_ATTEMPTS }, tx)
 }
 
-/** The watchdog's next look at a run, `WATCHDOG_EVERY_MS` after `nowMs`. */
-export async function enqueueWatchdog(tx: OrgTx, runId: string, nowMs: number): Promise<void> {
-  const runAt = new Date(nowMs + WATCHDOG_EVERY_MS)
+/** AUTO-1.2: how often the watchdog looks at a run that waits for a person (the kill switch reaches it within the hour). */
+export const WAITING_LOOK_EVERY_MS = 60 * 60_000
+
+/** The watchdog's next look at a run, `WATCHDOG_EVERY_MS` (or `delayMs`) after `nowMs`. */
+export async function enqueueWatchdog(tx: OrgTx, runId: string, nowMs: number, delayMs: number = WATCHDOG_EVERY_MS): Promise<void> {
+  const runAt = new Date(nowMs + delayMs)
   await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId }, runAt, dedupeKey: `automation-watchdog:${runId}:${runAt.getTime()}`, maxAttempts: 3 }, tx)
 }
 
 /**
  * AUTO-1: the watchdog's look at a run now (its chat's answer just ended, in this transaction), so the run ends with the
- * answer rather than up to 30 seconds later. Once per run: a later look is the 30-second one.
+ * answer rather than up to 30 seconds later. Once per answer: a later look is the 30-second one.
  */
-export async function enqueueRunEndCheck(tx: OrgTx, runId: string): Promise<void> {
-  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId }, dedupeKey: `automation-watchdog:${runId}:answer`, maxAttempts: 3 }, tx)
+export async function enqueueRunEndCheck(tx: OrgTx, runId: string, messageId: string): Promise<void> {
+  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId }, dedupeKey: `automation-watchdog:${runId}:answer:${messageId}`, maxAttempts: 3 }, tx)
+}
+
+/** AUTO-1.2: the watchdog's look at a waiting run now (`key` names why: the last call decided), in this transaction. */
+export async function enqueueLookNow(tx: OrgTx, runId: string, key: string): Promise<void> {
+  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId }, dedupeKey: `automation-watchdog:${runId}:${key}`, maxAttempts: 3 }, tx)
 }
 
 /**

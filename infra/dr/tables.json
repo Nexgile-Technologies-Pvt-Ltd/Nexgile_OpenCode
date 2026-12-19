@@ -28,6 +28,9 @@
     "optional": true,
     "counts": false
   },
+  "automation_pending_calls": {
+    "optional": true
+  },
   "automation_runs": {
     "optional": true
   },

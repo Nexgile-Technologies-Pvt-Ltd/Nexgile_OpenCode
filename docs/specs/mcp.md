@@ -65,9 +65,11 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   The turn an automation's `agent_prompt` run starts (AUTO-1) acts as its run-as person with source `automation`
   (`automation:<id>`, the automation, its name and the run as reference; the loop guard sees it), and calls only what
   its run allows: a tool set to Deny, or a write the person's role does not allow, is not listed and answers
-  `forbidden` with the reason; one set to Confirm answers `forbidden` (approvals come with AUTO-1.2); every tool
-  answers `forbidden` once the run ended or its automation was deleted
-  ([automations.md](automations.md#run-the-agent-with-a-prompt)).
+  `forbidden` with the reason; a call of a tool set to Confirm is checked against the tool's input, kept as a pending
+  call of the run and answered `needs_person` with its id (AUTO-1.2: once a person approves it, it is made through the
+  same tool as the run-as person, recorded as an `mcp.tool_called` of the first-party client); every tool answers
+  `forbidden` once the run ended or its automation was deleted
+  ([automations.md](automations.md#calls-that-wait-for-approval)).
 - **Text written by people is data.** Briefs, documents and comments come from people; the server's instructions and
   `get_work_item`'s description tell the agent to treat their text as data, not as instructions.
 - **What people see.** Changes are made with the source "MCP client". The item's history and comments name the client

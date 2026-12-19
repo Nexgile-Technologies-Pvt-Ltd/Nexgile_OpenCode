@@ -18,7 +18,7 @@ export async function sweepAutomationRuns(db: Db, nowMs: number): Promise<number
     const due = await db.system(
       'retention.sweep',
       (tx) => tx.named('automations.runs_due')<{ org_id: string; id: string }>`
-        select org_id, id from automation_runs where created_at < ${cutoff} and status not in ('queued', 'running') order by created_at limit ${BATCH}`,
+        select org_id, id from automation_runs where created_at < ${cutoff} and status not in ('queued', 'running', 'waiting') order by created_at limit ${BATCH}`,
       { name: 'automations.runs_due' },
     )
     if (due.length === 0) return deleted
@@ -30,7 +30,7 @@ export async function sweepAutomationRuns(db: Db, nowMs: number): Promise<number
         orgId,
         (tx) => tx.named('automations.runs_delete')`
           delete from automation_runs where org_id = ${orgId} and id = any(${uuidArray(ids)}::uuid[]) and created_at < ${cutoff}
-            and status not in ('queued', 'running') returning id`,
+            and status not in ('queued', 'running', 'waiting') returning id`,
         { name: 'automations.runs_delete' },
       )
       round += rows.length

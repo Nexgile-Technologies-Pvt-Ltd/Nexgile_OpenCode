@@ -71,7 +71,7 @@ Each of the project agent's tools has a setting:
 | Setting | What the agent may do | Default |
 |---|---|---|
 | Allow | Call it. | The tools that read (documents, work items, knowledge, feedback, comments) |
-| Confirm | Not yet in this run: the agent is told the tool waits for a person's approval and puts what it would have done in its answer. Approvals come with AUTO-1.2. | The tools that write: suggest a change, comment on a document, comment on a work item |
+| Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, comment on a work item |
 | Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | |
 
 - A write is made only if the run-as person may make it in the project now: a write their role does not allow is
@@ -85,10 +85,34 @@ Each of the project agent's tools has a setting:
   or its automation deleted, every tool answers why it cannot be used.
 - The run ends with the agent's answer: **Succeeded** with the answer's cost, **Failed** with its reason (for example
   the cost limit), or **Canceled**. Pause all, the kill switch and deleting the automation cancel the answer.
-- The run's cost limit is the answer's. The organisation's agent cost for the day and Ask the agent's kill switch
-  (`specs.agent_chat`) apply as for a person's question; the person's own questions per day do not count it.
+- The run's cost limit covers all of its answers (below). The organisation's agent cost for the day and Ask the
+  agent's kill switch (`specs.agent_chat`) apply as for a person's question; the person's own questions per day do not
+  count it.
 - The chat stays the run-as person's: they read it in Ask the agent, and a question they ask in it afterwards is theirs
   (their chat agent's, with their rights). Deleting the automation leaves the chat.
+
+### Calls that wait for approval
+
+A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
+
+1. The agent's call is checked as the tool would check it, then kept as a **pending call** of the run: the tool, what
+   the agent asked for and why (its note), and when it was asked. The agent is told that it waits for a person and
+   finishes its answer. One answer may leave the same call once; a run keeps at most 20 calls.
+2. When the answer ends, the run is **Waiting for approval**. Its page lists its calls. The person the automation runs
+   as, and the project's Admins and Owners, see what each call would do and **Approve** or **Reject** it (with a note
+   for the agent, up to 1,000 characters). Other members see that calls wait, not what they hold.
+3. **Approve** makes the call now, as the run-as person and as the automation's ("Automation <name> (runs as
+   <person>)"), whoever approved it. The run-as person's role is checked again: if they may no longer make it, the
+   call is marked failed with the reason. **Reject** makes nothing. A call can be decided once; a second Approve, in
+   another tab for example, is refused. If the server stops while an approved call is being made, the call is marked
+   failed 10 minutes later ("it is not known whether it was made"), and the agent is told so; it does not expire.
+4. Once no call of the answer waits, the run goes on: its chat gets a message saying what happened to each call
+   (made, with what the tool answered; refused; rejected, with the note), and the agent carries on within what is left
+   of the run's cost limit. The run ends with its last answer; its cost is the sum of its answers'. If the run-as
+   person is asking something in the chat at that moment, the run goes on after their answer.
+5. A call that waits **7 days** expires: the run ends **Canceled** ("nobody approved or rejected its waiting calls
+   within 7 days") and its other waiting calls expire with it. Pause all, the kill switch and deleting the automation
+   cancel a waiting run and its calls; deleting the chat cancels the run when it would go on.
 
 ## Run as and restrictions
 

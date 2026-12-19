@@ -8,6 +8,10 @@
  * Rate limits (step 13): create and edit (also delete, turn on and off, Take over) 60 an hour per person, Run now 30 an
  * hour, Pause all and Resume 10 a minute, reads 120 a minute. Create and Run now take an `Idempotency-Key` (PLT-13).
  * The kill switch `specs.automations` gates create, turn on and Run now (OPS-16, 403 `feature_disabled`).
+ *
+ * AUTO-1.2: a run's page lists its pending calls (their arguments only for those who may decide them); approving or
+ * rejecting one (`automations.read`, then the run-as person or a project Admin or Owner, else 403) is 60 an hour per
+ * person. Approve runs the call outside the route's transaction (`authz-only`), as the tool opens its own.
  */
 import type { SPECS_AUTOMATIONS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -18,7 +22,12 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
 import { traceProject } from '../specs/http.ts'
+import { dbMcpStore } from '../mcp/store.ts'
+import { runApprovedCall } from '../mcp/approved-call.ts'
+import { enqueueLookNow } from './actions/queue.ts'
+import { stopReason } from './actions/run.ts'
 import { automationProjectResource, automationResource, automationRunResource, projectRoleOf, roleMayUseRiskySettings, automationActionsOf } from './authz.ts'
+import { approveCall, mayDecide, pendingCallsJson, rejectCall, runCalls, type DecideEnv } from './pending-calls.ts'
 import {
   acceptRunAs,
   automationJson,
@@ -79,6 +88,20 @@ async function found(ctx: RequestContext, id: string): Promise<AutomationRow> {
   return row
 }
 
+/** AUTO-1.2: what approving and rejecting a pending call need (the call runs through the Specs MCP server). */
+function decideEnvOf(deps: AppDeps, ctx: RequestContext): DecideEnv {
+  const env = envOf(deps, ctx)
+  const store = dbMcpStore(deps.db)
+  return {
+    ...env,
+    db: deps.db,
+    runApprovedCall: (input) =>
+      runApprovedCall(deps, store, input, { requestId: ctx.requestId, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }, log: ctx.log }),
+    lookNow: (tx, runId, key) => enqueueLookNow(tx, runId, key),
+    stopReason: (tx) => stopReason(tx, env),
+  }
+}
+
 export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMATIONS_ROUTES> {
   /** An automation with the organisation's pause, as most routes answer. */
   const answer = async (ctx: RequestContext, row: AutomationRow) => {
@@ -86,6 +109,10 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
     const pause = await orgPauseView(tx)
     return { automation: await automationJson(tx, row, pause.row !== null), orgPause: pause.json }
   }
+
+  /** A decided call and its run, as the decision routes answer them (read in a transaction of their own). */
+  const decidedAnswer = (orgId: string, call: Parameters<typeof pendingCallsJson>[1][number], run: Parameters<typeof runJson>[1]) =>
+    deps.db.withOrg(orgId, async (tx) => ({ pendingCall: (await pendingCallsJson(tx, [call], true))[0]!, run: await runJson(tx, run) }), { name: 'automations.pending_call_answer' })
 
   return {
     'specs.automations.list': {
@@ -217,7 +244,34 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
         if (!run) throw new ApiError('not_found')
         const row = await found(ctx, run.automationId)
         const pause = await orgPauseView(tx)
-        return { run: await runJson(tx, run), automation: await automationJson(tx, row, pause.row !== null), orgPause: pause.json }
+        const canDecide = await mayDecide(tx, personOf(ctx), run, row.projectId)
+        return {
+          run: await runJson(tx, run),
+          automation: await automationJson(tx, row, pause.row !== null),
+          orgPause: pause.json,
+          pendingCalls: await pendingCallsJson(tx, await runCalls(tx, run.id), canDecide),
+          canDecide,
+        }
+      },
+    },
+
+    'specs.automations.approveCall': {
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationRunResource, transaction: 'authz-only' },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { call, run } = await approveCall(decideEnvOf(deps, ctx), params.orgId, personOf(ctx), params.runId, params.callId)
+        return decidedAnswer(params.orgId, call, run)
+      },
+    },
+
+    'specs.automations.rejectCall': {
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationRunResource, transaction: 'authz-only' },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { call, run } = await rejectCall(decideEnvOf(deps, ctx), params.orgId, personOf(ctx), params.runId, params.callId, body.note ?? null)
+        return decidedAnswer(params.orgId, call, run)
       },
     },
 

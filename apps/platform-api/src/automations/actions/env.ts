@@ -11,7 +11,15 @@ import type { AppDeps } from '../../http/deps.ts'
 import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
 import { actingForOf, agentJobsEnv, cancelAgentJobWith, createAgentJob, observeFinished, stopRunnerJob, type CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { configuredAgentChatEnv } from '../../specs/agent-chat/env.ts'
-import { cancelAnswer, startStoredTurn, storeAutomationTurn, type AgentChatTurnStart, type AutomationTurnInput } from '../../specs/agent-chat/service.ts'
+import {
+  cancelAnswer,
+  startStoredTurn,
+  storeAutomationContinuation,
+  storeAutomationTurn,
+  type AgentChatTurnStart,
+  type AutomationContinuationInput,
+  type AutomationTurnInput,
+} from '../../specs/agent-chat/service.ts'
 import type { AutomationsEnv } from '../service.ts'
 import type { WebhookTransport } from './webhook.ts'
 
@@ -30,6 +38,8 @@ export interface AutomationActionsEnv {
    * `canceled` and tells the runner (true when this call ended it).
    */
   storeAgentTurn(tx: OrgTx, input: AutomationTurnInput): Promise<AgentChatTurnStart>
+  /** AUTO-1.2: the run's next turn in its chat once its calls were decided (in the watchdog's transaction). */
+  storeAgentContinuation(tx: OrgTx, input: AutomationContinuationInput): Promise<AgentChatTurnStart>
   startAgentTurn(turn: AgentChatTurnStart): Promise<void>
   cancelAgentTurn(orgId: string, messageId: string): Promise<boolean>
   /** PLT-09: organisation secrets by name (a webhook header's `secretRef`). */
@@ -73,6 +83,7 @@ export function automationActionsOf(deps: Pick<AppDeps, 'keys'>): AutomationActi
       return true
     },
     storeAgentTurn: (tx, input) => storeAutomationTurn(agentChat(), tx, input),
+    storeAgentContinuation: (tx, input) => storeAutomationContinuation(agentChat(), tx, input),
     startAgentTurn: (turn) => startStoredTurn(agentChat(), turn),
     cancelAgentTurn: (orgId, messageId) => cancelAnswer(agentChat(), orgId, messageId),
     resolveSecrets: (tx, names) => deps.keys.secrets.resolveOrgSecrets(tx, names),

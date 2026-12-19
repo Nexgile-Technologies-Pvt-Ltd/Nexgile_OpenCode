@@ -268,16 +268,23 @@ export async function countOrgRunsSince(tx: OrgTx, since: Date): Promise<number>
 }
 
 /**
- * The runs still going (queued or running), canceled at `now` with the reason as their error code: what was canceled,
- * for stopping their work (a run with `startedAt` had work going).
+ * The runs still going (queued, running or waiting for a person), canceled at `now` with the reason as their error
+ * code, and the calls they kept for a person `canceled`: what was canceled, for stopping their work (a run with
+ * `startedAt` had work going).
  */
 export async function cancelActiveRuns(tx: OrgTx, now: Date, opts: { automationId?: string; runId?: string; errorCode?: string } = {}): Promise<RunRow[]> {
   return tx.named('automations.runs_cancel')<RunRow>`
-    update automation_runs set status = 'canceled', finished_at = ${now}, error_code = ${opts.errorCode ?? null}
-    where org_id = ${tx.orgId} and status in ('queued', 'running')
-      and (${opts.automationId ?? null}::uuid is null or automation_id = ${opts.automationId ?? null}::uuid)
-      and (${opts.runId ?? null}::uuid is null or id = ${opts.runId ?? null}::uuid)
-    returning ${RUN_COLUMNS(tx)}`
+    with ended as (
+      update automation_runs set status = 'canceled', finished_at = ${now}, error_code = ${opts.errorCode ?? null}
+      where org_id = ${tx.orgId} and status in ('queued', 'running', 'waiting')
+        and (${opts.automationId ?? null}::uuid is null or automation_id = ${opts.automationId ?? null}::uuid)
+        and (${opts.runId ?? null}::uuid is null or id = ${opts.runId ?? null}::uuid)
+      returning *
+    ), calls as (
+      update automation_pending_calls c set status = 'canceled', decided_at = ${now}
+      where c.org_id = ${tx.orgId} and c.status in ('pending', 'approving') and c.run_id in (select id from ended)
+    )
+    select ${RUN_COLUMNS(tx)} from ended`
 }
 
 /** The trigger and action types of automations (the labels of a run's metrics). */
@@ -325,15 +332,31 @@ export interface RunEnd {
   webhookStatus?: number | null
 }
 
-/** Ends a queued or running run at `at`; null when it had ended already. */
+/** Ends a queued, running or waiting run at `at` (its calls still waiting for a person `canceled`); null when it had ended already. */
 export async function endRunRow(tx: OrgTx, id: string, end: RunEnd, at: Date): Promise<RunRow | null> {
   const rows = await tx.named('automations.run_end')<RunRow>`
     update automation_runs set status = ${end.status}, skipped_reason = ${end.skippedReason ?? null}, error_code = ${end.errorCode ?? null},
       cost_usd = coalesce(${end.costUsd ?? null}::numeric, cost_usd), webhook_status = coalesce(${end.webhookStatus ?? null}::int, webhook_status),
       finished_at = ${at}
-    where org_id = ${tx.orgId} and id = ${id} and status in ('queued', 'running')
+    where org_id = ${tx.orgId} and id = ${id} and status in ('queued', 'running', 'waiting')
     returning ${RUN_COLUMNS(tx)}`
+  if (rows[0]) {
+    await tx.named('automations.run_end_calls')`
+      update automation_pending_calls set status = 'canceled', decided_at = ${at}
+      where org_id = ${tx.orgId} and run_id = ${id} and status in ('pending', 'approving')`
+  }
   return rows[0] ?? null
+}
+
+/** AUTO-1.2: an `agent_prompt` run whose answer ended with calls for a person waits, with its cost so far. */
+export async function markRunWaiting(tx: OrgTx, id: string, costUsd: number | null): Promise<RunRow> {
+  const rows = await tx.named('automations.run_wait')<RunRow>`
+    update automation_runs set status = 'waiting', cost_usd = coalesce(${costUsd}::numeric, cost_usd)
+    where org_id = ${tx.orgId} and id = ${id}
+    returning ${RUN_COLUMNS(tx)}`
+  const out = rows[0]
+  if (!out) throw new Error('automations: the waiting run is gone')
+  return out
 }
 
 /** The running run whose agent job this is (locked), or null. */
