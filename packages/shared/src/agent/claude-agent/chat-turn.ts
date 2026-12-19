@@ -181,7 +181,7 @@ export async function* chatTurn(
     const toolScripting = !miniConfig.enabled && getMcpToolSettings().toolScripting;
     const serverNames = mcpServerNamesLookup(this.workspaceRootPath);
     const sourceProxies: Record<string, ToolServer> = Object.fromEntries(
-      Object.entries(this.config.mcpPool ? createSourceProxyServers(this.config.mcpPool, { skipMcpSources: toolScripting }) : {})
+      Object.entries(this.config.mcpPool ? createSourceProxyServers(this.config.mcpPool, { skipMcpSources: toolScripting, seesImages: () => this.modelSeesImages() }) : {})
         .filter(([slug]) => isMcpServerAllowedInMode(sessionMode, slug, serverNames(slug))),
     );
     if (toolScripting && isToolOfferedInMode(sessionMode, RUN_TOOL_SCRIPT_TOOL_NAME)) {

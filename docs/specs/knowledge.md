@@ -15,7 +15,13 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 ## Adding files
 
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
-  PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, Markdown, plain text or HTML, up to 50 MB each.
+  PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, Markdown, plain text or HTML, up to 50 MB each, or images: PNG, JPEG,
+  GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
+- **Images** have no text of their own: search finds an image by its name and by its **description**, what the image
+  shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
+  change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
+  like any file's text, and search finds the new words within a few seconds. A new version of an image keeps its
+  description.
 - **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML.
 - A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute.
 - A file with a name the project (or the organisation) already has becomes a new version of that file. Search reads only
@@ -30,11 +36,16 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
   organisation's files as the person who asked, and quotes up to five passages in its prompt. Its suggestions cite
   them as "(Knowledge: rate-limits.pdf, Limits > Per minute)". The job records which file versions it quoted. Files
   linked to the document come first.
-- **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)) have two read tools:
-  `search_knowledge` and `read_knowledge_file`. They read only what the person who connected them may read. A work
-  item's agent brief has a "Reference files" section naming the files linked to the item, with their ids.
-- Agents read a file's converted text, never the file itself. That text is treated as data written by people, not as
-  instructions.
+- **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)) and **Ask the agent** chats have
+  three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only what the
+  person who connected them (or who asks) may read. A work item's agent brief has a "Reference files" section naming
+  the files linked to the item, with their ids.
+- Agents read a file's converted text, never the file itself, with one exception: **images**. `view_knowledge_image`
+  gives the agent the image itself, after a line with its name, type, pixels, size and description, when the model
+  of the chat takes images. A model that does not take images gets that line only and is told the image was not shown.
+  An image larger than 3.75 MB or 8,000 pixels on a side is described, not shown. An operator can turn the images off
+  for an organisation (`specs.knowledge_images`): the agent then gets the line only.
+- What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.
 
@@ -48,6 +59,9 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 | Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
 | Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
 | A file is larger than the 50 MB… | The file is over the size limit. | Split or compress the file. |
+| An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
+| Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
+| Refused: line N looks like a secret (an image) | The image's description holds something shaped like a key or token. | Edit the description: the image is checked again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
 | Knowledge files are turned off for now | An operator turned them off (`specs.knowledge`). Files can still be listed, downloaded and deleted; agents and searches find nothing. | Try again later. |
 

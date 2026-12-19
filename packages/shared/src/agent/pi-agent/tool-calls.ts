@@ -31,6 +31,7 @@ import { mapBrowserToolErrorCode } from './helpers.ts'
 import type { PiAgent } from '../pi-agent.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
+import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -541,7 +542,10 @@ export async function routeToolCall(
 
   // MCP source tools — route through centralized pool
   if (this.mcpPool?.isProxyTool(toolName)) {
-    return this.mcpPool.callTool(toolName, args, { intent });
+    // KB-1: a result's images go to a model that takes images (a text-only one is told it was not shown them)
+    const result = await this.mcpPool.callTool(toolName, args, { intent });
+    const shown = mcpResultImagesFor(result, this.modelSeesImages());
+    return { content: shown.content, isError: result.isError, ...(shown.images.length > 0 ? { images: shown.images } : {}) };
   }
 
   // Unknown tool

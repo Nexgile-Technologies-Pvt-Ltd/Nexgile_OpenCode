@@ -10,6 +10,10 @@
  * - A Viewer of the project searches and sees the files, without Choose files or Delete.
  * - The organisation's settings page `knowledge`: the owner writes an organisation note, which the project's search
  *   finds too.
+ * - KB-1: a PNG screenshot through the picker becomes Ready; its owner describes it (Escape closes the form, more than
+ *   2,000 characters is refused before any request, an empty text takes the description away), search finds it by
+ *   the description; an image over 20 MB and an SVG are refused before any request; a Viewer reads the description
+ *   with no Describe. Axe with the form open and on the row, at 320 px too.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
@@ -125,4 +129,75 @@ test("the organisation's Knowledge settings page: the owner's note is found from
   const hit = page.locator('[data-knowledge-hit]').first()
   await expect(hit).toContainText('glossary.md')
   await expect(hit).toContainText('Organisation file')
+})
+
+test('KB-1: a PNG screenshot is Ready, its description is written, found by search and read by a Viewer; big images and SVG are refused', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Image knowledge', key: 'IMG' })
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
+
+  // Refused before any request: an image over 20 MB, and an SVG
+  let uploads = 0
+  let patches = 0
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('/knowledge')) uploads += 1
+    if (r.method() === 'PATCH' && r.url().includes('/knowledge/')) patches += 1
+  })
+  await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'huge.png', mimeType: 'image/png', buffer: Buffer.alloc(20 * 1024 * 1024 + 1, 1) })
+  await expect(page.getByRole('alert').filter({ hasText: 'huge.png is larger than the 20 MB an image may be.' })).toBeVisible()
+  await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>') })
+  await expect(page.getByRole('alert').filter({ hasText: 'logo.svg is not a type knowledge files can be' })).toBeVisible()
+  expect(uploads).toBe(0)
+
+  // The screenshot through the picker: Ready, with no description yet
+  await page.locator('[data-knowledge-file-input]').setInputFiles(join(FIXTURES, 'checkout-screen.png'))
+  const pngMs = await readyWithin(page, 'checkout-screen.png')
+  const png = row(page, 'checkout-screen.png')
+  await expect(png.locator('[data-knowledge-description-none]')).toBeVisible()
+
+  // Describe: Escape closes the form; over 2,000 characters is refused before any request; then it is saved
+  await png.locator('[data-knowledge-describe]').click()
+  await expect(png.locator('[data-knowledge-describe-text]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(png.locator('[data-knowledge-describe-form]')).toHaveCount(0)
+  await png.locator('[data-knowledge-describe]').click()
+  await png.locator('[data-knowledge-describe-text]').fill('x'.repeat(2001))
+  await expect(png.locator('[data-knowledge-describe-error]')).toHaveText('A description can be at most 2000 characters.')
+  await expect(png.locator('[data-knowledge-describe-save]')).toBeDisabled()
+  await expectNoSeriousViolations(page)
+  const description = 'The checkout screen: the card number field, and the green Pay now button 🛒 under the total.'
+  await png.locator('[data-knowledge-describe-text]').fill(description)
+  const patched = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/knowledge/'))
+  await png.locator('[data-knowledge-describe-save]').dblclick()
+  expect((await patched).status()).toBe(200)
+  await expect(page.locator('[data-knowledge-announcement]')).toContainText('The description of checkout-screen.png was saved.')
+  await expect(png.locator('[data-knowledge-description]')).toContainText(description)
+  expect(patches).toBe(1) // the double click saved once
+  await readyWithin(page, 'checkout-screen.png')
+  await expectNoSeriousViolations(page)
+
+  // Search finds it by its description
+  await search(page, 'green Pay now button')
+  await expect(page.locator('[data-knowledge-hit]').first()).toContainText('checkout-screen.png')
+
+  // A Viewer reads the description, with no Describe; at 320 px the row still fits
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(knowledgePath(team.orgSlug, project.key))
+  const seen = row(viewer, 'checkout-screen.png')
+  await expect(seen.locator('[data-knowledge-description]')).toContainText('green Pay now button')
+  await expect(seen.locator('[data-knowledge-describe]')).toHaveCount(0)
+  await viewer.setViewportSize({ width: 320, height: 800 })
+  expect(await viewer.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
+  await expectNoSeriousViolations(viewer)
+
+  // An empty description takes it away
+  await png.locator('[data-knowledge-describe]').click()
+  await png.locator('[data-knowledge-describe-text]').fill('   ')
+  await png.locator('[data-knowledge-describe-save]').click()
+  await expect(page.locator('[data-knowledge-announcement]')).toContainText('The description of checkout-screen.png was taken away.')
+  await expect(png.locator('[data-knowledge-description-none]')).toBeVisible()
+  console.log(`[kb-1] e2e: the PNG screenshot was Ready ${pngMs} ms after the upload`)
 })

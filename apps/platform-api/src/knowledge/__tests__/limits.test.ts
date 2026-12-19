@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_KNOWLEDGE_CONFIG, extractUnisolated, KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeEnv } from '../config.ts'
-import { EXTENSION_OF, isKnowledgeContentType, KNOWLEDGE_CONTENT_TYPES, limitBreach, nameProblem, versionsToPrune } from '../limits.ts'
+import { EXTENSION_OF, IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, limitBreach, nameProblem, versionsToPrune } from '../limits.ts'
 import { z } from 'zod'
 
 const parse = (env: Record<string, string>) => z.object(KNOWLEDGE_ENV).parse(env) as KnowledgeEnv
@@ -19,7 +19,7 @@ describe('names', () => {
 })
 
 describe('content types', () => {
-  test('PDF, DOCX, PPTX, XLSX, CSV, Markdown, plain text and HTML, each with the extension the converter needs', () => {
+  test('PDF, DOCX, PPTX, XLSX, CSV, Markdown, plain text, HTML and (KB-1) PNG, JPEG, GIF and WebP images, each with its extension', () => {
     expect(([...KNOWLEDGE_CONTENT_TYPES] as string[]).sort()).toEqual(
       [
         'application/pdf',
@@ -30,10 +30,18 @@ describe('content types', () => {
         'text/html',
         'text/markdown',
         'text/plain',
+        'image/png',
+        'image/jpeg',
+        'image/gif',
+        'image/webp',
       ].sort(),
     )
     for (const t of KNOWLEDGE_CONTENT_TYPES) expect(EXTENSION_OF[t]).toMatch(/^\.[a-z]+$/)
-    for (const t of ['application/x-msdownload', 'image/png', 'application/zip', 'text/javascript', 'application/msword']) expect(isKnowledgeContentType(t)).toBe(false)
+    // KB-1 keeps out every other image type (SVG can carry script; HEIC, TIFF and BMP no model takes)
+    for (const t of ['application/x-msdownload', 'image/svg+xml', 'image/heic', 'image/tiff', 'image/bmp', 'application/zip', 'text/javascript', 'application/msword']) expect(isKnowledgeContentType(t)).toBe(false)
+    expect(isKnowledgeImageType('image/png')).toBe(true)
+    expect(isKnowledgeImageType('application/pdf')).toBe(false)
+    expect(IMAGE_MAX_BYTES).toBe(20 * 1024 * 1024)
   })
 })
 

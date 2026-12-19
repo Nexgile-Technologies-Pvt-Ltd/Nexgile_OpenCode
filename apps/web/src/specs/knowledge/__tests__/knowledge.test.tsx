@@ -2,15 +2,17 @@
  * SAG-02 step 10: the Knowledge pages' rules and words (which files may be picked, the status and reason of a file,
  * the sentence of a failed call, who may change files), the browser upload (one request with one Idempotency-Key, a
  * PUT per file with its progress, `objects.complete` per object), a file row and the search's hits (text only, never
- * HTML), the project tab and the organisation settings page.
+ * HTML), the project tab and the organisation settings page. KB-1: images are picked by type or extension (SVG never),
+ * over 20 MB refused before any request, and an image's row shows its description as text, with Describe or Edit
+ * description for people who may change files.
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion } from '@nexgile/platform-client'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
-import { FileRow, knowledgeDownloadPath, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { canManageKnowledge, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { DescriptionForm, FileRow, knowledgeDownloadPath, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
+import { canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { checkPick, KnowledgePickError, uploadKnowledgeFiles, type PickedFile } from '../upload'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
@@ -28,6 +30,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     currentVersion: 2,
     contentType: 'application/pdf',
     sizeBytes: 3 * 1024 * 1024,
+    description: null,
     refused: null,
     failedReason: null,
     createdBy: '00000000-0000-4000-8000-0000000000b1',
@@ -74,6 +77,21 @@ describe('the rules and words', () => {
     expect(KNOWLEDGE_ACCEPT).toContain('application/pdf')
   })
 
+  test('KB-1: PNG, JPEG, GIF and WebP by type or extension; SVG, HEIC, TIFF and BMP are not images knowledge takes', () => {
+    expect(knowledgeContentTypeOf({ name: 'checkout.png', type: 'image/png' })).toBe('image/png')
+    expect(knowledgeContentTypeOf({ name: 'Whiteboard.JPG', type: '' })).toBe('image/jpeg')
+    expect(knowledgeContentTypeOf({ name: 'photo.jpeg', type: 'application/octet-stream' })).toBe('image/jpeg')
+    expect(knowledgeContentTypeOf({ name: 'diagram.gif', type: '' })).toBe('image/gif')
+    expect(knowledgeContentTypeOf({ name: 'wireframe.webp', type: '' })).toBe('image/webp')
+    for (const [name, type] of [['logo.svg', 'image/svg+xml'], ['logo.svg', ''], ['phone.heic', 'image/heic'], ['scan.tiff', 'image/tiff'], ['old.bmp', 'image/bmp']] as const) {
+      expect(knowledgeContentTypeOf({ name, type })).toBeNull()
+    }
+    for (const accept of ['image/png', 'image/webp', '.png', '.jpg', '.jpeg', '.gif', '.webp']) expect(KNOWLEDGE_ACCEPT.split(',')).toContain(accept)
+    expect(KNOWLEDGE_ACCEPT).not.toContain('svg')
+    expect(isImageFile(file({ contentType: 'image/webp' }))).toBe(true)
+    expect(isImageFile(file())).toBe(false)
+  })
+
   test("a project's Editors and above and the organisation's Owners and Admins change files", () => {
     expect((['owner', 'admin', 'editor', 'commenter', 'viewer'] as const).map((r) => canManageKnowledge({ projectRole: r }))).toEqual([true, true, true, false, false])
     expect(canManageKnowledge({ projectRole: null })).toBe(false)
@@ -99,10 +117,12 @@ describe('the rules and words', () => {
     expect(words(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'knowledge_project_files', max: 1000 } }))).toContain('as many knowledge files here as there can be')
     expect(words(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'knowledge_org_bytes', max: 1 } }))).toContain('all the space')
     expect(words(new PlatformApiError({ status: 413, code: 'payload_too_large', message: 'x' }))).toContain('50 MB')
+    expect(words(new PlatformApiError({ status: 413, code: 'payload_too_large', message: 'x', details: { maxBytes: 20 * 1024 * 1024 } }))).toContain('20 MB knowledge images')
     expect(words(new PlatformApiError({ status: 415, code: 'unsupported_media_type', message: 'x' }))).toContain('PDF, Word')
     expect(words(new PlatformApiError({ status: 403, code: 'feature_disabled', message: 'x' }))).toContain('turned off for now')
     expect(knowledgeProblem(new PlatformApiError({ status: 404, code: 'not_found', message: 'x' })).gone).toBe(true)
-    for (const key of Object.values(PICK_KEYS)) expect(en(key, { name: 'a', max: 20 })).not.toBe(key)
+    for (const key of Object.values(PICK_KEYS)) expect(en(key, { name: 'a', max: 20, size: '20 MB' })).not.toBe(key)
+    expect(en(PICK_KEYS.imageSize, { name: 'huge.png', size: sizeWords(20 * 1024 * 1024, 'en') })).toBe('huge.png is larger than the 20 MB an image may be.')
   })
 })
 
@@ -176,6 +196,11 @@ describe('the upload', () => {
     expect(reason([picked('a/b.md', 1)])).toEqual(['name', 0])
     expect(reason(Array.from({ length: 21 }, (_, i) => picked(`${i}.md`, 1)))).toEqual(['count', 0])
     expect(reason([picked('ok.md', 1)])).toBeNull()
+    // KB-1: an image over 20 MB is refused before anything is sent; exactly 20 MB and a 30 MB PDF are not
+    expect(reason([picked('ok.md', 1), picked('huge.png', 20 * 1024 * 1024 + 1)])).toEqual(['imageSize', 1])
+    expect(reason([picked('edge.webp', 20 * 1024 * 1024)])).toBeNull()
+    expect(reason([picked('big.pdf', 30 * 1024 * 1024, 'application/pdf')])).toBeNull()
+    expect(reason([picked('empty.png', 0)])).toEqual(['empty', 0])
   })
 })
 
@@ -194,6 +219,44 @@ describe('the parts of the page', () => {
     expect(viewer).not.toContain('data-knowledge-retry')
     expect(textOf(viewer)).toContain('took too long')
     expect(render(<FileRow {...rowProps({ file: file({ status: 'failed', failedReason: 'convert_error' }) })} />)).toContain('data-knowledge-retry=""')
+  })
+
+  test("KB-1: an image's row shows its description as text; managers get Describe or Edit description, a viewer neither", () => {
+    const image = (overrides: Partial<KnowledgeFile> = {}) => file({ name: 'checkout.png', contentType: 'image/png', sizeBytes: 38_233, ...overrides })
+    const described = render(<FileRow {...rowProps({ file: image({ description: `The checkout screen ${SCRIPT} 🛒 شاشة` }) })} />)
+    expect(textOf(described)).toContain('Description: The checkout screen')
+    expect(textOf(described)).toContain('🛒 شاشة')
+    expect(described).not.toContain('<script>')
+    expect(described).toContain('data-knowledge-describe=""')
+    expect(described).toContain('aria-label="Edit the description of checkout.png"')
+    const bare = render(<FileRow {...rowProps({ file: image() })} />)
+    expect(textOf(bare)).toContain('No description yet')
+    expect(bare).toContain('aria-label="Describe checkout.png"')
+    const viewer = render(<FileRow {...rowProps({ canManage: false, file: image({ description: 'Pay now button' }) })} />)
+    expect(textOf(viewer)).toContain('Description: Pay now button')
+    expect(viewer).not.toContain('data-knowledge-describe')
+    expect(render(<FileRow {...rowProps({ canManage: false, file: image() })} />)).not.toContain('data-knowledge-description')
+    // a PDF takes no description
+    expect(render(<FileRow {...rowProps()} />)).not.toContain('data-knowledge-describe')
+    // while describing: the form holds the description, the shown text and the button go
+    const open = render(<FileRow {...rowProps({ file: image({ description: 'Pay now' }), describing: true, describeError: 'Refused: it looks like a secret.' })} />)
+    expect(open).toContain('data-knowledge-describe-form=""')
+    expect(open).toContain('>Pay now</textarea>')
+    expect(open).not.toContain('data-knowledge-description=""')
+    expect(open).not.toContain('data-knowledge-describe=""')
+    expect(textOf(open)).toContain('Refused: it looks like a secret.')
+    expect(textOf(open)).toContain('7 of 2000 characters')
+  })
+
+  test('KB-1: the description form counts characters and refuses more than 2,000 before any request', () => {
+    const none = () => undefined
+    const long = render(<DescriptionForm name="a.png" initial={'x'.repeat(2001)} busy={false} error={null} onSave={none} onCancel={none} />)
+    expect(textOf(long)).toContain('A description can be at most 2000 characters.')
+    expect(long).toMatch(/data-knowledge-describe-save=""[^>]*disabled|disabled[^>]*data-knowledge-describe-save=""/)
+    const edge = render(<DescriptionForm name="a.png" initial={'x'.repeat(2000)} busy={false} error={null} onSave={none} onCancel={none} />)
+    expect(textOf(edge)).toContain('2000 of 2000 characters')
+    expect(edge).not.toContain('role="alert"')
+    expect(render(<DescriptionForm name="a.png" initial={null} busy={true} error={null} onSave={none} onCancel={none} />)).toContain('Saving…')
   })
 
   test('a refused row names the rule and line; names are text, never HTML', () => {

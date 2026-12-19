@@ -16,12 +16,19 @@
  * - axe (WCAG 2.2 AA) on the tab while the answer streams and after, and on the page.
  * - With a real model (`realModel`, skipped without its key): a question about the same document gets an answer that
  *   ends `done` with its citations resolved, and nothing in the project changes.
+ * - KB-1: "What does the checkout screen show?" with a PNG screenshot in the project's knowledge: the chat is offered
+ *   `view_knowledge_image`, calls it, and the tool's answer reaches the model's next request (its name, pixels, size
+ *   and the uploader's description; the scripted model is a custom endpoint, which takes no images, so the request
+ *   holds no image and says it was not shown). With a real model (`realModel`), the answer describes the screen.
  *
  * Each run prints one `[sag-09]` line with the times it measured (for the issue's closing comment).
  */
+import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page, Request } from '@playwright/test'
 import type { AgentChatMessage, Suggestion } from '@nexgile/platform-client'
-import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
@@ -117,6 +124,35 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 function allowNetworkChanges(team: SpecsTeam, ownerGuard: ConsoleGuard): void {
   ownerGuard.allow('net::ERR_NETWORK_CHANGED')
   for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+}
+
+/** KB-1: the screenshot fixture, and the description its uploader typed. */
+const SCREEN = readFileSync(join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/checkout-screen.png'))
+const SCREEN_DESCRIPTION = 'The checkout screen: the card number field, and the green Pay now button under the total.'
+const SCREEN_QUESTION = 'What does the checkout screen show?'
+
+/** The screenshot as a knowledge file of the project, with its description, Ready (as the page uploads it). */
+async function uploadScreen(team: SpecsTeam, projectId: string): Promise<string> {
+  const client = clientOf(team)
+  const body = { files: [{ name: 'checkout-screen.png', contentType: 'image/png', sizeBytes: SCREEN.byteLength, sha256: createHash('sha256').update(SCREEN).digest('hex'), description: SCREEN_DESCRIPTION }] }
+  const answer = await client.call('specs.knowledge.project.upload', { params: { orgId: team.orgId, projectId }, body }, { idempotencyKey: randomUUID() })
+  const upload = answer.uploads[0]!
+  const put = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: SCREEN })
+  expect(put.ok, `the PUT answered ${put.status}`).toBe(true)
+  await client.call('objects.complete', { params: { orgId: team.orgId, objectId: upload.objectId } })
+  await expect
+    .poll(async () => (await client.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: upload.fileId } })).file.status, { timeout: 60_000, intervals: [500] })
+    .toBe('ready')
+  return upload.fileId
+}
+
+/** Every image part of every request of the model. */
+function imagesSent(bodies: unknown[]): number {
+  let count = 0
+  for (const body of bodies as Array<{ messages?: Array<{ content?: unknown }> }>) {
+    for (const message of body?.messages ?? []) if (Array.isArray(message.content)) count += message.content.filter((p: { type?: string }) => p?.type === 'image_url' || p?.type === 'image').length
+  }
+  return count
 }
 
 const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
@@ -295,5 +331,70 @@ test.describe('Ask the agent with runner containers', () => {
     await untilStored(team, documentId, md => md.includes(OLD_LINE), 'the document as it was')
     const answers = realModel.proxy.responses
     console.log(`[sag-09] real model ${realModel.provider} ${realModel.upstreamModel}: ${stored.status} in ${Date.now() - startedAt} ms, ${stored.text.length} characters, ${stored.citations.length} citations (${stored.citations.map(c => c.kind).join(', ') || 'none'}), ${stored.proposals.length} proposals, tools ${stored.toolsUnreachable ? 'not reachable' : 'reachable'}, cost ${stored.costUsd ?? '?'} USD; ${answers.length} model requests (${answers.filter(a => a.status !== 200).length} not 200), ${realModel.proxy.toolCalls().length} tool calls (${[...new Set(realModel.proxy.toolCalls().map(c => c.name))].join(', ') || 'none'})`)
+  })
+
+  test("KB-1: asked what the checkout screen shows, the chat calls view_knowledge_image and the tool's answer reaches the model", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    let fileId = ''
+    const bodies: unknown[] = []
+    let toolName: string | undefined
+    let toolResult = ''
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(SCREEN_QUESTION)) return undefined
+      bodies.push(body)
+      toolName ??= offeredToolName(body, /view_knowledge_image$/)
+      if (lastMessageRole(body) === 'tool') {
+        toolResult = toolResultTexts(body).join('\n')
+        return { content: 'The checkout screen shows the card number field and a green Pay now button under the total.' }
+      }
+      if (lastMessageRole(body) === 'user' && toolName && fileId) return { toolCalls: [{ name: toolName, arguments: { fileId } }] }
+      return undefined
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'KI')
+    await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+    fileId = await uploadScreen(team, target.project.id)
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    await ask(ana, SCREEN_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    await expect(answer(ana)).toContainText('green Pay now button')
+
+    // the chat was offered the tool, called it, and its answer came back in the next request
+    expect(toolName, 'view_knowledge_image is offered to the chat').toBeTruthy()
+    expect(toolResult).toContain('checkout-screen.png (image/png, 1440 × 900 pixels, 37 KB), version 1.')
+    expect(toolResult).toContain(SCREEN_DESCRIPTION)
+    // a custom endpoint's model takes no images: the request holds none, and the result says it was not shown
+    expect(toolResult).toContain('Your model cannot see images: the image of this result was not shown to you.')
+    expect(imagesSent(bodies)).toBe(0)
+    console.log(`[kb-1] scripted chat: ${bodies.length} model requests, tool ${toolName}, result ${toolResult.length} characters`)
+  })
+
+  test('KB-1: a real model asked what the checkout screen shows describes it', async ({ browser, specsTeam, realModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, realModel)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'KR')
+    await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+    await uploadScreen(team, target.project.id)
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    await ask(ana, `${SCREEN_QUESTION} It is an image in the project's knowledge files.`)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', /^(done|failed)$/, { timeout: 420_000 })
+    const [mine] = await chatsOf(team, ANA, target.project.id)
+    const detail = await clientOf(team, team.people[ANA]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
+    const stored = detail.messages.at(-1) as AgentChatMessage
+    expect(stored.status, `the answer ended ${stored.status} (${stored.errorCode ?? 'no code'})`).toBe('done')
+    const calls = realModel.proxy.toolCalls().map(c => c.name)
+    expect(calls.some(name => name.endsWith('view_knowledge_image')), `tool calls: ${calls.join(', ')}`).toBe(true)
+    expect(stored.text.toLowerCase()).toMatch(/pay now|card number/)
+    console.log(`[kb-1] real model ${realModel.provider} ${realModel.upstreamModel}: ${stored.status}, tool calls ${calls.join(', ')}; answer: ${stored.text.slice(0, 300).replace(/\s+/g, ' ')}`)
   })
 })

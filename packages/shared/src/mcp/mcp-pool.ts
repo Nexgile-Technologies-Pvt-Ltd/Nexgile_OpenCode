@@ -89,7 +89,38 @@ export interface McpToolResult {
   isError: boolean;
   /** Source slug for error attribution (set on failure) */
   sourceSlug?: string;
+  /**
+   * The result's image content (KB-1: the Specs server's `view_knowledge_image`), for a backend to pass on to a model
+   * that takes images (`mcpResultImagesFor`). Each is also saved to the session's downloads and named in `content`.
+   */
+  images?: McpResultImage[];
 }
+
+/** An image of an MCP tool result: base64 data and its type. */
+export interface McpResultImage {
+  data: string;
+  mimeType: string;
+}
+
+/** The image types a model is given from a tool result. */
+export const MCP_RESULT_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+/** Images of one result passed on, at most; and the base64 length of one (5 MB, the smallest provider limit). */
+export const MCP_RESULT_IMAGES_MAX = 4;
+export const MCP_RESULT_IMAGE_MAX_BASE64 = 5_000_000;
+
+/**
+ * What a model is given of a result's images (KB-1): the images for a model that takes them; for one that does not,
+ * none, and a line in the text saying the image was not shown (the saved file's line stays).
+ */
+export function mcpResultImagesFor(result: McpToolResult, seesImages: boolean): { content: string; images: McpResultImage[] } {
+  const images = result.images ?? [];
+  if (images.length === 0 || result.isError) return { content: result.content, images: [] };
+  if (seesImages) return { content: result.content, images };
+  return { content: `${result.content}\n\n${MCP_TEXT_ONLY_IMAGE}`, images: [] };
+}
+
+/** Said under a tool result's image to a model that cannot see images. */
+export const MCP_TEXT_ONLY_IMAGE = 'Your model cannot see images: the image of this result was not shown to you. Use its name, size and description instead.';
 
 /** Item count from the first page of an MCP list call. */
 export interface McpListCount {
@@ -876,6 +907,7 @@ export class McpClientPool {
 
       const contentBlocks = result.content || [];
       const parts: string[] = [];
+      const images: McpResultImage[] = [];
 
       // 1. Process each content block — handle text, image, audio
       for (const block of contentBlocks) {
@@ -890,6 +922,14 @@ export class McpClientPool {
           // Decode base64 binary content and save to downloads/ (skipped when it can't be saved)
           const saved = this.saveBase64(proxyName, block.type === 'image' ? 'Image' : 'Audio', block.data, block.mimeType);
           if (saved) parts.push(saved);
+          // KB-1: an image a model can be given goes on with the result (the backend decides for its model)
+          if (
+            block.type === 'image' && typeof block.data === 'string' && typeof block.mimeType === 'string'
+            && MCP_RESULT_IMAGE_TYPES.includes(block.mimeType) && block.data.length <= MCP_RESULT_IMAGE_MAX_BASE64
+            && images.length < MCP_RESULT_IMAGES_MAX
+          ) {
+            images.push({ data: block.data, mimeType: block.mimeType });
+          }
         }
       }
 
@@ -905,6 +945,7 @@ export class McpClientPool {
       return {
         content: result.isError || options?.raw || options?.answerOnly ? text : await this.guardText(text, proxyName, args, options?.intent),
         isError: !!result.isError,
+        ...(images.length > 0 && !result.isError && !options?.answerOnly ? { images } : {}),
       };
     } catch (err) {
       this.outputLog(slug, 'error', `Tool ${originalName} failed after ${Date.now() - callStartedAt} ms: ${errorMessage(err)}`);

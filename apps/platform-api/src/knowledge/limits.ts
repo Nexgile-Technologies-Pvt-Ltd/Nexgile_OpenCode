@@ -6,11 +6,25 @@
  *   (the API's existing code, SPC-01);
  * - kept versions: the oldest go first, never version 1 or the current one.
  */
-import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
+import {
+  isKnowledgeImageType,
+  KNOWLEDGE_CONTENT_TYPES,
+  KNOWLEDGE_FILES_PER_REQUEST,
+  KNOWLEDGE_IMAGE_MAX_BYTES,
+  KNOWLEDGE_NAME_MAX_CHARS,
+  KNOWLEDGE_NOTE_MAX_BYTES,
+  knowledgeNameProblem,
+  type KnowledgeContentType,
+} from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { KnowledgeConfig } from './config.ts'
 
 /** The content types a knowledge file may have (the `knowledge` object class's `contentTypes`; the API's list). */
 export { KNOWLEDGE_CONTENT_TYPES, type KnowledgeContentType }
+
+/** KB-1: images are kept as they are, never converted (their text is their name and description). */
+export { isKnowledgeImageType }
+/** KB-1: an image's size limit (413 above it), below KNOWLEDGE_FILE_MAX_BYTES's default. */
+export const IMAGE_MAX_BYTES = KNOWLEDGE_IMAGE_MAX_BYTES
 
 export function isKnowledgeContentType(value: string): value is KnowledgeContentType {
   return (KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(value)
@@ -26,6 +40,10 @@ export const EXTENSION_OF: Readonly<Record<KnowledgeContentType, string>> = {
   'text/markdown': '.md',
   'text/plain': '.txt',
   'text/html': '.html',
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
 }
 
 export const NAME_MAX_CHARS = KNOWLEDGE_NAME_MAX_CHARS

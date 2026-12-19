@@ -1803,6 +1803,12 @@ export const AUDIT_ACTIONS = {
     description: 'A knowledge file was renamed (neither name is recorded).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
+  'specs.knowledge.file_described': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), described: z.boolean() }),
+    description: "An image's description was set (`described`: true) or removed (KB-1); the text is not recorded. The image is converted again with it.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', described: true },
+  },
   'specs.knowledge.file_moved': {
     targetType: 'knowledge_file',
     details: z.strictObject({ from_project_id: Uuid.nullable(), to_project_id: Uuid.nullable() }),

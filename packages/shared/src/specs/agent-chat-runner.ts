@@ -196,7 +196,7 @@ export function specAgentChatSourceSlug(chatId: string): string {
 
 /**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
- * app to `mcp__<slug>__`): only tools whose name starts with a read verb. HND-01's tool list for the client
- * `nexgile-specs-agent` and the token's `specs:read` refuse the rest anyway.
+ * app to `mcp__<slug>__`): only tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`).
+ * HND-01's tool list for the client `nexgile-specs-agent` and the token's `specs:read` refuse the rest anyway.
  */
-export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = ['(?<=__)list_[a-z_]+$', '(?<=__)get_[a-z_]+$', '(?<=__)read_[a-z_]+$', '(?<=__)search_[a-z_]+$'];
+export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = ['(?<=__)list_[a-z_]+$', '(?<=__)get_[a-z_]+$', '(?<=__)read_[a-z_]+$', '(?<=__)search_[a-z_]+$', '(?<=__)view_[a-z_]+$'];

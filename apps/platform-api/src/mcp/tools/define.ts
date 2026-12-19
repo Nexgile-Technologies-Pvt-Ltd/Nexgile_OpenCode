@@ -59,17 +59,27 @@ export interface SpecsMcpToolModule {
   register(server: McpServer, deps: McpToolDeps, ctx: McpToolContext): void
 }
 
-/** What a tool answers: the structured result (checked against its output schema) and a short Markdown summary. */
+/** An image a tool answers (MCP `image` content: base64 data and its type), after its text. */
+export interface ToolImage {
+  data: string
+  mimeType: string
+}
+
+/**
+ * What a tool answers: the structured result (checked against its output schema), a short Markdown summary, and, for
+ * KB-1's `view_knowledge_image`, images for the model (the runner passes them on to a model that takes images).
+ */
 export interface ToolAnswer<N extends SpecsMcpToolName> {
   result: SpecsMcpToolOutput<N>
   text: string
+  images?: ToolImage[]
 }
 
 export type ToolHandler<N extends SpecsMcpToolName> = (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<ToolAnswer<N>>
 
 type ToolCall = (args: unknown) => Promise<CallToolResult>
 /** A tool's work for one call: its parsed input and the call's own context. */
-type ToolRun = (input: unknown, ctx: McpToolContext) => Promise<{ result: unknown; text: string }>
+type ToolRun = (input: unknown, ctx: McpToolContext) => Promise<{ result: unknown; text: string; images?: ToolImage[] }>
 
 /** The calls of each server's tools, by name (filled by `registerSpecsTool`, read by `installToolCalls`). */
 const CALLS = new WeakMap<McpServer, Map<string, ToolCall>>()
@@ -182,7 +192,7 @@ export async function runTool(
     const issues = issuesOf(parsed.error)
     return finish('invalid_input', toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues }))
   }
-  let answer: { result: unknown; text: string }
+  let answer: { result: unknown; text: string; images?: ToolImage[] }
   try {
     answer = await withTimeout(run(parsed.data, call), timeoutMs)
   } catch (err) {
@@ -203,7 +213,8 @@ export async function runTool(
     await finish('internal', null)
     throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
   }
-  return finish('ok', { content: [{ type: 'text', text: answer.text }], structuredContent: checked.data as Record<string, unknown> })
+  const images = (answer.images ?? []).map((i) => ({ type: 'image' as const, data: i.data, mimeType: i.mimeType }))
+  return finish('ok', { content: [{ type: 'text', text: answer.text }, ...images], structuredContent: checked.data as Record<string, unknown> })
 }
 
 /**

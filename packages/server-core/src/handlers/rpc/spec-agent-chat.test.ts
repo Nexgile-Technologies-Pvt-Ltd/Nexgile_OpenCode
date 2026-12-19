@@ -22,7 +22,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_TOOL_PATTERNS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
@@ -240,7 +240,7 @@ describe('specs:agentChatSend', () => {
     const config = JSON.parse(readFileSync(join(sourceDir(id.chatId), 'config.json'), 'utf-8'))
     expect(config).toMatchObject({ slug, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
     expect(JSON.stringify(config)).not.toContain(TOKEN_1)
-    expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toHaveLength(4)
+    expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,
@@ -288,11 +288,11 @@ describe('specs:agentChatSend', () => {
     await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
     const slug = specAgentChatSourceSlug(id.chatId)
     const ctx = { permissionsContext: { workspaceRootPath: root, activeSourceSlugs: [slug] } }
-    for (const tool of ['read_spec_document', 'list_spec_documents', 'list_work_items', 'get_work_item', 'search_knowledge', 'read_knowledge_file', 'list_feedback_themes']) {
+    for (const tool of ['read_spec_document', 'list_spec_documents', 'list_work_items', 'get_work_item', 'search_knowledge', 'read_knowledge_file', 'view_knowledge_image', 'list_feedback_themes']) {
       expect(shouldAllowToolInMode(`mcp__${slug}__${tool}`, {}, 'safe', ctx).allowed).toBe(true)
     }
     // a poisoned document asks for these: Explore mode refuses them (and the token and HND-01 would too)
-    for (const tool of ['add_comment', 'create_suggestion', 'update_work_item', 'set_task_status', 'delete_spec', 'approve_document', 'listing_secrets_delete']) {
+    for (const tool of ['add_comment', 'create_suggestion', 'update_work_item', 'set_task_status', 'delete_spec', 'approve_document', 'listing_secrets_delete', 'preview_delete', 'reviewed_delete']) {
       expect(shouldAllowToolInMode(`mcp__${slug}__${tool}`, {}, 'safe', ctx).allowed).toBe(false)
     }
     await h.ended(id.messageId)

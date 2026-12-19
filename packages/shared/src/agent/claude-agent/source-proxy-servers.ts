@@ -6,7 +6,7 @@
 
 import { tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
-import type { McpClientPool } from '../../mcp/mcp-pool.ts'
+import { mcpResultImagesFor, type McpClientPool } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
 import { createToolServer, type ToolServer } from '../backend/claude/live-mcp-servers.ts'
 import { RUN_TOOL_SCRIPT, TOOL_SCRIPT_SERVER } from '../tool-script/names.ts'
@@ -124,7 +124,7 @@ export const SOURCE_TOOL_INTENT = z.string().describe('REQUIRED: What you are tr
  * as the server key and original tool names to get the correct final names
  * (e.g., `mcp__linear__createIssue`).
  */
-export function createSourceProxyServers(pool: McpClientPool, options: { skipMcpSources?: boolean } = {}): Record<string, ToolServer> {
+export function createSourceProxyServers(pool: McpClientPool, options: { skipMcpSources?: boolean; seesImages?: () => boolean } = {}): Record<string, ToolServer> {
   const servers: Record<string, ToolServer> = {};
 
   for (const slug of pool.getConnectedSlugs()) {
@@ -150,8 +150,13 @@ export function createSourceProxyServers(pool: McpClientPool, options: { skipMcp
         },
         async ({ _intent, ...args }: Record<string, unknown>) => {
           const result = await pool.callTool(proxyName, args, typeof _intent === 'string' ? { intent: _intent } : undefined);
+          // KB-1: a result's images go to a model that takes images (a text-only one is told it was not shown them)
+          const shown = mcpResultImagesFor(result, options.seesImages?.() ?? true);
           return {
-            content: [{ type: 'text' as const, text: result.content }],
+            content: [
+              { type: 'text' as const, text: shown.content },
+              ...shown.images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
+            ],
             ...(result.isError ? { isError: true } : {}),
           };
         }

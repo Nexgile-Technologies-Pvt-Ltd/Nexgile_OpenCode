@@ -7,9 +7,9 @@
  * Who may change files mirrors SAG-02's `knowledge.manage` (the server decides every request): a project's Editors,
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
-import { KNOWLEDGE_CONTENT_TYPES, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_IMAGE_MAX_BYTES, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { numberFormat } from '../../format'
-import { codeOf, detailString } from '../../shell/errors'
+import { codeOf, detailNumber, detailString } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** How often the page reads the list again while a file is uploading or being converted. */
@@ -34,6 +34,12 @@ const BY_EXTENSION: Readonly<Record<string, KnowledgeContentType>> = {
   txt: 'text/plain',
   html: 'text/html',
   htm: 'text/html',
+  // KB-1: images, which agents look at with view_knowledge_image
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
 }
 
 /** The `accept` of the file picker. */
@@ -50,6 +56,11 @@ export function knowledgeContentTypeOf(file: { name: string; type: string }): Kn
   const dot = name.lastIndexOf('.')
   const extension = dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''
   return Object.hasOwn(BY_EXTENSION, extension) ? BY_EXTENSION[extension]! : null
+}
+
+/** Whether a file is an image (KB-1): it takes a description, its searchable text. */
+export function isImageFile(file: Pick<KnowledgeFile, 'contentType'>): boolean {
+  return isKnowledgeImageType(file.contentType)
 }
 
 const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
@@ -121,7 +132,7 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
     const limit = detailString(error, 'limit')
     return { key: limit === 'knowledge_org_bytes' ? 'specs.knowledge.errors.orgBytesReached' : 'specs.knowledge.errors.limitReached' }
   }
-  if (code === 'payload_too_large') return { key: 'specs.knowledge.errors.tooLarge' }
+  if (code === 'payload_too_large') return { key: detailNumber(error, 'maxBytes') === KNOWLEDGE_IMAGE_MAX_BYTES ? 'specs.knowledge.errors.imageTooLarge' : 'specs.knowledge.errors.tooLarge' }
   if (code === 'unsupported_media_type') return { key: 'specs.knowledge.errors.unsupportedType' }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
   if (code === 'feature_disabled') return { key: 'specs.knowledge.errors.disabled' }

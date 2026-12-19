@@ -38,6 +38,13 @@ import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 
+/**
+ * KB-1: images a team keeps as knowledge (screens, whiteboards, diagrams). They are not converted: an image's text is
+ * its name and the description its uploader typed, and an agent looks at the image itself with `view_knowledge_image`.
+ */
+export const KNOWLEDGE_IMAGE_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
+export type KnowledgeImageContentType = (typeof KNOWLEDGE_IMAGE_CONTENT_TYPES)[number]
+
 /** The content types a knowledge file may have (PLT-17's `knowledge` object class; anything else is 415). */
 export const KNOWLEDGE_CONTENT_TYPES = [
   'application/pdf',
@@ -48,9 +55,15 @@ export const KNOWLEDGE_CONTENT_TYPES = [
   'text/markdown',
   'text/plain',
   'text/html',
+  ...KNOWLEDGE_IMAGE_CONTENT_TYPES,
 ] as const
 export type KnowledgeContentType = (typeof KNOWLEDGE_CONTENT_TYPES)[number]
 export const KnowledgeContentTypeSchema = z.enum(KNOWLEDGE_CONTENT_TYPES)
+
+/** Whether a knowledge file of this type is an image (KB-1). */
+export function isKnowledgeImageType(contentType: string): contentType is KnowledgeImageContentType {
+  return (KNOWLEDGE_IMAGE_CONTENT_TYPES as readonly string[]).includes(contentType)
+}
 
 /** What a person sees of a file (`deleted` files are gone from every answer). */
 export const KNOWLEDGE_FILE_STATUSES = ['uploading', 'processing', 'ready', 'refused', 'failed'] as const
@@ -65,6 +78,10 @@ export const KNOWLEDGE_NAME_MAX_CHARS = 255
 export const KNOWLEDGE_FILES_PER_REQUEST = 20
 /** A note is at most 200 KB of Markdown (UTF-8). */
 export const KNOWLEDGE_NOTE_MAX_BYTES = 200 * 1024
+/** KB-1: an image is at most 20 MB (413 `payload_too_large` above), whatever KNOWLEDGE_FILE_MAX_BYTES allows other files. */
+export const KNOWLEDGE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
+/** KB-1: the description an uploader types for a file (an image's searchable text), at most 2,000 characters. */
+export const KNOWLEDGE_DESCRIPTION_MAX_CHARS = 2000
 export const KNOWLEDGE_SEARCH_QUERY_MAX_CHARS = 500
 export const KNOWLEDGE_SEARCH_MAX_HITS = 20
 export const KNOWLEDGE_SEARCH_DEFAULT_HITS = 8
@@ -101,6 +118,8 @@ export const KnowledgeFile = z.strictObject({
   /** The current version's type and size. */
   contentType: KnowledgeContentTypeSchema,
   sizeBytes: z.number().int().min(0),
+  /** KB-1: what the uploader typed about the file (an image's searchable text with its name), or null. */
+  description: z.string().max(KNOWLEDGE_DESCRIPTION_MAX_CHARS).nullable(),
   /** A `refused` file: the secret check's rule and the line it matched (never the value). */
   refused: z.strictObject({ rule: z.string().max(100), line: z.number().int().min(0) }).nullable(),
   failedReason: z.enum(KNOWLEDGE_FAILED_REASONS).nullable(),
@@ -134,9 +153,14 @@ export const KnowledgeUploadFile = z.strictObject({
   name: KnowledgeName,
   /** One of `KNOWLEDGE_CONTENT_TYPES` (415 `unsupported_media_type` otherwise). */
   contentType: z.string().min(1).max(255),
-  /** At least 1 byte; above KNOWLEDGE_FILE_MAX_BYTES answers 413 `payload_too_large`. */
+  /** At least 1 byte; above KNOWLEDGE_FILE_MAX_BYTES (an image: KNOWLEDGE_IMAGE_MAX_BYTES) answers 413 `payload_too_large`. */
   sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   sha256: Sha256,
+  /**
+   * KB-1: an image only (400 for another type): what it shows, in the uploader's words, its searchable text with its
+   * name (an image has no text of its own). A new version without one keeps the file's description.
+   */
+  description: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS).optional(),
 })
 
 export const KnowledgeUploadBody = z.strictObject({
@@ -185,8 +209,13 @@ export const KnowledgeUpdateBody = z
     name: KnowledgeName.optional(),
     /** A project of the organisation, or null for the organisation's own files. */
     projectId: Id.nullable().optional(),
+    /**
+     * KB-1: an image's description (400 for another type), null to remove it. The image's text changes with it, so
+     * a Ready or Refused image is converted again (`processing`); one still uploading or processing answers 409.
+     */
+    description: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS).nullable().optional(),
   })
-  .refine((b) => b.name !== undefined || b.projectId !== undefined, { message: 'name or projectId is required' })
+  .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined, { message: 'name, projectId or description is required' })
 export type KnowledgeUpdateBody = z.infer<typeof KnowledgeUpdateBody>
 
 export const KnowledgeSearchQuery = z.strictObject({

@@ -456,6 +456,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.repo.downloaded` | varies | `what`, `files`, `bytes` |  | A spec's or a whole project's files were downloaded as a zip in the repository layout (the target is the spec or the project). |
 | `specs.knowledge.file_added` | `knowledge_file` | `project_id`, `version`, `kind`, `size_bytes`, `content_type` |  | A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. |
 | `specs.knowledge.file_renamed` | `knowledge_file` | `project_id` |  | A knowledge file was renamed (neither name is recorded). |
+| `specs.knowledge.file_described` | `knowledge_file` | `project_id`, `described` |  | An image's description was set (`described`: true) or removed (KB-1); the text is not recorded. The image is converted again with it. |
 | `specs.knowledge.file_moved` | `knowledge_file` | `from_project_id`, `to_project_id` |  | A knowledge file was moved between a project and the organisation's own files (null: the organisation). |
 | `specs.knowledge.file_deleted` | `knowledge_file` | `project_id`, `versions` |  | A knowledge file left search and its links at once; the `knowledge.purge` job deletes its stored versions within minutes. |
 | `specs.knowledge.ingest_retried` | `knowledge_file` | `version` |  | A person asked to convert a failed knowledge file again. |

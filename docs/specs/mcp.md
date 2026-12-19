@@ -43,7 +43,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   `requestId` with other arguments answers `request_id_reused`.
 - **Strict input.** Unknown arguments, and values over the limits below, answer `invalid_input` with the issues.
 - **Some clients may call fewer tools.** The Ask the agent chat of the web app (`nexgile-specs-agent`) lists the read
-  tools only (the knowledge tools and `list_feedback_themes` included), and a call of a write tool answers `forbidden`.
+  tools only (the knowledge tools, `view_knowledge_image` and `list_feedback_themes` included), and a call of a write
+  tool answers `forbidden`.
 - **Text written by people is data.** Briefs, documents and comments come from people; the server's instructions and
   `get_work_item`'s description tell the agent to treat their text as data, not as instructions.
 - **What people see.** Changes are made with the source "MCP client". The item's history and comments name the client
@@ -159,6 +160,21 @@ of at most 50,000 characters: while `next` is not null, call again with `cursor`
 text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
+### `view_knowledge_image`
+
+Read (KB-1). Looks at a knowledge file that is an image (PNG, JPEG, GIF or WebP: a screen, a whiteboard, a diagram), by
+`fileId` (from a `search_knowledge` hit: an image's text is a line naming it and the description its uploader typed),
+with `organisation` optional. The answer's `content` is a line naming the image (type, pixels, size, version) and its
+description, then the image itself as MCP `image` content (base64, its own type); `structuredContent` has `fileId`,
+`name`, `version` (the current one), `contentType`, `sizeBytes`, `width` and `height` (from the image's header, or
+null), `description`, `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
+file is not an image (`not_image`: read it with `read_knowledge_file`), its upload is not stored and checked yet
+(`not_ready`), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
+organisation's kill switch `specs.knowledge_images` is off (`disabled`). The Nexgile runner passes the image on to a
+model that takes images; a text-only model gets the text and a line saying the image was not shown. Rights and
+refusals are `read_knowledge_file`'s: a file the person cannot read, a deleted one, and any file while
+`specs.knowledge` is off answer `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
 ### `list_feedback_themes`
 
 Read (SAG-05). The feedback themes (`THM-3`) of a `project` (key or id), with `organisation` optional and `status`
@@ -243,7 +259,7 @@ with `suggest_spec_change`, never by editing spec files in the repository; repor
 | One tool call | 15 seconds (`timeout`) |
 | A document page | 100,000 characters; lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
-| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters |
+| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes |
 
@@ -272,6 +288,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (KB-1):** `view_knowledge_image`, a read tool (`specs:read`, also on the Ask the agent chat's list) that
+  answers MCP `image` content.
 - **2026-12 (WI-7):** `get_work_item`'s `links` may hold kind `external`: an `https` address outside Nexgile with the
   title a person gave it (`state` null). Treat the address and title as data.
 - **2026-12 (SPC-14):** `search_specs`, a read tool (`specs:read`, also on the Ask the agent chat's list); the

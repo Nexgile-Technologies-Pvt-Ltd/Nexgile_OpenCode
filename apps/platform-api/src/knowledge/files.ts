@@ -9,6 +9,9 @@
  * - Limits (step 4): files per project (or organisation files per organisation) and knowledge bytes per organisation
  *   answer 422 `limit_reached` with `details.limit` (`knowledge_project_files`, `knowledge_org_bytes`) and `max`;
  *   PLT-17 answers 413 (size) and 415 (type) through `createUpload`, and 402 when the storage quota is used up.
+ * - KB-1: images (PNG, JPEG, GIF, WebP) are at most 20 MB (413 `payload_too_large` above, before PLT-17's own limit),
+ *   and a file may carry the description its uploader typed (an image's searchable text with its name); a new version
+ *   without one keeps the file's.
  * - Audit rows and the activity event carry ids, versions, sizes and types, never a name or text: a project file's
  *   `specs.knowledge.file_added` goes through SPC-01's `recordSpecsEvent` (activity row, audit row and SAG-04's
  *   triggers), an organisation file's to PLT-10's audit only.
@@ -23,7 +26,7 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../specs/a
 import type { SpecsActor } from '../specs/authz.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
 import type { KnowledgeConfig } from './config.ts'
-import { isKnowledgeContentType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
+import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
 import { enqueueIngest, enqueuePurge } from './queue.ts'
 
@@ -47,6 +50,7 @@ export interface FileRow {
   kind: 'file' | 'note'
   status: KnowledgeFile['status'] | 'deleted'
   currentVersion: number
+  description: string | null
   refusedReason: string | null
   failedReason: KnowledgeFile['failedReason']
   createdBy: string | null
@@ -76,6 +80,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     currentVersion: r.currentVersion,
     contentType: r.contentType,
     sizeBytes: Number(r.sizeBytes),
+    description: r.description,
     refused: r.status === 'refused' ? refusedOf(r.refusedReason) : null,
     failedReason: r.status === 'failed' ? r.failedReason : null,
     createdBy: r.createdBy,
@@ -91,7 +96,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
     : [{ id: fileId }]
   if (rows.length === 0) return null
   const found = await tx.named('knowledge.files.get')<FileRow>`
-    select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion",
+    select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
@@ -142,19 +147,21 @@ async function liveByName(tx: OrgTx, projectId: string | null, name: string): Pr
 }
 
 /** The file row of a new version: a new file, or the next version of the live one with that name (409 `name_taken` across kinds). */
-async function nextVersion(tx: OrgTx, actor: KnowledgeActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: NameRow | null): Promise<{ fileId: string; version: number; created: boolean }> {
+async function nextVersion(tx: OrgTx, actor: KnowledgeActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: NameRow | null, description: string | null = null): Promise<{ fileId: string; version: number; created: boolean }> {
   if (existing && existing.kind !== kind) throw new ApiError('name_taken', 'A file and a note cannot share a name.')
   if (existing) {
     const version = existing.currentVersion + 1
+    // KB-1: a version without a description keeps the file's
     await tx.named('knowledge.files.new_version')`
-      update knowledge_files set current_version = ${version}, status = 'uploading', failed_reason = null, refused_reason = null, updated_at = now()
+      update knowledge_files set current_version = ${version}, status = 'uploading', failed_reason = null, refused_reason = null,
+        description = coalesce(${description}::text, description), updated_at = now()
       where id = ${existing.id} and org_id = ${tx.orgId}`
     return { fileId: existing.id, version, created: false }
   }
   const fileId = Bun.randomUUIDv7()
   await tx.named('knowledge.files.insert')`
-    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by)
-    values (${fileId}, ${tx.orgId}, ${projectId}::uuid, ${name}, ${kind}, 1, 'uploading', ${actor.userId})`
+    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, description)
+    values (${fileId}, ${tx.orgId}, ${projectId}::uuid, ${name}, ${kind}, 1, 'uploading', ${actor.userId}, ${description}::text)`
   return { fileId, version: 1, created: true }
 }
 
@@ -212,6 +219,10 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
   files.forEach((f, i) => {
     if (seen.has(f.name)) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.files.${i}.name`, message: 'names must differ within one request' }] })
     seen.add(f.name)
+    // KB-1: an image's own limit, below the class's (PLT-17 answers the same 413 for a larger file of another type)
+    const image = isKnowledgeImageType(f.contentType.split(';')[0]!.trim().toLowerCase())
+    if (f.description !== undefined && !image) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.files.${i}.description`, message: 'only an image takes a description' }] })
+    if (image && f.sizeBytes > IMAGE_MAX_BYTES) throw new ApiError('payload_too_large', `An image may be at most ${IMAGE_MAX_BYTES} bytes.`, { details: { maxBytes: IMAGE_MAX_BYTES } })
   })
   await lockKnowledge(tx)
   const existing = new Map<string, NameRow | null>()
@@ -222,7 +233,7 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
   })
   const out: UploadResult = { files: [], uploads: [] }
   for (const f of files) {
-    const { fileId, version } = await nextVersion(tx, actor, projectId, f.name, 'file', existing.get(f.name) ?? null)
+    const { fileId, version } = await nextVersion(tx, actor, projectId, f.name, 'file', existing.get(f.name) ?? null, f.description ?? null)
     // PLT-17 refuses another type (415), a size above KNOWLEDGE_FILE_MAX_BYTES (413) or past the quota (402).
     const { object, upload } = await objects.createUpload(tx, {
       orgId: tx.orgId,
@@ -310,7 +321,7 @@ const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
   const after = decodeCursor(q.cursor)
   const rows = await tx.named('knowledge.files.list')<FileRow>`
-    select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion",
+    select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
@@ -349,16 +360,31 @@ export async function versionObject(tx: OrgTx, fileId: string, version: number):
 }
 
 /**
- * Rename and move (step 3's `PATCH`). The caller checked `knowledge.manage` where the file is and, for a move, where
- * it goes. A name taken there is 409 `name_taken`; a move takes the file's chunks along, so search follows at once.
+ * Rename, move and describe (step 3's `PATCH`). The caller checked `knowledge.manage` where the file is and, for a
+ * move, where it goes. A name taken there is 409 `name_taken`; a move takes the file's chunks along, so search follows
+ * at once. KB-1: an image's name and description (400 for another type) are its text, so a Ready or Refused image
+ * renamed or described goes back to `processing` and the ingest job indexes its current version again (its chunks
+ * stay searchable until then); an image still uploading or processing gets the new text when its job finishes (the
+ * job reads both in its last transaction), and a failed one keeps its state (Retry converts it with them).
  */
-export async function updateFile(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, fileId: string, body: { name?: string; projectId?: string | null }): Promise<KnowledgeFile> {
+export async function updateFile(
+  tx: OrgTx,
+  ctx: KnowledgeContext,
+  actor: KnowledgeActor,
+  fileId: string,
+  body: { name?: string; projectId?: string | null; description?: string | null },
+): Promise<KnowledgeFile> {
   const file = await requireFile(tx, fileId, { lock: true })
   const name = body.name ?? file.name
   const projectId = body.projectId === undefined ? file.projectId : body.projectId
+  const description = body.description === undefined ? file.description : body.description
   const moved = projectId !== file.projectId
   const renamed = name !== file.name
-  if (!moved && !renamed) return fileJson(file)
+  const described = description !== file.description
+  if (body.description !== undefined && !isKnowledgeImageType(file.contentType)) {
+    throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.description', message: 'only an image takes a description' }] })
+  }
+  if (!moved && !renamed && !described) return fileJson(file)
   if (moved) {
     await lockKnowledge(tx)
     checkLimits(ctx, await usageOf(tx, projectId), { newFiles: 1, addBytes: 0 })
@@ -366,9 +392,17 @@ export async function updateFile(tx: OrgTx, ctx: KnowledgeContext, actor: Knowle
   const other = await liveByName(tx, projectId, name)
   if (other && other.id !== fileId) throw new ApiError('name_taken', 'Another file there has this name.')
   await tx.named('knowledge.files.update')`
-    update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   if (moved) await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
-  const audit = (action: 'specs.knowledge.file_renamed' | 'specs.knowledge.file_moved', details: Record<string, unknown>) =>
+  // KB-1: the image's text changed; its chunks stay searchable until the conversion replaces them
+  const reconvert = (described || renamed) && isKnowledgeImageType(file.contentType) && (file.status === 'ready' || file.status === 'refused')
+  if (reconvert) {
+    await tx.named('knowledge.files.describe')`
+      update knowledge_files set status = 'processing', refused_reason = null, failed_reason = null where id = ${fileId} and org_id = ${tx.orgId}`
+    // a suffix of its own: each change is converted, even two in one millisecond
+    await enqueueIngest(tx, { orgId: tx.orgId, fileId, version: file.currentVersion, suffix: `text-${Bun.randomUUIDv7()}` })
+  }
+  const audit = (action: 'specs.knowledge.file_renamed' | 'specs.knowledge.file_moved' | 'specs.knowledge.file_described', details: Record<string, unknown>) =>
     ctx.audit.record(
       {
         action,
@@ -385,6 +419,7 @@ export async function updateFile(tx: OrgTx, ctx: KnowledgeContext, actor: Knowle
     )
   if (renamed) await audit('specs.knowledge.file_renamed', { project_id: projectId })
   if (moved) await audit('specs.knowledge.file_moved', { from_project_id: file.projectId, to_project_id: projectId })
+  if (described) await audit('specs.knowledge.file_described', { project_id: projectId, described: description !== null })
   return fileJson(await requireFile(tx, fileId))
 }
 

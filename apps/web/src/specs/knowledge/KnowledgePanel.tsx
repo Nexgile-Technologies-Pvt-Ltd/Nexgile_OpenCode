@@ -8,6 +8,8 @@
  * - for people who may change files (`canManageKnowledge`): the upload area (drop files on it, or "Choose files",
  *   a real button, so the keyboard reaches it), a Markdown note, Retry for a failed file, and Delete (asked once
  *   more inline: no browser dialog);
+ * - an image (KB-1) shows the description its uploader typed, its searchable text with its name; people who may
+ *   change files describe it, change it or take it away inline (an empty text takes it away);
  * - each file's versions, newest first, with a download link per version (SAG-02's 302 to a 5-minute link);
  * - on a project's page, the search over its and the organisation's files, with the heading path and the snippet of
  *   each hit.
@@ -18,13 +20,13 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
+import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { loadOrgPeople } from '../org-people'
 import type { SpecsProblem } from '../specs-errors'
-import { KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
+import { isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -40,6 +42,7 @@ export const PICK_KEYS: Record<KnowledgePickReason, string> = {
   empty: 'specs.knowledge.pick.empty',
   name: 'specs.knowledge.pick.name',
   count: 'specs.knowledge.pick.count',
+  imageSize: 'specs.knowledge.pick.imageSize',
 }
 
 const TONES: Record<StatusTone, string> = {
@@ -70,6 +73,14 @@ export interface FileRowProps {
   versions: KnowledgeVersion[] | null
   confirmingDelete: boolean
   busy: boolean
+  /** An image's description form is open (KB-1). */
+  describing?: boolean
+  /** Why the last save of the description failed, in words. */
+  describeError?: string | null
+  onDescribe?(): void
+  /** Saves the text (empty takes the description away). */
+  onSaveDescription?(text: string): void
+  onCancelDescribe?(): void
   onToggleVersions(): void
   onRetry(): void
   onAskDelete(): void
@@ -77,11 +88,63 @@ export interface FileRowProps {
   onCancelDelete(): void
 }
 
+/** The description of an image (KB-1): what it shows, at most 2,000 characters; empty takes it away. */
+export function DescriptionForm(p: { name: string; initial: string | null; busy: boolean; error: string | null; onSave(text: string): void; onCancel(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [text, setText] = useState(p.initial ?? '')
+  const over = text.length > KNOWLEDGE_DESCRIPTION_MAX_CHARS
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!over && !p.busy) p.onSave(text.trim())
+      }}
+      aria-label={t('specs.knowledge.describe.formOf', { name: p.name })}
+      data-knowledge-describe-form=""
+    >
+      <label htmlFor={`${id}-text`} className="text-label-sm font-medium">{t('specs.knowledge.describe.label')}</label>
+      <textarea
+        id={`${id}-text`}
+        className="min-h-20 rounded-md border border-border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            p.onCancel()
+          }
+        }}
+        aria-describedby={`${id}-hint${over || p.error ? ` ${id}-error` : ''}`}
+        aria-invalid={over || p.error ? true : undefined}
+        autoFocus
+        data-knowledge-describe-text=""
+      />
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/60">
+        {t('specs.knowledge.describe.hint', { used: text.length, max: KNOWLEDGE_DESCRIPTION_MAX_CHARS })}
+      </p>
+      {(over || p.error) && (
+        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive" data-knowledge-describe-error="">
+          {over ? t('specs.knowledge.describe.tooLong', { max: KNOWLEDGE_DESCRIPTION_MAX_CHARS }) : p.error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <PrimaryButton type="submit" disabled={p.busy || over} data-knowledge-describe-save="">
+          {p.busy ? t('specs.knowledge.describe.saving') : t('specs.knowledge.describe.save')}
+        </PrimaryButton>
+        <SecondaryButton onClick={p.onCancel} disabled={p.busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
+      </div>
+    </form>
+  )
+}
+
 /** One file of the list. */
 export function FileRow(p: FileRowProps) {
   const { t } = useTranslation()
   const id = useId()
   const reason = reasonWords(p.file)
+  const image = isImageFile(p.file)
   const when = formatShortDateTime(p.file.updatedAt, p.locale) ?? ''
   return (
     <li className="flex flex-col gap-2 px-3 py-3" data-knowledge-file={p.file.id} data-knowledge-file-status={p.file.status}>
@@ -98,7 +161,30 @@ export function FileRow(p: FileRowProps) {
           {t(reason.key, reason.values)}
         </p>
       )}
+      {image && !p.describing && p.file.description && (
+        <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-description="">
+          <span className="font-medium">{t('specs.knowledge.describe.shown')}</span> {p.file.description}
+        </p>
+      )}
+      {image && !p.describing && !p.file.description && p.canManage && (
+        <p className="text-label-sm text-foreground/70" data-knowledge-description-none="">{t('specs.knowledge.describe.none')}</p>
+      )}
+      {image && p.describing && (
+        <DescriptionForm
+          name={p.file.name}
+          initial={p.file.description}
+          busy={p.busy}
+          error={p.describeError ?? null}
+          onSave={(text) => p.onSaveDescription?.(text)}
+          onCancel={() => p.onCancelDescribe?.()}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2">
+        {image && p.canManage && !p.describing && (
+          <SecondaryButton onClick={() => p.onDescribe?.()} disabled={p.busy} aria-label={t(p.file.description ? 'specs.knowledge.describe.editOf' : 'specs.knowledge.describe.addOf', { name: p.file.name })} data-knowledge-describe="">
+            {t(p.file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.describe.add')}
+          </SecondaryButton>
+        )}
         <SecondaryButton onClick={p.onToggleVersions} aria-expanded={p.expanded} aria-controls={`${id}-versions`} data-knowledge-versions-toggle="">
           {t('specs.knowledge.versions.show', { count: p.file.currentVersion })}
         </SecondaryButton>
@@ -217,6 +303,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
   const [expanded, setExpanded] = useState<{ fileId: string; versions: KnowledgeVersion[] | null } | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [busyFile, setBusyFile] = useState<string | null>(null)
+  const [describing, setDescribing] = useState<{ fileId: string; error: string | null } | null>(null)
   const [dragging, setDragging] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteName, setNoteName] = useState('')
@@ -312,7 +399,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
     } catch (error) {
       if (error instanceof KnowledgePickError) {
         const name = picked[error.index]?.name ?? ''
-        setActionProblem({ key: PICK_KEYS[error.reason], values: { name, max: KNOWLEDGE_FILES_PER_REQUEST } })
+        setActionProblem({ key: PICK_KEYS[error.reason], values: { name, max: KNOWLEDGE_FILES_PER_REQUEST, size: sizeWords(KNOWLEDGE_IMAGE_MAX_BYTES, locale) } })
       } else {
         setActionProblem(knowledgeProblem(error))
       }
@@ -352,6 +439,28 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
       setAnnouncement(t('specs.knowledge.announce.retried', { name: file.name }))
     } catch (error) {
       setActionProblem(knowledgeProblem(error))
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
+  async function describe(file: KnowledgeFile, text: string) {
+    if (busyFile) return
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId: file.id }, body: { description: text === '' ? null : text } })
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      setDescribing(null)
+      setAnnouncement(t(text === '' ? 'specs.knowledge.announce.descriptionRemoved' : 'specs.knowledge.announce.described', { name: file.name }))
+    } catch (error) {
+      const problem = knowledgeProblem(error)
+      if (problem.gone) {
+        setDescribing(null)
+        setActionProblem(problem)
+      } else {
+        setDescribing({ fileId: file.id, error: t(problem.key, problem.values) })
+      }
     } finally {
       setBusyFile(null)
     }
@@ -539,6 +648,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
                 versions={expanded?.fileId === file.id ? expanded.versions : null}
                 confirmingDelete={confirming === file.id}
                 busy={busyFile === file.id}
+                describing={describing?.fileId === file.id}
+                describeError={describing?.fileId === file.id ? describing.error : null}
+                onDescribe={() => setDescribing({ fileId: file.id, error: null })}
+                onSaveDescription={(text) => void describe(file, text)}
+                onCancelDescribe={() => setDescribing(null)}
                 onToggleVersions={() => void toggleVersions(file)}
                 onRetry={() => void retry(file)}
                 onAskDelete={() => setConfirming(file.id)}

@@ -8,13 +8,13 @@
  * Names and URLs are never logged. A failure throws the platform's error (the page words it with `knowledgeProblem`)
  * or a `KnowledgePickError` for a file refused before any request.
  */
-import { createIdempotencyKey, KNOWLEDGE_FILES_PER_REQUEST, knowledgeNameProblem, type KnowledgeFile, type KnowledgeUploadResult, type PlatformClient } from '@nexgile/platform-client'
+import { createIdempotencyKey, isKnowledgeImageType, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeUploadResult, type PlatformClient } from '@nexgile/platform-client'
 import { hashInWorker } from '../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../host/files/large-files'
 import { knowledgeContentTypeOf, type KnowledgeScope } from './model'
 
 /** Why a picked file is refused before anything is sent. */
-export type KnowledgePickReason = 'type' | 'empty' | 'name' | 'count'
+export type KnowledgePickReason = 'type' | 'empty' | 'name' | 'count' | 'imageSize'
 
 export class KnowledgePickError extends Error {
   constructor(
@@ -42,12 +42,17 @@ export interface PickedFile extends UploadFile {
 /** The phase of the whole pick and the percent of the bytes sent so far. */
 export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent: number }
 
-/** Refuses a pick SAG-02 would refuse (a type it does not take, an empty file, a name it does not accept, too many). */
+/**
+ * Refuses a pick SAG-02 would refuse (a type it does not take, an empty file, a name it does not accept, too many) or
+ * KB-1 would (an image over 20 MB).
+ */
 export function checkPick(files: readonly PickedFile[]): void {
   if (files.length > KNOWLEDGE_FILES_PER_REQUEST) throw new KnowledgePickError('count', 0)
   files.forEach((file, index) => {
-    if (!knowledgeContentTypeOf(file)) throw new KnowledgePickError('type', index)
+    const type = knowledgeContentTypeOf(file)
+    if (!type) throw new KnowledgePickError('type', index)
     if (file.size === 0) throw new KnowledgePickError('empty', index)
+    if (isKnowledgeImageType(type) && file.size > KNOWLEDGE_IMAGE_MAX_BYTES) throw new KnowledgePickError('imageSize', index)
     if (knowledgeNameProblem(file.name.trim())) throw new KnowledgePickError('name', index)
   })
 }

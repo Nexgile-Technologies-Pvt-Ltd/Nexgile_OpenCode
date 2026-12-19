@@ -1526,6 +1526,14 @@ anyone else gets 404, signed out 401.
   `ready`, the class's `onReady` moves the file to `processing` and queues `knowledge.ingest` in the same transaction.
   Notes are stored by the server (PLT-17's server upload). Limits: 422 `limit_reached` (`details.limit`
   `knowledge_project_files` or `knowledge_org_bytes`), PLT-17's 413, 415 and 402.
+- **Images** (KB-1). PNG, JPEG, GIF and WebP (`KNOWLEDGE_IMAGE_CONTENT_TYPES`; never SVG), at most 20 MiB
+  (`KNOWLEDGE_IMAGE_MAX_BYTES`: 413 `payload_too_large` with `details.maxBytes` before PLT-17's own limit). A file may
+  carry `description` (migration `0086_knowledge_images.sql`, 1 to 2,000 characters), an image only (400 otherwise),
+  sent with the upload or with `PATCH /knowledge/:fileId` (`null` takes it away; audit `specs.knowledge.file_described`
+  with `described`, never the text). Ingest runs no converter for an image: `image-info.ts` reads the type and pixels
+  from its header (no image library), a mismatch with the declared type fails it `convert_error`, and its text is one
+  line (name, type, pixels, size, "look at it with view_knowledge_image") plus the description, read in the job's last
+  transaction and secret-checked like any text. Describing or renaming a ready or refused image converts it again.
 - **Ingest** (`ingest.ts`, `knowledge.ingest`, 3 attempts, `KNOWLEDGE_INGEST_CONCURRENCY` per instance). The converter
   (`ingest-worker.ts`) runs as a child process with only `PATH` and `TMPDIR` (`KNOWLEDGE_EXTRACT_MODE=process`) or in
   the extract service (`extract-service.ts`, `service` mode, at `KNOWLEDGE_EXTRACT_URL` with
@@ -1543,8 +1551,10 @@ anyone else gets 404, signed out 401.
   `scripts/knowledge-bench.ts` over 50,000 chunks: p50 9 ms, p95 87 ms on 4 cores (about 130 ms p50 without it).
 - **Agents.** SAG-01's draft and refine jobs quote up to 5 passages (`agent-context.ts`, files linked to the document
   first) and keep the versions in `agent_jobs.knowledge_used`; the MCP tools `search_knowledge` and
-  `read_knowledge_file` (`text.ts`) read as the token's person; a work item's brief lists its linked files under
-  "Reference files" (`links.ts`).
+  `read_knowledge_file` (`text.ts`) read as the token's person, and `view_knowledge_image`
+  (`mcp/tools/view-knowledge-image.ts`, KB-1) answers an image's current version as MCP image content (the kill switch
+  `specs.knowledge_images` off, a version not stored, or over 3.75 MB or 8,000 pixels: the facts only, `shown: false`
+  and `notShown`); a work item's brief lists its linked files under "Reference files" (`links.ts`).
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),

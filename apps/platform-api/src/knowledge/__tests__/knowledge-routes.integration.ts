@@ -14,6 +14,9 @@
  * - Input limits (400 `validation_failed`), PLT-17's 415 and 413, the file and byte limits (`limit_reached`),
  *   `Idempotency-Key` replay with one version, two concurrent uploads of one new name as versions 1 and 2.
  * - The kill switch off: upload, note and retry answer 403 `feature_disabled`; list, search, download and delete work.
+ * - KB-1: PNG, JPEG, GIF and WebP images: their name and description as their searchable text, 413 above 20 MB, a
+ *   description only on an image, bytes that are not the declared type, describing and renaming (indexed again), a
+ *   secret in a description, and a new version keeping the description.
  * - `/metrics`: the knowledge metrics carry no UUID-shaped label value.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -386,6 +389,149 @@ describe('rename, move, delete and retry', () => {
     expect([res.status, res.body.file?.status]).toEqual([202, 'processing'])
     expect(await runIngest(up.fileId)).toContain('ready')
     expect((await auditRows(up.fileId, 'specs.knowledge.ingest_retried')).map((r) => r.details)).toEqual([{ version: 1 }])
+  })
+})
+
+describe('images (KB-1)', () => {
+  const PNG = 'image/png'
+  const hitIds = async (q: string) => ((await search(P.viewer, q)).body.hits as Array<{ fileId: string }>).map((h) => h.fileId)
+  const readText = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+
+  test('a PNG screenshot with a description goes ready; its name and description are its searchable text; the list shows it', async () => {
+    const bytes = fixture('checkout-screen.png')
+    const res = await w.call(P.editor, 'POST', projectFiles(), { files: [{ ...describeFile('checkout.png', bytes, PNG), description: '  Checkout screen with the vermilion Pay button.  ' }] })
+    expect(res.status).toBe(201)
+    expect(res.body.files[0]).toMatchObject({ contentType: PNG, kind: 'file', status: 'uploading', description: 'Checkout screen with the vermilion Pay button.' })
+    const up = res.body.uploads[0] as Upload
+    await send(P.editor, up, bytes)
+    expect(await runIngest(up.fileId)).toEqual(['ready'])
+    expect(await hitIds('vermilion Pay button')).toEqual([up.fileId])
+    expect(await hitIds('checkout.png')).toContain(up.fileId)
+    expect(await readText(up.fileId)).toBe('Image checkout.png (PNG, 1440 × 900 pixels, 37 KB): look at it with view_knowledge_image.\n\nCheckout screen with the vermilion Pay button.')
+    const list = await w.call(P.viewer, 'GET', projectFiles())
+    expect(list.body.items.find((f: { id: string }) => f.id === up.fileId)).toMatchObject({ name: 'checkout.png', contentType: PNG, sizeBytes: bytes.byteLength, description: 'Checkout screen with the vermilion Pay button.' })
+    // the bytes download as they were uploaded
+    expect((await w.call(P.viewer, 'GET', `${file(up.fileId)}/versions/1/download`)).status).toBe(302)
+    // the audit row of the upload names the type, never the name or the description
+    const added = await auditRows(up.fileId, 'specs.knowledge.file_added')
+    expect(added.map((r) => r.details.content_type)).toEqual([PNG])
+    expect(JSON.stringify(added)).not.toContain('vermilion')
+  })
+
+  test('JPEG, GIF and both WebP kinds go ready, each with its size in pixels in its text', async () => {
+    for (const [name, type, pixels] of [
+      ['whiteboard.jpg', 'image/jpeg', 'JPEG, 800 × 600 pixels'],
+      ['diagram.gif', 'image/gif', 'GIF, 320 × 200 pixels'],
+      ['wireframe.webp', 'image/webp', 'WebP, 640 × 480 pixels'],
+      ['wireframe-lossless.webp', 'image/webp', 'WebP, 640 × 480 pixels'],
+    ] as const) {
+      const up = await uploaded(P.editor, projectFiles(), name, fixture(name), type)
+      expect(await runIngest(up.fileId)).toEqual(['ready'])
+      expect(await readText(up.fileId)).toContain(`Image ${name} (${pixels},`)
+    }
+  })
+
+  test('refusals: an image over 20 MB (413), a description on a PDF (400), an SVG (415), a description over 2,000 characters (400)', async () => {
+    const big = await w.call(P.editor, 'POST', projectFiles(), { files: [{ name: 'huge.png', contentType: PNG, sizeBytes: 20 * 1024 * 1024 + 1, sha256: 'a'.repeat(64) }] })
+    expect([big.status, big.body.error?.code, big.body.error?.details?.maxBytes]).toEqual([413, 'payload_too_large', 20 * 1024 * 1024])
+    // exactly 20 MB is accepted
+    const edge = await w.call(P.editor, 'POST', projectFiles(), { files: [{ name: 'edge.png', contentType: PNG, sizeBytes: 20 * 1024 * 1024, sha256: 'b'.repeat(64) }] })
+    expect(edge.status).toBe(201)
+    const pdf = await w.call(P.editor, 'POST', projectFiles(), { files: [{ ...describeFile('described.pdf', fixture('rate-limits.pdf'), 'application/pdf'), description: 'A PDF' }] })
+    expect([pdf.status, pdf.body.error?.code, pdf.body.error?.details?.[0]?.path]).toEqual([400, 'validation_failed', 'body.files.0.description'])
+    const svg = await w.call(P.editor, 'POST', projectFiles(), { files: [describeFile('logo.svg', text('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'image/svg+xml')] })
+    expect([svg.status, svg.body.error?.code]).toEqual([415, 'unsupported_media_type'])
+    const long = await w.call(P.editor, 'POST', projectFiles(), { files: [{ ...describeFile('long.png', fixture('diagram.gif'), PNG), description: 'x'.repeat(2001) }] })
+    expect([long.status, long.body.error?.code]).toEqual([400, 'validation_failed'])
+    // nothing of the refused requests was kept
+    expect(await w.t.admin`select 1 from knowledge_files where org_id = ${A} and name in ('huge.png', 'described.pdf', 'logo.svg', 'long.png')`).toHaveLength(0)
+  })
+
+  test('bytes that are not the declared type (a JPEG sent as PNG, a PDF sent as WebP) fail convert_error and are not searchable', async () => {
+    const jpegAsPng = await uploaded(P.editor, projectFiles(), 'not-really.png', fixture('whiteboard.jpg'), PNG)
+    expect(await runIngest(jpegAsPng.fileId)).toEqual(['failed'])
+    const pdfAsWebp = await uploaded(P.editor, projectFiles(), 'not-really.webp', fixture('rate-limits.pdf'), 'image/webp')
+    expect(await runIngest(pdfAsWebp.fileId)).toEqual(['failed'])
+    const detail = await w.call(P.viewer, 'GET', file(jpegAsPng.fileId))
+    expect(detail.body.file).toMatchObject({ status: 'failed', failedReason: 'convert_error' })
+    expect(await hitIds('not-really')).toEqual([])
+  })
+
+  test('describing an image: Ready goes back to processing and is indexed again; the old text leaves search; Viewers 403, a PDF 400', async () => {
+    const up = await uploaded(P.editor, projectFiles(), 'board.jpg', fixture('whiteboard.jpg'), 'image/jpeg')
+    expect(await runIngest(up.fileId)).toEqual(['ready'])
+    expect((await w.call(P.viewer, 'PATCH', file(up.fileId), { description: 'nope' })).status).toBe(403)
+    expect((await w.call(P.outsider, 'PATCH', `${org(c.orgB.id)}/knowledge/${up.fileId}`, { description: 'nope' })).status).toBe(404)
+    const first = await w.call(P.editor, 'PATCH', file(up.fileId), { description: 'Saffron sprint plan on the whiteboard.' })
+    expect([first.status, first.body.file?.status, first.body.file?.description]).toEqual([200, 'processing', 'Saffron sprint plan on the whiteboard.'])
+    // until the job runs the old text is still found (nothing to find here: it had no description)
+    expect(await runIngest(up.fileId)).toEqual(['ready'])
+    expect(await hitIds('saffron sprint')).toEqual([up.fileId])
+    const second = await w.call(P.editor, 'PATCH', file(up.fileId), { description: 'Indigo retro notes.' })
+    expect(second.body.file.status).toBe('processing')
+    expect(await runIngest(up.fileId)).toEqual(['ready'])
+    expect(await hitIds('saffron sprint')).toEqual([])
+    expect(await hitIds('indigo retro')).toEqual([up.fileId])
+    // the same description again changes nothing and converts nothing
+    const same = await w.call(P.editor, 'PATCH', file(up.fileId), { description: 'Indigo retro notes.' })
+    expect(same.body.file.status).toBe('ready')
+    expect(await runIngest(up.fileId)).toEqual([])
+    // removing it: the text is the image's line alone
+    const removed = await w.call(P.editor, 'PATCH', file(up.fileId), { description: null })
+    expect(removed.body.file).toMatchObject({ status: 'processing', description: null })
+    await runIngest(up.fileId)
+    expect(await readText(up.fileId)).toBe('Image board.jpg (JPEG, 800 × 600 pixels, 10 KB): look at it with view_knowledge_image.')
+    const rows = await auditRows(up.fileId, 'specs.knowledge.file_described')
+    expect(rows.map((r) => r.details)).toEqual([
+      { project_id: projectA, described: true },
+      { project_id: projectA, described: true },
+      { project_id: projectA, described: false },
+    ])
+    expect(JSON.stringify(rows)).not.toContain('Indigo')
+    const note = await w.call(P.editor, 'POST', `${projectFiles()}/notes`, { name: 'describe-me.md', markdown: '# A note' })
+    const onNote = await w.call(P.editor, 'PATCH', file(note.body.file.id), { description: 'A note' })
+    expect([onNote.status, onNote.body.error?.code]).toEqual([400, 'validation_failed'])
+    expect((await w.call(P.editor, 'PATCH', file(up.fileId), {})).status).toBe(400)
+  })
+
+  test('renaming an image indexes it again under its new name; describing it while it is processing is kept by the job', async () => {
+    const up = await uploaded(P.editor, projectFiles(), 'before.gif', fixture('diagram.gif'), 'image/gif')
+    // still processing (its job has not run): the description is stored, and the job reads it when it finishes
+    const early = await w.call(P.editor, 'PATCH', file(up.fileId), { description: 'Tangerine flow diagram.' })
+    expect([early.status, early.body.file.status]).toEqual([200, 'processing'])
+    expect(await runIngest(up.fileId)).toEqual(['ready'])
+    expect(await hitIds('tangerine flow')).toEqual([up.fileId])
+    const renamed = await w.call(P.editor, 'PATCH', file(up.fileId), { name: 'after.gif' })
+    expect(renamed.body.file).toMatchObject({ name: 'after.gif', status: 'processing' })
+    await runIngest(up.fileId)
+    expect(await readText(up.fileId)).toStartWith('Image after.gif (GIF, 320 × 200 pixels')
+  })
+
+  test('a secret in a description refuses the image; a clean description makes it Ready again', async () => {
+    const leaked = `Login screen. Use ghp_${'A1b2C3d4E5'.repeat(4)} for the demo.`
+    const res = await w.call(P.editor, 'POST', projectFiles(), { files: [{ ...describeFile('login.png', fixture('checkout-screen.png'), PNG), description: leaked }] })
+    const up = res.body.uploads[0] as Upload
+    await send(P.editor, up, fixture('checkout-screen.png'))
+    expect(await runIngest(up.fileId)).toEqual(['refused'])
+    const refused = (await w.call(P.viewer, 'GET', file(up.fileId))).body.file
+    expect(refused).toMatchObject({ status: 'refused', refused: { rule: expect.any(String), line: 3 } })
+    expect(await hitIds('login screen')).toEqual([])
+    const fixed = await w.call(P.editor, 'PATCH', file(up.fileId), { description: 'Login screen for the demo.' })
+    expect(fixed.body.file.status).toBe('processing')
+    expect(await runIngest(up.fileId)).toEqual(['ready'])
+    expect(await hitIds('login screen demo')).toEqual([up.fileId])
+  })
+
+  test('a new version without a description keeps the file\'s; one with a description replaces it', async () => {
+    const first = await w.call(P.editor, 'POST', projectFiles(), { files: [{ ...describeFile('flow.png', fixture('checkout-screen.png'), PNG), description: 'Version one.' }] })
+    await send(P.editor, first.body.uploads[0], fixture('checkout-screen.png'))
+    await runIngest(first.body.uploads[0].fileId)
+    const v2 = await uploaded(P.editor, projectFiles(), 'flow.png', fixture('checkout-screen.png'), PNG)
+    expect(v2.version).toBe(2)
+    await runIngest(v2.fileId)
+    expect((await w.call(P.viewer, 'GET', file(v2.fileId))).body.file.description).toBe('Version one.')
+    const v3 = await w.call(P.editor, 'POST', projectFiles(), { files: [{ ...describeFile('flow.png', fixture('checkout-screen.png'), PNG), description: 'Version three.' }] })
+    expect(v3.body.files[0]).toMatchObject({ currentVersion: 3, description: 'Version three.' })
   })
 })
 

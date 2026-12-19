@@ -10,6 +10,10 @@
  *    error marks the file `failed` with that reason and is not retried. A crash or an extract service that does not
  *    answer fails the attempt, and PLT-02 retries it (3 attempts; the last one marks the file `failed`,
  *    `convert_error`).
+ *    KB-1: an image is not converted. Its bytes must be the type it was uploaded as (`convert_error` otherwise), and
+ *    its text is one line naming the image (`imageText`: name, type, pixels, size) and the description its uploader
+ *    typed, both read in the job's last transaction (a rename or description during the job is not lost); the
+ *    secret check of step 3 runs on that text there.
  * 3. `findSecretsInContent` runs on the Markdown: a finding refuses the file (`refused`, the rule and the line, never
  *    the value), and nothing of it is searchable.
  * 4. The Markdown is chunked by headings (`chunker.ts`) and, in one transaction, the file's chunks are replaced by
@@ -29,7 +33,8 @@ import type { Counter, Histogram } from '../observability/metrics.ts'
 import { chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { ExtractError, type ExtractFailure, type KnowledgeExtractor } from './extractor.ts'
-import { versionsToPrune } from './limits.ts'
+import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
+import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { createPurgeHandler } from './purge.ts'
 import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB } from './queue.ts'
 
@@ -62,11 +67,40 @@ interface VersionRow {
   projectId: string | null
   objectId: string
   contentType: string
+  name: string
+  description: string | null
+}
+
+const IMAGE_KIND: Readonly<Record<string, string>> = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/gif': 'GIF', 'image/webp': 'WebP' }
+
+/** KB-1: what the ingest job knows of an image's bytes: they are the type it was uploaded as, and their size. */
+export interface CheckedImage {
+  info: ImageInfo
+  sizeBytes: number
+}
+
+/** KB-1: the image's bytes checked against its type, or `convert_error`. */
+export function checkImage(bytes: Uint8Array, contentType: string): CheckedImage {
+  const info = imageInfo(bytes)
+  if (!info || info.contentType !== contentType) throw new ExtractError('convert_error')
+  return { info, sizeBytes: bytes.byteLength }
+}
+
+/**
+ * KB-1: the text of an image, which has none of its own: a line naming it (type, pixels when the header says, size),
+ * then its description.
+ */
+export function imageText(image: CheckedImage, name: string, description: string | null): string {
+  const { info } = image
+  const pixels = info.width && info.height ? `, ${info.width} × ${info.height} pixels` : ''
+  const line = `Image ${name} (${IMAGE_KIND[info.contentType] ?? info.contentType}${pixels}, ${humanBytes(image.sizeBytes)}): look at it with view_knowledge_image.`
+  return description ? `${line}\n\n${description}` : line
 }
 
 async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<VersionRow | null> {
   const rows = await tx.named('knowledge.ingest.load')<VersionRow>`
-    select f.status, f.current_version as "currentVersion", f.project_id as "projectId", v.object_id as "objectId", v.content_type as "contentType"
+    select f.status, f.current_version as "currentVersion", f.project_id as "projectId", v.object_id as "objectId", v.content_type as "contentType",
+      f.name, f.description
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = ${version}
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
   return rows[0] ?? null
@@ -184,10 +218,12 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
     const started = performance.now()
     try {
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
-      let markdown: string
+      let markdown = ''
+      let image: CheckedImage | null = null
       try {
         const bytes = await readAll(await d.objects.read(orgId, row.objectId), d.config.fileMaxBytes)
-        markdown = (await d.extractor.extract(bytes, row.contentType, { signal: ctx.signal })).markdown
+        if (isKnowledgeImageType(row.contentType)) image = checkImage(bytes, row.contentType)
+        else markdown = (await d.extractor.extract(bytes, row.contentType, { signal: ctx.signal })).markdown
       } catch (err) {
         if (err instanceof ExtractError) return await finishFailed(err.reason)
         // A crash or an extract service that does not answer: PLT-02 retries; the last attempt fails the file.
@@ -197,6 +233,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
         }
         throw err
       }
+      if (image) return await finishImage(image)
       markdown = markdown.replace(/\u0000/g, '')
 
       const findings = findSecretsInContent(markdown)
@@ -240,6 +277,42 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
       return finished('ready', { chars: markdown.length, chunks: chunks.length, pruned: done.pruned })
     } finally {
       release()
+    }
+
+    /** KB-1: the image's text from its name and description as they are now, checked for secrets, then indexed. */
+    async function finishImage(checked: CheckedImage): Promise<IngestOutcome> {
+      const done = await db.withOrg(
+        orgId,
+        async (tx) => {
+          if (!(await stillProcessing(tx, fileId, version))) return null
+          const [now] = await tx.named('knowledge.ingest.image_text')<{ name: string; description: string | null }>`
+            select name, description from knowledge_files where id = ${fileId} and org_id = ${orgId}`
+          const text = imageText(checked, now?.name ?? row!.name, now?.description ?? null)
+          const first = findSecretsInContent(text)[0]
+          if (first) {
+            const line = first.line ?? 0
+            await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
+            await tx.named('knowledge.ingest.refused')`
+              update knowledge_files set status = 'refused', refused_reason = ${`${first.rule}:${line}`}, failed_reason = null, updated_at = now()
+              where id = ${fileId} and org_id = ${orgId}`
+            await d.auditSink?.record(
+              { action: 'specs.knowledge.file_refused', orgId, actor: { type: 'system', id: INGEST_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version, rule: first.rule, line } },
+              tx,
+            )
+            return { status: 'refused' as const, chars: text.length, chunks: 0, rule: first.rule, line }
+          }
+          const chunks = chunkMarkdown(text)
+          await replaceChunks(tx, { fileId, version, projectId: row!.projectId, chunks })
+          await tx.named('knowledge.ingest.ready')`
+            update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
+          return { status: 'ready' as const, chars: text.length, chunks: chunks.length, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
+        },
+        { name: 'knowledge.ingest.image' },
+      )
+      if (!done) return 'skipped'
+      const { status, ...fields } = done
+      if (status === 'refused') ctx.log.info('Knowledge file refused by the secret check', { event: 'knowledge.ingest_refused', file_id: fileId, version, rule: fields.rule, line: fields.line })
+      return finished(status, { chars: fields.chars, chunks: fields.chunks, ...('pruned' in fields ? { pruned: fields.pruned } : {}) })
     }
 
     function finished(status: 'ready' | 'refused' | 'failed', fields: Record<string, unknown>): IngestOutcome {

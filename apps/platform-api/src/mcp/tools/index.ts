@@ -2,7 +2,8 @@
  * The tools of the Specs MCP server (HND-01 step 4). `registerSpecsMcpTools` registers every module of
  * `SPECS_MCP_TOOL_MODULES` that the client's allow-list keeps (client-tools.ts), then answers `tools/call` through them
  * (tools/define.ts). SAG-02 added its two read tools (`search_knowledge`, `read_knowledge_file`), SAG-05 its read tool
- * `list_feedback_themes` and its write tool `submit_feedback`, SPC-14 its read tool `search_specs`; their names and
+ * `list_feedback_themes` and its write tool `submit_feedback`, SPC-14 its read tool `search_specs`, KB-1 its read tool
+ * `view_knowledge_image`; their names and
  * schemas are in `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -22,9 +23,10 @@ import { searchSpecsTool } from './search-specs.ts'
 import { submitFeedbackTool } from './submit-feedback.ts'
 import { suggestSpecChangeTool } from './suggest-spec-change.ts'
 import { updateWorkItemStatusTool } from './update-work-item-status.ts'
+import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
 import { whoamiTool } from './whoami.ts'
 
-/** The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools and SAG-05's two feedback tools, in the order `tools/list` names them. */
+/** The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool and SAG-05's two feedback tools, in the order `tools/list` names them. */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
   listProjectsTool,
@@ -35,6 +37,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   searchSpecsTool,
   searchKnowledgeTool,
   readKnowledgeFileTool,
+  viewKnowledgeImageTool,
   listFeedbackThemesTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,

@@ -269,6 +269,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets) and the MCP tools search_knowledge and read_knowledge_file (nothing found)',
   },
   {
+    key: 'specs.knowledge_images',
+    description:
+      "Knowledge images for the agent (KB-1): while off, view_knowledge_image answers an image's name, size and description without the image (notShown: disabled). Uploading images, their previews and their search keep working (specs.knowledge governs those).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/view-knowledge-image.ts (each call, per organisation)',
+  },
+  {
     key: 'specs.drift_checks',
     description:
       "Drift checks on pull requests (SAG-06): while off, a pull request event creates no check run, and checks already queued complete neutral with \"Drift checks are turned off for now\". specs.agent_drafting also stops the agent part (neutral, feature_disabled).",
