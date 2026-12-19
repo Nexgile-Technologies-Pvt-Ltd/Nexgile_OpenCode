@@ -395,6 +395,8 @@ address):
 | `/:KEY/s/:specSlug[/:kind]` | `SpecPage.tsx`: the spec's documents read-only until SPC-03's editor; `?thread=` keeps a comment link's thread for SPC-05 | |
 | `/:KEY/history` | `versions/ProjectHistoryPage.tsx` (SPC-06): the project's versions by day, filtered by spec, document (`?documentId=`), person, kind and dates; Open shows a version on its document | the server lists only documents the person can read |
 | `/:KEY/items/:itemKey` | WEB-01's placeholder naming SPC-10, once the project resolves | |
+| `/:KEY/tests` | `tests/TestCasesPage.tsx` (TST-1.2): the project's test cases with search, filters and grouping in the address, folding groups, bulk changes and the create dialog (`NewTestCaseDialog.tsx`); the tab shows while `specs.tests` is on | ticks and changes with `tests.write`, Delete with `tests.manage` |
+| `/:KEY/tests/cases/:n` | `tests/TestCasePage.tsx`: `TC-<n>` with its fields, steps, work items, criteria (picked with their text), files, discussion and history; saves carry the version (409: Reload and apply my change again) | read-only without `tests.write`; comments with `tests.comment` |
 
 - **Roles:** the pages never decide access. They show what the project's `allowed` (SPC-01's answer for the person)
   and PLT-04's `ROLE_ACTIONS` allow (`src/specs/permissions.ts`), and the server decides every request; a refusal reads
@@ -413,7 +415,8 @@ address):
 - **Organisation switch:** from a Specs page, the switcher goes to the other organisation's Specs home
   (`src/shell/org-switch.ts`).
 - **Tests:** `src/specs/__tests__/` (unit, with `react-dom/server`; `platform-calls.test.ts` on the real platform client
-  against a recorded `fetch`) and `e2e/specs/specs-projects.e2e.ts`. Specs journeys build their data with
+  against a recorded `fetch`), `src/specs/tests/__tests__/` (the Tests tab), `e2e/specs/specs-projects.e2e.ts` and
+  `e2e/specs/specs-tests.e2e.ts`. Specs journeys build their data with
   `e2e/specs/support/specs-fixtures.ts`: `specsTeam(browser, members)` (a fresh organisation with seeded people, each in
   a browser context of their own), `createProject`, `addProjectMember`, `createSpec`, `openSpec` and `specsPaths`.
 

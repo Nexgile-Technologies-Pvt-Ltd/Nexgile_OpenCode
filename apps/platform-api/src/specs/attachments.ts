@@ -1,5 +1,5 @@
 /**
- * Images and files attached to spec documents, comments and work items (SPC-17). The bytes are PLT-17 objects of the
+ * Images and files attached to spec documents, comments, work items (SPC-17) and test cases (TST-1). The bytes are PLT-17 objects of the
  * class `spec_attachment` (modules/storage/classes.ts); `spec_attachments` (migration 0066) says what each one belongs
  * to, its state and who added it.
  *
@@ -10,6 +10,7 @@
  * GET    /api/v1/orgs/:orgId/attachments/:attachmentId/html         specs.attachments.html (EDT-3)
  * DELETE /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.delete
  * GET    /api/v1/orgs/:orgId/work-items/:key/attachments            specs.attachments.listForItem
+ * GET    /api/v1/orgs/:orgId/test-cases/:caseId/attachments         specs.testCases.attachments (testing/routes.ts)
  * and each comment of SPC-05's thread payload lists its ready attachments (`attachmentsOfComments`).
  *
  * Rights. `authorize()` first resolves the project (the `spec_attachment` resolver: an attachment of a deleted document
@@ -19,16 +20,17 @@
  *   image to an approved document), and takes images, HTML prototypes and videos (EDT-3); a prototype or a video needs
  *   `specs.document.edit` too (it is added in Editing only, so not by a Commenter, nor to an approved document); a
  *   comment needs `specs.document.comment` on its document and must be the caller's own, not deleted; a work item needs
- *   `specs.workItem.write`;
- * - read: `specs.document.read` on the document (document and comment targets) or `specs.project.view` (work items);
- *   an attachment that is not `ready` is seen by its uploader only (404 for anyone else);
- * - delete: the uploader within 24 hours, or, after that, `specs.comment.moderate` (a comment's) and
- *   `specs.workItem.write` (a work item's); 403 otherwise.
+ *   `specs.workItem.write`; a live test case needs `tests.write` (testing/authz.ts), and answers 403 `feature_disabled`
+ *   while the organisation's `specs.tests` is off;
+ * - read: `specs.document.read` on the document (document and comment targets), `specs.project.view` (work items) or
+ *   `tests.read` (test cases); an attachment that is not `ready` is seen by its uploader only (404 for anyone else);
+ * - delete: the uploader within 24 hours, or, after that, `specs.comment.moderate` (a comment's),
+ *   `specs.workItem.write` (a work item's) and `tests.write` (a test case's); 403 otherwise.
  *
  * Upload. The type's own size limit first (`attachmentMaxBytes`: 10 MB, 5 MB for a prototype, 100 MB for a video; 413
  * `payload_too_large` with `details.maxBytes`). In one transaction: the target's row is locked (`for update`), the
- * per-target count is taken (20 per work item, 5 per comment, 200 images, prototypes and videos per document, not
- * counting deleted or refused ones: 422 `limit_reached`), PLT-17's
+ * per-target count is taken (20 per work item, 20 per test case, 5 per comment, 200 images, prototypes and videos per
+ * document, not counting deleted or refused ones: 422 `limit_reached`), PLT-17's
  * `createUpload` signs the PUT (its 413, 415 and 402 pass through; OPS-16's `cloud.uploads` gates this route), and the
  * row is written `uploading`. 60 uploads per person an hour (the route's rate limit, 429). After the browser's PUT and
  * `objects.complete`, storage.verify makes the object `ready` and the class's `onReady` enqueues
@@ -51,8 +53,8 @@
  *
  * Retention (`specs.attachments.sweep`, daily, batches of 500, resumable): deleted more than 30 days ago and unused (a
  * document image: no version and not the current text) → file and row deleted; `uploading` older than 24 hours and
- * `refused` older than a day → deleted; a comment that was deleted, or a work item that is gone, takes its attachments
- * with it; `spec_attachment` objects whose row is gone (a hard-deleted project's cascade) are deleted.
+ * `refused` older than a day → deleted; a comment or a test case that was deleted, or a work item that is gone, takes its
+ * attachments with it; `spec_attachment` objects whose row is gone (a hard-deleted project's cascade) are deleted.
  *
  * Observability: `specs_attachments_uploaded_total{type}`, `specs_attachments_refused_total{reason}`,
  * `specs_attachments_inspect_duration_seconds`; logs `specs.attachment.refused` (ids, reason, type, size) and
@@ -93,6 +95,7 @@ import { htmlNetworkReaches, inspectAttachment, VIDEO_HEAD_BYTES, type InspectVe
 import { allowedSpecsActions, findLiveProject, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
 import { findItem, itemResource, requireItem } from './work-items/records.ts'
+import { mayOnTests } from '../testing/authz.ts'
 
 export const INSPECT_JOB = 'specs.attachments.inspect'
 export const SWEEP_JOB = 'specs.attachments.sweep'
@@ -242,14 +245,32 @@ async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'tar
     return rows.length > 0
   }
   if (a.targetType === 'work_item') return (await findItem(tx, a.targetId)) !== null
+  if (a.targetType === 'test_case') return (await liveTestCase(tx, a.targetId)) !== null
   return true
+}
+
+/** A test case that is not deleted, with its project (locked for an upload's count). */
+async function liveTestCase(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string } | null> {
+  if (!UUID.test(id)) return null
+  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const rows = await tx.named('specs.attachments.test_case')<{ projectId: string }>`
+    select project_id as "projectId" from test_cases where id = ${id} and org_id = ${tx.orgId} and deleted_at is null ${lock}`
+  return rows[0] ?? null
+}
+
+/** The ready attachments of a live test case, oldest first (`specs.testCases.attachments`; the route checked `tests.read`). */
+export async function attachmentsOfTestCase(tx: OrgTx, caseId: string): Promise<AttachmentSummary[]> {
+  return (await readyAttachmentsOf(tx, 'test_case', [caseId])).get(caseId) ?? []
 }
 
 /** Throws 404 (or 403) unless `userId` may read the attachment's target now. */
 async function checkRead(tx: OrgTx, userId: string, a: AttachmentRow, check: SpecsCheck): Promise<void> {
   const actor = { userId, source: 'person' as const }
   if (a.targetType === 'work_item') await check(tx, actor, 'project.view', { projectId: a.projectId })
-  else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
+  else if (a.targetType === 'test_case') {
+    // a project role only: a document shared with someone (EDT-7) gives nothing on the project's test cases
+    if (!(await mayOnTests(tx, userId, a.projectId, 'tests.read'))) throw new ApiError('not_found')
+  } else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
 }
 
 /**
@@ -343,6 +364,7 @@ export function createAttachmentMetrics(registry: MetricsRegistry): AttachmentMe
 // ── activity ────────────────────────────────────────────────────────────────
 
 async function specIdOf(tx: OrgTx, a: AttachmentRow): Promise<string | null> {
+  if (a.targetType === 'test_case') return null
   const rows = a.documentId
     ? await tx.named('specs.attachments.spec_of_document')<{ specId: string | null }>`select spec_id as "specId" from spec_documents where id = ${a.documentId} and org_id = ${tx.orgId}`
     : await tx.named('specs.attachments.spec_of_item')<{ specId: string | null }>`select spec_id as "specId" from work_items where id = ${a.targetId} and org_id = ${tx.orgId}`
@@ -398,6 +420,7 @@ interface LockedTarget {
 
 const LIMITS: Record<AttachmentTargetType, { max: number; limit: string }> = {
   work_item: { max: ATTACHMENT_LIMITS.perWorkItem, limit: 'attachments_per_work_item' },
+  test_case: { max: ATTACHMENT_LIMITS.perTestCase, limit: 'attachments_per_test_case' },
   comment: { max: ATTACHMENT_LIMITS.perComment, limit: 'attachments_per_comment' },
   document: { max: ATTACHMENT_LIMITS.imagesPerDocument, limit: 'images_per_document' },
 }
@@ -426,6 +449,12 @@ async function lockTarget(tx: OrgTx, userId: string, projectId: string, targetTy
     await check(tx, actor, 'document.comment', { projectId, documentId: row.documentId })
     if (row.authorUserId !== userId) throw new ApiError('forbidden', 'Files can be attached to your own comments only.')
     return { documentId: row.documentId }
+  }
+  if (targetType === 'test_case') {
+    const found = await liveTestCase(tx, targetId, { forUpdate: true })
+    if (!found || found.projectId !== projectId) throw new ApiError('not_found')
+    if (!(await mayOnTests(tx, userId, projectId, 'tests.write'))) throw new ApiError('forbidden', 'You cannot attach files to this test case.')
+    return { documentId: null }
   }
   const item = await findItem(tx, targetId)
   if (!item || item.projectId !== projectId) throw new ApiError('not_found')
@@ -624,6 +653,11 @@ export async function sweepAttachments(env: { db: Db; objects: Pick<ObjectsServi
         (select a.org_id, a.id, 'orphaned', null from spec_attachments a
          where a.target_type = 'work_item' and a.status <> 'refused'
            and not exists (select 1 from work_items w where w.id = a.target_id and w.org_id = a.org_id)
+         limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'test_case' and a.status <> 'refused'
+           and not exists (select 1 from test_cases c where c.id = a.target_id and c.org_id = a.org_id and c.deleted_at is null)
          limit ${batch})`,
       { name: 'specs.attachments.sweep.due' },
     )
@@ -810,8 +844,11 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         if (body.targetType === 'document' && !isDocumentAttachmentType(body.contentType)) {
           throw new ApiError('unsupported_media_type', 'A document takes images, HTML prototypes and videos; attach other files to a comment or a work item.', { details: { accepted: [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_EMBED_TYPES] } })
         }
+        if (body.targetType === 'test_case' && !deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: actor.userId })) {
+          throw new ApiError('feature_disabled', 'Tests are turned off for now in this organisation.', { details: { flag: 'specs.tests' } })
+        }
         if (body.targetType !== 'document' && isAttachmentEmbedType(body.contentType)) {
-          throw new ApiError('unsupported_media_type', 'HTML prototypes and videos go into a document, not onto a comment or a work item.', { details: { accepted: [...ATTACHMENT_CONTENT_TYPES] } })
+          throw new ApiError('unsupported_media_type', 'HTML prototypes and videos go into a document, not onto a comment, a work item or a test case.', { details: { accepted: [...ATTACHMENT_CONTENT_TYPES] } })
         }
         // each type's own limit (the class takes up to the largest, a video's)
         const maxBytes = attachmentMaxBytes(body.contentType)
@@ -938,10 +975,15 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         if (a.deletedAt) return undefined
         const own = a.createdBy === actor.userId && deps.now() - a.createdAt.getTime() <= ATTACHMENT_LIMITS.deleteWindowHours * HOUR_MS
         if (!own) {
-          const project = await findLiveProject(tx, a.projectId)
-          const allowed = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
-          const moderates: SpecsAction | null = a.targetType === 'comment' ? 'comment.moderate' : a.targetType === 'work_item' ? 'workItem.write' : null
-          if (!moderates || !allowed.includes(moderates)) {
+          let may: boolean
+          if (a.targetType === 'test_case') may = await mayOnTests(tx, actor.userId, a.projectId, 'tests.write')
+          else {
+            const project = await findLiveProject(tx, a.projectId)
+            const allowed = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
+            const moderates: SpecsAction | null = a.targetType === 'comment' ? 'comment.moderate' : a.targetType === 'work_item' ? 'workItem.write' : null
+            may = moderates !== null && allowed.includes(moderates)
+          }
+          if (!may) {
             throw new ApiError('forbidden', a.createdBy === actor.userId ? 'Your attachment is more than 24 hours old: ask someone who moderates it to delete it.' : 'You cannot delete this attachment.')
           }
         }

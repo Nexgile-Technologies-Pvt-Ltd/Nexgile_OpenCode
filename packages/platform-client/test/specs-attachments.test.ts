@@ -91,6 +91,9 @@ describe('the create request', () => {
   test('a whole request parses', () => {
     expect(CreateAttachmentRequest.parse(ok)).toEqual(ok)
     expect(CreateAttachmentRequest.parse({ ...ok, targetType: 'work_item', name: 'server.log', contentType: 'text/plain' }).targetType).toBe('work_item')
+    // TST-1.2: a test case takes files as a work item does, 20 of them
+    expect(CreateAttachmentRequest.parse({ ...ok, targetType: 'test_case', name: 'steps.pdf', contentType: 'application/pdf' }).targetType).toBe('test_case')
+    expect(ATTACHMENT_LIMITS.perTestCase).toBe(20)
   })
 
   test('names: 1 to 200 characters, no control character or line break', () => {
@@ -105,6 +108,7 @@ describe('the create request', () => {
     const bad: Array<Record<string, unknown>> = [
       { ...ok, extra: 1 },
       { ...ok, targetType: 'project' },
+      { ...ok, targetType: 'test_run' },
       { ...ok, targetId: 'not-an-id' },
       { ...ok, sizeBytes: 0 },
       { ...ok, sizeBytes: -1 },

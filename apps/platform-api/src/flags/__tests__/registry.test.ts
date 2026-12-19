@@ -81,6 +81,7 @@ describe('the registry', () => {
       'specs.testCases.history': 'specs.tests',
       'specs.testCases.comments': 'specs.tests',
       'specs.testCases.comment': 'specs.tests',
+      'specs.testCases.attachments': 'specs.tests',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

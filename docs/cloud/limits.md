@@ -334,6 +334,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.shares.mineGet` (GET /api/v1/orgs/:orgId/shared-documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.put` (PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
+| `specs.skills.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skills.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -358,6 +360,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.testCases.attachments` (GET /api/v1/orgs/:orgId/test-cases/:caseId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.bulk` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/bulk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.comment` (POST /api/v1/orgs/:orgId/test-cases/:caseId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.comments` (GET /api/v1/orgs/:orgId/test-cases/:caseId/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |

@@ -1,0 +1,354 @@
+/**
+ * The Tests tab of a project (TST-1 step 7), the web app's side without React: what the list, the create dialog and the
+ * case page share.
+ *
+ * - The list's filters live in the address (`?q=&status=&assignee=&label=&workItem=&criterion=&group=`), so a filtered
+ *   list can be shared and the requirements page links to the cases of one criterion (`?criterion=cart:2.3`).
+ * - The steps editor works on a list of drafts with a local id each, so React keeps a step's fields when a step above it
+ *   moves or goes; `stepsOf` gives the API its `{ action, expected }` list back.
+ * - `caseFaults` is the API's own check (`checkTestCaseFields`) with each problem as a sentence of the page, so the
+ *   dialog and the page refuse what the API would refuse before sending it.
+ * - A save sends the `version` the page read; on `version_conflict` the page keeps the person's change and offers to
+ *   reload the case and apply it again (`reapplyCase`).
+ */
+import {
+  checkTestCaseFields,
+  TEST_CASE_GROUPS,
+  TEST_CASE_STATUSES,
+  TEST_LIMITS,
+  type TestCase,
+  type TestCaseEvent,
+  type TestEventSource,
+  type TestCaseGroup,
+  type TestCaseStatus,
+  type TestCaseSummary,
+  type TestFieldProblem,
+  type TestsAction,
+  type TestStep,
+} from '@nexgile/platform-client'
+
+/** The list reads this many cases a page (the API's largest). */
+export const CASES_PAGE = 100
+
+export const STATUS_KEYS: Readonly<Record<TestCaseStatus, string>> = {
+  draft: 'specs.tests.status.draft',
+  active: 'specs.tests.status.active',
+  deprecated: 'specs.tests.status.deprecated',
+}
+
+/** Who made a case, a change or a comment, when it was not a person in the web app (`mcp` names its client). */
+export const SOURCE_KEYS: Readonly<Record<TestEventSource, string>> = {
+  person: 'specs.tests.source.person',
+  agent: 'specs.tests.source.agent',
+  automation: 'specs.tests.source.automation',
+  mcp: 'specs.tests.source.mcp',
+  api: 'specs.tests.source.api',
+  system: 'specs.tests.source.system',
+}
+
+export const GROUP_KEYS: Readonly<Record<TestCaseGroup, string>> = {
+  none: 'specs.tests.list.groupNone',
+  status: 'specs.tests.list.groupStatus',
+  assignee: 'specs.tests.list.groupAssignee',
+  label: 'specs.tests.list.groupLabel',
+}
+
+/** What the person may do on the project's test cases. */
+export interface TestsRights {
+  read: boolean
+  comment: boolean
+  write: boolean
+  manage: boolean
+}
+
+export function testsRights(allowed: readonly TestsAction[] | readonly string[]): TestsRights {
+  const has = (a: TestsAction) => (allowed as readonly string[]).includes(a)
+  return { read: has('tests.read'), comment: has('tests.comment'), write: has('tests.write'), manage: has('tests.manage') }
+}
+
+// ---- the list's filters, in the address ----
+
+export interface CaseFilters {
+  q: string
+  status: TestCaseStatus | null
+  /** `me`, `none` or a person's id. */
+  assignee: string | null
+  /** A label's id. */
+  label: string | null
+  /** A work item's key. */
+  workItem: string | null
+  /** `cart:2.3`. */
+  criterion: string | null
+  group: TestCaseGroup
+}
+
+export const NO_FILTERS: CaseFilters = { q: '', status: null, assignee: null, label: null, workItem: null, criterion: null, group: 'none' }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
+const CRITERION = /^[a-z0-9][a-z0-9-]{0,63}:[A-Za-z0-9][A-Za-z0-9._:-]{0,31}$/
+
+/** The filters of an address's query (`?status=active&group=label`); anything the API would refuse is left out. */
+export function filtersOf(search: string): CaseFilters {
+  const p = new URLSearchParams(search)
+  const status = p.get('status')
+  const assignee = p.get('assignee')
+  const label = p.get('label')
+  const workItem = p.get('workItem')
+  const criterion = p.get('criterion')
+  const group = p.get('group')
+  return {
+    q: [...(p.get('q') ?? '')].slice(0, TEST_LIMITS.queryChars).join(''),
+    status: status && (TEST_CASE_STATUSES as readonly string[]).includes(status) ? (status as TestCaseStatus) : null,
+    assignee: assignee && (assignee === 'me' || assignee === 'none' || UUID.test(assignee)) ? assignee : null,
+    label: label && UUID.test(label) ? label : null,
+    workItem: workItem && ITEM_KEY.test(workItem) ? workItem : null,
+    criterion: criterion && CRITERION.test(criterion) ? criterion : null,
+    group: group && (TEST_CASE_GROUPS as readonly string[]).includes(group) ? (group as TestCaseGroup) : 'none',
+  }
+}
+
+/** The address's query for the filters (empty ones left out), with its `?`, or '' for none. */
+export function filtersSearch(f: CaseFilters): string {
+  const p = new URLSearchParams()
+  if (f.q.trim()) p.set('q', f.q.trim())
+  if (f.status) p.set('status', f.status)
+  if (f.assignee) p.set('assignee', f.assignee)
+  if (f.label) p.set('label', f.label)
+  if (f.workItem) p.set('workItem', f.workItem)
+  if (f.criterion) p.set('criterion', f.criterion)
+  if (f.group !== 'none') p.set('group', f.group)
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+/** The list route's query for the filters (and a page's cursor). */
+export function listQuery(f: CaseFilters, cursor?: string | null): Record<string, string | number> {
+  return {
+    limit: CASES_PAGE,
+    ...(f.q.trim() ? { q: f.q.trim() } : {}),
+    ...(f.status ? { status: f.status } : {}),
+    ...(f.assignee ? { assignee: f.assignee } : {}),
+    ...(f.label ? { label: f.label } : {}),
+    ...(f.workItem ? { workItem: f.workItem } : {}),
+    ...(f.criterion ? { criterion: f.criterion } : {}),
+    ...(f.group !== 'none' ? { groupBy: f.group } : {}),
+    ...(cursor ? { cursor } : {}),
+  }
+}
+
+export function hasFilters(f: CaseFilters): boolean {
+  return f.q.trim() !== '' || f.status !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null
+}
+
+// ---- grouping ----
+
+export interface CaseGroup {
+  /** A status, a person's id or a label's id; null: no assignee, no label. */
+  value: string | null
+  /** The group's size on every page (from the API's `groups`), or the cases shown when it did not say. */
+  count: number
+  items: TestCaseSummary[]
+}
+
+/**
+ * The cases shown, by the list's grouping: statuses in their order, people and labels in the order the API counted
+ * them (the most first), "no assignee" or "no label" last. A case with two labels is in both groups. Groups the API
+ * counted but that have no case on the pages read so far are kept (empty), so the headings do not jump as pages load.
+ */
+export function groupCases(items: readonly TestCaseSummary[], group: TestCaseGroup, counts: readonly { value: string | null; count: number }[]): CaseGroup[] {
+  if (group === 'none') return [{ value: null, count: items.length, items: [...items] }]
+  const valuesOf = (c: TestCaseSummary): Array<string | null> => {
+    if (group === 'status') return [c.status]
+    if (group === 'assignee') return [c.defaultAssignee?.id ?? null]
+    return c.labels.length ? c.labels.map((l) => l.id) : [null]
+  }
+  const byValue = new Map<string | null, TestCaseSummary[]>()
+  for (const c of items) for (const v of valuesOf(c)) byValue.set(v, [...(byValue.get(v) ?? []), c])
+  const order: Array<string | null> =
+    group === 'status' ? [...TEST_CASE_STATUSES] : [...counts.filter((g) => g.value !== null).map((g) => g.value), ...[...byValue.keys()].filter((v) => v !== null)]
+  const seen = new Set<string | null>()
+  const out: CaseGroup[] = []
+  const counted = new Map(counts.map((g) => [g.value, g.count]))
+  for (const v of [...order, null]) {
+    if (seen.has(v)) continue
+    seen.add(v)
+    const list = byValue.get(v) ?? []
+    const count = counted.get(v) ?? list.length
+    if (count === 0 && list.length === 0) continue
+    out.push({ value: v, count, items: list })
+  }
+  return out
+}
+
+// ---- the steps editor ----
+
+export interface StepDraft extends TestStep {
+  /** The editor's own id (never sent). */
+  key: string
+}
+
+let stepSeq = 0
+export function newStep(step: Partial<TestStep> = {}): StepDraft {
+  stepSeq += 1
+  return { key: `step-${stepSeq}`, action: step.action ?? '', expected: step.expected ?? '' }
+}
+
+export function draftsOf(steps: readonly TestStep[]): StepDraft[] {
+  return steps.map((s) => newStep(s))
+}
+
+export function stepsOf(drafts: readonly StepDraft[]): TestStep[] {
+  return drafts.map(({ action, expected }) => ({ action, expected }))
+}
+
+/** The steps with the one at `index` moved by `by` (-1 up, 1 down); unchanged at an end. */
+export function moveStep<T>(steps: readonly T[], index: number, by: -1 | 1): T[] {
+  const to = index + by
+  if (index < 0 || index >= steps.length || to < 0 || to >= steps.length) return [...steps]
+  const out = [...steps]
+  const [moved] = out.splice(index, 1)
+  out.splice(to, 0, moved as T)
+  return out
+}
+
+export function removeStep<T>(steps: readonly T[], index: number): T[] {
+  return steps.filter((_, i) => i !== index)
+}
+
+export function sameSteps(a: readonly TestStep[], b: readonly TestStep[]): boolean {
+  return a.length === b.length && a.every((s, i) => s.action === b[i]!.action && s.expected === b[i]!.expected)
+}
+
+// ---- checks before sending ----
+
+export interface CaseFault {
+  /** `title`, `description`, `preconditions`, `steps`, `steps.2.action`, … (without `body.`). */
+  field: string
+  key: string
+  values?: Record<string, string | number>
+}
+
+const RULE_KEYS: Readonly<Record<TestFieldProblem['rule'], string>> = {
+  required: 'specs.tests.errors.required',
+  max_chars: 'specs.tests.errors.tooLong',
+  control_characters: 'specs.tests.errors.controlCharacters',
+  single_line: 'specs.tests.errors.singleLine',
+  min_items: 'specs.tests.errors.noStep',
+  max_items: 'specs.tests.errors.tooManySteps',
+}
+
+/** The API's check of the fields given, each problem as a sentence (an i18n key and its values). */
+export function caseFaults(fields: { title?: string; description?: string; preconditions?: string; steps?: readonly TestStep[] }): CaseFault[] {
+  return checkTestCaseFields(fields).map((p) => ({ field: p.field.replace(/^body\./, ''), key: RULE_KEYS[p.rule], ...(p.max !== undefined ? { values: { max: p.max } } : {}) }))
+}
+
+/** The fault of one field, with an API answer's `details` (422 `invalid_test_case`) as a fault too. */
+export function faultOf(faults: readonly CaseFault[], field: string): CaseFault | undefined {
+  return faults.find((f) => f.field === field)
+}
+
+/** A 422 `invalid_test_case` (or 400 `validation_failed`) answer's problems as faults, or [] for any other failure. */
+export function faultsOfError(error: unknown): CaseFault[] {
+  const details = (error as { details?: unknown; code?: string } | null)?.details as { field?: unknown; rule?: unknown; max?: unknown; problems?: unknown } | undefined
+  if (!details || typeof details !== 'object') return []
+  const list: unknown[] = Array.isArray(details.problems) ? details.problems : [details]
+  const out: CaseFault[] = []
+  for (const p of list) {
+    const field = (p as { field?: unknown }).field
+    const rule = (p as { rule?: unknown }).rule
+    if (typeof field !== 'string' || typeof rule !== 'string') continue
+    const key = (RULE_KEYS as Record<string, string>)[rule] ?? (rule === 'not_in_project' ? 'specs.tests.errors.notInProject' : rule === 'not_a_writer' ? 'specs.tests.errors.notAWriter' : 'specs.tests.errors.invalid')
+    const max = (p as { max?: unknown }).max
+    out.push({ field: field.replace(/^body\./, ''), key, ...(typeof max === 'number' ? { values: { max } } : {}) })
+  }
+  return out
+}
+
+// ---- changes of the case page ----
+
+/** One change of the case page: the fields it sends (without `version`). */
+export type CaseChange = Partial<{
+  title: string
+  description: string
+  preconditions: string
+  steps: TestStep[]
+  status: TestCaseStatus
+  defaultAssigneeId: string | null
+  labels: string[]
+  workItems: string[]
+  criteria: string[]
+}>
+
+/** The change sent again on top of the case as it is now (after a `version_conflict`). */
+export function reapplyCase(change: CaseChange, fresh: Pick<TestCase, 'version'>): CaseChange & { version: number } {
+  return { ...change, version: fresh.version }
+}
+
+// ---- history ----
+
+const FIELD_KEYS: Readonly<Record<string, string>> = {
+  created: 'specs.tests.history.created',
+  title: 'specs.tests.history.title',
+  description: 'specs.tests.history.description',
+  preconditions: 'specs.tests.history.preconditions',
+  steps: 'specs.tests.history.steps',
+  status: 'specs.tests.history.status',
+  defaultAssignee: 'specs.tests.history.defaultAssignee',
+  labels: 'specs.tests.history.labels',
+  workItems: 'specs.tests.history.workItems',
+  criteria: 'specs.tests.history.criteria',
+  deleted: 'specs.tests.history.deleted',
+}
+
+/** How the history names a status and a person (the page passes its translations and the project's members). */
+export interface HistoryWords {
+  status(status: string): string
+  person(userId: string): string
+}
+
+const PLAIN_WORDS: HistoryWords = { status: (s) => s, person: (id) => id }
+
+/**
+ * A history row as a sentence: its i18n key and values. Markdown fields are named, never quoted (the API keeps their
+ * length only); steps by their count; a status and a person in the page's words; lists joined with commas.
+ */
+export function historyLine(e: Pick<TestCaseEvent, 'field' | 'old' | 'new'>, words: HistoryWords = PLAIN_WORDS): { key: string; values: Record<string, string> } {
+  const key = FIELD_KEYS[e.field] ?? 'specs.tests.history.other'
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(', ') : '')
+  const text = (v: unknown) => (typeof v === 'string' ? v : '')
+  if (e.field === 'created') {
+    const status = (e.new as { status?: unknown } | null)?.status
+    return { key, values: { status: typeof status === 'string' ? words.status(status) : '' } }
+  }
+  if (e.field === 'status') return { key, values: { from: words.status(text(e.old)), to: words.status(text(e.new)) } }
+  if (e.field === 'title') return { key, values: { from: text(e.old), to: text(e.new) } }
+  if (e.field === 'steps') {
+    const count = (v: unknown) => String((v as { count?: unknown } | null)?.count ?? 0)
+    return { key, values: { from: count(e.old), to: count(e.new) } }
+  }
+  if (e.field === 'defaultAssignee') {
+    const to = text(e.new)
+    return to ? { key, values: { to: words.person(to) } } : { key: 'specs.tests.history.defaultAssigneeNone', values: {} }
+  }
+  if (e.field === 'labels' || e.field === 'workItems' || e.field === 'criteria') return { key, values: { from: list(e.old) || '—', to: list(e.new) || '—' } }
+  return { key, values: { field: e.field } }
+}
+
+/** A comment's mention of a project member, as SPC-05 writes it. */
+export function mentionOf(userId: string, name: string): string {
+  return `@[${name.replace(/[[\]()]/g, '')}](user:${userId})`
+}
+
+/** Labels typed as a comma-separated line: trimmed, empty ones left out, each once (compared without case). */
+export function parseLabelLine(line: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of line.split(',')) {
+    const name = raw.trim()
+    if (!name || seen.has(name.toLowerCase())) continue
+    seen.add(name.toLowerCase())
+    out.push(name)
+  }
+  return out
+}

@@ -1,7 +1,7 @@
 /**
- * The **Attachments** section of a work item's page (SPC-17 step 6): the item's files (at most 20), each a link that
- * downloads it with its size and who attached it; **Attach file** and **Delete** for people who may change the item
- * (`workItem.write`).
+ * The **Attachments** section of a work item's page (SPC-17 step 6) and of a test case's page (TST-1.2,
+ * `targetType="test_case"`): the files (at most 20), each a link that downloads it with its size and who attached it;
+ * **Attach file** and **Delete** for people who may change the item (`workItem.write`) or the case (`tests.write`).
  *
  * Each picked file is uploaded with `uploadAttachment` (images, PDFs and text files up to 10 MB); its row says how far
  * it is, then "Checking…" while the server inspects it, and a failure keeps the row with its sentence, Retry when the
@@ -132,8 +132,27 @@ interface Running {
   attachmentId?: string
 }
 
-/** The section with its list and uploads. */
-export function ItemAttachments({ orgId, projectId, itemId, itemKey, canWrite, client }: { orgId: string; projectId: string; itemId: string; itemKey: string; canWrite: boolean; client: SpecsClient }) {
+/**
+ * The section with its list and uploads. `itemId` is the work item's or the test case's id; a work item's list is read by
+ * its key, a test case's by its id.
+ */
+export function ItemAttachments({
+  orgId,
+  projectId,
+  itemId,
+  itemKey,
+  canWrite,
+  client,
+  targetType = 'work_item',
+}: {
+  orgId: string
+  projectId: string
+  itemId: string
+  itemKey: string
+  canWrite: boolean
+  client: SpecsClient
+  targetType?: 'work_item' | 'test_case'
+}) {
   const [items, setItems] = useState<AttachmentSummary[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [uploads, setUploads] = useState<ItemUpload[]>([])
@@ -146,12 +165,15 @@ export function ItemAttachments({ orgId, projectId, itemId, itemKey, canWrite, c
   const load = useCallback(async () => {
     setLoadFailed(false)
     try {
-      const list = await client.call('specs.attachments.listForItem', { params: { orgId, key: itemKey } })
+      const list =
+        targetType === 'test_case'
+          ? await client.call('specs.testCases.attachments', { params: { orgId, caseId: itemId } })
+          : await client.call('specs.attachments.listForItem', { params: { orgId, key: itemKey } })
       if (alive.current) setItems(list.items)
     } catch {
       if (alive.current) setLoadFailed(true)
     }
-  }, [client, itemKey, orgId])
+  }, [client, itemId, itemKey, orgId, targetType])
 
   useEffect(() => {
     alive.current = true
@@ -170,7 +192,7 @@ export function ItemAttachments({ orgId, projectId, itemId, itemKey, canWrite, c
     const r = running.current.get(id)
     if (!r) return
     try {
-      const ready = await uploadAttachment({ client }, { orgId, projectId, targetType: 'work_item', targetId: itemId }, r.file, {
+      const ready = await uploadAttachment({ client }, { orgId, projectId, targetType, targetId: itemId }, r.file, {
         signal: r.controller.signal,
         idempotencyKey: r.key,
         onProgress: (event) => alive.current && setUpload(id, event.phase === 'checking' ? { phase: 'checking' } : { phase: 'uploading', percent: event.percent ?? 0 }),

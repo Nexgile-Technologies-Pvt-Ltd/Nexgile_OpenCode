@@ -6,6 +6,8 @@
  * - suggestion, review and phase types (SPC-04, SPC-07), and any other type naming a spec: the document
  *   `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>`, or the spec without a document kind;
  * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
+ * - test case types (TST-1, `specs.test_case.*`): `/o/<slug>/specs/<KEY>/tests/cases/<n>` from the payload's `caseKey`
+ *   (`TC-<n>`), or the project's test cases;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -18,7 +20,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, isAutomationId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, projectPath, specPath, specsHomePath, workItemPath } from './paths'
+import { automationPath, automationsPath, isAutomationId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, projectPath, specPath, specsHomePath, testCasePath, testsPath, workItemPath } from './paths'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -30,6 +32,10 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.work_item.')) {
     const itemKey = payloadString(item, 'itemKey')
     return itemKey && isItemKeyOf(key, itemKey) ? workItemPath(org.slug, key, itemKey) : home
+  }
+  if (item.type.startsWith('specs.test_case.')) {
+    const number = /^TC-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'caseKey') ?? '')?.[1]
+    return number ? testCasePath(org.slug, key, Number(number)) : testsPath(org.slug, key)
   }
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home

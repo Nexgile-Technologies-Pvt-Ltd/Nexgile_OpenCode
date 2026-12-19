@@ -1,0 +1,162 @@
+/**
+ * Pieces the Tests pages share (TST-1.2): the sub-tabs (**Test cases**; TST-3 adds **Test runs**), a case's status
+ * badge, its labels, the steps editor of the create dialog and the case page, and a case's problem notice.
+ */
+import { useId, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { TEST_LIMITS, type TestCaseStatus, type WorkItemLabel } from '@nexgile/platform-client'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { ShellLink } from '../components/parts'
+import { testsPath } from '../paths'
+import type { TestsProblem } from './errors'
+import { faultOf, moveStep, newStep, removeStep, STATUS_KEYS, type CaseFault, type StepDraft } from './model'
+
+export const FIELD = 'h-8 w-full rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
+export const AREA = 'min-h-20 w-full rounded-md border border-border bg-background p-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
+export const LABEL = 'text-label-sm font-medium'
+
+/** The Tests tab's sub-tabs. */
+export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | null }) {
+  const { t } = useTranslation()
+  const links = [{ id: 'cases' as const, label: t('specs.tests.nav.cases'), href: testsPath(orgSlug, projectKey) }]
+  return (
+    <nav aria-label={t('specs.tests.nav.label')} data-tests-nav="">
+      <ul className="flex gap-1">
+        {links.map((link) => (
+          <li key={link.id}>
+            <ShellLink
+              href={link.href}
+              aria-current={link.id === current ? 'page' : undefined}
+              data-tests-nav-link={link.id}
+              className={`block rounded-md px-3 py-1 text-label-sm no-underline ${link.id === current ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/70 hover:bg-foreground/[0.04] hover:text-foreground'}`}
+            >
+              {link.label}
+            </ShellLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+export function CaseStatusBadge({ status }: { status: TestCaseStatus }) {
+  const { t } = useTranslation()
+  const tone = status === 'active' ? 'border-accent/50 bg-accent/10' : status === 'deprecated' ? 'border-border text-foreground/70 line-through decoration-foreground/40' : 'border-border bg-foreground/[0.04]'
+  return <span className={`inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${tone}`} data-case-status={status}>{t(STATUS_KEYS[status])}</span>
+}
+
+/** A case's labels as plain-text chips (a name is never markup). */
+export function LabelChips({ labels, children }: { labels: readonly Pick<WorkItemLabel, 'id' | 'name'>[]; children?: (label: Pick<WorkItemLabel, 'id' | 'name'>) => ReactNode }) {
+  if (labels.length === 0) return null
+  return (
+    <ul className="flex flex-wrap gap-1" data-case-labels="">
+      {labels.map((l) => (
+        <li key={l.id} className="inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-case-label={l.name}>
+          <span className="min-w-0 truncate">{l.name}</span>
+          {children?.(l)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A field's sentence under it, linked to the field with `aria-describedby`. */
+export function FieldFault({ id, fault }: { id: string; fault: CaseFault | undefined }) {
+  const { t } = useTranslation()
+  if (!fault) return null
+  return <p id={id} className="text-label-sm text-destructive" data-case-fault={fault.field}>{t(fault.key, fault.values)}</p>
+}
+
+/**
+ * The steps editor: each step's action and expected result (both required, at most 4,000 characters), Move up, Move
+ * down and Remove, and **Add step** (at most 50). Each button names its step for a screen reader.
+ */
+export function StepsEditor({ steps, faults, busy, onChange }: { steps: readonly StepDraft[]; faults: readonly CaseFault[]; busy: boolean; onChange(next: StepDraft[]): void }) {
+  const { t } = useTranslation()
+  const uid = useId()
+  const set = (index: number, part: 'action' | 'expected', value: string) => onChange(steps.map((s, i) => (i === index ? { ...s, [part]: value } : s)))
+  const listFault = faultOf(faults, 'steps')
+  return (
+    <fieldset className="flex flex-col gap-3" data-steps-editor="" aria-describedby={listFault ? `${uid}-steps-fault` : undefined}>
+      <legend className={`${LABEL} mb-1`}>{t('specs.tests.field.steps')}</legend>
+      {steps.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.tests.steps.none')}</p>}
+      <ol className="flex flex-col gap-3">
+        {steps.map((step, index) => {
+          const n = index + 1
+          const actionFault = faultOf(faults, `steps.${index}.action`)
+          const expectedFault = faultOf(faults, `steps.${index}.expected`)
+          return (
+            <li key={step.key} className="flex flex-col gap-2 rounded-md border border-border p-3" data-step={n}>
+              <p className="text-label-sm font-medium" id={`${uid}-${step.key}-name`}>{t('specs.tests.steps.number', { n })}</p>
+              <div className="grid gap-2 md:grid-cols-2">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <label htmlFor={`${uid}-${step.key}-action`} className="text-label-sm text-foreground/70">{t('specs.tests.steps.action')}</label>
+                  <textarea
+                    id={`${uid}-${step.key}-action`}
+                    className={`${AREA} ${actionFault ? 'border-destructive' : ''}`}
+                    value={step.action}
+                    disabled={busy}
+                    maxLength={TEST_LIMITS.stepChars * 2}
+                    aria-invalid={actionFault ? true : undefined}
+                    aria-describedby={actionFault ? `${uid}-${step.key}-action-fault` : undefined}
+                    onChange={(event) => set(index, 'action', event.target.value)}
+                    data-step-action=""
+                  />
+                  <FieldFault id={`${uid}-${step.key}-action-fault`} fault={actionFault} />
+                </div>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <label htmlFor={`${uid}-${step.key}-expected`} className="text-label-sm text-foreground/70">{t('specs.tests.steps.expected')}</label>
+                  <textarea
+                    id={`${uid}-${step.key}-expected`}
+                    className={`${AREA} ${expectedFault ? 'border-destructive' : ''}`}
+                    value={step.expected}
+                    disabled={busy}
+                    maxLength={TEST_LIMITS.stepChars * 2}
+                    aria-invalid={expectedFault ? true : undefined}
+                    aria-describedby={expectedFault ? `${uid}-${step.key}-expected-fault` : undefined}
+                    onChange={(event) => set(index, 'expected', event.target.value)}
+                    data-step-expected=""
+                  />
+                  <FieldFault id={`${uid}-${step.key}-expected-fault`} fault={expectedFault} />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || index === 0} onClick={() => onChange(moveStep(steps, index, -1))} aria-label={t('specs.tests.steps.upOne', { n })} data-step-up="">
+                  {t('specs.tests.steps.up')}
+                </SecondaryButton>
+                <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || index === steps.length - 1} onClick={() => onChange(moveStep(steps, index, 1))} aria-label={t('specs.tests.steps.downOne', { n })} data-step-down="">
+                  {t('specs.tests.steps.down')}
+                </SecondaryButton>
+                <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={() => onChange(removeStep(steps, index))} aria-label={t('specs.tests.steps.removeOne', { n })} data-step-remove="">
+                  {t('specs.tests.steps.remove')}
+                </SecondaryButton>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+      <FieldFault id={`${uid}-steps-fault`} fault={listFault} />
+      <div>
+        <SecondaryButton className="h-8 px-2 text-label-sm" disabled={busy || steps.length >= TEST_LIMITS.stepsPerCase} onClick={() => onChange([...steps, newStep()])} data-step-add="">
+          {t('specs.tests.steps.add')}
+        </SecondaryButton>
+      </div>
+    </fieldset>
+  )
+}
+
+/** A failed call's sentence, with Retry when a retry may work. */
+export function TestsProblemNotice({ problem, onRetry, retrying = false }: { problem: TestsProblem | null; onRetry?: () => void; retrying?: boolean }) {
+  const { t } = useTranslation()
+  if (!problem || problem.silent) return null
+  return (
+    <div className="flex flex-col items-start gap-2" data-tests-problem={problem.key}>
+      <Notice>{t(problem.key, problem.values)}</Notice>
+      {onRetry && (problem.retryable ?? false) && (
+        <SecondaryButton onClick={onRetry} disabled={retrying} aria-disabled={retrying}>
+          {retrying ? t('specs.project.retrying') : t('specs.project.retry')}
+        </SecondaryButton>
+      )}
+    </div>
+  )
+}

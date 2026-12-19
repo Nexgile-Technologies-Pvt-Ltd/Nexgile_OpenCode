@@ -43,6 +43,7 @@ import { applyImport, previewImport, type ImportEnv } from '../repo-sync/import.
 import { followPullRequest } from '../repo-sync/webhook.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { createWorkItem } from '../work-items/service.ts'
+import { createTestCase } from '../../testing/service.ts'
 import { bytes, gif, jpeg, mp4, pad, png, webm } from './attachment-fixtures.ts'
 
 setDefaultTimeout(60_000)
@@ -90,7 +91,8 @@ let projectId = ''
 let specId = ''
 let docs: Record<string, string> = {}
 let sctx: SpecsContext
-const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'racer' | 'limiter' | 'timer' | 'stranger' | 'outsider', Person>
+/** `tester` and `caseLimiter` upload to test cases (TST-1.2), so the others keep their hourly upload limit for their own tests. */
+const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'racer' | 'limiter' | 'timer' | 'tester' | 'caseLimiter' | 'stranger' | 'outsider', Person>
 /** File names the tests upload: none may reach a log line. */
 const names = new Set<string>()
 const run = Date.now().toString(36)
@@ -115,7 +117,7 @@ beforeAll(async () => {
   P.outsider = c.members.B.owner
   // an organisation editor without a role on the project
   P.stranger = c.members.A.editor
-  for (const who of ['editor', 'commenter', 'viewer', 'racer', 'limiter', 'timer'] as const) {
+  for (const who of ['editor', 'commenter', 'viewer', 'racer', 'limiter', 'timer', 'tester', 'caseLimiter'] as const) {
     P[who] = await w.signIn(`att-${who}-${run}@a.test`)
     await addMember(w, A, P[who], 'editor')
   }
@@ -126,7 +128,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Attachments', key: 'ATT', description: 'SPC-17', visibility: 'private' })
       projectId = project.id
-      for (const who of ['editor', 'racer', 'limiter', 'timer'] as const) await putMember(tx, sctx, actor, project.id, P[who].userId, 'editor')
+      for (const who of ['editor', 'racer', 'limiter', 'timer', 'tester', 'caseLimiter'] as const) await putMember(tx, sctx, actor, project.id, P[who].userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.commenter.userId, 'commenter')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const { spec, documents } = await createSpec(tx, sctx, actor, project.id, { name: 'Sign in', type: 'feature', description: 'Email sign-in' })
@@ -169,7 +171,7 @@ const fetchUrl = (url: string, init?: RequestInit) => (new URL(url).origin === n
 /** Where the read route sends browsers. */
 const storageOrigin = () => new URL(USE_S3 ? s3PublicEndpoint : app.config.publicUrl).origin
 
-type Target = { type: 'document' | 'comment' | 'work_item'; id: string }
+type Target = { type: 'document' | 'comment' | 'work_item' | 'test_case'; id: string }
 interface FileIn {
   name: string
   type: string
@@ -244,6 +246,14 @@ async function newItem(title: string): Promise<{ id: string; key: string }> {
   const item = await w.t.db.withOrg(A, (tx) => createWorkItem(tx, wctx, { userId: P.owner.userId, source: 'person' }, projectId, { title, specId }), { userId: P.owner.userId })
   return { id: item.id, key: `ATT-${item.number}` }
 }
+
+/** TST-1.2: a test case of the project (or of `project`), made through the service by the owner. */
+async function newCase(title: string, project = projectId): Promise<{ id: string; key: string }> {
+  const env = { audit: w.deps.auditSink, now: () => w.clock.now }
+  const tc = await w.t.db.withOrg(A, (tx) => createTestCase(tx, env, { userId: P.owner.userId, source: 'person' }, project, { title, steps: [{ action: 'Open the page', expected: 'It shows' }] }), { userId: P.owner.userId })
+  return { id: tc.id, key: `TC-${tc.number}` }
+}
+const caseFiles = (who: Person | null, caseId: string, orgId = A) => api(who, 'GET', `${org(orgId)}/test-cases/${caseId}/attachments`)
 
 /** A comment thread on a document, through the route. */
 async function newComment(who: Person, documentId: string, body: string): Promise<string> {
@@ -496,6 +506,126 @@ describe('comments and work items', () => {
     const got = await fetchUrl((await read(P.viewer, u.id)).headers.get('location')!)
     expect(sha(new Uint8Array(await got.arrayBuffer()))).toBe(sha(logBody))
     expect((await list(P.outsider, item.key)).status).toBe(404)
+  })
+})
+
+// ---- TST-1.2: files of a test case ----
+
+describe('test cases (TST-1.2)', () => {
+  test('an Editor attaches a file to a case; a Viewer lists and downloads it; a Commenter and a Viewer may not attach; another organisation and nobody get 404 and 401', async () => {
+    const tc = await newCase('Sign in with a passkey')
+    const steps = bytes('1. Open the sign-in page\n2. Choose a passkey\n'.repeat(50))
+    const u = await upload(P.tester, { type: 'test_case', id: tc.id }, file(`passkey-steps-${run}.md`, 'text/markdown', steps))
+    expect(u.outcome).toBe('ready')
+    const listed = await caseFiles(P.viewer, tc.id)
+    expect(listed.status).toBe(200)
+    expect(listed.body.items.map((x: AttachmentSummary) => [x.id, x.targetType, x.targetId, x.documentId, x.name, x.contentType, x.sizeBytes])).toEqual([
+      [u.id, 'test_case', tc.id, null, `passkey-steps-${run}.md`, 'text/markdown', steps.length],
+    ])
+    const got = await fetchUrl((await read(P.viewer, u.id)).headers.get('location')!)
+    expect(sha(new Uint8Array(await got.arrayBuffer()))).toBe(sha(steps))
+    // the activity names the case as the target; no spec
+    const added = (await w.t.admin`select spec_id, data from spec_activity where object_id = ${u.id} and verb = 'specs.attachment.added'`) as Array<{ spec_id: string | null; data: Record<string, unknown> }>
+    expect(added.map((a) => [a.spec_id, a.data.target_type, a.data.target_id])).toEqual([[null, 'test_case', tc.id]])
+    // tests.write to attach: a Commenter and a Viewer are refused, an organisation editor without a project role gets 404
+    expect(errorOf(await create(P.commenter, { type: 'test_case', id: tc.id }, file(`commenter-${run}.txt`, 'text/plain', bytes('c\n'))))).toEqual([403, 'forbidden'])
+    expect(errorOf(await create(P.viewer, { type: 'test_case', id: tc.id }, file(`viewer-${run}.txt`, 'text/plain', bytes('v\n'))))).toEqual([403, 'forbidden'])
+    expect(errorOf(await create(P.stranger, { type: 'test_case', id: tc.id }, file(`stranger-${run}.txt`, 'text/plain', bytes('s\n'))))).toEqual([404, 'not_found'])
+    expect(errorOf(await caseFiles(P.stranger, tc.id))).toEqual([404, 'not_found'])
+    // another organisation: 404 on the list and the file, under its own organisation or under A's
+    expect((await caseFiles(P.outsider, tc.id)).status).toBe(404)
+    expect((await caseFiles(P.outsider, tc.id, B)).status).toBe(404)
+    expect((await read(P.outsider, u.id, B)).status).toBe(404)
+    expect((await caseFiles(null, tc.id)).status).toBe(401)
+    // an SVG is refused before the upload, as on a work item
+    expect(errorOf(await create(P.tester, { type: 'test_case', id: tc.id }, file(`diagram-${run}.svg`, 'image/svg+xml', bytes('<svg xmlns="http://www.w3.org/2000/svg"/>'))))).toEqual([415, 'unsupported_media_type'])
+     // EDT-3's prototypes and videos go into a document only
+    const proto = await create(P.tester, { type: 'test_case', id: tc.id }, file(`prototype-${run}.html`, 'text/html', bytes('<!doctype html><p>hi</p>')))
+    expect([proto.status, proto.body.error.message]).toEqual([415, 'HTML prototypes and videos go into a document, not onto a comment, a work item or a test case.'])
+    expect(errorOf(await create(P.tester, { type: 'test_case', id: tc.id }, file(`clip-${run}.mp4`, 'video/mp4', mp4())))).toEqual([415, 'unsupported_media_type'])
+    // over 10 MB: 413 with the limit, before anything is written
+    expect(errorOf(await create(P.tester, { type: 'test_case', id: tc.id }, file(`big-${run}.txt`, 'text/plain', bytes('big\n'), ATTACHMENT_LIMITS.maxBytes + 1)))).toEqual([413, 'payload_too_large'])
+    expect((await caseFiles(P.viewer, tc.id)).body.items).toHaveLength(1)
+  })
+
+  test('a case of another project, an id that is no case and a work item id named as a case: 404, nothing written', async () => {
+    const other = await w.t.db.withOrg(A, (tx) => createProject(tx, sctx, { userId: P.owner.userId, source: 'person' }, { name: `Other ${run}`, key: 'ATO', description: 'TST-1.2', visibility: 'private' }), { userId: P.owner.userId })
+    const elsewhere = await newCase('Elsewhere', other.id)
+    const item = await newItem('Not a case')
+    const before = ((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`) as Array<{ n: number }>)[0]!.n
+    for (const id of [elsewhere.id, item.id, '01900000-0000-7000-8000-000000000000']) {
+      expect({ id, answer: errorOf(await create(P.tester, { type: 'test_case', id }, file(`nowhere-${run}.txt`, 'text/plain', bytes('n\n')))) }).toEqual({ id, answer: [404, 'not_found'] })
+    }
+    expect(((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`) as Array<{ n: number }>)[0]!.n).toBe(before)
+  })
+
+  test('the 21st file of one case is 422 limit_reached attachments_per_test_case', async () => {
+    const tc = await newCase('Many files')
+    for (let i = 0; i < ATTACHMENT_LIMITS.perTestCase; i++) expect((await create(P.caseLimiter, { type: 'test_case', id: tc.id }, file(`case-part-${i}-${run}.txt`, 'text/plain', bytes(`part ${i}\n`)))).status).toBe(201)
+    const over = await create(P.caseLimiter, { type: 'test_case', id: tc.id }, file(`case-part-21-${run}.txt`, 'text/plain', bytes('one more\n')))
+    expect([over.status, over.body.error.code, over.body.error.details]).toEqual([422, 'limit_reached', { limit: 'attachments_per_test_case', max: 20 }])
+  })
+
+  test('delete after 24 hours: a Viewer may not; anyone who may change test cases may, the uploader too', async () => {
+    const tc = await newCase('Old evidence')
+    const a = await upload(P.tester, { type: 'test_case', id: tc.id }, file(`evidence-a-${run}.txt`, 'text/plain', bytes('evidence a\n')))
+    const b = await upload(P.tester, { type: 'test_case', id: tc.id }, file(`evidence-b-${run}.txt`, 'text/plain', bytes('evidence b\n')))
+    await w.t.admin`update spec_attachments set created_at = created_at - interval '25 hours' where id in (${a.id}, ${b.id})`
+    const refused = await del(P.viewer, a.id)
+    expect([refused.status, refused.body.error.message]).toEqual([403, 'You cannot delete this attachment.'])
+    expect(errorOf(await del(P.commenter, a.id))).toEqual([403, 'forbidden'])
+    // another Editor of the project (tests.write)
+    expect((await del(P.racer, a.id)).status).toBe(204)
+    // the uploader may still change test cases, so the 24 hours do not stop them
+    expect((await del(P.tester, b.id)).status).toBe(204)
+    expect((await caseFiles(P.viewer, tc.id)).body.items).toEqual([])
+  })
+
+  test('a deleted case: its files answer 404, a new upload 404, and the sweep removes them with their file', async () => {
+    const tc = await newCase('Going away')
+    const u = await upload(P.tester, { type: 'test_case', id: tc.id }, file(`going-${run}.txt`, 'text/plain', bytes('going\n')))
+    expect((await api(P.owner, 'DELETE', `${org()}/test-cases/${tc.id}`)).status).toBe(200)
+    expect((await read(P.viewer, u.id)).status).toBe(404)
+    expect((await info(P.tester, u.id)).status).toBe(404)
+    expect((await caseFiles(P.viewer, tc.id)).status).toBe(404)
+    expect(errorOf(await create(P.tester, { type: 'test_case', id: tc.id }, file(`late-${run}.txt`, 'text/plain', bytes('late\n'))))).toEqual([404, 'not_found'])
+    expect(errorOf(await del(P.tester, u.id))).toEqual([404, 'not_found'])
+    const counts = await sweepAttachments({ db: w.t.db, objects: app.deps.objects }, w.clock.now)
+    expect(counts.orphaned).toBeGreaterThanOrEqual(1)
+    expect(await row(u.id)).toBeNull()
+    expect(await objectState(u.objectId)).toBe('deleting')
+  })
+
+  test('specs.tests off for the organisation: an upload to a case and the list are 403 feature_disabled; a work item still takes files; on again: uploads work', async () => {
+    const tc = await newCase('Switched off')
+    const kept = await upload(P.tester, { type: 'test_case', id: tc.id }, file(`kept-${run}.txt`, 'text/plain', bytes('kept\n')))
+    const setTests = (on: boolean) =>
+      changeFlag(
+        w.t.db,
+        'specs.tests',
+        (before) => {
+          const { denyOrgs, ...rest } = before ?? { enabled: true }
+          const deny = (denyOrgs ?? []).filter((id) => id !== A)
+          if (!on) deny.push(A)
+          return deny.length > 0 ? { ...rest, denyOrgs: deny } : rest
+        },
+        { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: on ? 'TST-1.2 test: tests on' : 'TST-1.2 test: tests off' },
+      )
+    await app.deps.flags.start()
+    await setTests(false)
+    try {
+      await within(30_000, async () => (await caseFiles(P.viewer, tc.id)).status === 403)
+      expect(errorOf(await caseFiles(P.viewer, tc.id))).toEqual([403, 'feature_disabled'])
+      const refused = await create(P.tester, { type: 'test_case', id: tc.id }, file(`off-${run}.txt`, 'text/plain', bytes('off\n')))
+      expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'specs.tests' }])
+      const item = await newItem('Still takes files')
+      expect((await create(P.tester, { type: 'work_item', id: item.id }, file(`item-while-off-${run}.txt`, 'text/plain', bytes('i\n')))).status).toBe(201)
+      // a file already there is still a file of the project: its link keeps working
+      expect((await read(P.viewer, kept.id)).status).toBe(302)
+    } finally {
+      await setTests(true)
+    }
+    await within(30_000, async () => (await create(P.tester, { type: 'test_case', id: tc.id }, file(`on-again-${run}.txt`, 'text/plain', bytes('on\n')))).status === 201)
   })
 })
 

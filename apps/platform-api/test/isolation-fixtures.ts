@@ -559,7 +559,7 @@ async function aTestCase(ctx: TwoOrgContext): Promise<{ projectId: string; caseI
   const owner = ctx.members.A.owner.userId
   const env: TestsEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
   const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
-  return ctx.world.t.db.withOrg(
+  const made = await ctx.world.t.db.withOrg(
     ctx.orgA.id,
     async (tx) => {
       const item = await createWorkItem(tx, wctx, { userId: owner, source: 'person' }, p.projectId, { title: 'A secret tested item' })
@@ -579,6 +579,14 @@ async function aTestCase(ctx: TwoOrgContext): Promise<{ projectId: string; caseI
     },
     { userId: owner },
   )
+  // a ready file of the case (TST-1.2; its row only, as anAttachment's)
+  const attachmentId = Bun.randomUUIDv7()
+  const name = `a-secret-case-file-${++n}.txt`
+  await ctx.world.t.admin`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, status, created_by, ready_at)
+    values (${attachmentId}, ${ctx.orgA.id}, ${p.projectId}, 'test_case', ${made.caseId}, null, ${name}, 'text/plain', 64, ${createHash('sha256').update(name).digest('hex')},
+            'ready', ${owner}, now())`
+  return { ...made, ids: [...made.ids, attachmentId, name] }
 }
 
 /** A fixture of a route that names A's test case or its project. */
@@ -2027,6 +2035,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.history': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.comments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
+  'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.feedback.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { limit: '20' } })),
   'specs.feedback.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId } })),
   'specs.feedback.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId }, body: { status: 'declined', updatedAt: new Date(ctx.world.clock.now).toISOString() } })),

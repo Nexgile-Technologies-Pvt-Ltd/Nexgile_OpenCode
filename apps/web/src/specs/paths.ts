@@ -37,6 +37,8 @@
  *   '<KEY>/automations/new'              a new automation (SAG-04)
  *   '<KEY>/automations/<id>'             an automation: its settings and its runs (SAG-04)
  *   '<KEY>/automations/runs/<runId>'     a run of an automation (SAG-04)
+ *   '<KEY>/tests'                        the project's test cases (TST-1), with the list's filters in `?…`
+ *   '<KEY>/tests/cases/<n>'              a test case, `TC-<n>` (TST-1)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -99,6 +101,9 @@ export type SpecsRoute =
   | { page: 'automations'; key: string }
   | { page: 'automation'; key: string; automationId: string | null }
   | { page: 'automationRun'; key: string; runId: string }
+  /** TST-1: the project's test cases, and one case by its number (`TC-12` is 12). */
+  | { page: 'tests'; key: string }
+  | { page: 'testCase'; key: string; number: number }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -136,6 +141,9 @@ const SHARED_SEGMENT = 'shared'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A test case's number in its address (`TC-12` is at `tests/cases/12`). */
+const TEST_CASE_NUMBER = /^[1-9][0-9]{0,8}$/
 
 export function isAutomationId(value: string): boolean {
   return UUID.test(value)
@@ -198,6 +206,11 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
     return { page: 'item', key, itemKey: third }
+  }
+  if (second === 'tests') {
+    if (third === undefined) return { page: 'tests', key }
+    if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
+    return { page: 'testCase', key, number: Number(fourth) }
   }
   if (second === 'feedback') {
     if (third === undefined) return { page: 'feedback', key }
@@ -342,6 +355,16 @@ export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'boa
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {
   return `${projectPath(orgSlug, key)}/items/${enc(itemKey)}`
+}
+
+/** The project's test cases (TST-1), with the list's filters when given (`?status=active`, `tests/model.ts`). */
+export function testsPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/tests${search}`
+}
+
+/** A test case, by its number (`TC-12` is 12): the address the API's search results and emails use too. */
+export function testCasePath(orgSlug: string, key: string, number: number): string {
+  return `${testsPath(orgSlug, key)}/cases/${number}`
 }
 
 /** The project's feedback inbox (SAG-05), with the inbox's filters when given (`?status=new`, `feedback/model.ts`). */

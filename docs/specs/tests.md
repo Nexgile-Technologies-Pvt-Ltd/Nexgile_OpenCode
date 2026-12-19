@@ -49,6 +49,43 @@ A person who leaves the project, or whose new role may no longer write test case
 its cases (history entry of source `system`). Someone else making a person the default assignee tells them through
 their notifications (`specs.test_case.assigned`); a mention tells the person mentioned (`specs.test_case.mentioned`).
 
+## In the web app
+
+The **Tests** tab of a spec project (`/o/<organisation>/specs/<project>/tests`, `apps/web/src/specs/tests/`) is shown
+to everyone with a role on the project while the organisation's Tests are on.
+
+**The list** (`TestCasesPage.tsx`):
+
+- **Search** by words of the title or a key (`TC-12`), and filter by status, default assignee (**Me**, **No one** or a
+  member) and label. **Group by** status, default assignee or label; each group's heading folds it, and **Expand all**
+  and **Collapse all** fold every group. A group's count is the whole filtered list's, so **Show more** never changes it.
+- The filters are in the address: a copied link, Back and a reload show the same list. A filter by the work item or
+  the acceptance criterion a case checks (`?workItem=NEX-12`, `?criterion=cart:2.3`, the links of the requirements
+  page) shows as a chip that removes it. **Clear filters** removes them all.
+- Editors and up tick cases (or **Select every case shown**) and change them at once: **Set status**, **Set default
+  assignee**, **Add labels**, **Remove a label**, then **Apply**. It is all or nothing: if a ticked case was deleted
+  meanwhile, nothing changes, the case is named and unticked, and **Apply** again does the rest. Admins and Owners
+  also delete the ticked cases after a confirmation that says how many.
+- **+ Test case** opens the create dialog: title, status, default assignee, labels, description, preconditions and at
+  least one step, checked as the API checks them before anything is sent (a double click creates one case). The new
+  case's key is shown with a link to it.
+
+**A case's page** (`TestCasePage.tsx`, `/tests/cases/<n>`):
+
+- The title (saved when you leave the field or press Enter; Escape goes back), status, default assignee and labels.
+  Description, preconditions and the steps open an editor with **Save** and **Discard**; the steps editor adds, moves
+  and removes steps, each with its own labelled buttons.
+- **Work items** are linked by key and unlinked; **Acceptance criteria** are picked from a spec of the project and its
+  criteria, each shown with its text (a criterion the spec no longer has says so). **Attachments** takes files as on
+  a work item (at most 20).
+- The **discussion** takes comments with mentions of the project's members; **Show logs** unfolds the history.
+- Every save carries the version the page read. If someone changed the case meanwhile, the page says so, keeps your
+  change, and offers **Reload and apply my change again**; any other failure keeps it with **Retry**. The page reads the
+  case again by itself when someone else changes it.
+- Viewers and Commenters see the same page without the controls (Commenters may comment). Admins and Owners
+  **Delete** the case after a confirmation; to keep it with its history, set it to **Deprecated** instead.
+- Text from a case (titles, Markdown, comments, label names) is drawn as text and elements, never as HTML.
+
 ## API
 
 Routes under `/api/v1/orgs/:orgId` (schemas in `packages/platform-client/src/schemas/specs-tests.ts`):
@@ -58,7 +95,8 @@ Routes under `/api/v1/orgs/:orgId` (schemas in `packages/platform-client/src/sch
 | `GET /spec-projects/:projectId/test-cases` | `tests.read` | The list. Filters: `q` (words of the title, or a key such as `TC-12`), `status`, `assignee` (a person's id, `me` or `none`), `label` (a label's id), `workItem` (key or id), `criterion` (`cart:2.3`); `groupBy` `status`, `assignee`, `label` or `none` (the answer's `groups` counts the whole filtered list); `limit` up to 100, `cursor`. The answer also has `total` and the caller's `allowed` actions |
 | `POST /spec-projects/:projectId/test-cases` | `tests.write` | Create a case (201; `Idempotency-Key` supported) |
 | `POST /spec-projects/:projectId/test-cases/bulk` | `tests.write` (`tests.manage` to delete) | Up to 100 `ids` and one change: `status`, `defaultAssigneeId`, `labelsAdd` and `labelsRemove`, or `delete`. All or nothing: a case that is not a live case of the project answers 404 with `details.missing` and nothing changes |
-| `GET /spec-projects/:projectId/test-criteria?specId=` | `tests.read` | Each criterion of the spec with how many **Active** cases check it (criteria with none are left out) |
+| `GET /spec-projects/:projectId/test-criteria?specId=` | `tests.read` | `counts`: each criterion of the spec with how many **Active** cases check it (criteria with none are left out); `criteria`: the spec's criteria now, in the document's order, each with its text cut to 300 characters (at most 2,000; the case page's picker) |
+| `GET /test-cases/:caseId/attachments` | `tests.read` | The case's ready files, oldest first. Files are added with `POST /spec-projects/:projectId/attachments` (target `test_case`, `tests.write`, 20 per case) and deleted with `DELETE /attachments/:attachmentId` (the uploader within 24 hours, else `tests.write`) |
 | `GET /test-cases/:caseId` | `tests.read` | A case with its steps, labels, work items and criteria (with their text in the spec now) |
 | `PATCH /test-cases/:caseId` | `tests.write` | Change fields; `version` is required (409 `version_conflict`) |
 | `DELETE /test-cases/:caseId` | `tests.manage` | Delete (soft); session only |

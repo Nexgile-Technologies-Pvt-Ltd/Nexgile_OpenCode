@@ -140,8 +140,8 @@ describe('the route bodies', () => {
 describe('SPECS_TESTS_ROUTES', () => {
   const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.'))
 
-  test('ten routes, in ROUTES', () => {
-    expect(ids.sort()).toEqual(['specs.testCases.bulk', 'specs.testCases.comment', 'specs.testCases.comments', 'specs.testCases.create', 'specs.testCases.criteria', 'specs.testCases.delete', 'specs.testCases.get', 'specs.testCases.history', 'specs.testCases.list', 'specs.testCases.update'])
+  test('eleven routes, in ROUTES', () => {
+    expect(ids.sort()).toEqual(['specs.testCases.attachments', 'specs.testCases.bulk', 'specs.testCases.comment', 'specs.testCases.comments', 'specs.testCases.create', 'specs.testCases.criteria', 'specs.testCases.delete', 'specs.testCases.get', 'specs.testCases.history', 'specs.testCases.list', 'specs.testCases.update'])
   })
 
   test('reads take specs:read, writes specs:write, and delete a session only', () => {

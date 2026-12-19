@@ -130,7 +130,7 @@ export async function workItemsOf(tx: OrgTx, caseId: string): Promise<TestCaseWo
   return rows.map((r) => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status }))
 }
 
-/** The criterion ids of a spec's requirements (or bugfix) document now, with their text. */
+/** The criterion ids of a spec's requirements (or bugfix) document now, with their text, in the document's order. */
 export async function criteriaTextOf(tx: OrgTx, specIds: readonly string[]): Promise<Map<string, Map<string, string>>> {
   const out = new Map<string, Map<string, string>>()
   if (specIds.length === 0) return out

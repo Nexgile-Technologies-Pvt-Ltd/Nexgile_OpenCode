@@ -1,13 +1,14 @@
 # Images and attachments
 
-How images get into a spec document, and files onto comments and work items, for support and for the web app's help
-link. The browser side is `apps/web/src/specs/editor/attachments/`, `apps/web/src/specs/comments/CommentAttachments.tsx`
+How images get into a spec document, and files onto comments, work items and test cases, for support and for the web
+app's help link. The browser side is `apps/web/src/specs/editor/attachments/`, `apps/web/src/specs/comments/CommentAttachments.tsx`
 and `apps/web/src/specs/items/ItemAttachments.tsx`; the service and its API are the "Attachments" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#attachments) (SPC-17).
 
 A document never holds a file's bytes. An image in a document is a Markdown image whose address is the attachment's
 own page of the API, `![](/api/v1/orgs/<organisation>/attachments/<id>)`, and the file lives in the organisation's
-storage. Only people who may read the document (or the comment's document, or the work item's project) can open it.
+storage. Only people who may read the document (or the comment's document, the work item's project or the test case's
+Tests tab) can open it.
 
 ## Images in a document
 
@@ -77,17 +78,27 @@ A document can show an interactive HTML prototype or a video in place, as a bloc
 - **Attach file** uploads files; each row shows its progress, and a failed one its reason with Retry or Remove.
 - Editors, Admins and Owners (people who may change the item) attach and delete files. Deleting is immediate.
 
+## Files on test cases
+
+- A test case's page in the **Tests** tab has the same **Attachments** section (at most 20 files): screenshots of the
+  expected result, test data, logs. The same types and sizes are taken as on a work item.
+- People who may change test cases (Editors, Admins and Owners) attach and delete files; everyone who can open the Tests
+  tab sees and downloads them. Deleting is immediate.
+- Deleting the test case takes its files with it. While the organisation's Tests are turned off (`specs.tests`), the
+  section answers "Tests are turned off" and nothing can be attached; a file already there can still be downloaded by
+  its link.
+
 ## What is refused
 
 | What you see | Why |
 | --- | --- |
 | This file is larger than 10 MB. | The file is over the size limit. |
-| This file can't be attached: it isn't an image, PDF or text file of the type it says it is. | The type is not allowed (SVG, HTML, video, programs, archives) on a comment or a work item, or the bytes are not what the name says. |
+| This file can't be attached: it isn't an image, PDF or text file of the type it says it is. | The type is not allowed (SVG, HTML, video, programs, archives) on a comment, a work item or a test case, or the bytes are not what the name says. |
 | A document takes images, HTML prototypes and MP4 or WebM videos of the type they say they are. | A document was given another kind of file (a PDF, a QuickTime film), or a file whose bytes are not what its name says (an HTML file that is binary or UTF-16, a video that is not MP4 or WebM inside). |
 | This prototype is larger than 5 MB. / This video is larger than 100 MB. | The prototype or the video is over its size limit. |
 | This image is too large to show (at most 20,000 pixels a side). | The image's header says it is too wide, too tall or has too many pixels. |
 | This file looks like it holds a credential, so it wasn't attached. Remove it and try again. | A key, token or private key was found in a text file or a prototype. The file is deleted. |
-| No more files can be attached here. | 5 per comment, 20 per work item or 200 images, prototypes and videos per document. |
+| No more files can be attached here. | 5 per comment, 20 per work item or test case, or 200 images, prototypes and videos per document. |
 | You've uploaded many files in the last hour. Try again later. | 60 uploads per person an hour. |
 | Your organisation's storage is full | The organisation reached its storage quota. |
 | Uploads are paused for now. Try again later. | An operator turned uploads off (`cloud.uploads`). Images already there still show. |

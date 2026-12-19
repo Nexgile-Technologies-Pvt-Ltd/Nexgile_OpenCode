@@ -165,6 +165,10 @@
  * bytes minified and 213 gzip (321,994 and 78,288 on Linux before them, 323,401 and 78,501 with them), within 316 KB
  * and 77 KB but into the room TST-1 left TST-1.2 (about 1,500 bytes minified and 460 gzip). The budgets are now 318 KB
  * and 78 KB, so that TST-1.2 keeps it.
+ *
+ * TST-1.2: a test case's files (`specs.testCases.attachments`, the `test_case` target, 20 per case) and each
+ * criterion's text in `specs.testCases.criteria`, which the case page reads, add 479 bytes minified and 137 gzip
+ * (323,401 and 78,501 on Linux before them, with AGT-2.2; 323,880 and 78,638 with them), within 318 KB and 78 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

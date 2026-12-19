@@ -60,6 +60,15 @@ describe('specsNotificationLink', () => {
     expect(link('specs.work_item.assigned', { ...FULL, itemKey: 'NEX-1/../x' })).toBe('/o/acme-dev/specs/NEX')
   })
 
+  test('TST-1.2: a test case notification opens the case by its number; a key that is not one opens the project test cases', () => {
+    const tc = { projectId: 'p', projectKey: 'NEX', caseId: 'c', caseKey: 'TC-12', actorName: 'Eddie' }
+    for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned']) expect(link(type, tc)).toBe('/o/acme-dev/specs/NEX/tests/cases/12')
+    for (const caseKey of ['TC-0', 'TC-1234567890', 'tc-12', 'TC-12/../x', 'NEX-12', '']) {
+      expect({ caseKey, to: link('specs.test_case.assigned', { ...tc, caseKey }) }).toEqual({ caseKey, to: '/o/acme-dev/specs/NEX/tests' })
+    }
+    expect(link('specs.test_case.assigned', { ...tc, projectKey: '../NEX' })).toBe('/o/acme-dev/specs')
+  })
+
   test('a payload URL is never used', () => {
     expect(link('specs.comment.mentioned', { url: 'https://evil.example/x', href: '//evil.example' })).toBe('/o/acme-dev/specs')
   })

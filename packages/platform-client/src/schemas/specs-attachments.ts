@@ -1,6 +1,6 @@
 /**
- * Images and files attached to spec documents, comments and work items (SPC-17), and the prototypes and videos
- * embedded in documents (EDT-3).
+ * Images and files attached to spec documents, comments, work items (SPC-17) and test cases (TST-1), and the
+ * prototypes and videos embedded in documents (EDT-3).
  *
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/attachments   specs.attachments.create        by target (below); 201, Idempotency-Key
  * GET    /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.read          302 to a download link of 5 minutes
@@ -8,11 +8,13 @@
  * GET    /api/v1/orgs/:orgId/attachments/:attachmentId/html         specs.attachments.html          an HTML prototype's text, for the isolated frame (EDT-3)
  * DELETE /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.delete        the uploader within 24 hours, or the target's moderators (204)
  * GET    /api/v1/orgs/:orgId/work-items/:key/attachments            specs.attachments.listForItem   specs.project.view
+ * A test case's list is `specs.testCases.attachments` (specs-tests.ts).
  *
  * Rights by target: a document needs `specs.document.edit` or `specs.document.suggest` (a suggestion may add an image),
  * a comment `specs.document.comment` on its document and must be the uploader's own, a work item
- * `specs.workItem.write`. Reading needs `specs.document.read` (document and comment targets) or `specs.project.view`
- * (work items). Anyone else, and anyone outside the organisation, gets 404.
+ * `specs.workItem.write`, a test case `tests.write` (and 403 `feature_disabled` while `specs.tests` is off). Reading
+ * needs `specs.document.read` (document and comment targets), `specs.project.view` (work items) or `tests.read` (test
+ * cases). Anyone else, and anyone outside the organisation, gets 404.
  *
  * An upload: the create route checks the right and the limits and answers PLT-17's signed `PUT`; the browser uploads
  * the bytes, calls `objects.complete`, then polls `specs.attachments.info` (every second, at most
@@ -47,8 +49,12 @@ export const ATTACHMENT_LIMITS = {
   maxHtmlBytes: 5 * MiB,
   /** EDT-3: a video (MP4 or WebM) embedded in a document. */
   maxVideoBytes: 100 * MiB,
-  /** Attachments (not deleted, not refused) per work item, per comment, and images, prototypes and videos per document. */
+  /**
+   * Attachments (not deleted, not refused) per work item, per test case (TST-1), per comment, and images, prototypes and
+   * videos per document.
+   */
   perWorkItem: 20,
+  perTestCase: 20,
   perComment: 5,
   imagesPerDocument: 200,
   /** Uploads one person may start in an hour (429 `rate_limited` beyond). */
@@ -65,7 +71,7 @@ export const ATTACHMENT_LIMITS = {
 
 export const ATTACHMENT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
 export const ATTACHMENT_FILE_TYPES = ['application/pdf', 'text/plain', 'text/markdown', 'text/csv', 'application/json'] as const
-/** The types a comment or a work item takes (SVG never: it can carry scripts; `.log` files are sent as `text/plain`). */
+/** The types a comment, a work item or a test case takes (SVG never: it can carry scripts; `.log` files are sent as `text/plain`). */
 export const ATTACHMENT_CONTENT_TYPES = [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_FILE_TYPES] as const
 export type AttachmentContentType = (typeof ATTACHMENT_CONTENT_TYPES)[number]
 
@@ -78,7 +84,7 @@ export const ATTACHMENT_EMBED_TYPES = [ATTACHMENT_HTML_TYPE, ...ATTACHMENT_VIDEO
 /** Every type the `spec_attachment` class stores. */
 export const ATTACHMENT_STORED_TYPES = [...ATTACHMENT_CONTENT_TYPES, ...ATTACHMENT_EMBED_TYPES] as const
 
-export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item'] as const
+export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item', 'test_case'] as const
 export type AttachmentTargetType = (typeof ATTACHMENT_TARGET_TYPES)[number]
 
 /** `uploading` until the inspection has read the bytes; `ready`; `refused` (its file deleted). */
@@ -178,7 +184,7 @@ export const AttachmentMediaType = z
 
 export const CreateAttachmentRequest = z.strictObject({
   targetType: z.enum(ATTACHMENT_TARGET_TYPES),
-  /** The document, the comment (the caller's own), or the work item. */
+  /** The document, the comment (the caller's own), the work item, or the test case (TST-1). */
   targetId: Id,
   name: AttachmentName,
   contentType: AttachmentMediaType,
@@ -193,7 +199,7 @@ export const AttachmentSummary = z.strictObject({
   projectId: Id,
   targetType: z.enum(ATTACHMENT_TARGET_TYPES),
   targetId: Id,
-  /** The document of a document or comment target; null for a work item. */
+  /** The document of a document or comment target; null for a work item or a test case. */
   documentId: Id.nullable(),
   name: AttachmentName,
   contentType: z.string().max(100),
@@ -229,7 +235,7 @@ export type CreateAttachmentResponse = z.infer<typeof CreateAttachmentResponse>
 
 export const AttachmentList = z.strictObject({
   /** Ready attachments, oldest first. */
-  items: z.array(AttachmentSummary).max(ATTACHMENT_LIMITS.perWorkItem),
+  items: z.array(AttachmentSummary).max(Math.max(ATTACHMENT_LIMITS.perWorkItem, ATTACHMENT_LIMITS.perTestCase)),
 })
 export type AttachmentList = z.infer<typeof AttachmentList>
 

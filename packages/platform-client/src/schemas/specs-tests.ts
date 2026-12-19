@@ -5,13 +5,17 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases           specs.testCases.list      tests.read
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases           specs.testCases.create    tests.write
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/bulk      specs.testCases.bulk      tests.write (tests.manage to delete)
- * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-criteria        specs.testCases.criteria  tests.read
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-criteria        specs.testCases.criteria  tests.read (a spec's criteria, their text and Active cases)
  * GET    /api/v1/orgs/:orgId/test-cases/:caseId                            specs.testCases.get       tests.read
  * PATCH  /api/v1/orgs/:orgId/test-cases/:caseId                            specs.testCases.update    tests.write
  * DELETE /api/v1/orgs/:orgId/test-cases/:caseId                            specs.testCases.delete    tests.manage
  * GET    /api/v1/orgs/:orgId/test-cases/:caseId/history                    specs.testCases.history   tests.read
  * GET    /api/v1/orgs/:orgId/test-cases/:caseId/comments                   specs.testCases.comments  tests.read
  * POST   /api/v1/orgs/:orgId/test-cases/:caseId/comments                   specs.testCases.comment   tests.comment
+ * GET    /api/v1/orgs/:orgId/test-cases/:caseId/attachments                specs.testCases.attachments  tests.read
+ *
+ * A case's files are SPC-17's attachments with target `test_case` (specs-attachments.ts): `specs.attachments.create`
+ * with `tests.write`, 20 per case; this list holds the ready ones, oldest first.
  *
  * `:caseId` is a case's id. Who may do what comes from the person's project role (docs/specs/roles.md): every role
  * reads (`tests.read`), commenters and up comment (`tests.comment`), editors and up write cases (`tests.write`), admins
@@ -30,6 +34,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 import { WORK_ITEM_ACTOR_SOURCES, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_STATUSES, WorkItemLabel } from './specs-work-items.ts'
 
@@ -71,7 +76,10 @@ export const TEST_LIMITS = {
   criteriaPerCase: 100,
   /** A criterion's id (`2.3`), as work items' `requirementIds`. */
   criterionIdChars: 32,
-  attachmentsPerCase: 20,
+  /** The criteria route lists this many of a spec's criteria, each text cut to `criterionTextChars`. */
+  criteriaListed: 2000,
+  criterionTextChars: 300,
+  attachmentsPerCase: ATTACHMENT_LIMITS.perTestCase,
   /** A comment: SPC-05's 4,000 characters and 10 mentions. */
   commentChars: COMMENT_LIMITS.bodyChars,
   mentionsPerComment: 10,
@@ -408,11 +416,16 @@ export const TestCommentAnswer = z.strictObject({ comment: TestComment })
 /** One criterion of a spec and the Active cases that check it (the requirements page's "2 tests"). */
 export const TestCriterionCount = z.strictObject({ criterionId: z.string().max(TEST_LIMITS.criterionIdChars), active: z.number().int().min(0) })
 export type TestCriterionCount = z.infer<typeof TestCriterionCount>
+/** A criterion of the spec's requirements (or bugfix) document now, its text cut to `criterionTextChars` (the case page's picker). */
+export const TestSpecCriterion = z.strictObject({ id: z.string().max(128), text: z.string().max(TEST_LIMITS.criterionTextChars) })
+export type TestSpecCriterion = z.infer<typeof TestSpecCriterion>
 export const TestCriteriaAnswer = z.strictObject({
   specId: Id,
   specSlug: z.string().max(64),
   /** Criteria with at least one Active case; a criterion that is not listed has none. */
   counts: z.array(TestCriterionCount).max(10_000),
+  /** The spec's criteria in the document's order (requirements, then bugfix), at most `criteriaListed`. */
+  criteria: z.array(TestSpecCriterion).max(TEST_LIMITS.criteriaListed),
 })
 export type TestCriteriaAnswer = z.infer<typeof TestCriteriaAnswer>
 
@@ -516,6 +529,16 @@ export const SPECS_TESTS_ROUTES = {
     params: CaseParams,
     query: TestPageQuery,
     response: TestCommentsPage,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testCases.attachments': defineRoute({
+    id: 'specs.testCases.attachments',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-cases/:caseId/attachments',
+    params: CaseParams,
+    response: AttachmentList,
     auth: 'session_or_token',
     scopes: ['specs:read'],
     scope: 'org',

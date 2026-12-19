@@ -1638,10 +1638,11 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 
 ## Attachments
 
-`src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17). The bytes are
+`src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17), and on test
+cases (TST-1). The bytes are
 PLT-17 objects of the class `spec_attachment` (10 MB, the types below, counted toward the storage quota, kept until
 deleted; up to 100 MB, for a video of a document: EDT-3, below); `spec_attachments` (migrations `0066_specs_attachments.sql`, `0091_spec_attachment_videos.sql`) says what each one belongs to (`target_type`
-`document`, `comment` or `work_item`, `target_id`, and `document_id` for the first two), its state (`uploading`,
+`document`, `comment`, `work_item` or `test_case`, `target_id`, and `document_id` for the first two), its state (`uploading`,
 `ready`, `refused` with `refuse_reason` and, for a secret, `refuse_rule`), an image's `width` and `height`, who added it
 and when it was deleted. People read about it in [docs/specs/attachments.md](../../docs/specs/attachments.md).
 
@@ -1650,19 +1651,21 @@ and when it was deleted. People read about it in [docs/specs/attachments.md](../
 
 | Method and path | Route id | Who |
 |---|---|---|
-| `POST /spec-projects/:projectId/attachments` `{ targetType, targetId, name, contentType, sizeBytes, sha256 }` | `specs.attachments.create` (201, `Idempotency-Key`) | a document: `specs.document.suggest` (images), and `specs.document.edit` too for an HTML prototype or a video; a comment: `specs.document.comment` and the caller's own comment; a work item: `specs.workItem.write` |
-| `GET /attachments/:attachmentId` | `specs.attachments.read` (302) | `specs.document.read` (document and comment targets) or `specs.project.view` (work items) |
+| `POST /spec-projects/:projectId/attachments` `{ targetType, targetId, name, contentType, sizeBytes, sha256 }` | `specs.attachments.create` (201, `Idempotency-Key`) | a document: `specs.document.suggest` (images), and `specs.document.edit` too for an HTML prototype or a video; a comment: `specs.document.comment` and the caller's own comment; a work item: `specs.workItem.write`; a test case: `tests.write` (403 `feature_disabled` while `specs.tests` is off) |
+| `GET /attachments/:attachmentId` | `specs.attachments.read` (302) | `specs.document.read` (document and comment targets), `specs.project.view` (work items) or `tests.read` (test cases) |
 | `GET /attachments/:attachmentId/info` | `specs.attachments.info` | the same; an attachment not yet `ready` only to its uploader |
 | `GET /attachments/:attachmentId/html` | `specs.attachments.html` (JSON `{ id, html, reaches }`) | `specs.document.read`, for a document's HTML prototype (EDT-3) |
-| `DELETE /attachments/:attachmentId` | `specs.attachments.delete` (204) | the uploader within 24 hours; after that `specs.comment.moderate` (a comment's) or `specs.workItem.write` (a work item's) |
+| `DELETE /attachments/:attachmentId` | `specs.attachments.delete` (204) | the uploader within 24 hours; after that `specs.comment.moderate` (a comment's), `specs.workItem.write` (a work item's) or `tests.write` (a test case's) |
 | `GET /work-items/:key/attachments` | `specs.attachments.listForItem` | `specs.project.view` |
+| `GET /test-cases/:caseId/attachments` | `specs.testCases.attachments` (`testing/routes.ts`) | `tests.read` |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Each comment of
 SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
 
-- **Upload.** In one transaction the create route locks the target's row, counts what it holds (20 per work item, 5
-  per comment, 200 images per document, not counting deleted or refused ones: 422 `limit_reached` with
-  `details.limit` `attachments_per_work_item`, `attachments_per_comment` or `images_per_document`), and calls PLT-17's
+- **Upload.** In one transaction the create route locks the target's row, counts what it holds (20 per work item, 20
+  per test case, 5 per comment, 200 images per document, not counting deleted or refused ones: 422 `limit_reached`
+  with `details.limit` `attachments_per_work_item`, `attachments_per_test_case`, `attachments_per_comment` or
+  `images_per_document`), and calls PLT-17's
   `createUpload`, whose 413 `payload_too_large`, 415 `unsupported_media_type` (SVG among them) and 402
   `quota_exceeded` pass through; OPS-16's `cloud.uploads` off is 403 `feature_disabled`. It writes the row
   `uploading` and answers the signed `PUT` (`upload`), `objectId` and the attachment's `url`
@@ -1950,6 +1953,7 @@ and `test_comments` (migration `0096_specs_tests.sql`); the shapes and limits (`
 | `GET /test-cases/:caseId/history` | `specs.testCases.history` | `tests.read` |
 | `GET /test-cases/:caseId/comments` | `specs.testCases.comments` | `tests.read` |
 | `POST /test-cases/:caseId/comments` | `specs.testCases.comment` (201, `Idempotency-Key`) | `tests.comment` |
+| `GET /test-cases/:caseId/attachments` | `specs.testCases.attachments` | `tests.read` |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Limits: 5,000
 live cases a project, 50 steps a case (4,000 characters each text), 20 labels, 50 work items, 100 criteria; reads 600
@@ -1959,6 +1963,12 @@ and writes 120 a minute per person, comments 30 a minute. 422 `invalid_test_case
 acting, `specs.test_case.mentioned` to each person mentioned. A member removed from the project, or whose new role may
 not write test cases, is cleared as default assignee (`specs/members.ts`). OPS-16's `specs.tests` off is 403
 `feature_disabled` on every route, `feature_disabled` from the two MCP tools, and no test case in search.
+
+A case's files are SPC-17 attachments with target `test_case` (Attachments above): 20 a case, uploaded with
+`specs.attachments.create` by someone with `tests.write`, listed with `specs.testCases.attachments`; a deleted case's
+files answer 404 and the attachments sweep removes them. `specs.testCases.criteria` answers each criterion's id and
+text (`criteria`, document order, at most 2,000) besides the counts, for the case page's picker; the web app's Tests
+tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests.md#in-the-web-app)).
 
 ## Automations
 

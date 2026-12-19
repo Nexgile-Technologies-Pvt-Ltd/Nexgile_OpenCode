@@ -1,0 +1,195 @@
+/**
+ * TST-1 step 7: what the Tests tab's list, dialog and case page share. Filters round-trip through the address and drop
+ * what the API would refuse; groups keep the API's counts and order; the steps editor moves and removes steps by
+ * position; the page's checks are the API's own, as sentences; history rows never quote text.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { TestCaseSummary } from '@nexgile/platform-client'
+import {
+  caseFaults,
+  draftsOf,
+  faultsOfError,
+  filtersOf,
+  filtersSearch,
+  groupCases,
+  hasFilters,
+  historyLine,
+  listQuery,
+  mentionOf,
+  moveStep,
+  NO_FILTERS,
+  parseLabelLine,
+  reapplyCase,
+  removeStep,
+  sameSteps,
+  stepsOf,
+  testsRights,
+} from '../model'
+
+const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+function summary(n: number, overrides: Partial<TestCaseSummary> = {}): TestCaseSummary {
+  return {
+    id: ID(n),
+    key: `TC-${n}`,
+    number: n,
+    projectId: ID(500),
+    title: `Case ${n}`,
+    status: 'draft',
+    defaultAssignee: null,
+    labels: [],
+    stepCount: 2,
+    version: 1,
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+describe('rights', () => {
+  test('each action as a flag', () => {
+    expect(testsRights(['tests.read'])).toEqual({ read: true, comment: false, write: false, manage: false })
+    expect(testsRights(['tests.read', 'tests.comment', 'tests.write', 'tests.manage'])).toEqual({ read: true, comment: true, write: true, manage: true })
+    expect(testsRights([])).toEqual({ read: false, comment: false, write: false, manage: false })
+  })
+})
+
+describe('filters in the address', () => {
+  test('round trip, empty ones left out, the grouping too', () => {
+    const f = { ...NO_FILTERS, q: 'pay by card', status: 'active' as const, assignee: 'me', label: ID(7), workItem: 'NEX-12', criterion: 'cart:2.3', group: 'label' as const }
+    const search = filtersSearch(f)
+    expect(search).toBe(`?q=pay+by+card&status=active&assignee=me&label=${ID(7)}&workItem=NEX-12&criterion=cart%3A2.3&group=label`)
+    expect(filtersOf(search)).toEqual(f)
+    expect(filtersSearch(NO_FILTERS)).toBe('')
+    expect(hasFilters(NO_FILTERS)).toBe(false)
+    expect(hasFilters({ ...NO_FILTERS, group: 'status' })).toBe(false)
+    expect(hasFilters({ ...NO_FILTERS, q: '  x ' })).toBe(true)
+  })
+
+  test('what the API would refuse is dropped: an unknown status, a label that is not an id, a criterion without its spec, a long query', () => {
+    const f = filtersOf(`?status=done&label=smoke&assignee=bob&workItem=nex-1&criterion=2.3&group=priority&q=${'é'.repeat(250)}`)
+    expect(f).toEqual({ ...NO_FILTERS, q: 'é'.repeat(200) })
+    expect(filtersOf('?assignee=none').assignee).toBe('none')
+  })
+
+  test('the list query: limit 100, groupBy only when grouped, the cursor of a next page', () => {
+    expect(listQuery(NO_FILTERS)).toEqual({ limit: 100 })
+    expect(listQuery({ ...NO_FILTERS, q: ' TC-2 ', group: 'status' }, 'abc')).toEqual({ limit: 100, q: 'TC-2', groupBy: 'status', cursor: 'abc' })
+  })
+})
+
+describe('groups', () => {
+  test('none: one group of everything shown', () => {
+    const items = [summary(1), summary(2)]
+    expect(groupCases(items, 'none', [])).toEqual([{ value: null, count: 2, items }])
+  })
+
+  test('status: Draft, Active, Deprecated in that order with the counts of every page; empty statuses left out', () => {
+    const a = summary(1, { status: 'active' })
+    const d = summary(2)
+    const groups = groupCases([a, d], 'status', [{ value: 'active', count: 4 }, { value: 'draft', count: 1 }])
+    expect(groups.map((g) => [g.value, g.count, g.items.map((c) => c.key)])).toEqual([
+      ['draft', 1, ['TC-2']],
+      ['active', 4, ['TC-1']],
+    ])
+  })
+
+  test('label: a case with two labels is in both; no label last; a counted group with no case read yet stays', () => {
+    const smoke = { id: ID(70), name: 'smoke', colour: '#22aa55' }
+    const pay = { id: ID(71), name: 'pay', colour: '#3366cc' }
+    const one = summary(1, { labels: [smoke, pay] })
+    const two = summary(2)
+    const groups = groupCases([one, two], 'label', [{ value: ID(71), count: 3 }, { value: ID(72), count: 1 }, { value: ID(70), count: 1 }, { value: null, count: 1 }])
+    expect(groups.map((g) => [g.value, g.count, g.items.map((c) => c.key)])).toEqual([
+      [ID(71), 3, ['TC-1']],
+      [ID(72), 1, []],
+      [ID(70), 1, ['TC-1']],
+      [null, 1, ['TC-2']],
+    ])
+  })
+
+  test('assignee: a person, then no assignee', () => {
+    const p = { id: ID(9), name: 'Eddie' }
+    const groups = groupCases([summary(1), summary(2, { defaultAssignee: p })], 'assignee', [])
+    expect(groups.map((g) => [g.value, g.items.map((c) => c.key)])).toEqual([
+      [ID(9), ['TC-2']],
+      [null, ['TC-1']],
+    ])
+  })
+})
+
+describe('the steps editor', () => {
+  test('drafts keep their own keys; stepsOf gives the API its list back', () => {
+    const drafts = draftsOf([{ action: 'Open the cart', expected: 'It shows 2 items' }, { action: 'Pay', expected: 'Paid' }])
+    expect(new Set(drafts.map((d) => d.key)).size).toBe(2)
+    expect(stepsOf(drafts)).toEqual([{ action: 'Open the cart', expected: 'It shows 2 items' }, { action: 'Pay', expected: 'Paid' }])
+  })
+
+  test('move up and down, nothing at an end; remove by position', () => {
+    expect(moveStep(['a', 'b', 'c'], 2, -1)).toEqual(['a', 'c', 'b'])
+    expect(moveStep(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c'])
+    expect(moveStep(['a', 'b', 'c'], 0, -1)).toEqual(['a', 'b', 'c'])
+    expect(moveStep(['a', 'b', 'c'], 2, 1)).toEqual(['a', 'b', 'c'])
+    expect(removeStep(['a', 'b', 'c'], 1)).toEqual(['a', 'c'])
+    expect(sameSteps([{ action: 'a', expected: 'b' }], [{ action: 'a', expected: 'b' }])).toBe(true)
+    expect(sameSteps([{ action: 'a', expected: 'b' }], [{ action: 'a', expected: 'c' }])).toBe(false)
+  })
+})
+
+describe('checks before sending', () => {
+  test("the API's limits, each a sentence naming the field", () => {
+    expect(caseFaults({ title: ' ', steps: [] })).toEqual([
+      { field: 'title', key: 'specs.tests.errors.required' },
+      { field: 'steps', key: 'specs.tests.errors.noStep' },
+    ])
+    expect(caseFaults({ title: 'x'.repeat(301), steps: [{ action: 'a'.repeat(4001), expected: '' }] })).toEqual([
+      { field: 'title', key: 'specs.tests.errors.tooLong', values: { max: 300 } },
+      { field: 'steps.0.action', key: 'specs.tests.errors.tooLong', values: { max: 4000 } },
+      { field: 'steps.0.expected', key: 'specs.tests.errors.required' },
+    ])
+    expect(caseFaults({ title: 'two\nlines', steps: [{ action: 'a', expected: 'b' }] })).toEqual([{ field: 'title', key: 'specs.tests.errors.singleLine' }])
+    // emoji count as one character, as the API counts them
+    expect(caseFaults({ title: '💳'.repeat(300), steps: [{ action: 'a', expected: 'b' }] })).toEqual([])
+  })
+
+  test("an answer's details as faults: one problem, a list of them, a rule of the server's own; nothing for another error", () => {
+    expect(faultsOfError({ code: 'invalid_test_case', details: { field: 'body.title', rule: 'required' } })).toEqual([{ field: 'title', key: 'specs.tests.errors.required' }])
+    expect(faultsOfError({ details: { problems: [{ field: 'body.steps', rule: 'max_items', max: 50 }, { field: 'body.criteria.0', rule: 'not_in_project' }] } })).toEqual([
+      { field: 'steps', key: 'specs.tests.errors.tooManySteps', values: { max: 50 } },
+      { field: 'criteria.0', key: 'specs.tests.errors.notInProject' },
+    ])
+    expect(faultsOfError({ details: { field: 'body.defaultAssigneeId', rule: 'not_a_writer' } })).toEqual([{ field: 'defaultAssigneeId', key: 'specs.tests.errors.notAWriter' }])
+    expect(faultsOfError(new Error('network'))).toEqual([])
+    expect(faultsOfError(null)).toEqual([])
+  })
+})
+
+describe('the case page', () => {
+  test('a change applied again carries the version read now', () => {
+    expect(reapplyCase({ title: 'New' }, { version: 7 })).toEqual({ title: 'New', version: 7 })
+  })
+
+  test('history lines name the field, never quote Markdown or steps', () => {
+    expect(historyLine({ field: 'status', old: 'draft', new: 'active' })).toEqual({ key: 'specs.tests.history.status', values: { from: 'draft', to: 'active' } })
+    expect(historyLine({ field: 'steps', old: { count: 2 }, new: { count: 3 } })).toEqual({ key: 'specs.tests.history.steps', values: { from: '2', to: '3' } })
+    expect(historyLine({ field: 'description', old: { chars: 0 }, new: { chars: 40 } })).toEqual({ key: 'specs.tests.history.description', values: { field: 'description' } })
+    expect(historyLine({ field: 'labels', old: ['a', 'b'], new: ['b'] })).toEqual({ key: 'specs.tests.history.labels', values: { from: 'a, b', to: 'b' } })
+    expect(historyLine({ field: 'labels', old: [], new: ['smoke'] })).toEqual({ key: 'specs.tests.history.labels', values: { from: '—', to: 'smoke' } })
+    expect(historyLine({ field: 'something_new', old: null, new: null }).key).toBe('specs.tests.history.other')
+    // the page's words for a status and a person; an assignee taken off has its own sentence
+    const words = { status: (s: string) => s.toUpperCase(), person: (id: string) => (id === ID(7) ? 'Eddie' : 'someone') }
+    expect(historyLine({ field: 'status', old: 'draft', new: 'active' }, words).values).toEqual({ from: 'DRAFT', to: 'ACTIVE' })
+    expect(historyLine({ field: 'created', old: null, new: { status: 'draft', fields: ['title', 'steps'] } }, words)).toEqual({ key: 'specs.tests.history.created', values: { status: 'DRAFT' } })
+    expect(historyLine({ field: 'defaultAssignee', old: null, new: ID(7) }, words)).toEqual({ key: 'specs.tests.history.defaultAssignee', values: { to: 'Eddie' } })
+    expect(historyLine({ field: 'defaultAssignee', old: ID(7), new: null }, words)).toEqual({ key: 'specs.tests.history.defaultAssigneeNone', values: {} })
+  })
+
+  test("a mention in SPC-05's form, brackets and parentheses of a name left out", () => {
+    expect(mentionOf(ID(3), 'Eddie [QA] (lead)')).toBe(`@[Eddie QA lead](user:${ID(3)})`)
+  })
+
+  test('labels typed as a line: trimmed, each once whatever its case', () => {
+    expect(parseLabelLine(' smoke, Pay ,, SMOKE, पेमेंट ')).toEqual(['smoke', 'Pay', 'पेमेंट'])
+    expect(parseLabelLine('')).toEqual([])
+  })
+})

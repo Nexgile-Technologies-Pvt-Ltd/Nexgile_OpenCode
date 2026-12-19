@@ -360,6 +360,7 @@ export const FLAGS = [
         'specs.testCases.history',
         'specs.testCases.comments',
         'specs.testCases.comment',
+        'specs.testCases.attachments',
       ],
     },
     enforcedIn: 'mcp/tools/list-test-cases.ts and get-test-case.ts (feature_disabled), specs/attachments.ts (an upload to a test case answers 403 feature_disabled) and the web app (the Tests tab)',

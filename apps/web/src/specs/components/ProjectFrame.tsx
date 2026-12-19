@@ -1,36 +1,43 @@
 /**
  * The frame of a project's pages (SPC-16): a way back to the Specs home (and to the project, on a spec), the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and the
- * project's tabs (Specs, Work items, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
+ * project's tabs (Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
  *
  * AGT-1: the header's **Agent** button opens the agent drawer (`agent/chat/AgentDrawer.tsx`, also Alt+J), and the frame
  * tells the drawer which project it is in and which list page shows (the chip, unless the page names something of its
  * own with `useAgentContext`). Not on the Agent page itself.
+ *
+ * Tests (TST-1) shows while the organisation's `specs.tests` is on (OPS-16's flags as the person's tab reads them; on
+ * until the platform says off).
  */
 import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { askPath, automationsPath, designPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, skillsPath, specsHomePath, workItemsPath } from '../paths'
+import { askPath, automationsPath, designPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, skillsPath, specsHomePath, testsPath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 
-export type ProjectTab = 'specs' | 'items' | 'feedback' | 'product' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'history' | 'settings'
+export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'history' | 'settings'
 
 /** `full`: the page takes the window's width (the board and the roadmap, whose columns and time line need it). */
 export function ProjectFrame({ orgSlug, project, current, title, children, wide = true, full = false }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode; wide?: boolean; full?: boolean }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
+  const testsOn = useFlag('specs.tests', useOptionalCurrentOrg()?.orgId ?? null)
   const tabs: Array<{ id: ProjectTab; label: string; href: string }> = [
     { id: 'specs', label: t('specs.project.tabs.specs'), href: projectPath(orgSlug, project.key) },
     { id: 'items', label: t('specs.project.tabs.items'), href: workItemsPath(orgSlug, project.key) },
+    // TST-1: the project's test cases, while `specs.tests` is on
+    ...(testsOn ? [{ id: 'tests' as const, label: t('specs.project.tabs.tests'), href: testsPath(orgSlug, project.key) }] : []),
     { id: 'feedback', label: t('specs.project.tabs.feedback'), href: feedbackPath(orgSlug, project.key) },
     { id: 'product', label: t('specs.project.tabs.product'), href: productPath(orgSlug, project.key) },
     { id: 'design', label: t('specs.project.tabs.design'), href: designPath(orgSlug, project.key) },

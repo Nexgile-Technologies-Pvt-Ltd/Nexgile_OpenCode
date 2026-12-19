@@ -1,7 +1,8 @@
 /**
  * The test case routes (TST-1 step 4, `packages/platform-client/src/schemas/specs-tests.ts`): list, create and bulk
  * changes in a project, the criteria counts of a spec (the requirements page), and by id: read, change, delete,
- * history and discussion. A case's files are SPC-09's attachments with target `test_case` (specs/attachments.ts).
+ * history, discussion and the list of its files. A case's files are SPC-17's attachments with target `test_case`: they
+ * are uploaded, read and deleted by specs/attachments.ts, and listed here (`specs.testCases.attachments`).
  *
  * Who may do what is PLT-04's `tests.read`, `tests.comment`, `tests.write` and `tests.manage`, given by the resolvers
  * of authz.ts from the caller's role on the project: 404 without a role (or for a case of another organisation, or a
@@ -11,7 +12,7 @@
  * Each change writes its own history, activity and audit rows (service.ts), so the routes declare `audit: { none }`.
  * Rate limits: SPC-01's, 600 reads and 120 writes a minute per person; comments also 30 a minute.
  */
-import type { SPECS_TESTS_ROUTES } from '@nexgile/platform-client'
+import { TEST_LIMITS, type SPECS_TESTS_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -20,10 +21,11 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { cut } from '../modules/identity/store.ts'
 import { createSpecsNotifier } from '../notifications/producers.ts'
+import { attachmentsOfTestCase } from '../specs/attachments.ts'
 import { OWN_AUDIT, READS, traceProject, WRITES } from '../specs/http.ts'
 import { allowedTestsActions, testCaseResource, testsProjectResource } from './authz.ts'
 import { addTestCaseComment, bulkTestCases, createTestCase, deleteTestCase, updateTestCase, type TestsActor, type TestsEnv } from './service.ts'
-import { caseJson, commentJson, criterionCounts, eventJson, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
+import { caseJson, commentJson, criteriaTextOf, criterionCounts, eventJson, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
 
 type R = typeof SPECS_TESTS_ROUTES
 
@@ -126,7 +128,9 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         const [spec] = await tx.named('tests.criteria_spec')<{ id: string; slug: string }>`
           select id, slug from specs where org_id = ${tx.orgId} and project_id = ${params.projectId} and id = ${query.specId} and deleted_at is null`
         if (!spec) throw new ApiError('not_found')
-        return { specId: spec.id, specSlug: spec.slug, counts: await criterionCounts(tx, spec.id) }
+        const texts = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+        const criteria = [...texts].slice(0, TEST_LIMITS.criteriaListed).map(([id, text]) => ({ id: [...id].slice(0, 128).join(''), text: [...text].slice(0, TEST_LIMITS.criterionTextChars).join('') }))
+        return { specId: spec.id, specSlug: spec.slug, counts: await criterionCounts(tx, spec.id), criteria }
       },
     },
 
@@ -173,6 +177,17 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         const row = await located(ctx, tx, params.caseId)
         const page = await listEvents(tx, row.id, query)
         return { items: page.items.map(eventJson), nextCursor: page.nextCursor }
+      },
+    },
+
+    'specs.testCases.attachments': {
+      authz: readCaseAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await located(ctx, tx, params.caseId)
+        return { items: await attachmentsOfTestCase(tx, row.id) }
       },
     },
 

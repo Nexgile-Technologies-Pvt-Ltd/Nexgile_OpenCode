@@ -1,0 +1,600 @@
+/**
+ * A project's test cases, `/o/:orgSlug/specs/:projectKey/tests` (TST-1.2): the **Test cases** sub-tab of the Tests tab.
+ *
+ * - Search (words of the title, or a key such as `TC-12`), filters by status, default assignee (me, no one or a
+ *   member), label and the work item or criterion a case checks, and grouping by status, assignee or label. They live in
+ *   the address, so a copied link shows the same list and the requirements page links to one criterion's cases.
+ * - Each group's heading folds it (a button with `aria-expanded`); **Expand all** and **Collapse all** fold them all.
+ *   A group's count is the API's count over every page, so "Show more" never changes a heading.
+ * - People who may write cases (`tests.write`) tick cases and set their status, default assignee or labels at once (one
+ *   request, all or nothing: a case deleted meanwhile changes nothing and is named); admins and owners
+ *   (`tests.manage`) delete them after a confirmation that names how many. **+ Test case** opens the create dialog.
+ *
+ * Titles and label names are plain text. The list is read again after a change of its own.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListQuery, type TestCaseStatus, type TestCaseSummary, type TestsAction } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { Notice, PrimaryButton, SecondaryButton, DangerButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { usePagedList } from '../../settings/components/use-paged-list'
+import { nameProps } from '../../shell/display'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { ShellLink, SkeletonRows } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { testCasePath } from '../paths'
+import { testsProblem, type TestsProblem } from './errors'
+import { filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
+import { NewTestCaseDialog } from './NewTestCaseDialog'
+import { CaseStatusBadge, FIELD, LabelChips, TestsNav, TestsProblemNotice } from './parts'
+
+const SEARCH_SETTLE_MS = 300
+const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+/** Roles that may be a case's default assignee (`tests.write`). */
+export const WRITER_ROLES: readonly string[] = ['owner', 'admin', 'editor']
+
+export interface CasesList {
+  status: 'loading' | 'ready' | 'error'
+  items: readonly TestCaseSummary[]
+  next: string | null
+  total: number
+  groups: readonly TestCaseGroupCount[]
+  allowed: readonly TestsAction[]
+  problem: TestsProblem | null
+  /** A "Show more" read is on its way. */
+  more: boolean
+}
+
+export interface CasesBulkChange {
+  status?: TestCaseStatus
+  defaultAssigneeId?: string | null
+  labelsAdd?: string[]
+  labelsRemove?: string[]
+}
+
+export interface Person {
+  userId: string
+  displayName: string | null
+}
+
+export interface TestCasesViewProps {
+  orgSlug: string
+  projectKey: string
+  filters: CaseFilters
+  list: CasesList
+  rights: TestsRights
+  people: readonly Person[]
+  /** Label names by id (every label of a case read so far). */
+  labelNames: ReadonlyMap<string, string>
+  selected: ReadonlySet<string>
+  /** Folded groups, by `groupKey`. */
+  collapsed: ReadonlySet<string>
+  now: number
+  bulkBusy?: boolean
+  bulkDone?: { changed: number; deleted: number } | null
+  bulkProblem?: TestsProblem | null
+  /** The case just created here. */
+  created?: { key: string; number: number } | null
+  onFilters(next: CaseFilters): void
+  onMore(): void
+  onRetry(): void
+  onToggle(ids: readonly string[], on: boolean): void
+  onToggleAll(on: boolean): void
+  onFold(group: string, folded: boolean): void
+  onFoldAll(folded: boolean): void
+  onBulk(change: CasesBulkChange): void
+  onDelete(): void
+  onNewCase(): void
+}
+
+/** A group's key for folding (`none` for no value). */
+export const groupKey = (value: string | null) => value ?? 'none'
+
+function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'onFilters'>) {
+  const { t } = useTranslation()
+  const id = useId()
+  const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
+  return (
+    <div className="flex flex-wrap items-end gap-3" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
+      <div className="flex min-w-48 flex-1 flex-col gap-1">
+        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
+        <input
+          id={`${id}-q`}
+          type="search"
+          value={filters.q}
+          maxLength={200}
+          placeholder={t('specs.tests.filters.searchHint')}
+          onChange={(event) => onFilters({ ...filters, q: event.target.value })}
+          className={FIELD}
+          data-tests-search=""
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-status`} className="text-label-sm font-medium">{t('specs.tests.field.status')}</label>
+        <select id={`${id}-status`} className={SELECT} value={filters.status ?? ''} onChange={(event) => onFilters({ ...filters, status: (event.target.value || null) as TestCaseStatus | null })} data-filter="status">
+          <option value="">{t('specs.tests.filters.any')}</option>
+          {TEST_CASE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-assignee`} className="text-label-sm font-medium">{t('specs.tests.field.assignee')}</label>
+        <select id={`${id}-assignee`} className={SELECT} value={filters.assignee ?? ''} onChange={(event) => onFilters({ ...filters, assignee: event.target.value || null })} data-filter="assignee">
+          <option value="">{t('specs.tests.filters.any')}</option>
+          <option value="me">{t('specs.tests.filters.me')}</option>
+          <option value="none">{t('specs.tests.assignee.none')}</option>
+          {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+          {filters.assignee && filters.assignee !== 'me' && filters.assignee !== 'none' && !people.some((p) => p.userId === filters.assignee) && <option value={filters.assignee}>{t('specs.tests.assignee.former')}</option>}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-label`} className="text-label-sm font-medium">{t('specs.tests.field.label')}</label>
+        <select id={`${id}-label`} className={`${SELECT} max-w-48`} value={filters.label ?? ''} onChange={(event) => onFilters({ ...filters, label: event.target.value || null })} data-filter="label">
+          <option value="">{t('specs.tests.filters.any')}</option>
+          {labels.map(([labelId, name]) => <option key={labelId} value={labelId}>{name}</option>)}
+          {filters.label && !labelNames.has(filters.label) && <option value={filters.label}>{t('specs.tests.filters.oneLabel')}</option>}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-group`} className="text-label-sm font-medium">{t('specs.tests.filters.groupBy')}</label>
+        <select id={`${id}-group`} className={SELECT} value={filters.group} onChange={(event) => onFilters({ ...filters, group: event.target.value as CaseFilters['group'] })} data-filter="group">
+          {TEST_CASE_GROUPS.map((g) => <option key={g} value={g}>{t(GROUP_KEYS[g])}</option>)}
+        </select>
+      </div>
+      {(filters.workItem || filters.criterion) && (
+        <ul className="flex basis-full flex-wrap gap-2" aria-label={t('specs.tests.filters.links')}>
+          {filters.workItem && (
+            <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="workItem">
+              {t('specs.tests.filters.workItem', { key: filters.workItem })}
+              <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeWorkItem', { key: filters.workItem })} onClick={() => onFilters({ ...filters, workItem: null })}>×</button>
+            </li>
+          )}
+          {filters.criterion && (
+            <li className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-label-sm" data-filter-chip="criterion">
+              {t('specs.tests.filters.criterion', { ref: filters.criterion })}
+              <button type="button" className="rounded px-1 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.filters.removeCriterion', { ref: filters.criterion })} onClick={() => onFilters({ ...filters, criterion: null })}>×</button>
+            </li>
+          )}
+        </ul>
+      )}
+      {hasFilters(filters) && <SecondaryButton onClick={() => onFilters({ ...NO_FILTERS, group: filters.group })} data-tests-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
+    </div>
+  )
+}
+
+function BulkBar({ count, people, labels, rights, busy, onBulk, onDelete }: { count: number; people: readonly Person[]; labels: readonly string[]; rights: TestsRights; busy: boolean; onBulk(change: CasesBulkChange): void; onDelete(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [status, setStatus] = useState('')
+  const [assignee, setAssignee] = useState('')
+  const [add, setAdd] = useState('')
+  const [remove, setRemove] = useState('')
+  const labelsAdd = parseLabelLine(add)
+  const change: CasesBulkChange = {
+    ...(status ? { status: status as TestCaseStatus } : {}),
+    ...(assignee ? { defaultAssigneeId: assignee === 'none' ? null : assignee } : {}),
+    ...(labelsAdd.length > 0 ? { labelsAdd } : {}),
+    ...(remove ? { labelsRemove: [remove] } : {}),
+  }
+  return (
+    <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-foreground/[0.03] p-3" role="region" aria-label={t('specs.tests.bulk.label')} data-tests-bulk="">
+      <p className="basis-full text-label-sm font-medium" aria-live="polite" data-tests-selected={count}>{t('specs.tests.bulk.selected', { count })}</p>
+      {rights.write && (
+        <>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={`${id}-status`} className="text-label-sm font-medium">{t('specs.tests.bulk.setStatus')}</label>
+            <select id={`${id}-status`} className={SELECT} value={status} disabled={busy} onChange={(event) => setStatus(event.target.value)} data-bulk-status="">
+              <option value="">{t('specs.tests.bulk.keep')}</option>
+              {TEST_CASE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={`${id}-assignee`} className="text-label-sm font-medium">{t('specs.tests.bulk.setAssignee')}</label>
+            <select id={`${id}-assignee`} className={SELECT} value={assignee} disabled={busy} onChange={(event) => setAssignee(event.target.value)} data-bulk-assignee="">
+              <option value="">{t('specs.tests.bulk.keep')}</option>
+              <option value="none">{t('specs.tests.assignee.none')}</option>
+              {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={`${id}-add`} className="text-label-sm font-medium">{t('specs.tests.bulk.addLabels')}</label>
+            <input id={`${id}-add`} className={`${FIELD} w-48`} value={add} disabled={busy} autoComplete="off" placeholder={t('specs.tests.bulk.addLabelsHint')} onChange={(event) => setAdd(event.target.value)} data-bulk-labels-add="" />
+          </div>
+          {labels.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${id}-remove`} className="text-label-sm font-medium">{t('specs.tests.bulk.removeLabel')}</label>
+              <select id={`${id}-remove`} className={`${SELECT} max-w-48`} value={remove} disabled={busy} onChange={(event) => setRemove(event.target.value)} data-bulk-labels-remove="">
+                <option value="">{t('specs.tests.bulk.keep')}</option>
+                {labels.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </div>
+          )}
+          <PrimaryButton
+            onClick={() => {
+              onBulk(change)
+              setStatus('')
+              setAssignee('')
+              setAdd('')
+              setRemove('')
+            }}
+            disabled={busy || Object.keys(change).length === 0}
+            data-tests-bulk-apply=""
+          >
+            {busy ? t('specs.tests.bulk.applying') : t('specs.tests.bulk.apply')}
+          </PrimaryButton>
+        </>
+      )}
+      {rights.manage && (
+        <DangerButton onClick={onDelete} disabled={busy} data-tests-bulk-delete="">{t('specs.tests.bulk.delete', { count })}</DangerButton>
+      )}
+    </div>
+  )
+}
+
+function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle, people }: Pick<TestCasesViewProps, 'orgSlug' | 'projectKey' | 'rights' | 'selected' | 'now' | 'onToggle' | 'people'> & { items: readonly TestCaseSummary[] }) {
+  const { t, i18n } = useTranslation()
+  const tick = rights.write || rights.manage
+  const names = new Map(people.map((p) => [p.userId, p.displayName]))
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[36rem] border-collapse text-left text-label-sm" data-tests-table="">
+        <caption className="sr-only">{t('specs.tests.list.caption')}</caption>
+        <thead>
+          <tr className="border-b border-border text-foreground/70">
+            {tick && <th scope="col" className="w-8 py-2 pr-2"><span className="sr-only">{t('specs.tests.bulk.tickColumn')}</span></th>}
+            <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.key')}</th>
+            <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.title')}</th>
+            <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.status')}</th>
+            <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.assignee')}</th>
+            <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.labels')}</th>
+            <th scope="col" className="py-2 pr-3 font-medium">{t('specs.tests.field.steps')}</th>
+            <th scope="col" className="py-2 font-medium">{t('specs.tests.field.updated')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((c) => {
+            const href = testCasePath(orgSlug, projectKey, c.number)
+            const assignee = c.defaultAssignee ? c.defaultAssignee.name ?? names.get(c.defaultAssignee.id) ?? t('specs.tests.assignee.former') : null
+            return (
+              <tr key={c.id} className="border-b border-border align-top" data-case-row={c.key}>
+                {tick && (
+                  <td className="py-2 pr-2">
+                    <input type="checkbox" className="size-4" checked={selected.has(c.id)} aria-label={t('specs.tests.bulk.tick', { key: c.key })} onChange={(event) => onToggle([c.id], event.target.checked)} data-case-tick={c.key} />
+                  </td>
+                )}
+                <td className="whitespace-nowrap py-2 pr-3 font-mono">
+                  <ShellLink href={href} className="underline-offset-2 hover:underline">{c.key}</ShellLink>
+                </td>
+                <td className="max-w-md py-2 pr-3">
+                  <ShellLink href={href} className="break-words underline-offset-2 hover:underline" data-case-title="">
+                    <span {...nameProps(c.title, 300)} />
+                  </ShellLink>
+                </td>
+                <td className="py-2 pr-3"><CaseStatusBadge status={c.status} /></td>
+                <td className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/60">{t('specs.tests.assignee.none')}</span>}</td>
+                <td className="max-w-56 py-2 pr-3"><LabelChips labels={c.labels} /></td>
+                <td className="py-2 pr-3 tabular-nums">{c.stepCount}</td>
+                <td className="whitespace-nowrap py-2" title={c.updatedAt}>{relativeTime(c.updatedAt, now, i18n.language) ?? ''}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function TestCasesView(props: TestCasesViewProps) {
+  const { t } = useTranslation()
+  const { orgSlug, projectKey, filters, list, rights, people, labelNames, selected, collapsed } = props
+  const groups = useMemo(() => groupCases(list.items, filters.group, list.groups), [list.items, filters.group, list.groups])
+  const tick = rights.write || rights.manage
+  const allTicked = list.items.length > 0 && list.items.every((c) => selected.has(c.id))
+  const names = new Map(people.map((p) => [p.userId, p.displayName]))
+  const selectedLabels = [...new Set(list.items.filter((c) => selected.has(c.id)).flatMap((c) => c.labels.map((l) => l.name)))].sort((a, b) => a.localeCompare(b))
+  const groupName = (value: string | null): string => {
+    if (filters.group === 'status') return value ? t(STATUS_KEYS[value as TestCaseStatus]) : ''
+    if (filters.group === 'assignee') return value ? names.get(value) ?? list.items.find((c) => c.defaultAssignee?.id === value)?.defaultAssignee?.name ?? t('specs.tests.assignee.former') : t('specs.tests.assignee.none')
+    return value ? labelNames.get(value) ?? t('specs.tests.list.someLabel') : t('specs.tests.list.noLabel')
+  }
+  const grouped = filters.group !== 'none'
+  return (
+    <div className="flex flex-col gap-4" data-tests-list="">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />
+        {rights.write && <PrimaryButton onClick={props.onNewCase} data-new-case-open="">{t('specs.tests.new.open')}</PrimaryButton>}
+      </div>
+      {props.created && (
+        <Notice tone="info">
+          <span data-case-created={props.created.key}>
+            {t('specs.tests.new.created', { key: props.created.key })}{' '}
+            <ShellLink href={testCasePath(orgSlug, projectKey, props.created.number)} className="underline underline-offset-2">{t('specs.tests.new.openCreated', { key: props.created.key })}</ShellLink>
+          </span>
+        </Notice>
+      )}
+      <Filters filters={filters} people={people} labelNames={labelNames} onFilters={props.onFilters} />
+      {tick && selected.size > 0 && <BulkBar count={selected.size} people={people} labels={selectedLabels} rights={rights} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onDelete={props.onDelete} />}
+      <div aria-live="polite" data-tests-bulk-result="">
+        {props.bulkDone && (
+          <Notice tone="info">
+            {props.bulkDone.deleted > 0 ? t('specs.tests.bulk.deleted', { count: props.bulkDone.deleted }) : t('specs.tests.bulk.done', { count: props.bulkDone.changed })}
+          </Notice>
+        )}
+        {props.bulkProblem && <TestsProblemNotice problem={props.bulkProblem} />}
+      </div>
+      {list.status === 'loading' && list.items.length === 0 ? (
+        <SkeletonRows rows={4} label={t('specs.tests.list.loading')} />
+      ) : list.status === 'error' && list.items.length === 0 ? (
+        <div className="flex flex-col items-start gap-2">
+          <TestsProblemNotice problem={list.problem} />
+          {list.problem && !list.problem.silent && !list.problem.notAllowed && list.problem.key !== 'specs.tests.errors.disabled' && <SecondaryButton onClick={props.onRetry} data-tests-retry="">{t('specs.project.retry')}</SecondaryButton>}
+        </div>
+      ) : list.items.length === 0 ? (
+        <p className="rounded-md border border-dashed border-border p-6 text-center text-label-sm text-foreground/70" data-tests-empty="">
+          {hasFilters(filters) ? t('specs.tests.list.noMatch') : rights.write ? t('specs.tests.list.emptyWriter') : t('specs.tests.list.empty')}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-label-sm text-foreground/70" data-tests-total={list.total}>{t('specs.tests.list.total', { count: list.total })}</p>
+            {tick && (
+              <label className="inline-flex items-center gap-2 text-label-sm">
+                <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-tests-tick-all="" />
+                {t('specs.tests.bulk.all')}
+              </label>
+            )}
+            {grouped && (
+              <span className="ml-auto flex gap-2">
+                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => props.onFoldAll(false)} data-tests-expand-all="">{t('specs.tests.list.expandAll')}</SecondaryButton>
+                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => props.onFoldAll(true)} data-tests-collapse-all="">{t('specs.tests.list.collapseAll')}</SecondaryButton>
+              </span>
+            )}
+          </div>
+          {grouped ? (
+            groups.map((g) => {
+              const key = groupKey(g.value)
+              const folded = collapsed.has(key)
+              const bodyId = `tests-group-${filters.group}-${key}`
+              return (
+                <section key={key} className="flex flex-col gap-2" data-tests-group={key} aria-labelledby={`${bodyId}-h`}>
+                  <h2 id={`${bodyId}-h`} className="text-label font-semibold">
+                    <button
+                      type="button"
+                      className="inline-flex max-w-full items-center gap-2 rounded px-1 text-left hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      aria-expanded={!folded}
+                      aria-controls={bodyId}
+                      onClick={() => props.onFold(key, !folded)}
+                      data-tests-group-toggle={key}
+                    >
+                      <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
+                      <span className="min-w-0 break-words" {...nameProps(groupName(g.value), 120)} />
+                      <span className="rounded-full bg-foreground/[0.06] px-2 text-label-sm font-normal tabular-nums" data-tests-group-count={g.count}>{g.count}</span>
+                    </button>
+                  </h2>
+                  <div id={bodyId} hidden={folded}>
+                    {g.items.length > 0 ? (
+                      <CaseRows orgSlug={orgSlug} projectKey={projectKey} items={g.items} rights={rights} selected={selected} now={props.now} onToggle={props.onToggle} people={people} />
+                    ) : (
+                      <p className="text-label-sm text-foreground/70">{t('specs.tests.list.groupNotLoaded')}</p>
+                    )}
+                  </div>
+                </section>
+              )
+            })
+          ) : (
+            <CaseRows orgSlug={orgSlug} projectKey={projectKey} items={list.items} rights={rights} selected={selected} now={props.now} onToggle={props.onToggle} people={people} />
+          )}
+        </>
+      )}
+      {list.status === 'error' && list.items.length > 0 && <TestsProblemNotice problem={list.problem} />}
+      {list.next && (
+        <SecondaryButton onClick={props.onMore} disabled={list.more} className="self-start" data-tests-more="">
+          {list.more ? t('specs.tests.list.loadingMore') : t('specs.tests.list.more')}
+        </SecondaryButton>
+      )}
+    </div>
+  )
+}
+
+function readSearch(): string {
+  return typeof window === 'undefined' ? '' : window.location.search
+}
+
+const EMPTY_LIST: CasesList = { status: 'loading', items: [], next: null, total: 0, groups: [], allowed: [], problem: null, more: false }
+
+function CasesController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [filters, setFilters] = useState<CaseFilters>(() => filtersOf(readSearch()))
+  const [list, setList] = useState<CasesList>(EMPTY_LIST)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkDone, setBulkDone] = useState<{ changed: number; deleted: number } | null>(null)
+  const [bulkProblem, setBulkProblem] = useState<TestsProblem | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [created, setCreated] = useState<{ key: string; number: number } | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const labels = useRef(new Map<string, string>())
+  const read = useRef(0)
+  const newButton = useRef<HTMLElement | null>(null)
+  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
+    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+  )
+  const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  // the list's answer says what the person may do (nothing to change before it, or when it failed)
+  const rights = testsRights(list.allowed)
+
+  const remember = (items: readonly TestCaseSummary[]) => {
+    for (const c of items) for (const l of c.labels) labels.current.set(l.id, l.name)
+  }
+
+  const load = useCallback(
+    async (f: CaseFilters) => {
+      const n = ++read.current
+      setList((current) => ({ ...current, status: 'loading', problem: null }))
+      try {
+        const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(f) as unknown as TestCaseListQuery })
+        if (n !== read.current) return
+        remember(page.items)
+        setList({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, groups: page.groups, allowed: page.allowed, problem: null, more: false })
+        setNow(Date.now())
+        setSelected((current) => new Set([...current].filter((id) => page.items.some((c) => c.id === id))))
+      } catch (error) {
+        if (n !== read.current) return
+        setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
+      }
+    },
+    [client, org.orgId, project.id],
+  )
+
+  // the address follows the filters (no history entry); the search waits until typing settles
+  useEffect(() => {
+    const url = `${window.location.pathname}${filtersSearch(filters)}${window.location.hash}`
+    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
+    const timer = setTimeout(() => void load(filters), filters.q ? SEARCH_SETTLE_MS : 0)
+    return () => clearTimeout(timer)
+  }, [filters, load])
+
+  // back and forward between two addresses of this list (a link from the requirements page, then another)
+  useEffect(() => {
+    const onPop = () => setFilters(filtersOf(readSearch()))
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  async function more() {
+    if (!list.next || list.more) return
+    const n = read.current
+    setList((current) => ({ ...current, more: true }))
+    try {
+      const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(filters, list.next) as unknown as TestCaseListQuery })
+      if (n !== read.current) return
+      remember(page.items)
+      setList((current) => ({ ...current, status: 'ready', items: [...current.items, ...page.items.filter((c) => !current.items.some((x) => x.id === c.id))], next: page.nextCursor, total: page.total, groups: page.groups, problem: null, more: false }))
+    } catch (error) {
+      if (n !== read.current) return
+      setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
+    }
+  }
+
+  const keyOf = (id: string) => list.items.find((c) => c.id === id)?.key ?? null
+
+  async function bulk(change: CasesBulkChange | { delete: true }) {
+    if (bulkBusy || selected.size === 0) return
+    setBulkBusy(true)
+    setBulkDone(null)
+    setBulkProblem(null)
+    try {
+      const answer = await client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: { ids: [...selected], ...change } })
+      setBulkDone(answer)
+      setSelected(new Set())
+    } catch (error) {
+      const problem = testsProblem(error, keyOf)
+      setBulkProblem(problem)
+      // a case deleted meanwhile: it is no longer ticked, so the same change can be applied to the others
+      if (problem.missing) setSelected((current) => new Set([...current].filter((id) => !problem.missing!.includes(id))))
+      if ('delete' in change) throw error
+    } finally {
+      setBulkBusy(false)
+      void load(filters)
+    }
+  }
+
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests">
+      <TestCasesView
+        orgSlug={org.slug}
+        projectKey={project.key}
+        filters={filters}
+        list={list}
+        rights={rights}
+        people={people}
+        labelNames={labels.current}
+        selected={selected}
+        collapsed={collapsed}
+        now={now}
+        bulkBusy={bulkBusy}
+        bulkDone={bulkDone}
+        bulkProblem={bulkProblem}
+        created={created}
+        onFilters={(next) => {
+          setBulkDone(null)
+          setBulkProblem(null)
+          setFilters(next)
+        }}
+        onMore={() => void more()}
+        onRetry={() => void load(filters)}
+        onToggle={(ids, on) =>
+          setSelected((current) => {
+            const next = new Set(current)
+            for (const id of ids) {
+              if (on) next.add(id)
+              else next.delete(id)
+            }
+            return next
+          })
+        }
+        onToggleAll={(on) => setSelected(on ? new Set(list.items.map((c) => c.id)) : new Set())}
+        onFold={(group, folded) =>
+          setCollapsed((current) => {
+            const next = new Set(current)
+            if (folded) next.add(group)
+            else next.delete(group)
+            return next
+          })
+        }
+        onFoldAll={(folded) => setCollapsed(folded ? new Set(groupCases(list.items, filters.group, list.groups).map((g) => groupKey(g.value))) : new Set())}
+        onBulk={(change) => void bulk(change)}
+        onDelete={() => setDeleting(true)}
+        onNewCase={() => {
+          newButton.current = document.activeElement as HTMLElement | null
+          setCreated(null)
+          setCreating(true)
+        }}
+      />
+      {creating && (
+        <NewTestCaseDialog
+          orgId={org.orgId}
+          projectId={project.id}
+          client={client}
+          people={people}
+          onClose={() => {
+            setCreating(false)
+            newButton.current?.focus()
+          }}
+          onCreated={(answer) => {
+            setCreating(false)
+            setCreated({ key: answer.testCase.key, number: answer.testCase.number })
+            remember([answer.testCase])
+            void load(filters)
+            newButton.current?.focus()
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          name="delete-test-cases"
+          title={t('specs.tests.delete.title', { count: selected.size })}
+          description={t('specs.tests.delete.description', { count: selected.size, keys: list.items.filter((c) => selected.has(c.id)).map((c) => c.key).join(', ') })}
+          confirmLabel={t('specs.tests.delete.confirm', { count: selected.size })}
+          busyLabel={t('specs.tests.delete.deleting')}
+          danger
+          describe={(error) => testsProblem(error, keyOf)}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await bulk({ delete: true })
+            setDeleting(false)
+          }}
+        />
+      )}
+    </ProjectFrame>
+  )
+}
+
+export default function TestCasesPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <CasesController key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}

@@ -1,0 +1,66 @@
+/**
+ * The words for a failed test case call (TST-1.2): 409 `version_conflict` (the page offers to reload and apply the
+ * change again), 422 `invalid_test_case` (the field's sentence, `faultsOfError`), a bulk change that named a case deleted
+ * meanwhile (404 with `details.missing`: the keys of those cases), the limits (`limit_reached`), comment refusals, and
+ * SPC-16's sentences for everything else (`specsProblem`), including 403 `feature_disabled` while Tests are off.
+ */
+import { codeOf, statusOf } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { faultsOfError, type CaseFault } from './model'
+
+export interface TestsProblem extends SpecsProblem {
+  /** 409 `version_conflict`: the page offers "Reload and apply my change again". */
+  conflict?: boolean
+  /** 422 `invalid_test_case`: the fields and their sentences. */
+  faults?: CaseFault[]
+  /** 404 of a bulk change: the cases (ids) that are not there any more. */
+  missing?: string[]
+}
+
+const LIMIT_KEYS: Readonly<Record<string, string>> = {
+  cases_per_project: 'specs.tests.errors.casesPerProject',
+  labels_per_project: 'specs.tests.errors.labelsPerProject',
+  comments_per_case: 'specs.tests.errors.commentsPerCase',
+}
+
+const COMMENT_KEYS: Readonly<Record<string, string>> = {
+  secret_in_comment: 'specs.tests.errors.secretInComment',
+  too_many_mentions: 'specs.tests.errors.tooManyMentions',
+  mention_not_member: 'specs.tests.errors.mentionNotMember',
+}
+
+function details(error: unknown): Record<string, unknown> {
+  const d = (error as { details?: unknown } | null)?.details
+  return d && typeof d === 'object' && !Array.isArray(d) ? (d as Record<string, unknown>) : {}
+}
+
+/**
+ * The problem of a failed call. `keys` turns the ids of a bulk change's missing cases into their keys (`TC-3`) for the
+ * sentence; an id it does not know is left out of the sentence.
+ */
+export function testsProblem(error: unknown, keys: (id: string) => string | null = () => null): TestsProblem {
+  const code = codeOf(error)
+  if (code === 'version_conflict') return { key: 'specs.tests.errors.versionConflict', conflict: true }
+  if (code === 'invalid_test_case' || (code === 'validation_failed' && faultsOfError(error).length > 0)) {
+    const faults = faultsOfError(error)
+    const first = faults[0]
+    return { key: first?.key ?? 'specs.tests.errors.invalid', ...(first?.values ? { values: first.values } : {}), faults }
+  }
+  if (code && Object.hasOwn(COMMENT_KEYS, code)) return { key: COMMENT_KEYS[code]! }
+  if (code === 'limit_reached') {
+    const limit = details(error).limit
+    const max = details(error).max
+    const key = typeof limit === 'string' && Object.hasOwn(LIMIT_KEYS, limit) ? LIMIT_KEYS[limit]! : 'specs.tests.errors.limitReached'
+    return { key, ...(typeof max === 'number' ? { values: { max } } : {}) }
+  }
+  const missing = details(error).missing
+  if ((code === 'not_found' || statusOf(error) === 404) && Array.isArray(missing)) {
+    const ids = missing.filter((m): m is string => typeof m === 'string')
+    const named = ids.map(keys).filter((k): k is string => k !== null)
+    return named.length > 0
+      ? { key: 'specs.tests.errors.missing', values: { keys: named.join(', '), count: ids.length }, missing: ids }
+      : { key: 'specs.tests.errors.missingSome', values: { count: ids.length }, missing: ids }
+  }
+  if (code === 'feature_disabled') return { key: 'specs.tests.errors.disabled' }
+  return specsProblem(error)
+}

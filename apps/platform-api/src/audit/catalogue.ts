@@ -30,6 +30,7 @@ import {
   AI_PROVIDER_TYPES,
   AI_WORKSPACE_SCOPES,
   AuditExportFilters as AuditExportFiltersSchema,
+  ATTACHMENT_TARGET_TYPES,
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_EDIT_FIELDS,
   AUTOMATION_FINAL_RUN_STATUSES,
@@ -257,11 +258,11 @@ const LibrarySha256 = z.string().max(64).regex(/^[0-9a-f]{64}$/)
 const LibrarySettingsDetails = z.strictObject({ reviewRequired: z.boolean(), scanLevel: z.enum(LIBRARY_SCAN_LEVELS) })
 /** PLT-17: an object class (`knowledge`, `export`, …). */
 const ObjectClassCode = z.string().max(40).regex(/^[a-z_]{1,40}$/)
-/** SPC-17: an attachment, what it belongs to, its type and size. */
+/** SPC-17: an attachment, what it belongs to (a test case since TST-1), its type and size. */
 const AttachmentDetails = z.strictObject({
   project_id: Uuid,
   attachment_id: Uuid,
-  target_type: z.enum(['document', 'comment', 'work_item']),
+  target_type: z.enum(ATTACHMENT_TARGET_TYPES),
   target_id: Uuid,
   content_type: z.string().max(100).regex(/^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$/),
   size_bytes: Bytes,

@@ -37,6 +37,8 @@ import DesignPage from './design-docs/DesignPage'
 import SkillsPage from './skills/SkillsPage'
 import ProjectHistoryPage from './versions/ProjectHistoryPage'
 import WorkItemPage from './items/WorkItemPage'
+import TestCasePage from './tests/TestCasePage'
+import TestCasesPage from './tests/TestCasesPage'
 import MyWorkPage from './views/MyWorkPage'
 import WorkItemsPage from './views/WorkItemsPage'
 
@@ -112,6 +114,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <WorkItemsPage key={`${route.key}/${route.view ?? 'table'}`} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'tests':
+      return <TestCasesPage key={`${route.key}/tests`} projectKey={route.key} />
+    case 'testCase':
+      return <TestCasePage key={`${route.key}/tests/${route.number}`} projectKey={route.key} number={route.number} />
     case 'feedback':
       return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':

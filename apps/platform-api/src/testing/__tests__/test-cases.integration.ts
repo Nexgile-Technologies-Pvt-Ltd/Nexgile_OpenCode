@@ -619,6 +619,15 @@ describe('criteria counts (the requirements page)', () => {
       expect([res.body.specId, res.body.specSlug]).toEqual([p.specId, p.specSlug])
       return res.body.counts as Array<{ criterionId: string; active: number }>
     }
+    // TST-1.2: the spec's criteria with their text, in the document's order (the case page's picker)
+    const listed = await call(P.viewer, 'GET', `${casesPath(p).replace('/test-cases', '/test-criteria')}?specId=${p.specId}`)
+    expect(listed.body.criteria).toEqual([
+      { id: '1.1', text: 'WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart' },
+      { id: '1.2', text: 'THE SYSTEM SHALL keep the cart for 30 days' },
+      { id: '2.1', text: 'THE SYSTEM SHALL take cards' },
+      { id: '2.2', text: 'THE SYSTEM SHALL take vouchers' },
+      { id: '2.3', text: 'WHEN the payment fails THE SYSTEM SHALL keep the cart' },
+    ])
     const tc = await made(p, { criteria: [`${p.specSlug}:2.3`] })
     expect(await counts()).toEqual([])
     await patch(P.editor, tc.id, { version: 1, status: 'active' })
