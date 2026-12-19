@@ -33,6 +33,18 @@ const OUTSIDER = 'owner@globex.test'
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
 const action = (page: Page) => page.locator('[data-document-action="agent.qa"]')
+/**
+ * The chips above the box are the first four skills of the page's category by title (AGT-3), so a Quick Q&A skill is
+ * among them only while its category has at most three other skills (SYNC-3's Check design references made Quick
+ * design Q&A fifth): no other chip is pressed, and the skill's own is whenever it shows.
+ */
+async function chipPressedIfShown(page: Page, name: string): Promise<void> {
+  const chips = drawer(page).locator('[data-chat-skill-suggestion]')
+  await expect(chips.first()).toBeVisible()
+  await expect(chips.and(page.locator(`[aria-pressed="true"]:not([data-chat-skill-suggestion="${name}"])`))).toHaveCount(0)
+  const own = drawer(page).locator(`[data-chat-skill-suggestion="${name}"]`)
+  if ((await own.count()) > 0) await expect(own).toHaveAttribute('aria-pressed', 'true')
+}
 
 const REQUIREMENTS_REQUEST = en('specs.agent.qa.requestRequirements')
 const DESIGN_REQUEST = en('specs.agent.qa.requestDesign')
@@ -101,7 +113,7 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   await expect(box(editor)).toHaveValue(REQUIREMENTS_REQUEST)
   await expect(box(editor)).toBeFocused()
   await expect(drawer(editor).locator('[data-chat-skill="quick-requirements-qa"]')).toBeVisible()
-  await expect(drawer(editor).locator('[data-chat-skill-suggestion="quick-requirements-qa"]')).toHaveAttribute('aria-pressed', 'true')
+  await chipPressedIfShown(editor, 'quick-requirements-qa')
   await expect(drawer(editor).locator('[data-agent-chip]')).toBeVisible()
   await expect(drawer(editor).locator('[data-chat-message]')).toHaveCount(0)
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
@@ -125,7 +137,7 @@ test('GRN-3.2: Ask me questions opens the agent with the request and the Quick Q
   await expect(box(editor)).toHaveValue(`${DESIGN_REQUEST}\n\nSurtout le thème sombre 🌙`)
   await expect(drawer(editor).locator('[data-chat-skill="quick-design-qa"]')).toBeVisible()
   await expect(drawer(editor).locator('[data-chat-skill="quick-requirements-qa"]')).toHaveCount(0)
-  await expect(drawer(editor).locator('[data-chat-skill-suggestion="quick-design-qa"]')).toHaveAttribute('aria-pressed', 'true')
+  await chipPressedIfShown(editor, 'quick-design-qa')
   expect(sends, 'nothing was sent').toBe(0)
 
   // sent: the question carries the skill and the design as its context; the agent's card shows in the drawer
