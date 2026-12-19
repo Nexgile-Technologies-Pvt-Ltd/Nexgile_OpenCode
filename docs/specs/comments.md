@@ -55,6 +55,11 @@ text, and works on an approved document too.
   "Rated not useful by …". A thread holds one rating: resolving it again with the other thumb replaces it, and
   reopening or skipping keeps it. Nobody is notified of a rating. Admins and Owners see the counts per skill on the
   Skills tab ([skills.md](skills.md#ratings-of-the-agents-comments)).
+- A review by the agent (the built-in skill Review requirements, [skills.md](skills.md#review-requirements)) leaves one
+  thread per finding, its first comment starting with the kind: **Ambiguity:**, **Gap:**, **Conflict:** or
+  **Duplicate:**. Run again, it does not repeat a finding while its thread is open: the agent or a coding agent over
+  MCP that comments with the same label on the same passage (or another phrase of the same criterion or paragraph)
+  is answered with the open thread, and nothing is written. Once the thread is resolved, the finding can be made again.
 - **Copy link** copies the address of the document with the thread (`…/<document>?thread=<id>`). Anyone who can read
   the document opens it on that thread, scrolled to its text; anyone else gets the not-found page.
 - Comments are Markdown: `**bold**`, `*italic*`, `` `code` ``, lists, code blocks and links. A link opens only when its

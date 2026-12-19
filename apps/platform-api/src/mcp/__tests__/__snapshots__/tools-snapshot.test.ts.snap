@@ -5518,7 +5518,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Comment on a document",
     },
-    "description": "Start a comment thread on a passage of a spec, product, steering or system design document (quote it exactly), or on the whole document: a question, a concern, a review note. People answer and resolve it in the editor. Comments that contain a credential are refused. Mention a person as @[Name](user:<their id>); from an Ask the agent answer only members of the project, at most 5 a comment, and other mentions stay plain names (droppedMentions).",
+    "description": "Start a comment thread on a passage of a spec, product, steering or system design document (quote it exactly), or on the whole document; people answer and resolve it in the editor. Credentials are refused. If an open thread on the passage already makes the same review finding (same label, such as Gap:), nothing is written and that thread is answered (existing). Mention a person as @[Name](user:<their id>); from an Ask the agent answer only project members, at most 5 (else droppedMentions).",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -5595,6 +5595,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           },
           "maxItems": 20,
           "type": "array",
+        },
+        "existing": {
+          "const": true,
+          "type": "boolean",
         },
         "thread": {
           "additionalProperties": false,

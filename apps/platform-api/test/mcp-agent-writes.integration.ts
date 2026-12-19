@@ -29,7 +29,7 @@
  * are tested in test/skill-rules.integration.ts).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -2281,5 +2281,156 @@ describe('WI-1: propose_work_items with a source, and the duplicate rule', () =>
       expect(res.isError).toBeUndefined()
     })
     expect((await proposalsOf(turn.messageId)).map((p) => (p as { source?: unknown }).source ?? null)).toEqual([null])
+  })
+})
+
+// ── GRN-4.1: the no-duplicate rule of comment_on_document ───────────────────
+
+const REVIEW = `# Requirements: Checkout
+
+## Requirement 1: Pay
+
+### Acceptance Criteria
+
+1. WHEN the basket is empty THE SYSTEM SHALL disable the Pay button
+2. WHEN an order is a priority order THE SYSTEM SHALL send it the same day
+3. WHEN the basket holds no items THE SYSTEM SHALL not let the shopper press Pay
+4. WHEN a guest presses Pay THE SYSTEM SHALL take the order without sign-in
+5. WHEN the card is valid THE SYSTEM SHALL charge it
+`
+
+describe('GRN-4.1: comment_on_document writes no comment an open thread already makes', () => {
+  const review = { doc: '', copy: '' }
+  const textOf = (r: ToolResult) => r.content.map((x) => x.text ?? '').join('')
+  /** The document's threads (oldest first) and the rows a comment writes: threads, comments, activity. */
+  const threadsOf = async (documentId: string) =>
+    (await w.t.admin`select id from spec_comment_threads where document_id = ${documentId} order by created_at, id`).map((r: { id: string }) => r.id) as string[]
+  const rowsOf = async (documentId: string) => {
+    const n = async (q: Promise<unknown>) => Number(((await q) as Array<{ n: number }>)[0]!.n)
+    return {
+      threads: await n(w.t.admin`select count(*)::int as n from spec_comment_threads where document_id = ${documentId}`),
+      comments: await n(w.t.admin`select count(*)::int as n from spec_comments c join spec_comment_threads t on t.id = c.thread_id where t.document_id = ${documentId}`),
+      activity: await n(w.t.admin`select count(*)::int as n from spec_activity where document_id = ${documentId} and verb like 'specs.comment.%'`),
+    }
+  }
+  const comment = (c: Client, quote: string | null, body: string, document = review.doc) => call(c, 'comment_on_document', { document, ...(quote ? { quote: { exact: quote } } : {}), body })
+  const made = (r: ToolResult) => {
+    expect(r.isError ? r.structuredContent : null).toBeNull()
+    expect(r.structuredContent).not.toHaveProperty('existing')
+    return r.structuredContent.thread.id as string
+  }
+  const answered = (r: ToolResult, threadId: string) => {
+    expect([codeOf(r), r.structuredContent?.existing, r.structuredContent?.thread?.id]).toEqual([null, true, threadId])
+    expect(textOf(r)).toContain('Nothing written: an open thread')
+  }
+
+  // 30 comments a minute per person (SPC-05): each test starts a new minute
+  beforeEach(() => {
+    w.clock.now += 61_000
+  })
+
+  beforeAll(async () => {
+    await f.inA(async (tx) => {
+      for (const [k, name] of [['doc', 'Review checkout'], ['copy', 'Review checkout copy']] as const) {
+        const spec = await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name, type: 'feature', markdown: { requirements: REVIEW } })
+        review[k] = spec.documents.find((d) => d.kind === 'requirements')!.id
+      }
+    }, f.people.owner.userId)
+    for (const id of [review.doc, review.copy]) {
+      await applyServerChange(A, id, { kind: 'api', actorUserId: f.people.owner.userId, ref: 'grn-4-1-test' }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, REVIEW, kind, 'grn-4-1-test'))
+    }
+  })
+
+  test('the same label on the same passage answers the open thread with existing, whatever the words, the bold or the list number; nothing is written and the answer keeps its place', async () => {
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const first = made(await comment(c, 'WHEN an order is a priority order', 'Ambiguity: "priority order" is not defined anywhere.'))
+      const before = await rowsOf(review.doc)
+      const ledger = await ledgerOf(turn.messageId)
+      for (const [quote, body] of [
+        ['a priority order', '**Ambiguity:** what makes an order a priority order?'],
+        ['2. WHEN an order is a priority order THE SYSTEM SHALL send it the same day', 'ambiguity \u2014 define "priority" first.'],
+        ['WHEN an order is a priority order', 'Ambiguity: "priority order" is not defined anywhere.'],
+      ] as const) {
+        answered(await comment(c, quote, body), first)
+      }
+      expect(await rowsOf(review.doc)).toEqual(before)
+      // the answer's comments: the first only (an existing answer gives its place back)
+      expect(await ledgerOf(turn.messageId)).toEqual(ledger)
+      expect(ledger).toMatchObject({ comments: 1 })
+      // list_document_comments shows one thread on the passage, the agent's
+      const listed = await call(c, 'list_document_comments', { document: review.doc })
+      expect(listed.structuredContent.threads.map((t: { id: string; comments: Array<{ source: string }> }) => [t.id, t.comments.map((x) => x.source)])).toEqual([[first, ['agent']]])
+    })
+  })
+
+  test('another label, another criterion, another document, or a thread resolved or orphaned since: a new thread; another phrase of the same criterion is the same passage', async () => {
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const [ambiguity] = await threadsOf(review.doc)
+      const gap = made(await comment(c, 'WHEN an order is a priority order', 'Gap: what is the cut-off time for the same day?'))
+      const dupA = made(await comment(c, 'WHEN the basket is empty', 'Duplicate: criterion 3 says the same.'))
+      const dupB = made(await comment(c, 'WHEN the basket holds no items', 'Duplicate: criterion 1 says the same.'))
+      // another phrase of the same criterion is the same passage, even a word of it
+      answered(await comment(c, 'send it the same day', 'Ambiguity: which orders are priority orders?'), ambiguity!)
+      answered(await comment(c, 'priority', 'Ambiguity: "priority" alone.'), ambiguity!)
+      const elsewhere = made(await comment(c, 'WHEN an order is a priority order', 'Ambiguity: "priority order" is not defined anywhere.', review.copy))
+      expect(new Set([ambiguity, gap, dupA, dupB, elsewhere]).size).toBe(5)
+      await w.t.admin`update spec_comment_threads set status = 'resolved', resolved_by = ${f.people.owner.userId}, resolved_at = now() where id = ${gap}`
+      await w.t.admin`update spec_comment_threads set orphaned_at = now() where id = ${dupA}`
+      const gapAgain = made(await comment(c, 'WHEN an order is a priority order', 'Gap: what is the cut-off time for the same day?'))
+      const dupAgain = made(await comment(c, 'WHEN the basket is empty', 'Duplicate: criterion 3 says the same.'))
+      expect([gapAgain, dupAgain].filter((id) => [gap, dupA].includes(id))).toEqual([])
+      // the new ones are open: the same again answers them
+      answered(await comment(c, 'WHEN an order is a priority order', 'Gap: same day needs a cut-off.'), gapAgain)
+      answered(await comment(c, 'WHEN the basket is empty', 'Duplicate: same as 3.'), dupAgain)
+      // reopened, the resolved one is the oldest open thread that says it: the answer names it
+      await w.t.admin`update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null where id = ${gap}`
+      answered(await comment(c, 'WHEN an order is a priority order', 'Gap: same day needs a cut-off.'), gap)
+    })
+  })
+
+  test('a comment without a label is always written, the same text too; on the whole document, the same label is the same', async () => {
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const asked = made(await comment(c, 'WHEN the basket holds no items', 'Should this merge with criterion 1?'))
+      expect(made(await comment(c, 'WHEN the basket holds no items', 'Should this merge with criterion 1?'))).not.toBe(asked)
+      // a question on a passage with a Duplicate thread: no label, so written
+      made(await comment(c, 'WHEN the basket is empty', 'Duplicate of criterion 3?'))
+      const whole = made(await comment(c, null, 'Gap: no requirement covers refunds.'))
+      answered(await comment(c, null, '**Gap:** refunds are missing.'), whole)
+      made(await comment(c, null, 'Conflict: the accounts spec asks for sign-in.'))
+      // a label on the whole document is not the same as one on a passage
+      made(await comment(c, 'WHEN a guest presses Pay THE SYSTEM SHALL take the order without sign-in', 'Gap: no requirement covers refunds.'))
+    })
+  })
+
+  test('a thread another client started counts; two calls at once make one thread; a Commenter gets the answer, a Viewer is refused before it', async () => {
+    const grant = await issueTestGrant({ db: w.t.db, userId: f.people.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    tokens.push(grant.accessToken)
+    const claude = new Client({ name: 'claude-code', version: '2.1.0' })
+    await claude.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } } }))
+    try {
+      const conflict = made(await comment(claude, 'WHEN a guest presses Pay', 'Conflict: the accounts spec asks every shopper to sign in.'))
+      // the same client is answered too
+      answered(await comment(claude, 'WHEN a guest presses Pay', 'Conflict: sign-in is required elsewhere.'), conflict)
+      await withTurn(await turnOf(f.people.editor), async (c) => answered(await comment(c, 'take the order without sign-in', '**Conflict:** see the accounts spec.'), conflict))
+    } finally {
+      await claude.close()
+    }
+    // two answers at once, the same finding: one thread
+    const before = await rowsOf(review.doc)
+    const [one, two] = await Promise.all([turnOf(f.people.editor), turnOf(f.people.editor)])
+    const results = await Promise.all([one, two].map((t) => withTurn(t, (c) => comment(c, 'WHEN the card is valid', 'Gap: nothing says what happens when the card is declined.'))))
+    expect(results.map(codeOf)).toEqual([null, null])
+    expect(results.map((r) => r.structuredContent.existing === true).sort()).toEqual([false, true])
+    expect(results[0]!.structuredContent.thread.id).toBe(results[1]!.structuredContent.thread.id)
+    expect(await rowsOf(review.doc)).toEqual({ threads: before.threads + 1, comments: before.comments + 1, activity: before.activity + 1 })
+    const declined = results[0]!.structuredContent.thread.id as string
+    // a Commenter may review: the answer is the open thread; a Viewer is refused before any thread is named
+    await withTurn(await turnOf(f.people.commenter), async (c) => answered(await comment(c, 'WHEN the card is valid', 'Gap: a declined card.'), declined))
+    await withTurn(await turnOf(f.people.viewer), async (c) => {
+      const res = await comment(c, 'WHEN the card is valid', 'Gap: a declined card.')
+      expect([codeOf(res), JSON.stringify(res.structuredContent)]).toEqual(['forbidden', expect.not.stringContaining(declined)])
+    })
+    expect(await rowsOf(review.doc)).toEqual({ threads: before.threads + 1, comments: before.comments + 1, activity: before.activity + 1 })
   })
 })

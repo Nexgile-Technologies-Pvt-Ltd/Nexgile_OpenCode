@@ -1480,6 +1480,8 @@ const CommentOnDocumentOutput = z.strictObject({
   thread: z.strictObject({ id: Id, url: Url }),
   /** AGT-2.3: from an Ask the agent turn, the names whose mention was left as plain text (not project members, or past the fifth). */
   droppedMentions: z.array(z.string().max(200)).max(20).optional(),
+  /** GRN-4.1: an open thread on the passage already makes this review finding (`sameFinding`): `thread` is it, and nothing was written. */
+  existing: z.literal(true).optional(),
 })
 
 const ListDocumentCommentsOutput = z.strictObject({
@@ -2056,7 +2058,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'write',
     title: 'Comment on a document',
     description:
-      'Start a comment thread on a passage of a spec, product, steering or system design document (quote it exactly), or on the whole document: a question, a concern, a review note. People answer and resolve it in the editor. Comments that contain a credential are refused. Mention a person as @[Name](user:<their id>); from an Ask the agent answer only members of the project, at most 5 a comment, and other mentions stay plain names (droppedMentions).',
+      'Start a comment thread on a passage of a spec, product, steering or system design document (quote it exactly), or on the whole document; people answer and resolve it in the editor. Credentials are refused. If an open thread on the passage already makes the same review finding (same label, such as Gap:), nothing is written and that thread is answered (existing). Mention a person as @[Name](user:<their id>); from an Ask the agent answer only project members, at most 5 (else droppedMentions).',
     input: CommentOnDocumentInput,
     output: CommentOnDocumentOutput,
   }),

@@ -171,7 +171,10 @@ the project's `repositories`, the item's `url` and its `version` (for `expectedV
 ### `list_spec_documents`
 
 Read. The specs of a `project` (or one `spec`) and their documents: `id`, `kind` (requirements, design, tasks,
-bugfix…), `revision`, `approved` and `updatedAt`, at most 1,000 specs. Errors: `not_found`, `ambiguous_item`.
+bugfix…), `revision`, `approved` and `updatedAt`, at most 1,000 specs. Its text ends with the address of a document's
+page, `…/o/<organisation>/specs/<project key>/s/<spec>/<kind>`, and one of the list's as an example, for an agent to
+copy into a link (GRN-4.1: models linked a document id or an address of their own). Errors: `not_found`,
+`ambiguous_item`.
 
 ### `read_spec_document`
 
@@ -512,6 +515,15 @@ read the document, more than 10 mentions), `limit_reached`, `rate_limited`, `req
 In an Ask the agent answer (AGT-2.3), a mention must name a member of the project (someone whose role there lets
 them read the document), at most 5 in a comment; any other mention is written as the plain name, notifies nobody, and
 the answer lists it in `droppedMentions`.
+
+A review finding that an open thread of the document already makes is not written again (GRN-4.1, the review skills'
+no-duplicate rule, `sameFinding` of `packages/spec-model/src/skills/review.ts`): when the body starts with a review
+label (`Ambiguity:`, `Gap:`, `Conflict:` or `Duplicate:`, also in bold or followed by a dash) and an open thread that is
+not orphaned is on the same passage (the quoted texts, spaces folded, are equal, or the shorter, of at least 12
+characters, lies in the longer; or both are on the whole document) with a comment that starts with the same label, the
+answer is that thread with `existing: true`. Nothing is written, nobody is notified, and in an Ask the agent answer it
+does not count against the answer's 20 comments (it still counts against the 30 comments a minute). The check runs
+under the document's lock, so two calls at once make one thread. A comment without a label is always written.
 
 ### `propose_document`
 
@@ -891,6 +903,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (GRN-1.2):** `propose_document` takes `type` `feature`: a living feature document of the Features tab
   (DOC-1), for the Get started skill's features. A new feature document, and a new spec's first document, start with
   their title only: the agent's sections arrive as suggestions without the starter's placeholders beside them.
+- **2026-12 (GRN-4.1):** `comment_on_document` answers `existing: true` with the open thread that already makes a
+  review finding (the same passage and the same label, `Gap:` and the like) and writes nothing; its description says
+  so. `list_spec_documents`' text ends with the address of a document's page, to copy into a link.
 - **2026-12 (KB-2):** `list_knowledge_folders`, a read tool of every client (`specs:read`): a project's or the
   organisation's knowledge folders and which folder each file is in. `search_knowledge`'s hits and
   `read_knowledge_file`'s answer have `folderPath`. `propose_move` takes `knowledgeFile` or `knowledgeFolder` to

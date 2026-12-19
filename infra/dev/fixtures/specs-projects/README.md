@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Nine small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Ten small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -48,6 +48,12 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   document and the spec `checkout`, whose design has six parts under Components and Interfaces (Cart summary, Shipping
   address form, Card payment, Order record, Confirmation email, Order history page). No work items yet: the second run
   adds a seventh part, Discount codes, after the first run's items are created.
+- `greenfield-reviews/`: **Corner shop** (`REV`, no repository), for **Review requirements** (GRN-4.1): its product
+  document (shoppers buy with an account or without one) and three specs. The requirements of `checkout` hold four
+  known findings: a conflict (criterion 1.2 takes a guest order; criterion 2.1 of `shopper-accounts` asks a shopper
+  who is not signed in to sign in first), a duplicate (criteria 1.3 and 3.2), an undefined term ("priority order",
+  2.1) and a gap (nothing says what happens when the card is declined, 1.1). The requirements of `order-receipt` hold
+  none. No document has a comment.
 
 ## Layout
 

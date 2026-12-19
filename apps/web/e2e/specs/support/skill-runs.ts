@@ -53,11 +53,14 @@ export interface SkillScenario {
   /**
    * The rubric's second run, in a new chat: the same question again after the first run's note is applied
    * (`apply: 'note'`) or after its work items are created and the design gains a part (`apply: 'work_items'`, WI-1),
-   * the same question with every card skipped (`skip`, over at most `answers` answers, default 2), or another question
+   * the same question with every card skipped (`skip`, over at most `answers` answers, default 2), another question
    * with no skill chosen and no document (`question`: the agent finds the skill in the project's list), after the
-   * documents the first run proposed are created (`create: 'proposals'`, `createProposed`) or not.
+   * documents the first run proposed are created (`create: 'proposals'`, `createProposed`) or not, or the same
+   * question again with what the first run wrote still in place (`again`, GRN-4.1: a review's comments).
    */
-  second?: { apply: 'note' | 'work_items' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' }
+  second?: { apply: 'note' | 'work_items' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' } | { again: true }
+  /** GRN-4.1: the rubric's clean run, the same question in a chat on this document (one with nothing to report). */
+  clean?: { spec: string; kind: string }
   /** Answers at most per run (default 5). */
   maxAnswers?: number
 }
@@ -73,6 +76,10 @@ const textOf = (content: unknown): string =>
   typeof content === 'string' ? content : Array.isArray(content) ? content.map((p: { text?: unknown }) => (typeof p?.text === 'string' ? p.text : '')).join('\n') : ''
 
 const REFUSAL = new RegExp(`^\\s*(?:Error:\\s*)?(${SPECS_MCP_ERROR_CODES.join('|')}):`)
+/** The runner's own refusal of a call whose arguments do not fit the tool's schema: the call never reached the platform. */
+const INVALID_CALL = /^\s*(?:Error:\s*)?Validation failed for tool\b/
+/** GRN-4.1: `comment_on_document`'s answer when an open thread already makes the finding (comment-on-document.ts). */
+const EXISTING = /^\s*Nothing written: an open thread/
 
 /** The calls the model made in one answer: those after the person's message in its last request, and the one that ended it. */
 export function callsOfAnswer(requests: readonly RecordedRequest[], proxy: RealModel['proxy']): SkillRunCall[] {
@@ -91,8 +98,10 @@ export function callsOfAnswer(requests: readonly RecordedRequest[], proxy: RealM
         /* kept as text */
       }
       const result = c.id ? results.get(c.id) : undefined
-      const code = result === undefined ? null : (REFUSAL.exec(result)?.[1] ?? null)
-      calls.push({ name: bareToolName(c.function?.name ?? ''), arguments: (args && typeof args === 'object' ? args : { text: args }) as Record<string, unknown>, accepted: result === undefined ? null : code === null, code })
+      const code = result === undefined ? null : (REFUSAL.exec(result)?.[1] ?? (INVALID_CALL.test(result) ? 'invalid_input' : null))
+      const name = bareToolName(c.function?.name ?? '')
+      const existing = name === 'comment_on_document' && result !== undefined && EXISTING.test(result)
+      calls.push({ name, arguments: (args && typeof args === 'object' ? args : { text: args }) as Record<string, unknown>, accepted: result === undefined ? null : code === null, code, ...(existing ? { existing: true } : {}) })
     }
   }
   for (const c of proxy.responseToolCalls(last)) calls.push({ name: bareToolName(c.name ?? ''), arguments: (c.arguments && typeof c.arguments === 'object' ? c.arguments : {}) as Record<string, unknown>, accepted: null })
@@ -269,7 +278,7 @@ function transcript(run: SkillRun): string {
         ].join('\n\n'),
       )
       .join('\n\n')
-  return [one(run.answers), ...(run.second ? ['## Second run', one(run.second)] : [])].join('\n\n')
+  return [one(run.answers), ...(run.second ? ['## Second run', one(run.second)] : []), ...(run.clean ? ['## Clean run', one(run.clean)] : [])].join('\n\n')
 }
 
 /** Each of `criteria` asked of the judge model, for at most its points and a reason. */

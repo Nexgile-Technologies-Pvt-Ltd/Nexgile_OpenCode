@@ -149,7 +149,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 1 |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 1 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 1 |
-| Review requirements, Review design | GRN-4 (#680) | Not yet |
+| Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 1 |
+| Review design | GRN-4.2 (#682), in GRN-4 (#680) | Not yet |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 1 |
@@ -319,6 +320,55 @@ again, the request is not repeated and the person's own words stay after it; pre
   by its description); **Add built-in skill** on the Skills tab brings the copy back. A renamed copy is still found,
   by its source.
 - Both skills are also among the drawer's **suggested skills** on their documents (AGT-3.2's chips, by category).
+
+### Review requirements
+
+`review-requirements` (category Requirements, GRN-4.1, issue #681) reviews a requirements document before anyone
+builds from it (a spec's requirements, a bug report or a feature document), as 8090's **Review Requirements** does: a
+comment on each passage that would block building or cause rework, where the team discusses and resolves it, and
+nothing else. Ask "Review this document" in a chat on the document with it chosen, or ask for a review and the agent
+reads it from the project's list (GRN-4.3, #683, adds **Review with agent** to the document toolbars). The agent:
+
+1. reads the document, its open comment threads (`list_document_comments`), the documents it links to or names, the
+   documents that name it and the project's other requirements, bug reports and feature documents touching the same
+   terms (`list_spec_documents`, `search_specs`, `read_spec_document`), and the requirements writing rules;
+2. looks for four kinds of finding, and only these: **Ambiguity** (a term no document defines, a vague word where a
+   number belongs, two readings), **Gap** (a case left out, a criterion with no observable result, an open question),
+   **Conflict** (another document of the project requires the opposite) and **Duplicate** (two requirements or criteria
+   that require the same result in the same situation). A finding is what would make two careful builders build
+   different things or stop and ask; wording and style, details the design settles, the introduction's background,
+   cases out of the document's scope or that cannot happen, and unlikely edge cases cheap to settle later are left
+   out; at most 10 findings, the blocking ones first;
+3. leaves one comment per kind of finding and passage with `comment_on_document` (two Gaps of one criterion share a
+   comment, an Ambiguity and a Gap do not), on the shortest passage that shows it, its body starting with the label and
+   a colon (`Conflict: …`). A Conflict links the other document with the page address `list_spec_documents` gives
+   (`[its title](…/o/<org>/specs/<key>/s/<spec>/<kind>)`, never an id) and quotes its passage word for word; a
+   Duplicate names the other criterion and always comes with a `suggest_spec_change` `delete` of the later one. When
+   another fix is a rewrite the team would only accept (a number for a vague word), it also suggests it, with a note
+   that starts with the label; a finding that needs a decision gets the comment alone, with the question. It never
+   writes a second comment to correct one;
+4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
+   with one line per comment (label, criterion, link) and the findings that were already open.
+
+- **Never twice.** A review run again does not repeat a finding whose thread is still open. The skill reads the open
+  threads first; and `comment_on_document` itself writes no comment whose label an open thread on the same passage
+  (the same text, a quote inside the other, or another phrase of the same criterion or paragraph) already starts a
+  comment with: it answers that thread with `existing: true` and writes nothing ([mcp.md](mcp.md#comment_on_document),
+  `sameFinding` of `packages/spec-model/src/skills/review.ts`). A resolved or orphaned thread does not count, and a
+  comment without a label is always written.
+- **Who may run it.** A review leaves comments: a Commenter or above may run it (a Commenter may also suggest). A
+  Viewer's `comment_on_document` is refused, and the skill then says that their role does not allow comments and
+  writes no finding. With the agent's writes off it lists the findings in its answer instead.
+- It has no `rules` line, and runs under the kill switches of the chat (`specs.agent_chat`) and of the agent's writes
+  (`specs.agent_writes`), as every skill does.
+- Its rubric for the run with a real model is
+  [`review-requirements.rubric.md`](../../packages/spec-model/src/skills/rubrics/review-requirements.rubric.md): on the
+  `greenfield-reviews` project, whose checkout requirements hold four known findings (a conflict with the
+  `shopper-accounts` spec, a duplicate criterion, an undefined term and a gap), "Review this document"; a second chat
+  that must repeat none of them; and a clean run on `order-receipt` (two criteria that settle every field of the
+  receipt, its scope stated), which must say "Nothing that blocks building" (or "Nothing blocks building") and write
+  nothing. The rubric's Conflict link counts only when it is the page's address (from the site root, or with the
+  local stack's or Nexgile's host): a link to a document id or a made-up host opens nothing.
 
 ### Agent operating guide
 
@@ -591,12 +641,14 @@ and nightly with a real model scored by a rubric.
   holding their lines of guidance, and two knowledge notes), used by Get started, `brownfield-demo` (**To-do
   library**, `DEM`: the fake GitHub's `specs-demo` repository and the starter steering documents) and `brownfield-shop`
   (**Corner shop**, `SHP`: the three-area `shop-demo` repository, the starter steering documents and the knowledge file
-  "Old checkout spec"), used by Reverse engineering, and `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
+  "Old checkout spec"), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
   `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
   the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
-  Detect code drift, and `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
-  parts), used by Extract work items. Every project also has a copy of each shipped built-in skill, as a new project
-  does.
+  Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
+  parts), used by Extract work items, and `greenfield-reviews` (**Corner shop**, `REV`: a product document and the
+  specs `checkout`, whose requirements hold four known findings, `shopper-accounts`, which checkout conflicts with,
+  and `order-receipt`, which holds none), used by Review requirements. Every project also has a copy of each shipped
+  built-in skill, as a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation
@@ -604,7 +656,9 @@ and nightly with a real model scored by a rubric.
   tool is offered, its input passes its schema, what it names is in the project, the person's role allows it, the
   writing rules were read, a quote is in the document, a card is valid and asked once, proposed test cases name
   criteria their spec has) and the reads answer from the fixture (a document's comments too), checked against each
-  tool's output schema. The person answers a card by option, in words, by keeping its defaults, or with a skip.
+  tool's output schema. `comment_on_document` holds back a review finding an open thread already makes, as the server
+  does, and a new chat can be given an earlier chat's comments as open threads (`openThreads`, GRN-4.1). The person
+  answers a card by option, in words, by keeping its defaults, or with a skip.
   `builtin-skills.test.ts` there runs each skill as its text says, with every call accepted, and scores it with the
   rubric.
 - **The rubric**, `packages/spec-model/src/skills/rubrics/<name>.rubric.md` (its README gives the format): the
@@ -614,7 +668,8 @@ and nightly with a real model scored by a rubric.
 - **The nightly run**, `apps/web/e2e/specs/specs-skills-real.nightly.e2e.ts`: for each skill's scenario
   (`apps/web/e2e/specs/skills-real/<name>.ts`), the fixture is built on the local stack, an Editor asks on the skill's
   page (or the scenario's document) with a real model, and a scripted person answers each card by the scenario's
-  rules; a rubric's second run asks again in a new chat. The checks score their criteria, the same model judges the
+  rules; a rubric's second run asks again in a new chat, and a review's clean run asks on a document with nothing to
+  report. The checks score their criteria, the same model judges the
   rest, and the score is printed with `[ssk-3.2]`, one line per criterion, and attached to the test with the run. The test fails when the run misses a **Must** or the pass mark. It needs runner
   containers and a model key, which the shell gives and nothing writes down:
 

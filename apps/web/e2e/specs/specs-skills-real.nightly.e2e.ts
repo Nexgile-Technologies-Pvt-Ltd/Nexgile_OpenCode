@@ -17,9 +17,11 @@
  * 3. A rubric with a second run asks in a new chat: the same question after the note the run proposed is applied (the
  *    agent operating guide's), the same question after the run's work items are created and the design gains a part
  *    (Extract work items', WI-1), the same question skipping every card (Plan's, and Quick requirements Q&A's over its
- *    two cards), or another question with no skill chosen (Draft test cases': cases the person pasted; Get started's
+ *    two cards), another question with no skill chosen (Draft test cases': cases the person pasted; Get started's
  *    "continue Get started", after the person created the feature document and the spec it proposed, accepted their
- *    suggestions and approved the requirements).
+ *    suggestions and approved the requirements), or the same question again with the first run's comments still open
+ *    (Review requirements'). A rubric with a clean run (Review requirements') asks the same question on a document
+ *    with nothing to report.
  * 4. The criteria a check decides are scored by the skill's checks (`@nexgile/spec-model/skills/rubric-checks`), the
  *    others by a judge model (the same real model), and the score is printed with `[ssk-3.2]`, one line per criterion,
  *    and attached with the run. The test fails when the run misses a **Must** or the pass mark.
@@ -42,6 +44,7 @@ import { getStartedScenario } from './skills-real/get-started.ts'
 import { planScenario } from './skills-real/plan.ts'
 import { quickDesignQaScenario } from './skills-real/quick-design-qa.ts'
 import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
+import { reviewRequirementsScenario } from './skills-real/review-requirements.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { applyNote, applyWorkItems, contextDocument, createProposed, isJudge, judgeCriteria, reportScore, runDocuments, runSkillChat, type SkillScenario } from './support/skill-runs.ts'
@@ -50,7 +53,7 @@ import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 
@@ -109,13 +112,16 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
       } else if (scenario.second && 'question' in scenario.second) {
         if (scenario.second.create === 'proposals') await createProposed(team, first, { as: EDITOR })
         run.second = (await runSkillChat(team, project, { ...scenario, question: scenario.second.question, maxAnswers: 2 }, realModel, { as: EDITOR, unchosen: true })).answers
+      } else if (scenario.second && 'again' in scenario.second) {
+        run.second = (await runSkillChat(team, project, scenario, realModel, { as: EDITOR })).answers
       }
+      if (scenario.clean) run.clean = (await runSkillChat(team, project, { ...scenario, context: scenario.clean }, realModel, { as: EDITOR })).answers
 
       const marks = { ...checks!.marks(run), ...(await judgeCriteria(realModel, rubric, checks!.judged, run)) }
       const score = scoreRubric(rubric, marks)
-      const musts = scenario.second ? checks!.musts(run) : []
+      const musts = scenario.second || scenario.clean ? checks!.musts(run) : []
       const requests = realModel.proxy.requests.filter((r) => !isJudge(r)).length
-      await reportScore(testInfo, `${scenario.skill} on ${scenario.fixture} with ${realModel.provider} ${realModel.upstreamModel} (${first.answers.length} answers${run.second ? `, second run ${run.second.length}` : ''}, ${requests} model requests)`, score, musts, run)
+      await reportScore(testInfo, `${scenario.skill} on ${scenario.fixture} with ${realModel.provider} ${realModel.upstreamModel} (${first.answers.length} answers${run.second ? `, second run ${run.second.length}` : ''}${run.clean ? `, clean run ${run.clean.length}` : ''}, ${requests} model requests)`, score, musts, run)
       expect(score.mustFailed, 'the Musts the run missed').toEqual([])
       expect(musts.filter((m) => !m.met).map((m) => m.name), 'the other Musts the run missed').toEqual([])
       expect(score.total, `the total reaches the pass mark (${score.pass})`).toBeGreaterThanOrEqual(score.pass)

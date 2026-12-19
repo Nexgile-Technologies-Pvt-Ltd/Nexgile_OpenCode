@@ -1,0 +1,6 @@
+{
+  "name": "Corner shop",
+  "key": "REV",
+  "description": "An online shop for a small grocery: the spec checkout holds four findings a review must report, the spec order-receipt none.",
+  "kind": "greenfield"
+}

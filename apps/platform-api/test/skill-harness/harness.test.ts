@@ -11,8 +11,9 @@ import { join } from 'node:path'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
+import { REVIEW_CONFLICT_QUOTES, REVIEW_REQUIREMENTS_FINDINGS } from '@nexgile/spec-model/skills/rubric-checks'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
-import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, startSkillChat, ALL_ON, type ExtractedWorkItem, type SkillModelStep } from './harness.ts'
+import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, skillRunAnswers, startSkillChat, ALL_ON, type ExtractedWorkItem, type SkillModelStep } from './harness.ts'
 import { FIXTURE_ORG, fixtureId, loadSkillFixture, skillFixtureFolders, type SkillFixture } from './fixtures.ts'
 
 const brownfield = loadSkillFixture('brownfield-hello')
@@ -32,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-shop', 'greenfield-checkout', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-start'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-shop', 'greenfield-checkout', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-reviews', 'greenfield-start'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -94,6 +95,68 @@ describe('the fixture projects', () => {
     expect((onDesign!.result as { threads: Array<{ quote: string }> }).threads.map((t) => t.quote)).toEqual(['the member who sent it'])
     // KB-4: the hello project's threads are all resolved (its decision log's sources)
     expect(brownfield.comments.map((c) => c.status)).toEqual(['resolved', 'resolved', 'resolved'])
+  })
+
+  test('the reviews project (GRN-4.1): checkout with four findings, shopper-accounts it conflicts with, order-receipt with none, no comment yet', () => {
+    const reviews = loadSkillFixture('greenfield-reviews')
+    expect([reviews.key, reviews.kind, reviews.repository]).toEqual(['REV', 'greenfield', null])
+    expect(reviews.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual(['-/product', 'checkout/requirements', 'order-receipt/requirements', 'shopper-accounts/requirements'])
+    expect(reviews.documents.filter((d) => d.spec).map((d) => [d.spec!.slug, d.spec!.title])).toEqual([
+      ['checkout', 'Checkout'],
+      ['order-receipt', 'Order receipt'],
+      ['shopper-accounts', 'Shopper accounts'],
+    ])
+    // each finding's passage is in the checkout requirements once, and the conflict's other half in shopper-accounts
+    const text = (slug: string) => reviews.documents.find((d) => d.spec?.slug === slug)!.markdown
+    for (const f of REVIEW_REQUIREMENTS_FINDINGS) for (const p of f.passages) expect([f.name, text('checkout').replace(/\*\*/g, '').split(p).length]).toEqual([f.name, 2])
+    for (const q of REVIEW_CONFLICT_QUOTES) expect(text('shopper-accounts')).toContain(q)
+    // the defined term is not defined anywhere
+    expect(reviews.documents.filter((d) => d.kind !== 'skill' && /priority/i.test(d.markdown)).map((d) => d.spec?.slug)).toEqual(['checkout'])
+    expect(reviews.comments).toEqual([])
+  })
+
+  test("GRN-4.1: list_document_comments lists the agent's comments, an earlier chat's too; comment_on_document holds back a finding an open thread makes, as the server does", async () => {
+    const reviews = loadSkillFixture('greenfield-reviews')
+    const doc = reviews.documents.find((d) => d.spec?.slug === 'checkout')!
+    const comment = (quote: string | null, body: string) => call('comment_on_document', { document: doc.id, ...(quote ? { quote: { exact: quote } } : {}), body })
+    const chat = startSkillChat({ fixture: reviews, contextDocumentId: doc.id })
+    await chat.ask(
+      'Review.',
+      oneAnswer(
+        comment('1. WHEN an order is a priority order THEN the shop SHALL send it the same day.', 'Ambiguity: "priority order" is not defined.'),
+        // another phrase of the same criterion, the same label: held back
+        comment('send it the same day', '**Ambiguity:** which orders are priority orders?'),
+        // another label, or no label: written
+        comment('send it the same day', 'Gap: what is the cut-off time?'),
+        comment('send it the same day', 'Gap: what is the cut-off time?'),
+        comment('send it the same day', 'Is a Sunday a working day?'),
+        comment(null, 'Duplicate: two criteria keep an empty basket from being paid.'),
+        call('list_document_comments', { document: doc.id }),
+      ),
+    )
+    const calls = chat.turns[0]!.calls
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const results = calls.slice(0, 6).map((c) => c.result as { thread: { id: string }; existing?: true })
+    expect(results.map((r) => r.existing ?? false)).toEqual([false, true, false, true, false, false])
+    expect(results[1]!.thread.id).toBe(results[0]!.thread.id)
+    expect(results[3]!.thread.id).toBe(results[2]!.thread.id)
+    expect(chat.turns[0]!.comments.map((c) => c.quote)).toEqual(['WHEN an order is a priority order THEN the shop SHALL send it the same day.', 'send it the same day', 'send it the same day', null])
+    expect(skillRunAnswers(chat.turns)[0]!.calls.slice(0, 6).map((c) => c.existing ?? false)).toEqual([false, true, false, true, false, false])
+    const listed = (calls[6]!.result as { threads: Array<{ quote: string | null; comments: Array<{ source: string; body: string }> }> }).threads
+    expect(listed.map((t) => [t.quote, t.comments[0]!.source, t.comments[0]!.body.slice(0, 10)])).toEqual([
+      ['WHEN an order is a priority order THEN the shop SHALL send it the same day.', 'agent', 'Ambiguity:'],
+      ['send it the same day', 'agent', 'Gap: what '],
+      ['send it the same day', 'agent', 'Is a Sunda'],
+      [null, 'agent', 'Duplicate:'],
+    ])
+    // a new chat given the first's comments still open: they are listed, and the same finding is held back
+    const again = startSkillChat({ fixture: reviews, contextDocumentId: doc.id, openThreads: chat.turns.flatMap((t) => t.comments) })
+    await again.ask('Review.', oneAnswer(call('list_document_comments', { document: doc.id }), comment('is a priority order', 'Ambiguity: undefined.'), comment(null, 'Duplicate: criteria 1.3 and 3.2.'), comment('WHEN the basket is empty', 'Duplicate: same as 3.2.')))
+    const [list, ambiguity, whole, onPassage] = again.turns[0]!.calls
+    expect((list!.result as { threads: unknown[] }).threads).toHaveLength(4)
+    expect([ambiguity, whole, onPassage].map((c) => (c!.result as { existing?: true }).existing ?? false)).toEqual([true, true, false])
+    // its own comment's id is not the first chat's
+    expect(chat.turns[0]!.comments.map((c) => c.id)).not.toContain(again.turns[0]!.comments[0]!.id)
   })
 
   test('a broken comments file is refused: a quote the document does not hold once, or no author', () => {

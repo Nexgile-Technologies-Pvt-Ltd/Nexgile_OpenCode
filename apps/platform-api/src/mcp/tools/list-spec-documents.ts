@@ -1,12 +1,16 @@
 /**
  * `list_spec_documents` (HND-01 step 4): a project's live specs (most recently changed first), or one, with their
  * documents (id, kind, revision, whether approved, last change), so an agent can pick the one to read.
+ *
+ * GRN-4.1: the text also gives the address of a document's page (`…/s/<spec>/<kind>`), with one of the list's own as an
+ * example, so an agent that links a document (a review's Conflict comment) copies it rather than building one: models
+ * wrote a document id, a host of their own or `//o/…` instead.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { McpToolFailure } from '../errors.ts'
 import { specDocumentsOf } from '../reads.ts'
 import { defineSpecsTool } from './define.ts'
-import { authorizeAction, findOne, findSpec, findVisibleProject, inOrg, organisationsOf, requireScope } from './lookup.ts'
+import { authorizeAction, documentUrl, findOne, findSpec, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 
 export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', async (deps, input, ctx) => {
@@ -30,6 +34,10 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
     })),
   }
   const lines = result.specs.map((s) => `- **${s.spec.slug}** ${s.spec.title}: ${s.documents.map((d) => `${d.kind} (\`${d.id}\`${d.approved ? ', approved' : ''})`).join(', ') || 'no documents'}`)
-  const text = lines.length === 0 ? `The project ${found.hit.key} has no specs.` : [`Specs of ${found.hit.key}:`, ...lines].join('\n')
+  const first = result.specs.find((s) => s.documents.length > 0)
+  const page = first
+    ? `Link a document with its page's address, \`${projectUrl(deps, found.org.slug, found.hit.key)}/s/<spec>/<kind>\`; for example \`${documentUrl(deps, found.org.slug, found.hit.key, first.spec.slug, first.documents[0]!.kind)}\`.`
+    : null
+  const text = lines.length === 0 ? `The project ${found.hit.key} has no specs.` : [`Specs of ${found.hit.key}:`, ...lines, ...(page ? ['', page] : [])].join('\n')
   return { result, text }
 })

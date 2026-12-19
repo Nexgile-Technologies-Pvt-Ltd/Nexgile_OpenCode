@@ -24,16 +24,18 @@
  * - **What the reads answer** is made from the fixture and checked against the tool's output schema, so a skill's
  *   script reads what the server would send: `whoami`, `list_projects`, `list_spec_documents`, `read_spec_document`,
  *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
- *   `list_test_cases`, `list_document_comments` (the fixture's threads, open or resolved: GRN-3.1, KB-4),
- *   `list_knowledge_folders`, GRN-1.2's `get_workflow_state` and `set_workflow_state` (the guided workflows' saved
- *   progress, refused to a role that may not suggest), BRN-1.2's `get_code_index_status` (the fixture's repository,
- *   ready or still indexing: `codeIndex`), `read_chat_attachment` (a file of the fixture's `attachments/` a question
- *   attached, KB-4) and `list_done_work_items` (the fixture's work items done in the range, with their pull requests,
- *   at the chat's `now`: KB-4), `get_push_changes` (a push of the fixture's `pushes.json`) and `list_linked_documents`
- *   (the documents' Markdown links into the repository, SYNC-1.2). A note's document (`read_knowledge_file`'s
- *   `documentId`) is read and suggested on like any document (KB-4's decision log, with `suggest_spec_change`
- *   `at: 'end'`), and a proposed note's links to
- *   proposed work items are checked as propose.ts does (`agentChatProposalLinkProblem`). The writes are recorded
+ *   `list_test_cases`, `list_document_comments` (the fixture's threads, open or resolved: GRN-3.1, KB-4; then the
+ *   agent's: an earlier chat's given as `openThreads` and this chat's, GRN-4.1), `list_knowledge_folders`, GRN-1.2's
+ *   `get_workflow_state` and `set_workflow_state` (the guided workflows' saved progress, refused to a role that may
+ *   not suggest), BRN-1.2's `get_code_index_status` (the fixture's repository, ready or still indexing: `codeIndex`),
+ *   `read_chat_attachment` (a file of the fixture's `attachments/` a question attached, KB-4),
+ *   `list_done_work_items` (the fixture's work items done in the range, with their pull requests, at the chat's
+ *   `now`: KB-4), `get_push_changes` (a push of the fixture's `pushes.json`) and `list_linked_documents` (the
+ *   documents' Markdown links into the repository, SYNC-1.2). `comment_on_document` holds back a review finding an
+ *   open thread already makes (GRN-4.1's `sameFinding`, as the server does) and answers that thread with `existing`.
+ *   A note's document (`read_knowledge_file`'s `documentId`) is read and suggested on like any document (KB-4's
+ *   decision log, with `suggest_spec_change` `at: 'end'`), and a proposed note's links to proposed work items are
+ *   checked as propose.ts does (`agentChatProposalLinkProblem`). The writes are recorded
  *   (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with `chat.apply` is a
  *   knowledge note of the project from then on.
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
@@ -69,6 +71,7 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-ch
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
+import { sameFinding } from '@nexgile/spec-model/skills/review'
 import type { SkillRunAnswer, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
@@ -158,6 +161,11 @@ export interface SkillChatOptions {
   codeIndex?: 'ready' | 'indexing'
   /** KB-4: the chat's moment now (`list_done_work_items` without `to`; today's date in the prompt); default `SKILL_CHAT_NOW`. */
   now?: string
+  /**
+   * GRN-4.1: comments an earlier chat left that are still open (its turns' `comments`): `list_document_comments` lists
+   * them as the agent's threads, and `comment_on_document` holds a finding back against them.
+   */
+  openThreads?: readonly SkillComment[]
 }
 
 /** KB-4: the moment a chat of the harness runs at, unless it says another. */
@@ -227,6 +235,8 @@ export interface SkillComment {
   documentId: string
   input: Record<string, unknown>
   turn: number
+  /** GRN-4.1: the passage it is on, as the document's text holds it (no Markdown marks); null: the whole document. */
+  quote: string | null
 }
 
 /** One answer of the chat. */
@@ -331,7 +341,14 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
   return turns.map((t) => ({
     message: t.message,
     text: t.answer,
-    calls: t.calls.map((c) => ({ name: c.name, arguments: (c.arguments ?? {}) as Record<string, unknown>, accepted: c.accepted, code: c.code })),
+    calls: t.calls.map((c) => ({
+      name: c.name,
+      arguments: (c.arguments ?? {}) as Record<string, unknown>,
+      accepted: c.accepted,
+      code: c.code,
+      // GRN-4.1: a comment an open thread already makes
+      ...(c.name === 'comment_on_document' && (c.result as { existing?: boolean } | null)?.existing === true ? { existing: true } : {}),
+    })),
     card: t.card
       ? t.card.map((q) => ({
           text: q.text,
@@ -443,6 +460,19 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const specOf = (ref: string) => docs().find((d) => d.spec && (d.spec.slug === ref || d.spec.id === ref))?.spec ?? null
   const may = (action: SpecsAction) => roleAllowsSpecs(role, action)
   const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
+  // a chat's comment ids, apart from those of the earlier chats it is given (each chat after one that wrote has more)
+  const generation = String(options.openThreads?.length ?? 0)
+  type HarnessThread = { id: string; status: 'open' | 'resolved'; quote: string | null; source: 'person' | 'agent'; author: { id: string; name: string }; body: string; at: string; replies: Array<{ author: { id: string; name: string }; body: string; at: string }> }
+  /**
+   * A document's threads: the fixture's (a person's, open or resolved, with their replies: GRN-3.1, KB-4), then the
+   * agent's, open (GRN-4.1): an earlier chat's (`openThreads`) and this chat's.
+   */
+  const threadsOf = (documentId: string): HarnessThread[] => [
+    ...fixture.comments.filter((c) => c.documentId === documentId).map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'person' as const, author: c.author, body: c.body, at: c.at, replies: c.replies })),
+    ...[...(options.openThreads ?? []), ...turns.flatMap((t) => t.comments)]
+      .filter((c) => c.documentId === documentId)
+      .map((c) => ({ id: c.id, status: 'open' as const, quote: c.quote, source: 'agent' as const, author: { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }, body: String(c.input.body ?? ''), at: STAMP, replies: [] })),
+  ]
   const rulesOn = switches.skills && switches.rules
 
   async function run(person: PersonMessage, model: SkillModel, maxSteps: number): Promise<SkillTurn> {
@@ -715,9 +745,18 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'comment_on_document': {
         const doc = documentOf(str('document')!)
         if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
-        if (input.quote) anchor(doc, input.quote as QuotedPassage)
-        const id = fixtureId(fixture.folder, 'comment', String(turn.index), String(turn.comments.length))
-        turn.comments.push({ id, documentId: doc.id, input, turn: turn.index })
+        let passage: { text: string; block: string } | null = null
+        if (input.quote) {
+          anchor(doc, input.quote as QuotedPassage)
+          passage = foundPassage(doc.markdown, input.quote as QuotedPassage)
+        }
+        // GRN-4.1: the no-duplicate rule, as comment_on_document applies it (comments.ts `sameOpenThread`)
+        const same = threadsOf(doc.id)
+          .filter((t) => t.status === 'open')
+          .find((t) => sameFinding({ quote: passage?.text ?? null, block: passage?.block ?? null, body: str('body')! }, { quote: t.quote === null ? null : markdownTextLevels(t.quote)[2], bodies: [t.body, ...t.replies.map((r) => r.body)] }))
+        if (same) return { thread: { id: same.id, url: `https://app.test/threads/${same.id}` }, existing: true }
+        const id = fixtureId(fixture.folder, 'comment', generation, String(turn.index), String(turn.comments.length))
+        turn.comments.push({ id, documentId: doc.id, input, turn: turn.index, quote: passage?.text ?? null })
         return { thread: { id, url: `https://app.test/threads/${id}` } }
       }
       case 'propose_document': {
@@ -854,10 +893,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         }
       }
       case 'list_document_comments': {
-        // GRN-3.1 and KB-4: the fixture's threads by a person, open (the default) or resolved, with their replies
+        // GRN-3.1 and KB-4: the fixture's threads by a person, open (the default) or resolved, with their replies;
+        // GRN-4.1: then the agent's, an earlier chat's (`openThreads`) and this chat's, open
         const doc = documentOf(str('document')!)
         const status = str('status') ?? 'open'
-        const threads = fixture.comments.filter((c) => c.documentId === doc.id && (status === 'all' || c.status === status))
+        const threads = threadsOf(doc.id).filter((c) => status === 'all' || c.status === status)
         return {
           threads: threads.slice(0, typeof input.limit === 'number' ? input.limit : 50).map((c) => ({
             id: c.id,
@@ -865,7 +905,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             quote: c.quote,
             orphaned: false,
             comments: [
-              { id: fixtureId(fixture.folder, 'comment-body', c.id), author: { id: c.author.id, name: c.author.name }, source: 'person', body: c.body, createdAt: new Date(c.at).toISOString() },
+              { id: fixtureId(fixture.folder, 'comment-body', c.id), author: { id: c.author.id, name: c.author.name }, source: c.source, body: c.body, createdAt: new Date(c.at).toISOString() },
               ...c.replies.map((r, i) => ({ id: fixtureId(fixture.folder, 'comment-body', c.id, String(i + 1)), author: { id: r.author.id, name: r.author.name }, source: 'person', body: r.body, createdAt: new Date(r.at).toISOString() })),
             ],
             url: `https://app.test/threads/${c.id}`,
@@ -1277,6 +1317,24 @@ function searchNotes(notes: readonly FixtureNote[], query: string) {
     }
   }
   return hits.sort((a, b) => b.score - a.score)
+}
+
+/**
+ * GRN-4.1: where a quote that anchors is, as the document's text holds it (no Markdown marks): the passage, and the
+ * block it is in (a paragraph, a list item, a heading), as the server reads them for the no-duplicate rule.
+ */
+export function foundPassage(markdown: string, quote: QuotedPassage): { text: string; block: string } | null {
+  if (anchorProblem(markdown, quote) !== null) return null
+  const blocks = markdown
+    .split(/\n[ \t]*\n/)
+    .flatMap((b) => b.split(/\n(?=[ \t]{0,3}(?:#{1,6}[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t]))/))
+    .map((b) => markdownTextLevels(b)[2])
+  for (const form of quoteForms(quote)) {
+    const text = markdownTextLevels(form.quote.exact)[2]
+    const block = blocks.find((b) => b.includes(text)) ?? blocks.find((b) => b.replace(/\s+/g, ' ').includes(text.replace(/\s+/g, ' ')))
+    if (block !== undefined) return { text, block }
+  }
+  return null
 }
 
 /** A table row's cells each on a line of its own: in the editor's text a quote never spans two cells (GRN-1.2). */

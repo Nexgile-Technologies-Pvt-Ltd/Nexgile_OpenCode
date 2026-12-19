@@ -198,9 +198,10 @@ async function changeTurnWrites(deps: McpToolDeps, ctx: McpToolContext, turn: Ag
 
 /**
  * Runs `run`, the write `write` of a turn, within the turn's limits (only `run` for any other caller): refused with
- * `limit_reached` past one, and its place given back when `run` fails.
+ * `limit_reached` past one, and its place given back when `run` fails, or when `wrote` says its result wrote nothing
+ * (GRN-4.1: a comment an open thread already makes).
  */
-export async function withTurnWrite<T>(deps: McpToolDeps, ctx: McpToolContext, write: TurnWrite, run: () => Promise<T>): Promise<T> {
+export async function withTurnWrite<T>(deps: McpToolDeps, ctx: McpToolContext, write: TurnWrite, run: () => Promise<T>, wrote?: (result: T) => boolean): Promise<T> {
   const turn = agentTurnOf(ctx)
   if (!turn) return run()
   const limits = turnWriteLimitsOf(deps)
@@ -212,12 +213,17 @@ export async function withTurnWrite<T>(deps: McpToolDeps, ctx: McpToolContext, w
     deps.app.metrics.specsAgentLimitRefusals.inc({ limit: `chat_${d.limit}` })
     throw new McpToolFailure('limit_reached', turnLimitMessage(d.limit, d.max), { limit: d.limit, max: d.max })
   })
-  try {
-    return await run()
-  } catch (err) {
-    await changeTurnWrites(deps, ctx, turn, (writes) => releaseTurnWrite(writes, write)).catch((releaseErr: unknown) => {
+  const giveBack = () =>
+    changeTurnWrites(deps, ctx, turn, (writes) => releaseTurnWrite(writes, write)).catch((releaseErr: unknown) => {
       deps.app.logger.warn('A failed write of an Ask the agent turn could not be given back', { event: 'agent_turn_write_release_failed', message_id: turn.messageId, err: releaseErr })
     })
+  let result: T
+  try {
+    result = await run()
+  } catch (err) {
+    await giveBack()
     throw err
   }
+  if (wrote && !wrote(result)) await giveBack()
+  return result
 }

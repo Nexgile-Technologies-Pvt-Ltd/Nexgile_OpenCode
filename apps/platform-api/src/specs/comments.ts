@@ -26,6 +26,10 @@
  *   wrote in the thread, `specs.comment.resolved` to the thread's author. One notification per person per thread per
  *   5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), never about one's own comment.
  *
+ * - GRN-4.1: `createThread` with `unlessSame` (MCP's `comment_on_document`) writes no review finding an open thread
+ *   already makes (`sameOpenThread`, `sameFinding` of `@nexgile/spec-model/skills/review`): it answers that thread with
+ *   `existing: true`, under the document's lock so two calls at once make one thread.
+ *
  * - Attachments (SPC-17, attachments.ts): each comment lists its ready attachments; a deleted comment lists none, and the
  *   daily attachments sweep deletes them.
  *
@@ -53,6 +57,7 @@ import {
   type AttachmentSummary,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { reviewLabelOf, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -398,18 +403,26 @@ const toQuote = (q: { exact: string; prefix?: string | undefined; suffix?: strin
  * The stored anchor of a new thread. A quote is found in the live document (409 `anchor_ambiguous` or
  * `anchor_not_found`) and turned into a range there.
  */
-async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<CommentAnchor> {
-  if (input.type === 'document') return { type: 'document' }
-  if (input.type === 'range') return { type: 'range', start: input.start, end: input.end, quote: toQuote(input.quote) } as CommentAnchor
+async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<{ anchor: CommentAnchor; block: string | null }> {
+  if (input.type === 'document') return { anchor: { type: 'document' }, block: null }
+  if (input.type === 'range') return { anchor: { type: 'range', start: input.start, end: input.end, quote: toQuote(input.quote) } as CommentAnchor, block: null }
   const read = env.readLiveDocument ?? readLiveDocument
-  const anchor = await read(orgId, documentId, ({ doc, adapter, kind }): SpecAnchor => {
+  const made = await read(orgId, documentId, ({ doc, adapter, kind }): { anchor: SpecAnchor; block: string | null } => {
     const found = adapter.findQuote(doc, kind, toQuote(input.quote))
     if (found.count > 1) throw new ApiError('anchor_ambiguous', 'The quoted text occurs more than once in the document; add text before or after it.', { details: { count: found.count } })
     if (found.count !== 1 || found.from === undefined || found.to === undefined) throw new ApiError('anchor_not_found', 'The quoted text is not in the document.', { details: { reason: 'not_found' } })
-    return adapter.anchorAt(doc, kind, found.from, found.to)
+    // GRN-4.1: the text of the block (a paragraph, a list item, a heading) the passage starts in, for the no-duplicate rule
+    let block: string | null = null
+    try {
+      block = adapter.read(doc, kind).resolve(found.from).parent.textContent || null
+    } catch {
+      block = null
+    }
+    return { anchor: adapter.anchorAt(doc, kind, found.from, found.to), block }
   })
-  if (!anchor) throw new ApiError('not_found')
-  return { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor
+  if (!made) throw new ApiError('not_found')
+  const { anchor, block } = made
+  return { anchor: { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor, block }
 }
 
 /** What a notification names a document by (its link is built from these; SPC-16 step 9). */
@@ -507,20 +520,57 @@ async function specIdOf(tx: OrgTx, documentId: string): Promise<string | null> {
   return rows[0]?.specId ?? null
 }
 
-/** A new thread with its first comment. */
-export async function createThread(env: CommentsEnv, actor: CommentActor, orgId: string, documentId: string, input: { anchor: CommentAnchorInput; body: string }): Promise<ThreadView> {
+/**
+ * GRN-4.1: the open thread of the document (not orphaned, oldest first) that already makes the finding of a comment
+ * `body` on `anchor`, by the review skills' no-duplicate rule (`sameFinding`: the body starts with a review label, and
+ * the thread is on the same passage, or in the same `block` of the document, with a comment of that label), or null.
+ */
+async function sameOpenThread(tx: OrgTx, documentId: string, anchor: CommentAnchor, block: string | null, body: string): Promise<string | null> {
+  if (reviewLabelOf(body) === null) return null
+  const quoteOf = (a: CommentAnchor) => (a.type === 'range' ? a.quote.exact : null)
+  const quote = quoteOf(anchor)
+  const open = await tx.named('specs.comments.open_anchors')<{ id: string; anchor: CommentAnchor }>`
+    select id, anchor from spec_comment_threads
+    where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'open' and orphaned_at is null
+    order by created_at, id`
+  const near = open.filter((t) => samePassage(quote, quoteOf(t.anchor), block))
+  if (near.length === 0) return null
+  const rows = await tx.named('specs.comments.thread_bodies')<{ threadId: string; body: string }>`
+    select thread_id as "threadId", body from spec_comments
+    where org_id = ${tx.orgId} and thread_id = any(${uuidArray(near.map((t) => t.id))}::uuid[]) and deleted_at is null
+    order by seq`
+  const same = near.find((t) => sameFinding({ quote, block, body }, { quote: quoteOf(t.anchor), bodies: rows.filter((r) => r.threadId === t.id).map((r) => r.body) }))
+  return same?.id ?? null
+}
+
+/**
+ * A new thread with its first comment. With `unlessSame` (GRN-4.1, `comment_on_document`), an open thread that already
+ * makes the review finding (`sameOpenThread`) is answered instead, with `existing: true`, and nothing is written: no
+ * thread, no event, no notification.
+ */
+export async function createThread(
+  env: CommentsEnv,
+  actor: CommentActor,
+  orgId: string,
+  documentId: string,
+  input: { anchor: CommentAnchorInput; body: string; unlessSame?: boolean },
+): Promise<ThreadView & { existing?: true }> {
   const ids = { document_id: documentId }
   const body = input.body.trim()
   const mentions = checkBody(env, body, ids)
   await checkRate(env, actor)
-  const anchor = await anchorOf(env, orgId, documentId, input.anchor)
+  const { anchor, block } = await anchorOf(env, orgId, documentId, input.anchor)
   const view = await env.db.withOrg(
     orgId,
     async (tx) => {
       const doc = await readDocument(tx, documentId)
       if (!doc) throw new ApiError('not_found')
-      // one creation at a time per document, so the limit holds
+      // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
       await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
+      if (input.unlessSame) {
+        const same = await sameOpenThread(tx, documentId, anchor, block, body)
+        if (same) return { ...(await threadView(tx, actor.userId, same)), existing: true as const }
+      }
       const count = await tx.named('specs.comments.thread_count')<{ n: number }>`
         select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${documentId}`
       if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.threadsPerDocument) {
@@ -547,7 +597,7 @@ export async function createThread(env: CommentsEnv, actor: CommentActor, orgId:
     },
     { userId: actor.userId, name: 'specs.comments.create_thread' },
   )
-  env.metrics.created.inc({ source: actor.source })
+  if (!('existing' in view)) env.metrics.created.inc({ source: actor.source })
   return view
 }
 

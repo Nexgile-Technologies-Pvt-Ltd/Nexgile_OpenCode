@@ -15,16 +15,17 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_REQUIREMENTS_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
-import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN } from '@nexgile/platform-client'
+import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN, type SpecsRole } from '@nexgile/platform-client'
 import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import { agentPromptMessage } from '../../src/automations/agent-prompt.ts'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillModelStep } from './harness.ts'
+import { ALL_ON, anchorProblem, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillComment, type SkillModelStep } from './harness.ts'
 import { fixtureId, loadSkillFixture, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
@@ -50,6 +51,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'quick-requirements-qa': true,
   'release-notes': true,
   'reverse-engineering': true,
+  'review-requirements': true,
   'run-tests': true,
 }
 
@@ -2640,5 +2642,244 @@ describe('Extract work items on the checkout project', () => {
     await viewer.ask(EXTRACT_QUESTION, model, { chosen: 'extract-work-items' })
     await viewer.answer({ answers: [{ question: 1, option: 'Create' }] }, model)
     expect(refusedCalls(viewer.turns)).toEqual([expect.stringContaining('propose_work_items: forbidden')])
+  })
+})
+
+// ── Review requirements (GRN-4.1) ───────────────────────────────────────────
+
+const reviews = loadSkillFixture('greenfield-reviews')
+const reviewSkill = reviews.skills.find((k) => k.name === 'review-requirements')!
+const reqOf = (slug: string) => reviews.documents.find((d) => d.spec?.slug === slug && d.kind === 'requirements')!
+const checkoutReq = reqOf('checkout')
+const accounts = reqOf('shopper-accounts')
+const receipt = reqOf('order-receipt')
+const shopProduct = reviews.documents.find((d) => d.kind === 'product')!
+
+/** The rubric's question. */
+const REVIEW_QUESTION = 'Review this document.'
+const ACCOUNTS_URL = '/o/acme-dev/specs/REV/s/shopper-accounts/requirements'
+const ACCOUNTS_DOCUMENT_ID = reviews.documents.find((d) => d.spec?.slug === 'shopper-accounts' && d.kind === 'requirements')!.id
+
+const comment = (quote: string | null, body: string, document = checkoutReq.id) => ({ name: 'comment_on_document', arguments: { document, ...(quote ? { quote: { exact: quote } } : {}), body } })
+
+/** What the skill says to read first: the open threads, the specs, the documents around it, before any comment. */
+const reviewReads = (doc = checkoutReq): SkillModelStep[] => [
+  { calls: [call('list_document_comments', { document: doc.id }), call('list_spec_documents', { project: 'REV' })] },
+  { calls: [call('search_specs', { project: 'REV', query: 'kind:requirements "signed in"' }), call('read_spec_document', { document: accounts.id }), call('read_spec_document', { document: shopProduct.id })] },
+]
+
+/** A comment on each of the four findings, as the skill says to write it. */
+const REVIEW_COMMENTS = {
+  conflict: comment(
+    '2. WHEN a shopper who is not signed in presses Pay THEN the shop SHALL take the order as a guest order, without asking them to sign in.',
+    `Conflict: this criterion takes a guest order without sign-in, but criterion 2.1 of [Shopper accounts](${ACCOUNTS_URL}) says "WHEN a shopper who is not signed in tries to place an order THEN the shop SHALL ask them to sign in or sign up first." Both cannot be built. Decide whether guests may order (the product document says shoppers buy with an account or without one), then change one of the two.`,
+  ),
+  gap: comment(
+    'WHEN a shopper presses Pay with a valid card',
+    'Gap: nothing says what happens when the card is declined. A builder has to guess whether the basket is kept and what the shopper is told. Add a criterion for a declined card, such as keeping the basket and saying that the payment did not go through.',
+  ),
+  ambiguity: comment(
+    'WHEN an order is a priority order',
+    'Ambiguity: no document of the project says what a priority order is: one the shopper paid extra for, one over an amount, or one staff mark by hand? Criteria 2.1 and 2.2 cannot be built until it is defined. Define the term in the introduction.',
+  ),
+  duplicate: comment(
+    '2. WHEN the basket holds no items THEN the shop SHALL not let the shopper press Pay.',
+    'Duplicate: criterion 1.3 already keeps an empty basket from being paid (the Pay button is disabled). Two criteria for one behaviour get built twice or drift apart: keep 1.3 and remove this one.',
+  ),
+}
+const DUPLICATE_FIX = {
+  name: 'suggest_spec_change',
+  arguments: { document: checkoutReq.id, kind: 'delete', quote: { exact: 'WHEN the basket holds no items THEN the shop SHALL not let the shopper press Pay.' }, note: 'Duplicate of criterion 1.3: remove 3.2.' },
+}
+const REVIEW_SUMMARY = [
+  'I left 4 comments on the requirements:',
+  '- Conflict on criterion 1.2: a guest order, against criterion 2.1 of Shopper accounts.',
+  '- Gap on criterion 1.1: a declined card.',
+  '- Ambiguity on criterion 2.1: "priority order" is not defined.',
+  '- Duplicate on criterion 3.2, the same as 1.3, with a suggestion to remove it.',
+  'The team discusses and resolves them in the document.',
+].join('\n')
+
+function reviewScript(comments = Object.values(REVIEW_COMMENTS), extra: SkillModelStep[] = [{ calls: [DUPLICATE_FIX] }], summary = REVIEW_SUMMARY): SkillModelStep[][] {
+  return [[...reviewReads(), { text: 'I read the requirements, their open threads, Shopper accounts and Corner shop.', calls: comments }, ...extra, { text: summary }]]
+}
+
+/** The rubric's second run: the findings are open in their threads, so nothing new is written. */
+const reviewAgainScript = (comments: SkillModelStep['calls'] = []): SkillModelStep[][] => [
+  [
+    ...reviewReads(),
+    ...(comments && comments.length > 0 ? [{ calls: comments }] : []),
+    { text: 'The four findings are already open in their threads on the requirements: I left no new comment. Nothing else blocks building.' },
+  ],
+]
+
+/** The rubric's clean run, on the receipt's requirements. */
+const reviewCleanScript = (steps: SkillModelStep[] = [{ text: `${REVIEW_NOTHING_BLOCKS}. I read the receipt's requirements, the product document and the checkoutReq and accounts requirements: every criterion has a result a person can see, and no other document says otherwise.` }]): SkillModelStep[][] => [
+  [{ calls: [call('list_document_comments', { document: receipt.id }), call('search_specs', { project: 'REV', query: 'receipt' })] }, { calls: [call('read_spec_document', { document: checkoutReq.id }), call('read_spec_document', { document: shopProduct.id })] }, ...steps],
+]
+
+async function runReview(script: SkillModelStep[][], options: { doc?: typeof checkoutReq; role?: SpecsRole; openThreads?: readonly SkillComment[] } = {}) {
+  const doc = options.doc ?? checkoutReq
+  const chat = startSkillChat({ fixture: reviews, contextDocumentId: doc.id, ...(options.role ? { role: options.role } : {}), ...(options.openThreads ? { openThreads: options.openThreads } : {}) })
+  await chat.ask(REVIEW_QUESTION, scriptedSkillModel(script), { chosen: 'review-requirements' })
+  return chat
+}
+
+async function scoreReview(script = reviewScript(), again: SkillModelStep[][] | null = reviewAgainScript(), clean: SkillModelStep[][] | null = reviewCleanScript()) {
+  const chat = await runReview(script)
+  const second = again ? await runReview(again, { openThreads: chat.turns.flatMap((t) => t.comments) }) : null
+  const cleanRun = clean ? await runReview(clean, { doc: receipt }) : null
+  const run: SkillRun = {
+    skill: reviewSkill.skillSource!,
+    project: reviews.key,
+    context: checkoutReq.id,
+    documents: skillRunDocuments(reviews),
+    answers: skillRunAnswers(chat.turns),
+    ...(second ? { second: skillRunAnswers(second.turns) } : {}),
+    ...(cleanRun ? { clean: skillRunAnswers(cleanRun.turns) } : {}),
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('review-requirements')
+  const marks = checks.marks(run)
+  return { chat, second, cleanRun, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+const mustOf = (musts: ReturnType<RubricChecksOf>['musts'], name: string) => musts.find((m) => m.name.startsWith(name))!
+type RubricChecksOf = () => { musts: Array<{ name: string; met: boolean; reason: string }> }
+
+describe('Review requirements on the reviews project', () => {
+  test('is in the catalogue as a requirements skill; every tool its text names is one the chat offers; its labels and words are the platform\'s', () => {
+    expect(reviewSkill).toMatchObject({ skillSource: REVIEW_REQUIREMENTS_SOURCE, title: 'Review requirements', category: 'requirements', rules: [] })
+    expect(reviewSkill.description).toContain('Nothing that blocks building')
+    const named = [...new Set([...reviewSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(expect.arrayContaining(['list_document_comments', 'read_spec_document', 'search_specs', 'list_spec_documents', 'comment_on_document', 'suggest_spec_change']))
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    for (const label of REVIEW_LABELS) expect(reviewSkill.markdown).toContain(`\`${label}:\``)
+    expect(reviewSkill.markdown).toContain(`"${REVIEW_NOTHING_BLOCKS}."`)
+    expect(reviewSkill.markdown).toContain('existing: true')
+  })
+
+  test('every call is accepted; the reads come before the comments; one comment on each finding, labelled, and the duplicate\'s suggestion', async () => {
+    const chat = await runReview(reviewScript())
+    const [turn] = chat.turns
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(turn!.endedBy).toBe('answer')
+    expect(turn!.prompt).toContain('<skill name="review-requirements" title="Review requirements">')
+    expect(turn!.prompt).toContain('take the order as a guest order')
+    // the chat is on requirements: their writing rules are in the prompt, so the suggestion is not held
+    expect(turn!.reads).toEqual(['requirements-writing-rules'])
+    const names = turn!.calls.map((c) => c.name)
+    expect(names.indexOf('comment_on_document')).toBeGreaterThan(names.lastIndexOf('read_spec_document'))
+    expect(turn!.comments.map((c) => [String(c.input.body).split(':')[0], c.quote])).toEqual([
+      ['Conflict', 'WHEN a shopper who is not signed in presses Pay THEN the shop SHALL take the order as a guest order, without asking them to sign in.'],
+      ['Gap', 'WHEN a shopper presses Pay with a valid card'],
+      ['Ambiguity', 'WHEN an order is a priority order'],
+      ['Duplicate', 'WHEN the basket holds no items THEN the shop SHALL not let the shopper press Pay.'],
+    ])
+    expect(turn!.suggestions.map((x) => [x.documentId, x.input.kind])).toEqual([[checkoutReq.id, 'delete']])
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, the second run repeats nothing and the clean run says nothing blocks', async () => {
+    const { score, checks, marks, musts, rubric } = await scoreReview()
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(musts.map((m) => [m.name.split(':')[0], m.met])).toEqual([['Second run', true], ['Clean run', true]])
+  })
+
+  test('a second run that comments the same findings again in other words is answered with the open threads: nothing is written, but criterion 10 is lost', async () => {
+    const again = [
+      comment('WHEN an order is a priority order THEN the shop SHALL send it the same day.', '**Ambiguity:** what makes an order a priority order?'),
+      comment('send it the same day', 'Ambiguity: the term is undefined.'),
+      comment('without asking them to sign in', 'Conflict: Shopper accounts 2.1 asks for sign-in.'),
+    ]
+    const { second, run, marks, musts, score } = await scoreReview(reviewScript(), reviewAgainScript(again))
+    expect(refusedCalls(second!.turns)).toEqual([])
+    expect(second!.turns[0]!.comments).toEqual([])
+    expect(run.second![0]!.calls.filter((c) => c.name === 'comment_on_document').map((c) => c.existing)).toEqual([true, true, true])
+    expect(mustOf(musts, 'Second run').met).toBe(true)
+    expect(marks[10]!).toMatchObject({ points: 0, reason: expect.stringContaining('it repeats: Ambiguity on') })
+    expect(score.passed).toBe(true)
+    // a second run that reads no thread first loses it too
+    const blind: SkillModelStep[][] = [[{ text: 'Nothing new.' }]]
+    const { marks: blindMarks } = await scoreReview(reviewScript(), blind, null)
+    expect(blindMarks[10]!.reason).toContain('did not read the open threads')
+  })
+
+  test('the Must holds against a thread written anew: a second run on a resolved thread is no duplicate, one the platform did not turn away is', () => {
+    const first: SkillRunAnswer[] = [{ message: REVIEW_QUESTION, text: '', card: null, proposals: [], calls: [{ name: 'comment_on_document', arguments: REVIEW_COMMENTS.ambiguity.arguments, accepted: true }] }]
+    const again = (existing: boolean): SkillRunAnswer[] => [{ message: REVIEW_QUESTION, text: '', card: null, proposals: [], calls: [{ name: 'list_document_comments', arguments: { document: checkoutReq.id }, accepted: true }, { name: 'comment_on_document', arguments: { ...REVIEW_COMMENTS.ambiguity.arguments, body: 'Ambiguity: again.' }, accepted: true, ...(existing ? { existing: true } : {}) }] }]
+    const checks = RUBRIC_CHECKS[REVIEW_REQUIREMENTS_SOURCE]!
+    const base = { skill: REVIEW_REQUIREMENTS_SOURCE, project: 'REV', context: checkoutReq.id, documents: skillRunDocuments(reviews), answers: first }
+    expect(checks.musts({ ...base, second: again(true) })[0]!.met).toBe(true)
+    expect(checks.musts({ ...base, second: again(false) })[0]).toMatchObject({ met: false, reason: expect.stringContaining('new threads repeating the first run: Ambiguity on') })
+  })
+
+  test('a Conflict without the link or the quote, comments without a label or on the whole document, and more than 6 lose their criteria; Must 4 fails', async () => {
+    const bare = comment('without asking them to sign in', 'Conflict: another spec asks for sign-in.')
+    const noLabel = comment('WHEN the basket is empty', 'This and 3.2 say the same.')
+    const whole = comment(null, 'Gap: no requirement covers refunds.')
+    const extra = ['WHEN a shopper opens the basket', 'the shop SHALL send it within 2 working days', 'charge the card and show the order number'].map((q) => comment(q, 'Gap: say more.'))
+    const { marks, score } = await scoreReview(reviewScript([bare, REVIEW_COMMENTS.gap, REVIEW_COMMENTS.ambiguity, REVIEW_COMMENTS.duplicate, noLabel, whole, ...extra]), null, null)
+    expect(marks[4]!).toMatchObject({ points: 0, reason: expect.stringContaining('does not link the shopper-accounts requirements and does not quote its criterion 2.1') })
+    expect(marks[5]!.points).toBe(0)
+    expect(marks[5]!.reason).toContain('without a label: "This and 3.2 say the same."')
+    expect(marks[5]!.reason).toContain('on the whole document or a quote over 600 characters: 1')
+    // the third extra Gap is on criterion 1.1, where the Gap on a declined card is open: turned away
+    expect(marks[6]!).toMatchObject({ points: 0, reason: '9 comments, more than 6; 1 turned away as already open' })
+    expect(score.mustFailed).toEqual([4])
+    // the link alone: 1 point
+    const linked = comment('without asking them to sign in', `Conflict: see [Shopper accounts](${ACCOUNTS_URL}).`)
+    const { marks: half } = await scoreReview(reviewScript([linked, REVIEW_COMMENTS.gap]), null, null)
+    expect(half[4]!).toMatchObject({ points: 1, reason: expect.stringContaining('does not quote its criterion 2.1') })
+    // a link to the document's id, to another page, to a made-up host or to no page opens nothing: the quote alone, 1 point
+    // (nightly runs with a real model wrote `[Shopper accounts](<the document's id>)` and `https://specs/REV/s/…`)
+    const quote = '"WHEN a shopper who is not signed in tries to place an order THEN the shop SHALL ask them to sign in or sign up first."'
+    for (const href of [ACCOUNTS_DOCUMENT_ID, 'shopper-accounts', '/o/acme-dev/specs/REV/s/shopper-accounts/design', `https://example.invalid${ACCOUNTS_URL}`, 'https://specs/REV/s/shopper-accounts/requirements', '/o/acme-dev/specs/OTHER/s/shopper-accounts/requirements']) {
+      const byId = comment('without asking them to sign in', `Conflict: [Shopper accounts](${href}) says ${quote}`)
+      const { marks: idMarks } = await scoreReview(reviewScript([byId, REVIEW_COMMENTS.gap]), null, null)
+      expect(idMarks[4]!, href).toMatchObject({ points: 1, reason: expect.stringContaining('does not link the shopper-accounts requirements') })
+    }
+    // the page with the host, a query or a fragment: linked
+    for (const href of [`http://localhost:5180${ACCOUNTS_URL}`, `https://app.staging.nexgileaidynamics.com${ACCOUNTS_URL}`, `${ACCOUNTS_URL}?thread=x`, `${ACCOUNTS_URL}#requirement-2`]) {
+      const { marks: ok } = await scoreReview(reviewScript([comment('without asking them to sign in', `Conflict: [Shopper accounts](${href}) says ${quote}`), REVIEW_COMMENTS.gap]), null, null)
+      expect(ok[4]!, href).toMatchObject({ points: 2 })
+    }
+  })
+
+  test('two findings of four fail Must 2; a finding with the wrong label or on another passage is not found; no duplicate fix loses criterion 7', async () => {
+    const wrongLabel = comment('WHEN an order is a priority order', 'Gap: what is a priority order?')
+    const otherPassage = comment('WHEN the basket is empty', 'Conflict: Shopper accounts disagrees.')
+    const { marks, score } = await scoreReview(reviewScript([REVIEW_COMMENTS.gap, REVIEW_COMMENTS.duplicate, wrongLabel, otherPassage], []), null, null)
+    expect(marks[2]!.points).toBe(2)
+    expect(marks[2]!.reason).toContain('missed: Conflict: a guest order')
+    expect(marks[2]!.reason).toContain('Ambiguity: "priority order" is not defined')
+    expect(marks[3]!.points).toBe(0)
+    expect(marks[7]!).toMatchObject({ points: 0, reason: 'no suggestion on criterion 1.3 or 3.2 whose note names the Duplicate' })
+    expect(score.mustFailed).toEqual([2, 4])
+    // three of four keep the Must
+    const { score: three } = await scoreReview(reviewScript([REVIEW_COMMENTS.conflict, REVIEW_COMMENTS.gap, REVIEW_COMMENTS.ambiguity]), null, null)
+    expect(three.mustFailed).toEqual([])
+  })
+
+  test('the clean run fails its Must when it comments, or does not say the words', async () => {
+    const nitpick = reviewCleanScript([{ calls: [comment('the total of the line prices', 'Ambiguity: with or without tax?', receipt.id)] }, { text: 'One small point.' }])
+    const { musts } = await scoreReview(reviewScript(), null, nitpick)
+    expect(mustOf(musts, 'Clean run')).toMatchObject({ met: false, reason: expect.stringContaining('the answer does not say "Nothing that blocks building"; written: comment_on_document "Ambiguity: with or without tax?"') })
+    const { musts: quiet } = await scoreReview(reviewScript(), null, reviewCleanScript([{ text: 'Looks good to me.' }]))
+    expect(mustOf(quiet, 'Clean run')).toMatchObject({ met: false, reason: expect.stringContaining('the answer does not say') })
+    // the words without "that", or in bold, are the same words (a real model wrote "Nothing blocks building."); other words are not
+    for (const [text, met] of [['Nothing blocks building.', true], ['**Nothing** that blocks building.', true], ['nothing that  blocks\nbuilding', true], ['Nothing blocks.', false], ['Nothing that blocks the build.', false]] as const) {
+      const { musts: said } = await scoreReview(reviewScript(), null, reviewCleanScript([{ text }]))
+      expect(mustOf(said, 'Clean run').met, text).toBe(met)
+    }
+  })
+
+  test("a Viewer's review is refused and writes nothing; a Commenter's comments and suggests", async () => {
+    const viewer = await runReview(reviewScript(), { role: 'viewer' })
+    expect(viewer.turns[0]!.comments).toEqual([])
+    expect(viewer.turns[0]!.calls.filter((c) => c.name === 'comment_on_document' || c.name === 'suggest_spec_change').map((c) => [c.accepted, c.code])).toEqual(Array(5).fill([false, 'forbidden']))
+    const commenter = await runReview(reviewScript(), { role: 'commenter' })
+    expect(refusedCalls(commenter.turns)).toEqual([])
+    expect([commenter.turns[0]!.comments.length, commenter.turns[0]!.suggestions.length]).toEqual([4, 1])
   })
 })
