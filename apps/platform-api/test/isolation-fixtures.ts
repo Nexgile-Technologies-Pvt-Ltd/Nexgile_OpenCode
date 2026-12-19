@@ -2112,6 +2112,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.setForSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId }, body: { documentIds: [f.id] } })),
   'specs.features.changes': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.features.tree': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.features.move': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { parentId: null } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)

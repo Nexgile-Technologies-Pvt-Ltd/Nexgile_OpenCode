@@ -51,6 +51,33 @@ which lists the specs that change the feature, newest link first. Each one shows
 The tab reads the list again when something in the project changes, and every 15 seconds while an update is queued or
 running. Viewers and Commenters see the tab as everyone else does; it changes nothing.
 
+## Everything connected to a feature
+
+A feature's page has a **Connected** tab beside Changes: one place for what is spread over other pages. It lists, in
+groups:
+
+- **Specs** linked to the feature, open ones first, each with its type and how many of its work items are done;
+- **Designs**: those specs' design documents;
+- **System design documents** the feature links to in its text, or that link to the feature's page (an address such
+  as `https://…/o/<org>/specs/<KEY>/features/checkout`), each saying which way;
+- **Work items** of those specs, each with its status (the project's own status name when it has one);
+- **Code links** in the feature's text, with the status of their last check (**Found on the default branch**,
+  **Not found on the default branch**, **Outside the repository** or **Not checked yet**);
+- **Test cases** that cover a criterion of those specs;
+- **Feedback themes** the feature mentions, or that are linked to one of its specs or their work items.
+
+Each row opens its item. Only the groups with something in them are shown; a group longer than the tab lists says
+**Showing 200 of 205.** The tab reads everything again when something in the project changes.
+
+What a person may not read is left out: test cases while the organisation's Tests module is turned off, and nothing at
+all for someone who has only a share of the feature (the tab is not offered on a shared feature: everything it lists
+is the project's).
+
+**Show as a graph** opens the same items as a drawing (a Mermaid flowchart): the feature in the middle, its specs with
+their designs and work items, arrows the way the links go, and dotted lines to code, test cases and feedback. Each
+group shows at most 12 items and then how many more. The list stays on the page, so the drawing is never the only way
+to an item. Escape or **Close** closes it.
+
 ## Linking a spec to its features
 
 - **New spec** lists the project's features under **Features** once the project has one. Tick the ones the spec
@@ -179,7 +206,7 @@ reserved for 30 days.
 
 | | Owner, Admin | Editor | Commenter | Viewer |
 |---|---|---|---|---|
-| See the Features tab, a feature and its Changes tab | yes | yes | yes | yes |
+| See the Features tab, a feature and its Changes and Connected tabs | yes | yes | yes | yes |
 | Comment and suggest on a feature | yes | yes | yes | |
 | Edit a feature, accept its suggestions | yes | yes | | |
 | New feature; link a spec to features (New spec, Edit in the header) | yes | yes | | |
@@ -201,3 +228,5 @@ the project's features.
 | Levels of the feature tree | 5 |
 | Specs listed under a feature in the tree | 50 (with the whole number) |
 | Specs listed in a feature's Changes tab | 1,000 |
+| Rows of each group of the Connected tab | 100 specs, designs and system design documents; 500 work items; 200 code links and test cases; 100 themes (each with the whole number) |
+| Items of each group in the Connected graph | 12 (then how many more) |

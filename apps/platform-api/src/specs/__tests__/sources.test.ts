@@ -156,6 +156,7 @@ describe('the specs module sources', () => {
         'specs.events.stream specs.document.read spec_project_events',
         'specs.exports.create specs.repo.export spec_project',
         'specs.features.changes specs.document.read spec_document',
+        'specs.features.connected specs.document.read spec_document',
         'specs.features.move specs.document.edit spec_document',
         'specs.features.ofSpec specs.document.read spec',
         'specs.features.setForSpec specs.document.edit spec',

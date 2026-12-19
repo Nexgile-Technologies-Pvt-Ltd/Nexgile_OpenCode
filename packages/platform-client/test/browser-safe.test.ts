@@ -283,6 +283,10 @@
  * `UpdateAgentChatBody`, and the update, read and export routes), which the agent drawer's list, tabs and chat menu
  * use, add 1,460 bytes minified and 289 gzip (378,107 and 89,068 on Linux before them, with AGT-6; 379,567 and 89,357
  * with them), past 370 KB by 687 bytes and 87 KB gzip by 269. The budget is now 372 KB minified and 88 KB gzip.
+ * DOC-6 (2026-12-19): a feature's Connected tab (`FeatureConnected`, `FEATURE_CONNECTED_MAX`, the two enums and the
+ * `specs.features.connected` route), which the tab and its graph read, add 2,193 bytes minified and 202 gzip: 382,185
+ * and 89,667 on Linux with them (after AGT-5, TST-4.1 and AGT-1), past 372 KB by 1,257 bytes. The budget is now 374 KB
+ * minified; 88 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -298,7 +302,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 372 * 1024, gzipBytes: 88 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 374 * 1024, gzipBytes: 88 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

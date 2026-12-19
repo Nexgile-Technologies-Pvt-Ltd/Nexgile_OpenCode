@@ -563,6 +563,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.setForSpec': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/features`, { documentIds: [] }) },
   'specs.features.changes': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/changes`) },
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
+  'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
   'specs.agentJobs.create': {

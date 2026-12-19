@@ -624,6 +624,7 @@ live editing (SPC-02), so versions, suggestions, comments and search work as on 
 | `GET /documents/:documentId/changes` | `specs.features.changes` | `specs.document.read` |
 | `GET /spec-projects/:projectId/features/tree` | `specs.features.tree` | `specs.document.read` |
 | `PATCH /documents/:documentId/position` `{ parentId, before?, after? }` | `specs.features.move` | `specs.document.edit` |
+| `GET /documents/:documentId/connected` | `specs.features.connected` | `specs.document.read` (no share) |
 
 - **Create** writes the starter text (`newFeatureMarkdown`: the title as a heading and the sections Overview,
   Terminology, Requirements, Behaviour and rules, and Out of scope, each with a line of guidance; no front matter).
@@ -771,6 +772,33 @@ the address, the refusal sentences), `src/specs/collab/__tests__/collab.integrat
 reaches the stream) and `e2e/specs/specs-features.e2e.ts` (drag, Alt+arrows, the toolbar, a reload, a second person
 within a second, the refused cycle, the views and the filter, Mia's unread mark, the specs under a feature, a slow and
 a failed move, a deleted feature leaving another's tree, a Viewer, 320 px, axe, the navigator on a feature and a spec).
+
+**Everything connected to a feature (DOC-6, `src/specs/feature-connected.ts`).** `specs.features.connected` assembles a
+feature's **Connected** tab from the tables that already hold each link; it writes nothing and answers ids, keys,
+titles and statuses, never a document's text. The groups: the live specs linked to it (`spec_feature_links`; open
+first, then by title, each with `state` as the Changes list says and its work item counts); those specs' live
+`design` documents; the project's live system design documents the feature links to (its stored `document` links,
+SPC-09) or whose stored external links name the feature's page in the web app (`namesFeaturePage`: `http(s)://…/o/<any
+of the organisation's slugs>/specs/<KEY>/features/<name>`, with or without a trailing slash, query or fragment; a
+feature has no file, so no path link reaches it), each with `direction` `to`, `from` or `both`; those specs' work
+items with `status` and the project's own `statusName`; the feature's `code` links with their check status; the live
+test cases linked to a criterion of those specs (`test_case_criteria`), **null** unless the person has `tests.read` on
+the project while `specs.tests` is on for them (a token's scopes count); and the feedback themes it mentions
+(`spec_document_mentions`, DOC-4) or that are linked to one of those specs or their work items (`feedback_links`),
+each with `via`, **null** without `feedback.read`. Rights: `specs.document.read` on `spec_document` without the
+document's shares, so a person with only a share of the feature, someone with no role on a private project and
+another organisation get 404, as for the links and backlinks routes; 409 `conflict` (`details.reason: 'not_feature'`)
+for a document that is not a feature. Limits: `FEATURE_CONNECTED_MAX` rows a group (100 specs, designs and system
+designs, 500 work items, 200 code links and test cases, 100 themes) with `counts` the whole numbers; 600 reads a minute
+a person (`docs/cloud/limits.md`). The web app's tab (`apps/web/src/specs/features/ConnectedPanel.tsx`, registered by
+`features/index.ts` for feature documents, not on a shared one) reads it at once and on the project's events (a quiet
+read that fails keeps the list), and **Show as a graph** draws it with the Mermaid preview's renderer in a dialog
+(`connected-model.ts`: at most 12 items a group, labels without quotes, angle brackets or backticks). People read about
+it in [docs/specs/features.md](../../docs/specs/features.md#everything-connected-to-a-feature). Tests:
+`src/specs/__tests__/feature-connected.integration.ts` (the Checkout feature's groups, both directions, deleted and
+unlinked items leaving, rights per role, a share only, another organisation, signed out, not a feature, `specs.tests`
+off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's
+`src/specs/features/__tests__/connected.test.tsx` and `e2e/specs/specs-feature-connected.e2e.ts`.
 
 ## System design documents
 

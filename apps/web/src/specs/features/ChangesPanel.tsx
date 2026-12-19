@@ -31,7 +31,7 @@ export const CHANGES_PENDING_REFRESH_MS = 15_000
 type State = { status: 'loading' } | { status: 'ready'; items: FeatureChange[] } | { status: 'error'; error: unknown }
 
 /** The project key of the page's address (`/o/:org/specs/:key/…`), for links to the specs. */
-function projectKeyOfPage(): string | null {
+export function projectKeyOfPage(): string | null {
   if (typeof window === 'undefined') return null
   return /^\/o\/[^/]+\/specs\/([^/]+)/.exec(window.location.pathname)?.[1] ?? null
 }

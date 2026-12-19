@@ -17,12 +17,13 @@
 import type { OrgTx, SpecRow } from '@nexgile/db'
 import type { FeatureChange, FeatureUpdate, SPECS_FEATURE_ROUTES, SpecFeature } from '@nexgile/platform-client'
 import { MAX_FEATURES_PER_SPEC, specFinished, type FinishItemStatus } from '@nexgile/spec-model/features'
-import { orgScope } from '../authz/authorize.ts'
+import { memberIdOf, orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
+import { featureConnected } from './feature-connected.ts'
 import { featureTree, moveFeature } from './feature-tree.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
@@ -236,6 +237,21 @@ export function featureHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
         return { items: await featureTree(tx, params.projectId, actorOf(ctx).userId) }
+      },
+    },
+
+    // DOC-6: what is connected to a feature (feature-connected.ts); the test cases and themes by their own rights
+    'specs.features.connected': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const userId = memberIdOf(ctx.principal)
+        if (!userId) throw new ApiError('not_found')
+        const testsOn = deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId })
+        const { projectId, connected } = await featureConnected(orgScope(ctx).tx, params.documentId, { userId, principal: ctx.principal, testsOn })
+        traceProject(ctx, projectId)
+        return connected
       },
     },
 
