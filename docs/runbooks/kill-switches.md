@@ -544,6 +544,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.design_references --enabled true`; the next edit runs again. Docs:
   [automations.md](../specs/automations.md#check-design-references-sync-3).
 
+### specs.suggestion_answers
+
+- **When**: suggestions that answer a comment (SYNC-4) misbehave: accepting one resolves a thread it does not fix, or
+  the notes it writes in threads are wrong.
+- **What people see**: a suggestion that names a comment thread is refused `feature_disabled` (the **Fix design from
+  drift** skill and other agents then suggest the change without it, so accepting it no longer resolves the drift
+  comment), and accepting a suggestion that answers a thread leaves that thread open, with no note. **Keeps working**:
+  every other suggestion, accepting and rejecting, comments and resolving them by hand, and the skill in a chat
+  (`specs.agent_chat_skills` turns that off).
+- **Command and back on**: `kill specs.suggestion_answers` (or `set specs.suggestion_answers --deny-org <slug>` for one
+  organisation), then `set specs.suggestion_answers --enabled true`; suggestions made while it was off answer no thread.
+  Docs: [drift-checks.md](../specs/drift-checks.md#fix-design-from-drift).
+
 ### specs.knowledge_automations
 
 - **When**: the knowledge automations (KB-5) misbehave: **Weekly decision log** or **Release notes each Friday**

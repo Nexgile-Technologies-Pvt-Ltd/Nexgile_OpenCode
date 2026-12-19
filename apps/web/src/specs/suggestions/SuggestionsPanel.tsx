@@ -6,7 +6,9 @@
  * document. Decided and outdated ones are listed under "Decided" with who and when. A drift check's link (SAG-06,
  * `?drift=<id>`) shows only that check's suggestions until "Show all"; its bulk decision names their ids. A document's
  * link in an Ask the agent chat's Agent changes box (EDT-1, `?chat=<id>`) does the same for that chat's suggestions.
- * A suggestion the person's own agent made in a chat links back to the chat (AGT-2.4, **Open the chat**).
+ * A suggestion the person's own agent made in a chat links back to the chat (AGT-2.4, **Open the chat**). One that
+ * answers a comment thread (SYNC-4: a drift comment it fixes) says that accepting it resolves the comment (that it
+ * stays open, while `specs.suggestion_answers` is off), with **Open the comment**.
  *
  * The pending list is the page's records store (`records.ts`, shared with the marks' descriptions). It is read again
  * when a suggestion's marks leave the document (someone decided it, or its text was deleted and the server will call
@@ -30,6 +32,8 @@ import { suggestionsIn } from '@nexgile/spec-editor'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { openThread } from '../comments/attach'
+import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import { suggestionErrorKey } from './errors'
@@ -58,6 +62,7 @@ import {
 } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
 import { useReviewStore, type ReviewStore } from './review-state'
+import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { askPath } from '../paths'
@@ -105,6 +110,10 @@ export interface SuggestionsPanelViewProps {
   chatHref?(record: Suggestion): string | null
   onClearChat?(): void
   onShow(id: string): void
+  /** SYNC-4: opens the comment thread a suggestion answers in the Comments tab. */
+  onOpenThread?(threadId: string): void
+  /** SYNC-4: false while `specs.suggestion_answers` is off: accepting then leaves the comment open, and the card says so. */
+  answersOn?: boolean
   onDecide(id: string, decision: Decision): void
   /** A bulk decision on what the panel shows (`shownIds`: the ids listed, which a drift check's decision names). */
   onBulk(decision: Decision, shownIds: readonly string[]): void
@@ -186,6 +195,22 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
         <p className="break-words text-label-sm text-foreground/80" data-suggestion-note="">
           <span className="sr-only">{t('specs.suggestions.panel.note')} </span>
           {shortText(record.note)}
+        </p>
+      )}
+      {record.answersThreadId && (
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80" data-suggestion-answers={record.answersThreadId}>
+          <span className="min-w-0 break-words">{t(props.answersOn === false ? 'specs.suggestions.panel.answersCommentOff' : 'specs.suggestions.panel.answersComment')}</span>
+          {props.onOpenThread && (
+            <button
+              type="button"
+              className="shrink-0 rounded-sm text-accent underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
+              aria-label={t('specs.suggestions.panel.openCommentLabel', { name: author })}
+              onClick={() => props.onOpenThread?.(record.answersThreadId!)}
+              data-suggestion-open-comment=""
+            >
+              {t('specs.suggestions.panel.openComment')}
+            </button>
+          )}
         </p>
       )}
       {changed && (
@@ -470,6 +495,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const me = session?.user.id ?? null
   const { project } = useAgentDrawer()
   const askPage = project && project.projectId === ctx.projectId && !ctx.shared ? askPath(project.orgSlug, project.projectKey) : null
+  const answersOn = useFlag('specs.suggestion_answers', ctx.orgId)
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
   // a bulk decision waiting for its confirmation, under the filters it counted: a change of them (here, in the review
@@ -623,6 +649,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         setConfirming(null)
       }}
       onShow={(id) => void showSuggestion(ctx.editor, id)}
+      onOpenThread={(threadId) => openThread(commentStoreFor(client, ctx.orgId, ctx.documentId), threadId)}
+      answersOn={answersOn}
       onDecide={decideOne}
       onBulk={decideAll}
       onConfirm={setConfirming}

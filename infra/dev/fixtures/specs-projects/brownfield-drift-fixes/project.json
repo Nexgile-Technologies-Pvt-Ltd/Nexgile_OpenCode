@@ -1,0 +1,7 @@
+{
+  "name": "Greeting API",
+  "key": "FIX",
+  "description": "An HTTP service that gives visitors the greeting of the greeting library; the code is in the hello-world repository, and the Detect code drift automation commented on its design after the rate limit changed.",
+  "kind": "brownfield",
+  "repository": "hello-world"
+}

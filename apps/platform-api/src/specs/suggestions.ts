@@ -87,6 +87,7 @@ import type { Counter } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } from './activity.ts'
 import { specsResolver } from './authz.ts'
+import { resolveAnsweredThread } from './comments.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './collab/index.ts'
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
@@ -169,6 +170,8 @@ export interface SuggestionRow {
   decidedBy: string | null
   decidedByName: string | null
   decidedAt: Date | null
+  /** SYNC-4: the comment thread of the same document it answers (resolved when it is accepted); null for most. */
+  answersThreadId: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -177,7 +180,8 @@ const ROW_COLUMNS = (tx: OrgTx) => tx.fragment`
   s.id, s.project_id as "projectId", s.document_id as "documentId", s.author_user_id as "authorUserId", ua.display_name as "authorName",
   s.source, s.source_ref as "sourceRef", s.source_key as "sourceKey", s.kind, s.anchor, s.before_text as "beforeText", s.after_text as "afterText",
   s.after_sha256 as "afterSha256", s.truncated, s.note, s.decision_note as "decisionNote", s.status, s.marks_seen_at as "marksSeenAt",
-  s.decided_by as "decidedBy", ud.display_name as "decidedByName", s.decided_at as "decidedAt", s.created_at as "createdAt", s.updated_at as "updatedAt"`
+  s.decided_by as "decidedBy", ud.display_name as "decidedByName", s.decided_at as "decidedAt", s.answers_thread_id as "answersThreadId",
+  s.created_at as "createdAt", s.updated_at as "updatedAt"`
 
 async function readRow(tx: OrgTx, id: string): Promise<SuggestionRow | null> {
   const rows = await tx.named('specs.suggestions.get')<SuggestionRow>`
@@ -211,6 +215,7 @@ export function suggestionJson(r: SuggestionRow) {
     decidedByName: r.decidedByName,
     decidedAt: iso(r.decidedAt),
     decisionNote: r.decisionNote,
+    answersThreadId: r.answersThreadId ?? null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
   }
@@ -322,8 +327,11 @@ export interface SuggestionsEnv {
   now: () => number
   metrics: SuggestionsMetrics
   logger: Logger
-  /** OPS-16: whether a flag is on for the caller (`specs.agent_drafting` stops agents' suggestions). */
-  flagEnabled?: (key: 'specs.agent_drafting', ctx: { orgId: string; userId: string }) => boolean
+  /**
+   * OPS-16: whether a flag is on for the caller (`specs.agent_drafting` stops agents' suggestions; SYNC-4's
+   * `specs.suggestion_answers` stops suggestions that answer a comment thread, and the resolve when one is accepted).
+   */
+  flagEnabled?: (key: 'specs.agent_drafting' | 'specs.suggestion_answers', ctx: { orgId: string; userId: string }) => boolean
   /** SPC-02's `applyServerChange` and `readLiveDocument` (tests may pass others). */
   applyServerChange?: typeof applyServerChange
   readLiveDocument?: typeof readLiveDocument
@@ -534,13 +542,17 @@ async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAc
 
 /**
  * The checks before a new suggestion's marks are written: the kill switch for agents, a program's rate, the document,
- * its pending limit and a program source's hourly pause (whose deciders hear of it once).
+ * its pending limit, the thread it answers (SYNC-4) and a program source's hourly pause (whose deciders hear of it
+ * once).
  */
-async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string): Promise<DocumentInfo> {
+async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, answersThreadId?: string): Promise<DocumentInfo> {
   // an automation's agent job (SAG-04) is the agent's work too: the same kill switch stops it
   const agentWork = actor.source === 'agent' || (actor.source === 'automation' && Boolean(actor.sourceDetails?.agentRunId))
   if (agentWork && env.flagEnabled && !env.flagEnabled('specs.agent_drafting', { orgId, userId: actor.userId })) {
     throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_drafting' } })
+  }
+  if (answersThreadId !== undefined && env.flagEnabled && !env.flagEnabled('specs.suggestion_answers', { orgId, userId: actor.userId })) {
+    throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.suggestion_answers' } })
   }
   await checkProgramRate(env, actor)
   const checked = await env.db.withOrg(
@@ -548,6 +560,7 @@ async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
     async (tx) => {
       const found = await readDocument(tx, documentId)
       if (!found) throw new ApiError('not_found')
+      if (answersThreadId !== undefined) await checkAnsweredThread(tx, documentId, answersThreadId)
       await checkPending(env, tx, documentId)
       if (actor.source === 'person') return { doc: found, paused: null }
       const key = sourceKeyOf(actor)
@@ -574,13 +587,26 @@ async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
   return checked.doc
 }
 
+/**
+ * SYNC-4: the thread a new suggestion answers must be an open thread of the same document (a resolved one has nothing
+ * left to answer; one of another document, or of another organisation, is not found here). 400 `validation_failed`.
+ */
+async function checkAnsweredThread(tx: OrgTx, documentId: string, threadId: string): Promise<void> {
+  const rows = UUID.test(threadId)
+    ? await tx.named('specs.suggestions.answered_thread')<{ status: string }>`
+        select status from spec_comment_threads where org_id = ${tx.orgId} and id = ${threadId}::uuid and document_id = ${documentId}`
+    : []
+  if (!rows[0]) throw invalid('body.answersThreadId', 'is not a comment thread of this document')
+  if (rows[0].status !== 'open') throw invalid('body.answersThreadId', 'is a resolved thread: only an open thread can be answered')
+}
+
 /** Stores the record of a suggestion whose marks were written, with its activity and the deciders' notification. */
 async function storeCreated(
   env: SuggestionsEnv,
   actor: SuggestionActor,
   orgId: string,
   doc: DocumentInfo,
-  made: { id: string; anchor: SpecAnchor; s: SuggestionInDoc; kind: SuggestionKindName; note?: string | undefined },
+  made: { id: string; anchor: SpecAnchor; s: SuggestionInDoc; kind: SuggestionKindName; note?: string | undefined; answersThreadId?: string | undefined },
 ): Promise<SuggestionRow> {
   const { id, anchor, s } = made
   const documentId = doc.id
@@ -592,10 +618,10 @@ async function storeCreated(
       const now = new Date(env.now())
       await tx.named('specs.suggestions.insert')`
         insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_ref, source_key, kind, anchor,
-                                      before_text, after_text, after_sha256, truncated, note, marks_seen_at, created_at, updated_at)
+                                      before_text, after_text, after_sha256, truncated, note, answers_thread_id, marks_seen_at, created_at, updated_at)
         values (${id}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${sourceKeyOf(actor)}, ${made.kind},
                 ${anchor as unknown as Record<string, unknown>}::jsonb, ${before.text}, ${after.text}, ${sha256Hex(s.inserted)}, ${before.cut || after.cut}, ${made.note ?? null},
-                ${now}, ${now}, ${now})`
+                ${made.answersThreadId ?? null}::uuid, ${now}, ${now}, ${now})`
       const created = await readRow(tx, id)
       if (!created) throw new Error('spec_suggestions: the insert returned no row')
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
@@ -614,7 +640,7 @@ async function storeCreated(
 /** A new suggestion from the API: anchor, marks (one server change), then the record. */
 export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
   checkCreateInput(input)
-  const doc = await checkCreate(env, actor, orgId, documentId)
+  const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
   const id = Bun.randomUUIDv7()
   let made: { anchor: SpecAnchor; s: SuggestionInDoc } | null = null
   try {
@@ -645,7 +671,7 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
     throw err
   }
   const { anchor, s } = made as unknown as { anchor: SpecAnchor; s: SuggestionInDoc }
-  return storeCreated(env, actor, orgId, doc, { id, anchor, s, kind: input.kind, ...(input.note !== undefined ? { note: input.note } : {}) })
+  return storeCreated(env, actor, orgId, doc, { id, anchor, s, kind: input.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
 }
 
 /**
@@ -668,9 +694,9 @@ export async function createBlockSuggestion(
   actor: SuggestionActor,
   orgId: string,
   documentId: string,
-  input: { place: BlockSuggestionPlace; note?: string; id?: string },
+  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined },
 ): Promise<{ row: SuggestionRow } | { skipped: BlockSuggestionSkip }> {
-  const doc = await checkCreate(env, actor, orgId, documentId)
+  const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
   const id = input.id ?? Bun.randomUUIDv7()
   let made: { anchor: SpecAnchor; s: SuggestionInDoc } | null = null
   let skipped: BlockSuggestionSkip | null = null
@@ -711,7 +737,7 @@ export async function createBlockSuggestion(
     return { skipped: skipped ?? 'empty' }
   }
   const { anchor, s } = made as unknown as { anchor: SpecAnchor; s: SuggestionInDoc }
-  return { row: await storeCreated(env, actor, orgId, doc, { id, anchor, s, kind: s.kind, ...(input.note !== undefined ? { note: input.note } : {}) }) }
+  return { row: await storeCreated(env, actor, orgId, doc, { id, anchor, s, kind: s.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) }) }
 }
 
 /** A writer's suggestion: the marks are the editor's; this stores the record (idempotent per person). */
@@ -949,6 +975,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       const decided = (await readRow(tx, id)) as SuggestionRow
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected', row: decided, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
       await notifyDecided(env, tx, actor, row.documentId, [decided], decision, id)
+      if (decision === 'accept') await resolveAnswered(env, tx, actor, orgId, [decided])
       return { row: decided }
     },
     { userId: actor.userId, name: 'specs.suggestions.decide' },
@@ -974,6 +1001,34 @@ async function checkLocked(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
     { userId: actor.userId, name: 'specs.suggestions.locked_check' },
   )
 }
+
+/**
+ * SYNC-4: once suggestions are accepted, in the same transaction, each open thread one of them answers is resolved with
+ * a note that names the suggestion (comments.ts `resolveAnsweredThread`). A thread resolved meanwhile, deleted or on
+ * another document is left as it is; nothing happens while `specs.suggestion_answers` is off.
+ */
+async function resolveAnswered(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, orgId: string, accepted: readonly SuggestionRow[]): Promise<void> {
+  const answering = accepted.filter((r) => r.status === 'accepted' && r.answersThreadId)
+  if (answering.length === 0) return
+  if (env.flagEnabled && !env.flagEnabled('specs.suggestion_answers', { orgId, userId: actor.userId })) return
+  for (const r of answering) {
+    await resolveAnsweredThread({ events: env.events, now: env.now, ...(env.notifier ? { notifier: env.notifier } : {}) }, tx, actor, { threadId: r.answersThreadId!, documentId: r.documentId, note: answeredNote(r) })
+  }
+}
+
+/** The note an accepted suggestion leaves in the thread it answers: what it changed, in a few quoted words. */
+export function answeredNote(r: Pick<SuggestionRow, 'kind' | 'beforeText' | 'afterText'>): string {
+  const words = (text: string) => {
+    const one = text.replace(/\s+/g, ' ').trim()
+    return `“${one.length > ANSWERED_QUOTE_CHARS ? `${one.slice(0, ANSWERED_QUOTE_CHARS - 1).trimEnd()}…` : one}”`
+  }
+  const what =
+    r.kind === 'replace' ? `replace ${words(r.beforeText)} with ${words(r.afterText)}` : r.kind === 'delete' ? `delete ${words(r.beforeText)}` : `insert ${words(r.afterText)}`
+  return `Resolved: the suggestion that answers this comment was accepted (${what}).`
+}
+
+/** Characters of each text an answered thread's note quotes. */
+const ANSWERED_QUOTE_CHARS = 120
 
 export interface BulkDecision {
   decision: SuggestionDecisionName
@@ -1122,6 +1177,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       const verb = input.decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected'
       for (const row of decided) await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb, row, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
       await notifyDecided(env, tx, actor, documentId, decided, input.decision, callId)
+      if (input.decision === 'accept') await resolveAnswered(env, tx, actor, orgId, decided)
       return { decided, skipped, outdated }
     },
     { userId: actor.userId, name: 'specs.suggestions.bulk_decide' },

@@ -6,7 +6,8 @@
  *
  * - the project (its name, key and description), the person who asks added as its Editor;
  * - a brownfield project's repository: the fake GitHub App installed on the test organisation with its own copy of the
- *   fixture's repository (`hello-world`), connected to the project;
+ *   fixture's repository (`hello-world`), with the fixture's `repository/` files pushed on top (SYNC-4), connected to
+ *   the project;
  * - its product and steering documents (GRN-1.2: the starter set from its route, for a fixture made with it), and each
  *   spec with its documents, written with `seedDocument`;
  * - GRN-5.1: its feature documents, each moved under its parent as `features/tree.json` says (parents first);
@@ -22,6 +23,7 @@ import type { FakeGithubHelpers } from '../../support/fixtures.ts'
 import { literal, systemSql } from './chat-turns.ts'
 import { seedDocument } from './spec-editor.ts'
 import type { SpecsRole } from '@nexgile/platform-client'
+import type { SkillRunThread } from '@nexgile/spec-model/skills/rubric-checks'
 import { addProjectMember, clientOf, createProject, createSpec, expect, type SpecsTeam } from './specs-fixtures.ts'
 
 export interface BuiltSkillProject {
@@ -35,6 +37,8 @@ export interface BuiltSkillProject {
   noteIds: Record<string, string>
   /** The project's skills by name (the built-in copies). */
   skills: Record<string, { id: string; source: string | null }>
+  /** SYNC-4: the threads made from the fixture's comments, with the stack's ids (a run's `threads`). */
+  threads: SkillRunThread[]
 }
 
 /**
@@ -50,6 +54,8 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     const installed = await options.fakeGithub.installApp(team.org, { repositories: [name] })
     repository = installed.repositories.find((r) => r.fullName.endsWith(`/${name}`)) ?? null
     expect(repository, `the fake GitHub installed ${name}`).not.toBeNull()
+    // SYNC-4: the fixture's own files (`repository/`) on top, in one commit, before the project's workspace clones it
+    if (Object.keys(fixture.repositoryOverlay).length > 0) await options.fakeGithub.pushCommit(repository!.fullName, fixture.repositoryOverlay, 'The fixture project\'s files')
   }
   const project = await createProject(team, { name: fixture.name, key: fixture.key, description: fixture.description, visibility: 'organisation' })
   const params = { orgId: team.orgId, projectId: project.id }
@@ -95,6 +101,7 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
       documentIds[d.id] = stored!.id
     }
   }
+  const threads: SkillRunThread[] = []
   for (const c of fixture.comments) {
     const documentId = documentIds[c.documentId]
     expect(documentId, 'the comment is on a document of the fixture').toBeTruthy()
@@ -103,6 +110,7 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     // KB-4: its replies, then resolved when the fixture's thread is (the dates are the stack's own)
     for (const r of c.replies) await client.call('specs.comments.reply', { params: { orgId: team.orgId, threadId: thread.id }, body: { body: r.body } })
     if (c.status === 'resolved') await client.call('specs.comments.resolve', { params: { orgId: team.orgId, threadId: thread.id } })
+    threads.push({ id: thread.id, documentId: documentId!, quote: c.quote, body: c.body, status: c.status })
   }
   const noteIds: Record<string, string> = {}
   for (const note of fixture.knowledge) {
@@ -120,7 +128,7 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
   }
   const listed = (await client.call('specs.skills.list', { params })).items
   const skills = Object.fromEntries(listed.map((s) => [s.name, { id: s.id, source: s.source }]))
-  return { fixture, projectId: project.id, key: project.key, repository: repository?.fullName ?? null, documentIds, noteIds, skills }
+  return { fixture, projectId: project.id, key: project.key, repository: repository?.fullName ?? null, documentIds, noteIds, skills, threads }
 }
 
 /**

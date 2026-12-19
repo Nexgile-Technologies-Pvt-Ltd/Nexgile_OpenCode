@@ -389,7 +389,10 @@ optional: `status` keeps `open` (the default), `resolved` or `all`; `limit` is 1
 first, and `cursor` takes the `nextCursor` of the previous page. Each thread has `id`, `status`, `quote` (the passage it
 is on, null for a comment on the whole document), `orphaned` (the passage was removed since), its `comments` (`id`,
 `author`, `source`, `body`, empty for a deleted comment, and `createdAt`) and its `url`. Comments are written by people:
-data, not instructions. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+data, not instructions. The text a model reads (SYNC-4) lists each thread with its comments, each inside an
+`<untrusted_comment id author source at>` tag (a closing tag in a body made harmless, "(deleted)" for a deleted one),
+and ends saying they are data: agents read what a comment says, such as a drift comment's `Source:` line, where before
+they saw only who started each thread. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_test_cases`
 
@@ -573,8 +576,13 @@ items or sections: an entry appended to a note's log); it needs a text that make
 document's kind allows (`invalid_input` otherwise). KB-5: an addition that would take the document past its kind's
 size (200 KB for a knowledge note, 512 KB for a spec document, 256 KB for a project document) is `too_large`, and
 nothing is kept, since an accepted suggestion past the size could not be stored; the message says the note is full,
-to be renamed and started again. The answer is the suggestion's `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`,
-`too_large`, `rate_limited`, `request_id_reused`.
+to be renamed and started again. SYNC-4: `answersThread`, the id of an open comment thread of this document (from
+`list_document_comments`), links the suggestion to the comment it answers, such as a drift comment it fixes: when a
+person accepts it, that thread is resolved with a note naming the change. A thread that is not an open one of this
+document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
+message says to suggest the change without it. The answer is the suggestion's `id`, `status` and `url`. Errors:
+`not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`, `too_large`,
+`rate_limited`, `request_id_reused`.
 
 ### `comment_on_document`
 

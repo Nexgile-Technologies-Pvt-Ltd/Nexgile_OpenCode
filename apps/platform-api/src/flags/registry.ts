@@ -574,6 +574,16 @@ export const FLAGS = [
     enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)',
   },
   {
+    key: 'specs.suggestion_answers',
+    description:
+      'A suggestion that answers a comment thread (SYNC-4): while off, a suggestion that names a thread (answersThreadId, and suggest_spec_change\'s answersThread) is refused feature_disabled, and accepting a suggestion that answers a thread leaves the thread as it is. Suggestions without a thread, comments and the skill Fix design from drift in a chat are not affected (specs.agent_chat_skills turns the skill off).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/suggestions.ts (checkCreate: a create that names a thread; resolveAnswered: the resolve when a suggestion is accepted)',
+  },
+  {
     key: 'specs.knowledge_automations',
     description:
       'The Recommended automations Weekly decision log and Release notes each Friday (KB-5): while off, neither is listed, added (404) or updated, and the runs of automations added from them are skipped feature_disabled. The knowledge skills in a chat (KB-4), the notes and the suggestions already made are not affected.',

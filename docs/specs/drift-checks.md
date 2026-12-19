@@ -188,3 +188,27 @@ Adding Detect code drift changes nothing in the pull request check. To stop it, 
 Nexgile's operators can turn it off for an organisation with `specs.code_drift`
 ([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)): it is no longer offered and the runs of
 automations added from it are skipped.
+
+## Fix design from drift
+
+The comments of **Detect code drift** say where a design no longer matches the code. The built-in skill **Fix design
+from drift** (SYNC-4, [skills.md](skills.md#fix-design-from-drift)) fixes them: in a chat on the design, ask "Fix this
+design from its drift comments". The agent reads the open drift comments (those ending with a "Source:" line) and the
+code each one names, and suggests one edit for each comment the code still contradicts, linked to that comment. It
+changes nothing by itself and never changes code.
+
+- **Accept** a suggestion and the drift comment it answers is resolved, as you, with a note naming the change
+  ("Resolved: the suggestion that answers this comment was accepted (replace “60 requests” with “120 requests”).");
+  whoever started the comment is told. **Reject** it and the comment stays open, for a fix by hand or another
+  suggestion.
+- In the Suggestions tab such a suggestion says "Accepting it resolves the comment it answers.", and **Open the
+  comment** opens the thread in the Comments tab.
+- A comment resolved by hand before the suggestion is accepted stays as it was. A comment the code no longer
+  contradicts, or whose file the agent could not read, gets no suggestion: the agent's answer lists it, for a person to
+  resolve.
+- Anyone who may suggest (Commenters and above) may link a suggestion to an open comment of the same document; over
+  REST it is `answersThreadId` in the body of `POST /api/v1/orgs/:orgId/documents/:documentId/suggestions`
+  ([apps/platform-api/README.md](../../apps/platform-api/README.md)). Who may accept is unchanged (Editors and above),
+  and accepting needs no right on comments.
+- Nexgile's operators can turn the link off with `specs.suggestion_answers`
+  ([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md#specssuggestion_answers)).

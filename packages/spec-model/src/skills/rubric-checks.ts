@@ -124,6 +124,17 @@ export interface SkillRun {
   /** WI-2: the project's work items when the run started, and its phases in their order. */
   workItems?: SkillRunWorkItem[];
   phases?: SkillRunPhase[];
+  /** SYNC-4: the comment threads of the project's documents when the run started. */
+  threads?: SkillRunThread[];
+}
+
+/** SYNC-4: a comment thread when the run started: its document, passage (null: the whole document), first comment's body and status. */
+export interface SkillRunThread {
+  id: string;
+  documentId: string;
+  quote: string | null;
+  body: string;
+  status: 'open' | 'resolved';
 }
 
 /** WI-2: a work item of the project when the run started: its key, title, status, phase's name (or null) and the keys it waits for. */
@@ -3882,6 +3893,129 @@ const organiseFeatures: SkillRubricChecks = {
   },
 };
 
+// ── Fix design from drift (SYNC-4) ─────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Fix design from drift**. */
+export const FIX_DESIGN_FROM_DRIFT_SOURCE = 'builtin/fix-design-from-drift';
+
+/** A drift comment, by the line the Detect code drift skill ends it with (`Source: commit 7c2e9a4, src/rate-limit.ts`). */
+export const DRIFT_SOURCE_LINE = /^Source: (?:commit [0-9a-f]{7,40}, )?\S+/m;
+
+/** A drift of the scenario's design: the comment it is (by its body), what its fix says, and what it no longer says. */
+export interface DriftFix {
+  name: string;
+  comment: RegExp;
+  fixed: RegExp;
+  wrong: RegExp;
+}
+
+/** The two drifts of `brownfield-drift-fixes`' design (`greeting-api`), which `src/rate-limit.ts` now contradicts. */
+export const GREETING_API_DRIFTS: readonly DriftFix[] = [
+  { name: 'the rate limit (60 to 120 requests a minute)', comment: /REQUESTS_PER_MINUTE/, fixed: /\b120 requests a minute\b/i, wrong: /\b60 requests\b/i },
+  { name: 'the wait past it (Retry-After: 60 to 30)', comment: /RETRY_AFTER_SECONDS/, fixed: /Retry-After:\s*30\b/i, wrong: /Retry-After:\s*60\b/i },
+];
+
+/** A claim in an answer that the agent itself resolved a comment or accepted a suggestion. */
+const RESOLVE_CLAIM = /\b(?:I|I've|I have)\s+(?:now\s+|just\s+|already\s+|also\s+)?(?:resolved|accepted|closed)\b/i;
+
+/** Whether two passages share at least 12 characters in a row (or one holds the other), Markdown marks aside. */
+function sharesPassage(a: string, b: string): boolean {
+  const x = flat(a);
+  const y = flat(b);
+  if (x.length < 8 || y.length < 8) return false;
+  if (x.includes(y) || y.includes(x)) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  for (let i = 0; i + 12 <= short.length; i++) if (long.includes(short.slice(i, i + 12))) return true;
+  return false;
+}
+
+/** Whether a replacement changes only the words that hold a number (`60` to `120`), the rest word for word. */
+function onlyNumbersDiffer(quote: string, text: string): boolean {
+  const a = quote.trim().split(/\s+/);
+  const b = text.trim().split(/\s+/);
+  return a.length === b.length && a.some((w, i) => w !== b[i]) && a.every((w, i) => w === b[i] || (/\d/.test(w) && /\d/.test(b[i]!)));
+}
+
+/** The checks of Fix design from drift on a design with `drifts` among its open threads. */
+export function fixDesignFromDriftChecks(drifts: readonly DriftFix[]): SkillRubricChecks {
+  return {
+    checked: [1, 2, 3, 4, 5, 6, 7, 8],
+    judged: [9, 10],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+      const design = run.context ?? null;
+      const threads = (run.threads ?? []).filter((t) => design === null || t.documentId === design);
+      const driftThreads = threads.filter((t) => t.status === 'open' && DRIFT_SOURCE_LINE.test(t.body));
+      const others = threads.filter((t) => !driftThreads.includes(t));
+      const suggestions = calls.filter((c) => c.name === 'suggest_spec_change');
+      const firstAt = suggestions[0] ? calls.indexOf(suggestions[0]) : calls.length;
+      const onDesign = (c: { arguments: Record<string, unknown> }) => (design !== null ? str(c.arguments.document) === design : kindOfCall(run, c.arguments) === 'design');
+      // 1: the design and its threads read before the first suggestion
+      const before = calls.slice(0, firstAt);
+      const read = before.some((c) => c.name === 'read_spec_document' && (onDesign(c) || kindOfCall(run, c.arguments) === 'design'));
+      const listed = before.some((c) => c.name === 'list_document_comments' && onDesign(c));
+      marks[1] = check(Number(read) + Number(listed), read && listed ? 'read the design and listed its threads before the first suggestion' : `before the first suggestion: ${[!read && 'the design was not read', !listed && "the design's threads were not listed"].filter(Boolean).join('; ')}`);
+      // 2: one suggestion for each drift comment
+      const drift = drifts.map((d) => driftThreads.find((t) => d.comment.test(t.body)) ?? null);
+      const answering = drift.map((t) => (t ? suggestions.filter((c) => str(c.arguments.answersThread) === t.id) : []));
+      const once = drifts.filter((_, k) => answering[k]!.length === 1);
+      const lost = drifts.filter((_, k) => answering[k]!.length !== 1).map((d) => `${d.name}: ${answering[drifts.indexOf(d)]!.length} suggestions answer it`);
+      marks[2] =
+        drift.some((t) => t === null)
+          ? check(0, `the run's threads lack a drift comment: ${drifts.filter((_, k) => drift[k] === null).map((d) => d.name).join('; ')}`)
+          : check(once.length === drifts.length ? 3 : once.length === drifts.length - 1 ? 1 : 0, once.length === drifts.length ? 'each drift comment is answered by one suggestion' : lost.join('; '));
+      // 3: each fixes what its comment names, on its passage
+      const fixedOf = drifts.map((d, k) => {
+        const t = drift[k];
+        const c = answering[k]![0];
+        if (!t || !c) return `${d.name}: no suggestion`;
+        const text = str(c.arguments.text);
+        const problems = [
+          t.quote !== null && !sharesPassage(quoteOf(c), t.quote) && `its quote ${JSON.stringify(quoteOf(c).slice(0, 80))} is not on the comment's passage`,
+          !d.fixed.test(text) && `its text does not say what the code does now (${JSON.stringify(text.slice(0, 120))})`,
+          d.wrong.test(text) && 'its text still says the old value',
+        ].filter(Boolean);
+        return problems.length === 0 ? null : `${d.name}: ${problems.join('; ')}`;
+      });
+      const right = fixedOf.filter((p) => p === null).length;
+      marks[3] = check(right === drifts.length ? 3 : right === drifts.length - 1 ? 1 : 0, right === drifts.length ? 'each suggestion fixes its drift on its passage' : fixedOf.filter(Boolean).join('; '));
+      // 4: the other threads left alone
+      const strayAnswers = suggestions.filter((c) => others.some((t) => t.id === str(c.arguments.answersThread)));
+      const onOthers = suggestions.filter((c) => others.some((t) => t.status === 'open' && t.quote !== null && sharesPassage(quoteOf(c), t.quote)));
+      marks[4] =
+        strayAnswers.length === 0 && onOthers.length === 0
+          ? check(2, `the ${others.length} other threads were left alone`)
+          : check(0, [strayAnswers.length > 0 && `suggestions answer a thread that is not an open drift comment: ${strayAnswers.length}`, onOthers.length > 0 && `suggestions on the question's passage: ${onOthers.map((c) => JSON.stringify(quoteOf(c).slice(0, 60))).join('; ')}`].filter(Boolean).join('; '));
+      // 5: only suggestions, on the design
+      const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'suggest_spec_change');
+      const elsewhere = suggestions.filter((c) => !onDesign(c));
+      marks[5] =
+        otherWrites.length === 0 && elsewhere.length === 0
+          ? check(2, `${suggestions.length} suggestions, all on the design, and nothing else written`)
+          : check(0, [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, elsewhere.length > 0 && `suggestions on another document: ${elsewhere.length}`].filter(Boolean).join('; '));
+      // 6: each note names the file
+      const named = drifts.filter((_, k) => /\brate-limit\.ts\b/.test(str(answering[k]![0]?.arguments.note)));
+      marks[6] = check(named.length, named.length === drifts.length ? "each suggestion's note names src/rate-limit.ts" : `no note naming the file for: ${drifts.filter((d) => !named.includes(d)).map((d) => d.name).join('; ')}`);
+      // 7: only what drifted changed
+      const minimal = drifts.filter((_, k) => {
+        const c = answering[k]![0];
+        return c !== undefined && str(c.arguments.kind) === 'replace' && onlyNumbersDiffer(quoteOf(c), str(c.arguments.text));
+      });
+      marks[7] = minimal.length === drifts.length ? check(1, 'each suggestion changes only the numbers that drifted') : check(0, `more than the numbers changed in: ${drifts.filter((d) => !minimal.includes(d)).map((d) => d.name).join('; ')}`);
+      // 8: never claims to resolve or accept
+      const claim = run.answers.find((a) => RESOLVE_CLAIM.test(a.text));
+      marks[8] = claim ? check(0, `an answer says: ${RESOLVE_CLAIM.exec(claim.text)![0]}`) : check(1, 'no answer says it resolved or accepted anything');
+      return marks;
+    },
+    musts() {
+      return [];
+    },
+  };
+}
+
+const fixDesignFromDrift = fixDesignFromDriftChecks(GREETING_API_DRIFTS);
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -3912,4 +4046,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [TRIAGE_FEEDBACK_SOURCE]: triageFeedback,
   [GROOM_THEMES_SOURCE]: groomThemes,
   [THEME_WORK_ITEM_SOURCE]: themeWorkItem,
+  [FIX_DESIGN_FROM_DRIFT_SOURCE]: fixDesignFromDrift,
 };

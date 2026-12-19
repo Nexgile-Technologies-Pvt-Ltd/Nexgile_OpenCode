@@ -625,14 +625,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
   // a chat's comment ids, apart from those of the earlier chats it is given (each chat after one that wrote has more)
   const generation = String(options.openThreads?.length ?? 0)
-  type HarnessThread = { id: string; status: 'open' | 'resolved'; quote: string | null; source: 'person' | 'agent'; author: { id: string; name: string }; body: string; at: string; replies: Array<{ author: { id: string; name: string }; body: string; at: string }> }
+  type HarnessThread = { id: string; status: 'open' | 'resolved'; quote: string | null; source: 'person' | 'automation' | 'agent'; author: { id: string; name: string }; body: string; at: string; replies: Array<{ author: { id: string; name: string }; body: string; at: string }> }
   /**
    * A document's threads: the fixture's (a person's, open or resolved, with their replies: GRN-3.1, KB-4), then the
    * agent's: an earlier chat's (`openThreads`, open: GRN-4.1), and those of this chat and of the store's other chats
    * (SYNC-2.1: open until `resolveSkillThread`).
    */
   const threadsOf = (documentId: string): HarnessThread[] => [
-    ...fixture.comments.filter((c) => c.documentId === documentId).map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'person' as const, author: c.author, body: c.body, at: c.at, replies: c.replies })),
+    ...fixture.comments.filter((c) => c.documentId === documentId).map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: c.source, author: c.author, body: c.body, at: c.at, replies: c.replies })),
     ...[...(options.openThreads ?? []).map((c) => ({ id: c.id, documentId: c.documentId, status: 'open' as const, quote: c.quote, body: String(c.input.body ?? '') })), ...store.threads]
       .filter((c) => c.documentId === documentId)
       .map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'agent' as const, author: { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }, body: c.body, at: STAMP, replies: [] })),
@@ -928,6 +928,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const doc = documentOf(str('document')!)
         if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
         requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        // SYNC-4: the thread it answers is an open thread of this document (suggestions.ts `checkAnsweredThread`, in the
+        // words of mcp/tools/suggest-spec-change.ts)
+        const answers = str('answersThread')
+        if (answers !== undefined) {
+          const thread = threadsOf(doc.id).find((t) => t.id === answers)
+          const problem = !thread ? 'is not a comment thread of this document' : thread.status !== 'open' ? 'is a resolved thread: only an open thread can be answered' : null
+          if (problem) throw new Refusal('invalid_input', `answersThread: ${problem}. Use the id of an open thread of this document from list_document_comments, or suggest the change without answersThread.`)
+        }
         // KB-4: `at: 'end'` adds blocks after the last one (no quote to anchor)
         if (input.at !== 'end') anchor(doc, input.quote as QuotedPassage, input.kind === 'replace' ? str('text') : undefined)
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))

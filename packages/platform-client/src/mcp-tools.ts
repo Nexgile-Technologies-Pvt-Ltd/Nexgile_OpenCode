@@ -558,6 +558,9 @@ const SuggestSpecChangeInput = z
       .describe('end, with kind insert and no quote: text is Markdown added as new paragraphs, list items or sections after the last block of the document'),
     text: z.string().max(SPECS_MCP_LIMITS.suggestionTextChars).optional().describe('The new text (insert and replace)'),
     note: Note.describe('Why the change is needed'),
+    answersThread: Id.optional().describe(
+      'The id of an open comment thread on this document (list_document_comments) that this change answers, such as a drift comment it fixes: when a person accepts the suggestion, the thread is resolved with a note naming it',
+    ),
     requestId: RequestId.optional(),
   })
   .refine((v) => (v.at === undefined) === (v.quote !== undefined), { message: 'give either quote, or at: end' })

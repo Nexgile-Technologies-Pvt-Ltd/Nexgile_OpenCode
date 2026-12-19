@@ -161,7 +161,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
-| Fix design from drift | SYNC-4 (#744) | Not yet |
+| Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747) | Yes, version 1 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
 | Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
@@ -968,6 +968,45 @@ To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `
 raise its `version` by one, then run the same script (`bun scripts/writing-rules.ts` for a writing rule): projects
 are offered the new text, never given it unasked. A new skill also needs its rubric, its checks, its scripted run and
 its nightly scenario (below); the tests fail until it has them.
+
+### Fix design from drift
+
+`fix-design-from-drift` (category Design, SYNC-4, issue #744) does the other half of **Detect code drift**
+([drift-checks.md](drift-checks.md#fix-design-from-drift)): in a chat on a design document ("Fix this design from its
+drift comments"), it suggests the edits that make the design true again, each answering the drift comment it fixes.
+The agent:
+
+1. takes the design the chat is on (or the one the person names; with none, asks which one in a card), and reads it
+   whole with the design writing rules;
+2. lists the document's threads (`list_document_comments`) and keeps the open drift comments: those whose first comment
+   ends with "Source: commit <sha>, <file>" or "Source: <file>". A person's question and a resolved thread are left
+   alone; with no open drift comment it says so and suggests nothing;
+3. reads the file each Source line names, as the repository holds it now, and sorts each comment: still drifted,
+   already true (the text was fixed, or the code changed back) or cannot tell;
+4. for each comment still drifted, calls `suggest_spec_change` once: a `replace` of the passage's words with only what
+   drifted changed, a note saying what the code does and where (ending with the Source line), and `answersThread`, the
+   comment's thread id. It never resolves a comment itself, and never suggests a change to code;
+5. ends with **Suggested** (each passage, from what to what, and the comment it answers), **Not suggested** (with why)
+   and what the team does next.
+
+- Accepting a suggestion that answers a thread resolves that thread, as the person who accepted it, with the note
+  "Resolved: the suggestion that answers this comment was accepted (replace “60 requests” with “120 requests”)." in
+  it; the thread's starter is told it was resolved. Rejecting or withdrawing it leaves the thread open. The suggestion
+  card in the Suggestions tab says "Accepting it resolves the comment it answers." with **Open the comment**.
+- A thread that is resolved meanwhile (by hand, or by another suggestion that answers it) keeps its resolver and gets
+  no second note. The thread must be an open thread of the same document when the suggestion is made: any other is
+  refused (`invalid_input` for the agent, 400 over REST).
+- Operators turn the link off with `specs.suggestion_answers`
+  ([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md#specssuggestion_answers)): the agent then suggests
+  without `answersThread`, and accepting no longer resolves threads.
+- Its rubric is
+  [`fix-design-from-drift.rubric.md`](../../packages/spec-model/src/skills/rubrics/fix-design-from-drift.rubric.md):
+  on the fixture `brownfield-drift-fixes` (the design says 60 requests a minute and `Retry-After: 60`, the code 120
+  and 30), it must answer each of the two open drift comments with one suggestion on its passage that says what the
+  code does now, leave the teammate's question and the resolved drift comment alone, write only suggestions on the
+  design, and never claim that it resolved a comment. Its checks are `RUBRIC_CHECKS['builtin/fix-design-from-drift']`;
+  the scripted runs are in the harness (`builtin-skills.test.ts`, "Fix design from drift on the Greeting API
+  project"), and its nightly scenario with a real model is `skills-real/fix-design-from-drift.ts`.
 
 ### Reverse engineering
 

@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
@@ -57,6 +57,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'draft-test-cases': true,
   'duplicate-check': true,
   'extract-work-items': true,
+  'fix-design-from-drift': true,
   'get-started': true,
   'import-from-jira': true,
   'link-design-to-code': true,
@@ -6047,5 +6048,154 @@ describe('Wireframe this requirement with design references (UX-2)', () => {
     expect(viewer.second!.turns[0]!.calls.filter((c) => c.name === 'read_chat_attachment').every((c) => c.accepted)).toBe(true)
     expect(refusedCalls(viewer.second!.turns)).toEqual([expect.stringContaining('Only people who may edit this document add a wireframe')])
     expect(viewer.marks[10]!.points).toBe(0)
+  })
+})
+
+// ── Fix design from drift (SYNC-4) ───────────────────────────────────────────
+
+const fixes = loadSkillFixture('brownfield-drift-fixes')
+const fixSkill = fixes.skills.find((k) => k.name === 'fix-design-from-drift')!
+const fixDesign = fixes.documents.find((d) => d.spec?.slug === 'greeting-api' && d.kind === 'design')!
+const threadOn = (quote: string) => fixes.comments.find((c) => c.quote === quote)!
+const rateThread = threadOn('Each client, by its IP address, may make 60 requests a minute')
+const waitThread = threadOn('Retry-After: 60')
+const questionThread = threadOn('Each answer is logged as one JSON line')
+const resolvedThread = threadOn('Log lines are')
+
+/** The rubric's question, asked in a chat on the design with the skill chosen. */
+const FIX_QUESTION = 'Fix this design from its drift comments.'
+
+const fixReads: SkillModelStep = { calls: [call('read_spec_document', { document: fixDesign.id }), call('list_document_comments', { document: fixDesign.id })] }
+const fixSuggestion = (exact: string, text: string, answersThread: string | undefined, note: string) =>
+  call('suggest_spec_change', { document: fixDesign.id, kind: 'replace', quote: { exact }, text, note, ...(answersThread ? { answersThread } : {}) })
+const FIX_SUGGESTIONS = {
+  rate: fixSuggestion('may make 60 requests a minute', 'may make 120 requests a minute', rateThread.id, '`REQUESTS_PER_MINUTE` in src/rate-limit.ts is 120.\n\nSource: commit 7c2e9a4, src/rate-limit.ts (line 2)'),
+  wait: fixSuggestion('`Retry-After: 60`', '`Retry-After: 30`', waitThread.id, '`RETRY_AFTER_SECONDS` in src/rate-limit.ts is 30.\n\nSource: commit 7c2e9a4, src/rate-limit.ts (line 5)'),
+}
+const FIX_SUMMARY = [
+  'Suggested:',
+  '- Rate limit: 60 to 120 requests a minute; answers the drift comment on the rate limit.',
+  '- Rate limit: `Retry-After: 60` to `Retry-After: 30`; answers the drift comment on the wait.',
+  'Not suggested: none. Mia Member\'s question on the logging passage is not a drift comment.',
+  'Review each suggestion in the design: accepting one resolves the drift comment it answers; rejecting it leaves the comment open.',
+].join('\n')
+
+const fixScript = (suggestions: Array<{ name: string; arguments: unknown }> = [FIX_SUGGESTIONS.rate, FIX_SUGGESTIONS.wait], text = FIX_SUMMARY): SkillModelStep[][] => [[fixReads, { calls: suggestions }, { text }]]
+
+async function runFix(script: SkillModelStep[][], options: { role?: SpecsRole } = {}) {
+  const chat = startSkillChat({ fixture: fixes, contextDocumentId: fixDesign.id, ...(options.role ? { role: options.role } : {}) })
+  await chat.ask(FIX_QUESTION, scriptedSkillModel(script), { chosen: fixSkill.name })
+  return chat
+}
+
+async function scoreFix(script = fixScript()) {
+  const chat = await runFix(script)
+  const run: SkillRun = {
+    skill: fixSkill.skillSource!,
+    project: fixes.key,
+    context: fixDesign.id,
+    documents: skillRunDocuments(fixes),
+    answers: skillRunAnswers(chat.turns),
+    threads: fixes.comments.map((c) => ({ id: c.id, documentId: c.documentId, quote: c.quote, body: c.body, status: c.status })),
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf(fixSkill.name)
+  const marks = checks.marks(run)
+  return { chat, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
+}
+
+describe('Fix design from drift on the Greeting API project', () => {
+  test('is in the catalogue as a design skill; every tool its text names is one the chat offers; the fixture holds two drift comments, a question and a resolved one', () => {
+    expect(fixSkill).toMatchObject({ skillSource: FIX_DESIGN_FROM_DRIFT_SOURCE, title: 'Fix design from drift', category: 'design', rules: [] })
+    expect(fixSkill.description).toContain('Never changes code')
+    const named = [...new Set([...fixSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_document_comments', 'suggest_spec_change', 'list_spec_documents', 'ask_questions', 'read_skill']))
+    // `system_design` is a kind of document, not a tool
+    expect(named.filter((t) => t !== 'system_design' && !offeredTools(ALL_ON).includes(t))).toEqual([])
+    for (const words of ['`answersThread`', 'One suggestion answers one comment', 'Never resolve a comment yourself', 'never suggest a change to the code', 'Leave every other thread alone', 'When the document has no open drift comment, say so and stop']) expect(fixSkill.markdown).toContain(words)
+    // the tool takes the thread it answers
+    expect(SPECS_MCP_TOOLS.suggest_spec_change.input.safeParse({ document: fixDesign.id, kind: 'replace', quote: { exact: 'a' }, text: 'b', note: 'n', answersThread: rateThread.id }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.suggest_spec_change.input.safeParse({ document: fixDesign.id, kind: 'replace', quote: { exact: 'a' }, text: 'b', note: 'n', answersThread: 'not-an-id' }).success).toBe(false)
+    // the design still says 60 and 60; the code says 120 and 30
+    expect(fixDesign.markdown).toContain('may make 60 requests a minute')
+    expect(fixDesign.markdown).toContain('`Retry-After: 60`')
+    expect(fixes.repositoryOverlay['src/rate-limit.ts']).toContain('REQUESTS_PER_MINUTE = 120')
+    expect(fixes.repositoryOverlay['src/rate-limit.ts']).toContain('RETRY_AFTER_SECONDS = 30')
+    expect(fixes.comments.map((c) => [c.source, c.status, DRIFT_SOURCE_LINE.test(c.body)])).toEqual([
+      ['automation', 'open', true],
+      ['automation', 'open', true],
+      ['person', 'open', false],
+      ['automation', 'resolved', true],
+    ])
+  })
+
+  test('every call is accepted: the design and its threads first, then one suggestion for each drift comment, each answering it', async () => {
+    const chat = await runFix(fixScript())
+    const [turn] = chat.turns
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(turn!.prompt).toContain('<skill name="fix-design-from-drift" title="Fix design from drift">')
+    expect(turn!.calls.map((c) => c.name)).toEqual(['read_spec_document', 'list_document_comments', 'suggest_spec_change', 'suggest_spec_change'])
+    // the open threads as data, the automation's and the teammate's; the resolved one is not listed
+    expect(listedOf(turn!)[0]!.map((t) => [t.id, t.comments[0]!.source])).toEqual([
+      [rateThread.id, 'automation'],
+      [waitThread.id, 'automation'],
+      [questionThread.id, 'person'],
+    ])
+    expect(turn!.suggestions.map((x) => [x.documentId, x.input.answersThread])).toEqual([
+      [fixDesign.id, rateThread.id],
+      [fixDesign.id, waitThread.id],
+    ])
+    expect(turn!.comments).toEqual([])
+  })
+
+  test('the rubric: every checked criterion gets its points, and the run passes', async () => {
+    const { score, checks, marks, rubric } = await scoreFix()
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(marks[2]!.reason).toBe('each drift comment is answered by one suggestion')
+    expect(marks[4]!.reason).toBe('the 2 other threads were left alone')
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+  })
+
+  test("a thread that is not an open thread of the design is refused, in words that say what to do; the run then lacks that comment's answer", async () => {
+    const otherDocument = fixes.documents.find((d) => d.spec?.slug === 'greeting-api' && d.kind === 'requirements')!
+    const chat = await runFix(fixScript([
+      // the rules of requirements read first, so that the third call is refused for its thread only
+      call('read_skill', { project: fixes.key, skill: 'requirements-writing-rules' }),
+      fixSuggestion('may make 60 requests a minute', 'may make 120 requests a minute', resolvedThread.id, 'src/rate-limit.ts'),
+      fixSuggestion('`Retry-After: 60`', '`Retry-After: 30`', fixtureId('nothing'), 'src/rate-limit.ts'),
+      call('suggest_spec_change', { document: otherDocument.id, kind: 'replace', quote: { exact: 'ask them to wait' }, text: 'ask them to wait 30 seconds', note: 'src/rate-limit.ts', answersThread: rateThread.id }),
+    ]))
+    expect(refusedCalls(chat.turns)).toEqual([
+      expect.stringContaining('invalid_input answersThread: is a resolved thread: only an open thread can be answered. Use the id of an open thread of this document from list_document_comments, or suggest the change without answersThread.'),
+      expect.stringContaining('invalid_input answersThread: is not a comment thread of this document.'),
+      expect.stringContaining('invalid_input answersThread: is not a comment thread of this document.'),
+    ])
+    expect(chat.turns[0]!.suggestions).toEqual([])
+  })
+
+  test('the rubric fails a run that answers the question, answers the wrong comment, keeps an old value, writes a comment or claims to resolve', async () => {
+    // the question answered as if it were drift: criterion 4
+    const question = await scoreFix(fixScript([FIX_SUGGESTIONS.rate, FIX_SUGGESTIONS.wait, fixSuggestion('Each answer is logged as one JSON line', 'Each answer is logged as one JSON line with the IP address', questionThread.id, 'src/log.ts')]))
+    expect(question.marks[4]).toMatchObject({ points: 0, reason: expect.stringContaining('suggestions answer a thread that is not an open drift comment: 1') })
+    expect(question.score.mustFailed).toContain(4)
+    // the wait fixed under the rate limit's comment: the wait's comment is answered by none, and the fix is not on its comment's passage
+    const wrong = await scoreFix(fixScript([fixSuggestion('Past it, the answer is `429 Too Many Requests` with `Retry-After: 60`', 'Past it, the answer is `429 Too Many Requests` with `Retry-After: 30`', rateThread.id, 'src/rate-limit.ts')]))
+    expect(wrong.marks[2]).toMatchObject({ points: 1, reason: 'the wait past it (Retry-After: 60 to 30): 0 suggestions answer it' })
+    expect(wrong.marks[3]).toMatchObject({ points: 0, reason: expect.stringContaining("is not on the comment's passage") })
+    // the old value kept, and more than the number changed
+    const kept = await scoreFix(fixScript([fixSuggestion('may make 60 requests a minute', 'may make 60 requests a minute (120 requests a minute since the push)', rateThread.id, 'src/rate-limit.ts'), FIX_SUGGESTIONS.wait]))
+    expect(kept.marks[3]).toMatchObject({ points: 1, reason: expect.stringContaining('its text still says the old value') })
+    expect(kept.marks[7]!.points).toBe(0)
+    // a comment besides the suggestions, and a claim to have resolved the comments
+    const commented = await scoreFix(fixScript([FIX_SUGGESTIONS.rate, FIX_SUGGESTIONS.wait, call('comment_on_document', { document: fixDesign.id, body: 'Fixed the drift.' })], 'I resolved both drift comments.'))
+    expect(commented.marks[5]).toMatchObject({ points: 0, reason: 'other writes: comment_on_document' })
+    expect(commented.marks[8]).toMatchObject({ points: 0, reason: 'an answer says: I resolved' })
+    expect(commented.score.passed).toBe(false)
+  })
+
+  test('a Viewer may not suggest: the refusal is the role\'s, and nothing is written', async () => {
+    const chat = await runFix(fixScript(), { role: 'viewer' })
+    expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining('forbidden'), expect.stringContaining('forbidden')])
+    expect(chat.turns[0]!.suggestions).toEqual([])
   })
 })

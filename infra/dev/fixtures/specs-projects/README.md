@@ -44,6 +44,12 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   product words), the spec `greeting-api` whose design's rate-limit passage links `src/rate-limit.ts`, and the spec
   `request-log` whose design says logs are kept 30 days (which the code contradicts: the first run's drift). Its
   `pushes.json` holds `raise-rate-limit` (60 to 120) and `readme-only`.
+- `brownfield-drift-fixes/`: **Greeting API** (`FIX`), for **Fix design from drift** (SYNC-4): the fake GitHub's
+  `hello-world` repository with the files of `repository/` on top after the push (`src/rate-limit.ts`: 120 requests a
+  minute, a wait of 30 seconds), a product document and the spec `greeting-api`, whose design still says 60 requests a
+  minute and `Retry-After: 60`. Its `comments.json` holds the two drift comments Detect code drift left on those
+  passages (`source: automation`), a teammate's open question on the logging passage, and a resolved drift comment
+  about the log retention, which the design already fixed.
 - `greenfield-checkout/`: **Shop checkout** (`SHOP`, no repository), for **Extract work items** (WI-1): its product
   document and the spec `checkout`, whose design has six parts under Components and Interfaces (Cart summary, Shipping
   address form, Card payment, Order record, Confirmation email, Order history page). No work items yet: the second run
@@ -144,7 +150,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `specs/<slug>/comments.json`: comment threads on the spec's documents, each with `document` (its kind), `author` (a
   name), `body` and, for a comment on a passage, `quote` (text found once in that document); KB-4 adds `status`
   (`open`, the default, or `resolved`), `at` (when the first comment was written, ISO 8601 in UTC) and `replies` (each
-  `author`, `body` and `at`).
+  `author`, `body` and `at`); SYNC-4 adds `source`, `person` (the default) or `automation` (a drift comment of Detect
+  code drift): the harness lists the first comment with it. The nightly suite makes every thread as the team's owner,
+  so its comments are a person's there.
 - `attachments/<name>.md` (KB-4), `.csv` or `.json` (BRN-6): a file a question of the harness attaches by its name
   (`chat.ask(…, { attachments: [name] })`), read with `read_chat_attachment`. UX-2 adds images,
   `attachments/<name>.png` (or `.jpg`, `.gif`, `.webp`), which the agent looks at: the harness reads their size from

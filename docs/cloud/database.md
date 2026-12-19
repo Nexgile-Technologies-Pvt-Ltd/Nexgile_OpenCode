@@ -208,6 +208,10 @@ The base tables:
   tenant convention with the key `(org_id, id)`: a suggestion's id is the one its marks carry inside one document, so it
   is unique within its organisation only, and registering an id another organisation uses makes the caller's own
   suggestion instead of telling them the id is taken there (OPS-12's finding). Rows go with their document and project.
+  `0144_spec_suggestion_answers_thread.sql` (SYNC-4) adds `answers_thread_id`: the comment thread of the same document
+  that the suggestion answers (a drift comment the Fix design from drift skill fixes), resolved with a note when a
+  person accepts it; a thread deleted for good sets it to null. A partial index holds the suggestions that answer a
+  thread. Expand only.
 - `agent_jobs` (SAG-01, migration `0044_agent_jobs.sql`) follows the tenant convention with the key `(org_id, id)`:
   one row per specs agent job, holding ids, counts, usage and error codes. The person's instruction and selected passage
   are kept only until the job is final (a check refuses a final row that still has them). One job at a time per

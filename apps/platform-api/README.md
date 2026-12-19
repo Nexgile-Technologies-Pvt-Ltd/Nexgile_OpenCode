@@ -329,7 +329,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
+| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision?, answersThreadId? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
 | `POST /documents/:documentId/suggestions/register` `{ id, kind, anchor }` | `specs.suggestions.register` | `specs.document.edit` |
 | `GET /documents/:documentId/suggestions?status=pending\|outdated\|decided\|all&limit=&cursor=&order=asc\|desc` | `specs.suggestions.list` | `specs.document.read` |
 | `GET /suggestions/:suggestionId` | `specs.suggestions.get` | `specs.document.read` |
@@ -362,6 +362,17 @@ automation, the MCP client and version, the token's id and name) come from the a
   `outdated` or `changed_after_proposal`: a bulk accept leaves a program's suggestion alone when its marked text is
   no longer what it proposed (SHA-256 of the inserted text, `after_sha256`), because someone typed in it; it can still
   be accepted on its own.
+- **Answering a comment thread** (SYNC-4, migration `0144_spec_suggestion_answers_thread.sql`): `answersThreadId` on
+  create (also through the MCP tool `suggest_spec_change`'s `answersThread`) names an open comment thread of the same
+  document that the suggestion answers, such as a drift comment it fixes; it is kept as the record's
+  `answersThreadId`. Any other thread (another document's or organisation's, a resolved one, an unknown id) is 400
+  `validation_failed` at `body.answersThreadId`, and naming one while `specs.suggestion_answers` is off is 403
+  `feature_disabled` (`details.flag`). Accepting the suggestion (one or in bulk) resolves the thread in the same
+  transaction, as the person who accepted it, with a comment of theirs naming the change ("Resolved: the suggestion
+  that answers this comment was accepted (replace “…” with “…”).", each text cut at 120 characters); the thread's
+  starter gets `specs.comment.resolved`. Accepting needs no right on comments. Rejecting or withdrawing leaves the
+  thread open; a thread no longer open (resolved meanwhile) is left as it is, and while the flag is off nothing is
+  resolved. A thread deleted for good sets `answersThreadId` to null.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,

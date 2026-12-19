@@ -97,6 +97,8 @@ export interface FixtureComment {
   at: string
   /** KB-4: the comments after the first, in order. */
   replies: Array<{ author: { id: string; name: string }; body: string; at: string }>
+  /** SYNC-4: who wrote the first comment: `person` (the default), or `automation` (a drift comment of Detect code drift). */
+  source: 'person' | 'automation'
 }
 
 /**
@@ -415,7 +417,7 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     }
     const commentsFile = join(specsDir, slug, 'comments.json')
     for (const [i, raw] of (existsSync(commentsFile) ? (JSON.parse(read(commentsFile)) as unknown[]) : []).entries()) {
-      const c = raw as { document?: unknown; quote?: unknown; author?: unknown; body?: unknown; status?: unknown; at?: unknown; replies?: unknown }
+      const c = raw as { document?: unknown; quote?: unknown; author?: unknown; body?: unknown; status?: unknown; at?: unknown; replies?: unknown; source?: unknown }
       const doc = documents.find((d) => d.spec?.slug === slug && d.kind === c.document)
       const quote = typeof c.quote === 'string' ? c.quote : null
       const replies = c.replies === undefined ? [] : Array.isArray(c.replies) ? (c.replies as Array<{ author?: unknown; body?: unknown; at?: unknown }>) : null
@@ -427,9 +429,10 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
         (c.quote === undefined || (quote !== null && doc.markdown.split(quote).length === 2)) &&
         (c.status === undefined || c.status === 'open' || c.status === 'resolved') &&
         (c.at === undefined || isIso(c.at)) &&
+        (c.source === undefined || c.source === 'person' || c.source === 'automation') &&
         replies !== null &&
         replies.every((r) => typeof r.author === 'string' && typeof r.body === 'string' && r.body.trim() !== '' && (r.at === undefined || isIso(r.at)))
-      if (!ok) throw new Error(`${folder}/specs/${slug}/comments.json: comment ${i + 1} needs document (a kind of the spec), author, body and, if quote, text found once in the document; status open or resolved, at and replies (author, body, at) as the README says`)
+      if (!ok) throw new Error(`${folder}/specs/${slug}/comments.json: comment ${i + 1} needs document (a kind of the spec), author, body and, if quote, text found once in the document; status open or resolved, at, replies (author, body, at) and source (person or automation) as the README says`)
       const person = (name: string) => ({ id: fixtureId('person', name), name })
       comments.push({
         id: fixtureId(folder, 'comment', slug, String(i)),
@@ -440,6 +443,7 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
         status: c.status === 'resolved' ? 'resolved' : 'open',
         at: typeof c.at === 'string' ? c.at : COMMENT_STAMP,
         replies: replies.map((r) => ({ author: person(String(r.author)), body: String(r.body), at: typeof r.at === 'string' ? r.at : COMMENT_STAMP })),
+        source: c.source === 'automation' ? 'automation' : 'person',
       })
     }
   }

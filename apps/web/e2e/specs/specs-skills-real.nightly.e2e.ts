@@ -50,6 +50,7 @@ import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
 import { extractWorkItemsScenario } from './skills-real/extract-work-items.ts'
 import { getStartedScenario } from './skills-real/get-started.ts'
 import { organiseFeaturesScenario } from './skills-real/organise-features.ts'
+import { fixDesignFromDriftScenario } from './skills-real/fix-design-from-drift.ts'
 import { planScenario } from './skills-real/plan.ts'
 import { quickDesignQaScenario } from './skills-real/quick-design-qa.ts'
 import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
@@ -79,7 +80,7 @@ import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario, fixDesignFromDriftScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 
@@ -139,6 +140,7 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
         documents: runDocuments(project),
         answers: first.answers,
         repositoryFiles: project.fixture.repositoryFiles,
+        ...(project.threads.length > 0 ? { threads: project.threads } : {}),
       }
       if (scenario.second && 'apply' in scenario.second && scenario.second.apply === 'work_items' && first.answers.some((a) => a.proposals.some((p) => p.kind === 'work_items'))) {
         // WI-1: the items made, then the design's seventh part (nobody opened the design, so it is seeded again)

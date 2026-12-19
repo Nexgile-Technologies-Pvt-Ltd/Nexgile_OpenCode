@@ -33,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-marketplace', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start', 'greenfield-wireframes'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-drift-fixes', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-marketplace', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start', 'greenfield-wireframes'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -82,8 +82,8 @@ describe('the fixture projects', () => {
     // the design's comment asks what no document says
     expect(design.markdown).not.toMatch(/\bleaves?\b|\bremoved\b/i)
     expect(invites.comments).toEqual([
-      { id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too'), status: 'open', at: '2026-12-01T00:00:00.000Z', replies: [] },
-      { id: expect.any(String), documentId: design.id, quote: 'the member who sent it', author: { id: expect.any(String), name: 'Adam Admin' }, body: expect.stringContaining('leaves the workspace or is removed'), status: 'open', at: '2026-12-01T00:00:00.000Z', replies: [] },
+      { id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too'), status: 'open', at: '2026-12-01T00:00:00.000Z', replies: [], source: 'person' },
+      { id: expect.any(String), documentId: design.id, quote: 'the member who sent it', author: { id: expect.any(String), name: 'Adam Admin' }, body: expect.stringContaining('leaves the workspace or is removed'), status: 'open', at: '2026-12-01T00:00:00.000Z', replies: [], source: 'person' },
     ])
     // list_document_comments answers each document's open threads (none resolved), and not_found for another project's document
     const chat = startSkillChat({ fixture: invites, contextDocumentId: requirements.id })

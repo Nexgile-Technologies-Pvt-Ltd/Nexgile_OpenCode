@@ -43,6 +43,7 @@ function record(id: string, extra: Partial<Suggestion> = {}): Suggestion {
     decidedByName: null,
     decidedAt: null,
     decisionNote: null,
+    answersThreadId: null,
     createdAt: '2026-12-02T10:00:00.000Z',
     updatedAt: '2026-12-02T10:00:00.000Z',
     ...extra,
