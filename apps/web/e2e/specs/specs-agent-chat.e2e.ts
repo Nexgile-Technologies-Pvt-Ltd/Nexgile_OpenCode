@@ -316,10 +316,16 @@ test.describe('Ask the agent with runner containers', () => {
     const live = chat(ana).locator('[data-chat-live]')
     await expect(live).toHaveAttribute('aria-live', 'polite')
     await expect(live).toHaveText(/\.$/)
-    // going back from the question box: the page's suggested skill (AGT-3.2), the chip's × (AGT-1), then Cancel
+    // going back from the question box: the page's suggested skills (AGT-3.2, last first: the requirements page has
+    // several since GRN-3 and GRN-4.1), the chip's × (AGT-1), then Cancel
     await chat(ana).locator('[data-chat-question]').focus()
-    await ana.keyboard.press('Shift+Tab')
-    await expect(chat(ana).locator('[data-chat-skill-suggestion]').last()).toBeFocused()
+    const suggestions = chat(ana).locator('[data-chat-skill-suggestion]')
+    const suggested = await suggestions.count()
+    expect(suggested).toBeGreaterThan(0)
+    for (let i = suggested - 1; i >= 0; i--) {
+      await ana.keyboard.press('Shift+Tab')
+      await expect(suggestions.nth(i)).toBeFocused()
+    }
     await ana.keyboard.press('Shift+Tab')
     await expect(ana.locator('[data-agent-chip-remove]')).toBeFocused()
     await ana.keyboard.press('Shift+Tab')

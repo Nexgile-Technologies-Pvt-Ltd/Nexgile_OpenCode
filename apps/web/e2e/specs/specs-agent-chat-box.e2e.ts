@@ -199,7 +199,8 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     // @ Add item: a document, then one of its headings
     await drawer(page).locator('[data-chat-mention]').click()
     await query(page).fill('Requirements')
-    await picker(page).locator('[data-mention-choice="document"]').filter({ hasText: 'Requirements' }).first().click()
+    // the spec's own requirements: built-in skills such as Review requirements are documents whose titles match too
+    await picker(page).locator('[data-mention-choice="document"]').filter({ hasText: 'Requirements' }).filter({ hasText: f.target.spec.title }).first().click()
     await expect(picker(page).locator('[data-mention-results="headings"]')).toBeVisible()
     await picker(page).locator('[data-mention-choice="heading"]').filter({ hasText: 'Requirement 2: Lockout timer' }).click()
     await expect(chips(page).locator('[data-chat-ref="document"]')).toContainText('Requirement 2: Lockout timer')
