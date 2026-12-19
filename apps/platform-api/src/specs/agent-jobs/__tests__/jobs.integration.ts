@@ -58,7 +58,7 @@ import { createAgentKnowledgeSearch } from '../../../knowledge/agent-context.ts'
 import { processExtractor } from '../../../knowledge/extractor.ts'
 import { createNote, createUploads } from '../../../knowledge/files.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
-import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
+import { isChatOnlyTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
 import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
@@ -1860,8 +1860,10 @@ describe('the Specs read tools (KB-1.2)', () => {
     expect(whole.length).toBe(pages[0]!.total)
     for (const n of [1, 40, 72, 80]) expect(whole).toContain(`Section ${n}:`)
     expect(whole).toContain('After seven failed sign-ins in a row the account is locked for twenty minutes.')
-    // read tools only, and the person's own rights
-    expect(tools).toEqual([...SPECS_AGENT_READ_TOOLS].sort())
+    // read tools only, and the person's own rights; GRN-2's ask_questions is a chat turn's alone (chatOnly), so a job's
+    // token does not list it
+    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool)).sort())
+    expect(tools).not.toContain('ask_questions')
     for (const write of SPECS_AGENT_WRITE_TOOLS) expect(tools).not.toContain(write)
     expect(writeAnswer!.isError).toBe(true)
     expect(suggestAnswer!.isError).toBe(true)
