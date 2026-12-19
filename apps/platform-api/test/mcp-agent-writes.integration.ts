@@ -34,6 +34,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
+import { MemoryRateLimitStore, type RateLimitStore } from '../src/http/middleware/rate-limit.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken, revokeInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
@@ -88,12 +89,19 @@ const other = { projectId: '', documentId: '', itemKey: '' }
 /** A project of organisation B that the editor is also a member of. */
 const inB = { projectId: '', documentId: '' }
 const tokens: string[] = []
+/**
+ * The routes' rate-limit store: the default's, counting in real time (not the test clock), behind a handle a test can
+ * swap for a fresh one. GRN-4.1's tests write the editor's comments right after a test that writes 25 of them within
+ * the same real minute, past SPC-05's 30 a minute (the clock bump they had moved no window of this store).
+ */
+let rateLimits = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
+const rateLimitStore: RateLimitStore = { hit: (key, limit, seconds) => rateLimits.hit(key, limit, seconds), peek: (key, limit, seconds) => rateLimits.peek(key, limit, seconds) }
 
 beforeAll(async () => {
   w = await orgsWorld()
   flags = new FlagService({ env: 'test', source: flagRows, logger: w.deps.logger, refreshMs: 60_000 })
   await flags.start()
-  app = w.app({ deps: { flags } })
+  app = w.app({ deps: { flags, rateLimitStore } })
   collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
   f = await createSpecsFixture(w.t.db)
   items = await createWorkItemsFixture(w.t.db, f)
@@ -2375,9 +2383,9 @@ describe('GRN-4.1: comment_on_document writes no comment an open thread already 
     expect(textOf(r)).toContain('Nothing written: an open thread')
   }
 
-  // 30 comments a minute per person (SPC-05): each test starts a new minute
+  // 30 comments a minute per person (SPC-05): each test starts with nobody's minute used
   beforeEach(() => {
-    w.clock.now += 61_000
+    rateLimits = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
   })
 
   beforeAll(async () => {
