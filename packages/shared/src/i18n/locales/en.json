@@ -8024,6 +8024,8 @@
   "specs.agent.instruction.submit": "Ask the agent",
   "specs.agent.instruction.submitDraft": "Draft",
   "specs.agent.instruction.tooLong": "Use at most {{max}} characters ({{count}} now).",
+  "specs.agent.leftToBuild.action": "What is left to build",
+  "specs.agent.leftToBuild.request": "What is left to build of this document? Check the code and the work items, list what is already built, and propose work items only for the rest.",
   "specs.agent.linkCode.action": "Link to code with agent",
   "specs.agent.linkCode.request": "Link this document to the code that implements it: suggest code links to the folders and main files of each part it names.",
   "specs.agent.panel.acceptRun": "Accept all from this run",

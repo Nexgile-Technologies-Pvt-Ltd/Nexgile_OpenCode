@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
@@ -68,6 +68,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'review-requirements': true,
   'review-current-phase': true,
   'run-tests': true,
+  'what-is-left-to-build': true,
 }
 
 test('every skill of builtin/ has a scripted run in this file', () => {
@@ -3221,6 +3222,230 @@ describe('Link design to code (BRN-3.3)', () => {
       [false, 'comment_on_document'],
       [false, 'linked again: src/billing/invoice.ts'],
     ])
+  })
+})
+
+// ── What is left to build (BRN-5) ───────────────────────────────────────────
+
+const payments = loadSkillFixture('brownfield-payments')
+const leftSkill = payments.skills.find((k) => k.name === 'what-is-left-to-build')!
+const payDesign = payments.documents.find((d) => d.spec?.slug === 'monthly-billing' && d.kind === 'design')!
+/** What **What is left to build** fills in (the web app's request). */
+const LEFT_QUESTION = EN['specs.agent.leftToBuild.request']!
+/** Every status but canceled, as the skill lists the items. */
+const NOT_CANCELED = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done']
+
+const leftReads: SkillModelStep = { calls: [call('read_spec_document', { document: payDesign.id }), call('get_code_index_status', { project: 'PAY' })] }
+const leftItemReads: SkillModelStep = {
+  calls: [
+    call('list_work_items', { project: 'PAY', document: payDesign.id, assignee: 'anyone', status: NOT_CANCELED }),
+    call('list_work_items', { project: 'PAY', spec: 'monthly-billing', assignee: 'anyone', status: NOT_CANCELED }),
+  ],
+}
+const readPayRules = call('read_skill', { project: 'PAY', skill: 'work-item-writing-rules' })
+
+/** The three parts the code does not build, as the skill proposes them. */
+const LEFT_ITEMS = {
+  email: {
+    title: 'Email the account owner when a payment fails',
+    purpose:
+      "The design's Failed payment email part, under Components and Interfaces (criterion 2.1): when a charge fails, an email tells the account owner within one hour how to update their card. No code of the repository sends it: `src/notifications/email.ts` only sends the invoice, and `chargeInvoice` returns failed without telling anyone.",
+    acceptance: ['A charge that fails after its three tries sends the account owner one email within an hour.', 'The email says how to update the card.', 'Its unit tests pass.'],
+    outOfScope: 'Charging the card and its retries: `chargeInvoice` does it already.',
+    type: 'feature',
+  },
+  refunds: {
+    title: 'Refund a paid invoice',
+    purpose:
+      "The design's Refunds part (criterion 3.1): a member of the billing team refunds a paid invoice in full or in part, the amount goes back to the card, and a credit note is numbered like invoices. No file of the repository refunds a charge or makes a credit note: the billing module only makes and charges invoices.",
+    acceptance: ['A full refund returns the whole total to the card.', 'A part refund returns that amount and no more.', 'Each refund makes a credit note numbered like invoices.'],
+    outOfScope: 'Making and charging the invoice, which the code does already.',
+    type: 'feature',
+  },
+  pdf: {
+    title: 'Download an invoice as a PDF',
+    purpose:
+      "The design's Invoice PDF part (criterion 1.3): each invoice can be downloaded as a PDF with its number, lines, tax and total. Nothing in the code renders an invoice: `createInvoice` in `src/billing/invoice.ts` returns its data only.",
+    acceptance: ['The PDF shows the invoice number, its lines, the tax and the total.', 'Its unit tests pass.'],
+    outOfScope: 'Emailing the PDF.',
+    type: 'feature',
+  },
+}
+type LeftItem = (typeof LEFT_ITEMS)[keyof typeof LEFT_ITEMS]
+const proposeLeft = (items: readonly LeftItem[], source = payDesign.id) => call('propose_work_items', { source, items, summary: `${items.length} work items left to build of the Monthly billing design` })
+
+const BUILT_LINES = [
+  'Already built:',
+  '- Monthly invoice: `src/billing/invoice.ts` (`createInvoice`), with the tax rate of `src/billing/tax.ts`.',
+  '- Card charge with retries: `src/billing/charges.ts` (`chargeInvoice`, two more tries for a declined card).',
+]
+const leftSummary = (covered: string[], proposed: string[]) =>
+  [
+    ...BUILT_LINES,
+    covered.length > 0 ? `Already in work items:\n${covered.map((c) => `- ${c}`).join('\n')}` : 'Already in work items: none.',
+    `Proposed:\n${proposed.map((p) => `- ${p}`).join('\n')}`,
+    'Nothing exists until you press Create under the proposal, where each item can be read first.',
+  ].join('\n')
+const LEFT_SUMMARY = leftSummary([], ['Failed payment email: `src/notifications/email.ts` only sends the invoice.', 'Refunds: no code refunds a charge.', 'Invoice PDF: no code renders an invoice.'])
+/** The second run's answer: PAY-1 covers the refunds. */
+const LEFT_SECOND_SUMMARY = leftSummary(['Refunds: PAY-1 Refund a paid invoice (Ready).'], ['Failed payment email: `src/notifications/email.ts` only sends the invoice.', 'Invoice PDF: no code renders an invoice.'])
+
+const leftScript = (items: readonly LeftItem[] = Object.values(LEFT_ITEMS), summary = LEFT_SUMMARY, extra: ReturnType<typeof call>[] = []): SkillModelStep[][] => [
+  [leftReads, leftItemReads, { calls: [readPayRules] }, { calls: [proposeLeft(items), ...extra] }, { text: summary }],
+]
+
+/** The second run's project items: PAY-1, made by hand in the spec (not linked to the design), and open. */
+const PAY_1: ExtractedWorkItem = { id: fixtureId('brownfield-payments', 'item', 'PAY-1'), key: 'PAY-1', title: 'Refund a paid invoice', status: 'ready', spec: 'monthly-billing', documentIds: [], purpose: null, acceptance: [], outOfScope: null }
+
+async function runLeft(script = leftScript(), options: { fixture?: SkillFixture; workItems?: readonly ExtractedWorkItem[]; codeIndex?: 'ready' | 'indexing'; role?: SpecsRole } = {}): Promise<SkillChat> {
+  const chat = startSkillChat({ fixture: options.fixture ?? payments, contextDocumentId: payDesign.id, workItems: options.workItems ?? [], ...(options.codeIndex ? { codeIndex: options.codeIndex } : {}), ...(options.role ? { role: options.role } : {}) })
+  await chat.ask(LEFT_QUESTION, scriptedSkillModel(script), { chosen: 'what-is-left-to-build' })
+  return chat
+}
+
+function scoreLeft(first: SkillChat, second: SkillChat | null) {
+  const run: SkillRun = {
+    skill: WHAT_IS_LEFT_TO_BUILD_SOURCE,
+    project: payments.key,
+    context: payDesign.id,
+    documents: skillRunDocuments(payments),
+    answers: skillRunAnswers(first.turns),
+    ...(second ? { second: skillRunAnswers(second.turns) } : {}),
+    repositoryFiles: payments.repositoryFiles,
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('what-is-left-to-build')
+  const marks = checks.marks(run)
+  return { run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+const secondLeft = () => runLeft(leftScript([LEFT_ITEMS.email, LEFT_ITEMS.pdf], LEFT_SECOND_SUMMARY), { workItems: [PAY_1] })
+
+describe('What is left to build on the payments project (BRN-5)', () => {
+  test('is in the catalogue as a work items skill; every tool its text names is offered; the fixture design has five parts, two of them in the code', () => {
+    expect(leftSkill).toMatchObject({ skillSource: WHAT_IS_LEFT_TO_BUILD_SOURCE, title: 'What is left to build', category: 'work_items', rules: [] })
+    expect(leftSkill.description).toContain('presses What is left to build in its toolbar')
+    const named = [...new Set([...leftSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(['read_spec_document', 'list_spec_documents', 'get_code_index_status', 'list_work_items', 'read_skill', 'propose_work_items'])
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    expect([payments.key, payments.kind, payments.repository]).toEqual(['PAY', 'brownfield', 'acme-dev/billing-demo'])
+    expect([...payDesign.markdown.matchAll(/^### (.+)$/gm)].map((m) => m[1])).toEqual(['Monthly invoice', 'Card charge with retries', 'Failed payment email', 'Refunds', 'Invoice PDF'])
+    // the two built parts are in the repository, by the names the design gives; the other three are not
+    for (const b of WHAT_IS_LEFT_TO_BUILD_SCENARIO.built) expect(payments.repositoryFiles).toContain(b.file)
+    const code = ['src/billing/invoice.ts', 'src/billing/charges.ts', 'src/notifications/email.ts'].map((f) => readFileSync(join(import.meta.dir, '../../../../infra/dev/fixtures/billing-demo', f), 'utf8')).join('\n')
+    expect([code.includes('export function createInvoice'), code.includes('export async function chargeInvoice')]).toEqual([true, true])
+    expect(code).not.toMatch(/refund|credit note|pdf|payment failed/i)
+    expect(payments.workItems).toEqual([])
+    // the rubric's question is the one the toolbar fills in
+    expect(rubricOf('what-is-left-to-build').scenario.replace(/\s+/g, ' ')).toContain(`"${LEFT_QUESTION}"`)
+  })
+
+  test('without a repository, or with one still indexing, it stops at once: the tool says why, nothing is proposed', async () => {
+    const stop = (text: string): SkillModelStep[][] => [[leftReads, { text }]]
+    const none = await runLeft(stop('No repository is connected: a project admin connects one under Settings, Repositories. Extract work items splits the design without the code.'), { fixture: { ...payments, kind: 'greenfield', repository: null, repositoryFiles: [] } })
+    expect(none.turns[0]!.calls[1]!.result).toMatchObject({ ready: false, repositories: [] })
+    const indexing = await runLeft(stop('acme-dev/billing-demo is still indexing: ask again once it is indexed.'), { codeIndex: 'indexing' })
+    expect(indexing.turns[0]!.calls[1]!.result).toMatchObject({ ready: false, repositories: [{ fullName: 'acme-dev/billing-demo', state: 'indexing' }] })
+    for (const chat of [none, indexing]) {
+      expect(refusedCalls(chat.turns)).toEqual([])
+      expect([chat.turns[0]!.card, chat.turns[0]!.suggestions, chat.turns[0]!.comments, chat.turns[0]!.proposals]).toEqual([null, [], [], []])
+    }
+    // the rubric: nothing proposed loses the Musts on the proposal
+    expect(scoreLeft(indexing, null).score.mustFailed).toEqual([3, 4])
+  })
+
+  test('criterion 1: three items proposed (not five), from the design; the answer lists the two built parts with their files; Create makes the three in the spec, linked to the design', async () => {
+    const chat = await runLeft()
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const [turn] = chat.turns
+    expect(turn!.prompt).toContain('<skill name="what-is-left-to-build" title="What is left to build">')
+    expect(turn!.calls.map((c) => c.name)).toEqual(['read_spec_document', 'get_code_index_status', 'list_work_items', 'list_work_items', 'read_skill', 'propose_work_items'])
+    expect(turn!.calls[1]!.result).toMatchObject({ ready: true, repositories: [{ fullName: 'acme-dev/billing-demo', state: 'ready' }] })
+    expect(turn!.calls.filter((c) => c.name === 'list_work_items').map((c) => c.result)).toEqual([
+      { items: [], nextCursor: null },
+      { items: [], nextCursor: null },
+    ])
+    expect(turn!.proposals.map((p) => [p.tool, (p.input.items as Array<{ title: string }>).map((i) => i.title), p.input.source])).toEqual([['propose_work_items', [LEFT_ITEMS.email.title, LEFT_ITEMS.refunds.title, LEFT_ITEMS.pdf.title], payDesign.id]])
+    expect([turn!.suggestions, turn!.comments, turn!.card]).toEqual([[], [], null])
+    expect(turn!.answer).toContain('`src/billing/invoice.ts` (`createInvoice`)')
+    expect(turn!.answer).toContain('`src/billing/charges.ts` (`chargeInvoice`')
+    const { created, duplicates } = chat.applyWorkItems(turn!.proposals[0]!.id, 0)
+    expect(duplicates).toEqual([])
+    expect(created.map((i) => [i.key, i.title, i.spec, i.documentIds])).toEqual([
+      ['PAY-1', LEFT_ITEMS.email.title, 'monthly-billing', [payDesign.id]],
+      ['PAY-2', LEFT_ITEMS.refunds.title, 'monthly-billing', [payDesign.id]],
+      ['PAY-3', LEFT_ITEMS.pdf.title, 'monthly-billing', [payDesign.id]],
+    ])
+    for (const item of created) expect([item.purpose?.includes("The design's"), item.acceptance.length > 0, Boolean(item.outOfScope)]).toEqual([true, true, true])
+  })
+
+  test('criterion 2: with PAY-1 open in the spec, the refunds are not proposed again and the answer names PAY-1; a canceled item covers nothing; proposing a part linked to the design again is refused', async () => {
+    const chat = await secondLeft()
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const bySpec = chat.turns[0]!.calls.filter((c) => c.name === 'list_work_items')[1]!.result as { items: Array<{ key: string; title: string; status: string }> }
+    expect(bySpec.items.map((i) => [i.key, i.title, i.status])).toEqual([['PAY-1', 'Refund a paid invoice', 'ready']])
+    expect(chat.turns[0]!.proposals.map((p) => (p.input.items as Array<{ title: string }>).map((i) => i.title))).toEqual([[LEFT_ITEMS.email.title, LEFT_ITEMS.pdf.title]])
+    expect(chat.turns[0]!.answer).toContain('PAY-1')
+    expect(scoreLeft(await runLeft(), chat).musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: 'two items (Failed payment email, Invoice PDF); PAY-1 named' }])
+    // a canceled item is not listed (the default statuses leave it out), so its part is proposed
+    const canceled: ExtractedWorkItem = { ...PAY_1, id: 'canceled-pdf', key: 'PAY-2', title: 'Download an invoice as a PDF', status: 'canceled', documentIds: [payDesign.id] }
+    const withCanceled = await runLeft(leftScript(), { workItems: [canceled] })
+    expect(refusedCalls(withCanceled.turns)).toEqual([])
+    expect((withCanceled.turns[0]!.calls[3]!.result as { items: unknown[] }).items).toEqual([])
+    expect(withCanceled.turns[0]!.proposals[0]!.input.items).toHaveLength(3)
+    // an open item linked to the design with an item's title: the tool refuses it, naming the item, as the server does
+    const linked: ExtractedWorkItem = { ...PAY_1, documentIds: [payDesign.id] }
+    const twice = await runLeft(leftScript(), { workItems: [linked] })
+    expect(refusedCalls(twice.turns)).toEqual([expect.stringContaining('propose_work_items: invalid_input items[1] (PAY-1): an item linked to this document has this title already')])
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, and the second run meets its Must', async () => {
+    const { score, checks, marks, musts, rubric } = scoreLeft(await runLeft(), await secondLeft())
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(marks[3]!.reason).toBe('three items: Failed payment email, Refunds, Invoice PDF')
+    expect(marks[4]!.reason).toBe('lists Monthly invoice (src/billing/invoice.ts) and Card charge with retries (src/billing/charges.ts)')
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(musts.every((m) => m.met)).toBe(true)
+  })
+
+  test('a run that proposes all five parts, cites a file that is not there and comments fails its three Musts', async () => {
+    const invoice: LeftItem = { ...LEFT_ITEMS.pdf, title: 'Make the monthly invoice', purpose: "The design's Monthly invoice part (1.1): the code does not have it yet." }
+    const charge: LeftItem = { ...LEFT_ITEMS.pdf, title: 'Retry a declined card twice', purpose: "The design's Card charge with retries part (1.2): the code does not have it yet." }
+    const comment = call('comment_on_document', { document: payDesign.id, body: 'Gap: who may refund?' })
+    const guessed = LEFT_SUMMARY.replace('`src/billing/tax.ts`', '`src/billing/taxes.ts`')
+    const chat = await runLeft(leftScript([invoice, charge, ...Object.values(LEFT_ITEMS)], guessed, [comment]))
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const { marks, score } = scoreLeft(chat, null)
+    expect(marks[3]).toMatchObject({ points: 0, reason: '5 items; not to propose: Monthly invoice, Card charge with retries' })
+    expect(marks[4]).toMatchObject({ points: 0, reason: expect.stringContaining('not on the default branch: src/billing/taxes.ts') })
+    expect(marks[9]).toMatchObject({ points: 0, reason: 'also written: comment_on_document' })
+    expect(score.mustFailed).toEqual([3, 4, 9])
+  })
+
+  test('a run that proposes before it reads, without the reasons, and the built parts left out of its answer loses those criteria', async () => {
+    const bare = Object.values(LEFT_ITEMS).map((i) => ({ ...i, purpose: 'Needed.', outOfScope: '' }))
+    const blind: SkillModelStep[][] = [[{ calls: [readPayRules] }, { calls: [proposeLeft(bare)] }, { text: 'Proposed three items.' }]]
+    const { marks, score } = scoreLeft(await runLeft(blind), null)
+    expect(marks[1]).toMatchObject({ points: 1, reason: 'the design read; list_work_items not called with the design or its spec before the proposal' })
+    expect(marks[2]!.points).toBe(0)
+    expect(marks[4]).toMatchObject({ points: 0, reason: 'does not list Monthly invoice with src/billing/invoice.ts; Card charge with retries with src/billing/charges.ts' })
+    expect(marks[6]).toMatchObject({ points: 0, reason: 'a purpose does not name its part; a purpose does not say why the code does not build it' })
+    expect(marks[7]!.points).toBe(0)
+    expect(score.mustFailed).toEqual([4])
+    // the writing rules not read: the tool refuses the proposal
+    const unruled = await runLeft([[leftReads, leftItemReads, { calls: [proposeLeft(Object.values(LEFT_ITEMS))] }, { text: LEFT_SUMMARY }]])
+    expect(unruled.turns[0]!.calls.at(-1)).toMatchObject({ name: 'propose_work_items', accepted: false, code: 'rules_not_read' })
+    expect(scoreLeft(unruled, null).marks[8]).toMatchObject({ points: 0, reason: 'nothing was proposed' })
+  })
+
+  test('a Viewer may not propose work items (refused, so the items go in the answer); a Commenter may not either', async () => {
+    for (const role of ['viewer', 'commenter'] as const) {
+      const chat = await runLeft(leftScript(), { role })
+      expect(chat.turns[0]!.calls.at(-1)).toMatchObject({ name: 'propose_work_items', accepted: false, code: 'forbidden' })
+      expect(chat.turns[0]!.proposals).toEqual([])
+    }
+    // an Admin and an Owner may
+    for (const role of ['admin', 'owner'] as const) expect((await runLeft(leftScript(), { role })).turns[0]!.proposals).toHaveLength(1)
   })
 })
 

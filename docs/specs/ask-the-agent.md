@@ -330,6 +330,10 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   chat names it by key ("Created SHOP-7. SHOP-1 has the same title and is linked to the same document already, so that
   item was left out."). A document deleted since answers "What this proposal changes is no longer there, or you can
   no longer open it." and nothing is made.
+  **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)) in
+  the toolbar of a spec's design or a feature document makes the same kind of proposal without the card: it checks
+  the connected repository's code and the work items first, lists what the code already builds with its files, and
+  proposes items only for the parts left.
 - **Work item changes** (WI-2, the built-in skills [Phase planning](skills.md#phase-planning) and
   [Duplicate check](skills.md#duplicate-check)): up to 100 items, one row each with its key (a link to the item), its
   title, what happens to it ("goes in Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email

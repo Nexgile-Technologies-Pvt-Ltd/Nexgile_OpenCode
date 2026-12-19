@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Thirteen small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Fourteen small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -64,6 +64,12 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   accounts and notifications modules) and its system design document **Billing** (scope Module), which names
   `createInvoice` and `chargeInvoice`, links `accounts.ts` in its Used by section (a link a person wrote), and holds
   only its line of guidance under Where it lives.
+- `brownfield-payments/`: **Payments** (`PAY`), for **What is left to build** (BRN-5): the same `billing-demo`
+  repository and the spec `monthly-billing`, whose design has five parts under Components and Interfaces. The code
+  builds two, **Monthly invoice** (`createInvoice` in `src/billing/invoice.ts`) and **Card charge with retries**
+  (`chargeInvoice` in `src/billing/charges.ts`), and none of the other three: **Failed payment email**
+  (`src/notifications/email.ts` sends the invoice only), **Refunds** and **Invoice PDF**. No work items: the second run
+  adds `PAY-1` **Refund a paid invoice** by hand, open and not linked to the design.
 - `greenfield-reports/`: **Reports** (`REP`, no repository), for **Requirements and design in step** (SYNC-2.1): its
   product document and the spec `csv-export`, whose design disagrees with its requirements in three places: it deletes
   export files after 30 days where criterion 1.2 says 7 (a contradiction), nothing in it meets requirement 3, the

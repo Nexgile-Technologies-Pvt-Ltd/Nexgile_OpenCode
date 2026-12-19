@@ -156,6 +156,7 @@ describe('create', () => {
       'review-requirements',
       'run-tests',
       'triage',
+      'what-is-left-to-build',
       'work-item-writing-rules',
     ])
   })

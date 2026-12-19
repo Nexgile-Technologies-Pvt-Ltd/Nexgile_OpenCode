@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_SKILLS } from '../skills/builtin.ts';
 import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
-import { CSV_EXPORT_DISAGREEMENTS, linkedPaths, RUBRIC_CHECKS, type SkillRun, type SkillRunAnswer, type SkillRunCall } from '../skills/rubric-checks.ts';
+import { citedPaths, CSV_EXPORT_DISAGREEMENTS, leftToBuildPartOf, linkedPaths, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall } from '../skills/rubric-checks.ts';
 
 const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
 const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
@@ -134,6 +134,30 @@ describe('the shipped rubrics', () => {
     expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8]);
     expect(rubric.scenario).toContain('brownfield-billing');
     expect(rubric.notes).toContain('Second run');
+  });
+
+  it("What is left to build's rubric as written (BRN-5): 10 criteria, 20 points, 15 to pass, three Musts, one for the judge, a second run", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'what-is-left-to-build.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/what-is-left-to-build', version: 1, points: 20, pass: 15, title: 'Rubric: What is left to build (BRN-5, #716)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([3, 4, 9]);
+    expect(RUBRIC_CHECKS['builtin/what-is-left-to-build']!.judged).toEqual([10]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([10]);
+    expect(rubric.scenario).toContain('brownfield-payments');
+    expect(rubric.notes).toContain('Second run');
+  });
+
+  it('leftToBuildPartOf: the heading an item names first, else the words of its title; citedPaths: paths from the root with a file name', () => {
+    const part = (title: string, purpose: string | null = null) => leftToBuildPartOf({ title, purpose });
+    expect(part('Download an invoice as a PDF')).toBe('Invoice PDF');
+    expect(part('Refund a paid invoice')).toBe('Refunds');
+    expect(part('Email the owner when a payment fails')).toBe('Failed payment email');
+    expect(part('Tell the owner', 'The design\'s Failed payment email part (2.1): when `chargeInvoice` fails (Card charge with retries) nothing tells them.')).toBe('Failed payment email');
+    expect(part('Retry a declined card')).toBe('Card charge with retries');
+    expect(part('Make the monthly invoice')).toBe('Monthly invoice');
+    expect(part('Improve things')).toBeNull();
+    expect(WHAT_IS_LEFT_TO_BUILD_SCENARIO.parts.map((p) => p.heading).sort()).toEqual([...WHAT_IS_LEFT_TO_BUILD_SCENARIO.missing, ...WHAT_IS_LEFT_TO_BUILD_SCENARIO.built.map((b) => b.heading)].sort());
+    expect(citedPaths('`src/billing/invoice.ts` (`createInvoice`), src/billing/charges.ts and [x](/src/notifications/email.ts); not src/billing or https://x.test/src/a.ts')).toEqual(['src/billing/invoice.ts', 'src/billing/charges.ts', 'src/notifications/email.ts']);
   });
 
   it('linkedPaths: references and Markdown links to a path, from the root; not a web address, an image or a code span', () => {

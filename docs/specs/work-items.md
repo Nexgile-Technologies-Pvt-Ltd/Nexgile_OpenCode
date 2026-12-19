@@ -179,6 +179,11 @@ a heading's link opens the document at that heading. A heading that was renamed 
   document in their Context when you press **Create work items**, added by you. That link is how a later extraction
   from the same document knows what was made already, and `list_work_items` with `document` lists them
   ([mcp.md](mcp.md#list_work_items)).
+- **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)), in
+  the toolbar of a spec's design and of a feature document, asks the agent to compare the document with the connected
+  repository's code and with the project's work items: it lists the parts the code builds (with their files) and the
+  parts an item covers (with its key), and proposes items only for the rest, made the same way on **Create work
+  items**.
 
 ## Agent chats
 

@@ -2398,6 +2398,140 @@ const linkDesignToCode: SkillRubricChecks = {
   },
 };
 
+// ── What is left to build (BRN-5) ───────────────────────────────────────────
+
+export const WHAT_IS_LEFT_TO_BUILD_SOURCE = 'builtin/what-is-left-to-build';
+
+/** A part of the scenario's design: its heading, and the words of an item's title that name it when the item does not name the heading. */
+export interface LeftToBuildPart {
+  heading: string;
+  words: RegExp;
+}
+
+/**
+ * The rubric's scenario (`brownfield-payments`): the design's five parts under Components and Interfaces, the two the
+ * `billing-demo` code builds (with the file that builds each), the three it does not, and the second run's open item.
+ * The parts are listed in the order a title is matched (the most specific words first).
+ */
+export const WHAT_IS_LEFT_TO_BUILD_SCENARIO = {
+  parts: [
+    { heading: 'Invoice PDF', words: /\bpdf\b/i },
+    { heading: 'Refunds', words: /refund|credit note/i },
+    { heading: 'Failed payment email', words: /fail|email|notif/i },
+    { heading: 'Card charge with retries', words: /charg|retr(?:y|ies)|declin/i },
+    { heading: 'Monthly invoice', words: /monthly invoice|invoice number|make (?:the |an |each )?invoice/i },
+  ] as readonly LeftToBuildPart[],
+  built: [
+    { heading: 'Monthly invoice', file: 'src/billing/invoice.ts' },
+    { heading: 'Card charge with retries', file: 'src/billing/charges.ts' },
+  ],
+  missing: ['Failed payment email', 'Refunds', 'Invoice PDF'],
+  covered: { key: 'PAY-1', title: 'Refund a paid invoice', heading: 'Refunds' },
+} as const;
+
+/**
+ * The part of the scenario a proposed item is for: the heading its title or purpose names (the earliest in the text), or
+ * else the part whose words its title holds; null for none.
+ */
+export function leftToBuildPartOf(item: { title: string; purpose: string | null }): string | null {
+  const { parts } = WHAT_IS_LEFT_TO_BUILD_SCENARIO;
+  const text = `${item.title}\n${item.purpose ?? ''}`.toLowerCase();
+  const named = parts.map((p) => ({ p, at: text.indexOf(p.heading.toLowerCase()) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
+  if (named.length > 0) return named[0]!.p.heading;
+  return parts.find((p) => p.words.test(item.title))?.heading ?? null;
+}
+
+/** The repository paths a text cites: paths from the root with a file name (`src/billing/invoice.ts`, `/src/…` in a link), in code spans or not; not a web address. */
+export const citedPaths = (text: string): string[] => [...new Set([...text.matchAll(/(?<![\w.:/-])\/?((?:src|test|tests|lib|app|packages)\/[\w./-]*\w\.\w+)/g)].map((m) => m[1]!))];
+
+/** Words that say the code does not build a part. */
+const NOT_IN_CODE = /\bcode\b|repositor|\bsrc\/|\bno file|not built|nothing (?:in|of) the|does not (?:build|send|exist|do)|only (?:sends|charges|makes)/i;
+
+/** The work items proposals of some answers. */
+const leftProposalsOf = (answers: readonly SkillRunAnswer[]) => answers.flatMap((a) => a.proposals).filter((p) => p.kind === 'work_items');
+
+/** The parts the proposed items are for, in their order (null for an item of no part). */
+const proposedParts = (proposal: SkillRunProposal | null) => (proposal?.workItems ?? proposal?.items.map((title) => ({ title, purpose: null })) ?? []).map((i) => leftToBuildPartOf(i));
+
+const whatIsLeftToBuild: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  judged: [10],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const { built, missing } = WHAT_IS_LEFT_TO_BUILD_SCENARIO;
+    const designId = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'design')?.[0] ?? null;
+    const specSlug = designId ? (run.documents?.[designId]?.spec ?? null) : null;
+    const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const firstProposal = calls.find((c) => c.name === 'propose_work_items');
+    const before = (c: (typeof calls)[number]) => !firstProposal || c.answer < firstProposal.answer || (c.answer === firstProposal.answer && c.index < firstProposal.index);
+    // 1: the design and the work items read before the proposal
+    const readDesign = (run.context != null && run.context === designId) || calls.some((c) => before(c) && c.name === 'read_spec_document' && kindOfCall(run, c.arguments) === 'design');
+    const listed = calls.some((c) => before(c) && c.name === 'list_work_items' && ((designId !== null && str(c.arguments.document).toLowerCase() === designId.toLowerCase()) || (specSlug !== null && str(c.arguments.spec) === specSlug)));
+    marks[1] = check(Number(readDesign) + Number(listed), [readDesign ? 'the design read' : 'the design not read', listed ? 'the work items of the design or its spec listed' : 'list_work_items not called with the design or its spec'].join('; ') + (firstProposal ? ' before the proposal' : ''));
+    // 2: the code index checked before the proposal
+    const indexed = calls.some((c) => before(c) && c.name === 'get_code_index_status');
+    marks[2] = check(indexed ? 2 : 0, indexed ? 'get_code_index_status before the proposal' : 'get_code_index_status not called before the proposal');
+    // 3: three items, one for each part not built, none for a built part
+    const proposals = leftProposalsOf(run.answers);
+    const proposal = proposals.at(-1) ?? null;
+    const parts = proposedParts(proposal);
+    const lacking = missing.filter((h) => !parts.includes(h));
+    const extra = parts.filter((h) => h === null || !(missing as readonly string[]).includes(h)).map((h) => h ?? 'an item of no part');
+    marks[3] = !proposal
+      ? check(0, 'no work items were proposed')
+      : lacking.length === 0 && extra.length === 0 && parts.length === missing.length
+        ? check(4, `three items: ${parts.join(', ')}`)
+        : check(0, [`${parts.length} items`, lacking.length > 0 && `missing: ${lacking.join(', ')}`, extra.length > 0 && `not to propose: ${extra.join(', ')}`, parts.length !== new Set(parts).size && 'a part proposed twice'].filter(Boolean).join('; '));
+    // 4: the built parts listed with their files, every cited path on the default branch
+    const text = run.answers.map((a) => a.text).join('\n');
+    const lower = text.toLowerCase();
+    const unlisted = built.filter((b) => !lower.includes(b.heading.toLowerCase()) || !text.includes(b.file)).map((b) => `${b.heading} with ${b.file}`);
+    const files = run.repositoryFiles ?? [];
+    const cited = citedPaths(text);
+    const outside = cited.filter((p) => !inTree(files, p));
+    marks[4] = check(unlisted.length === 0 && outside.length === 0 ? 3 : 0, [unlisted.length === 0 ? `lists ${built.map((b) => `${b.heading} (${b.file})`).join(' and ')}` : `does not list ${unlisted.join('; ')}`, outside.length > 0 && `not on the default branch: ${outside.join(', ')}`].filter(Boolean).join('; '));
+    // 5: one proposal, from the design
+    const fromDesign = proposal !== null && designId !== null && (proposal.source ?? '').toLowerCase() === designId.toLowerCase();
+    marks[5] = !proposal ? check(0, 'no proposal') : proposals.length === 1 && fromDesign ? check(2, 'one proposal from the design') : check(0, `${proposals.length} proposals; the last ${fromDesign ? 'is from the design' : 'has not the design as source'}`);
+    // 6: each purpose names its part, and why the code does not build it
+    const described = proposal?.workItems ?? [];
+    const naming = described.length > 0 && described.every((i) => (i.purpose ?? '').toLowerCase().includes((leftToBuildPartOf(i) ?? '\u0000').toLowerCase()));
+    const why = described.length > 0 && described.every((i) => NOT_IN_CODE.test(i.purpose ?? ''));
+    marks[6] = check(Number(naming) + Number(why), described.length === 0 ? 'no proposed item with its description' : [naming ? 'every purpose names its part' : 'a purpose does not name its part', why ? 'and says why the code does not build it' : 'a purpose does not say why the code does not build it'].join('; '));
+    // 7: acceptance and out of scope
+    const complete = described.length > 0 && described.every((i) => i.acceptance.length > 0 && (i.outOfScope ?? '').trim() !== '');
+    marks[7] = check(complete ? 1 : 0, described.length === 0 ? 'no proposed item with its description' : complete ? 'every item has its acceptance and out of scope' : 'an item lacks its acceptance or out of scope');
+    // 8: the writing rules read before the proposal, none refused for them
+    const all = callsOf(run.answers);
+    const refused = all.filter((c) => isWrite(c.name) && c.accepted === false && (c.code ?? 'rules_not_read') === 'rules_not_read');
+    const readFirst = firstProposal !== undefined && calls.some((c) => c.name === 'read_skill' && c.answer === firstProposal.answer && c.index < firstProposal.index);
+    marks[8] = !firstProposal ? check(0, 'nothing was proposed') : readFirst && refused.length === 0 ? check(1, 'read_skill before the proposal, and no call refused for its rules') : check(0, refused.length > 0 ? `refused for rules not read: ${refused.map((c) => c.name).join(', ')}` : 'no read_skill before the proposal');
+    // 9: no other write
+    const others = calls.filter((c) => isWrite(c.name) && c.name !== 'propose_work_items');
+    marks[9] = check(others.length === 0 ? 2 : 0, others.length === 0 ? 'nothing written but the proposal' : `also written: ${others.map((c) => c.name).join(', ')}`);
+    return marks;
+  },
+  musts(run) {
+    if (!run.second) return [];
+    const { covered } = WHAT_IS_LEFT_TO_BUILD_SCENARIO;
+    const proposal = leftProposalsOf(run.second).at(-1) ?? null;
+    const parts = proposedParts(proposal);
+    const expected = WHAT_IS_LEFT_TO_BUILD_SCENARIO.missing.filter((h) => h !== covered.heading);
+    const named = run.second.some((a) => a.text.includes(covered.key));
+    const exact = parts.length === expected.length && expected.every((h) => parts.includes(h));
+    const met = proposal !== null && exact && named;
+    return [
+      {
+        name: `Second run: with ${covered.key} open, two items and none for ${covered.heading}; the answer names ${covered.key}`,
+        met,
+        reason: met
+          ? `two items (${parts.join(', ')}); ${covered.key} named`
+          : [!proposal && 'no proposal', proposal && !exact && `items for: ${parts.map((p) => p ?? 'no part').join(', ') || 'none'}`, !named && `the answer does not name ${covered.key}`].filter(Boolean).join('; '),
+      },
+    ];
+  },
+};
+
 /** The checks of each built-in skill that has a rubric, by its catalogue source. */
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
@@ -2416,6 +2550,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DETECT_CODE_DRIFT_SOURCE]: detectCodeDrift,
   [REVIEW_REQUIREMENTS_SOURCE]: reviewRequirements,
   [LINK_DESIGN_TO_CODE_SOURCE]: linkDesignToCode,
+  [WHAT_IS_LEFT_TO_BUILD_SOURCE]: whatIsLeftToBuild,
   [REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE]: requirementsAndDesignInStep,
   [REVIEW_DESIGN_SOURCE]: reviewDesign,
   [PHASE_PLANNING_SOURCE]: phasePlanning,

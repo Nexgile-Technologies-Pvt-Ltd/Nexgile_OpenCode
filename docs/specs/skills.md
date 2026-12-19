@@ -155,7 +155,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Are the requirements done? | GRN-8 (#691) | Not yet |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 2 (BRN-1.3, #707) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
-| What is left to build | BRN-5 (#716) | Not yet |
+| What is left to build | BRN-5 (#716) | Yes, version 1 |
 | Import from Jira or old documents | BRN-6 (#717) | Not yet |
 | Compare old specs with current ones | BRN-7 (#718) | Not yet |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
@@ -829,6 +829,44 @@ filled in and the skill chosen; choosing it in the question box works too. The a
   `RUBRIC_CHECKS['builtin/link-design-to-code']`, and its second run, on the document with the first run's links
   accepted, must suggest none of them again. The nightly run with a real model is not written yet.
 
+### What is left to build
+
+`what-is-left-to-build` (category Work items, BRN-5, issue #716) says what is left to build of a spec's design or a
+feature document in a product that already runs: it compares the document with the code of the project's connected
+repository and with the project's work items, and proposes work items only for the parts that neither the code nor a
+work item covers. **What is left to build** in the document's toolbar (on a spec's design and a feature document, for
+Editors, Admins and Owners of the project) opens the agent on a new chat about the document with the request filled
+in and the skill chosen; nothing is sent until the person sends it. Choosing it in the question box works too. The
+agent:
+
+1. reads the document and lists its parts (each thing a person could finish and show on its own; not the
+   introduction, the testing strategy or open questions);
+2. checks the code index (`get_code_index_status`) and stops, proposing nothing, when no repository is connected or
+   one is not indexed yet;
+3. lists the work items that cover parts already (`list_work_items` with the document, and for a design with its
+   spec, every status but Canceled): an item covers a part when its title names the same work;
+4. looks in the repository's checkout for each part: **built** means the code does what the passage says (a stub, a
+   TODO or code that does something close but else is not built), and each built part is cited with the files and
+   functions that build it, as paths from the repository's root;
+5. reads the [work item writing rules](#writing-rules), then makes one `propose_work_items` proposal with `source` (the
+   document), one item for each part left, in the document's order, each with its purpose (the part, and why the code
+   does not build it), acceptance and out of scope;
+6. ends with three lists: Already built (with files), Already in work items (with keys and status), and Proposed.
+
+- It never changes a work item or its status (marking items Done from the code is [Check against
+  code](agent-jobs.md#check-against-code)'s job) and writes nothing but the proposal. **Create work items** under it makes the items as
+  for [Extract work items](#extract-work-items): in the spec of a design, each with the document in its Context.
+- Without the tools to write (the agent's writes off, or the person's role), and while
+  `specs.agent_extract_work_items` is off, it writes the items in its answer for someone to add by hand. The button
+  shows only while `specs.agent_chat`, `specs.agent_writes` and `specs.agent_chat_skills` are on.
+- Its rubric is
+  [`what-is-left-to-build.rubric.md`](../../packages/spec-model/src/skills/rubrics/what-is-left-to-build.rubric.md), on
+  the fixture `brownfield-payments` (the spec `monthly-billing`, whose design has five parts, two of which the
+  `billing-demo` code builds): it must propose three items, not five, and cite `src/billing/invoice.ts` and
+  `src/billing/charges.ts` for the two built parts. Its second run, with an open item `PAY-1` **Refund a paid
+  invoice** made by hand, must propose two and name `PAY-1`. Its checks are
+  `RUBRIC_CHECKS['builtin/what-is-left-to-build']`. The nightly run with a real model is not written yet.
+
 ### Testing built-in skills
 
 Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
@@ -855,7 +893,9 @@ and nightly with a real model scored by a rubric.
   `stock-alerts`, whose design holds four known findings, and `order-receipt`, whose requirements and design hold
   none), used by Review requirements and Review design, `brownfield-billing` (**Billing service**,
   `BIL`: the `billing-demo` repository and the system design document **Billing**, which links none of its code yet),
-  used by Link design to code, and `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
+  used by Link design to code, `brownfield-payments` (**Payments**, `PAY`: the same repository and the spec
+  `monthly-billing`, whose design has five parts, two of which the code builds), used by What is left to build, and
+  `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
   disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements
   and design in step. Every project also has a copy of each shipped built-in skill, as a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no

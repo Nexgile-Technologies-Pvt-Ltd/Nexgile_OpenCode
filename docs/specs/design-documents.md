@@ -322,6 +322,12 @@ document to the code that implements it: …") and the project's copy of **Link 
 sent until the person sends it, with what they add. A project without its copy gets the request alone (**Add built-in
 skill** on the Skills tab brings the copy back). Beside it, **Link to code** is the path picker for one link by hand.
 
+**What is left to build.** Right after it, in the toolbar of a spec's design and of a feature document, for a person
+of the project who may write work items (Editor and up), while the same three switches are on. It opens the agent on a
+new chat about the document with the request filled in ("What is left to build of this document? …") and the
+project's copy of **What is left to build** chosen ([skills.md](skills.md#what-is-left-to-build)): the agent lists the
+parts the code already builds with their files and proposes work items only for the rest.
+
 ## Limits
 
 - 200 system design documents a project (not counting deleted ones).
