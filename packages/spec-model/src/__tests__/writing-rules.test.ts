@@ -50,8 +50,8 @@ describe('WRITING_RULES', () => {
       expect([...fm.description!].length).toBeLessThanOrEqual(MAX_SKILL_DESCRIPTION_CHARS);
       // the description says when to read the skill: the agent decides from it
       expect(fm.description).toMatch(/^How this project writes .+\. Read it before .+\.$/);
-      // front matter with the three keys the app reads, nothing else
-      expect(frontMatterOfMarkdown(skill.markdown)!.split('\n').map((l) => l.split(':')[0])).toEqual(['name', 'description', 'category']);
+      // front matter with the keys the app reads, nothing else (SSK-2.2: rules ties each to its own kind)
+      expect(frontMatterOfMarkdown(skill.markdown)!.split('\n').map((l) => l.split(':')[0])).toEqual(['name', 'description', 'category', 'rules']);
       expect(new TextEncoder().encode(skill.markdown).length).toBeLessThan(MAX_SKILL_BYTES / 16);
       // plain text: no control characters, no tags the agent's prompt uses to mark data
       expect(skill.markdown).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);

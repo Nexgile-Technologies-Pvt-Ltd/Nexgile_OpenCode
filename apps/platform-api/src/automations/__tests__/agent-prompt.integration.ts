@@ -31,7 +31,9 @@
  * commenters are refused, and see no arguments; a second decision answers 409; once no call waits the run's chat goes
  * on with the outcomes, within what is left of the cost limit, after the person's own answer if one streams; the run
  * ends with its last answer and the sum of the costs; a call past its 7 days answers 409 and expires the run
- * (`approval_expired`); a deleted chat, Pause all and the 20-call limit.
+ * (`approval_expired`); a deleted chat, Pause all and the 20-call limit. SSK-2.2: a suggestion is kept for a person only
+ * once the agent read the team's writing rules in its answer (`rules_not_read` before, nothing kept); the approved call
+ * is made as it was approved, though the rules were edited since.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -50,7 +52,7 @@ import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type
 import { agentChatEnvOf, configureAgentChat } from '../../specs/agent-chat/env.ts'
 import type { AgentChatEnv } from '../../specs/agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle } from '../../specs/agent-chat/turns.ts'
-import { startCollab, type CollabService } from '../../specs/collab/index.ts'
+import { applyServerChange, startCollab, type CollabService } from '../../specs/collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { createWorkItem } from '../../specs/work-items/service.ts'
 import { automationActionsOf } from '../actions/env.ts'
@@ -916,8 +918,21 @@ const runPage = (runId: string, who: Person = P.editor) => w.call(who, 'GET', `$
 const approve = (runId: string, callId: string, who: Person = P.editor) => w.call(who, 'POST', `${org()}/automation-runs/${runId}/pending-calls/${callId}/approve`, {})
 const reject = (runId: string, callId: string, who: Person = P.editor, body: Record<string, unknown> = {}) => w.call(who, 'POST', `${org()}/automation-runs/${runId}/pending-calls/${callId}/reject`, body)
 
+/**
+ * SSK-2.2: as an agent that read its project's skills in this answer (the writing rules a suggestion waits for, tested in
+ * the first test of pending calls and in test/skill-rules.integration.ts).
+ */
+async function readRules(messageId: string): Promise<void> {
+  await w.t.admin`
+    update spec_agent_chat_messages m set skill_reads = (
+      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d join spec_agent_chats c on c.project_id = d.project_id
+      where c.id = m.chat_id and d.kind = 'skill' and d.deleted_at is null)
+    where m.id = ${messageId}`
+}
+
 /** The agent's calls of Confirm tools, then its answer ends: the run waits. */
 async function waiting(run: StartedRun, calls: Array<[string, Record<string, unknown>]>, costUsd = 0.01): Promise<string[]> {
+  await readRules(run.messageId)
   const ids = await asAgent(run.turn, async (c) => {
     const out: string[] = []
     for (const [name, args] of calls) {
@@ -959,6 +974,11 @@ describe('pending calls (AUTO-1.2)', () => {
     expect(question!.text).toMatch(/wait for a person's approval in this automation: call them as usual[^\n]*suggest_spec_change/)
 
     const callId = await asAgent(run.turn, async (c) => {
+      // SSK-2.2: a call is kept for a person only once the agent read the team's design rules in this answer
+      const unread = await tool(c, 'suggest_spec_change', { ...suggestion(p), requestId: 'agent-request-0000' })
+      expect([codeOf(unread), unread.structuredContent.details?.skills?.map((k: { name: string }) => k.name)]).toEqual(['rules_not_read', ['design-writing-rules']])
+      expect(await callsOf(run.runId)).toEqual([])
+      expect(codeOf(await tool(c, 'read_skill', { project: p.key, skill: 'design-writing-rules' }))).toBeNull()
       const held = await tool(c, 'suggest_spec_change', { ...suggestion(p), requestId: 'agent-request-0001' })
       expect(codeOf(held)).toBe('needs_person')
       const id = held.structuredContent.details.pendingCallId as string
@@ -1002,6 +1022,12 @@ describe('pending calls (AUTO-1.2)', () => {
     }
     expect((await approve(run.runId, Bun.randomUUIDv7())).status).toBe(404)
 
+    // the team edits its design rules meanwhile: the person approves the change as it is, which the rules do not hold
+    const rulesId = ((await w.t.admin`select id from spec_documents where project_id = ${p.id} and skill_source = 'writing-rules/design'`) as Array<{ id: string }>)[0]!.id
+    const revision = async () => Number(((await w.t.admin`select revision::text as r from spec_documents where id = ${rulesId}`) as Array<{ r: string }>)[0]!.r)
+    const before = await revision()
+    await applyServerChange(A, rulesId, { kind: 'api', actorUserId: P.owner.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${adapter.toMarkdown(doc, kind).trimEnd()}\n\nName every timer.\n`, kind, 'server'))
+    await until(revision, (r) => r > before, 10_000, 'the edited rules')
     // the run-as person approves: the suggestion is made as the automation's, on the turn that asked
     const ok = await approve(run.runId, callId)
     expect(ok.status).toBe(200)
@@ -1213,6 +1239,7 @@ describe('pending calls (AUTO-1.2)', () => {
     const p = await project()
     const a = await automation(p.id, { name: 'Many suggestions', action: agentPrompt() })
     const run = await started((await runNow(a.id)).id)
+    await readRules(run.messageId)
     await asAgent(run.turn, async (c) => {
       for (let i = 0; i < 20; i++) expect(codeOf(await tool(c, 'suggest_spec_change', suggestion(p, `${i + 16} idle minutes`)))).toBe('needs_person')
       const over = await tool(c, 'suggest_spec_change', suggestion(p, '99 idle minutes'))

@@ -531,7 +531,7 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: async (s, who) => {
       const copy = await designRulesOf(s.projectId)
-      return withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${copy.id}/builtin/keep`, { version: 2 }))
+      return withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${copy.id}/builtin/keep`, { version: DESIGN_NEWER }))
     },
   },
   // SPC-09 system design documents and links (the rest of their cases: src/specs/design-docs/__tests__/design-docs.integration.ts)
@@ -941,12 +941,15 @@ async function anExport(s: Scene): Promise<string> {
 }
 
 /** The document's current revision (a restore names the one the person saw). */
+/** The design writing rules' version one above the shipped one (SSK-2.2 shipped 2). */
+const DESIGN_NEWER = BUILTIN_SKILLS.find((skill) => skill.source === 'writing-rules/design')!.version + 1
 /**
- * SSK-3.1: the shipped catalogue with the design writing rules at version 2 and a skill `builtin/plan` no project has
- * yet, for the length of one call: what Update, Keep mine and Add built-in skill need to answer 200 and 201.
+ * SSK-3.1: the shipped catalogue with the design writing rules one version newer ({@link DESIGN_NEWER}) and a skill
+ * `builtin/plan` no project has yet, for the length of one call: what Update, Keep mine and Add built-in skill need to
+ * answer 200 and 201.
  */
 const NEWER_BUILTINS: readonly BuiltinSkill[] = [
-  ...BUILTIN_SKILLS.map((skill) => (skill.source === 'writing-rules/design' ? { ...skill, version: 2 } : skill)),
+  ...BUILTIN_SKILLS.map((skill) => (skill.source === 'writing-rules/design' ? { ...skill, version: DESIGN_NEWER } : skill)),
   {
     source: 'builtin/plan',
     name: 'plan',

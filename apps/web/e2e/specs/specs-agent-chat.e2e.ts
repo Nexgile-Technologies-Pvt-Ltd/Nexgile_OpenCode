@@ -45,6 +45,9 @@
  *   with **👍 Useful** by keyboard: the thread is resolved, says "Rated useful by …", keeps the keyboard on **Reopen**,
  *   and the API holds the rating with the skill. The owner reads 1 Useful for the skill on the Skills page; a Viewer
  *   sees neither the thumbs nor the counts. axe on the thread and the section.
+ * - SSK-2.2: the scripted turns of EDT-1.2, EDT-1 and AGT-2, which write in kinds of documents other than the one the
+ *   chat is open on, first read those kinds' writing rules with `read_skill`, as the prompt tells the agent to;
+ *   without it the write is refused (`rules_not_read`, tested in platform-api's turns.integration.ts).
  *
  * Each run prints one `[sag-09]` line with the times it measured (for the issue's closing comment).
  */
@@ -214,6 +217,24 @@ async function statusAs(team: SpecsTeam, email: string, run: (c: ReturnType<type
   } catch (error) {
     return (error as { status?: number }).status ?? -1
   }
+}
+
+/**
+ * SSK-2.2: before a turn suggests in or proposes a kind of document other than the one the chat is open on (whose
+ * writing rules come in the prompt), it reads that kind's writing rules with read_skill, or the write is refused with
+ * `rules_not_read`. A scripted turn so reads them in its first step and writes in its second: the step is how many of
+ * the model's own messages with tool calls the request already holds.
+ */
+function modelStep(body: unknown): number {
+  const messages = ((body as { messages?: Array<{ role?: string; tool_calls?: unknown[] }> })?.messages ?? [])
+  return messages.filter(m => m?.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0).length
+}
+
+const WRITING_RULES = ['requirements-writing-rules', 'design-writing-rules', 'work-item-writing-rules']
+
+function readRules(body: unknown, project: string, ...skills: string[]) {
+  const name = offeredToolName(body, /read_skill$/)
+  return name ? { toolCalls: skills.map(skill => ({ name, arguments: { project, skill } })) } : { content: 'read_skill was not offered.' }
 }
 
 test.describe('Ask the agent with runner containers', () => {
@@ -442,11 +463,14 @@ test.describe('Ask the agent with runner containers', () => {
       if (!JSON.stringify(body?.messages ?? []).includes(CHANGES_QUESTION)) return undefined
       suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
       commentTool ??= offeredToolName(body, /comment_on_document$/)
-      if (lastMessageRole(body) === 'tool') {
-        toolResults = toolResultTexts(body)
+      if (lastMessageRole(body) === 'tool' && modelStep(body) >= 2) {
+        toolResults = toolResultTexts(body).slice(WRITING_RULES.length)
         return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks, and asked one question.' }
       }
-      if (lastMessageRole(body) !== 'user' || !suggestTool || !commentTool || !docs.tasks) return undefined
+      if (!suggestTool || !commentTool || !docs.tasks) return undefined
+      // SSK-2.2: the writing rules of the three kinds first (those of the open document come with the question too)
+      if (lastMessageRole(body) === 'user') return readRules(body, 'EC', ...WRITING_RULES)
+      if (lastMessageRole(body) !== 'tool' || modelStep(body) !== 1) return undefined
       const suggest = (document: string, exact: string, text: string, n: number) => ({ name: suggestTool!, arguments: { document, kind: 'replace', quote: { exact }, text, note: 'The lock is 15 minutes now.', requestId: `edt12-suggest-${n}` } })
       return {
         toolCalls: [
@@ -560,8 +584,12 @@ test.describe('Ask the agent with runner containers', () => {
     const model = await scriptedModel(body => {
       if (!JSON.stringify(body?.messages ?? []).includes(CHANGES_QUESTION)) return undefined
       suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
-      if (lastMessageRole(body) === 'tool') return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks.' }
-      if (lastMessageRole(body) !== 'user' || !suggestTool || !docs.tasks) return undefined
+      if (lastMessageRole(body) === 'tool' && modelStep(body) >= 2) return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks.' }
+      if (!suggestTool || !docs.tasks) return undefined
+      // SSK-2.2: the writing rules of the three kinds first (the chat is open on the design: its rules come with the
+      // question too, the requirements' and the tasks' do not)
+      if (lastMessageRole(body) === 'user') return readRules(body, 'EA', ...WRITING_RULES)
+      if (lastMessageRole(body) !== 'tool' || modelStep(body) !== 1) return undefined
       const suggest = (document: string, exact: string, text: string, n: number) => ({ name: suggestTool!, arguments: { document, kind: 'replace', quote: { exact }, text, note: 'The lock is 15 minutes now.', requestId: `edt1-suggest-${n}` } })
       return {
         toolCalls: [
@@ -798,8 +826,11 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     const model = await scriptedModel(body => {
       if (!JSON.stringify(body?.messages ?? []).includes(AUDIT_QUESTION)) return undefined
       for (const t of (body as { tools?: Array<{ function?: { name?: string }; name?: string }> })?.tools ?? []) offered.add(t.function?.name ?? t.name ?? '')
-      if (lastMessageRole(body) === 'tool') return { content: 'I suggested an audit logging requirement in the three specs, asked about retention, and proposed a design and a delete.' }
-      if (lastMessageRole(body) !== 'user' || docs.length < 3 || !itemKey) return undefined
+      if (lastMessageRole(body) === 'tool' && modelStep(body) >= 2) return { content: 'I suggested an audit logging requirement in the three specs, asked about retention, and proposed a design and a delete.' }
+      if (docs.length < 3 || !itemKey) return undefined
+      // SSK-2.2: the design's writing rules first, for the proposed design (the requirements' come with the question)
+      if (lastMessageRole(body) === 'user') return readRules(body, 'AW', 'design-writing-rules')
+      if (lastMessageRole(body) !== 'tool' || modelStep(body) !== 1) return undefined
       const name = (tool: string) => offeredToolName(body, new RegExp(`${tool}$`))
       const [suggest, comment, propose, remove] = [name('suggest_spec_change'), name('comment_on_document'), name('propose_document'), name('propose_delete')]
       if (!suggest || !comment || !propose || !remove) return { content: 'The write tools were not offered.' }

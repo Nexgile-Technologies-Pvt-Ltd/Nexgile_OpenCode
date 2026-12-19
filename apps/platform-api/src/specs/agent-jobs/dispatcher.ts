@@ -263,7 +263,14 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         const specsTools = await specsToolsOf(env, tx, job)
         // GRN-6.2: a draft or refine is asked where it had to guess while `specs.agent_job_guesses` is on for the person who asked
         const guesses = Boolean(kind.takesSources && job.requestedBy && env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy }))
-        plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0, specsTools, sources: await sourcesOf(env, tx, job, specsTools), guesses })
+        plan = await kind.buildRequest(tx, job, {
+          repositoryAvailable: facts.repositoryIds.length > 0,
+          specsTools,
+          sources: await sourcesOf(env, tx, job, specsTools),
+          guesses,
+          // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
+          skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
+        })
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err

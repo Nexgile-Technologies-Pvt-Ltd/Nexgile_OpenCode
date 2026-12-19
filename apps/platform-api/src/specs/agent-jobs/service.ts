@@ -77,7 +77,7 @@ export interface AgentJobsEnv {
    * and when the answer arrives.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -226,6 +226,11 @@ export interface AgentJobBuildContext {
   sources?: { sources: SpecAgentSource[]; unavailable: number } | null
   /** GRN-6.2: the prompt asks where the agent had to guess (`specs.agent_job_guesses` on for the person who asked). */
   guesses?: boolean
+  /**
+   * SSK-2.2: the team's writing rules go into the prompt (the skills tied to the target's kind of writing, read as the
+   * person who asked); false while `specs.skill_rules` is off for the organisation and that person.
+   */
+  skillRules?: boolean
 }
 
 /**

@@ -37,6 +37,11 @@
  * off, the spec deleted or a criterion gone meanwhile refuse it and make nothing; the kill switch
  * `specs.agent_test_cases` keeps the tool out of the prompt and the token's list (the corner cases of the tool are in
  * test/mcp-agent-writes.integration.ts).
+ * SSK-2.2: a question about a document carries the text of the skills tied to its kind before the chosen skill and the
+ * question, read again as the person, and its answer holds them as read (a suggestion on that document needs no
+ * read_skill; one on a design document answers rules_not_read until the scripted model reads the design rules); an
+ * edited rules skill reaches the next turn as it is now; the instructions name the skills tied to each kind with the
+ * write tools only; a product document carries none; the kill switch `specs.skill_rules` leaves both out.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -55,7 +60,7 @@ import { createOAuthVerifier } from '../../../modules/oauth/verify.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
-import { startCollab } from '../../collab/index.ts'
+import { applyServerChange, startCollab } from '../../collab/index.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem } from '../../work-items/service.ts'
@@ -88,7 +93,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -245,7 +250,9 @@ beforeAll(async () => {
             ? flags.skills
             : key === 'specs.tests'
               ? flags.tests
-              : flags.chat,
+              : key === 'specs.skill_rules'
+                ? flags.rules
+                : flags.chat,
     startTurn: (t) => turns.start(env, t),
     stopTurn: (t) => turns.stop(env, t),
   }
@@ -278,6 +285,7 @@ beforeEach(() => {
   flags.skills = true
   flags.testCases = true
   flags.tests = true
+  flags.rules = true
   turnDeps.graceMs = 30_000
   turnDeps.promptMaxChars = undefined
   cfg.chatTimeoutMs = 60_000
@@ -459,7 +467,9 @@ describe('a turn on the runner', () => {
     expect(req!.prompt).not.toContain(POISON)
     expect(req!.promptWithoutTools).toContain(AGENT_CHAT_TOOLS_UNREACHABLE_NOTE)
     expect(req!.promptWithoutTools).toContain(POISON)
-    expect(req!.followUp).toBe('Which requirement covers sign-in? SECRET-QUESTION-M2')
+    // SSK-2.2: the first question about a requirements document carries the team's requirements rules in each message
+    expect(req!.followUp.startsWith("## The team's writing rules for this document")).toBe(true)
+    expect(req!.followUp.endsWith('## The question\n\nWhich requirement covers sign-in? SECRET-QUESTION-M2\n')).toBe(true)
     expect(req!.mcp?.url).toBe(MCP_URL)
     expect(req!.maxCostUsd).toBe(0.5)
     expect(req!.timeoutMs).toBe(60_000)
@@ -760,7 +770,11 @@ describe('AGT-2: with specs.agent_writes on', () => {
     expect(req.prompt).toContain('The person confirms before anything is deleted.')
     const client = await mcpClient(token)
     try {
-      const doc = (await client.callTool({ name: 'propose_document', arguments: { type: 'system_design', title: 'Billing service', scope: 'service', markdown: '## Billing\n\nMonthly invoices.\n\n## Retries\n\nThree times, a day apart.\n', summary: 'A design for billing' } })) as { isError?: boolean; structuredContent?: unknown }
+      const propose = () => client.callTool({ name: 'propose_document', arguments: { type: 'system_design', title: 'Billing service', scope: 'service', markdown: '## Billing\n\nMonthly invoices.\n\n## Retries\n\nThree times, a day apart.\n', summary: 'A design for billing' } }) as Promise<{ isError?: boolean; structuredContent?: Record<string, unknown> }>
+      // SSK-2.2: a design is proposed once the team's design rules are read in this answer
+      expect((await propose()).structuredContent).toMatchObject({ code: 'rules_not_read', details: { action: 'design.write', skills: [{ name: 'design-writing-rules' }] } })
+      expect(((await client.callTool({ name: 'read_skill', arguments: { project: 'AGT', skill: 'design-writing-rules' } })) as { isError?: boolean }).isError).toBeFalsy()
+      const doc = await propose()
       expect(doc.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'document' } })
       const del = (await client.callTool({ name: 'propose_delete', arguments: { item: key, summary: 'It duplicates AGT-1' } })) as { isError?: boolean; structuredContent?: unknown }
       expect(del.structuredContent).toEqual({ proposal: { id: 'p2', kind: 'delete' } })
@@ -1071,7 +1085,9 @@ describe('AGT-1: what the person is looking at', () => {
   test('a session that holds the chat is told what the person looks at only when it changed since their last question', async () => {
     const chatId = await newChat(P.editor, { context: { kind: 'document', documentId: docId } })
     const first = await asked(chatId, 'First question')
-    expect(first.followUp).toBe('First question')
+    // SSK-2.2: with the team's requirements rules first (a session that holds the chat gets them once, below)
+    expect(first.followUp.startsWith("## The team's writing rules for this document")).toBe(true)
+    expect(first.followUp.endsWith('## The question\n\nFirst question\n')).toBe(true)
     // the same context: the question alone
     expect((await asked(chatId, 'Same place', { context: { kind: 'document', documentId: docId } })).followUp).toBe('Same place')
     // another page: what it is, then the question
@@ -1918,5 +1934,173 @@ describe('TST-2.1: the agent drafts test cases', () => {
     const readOnly = await draftTurn(P.editor, [])
     expect(readOnly.req.prompt).not.toContain('propose_test_cases')
     expect(readOnly.names).not.toContain('propose_test_cases')
+  })
+})
+
+// ── SSK-2.2: skill rules ────────────────────────────────────────────────────
+
+describe('SSK-2.2: the writing rules in a turn', () => {
+  const R = { requirementsId: '', designId: '', designDocId: '', productDocId: '', chosenId: '' }
+  const TERMINOLOGY = kept(`Every requirement has a Terminology section. TERMS-${Date.now().toString(36)}`)
+
+  const readsOf = async (messageId: string) => ((await w.t.admin`select skill_reads as r from spec_agent_chat_messages where id = ${messageId}`) as Array<{ r: Record<string, number> | null }>)[0]!.r
+  const revisionOf = async (id: string) => Number(((await w.t.admin`select revision::text as r from spec_documents where id = ${id}`) as Array<{ r: string }>)[0]!.r)
+  const collabOn = () =>
+    startCollab({
+      db: w.t.db,
+      config: { ...api.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 },
+      logger: w.deps.logger,
+      authenticator: api.deps.authenticator,
+      audit: w.deps.auditSink,
+      now: () => Date.now(),
+      webSockets: new WebSocketRouteRegistry(),
+      flags: w.deps.flags,
+    })
+
+  beforeAll(async () => {
+    const bySource = async (source: string) => ((await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = ${source} and deleted_at is null`) as Array<{ id: string }>)[0]!.id
+    R.requirementsId = await bySource('writing-rules/requirements')
+    R.designId = await bySource('writing-rules/design')
+    R.designDocId = ((await w.t.admin`select d.id from spec_documents d join spec_documents r on r.spec_id = d.spec_id where r.id = ${docId} and d.kind = 'design'`) as Array<{ id: string }>)[0]!.id
+    const product = await envApp.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/documents`, { kind: 'product', name: 'pricing', title: 'Pricing' })
+    if (product.status !== 201) throw new Error(`product: ${product.status} ${product.text}`)
+    R.productDocId = product.body.id as string
+    const chosen = await envApp.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/documents`, {
+      kind: 'skill',
+      name: 'tighten-requirements',
+      title: 'Tighten requirements',
+      markdown: '---\nname: tighten-requirements\ndescription: "Tighten a requirements document"\ncategory: requirements\n---\n\n# Tighten\n\nMake each criterion testable.\n',
+    })
+    if (chosen.status !== 201) throw new Error(`skill: ${chosen.status} ${chosen.text}`)
+    R.chosenId = chosen.body.id as string
+  })
+
+  async function asked(chatId: string, text: string, extra: Record<string, unknown> = {}): Promise<SpecAgentChatRequest> {
+    const s = await sent(P.editor, chatId, text, api, extra)
+    const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    await ended(s.messageId)
+    return req!
+  }
+
+  test("a question about a requirements document carries the team's requirements rules before the chosen skill and the question, in every message; its answer holds them as read", async () => {
+    const chatId = await newChat(P.editor, { context: { documentId: docId } })
+    const req = await asked(chatId, 'Tighten the sign-in requirements', { skillId: R.chosenId })
+    for (const prompt of [req.prompt, req.followUp, req.promptWithoutTools]) {
+      const at = prompt.indexOf("## The team's writing rules for this document")
+      expect(at).toBeGreaterThan(-1)
+      expect(at).toBeLessThan(prompt.indexOf('## The skill the person chose'))
+      expect(prompt.indexOf('## The skill the person chose')).toBeLessThan(prompt.indexOf('## The question\n\nTighten the sign-in requirements'))
+      const section = prompt.slice(at, prompt.indexOf('## The skill the person chose'))
+      expect(section).toContain('The question is about a requirements document, and the team tied the skill below to writing that kind of document.')
+      expect(section).toContain('<skill name="requirements-writing-rules" title="Requirements writing rules">')
+      // the text without its front matter, and only the rules of this kind
+      expect(section).not.toContain('rules: [')
+      expect(section).not.toContain('design-writing-rules')
+      expect(section.split('</skill>')).toHaveLength(2)
+    }
+    // without the write tools, the instructions hold the agent to nothing
+    expect(req.prompt).not.toContain('## Writing rules')
+    expect(await readsOf(req.messageId)).toEqual({ [R.requirementsId]: await revisionOf(R.requirementsId) })
+    // a design document's question carries the design rules
+    const design = await asked(await newChat(P.editor, { context: { documentId: R.designDocId } }), 'Is the design complete?')
+    expect(design.prompt).toContain('<skill name="design-writing-rules" title="Design writing rules">')
+    expect(design.prompt).not.toContain('<skill name="requirements-writing-rules"')
+    expect(await readsOf(design.messageId)).toEqual({ [R.designId]: await revisionOf(R.designId) })
+  })
+
+  test('criterion 4 through a turn: with the write tools, a suggestion on the requirements document asked about needs no read; one on the design document answers rules_not_read until the model reads the design rules', async () => {
+    flags.writes = true
+    let token = ''
+    let release: () => void = () => {}
+    script = (t) => {
+      token = t.req.mcp!.token
+      release = () => t.push({ kind: 'done', text: 'Two suggestions.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 3 } })
+    }
+    const collab = await collabOn()
+    try {
+      await applyServerChange(A, R.designDocId, { kind: 'api', actorUserId: P.owner.userId, ref: 'ssk-2-2-test' }, ({ doc, adapter, kind }) =>
+        adapter.applyMarkdown(doc, '# Design Document: Sign-in\n\n## Overview\n\nThe code is checked against the session store.\n', kind, 'ssk-2-2-test'),
+      )
+      const chatId = await newChat(P.editor, { context: { documentId: docId } })
+      const s = await sent(P.editor, chatId, 'Tighten sign-in and its design.')
+      await until(() => token, Boolean, 5000, 'the token')
+      const req = requests.find((r) => r.messageId === s.messageId)!
+      expect(req.prompt).toContain('## Writing rules')
+      expect(req.prompt).toContain('- Requirements (a requirements document, the Expected Behaviour of a bug report, a new spec): `requirements-writing-rules` ("Requirements writing rules").')
+      expect(req.prompt).toContain('- Designs (a design document or a system design document): `design-writing-rules` ("Design writing rules").')
+      expect(req.prompt).toContain("- Work items (new work items or their titles, and a spec's task list): `work-item-writing-rules`")
+      expect(req.promptWithoutTools).not.toContain('## Writing rules')
+      const client = await mcpClient(token)
+      try {
+        type Called = { isError?: boolean; structuredContent?: Record<string, unknown> }
+        const suggest = (document: string, exact: string, text: string) => client.callTool({ name: 'suggest_spec_change', arguments: { document, kind: 'insert', quote: { exact }, text, note: 'Firmer' } }) as Promise<Called>
+        const onRequirements = await suggest(docId, 'one-time code', ' of six digits')
+        expect(onRequirements.isError ? onRequirements.structuredContent : null).toBeNull()
+        const refused = await suggest(R.designDocId, 'session store', ' (Redis)')
+        expect(refused.structuredContent).toMatchObject({ code: 'rules_not_read', details: { action: 'design.write', skills: [{ name: 'design-writing-rules', title: 'Design writing rules' }] } })
+        expect(String(refused.structuredContent!.message)).toContain('call read_skill for "design-writing-rules"')
+        expect(Number(((await w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${R.designDocId} and source_ref->>'agentChatMessageId' = ${s.messageId}`) as Array<{ n: number }>)[0]!.n)).toBe(0)
+        const read = (await client.callTool({ name: 'read_skill', arguments: { project: 'AGT', skill: 'design-writing-rules' } })) as Called
+        expect(read.isError).toBeFalsy()
+        const after = await suggest(R.designDocId, 'session store', ' (Redis)')
+        expect(after.isError ? after.structuredContent : null).toBeNull()
+      } finally {
+        await client.close()
+        release()
+      }
+      expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
+      expect(await readsOf(s.messageId)).toEqual({ [R.requirementsId]: await revisionOf(R.requirementsId), [R.designId]: await revisionOf(R.designId) })
+      expect(Number(((await w.t.admin`select count(*)::int as n from spec_suggestions where source_ref->>'agentChatMessageId' = ${s.messageId}`) as Array<{ n: number }>)[0]!.n)).toBe(2)
+    } finally {
+      await collab.close()
+    }
+  })
+
+  test('criteria 3 and 5 in a chat: once the team adds a rule to the requirements writing rules, the next question carries it as it is now, and holds the new revision as read', async () => {
+    const chatId = await newChat(P.editor, { context: { documentId: docId } })
+    const first = await asked(chatId, 'Read the requirements')
+    // a session that holds the chat had the rules with the last answer: the next message does not repeat them
+    const second = await asked(chatId, 'And again')
+    expect(second.followUp).toBe('And again')
+    expect(second.prompt).toContain('<skill name="requirements-writing-rules"')
+    expect(await readsOf(second.messageId)).toEqual(await readsOf(first.messageId))
+    const before = await revisionOf(R.requirementsId)
+    const collab = await collabOn()
+    try {
+      const markdown = ((await w.t.admin`select markdown from spec_documents where id = ${R.requirementsId}`) as Array<{ markdown: string }>)[0]!.markdown
+      await applyServerChange(A, R.requirementsId, { kind: 'api', actorUserId: P.owner.userId, ref: 'ssk-2-2-test' }, ({ doc, adapter, kind }) =>
+        adapter.applyMarkdown(doc, `${markdown.trimEnd()}\n\n## Terminology\n\n${TERMINOLOGY}\n`, kind, 'ssk-2-2-test'),
+      )
+    } finally {
+      await collab.close()
+    }
+    const now = await until(() => revisionOf(R.requirementsId), (r) => r > before, 5000, 'the new revision')
+    // the same chat: the edited rules, in the follow-up too, since the session had the earlier version
+    const req = await asked(chatId, 'Write the requirements again')
+    for (const prompt of [req.prompt, req.followUp, req.promptWithoutTools]) {
+      expect(prompt).toContain(TERMINOLOGY)
+      expect(prompt.indexOf(TERMINOLOGY)).toBeLessThan(prompt.indexOf('</skill>'))
+    }
+    expect(await readsOf(req.messageId)).toEqual({ [R.requirementsId]: now })
+    // an answer that failed held nothing for the session: the next message carries the rules again
+    await w.t.admin`update spec_agent_chat_messages set status = 'failed', error_code = 'turn_failed' where id = ${req.messageId}`
+    expect((await asked(chatId, 'Once more')).followUp).toContain(TERMINOLOGY)
+  })
+
+  test('a product document carries no rules; with specs.skill_rules or specs.agent_chat_skills off, no rules, no list and nothing read', async () => {
+    flags.writes = true
+    const product = await asked(await newChat(P.editor, { context: { documentId: R.productDocId } }), 'Summarise the pricing')
+    expect(product.prompt).not.toContain("## The team's writing rules for this document")
+    expect(product.prompt).toContain('## Writing rules')
+    expect(await readsOf(product.messageId)).toBeNull()
+    for (const off of ['rules', 'skills'] as const) {
+      flags[off] = false
+      const req = await asked(await newChat(P.editor, { context: { documentId: docId } }), `Tighten it with ${off} off`)
+      expect(req.prompt).not.toContain("## The team's writing rules for this document")
+      expect(req.prompt).not.toContain('## Writing rules')
+      expect(req.prompt).not.toContain('<skill name="requirements-writing-rules"')
+      expect(await readsOf(req.messageId)).toBeNull()
+      flags[off] = true
+    }
   })
 })

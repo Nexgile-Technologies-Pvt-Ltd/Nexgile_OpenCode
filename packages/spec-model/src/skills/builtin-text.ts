@@ -2,7 +2,8 @@
  * SSK-3: the `version` key of a skill Nexgile ships. A file of the catalogue (`writing-rules/*.md`, `builtin/*.md`)
  * says its version in its front matter (`version: 2`, a positive integer, raised whenever its text changes); a
  * project's copy records the version in `spec_documents.skill_source_version` instead, so its text holds only the
- * three keys a skill has (`name`, `description`, `category`) and nobody's edit changes what the server compares.
+ * keys a skill has (`name`, `description`, `category`, and SSK-2.2's `rules`) and nobody's edit changes what the server
+ * compares.
  */
 import { frontMatterOfMarkdown } from '../steering/front-matter-rules.ts';
 

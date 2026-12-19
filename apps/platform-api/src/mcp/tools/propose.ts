@@ -13,12 +13,18 @@
  * TST-2 adds `propose_test_cases`: Draft test cases a person creates with **Create drafts**. Unlike the others it is
  * not refused for a role that may not apply it (a Commenter's or Viewer's chat drafts them too, for someone who may);
  * its answer then tells the agent to say so.
+ * SSK-2.2: a proposal that writes a kind of item with skill rules answers `rules_not_read` (after the other checks)
+ * until the turn read the current version of every skill tied to that kind (turn-rules.ts): a new spec is its
+ * requirements (or bug report), a system design document is a design, a note is knowledge, work items are work items,
+ * a new title is of the kind it names (a design document, a work item), and drafted test cases are test cases. A move
+ * or a deletion writes no content.
  */
 import type { OrgTx } from '@nexgile/db'
 import { checkTestCaseFields, knowledgeNameProblem, PROJECT_DOC_NAME_PATTERN, WORK_ITEM_LIMITS, type AgentChatProposal, type AgentChatProposedTestCase } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { addTurnProposal, findProposalTarget, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
@@ -29,6 +35,7 @@ import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { criteriaTextOf } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
+import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -120,6 +127,15 @@ async function checkRight(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, act
 
 const notInProject = (what: string) => new McpToolFailure('not_found', `${what} was not found in the project of this chat, or you cannot open it.`)
 
+/** SSK-2.2: the kind of writing each type of new document is (a spec starts with its requirements or bug report). */
+const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = {
+  spec: 'requirements.write',
+  system_design: 'design.write',
+  note: 'knowledge.write',
+  product: null,
+  steering: null,
+}
+
 export const proposeDocumentTool = defineSpecsTool('propose_document', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_document')
   const sections = agentChatDocumentSections(input.markdown)
@@ -127,6 +143,12 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     throw new McpToolFailure('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}. Merge some, or propose more than one document.`)
   }
   return propose(deps, ctx, 'propose_document', place, async (tx) => {
+    const made = await documentProposal(tx)
+    await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
+    return made
+  })
+
+  async function documentProposal(tx: OrgTx): Promise<NewAgentChatProposal> {
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }
     if (input.type === 'note') {
       const problem = knowledgeNameProblem(input.title)
@@ -151,7 +173,7 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
       select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}`
     if (taken.length > 0) throw new McpToolFailure('invalid_input', `name: the project has a document named "${name}". Choose another name.`)
     return { ...base, documentType: input.type, name, specType: null, flow: null, scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null }
-  })
+  }
 })
 
 export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async (deps, input, ctx) => {
@@ -169,6 +191,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       ...(i.purpose?.trim() ? { purpose: i.purpose.trim() } : {}),
       ...(i.type ? { type: i.type } : {}),
     }))
+    await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
     return { kind: 'work_items', summary: input.summary, specId, items }
   })
 })
@@ -190,11 +213,20 @@ function targetRefOf(input: { spec?: string | undefined; document?: string | und
   return { ref: { type: 'comment', id: input.comment ?? '' }, what: `A comment ${input.comment ?? ''} that you made` }
 }
 
+/** SSK-2.2: the kind of writing a new title is: a work item's, or a project document's by its kind (a spec's title is none). */
+async function renameRuleOf(tx: OrgTx, target: { type: string; id: string }): Promise<SkillRuleAction | null> {
+  if (target.type === 'work_item') return 'work_items.write'
+  if (target.type !== 'document') return null
+  const rows = await tx.named('mcp.propose.document_kind')<{ kind: string }>`select kind from spec_documents where org_id = ${tx.orgId} and id = ${target.id}`
+  return rows[0] ? skillRuleActionOfKind(rows[0].kind) : null
+}
+
 export const proposeRenameTool = defineSpecsTool('propose_rename', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_rename')
   const { ref, what } = targetRefOf(input)
   return propose(deps, ctx, 'propose_rename', place, async (tx) => {
     const target = await checkedTarget(deps, ctx, tx, place, 'rename', ref, what)
+    await requireRulesRead(deps, ctx, tx, place.projectId, await renameRuleOf(tx, target))
     return { kind: 'rename', summary: input.summary, target, title: input.title }
   })
 })
@@ -275,7 +307,11 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
     place,
     async (tx) => {
       if (!(await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.read'))) throw notInProject('The project of this chat')
-      if (input.spec === undefined) return { kind: 'test_cases', summary: input.summary, specId: null, specTitle: null, cases }
+      // SSK-2.2: test cases are drafted once the team's rules for test cases are read in this answer
+      if (input.spec === undefined) {
+        await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
+        return { kind: 'test_cases', summary: input.summary, specId: null, specTitle: null, cases }
+      }
       const spec = await findSpec(tx, place.projectId, input.spec)
       if (!spec) throw notInProject(`The spec ${input.spec}`)
       const known = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
@@ -288,6 +324,7 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
         const listed = ids.length === 0 ? 'it has no acceptance criteria yet' : `its criteria are ${ids.slice(0, 200).join(', ')}${ids.length > 200 ? ', …' : ''}`
         throw new McpToolFailure('invalid_input', `criteria: ${unknown.slice(0, 20).join(', ')} ${unknown.length === 1 ? 'is not a criterion' : 'are not criteria'} of the spec ${spec.slug} (${listed}). Correct them and propose again: nothing was proposed.`)
       }
+      await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
       return { kind: 'test_cases', summary: input.summary, specId: spec.id, specTitle: [...spec.title].slice(0, 300).join(''), cases }
     },
     async (tx) =>

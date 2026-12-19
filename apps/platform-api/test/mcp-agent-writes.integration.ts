@@ -25,6 +25,8 @@
  * retried, another project, a Viewer's and a Commenter's turn, every caller but a turn, the kill switches
  * `specs.agent_writes` and `specs.tests`, an ended answer, the input's limits and 10 bugs an answer); the bug itself is
  * tested in testing/__tests__/test-bugs.integration.ts.
+ * SSK-2.2: each turn here holds its project's skills as read, as a turn whose prompt carried them (the writing rules
+ * are tested in test/skill-rules.integration.ts).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -153,7 +155,20 @@ async function turnOf(who: { userId: string }, opts: { projectId?: string; scope
     turn: { chatId, messageId },
   })
   tokens.push(issued.accessToken)
+  await readRules(projectId, messageId)
   return { chatId, messageId, token: issued.accessToken }
+}
+
+/**
+ * SSK-2.2: as a turn whose prompt carried them, the answer holds the project's skills as read at their revisions, so
+ * that this file's writes are not held by the writing rules (test/skill-rules.integration.ts tests those).
+ */
+async function readRules(projectId: string, messageId: string): Promise<void> {
+  await w.t.admin`
+    update spec_agent_chat_messages set skill_reads = (
+      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
+      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null)
+    where id = ${messageId}`
 }
 
 async function connect(token: string, via: Pick<WorldApp, 'fetch'> = app): Promise<Client> {
@@ -1135,6 +1150,7 @@ async function nextTurn(turn: Turn, who: { userId: string }): Promise<Turn> {
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${turn.chatId}, 'agent', 'streaming', 0.5)`
   const issued = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId: f.project.id, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId: turn.chatId, messageId } })
   tokens.push(issued.accessToken)
+  await readRules(f.project.id, messageId)
   return { chatId: turn.chatId, messageId, token: issued.accessToken }
 }
 

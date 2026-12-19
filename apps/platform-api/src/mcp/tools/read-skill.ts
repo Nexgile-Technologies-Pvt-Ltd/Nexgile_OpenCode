@@ -11,9 +11,13 @@
  * - The text says that a skill is the team's instructions, within the rules the agent was given: it widens no tool,
  *   right or source (the allow-list, the token's scopes and the person's role decide those, as for any call).
  * - The audit event and logs carry ids and codes, never the skill's text.
+ * - SSK-2.2: with a token bound to a turn, the call that returns the end of the skill's text (the whole skill in one
+ *   page, or its last page) records the skill's revision as read on the turn's answer (agent-chat/skill-rules.ts), which
+ *   the turn's writes of a kind the skill is tied to wait for (mcp/turn-rules.ts).
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
+import { recordSkillRead } from '../../specs/agent-chat/skill-rules.ts'
 import { projectSkill, recordSkillUse } from '../../specs/agent-chat/skills.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
@@ -37,10 +41,12 @@ export const readSkillTool = defineSpecsTool('read_skill', async (deps, input, c
     if (!s) throw new McpToolFailure('not_found', `The project ${found.hit.key} has no skill ${input.skill}. list_skills lists its skills.`)
     // the turn's answer records the skills its agent read (the chosen one is recorded with the question)
     if (turn) await recordSkillUse(tx, turn, s.id)
-    return s
+    const page = pageOf(skillInstructionsOf(s.markdown), Number(input.cursor ?? 0), SPECS_MCP_LIMITS.skillPageChars)
+    // SSK-2.2: the page that reaches the end of the text reads the skill's revision for the turn's rules
+    if (turn && !page.truncated) await recordSkillRead(tx, turn, { id: s.id, revision: s.revision })
+    return { ...s, page }
   })
-  const instructions = skillInstructionsOf(skill.markdown)
-  const page = pageOf(instructions, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.skillPageChars)
+  const page = skill.page
   const end = page.offset + page.markdown.length
   const next = page.truncated ? String(end) : null
   const lines = [

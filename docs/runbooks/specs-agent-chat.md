@@ -64,7 +64,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   and `histogram_quantile(0.95, sum by (le) (rate(specs_agent_chat_turn_seconds_bucket[30m])))`.
 - Cost: `histogram_quantile(0.95, sum by (le) (rate(specs_agent_chat_cost_usd_bucket[1h])))`.
 - Refusals at a limit: `sum by (limit) (increase(specs_agent_limit_refusals_total{limit=~"chat_.*"}[1h]))`
-  (`chat_turns_daily`, `chat_daily_cost`).
+  (`chat_turns_daily`, `chat_daily_cost`). Writes refused until the team's writing rules are read (SSK-2.2):
+  `sum(increase(specs_agent_limit_refusals_total{limit="rules_not_read"}[1h]))`.
 - Open answer streams: `sum(specs_agent_chat_sse_connections)`.
 - Proposals applied: `sum by (kind) (increase(specs_agent_chat_proposals_applied_total[1d]))`.
 - Logs (platform-api): Loki `{service_name="nexgile-platform-api"} | event =~ "specs.agent_chat.*"`. Lines carry
@@ -156,6 +157,27 @@ records the skills that reached the agent in `spec_agent_chat_messages.skill_ids
 - **Which answers used a skill** (for the person who asks, as the organisation):
   `select id, skill_ids from spec_agent_chat_messages where chat_id = '<chat>' and cardinality(skill_ids) > 0;`.
   Never select `text` for this.
+
+### Skill rules
+
+A skill tied to kinds of writing (`rules: [design.write]`, SSK-2.2, [skills.md](../specs/skills.md#skill-rules)) must
+be read, as it is now, before the agent of an answer writes that kind: a suggestion, a new document or work item, a
+new title, drafted test cases. A question about a document carries the rules of its kind; for the others the agent
+calls `read_skill`. What an answer read is `spec_agent_chat_messages.skill_reads` (`{ "<skill id>": <revision> }`).
+
+- **`rules_not_read` refusals** (`specs_agent_limit_refusals_total{limit="rules_not_read"}`, and
+  `mcp_tool_calls_total{tool="suggest_spec_change",outcome="denied"}`): expected now and then; the agent reads the skills
+  the refusal names and makes the change again. A burst with no recovery means the agent does not call `read_skill`
+  (check that `specs.agent_chat_skills` is on: without it `read_skill` answers `feature_disabled`, and rules are not
+  enforced) or reads only part of a long skill (a skill counts as read at its last page).
+- **What an answer read** (as the organisation): `select id, skill_reads from spec_agent_chat_messages where chat_id =
+  '<chat>' and skill_reads is not null;`. Compare with `select id, revision from spec_documents where id = '<skill>'`:
+  a revision above the one read means the skill was edited since, and the next write waits for a new read.
+- **Prompts too large or costly**: a question about a document carries up to 60,000 characters of its rules in every
+  message of the turn (a session that holds the chat gets them again only when they changed). Ask the team to shorten
+  long rules, or untie a skill with `rules: []`.
+- **Turn it off** for an organisation with [`specs.skill_rules`](kill-switches.md#specsskill_rules): writes stop
+  waiting and prompts leave the rules out; the skills themselves keep working.
 
 ### Answers without the Specs tools
 

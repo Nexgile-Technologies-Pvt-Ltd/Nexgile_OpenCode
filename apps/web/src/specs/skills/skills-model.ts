@@ -1,9 +1,10 @@
 /**
  * The Skills tab's rules without React (SSK-1 step 4), so unit tests read them: the words of each category, what a
  * new skill's form lacks, the body it sends, and what an upload makes of each file (its name and title from the file
- * name, refused before any request when it is not `.md` or `.txt`, too large, or has no usable name).
+ * name, refused before any request when it is not `.md` or `.txt`, too large, or has no usable name). SSK-2.2: the words
+ * of the kinds of writing a skill's `rules` tie it to.
  */
-import { MAX_SKILLS_PER_PROJECT, PROJECT_DOC_NAME_PATTERN, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, type CreateProjectDocBody, type SkillCategoryName } from '@nexgile/platform-client'
+import { MAX_SKILLS_PER_PROJECT, PROJECT_DOC_NAME_PATTERN, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SKILL_RULE_ACTIONS, type CreateProjectDocBody, type SkillCategoryName, type SkillRuleActionName } from '@nexgile/platform-client'
 import { isSkillUploadFileName, skillNameFrom, skillTitleFromFileName, skillTitleOf } from '@nexgile/spec-model/skills'
 import { codeOf, detailString } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -25,7 +26,39 @@ export const SKILL_ISSUE_KEYS = {
   description_too_long: 'specs.skills.issues.descriptionTooLong',
   category_unknown: 'specs.skills.issues.categoryUnknown',
   front_matter_invalid: 'specs.skills.issues.frontMatterInvalid',
+  rules_unknown: 'specs.skills.issues.rulesUnknown',
 } as const
+
+/** SSK-2.2: the words of each kind of writing a skill can be tied to with `rules`: its name and what it covers. */
+export const SKILL_RULE_KEYS: Record<SkillRuleActionName, { label: string; hint: string }> = {
+  'requirements.write': { label: 'specs.skills.rules.action.requirements', hint: 'specs.skills.rules.action.requirementsHint' },
+  'design.write': { label: 'specs.skills.rules.action.design', hint: 'specs.skills.rules.action.designHint' },
+  'work_items.write': { label: 'specs.skills.rules.action.workItems', hint: 'specs.skills.rules.action.workItemsHint' },
+  'knowledge.write': { label: 'specs.skills.rules.action.knowledge', hint: 'specs.skills.rules.action.knowledgeHint' },
+  'tests.write': { label: 'specs.skills.rules.action.tests', hint: 'specs.skills.rules.action.testsHint' },
+  'feedback.write': { label: 'specs.skills.rules.action.feedback', hint: 'specs.skills.rules.action.feedbackHint' },
+}
+
+/** SSK-2.2: the chosen kinds of writing in the app's order (what the Writing rules dialog writes). */
+export function rulesInOrder(chosen: Iterable<string>): SkillRuleActionName[] {
+  const set = new Set(chosen)
+  return SKILL_RULE_ACTIONS.filter((action) => set.has(action))
+}
+
+/** SSK-2.2: whether two lists of kinds hold the same ones. */
+export function sameRules(a: readonly string[], b: readonly string[]): boolean {
+  const x = rulesInOrder(a)
+  const y = rulesInOrder(b)
+  return x.length === y.length && x.every((action, i) => action === y[i])
+}
+
+/**
+ * SSK-2.2: whether Save in the Writing rules dialog writes the `rules` line: when the chosen kinds differ from the
+ * skill's, or when the line also names words the app does not know (Save writes it again without them).
+ */
+export function rulesToWrite(chosen: readonly string[], current: readonly string[], unknown: readonly string[] | undefined): boolean {
+  return !sameRules(chosen, current) || (unknown?.length ?? 0) > 0
+}
 
 export const TITLE_MAX = 200
 

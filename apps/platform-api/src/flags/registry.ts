@@ -267,6 +267,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/service.ts (the send path), specs/agent-chat/turns.ts (the prompt of a turn that starts), mcp/tools/list-skills.ts and mcp/tools/read-skill.ts',
   },
   {
+    key: 'specs.skill_rules',
+    description:
+      "Skill rules (SSK-2.2): while off, the Specs agent's writes in a chat turn are not refused with rules_not_read, a turn's prompt neither lists the rules nor carries the writing rules of the document it is about, and Draft and Refine jobs leave the team's writing rules out of their prompt. Skills, their rules in the front matter and the Rules dialog keep working; the agent still reads skills when it chooses to. Also off in effect while specs.agent_chat_skills is off for chats (the agent could not read a skill then).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/turn-rules.ts (the refusal in suggest_spec_change and the propose_ tools), specs/agent-chat/turns.ts (the prompt of a turn that starts), specs/agent-jobs/dispatcher.ts (the prompt of a Draft or Refine job)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

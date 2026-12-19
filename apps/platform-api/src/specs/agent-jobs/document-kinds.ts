@@ -14,11 +14,15 @@
  * GRN-6.2: while `specs.agent_job_guesses` is on, the prompt asks where the agent had to guess, and each guess of the
  * answer (`parseSpecAgentGuesses`) becomes an SPC-05 comment thread on its passage, after the suggestions that hold the
  * agent's text (`writeGuessComments`); the job counts them (`guess_count`).
+ * SSK-2.2: the prompt carries the team's writing rules for the target: the text of every skill of the project tied to
+ * its kind of writing (`specAgentRuleActionOf`: requirements and a bug report `requirements.write`, a design
+ * `design.write`, a task list `work_items.write`; a steering document none), as the person who asked may read it.
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_JOB_LIMITS, SUGGESTION_LIMITS, type AgentJobErrorCode, type AgentJobTarget } from '@nexgile/platform-client'
 import {
   buildSpecAgentJobPrompt,
+  specAgentRuleActionOf,
   specAgentSourceCitations,
   parseSpecAgentGuesses,
   type SpecAgentGuess,
@@ -33,6 +37,7 @@ import {
   type SpecAgentJobKind,
   type SpecAgentKnowledgeSnippet,
   type SpecAgentJobPromptInput,
+  type SpecAgentWritingRule,
   type SpecDocKind,
   type SpecType,
 } from '@nexgile/spec-model'
@@ -47,6 +52,9 @@ import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
 import type { AgentJobRow } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
+import { readableSkill } from '../agent-chat/skills.ts'
+import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import type { SpecAgentJobResult } from '@nexgile/spec-model'
 
 const SPEC_TARGETS: readonly SpecDocKind[] = ['requirements', 'bugfix', 'design', 'tasks']
@@ -229,6 +237,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(job.target === 'requirements' ? { requirementsStandard: await projectWritingStandard(tx, job.projectId) } : {}),
         // GRN-6.2: where the agent had to guess, it says so
         ...(ctx.guesses ? { guesses: true } : {}),
+        // SSK-2.2: the team's writing rules for the target's kind
+        ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job.projectId, job.requestedBy, job.target) } : {}),
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const sourceTitles = ctx.sources?.sources.map((source) => source.title) ?? []
@@ -278,6 +288,18 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       return { ...written, guessCount: await writeGuessComments(env, job, result, context.documentId, guesses) }
     },
   }
+}
+
+/** SSK-2.2: the skills of the project tied to the target's kind of writing, with their current text, as `userId` may read them. */
+async function jobWritingRules(tx: OrgTx, projectId: string, userId: string, target: AgentJobTarget): Promise<SpecAgentWritingRule[]> {
+  const action = specAgentRuleActionOf(target)
+  if (!action) return []
+  const out: SpecAgentWritingRule[] = []
+  for (const k of await ruleSkillsOf(tx, projectId, action)) {
+    const skill = await readableSkill(tx, { userId, projectId }, k.id)
+    if (skill) out.push({ name: skill.name, title: skill.title, instructions: skillInstructionsOf(skill.markdown) })
+  }
+  return out
 }
 
 /**

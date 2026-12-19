@@ -542,10 +542,34 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
   - `keepBuiltin` `{ version }` records the kept version (409 `skill_up_to_date` when nothing is offered or the version
     is above the shipped one). Audit `specs.skill.builtin_kept`.
   - Copies made with the project record no event of their own. Tests swap the catalogue with `useCatalogueForTests`.
+- **Skill rules** (SSK-2.2, `src/specs/agent-chat/skill-rules.ts`, `src/mcp/turn-rules.ts`). A skill's front matter
+  may tie it to kinds of writing, `rules: [requirements.write, design.write]` (`SKILL_RULE_ACTIONS`: also
+  `work_items.write`, `knowledge.write`, `tests.write`, `feedback.write`; `skillRulesOf`); a writing-rules copy
+  without the line is tied to its own kind, `rules: []` unties it, and an unknown word is the issue `rules_unknown`.
+  The list answers `rules` (in that order, the default included).
+  - A turn's token (Ask the agent, an automation's agent prompt) is held: `suggest_spec_change` (by the document's
+    kind, `skillRuleActionOfKind`), `propose_document` (a spec: requirements; a system design: design; a note:
+    knowledge), `propose_work_items`, `propose_rename` (a work item, or a document by its kind) and
+    `propose_test_cases` (tests) answer the tool error `rules_not_read` (`details.action`, `details.skills`: name and
+    title, at most 20) while a live skill of the chat's project tied to that kind is not read in the turn at its
+    current revision. Comments, moves, deletes and other MCP clients are never held. Refusals count in
+    `specs_agent_limit_refusals_total{limit="rules_not_read"}`. An automation's Confirm call is checked before it is
+    kept (`beforeHold` of `defineSpecsTool`), not when the approved call runs.
+  - What a turn read is `spec_agent_chat_messages.skill_reads` (migration 0122: `{ "<skill id>": <revision> }`, written
+    while the answer streams): `read_skill` records a skill at the call that returns the end of its text, and the turn
+    records the rules its prompt carried before the runner takes it.
+  - The turn's instructions with the write tools name the skills tied to each kind ("## Writing rules"); a question
+    about a document of such a kind carries their text (read as the person, at most 60,000 characters, in `<skill>`
+    tags) before the chosen skill and the question, and again in a follow-up only when the chat's last done answer did
+    not hold them at their revision.
+  - A Draft or Refine job's prompt carries the text of the skills tied to its target's kind
+    (`specAgentRuleActionOf`: requirements and bugfix, design, tasks; steering none) as "## The team's writing rules".
+  - Kill switch `specs.skill_rules` (default on; nothing is held, prompts leave the rules out). With
+    `specs.agent_chat_skills` off nothing is held either (`read_skill` answers `feature_disabled`).
 - **Limits.** 200 skills a project (422 `limit_reached`, `skills_per_project`), within SPC-01's documents a project;
   256 KB of Markdown each (`document_bytes`; co-editing refuses growth past it).
 - **Checks** (`runSpecChecks` with kind `skill`): `SKILL_DESCRIPTION_MISSING`, `SKILL_DESCRIPTION_TOO_LONG`,
-  `SKILL_CATEGORY_UNKNOWN`, `SKILL_FRONT_MATTER_INVALID`.
+  `SKILL_CATEGORY_UNKNOWN`, `SKILL_FRONT_MATTER_INVALID`, `SKILL_RULES_UNKNOWN`.
 - **Repository.** The export writes `skillExportText`: the stored text with its `name` line set to the skill's name
   (byte for byte when it already is), never another file of the folder. The import reads only
   `.nexgile/skills/<name>/SKILL.md`; a bad folder name is `invalid_name`, a file over 256 KB `too_large`, and a new
@@ -559,7 +583,8 @@ Tests: `packages/spec-model/src/__tests__/skills.test.ts`, `packages/spec-model/
 `src/specs/__tests__/project-skills.integration.ts` (create, upload, names, rights per role, limits, versions, search,
 another organisation), `src/specs/__tests__/writing-rules.integration.ts` (the seed on creation and its backfill,
 `skill_protected`), `src/specs/__tests__/builtin-skills.integration.ts` (copies, add and add back, newer version,
-Update, Keep mine, rights, limits, a stale revision), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
+Update, Keep mine, rights, limits, a stale revision), `packages/spec-model/src/__tests__/skill-rules.test.ts` and
+`test/skill-rules.integration.ts` (SSK-2.2: the rules through `/mcp` with real turn tokens), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
 `apply.integration.ts`), and the web app's `apps/web/src/specs/skills/__tests__/` and `e2e/specs/specs-skills.e2e.ts`.
 
 ## Feature documents

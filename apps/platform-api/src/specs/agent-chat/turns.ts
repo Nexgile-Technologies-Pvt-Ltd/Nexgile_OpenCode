@@ -5,7 +5,8 @@
  * - The prompt is made here (`agent-chat-prompt.ts`): the project, the chat's document with its text, the project's
  *   other documents the person can read (ids and titles, and their text for `promptWithoutTools`), the repositories,
  *   and the conversation so far; AGT-3: the project's skills, and the instructions of the skill the question chose
- *   (skills.ts). The runner only runs it.
+ *   (skills.ts); SSK-2.2: the skills tied to each kind of writing, and the whole text of those tied to the kind of the
+ *   document the question is about, which the answer then holds as read (skill-rules.ts). The runner only runs it.
  * - With OPS-16's `specs.mcp` on, the person gets a `specs:read` token of the first-party client `nexgile-specs-agent`
  *   (HND-06's `issueInternalAgentToken`), living the turn's timeout plus a minute and at most 15 minutes, revoked
  *   when the turn ends however it ends. It goes to the runner only, never to a log. With AGT-2's `specs.agent_writes`
@@ -33,6 +34,7 @@ import {
   agentChatHeadingSlugs,
   agentChatReferenceLines,
   agentChatReferenceSummary,
+  agentChatRulesLines,
   agentChatSkillLines,
   agentChatSkillSummary,
   buildAgentChatInstructions,
@@ -43,6 +45,7 @@ import {
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
+import { skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
@@ -55,12 +58,15 @@ import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { questionAttachments } from './attachments.ts'
 import { promptReferencesOf, referenceLabelsOf } from './references.ts'
-import { promptChosenSkill, promptSkillsOf, readableSkill, recordChosenSkill, skillFactsOf } from './skills.ts'
+import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
+import { promptChosenSkill, promptSkillsOf, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
+/** SSK-2.2: the kinds of writing the chat's tools write, whose rules the instructions name (in this order). */
+const CHAT_RULE_ACTIONS: readonly SkillRuleAction[] = ['requirements.write', 'design.write', 'work_items.write', 'knowledge.write']
 /** The holding instance's deadline is the turn's timeout plus this. */
 export const TURN_GRACE_MS = 30_000
 /** Documents the prompt names at most (the context document first). */
@@ -241,6 +247,8 @@ type Prepared =
       workspaceRepositoryIds: string[]
       /** AGT-3: the chosen skill whose instructions are in the prompt; the answer records it once the runner took the turn. */
       chosenSkillId: string | null
+      /** SSK-2.2: the skills whose whole text the prompt carries, at the revision read: the answer holds them as read. */
+      skillReads: Array<{ id: string; revision: number }>
     }
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */
@@ -305,6 +313,31 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const chosen = chosenId ? await readableSkill(tx, reader, chosenId) : null
       const skillLines = (withTools: boolean) => agentChatSkillLines(chosen ? promptChosenSkill(chosen) : null, { toolsAvailable: withTools, unavailable: chosenId !== null })
       const skills = skillsOn && allowed.includes('document.read') ? promptSkillsOf(await skillFactsOf(tx, project.id)) : []
+      // SSK-2.2: the skills tied to each kind of writing, and the whole text of those tied to the kind of the document
+      // the question is about (read again as the person), unless a kill switch is off
+      const rulesOn = skillsOn && env.flagEnabled('specs.skill_rules', { orgId: turn.orgId, userId: turn.userId }) && allowed.includes('document.read')
+      const ruleSkills = rulesOn ? await ruleSkillsOf(tx, project.id) : []
+      const writingRules = CHAT_RULE_ACTIONS.map((action) => ({ action, skills: ruleSkills.filter((k) => k.rules.includes(action)).map((k) => ({ name: k.name, title: k.title })) })).filter((r) => r.skills.length > 0)
+      const contextAction = context?.kind === 'document' ? skillRuleActionOfKind(context.document.kind) : null
+      const contextRules: SkillWithText[] = []
+      for (const k of contextAction ? ruleSkills.filter((r) => r.rules.includes(contextAction)) : []) {
+        const read = await readableSkill(tx, reader, k.id)
+        if (read) contextRules.push(read)
+      }
+      const rulesFor = (withTools: boolean, of: readonly SkillWithText[] = contextRules) =>
+        agentChatRulesLines(
+          of.map((k) => ({ id: k.id, name: k.name, title: k.title, instructions: skillInstructionsOf(k.markdown) })),
+          { documentKind: context?.kind === 'document' ? context.document.kind : '', toolsAvailable: withTools },
+        )
+      const ruleLines = (withTools: boolean) => [...rulesFor(withTools).lines, ...skillLines(withTools)]
+      const included = new Set(rulesFor(true).included)
+      const skillReads = contextRules.filter((k) => included.has(k.id)).map((k) => ({ id: k.id, revision: k.revision }))
+      // a session that holds the chat had the chat's last answer: as AGT-1 does with the document, it gets the rules
+      // again only when that answer did not hold them as read at their current revision (edited since, or never read)
+      const lastAnswer = [...all].reverse().find((m) => m.role === 'agent' && m.id !== answer.id && m.createdAt <= answer.createdAt)
+      const held = contextRules.length > 0 && lastAnswer?.status === 'done' ? await turnSkillReads(tx, { chatId: chat.id, messageId: lastAnswer.id }) : {}
+      const followRules = contextRules.filter((k) => held[k.id] !== k.revision)
+      const followUpLines = [...rulesFor(true, followRules).lines, ...skillLines(true)]
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, budget })
       // each message within what the runner takes: the references' text gives way first
@@ -332,6 +365,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         knowledgeAvailable: knowledge,
         attachmentsAvailable,
         skills,
+        writingRules,
       }
       // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
       const writeLimits = {
@@ -348,9 +382,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
-        prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: false, references, skill: skillLines(true) })),
-        promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references, skill: skillLines(false) })),
-        followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references, skill: skillLines(true) })),
+        prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: false, references, skill: ruleLines(true) })),
+        promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references, skill: ruleLines(false) })),
+        followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references, skill: followUpLines })),
         maxCostUsd: turn.maxCostUsd,
         timeoutMs: env.config.chatTimeoutMs,
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
@@ -359,7 +393,18 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(deps.model ? { model: deps.model } : {}),
         ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
       }
-      return { kind: 'go', request, tools, writes, workspaceId: facts.workspaceId, ownerUserId: facts.ownerUserId, repositoryIds: facts.repositoryIds, workspaceRepositoryIds: facts.workspaceRepositoryIds, chosenSkillId: chosen?.id ?? null }
+      return {
+        kind: 'go',
+        request,
+        tools,
+        writes,
+        workspaceId: facts.workspaceId,
+        ownerUserId: facts.ownerUserId,
+        repositoryIds: facts.repositoryIds,
+        workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        chosenSkillId: chosen?.id ?? null,
+        skillReads,
+      }
     },
     { userId: turn.userId, name: 'specs.agent_chat.prepare' },
   )
@@ -461,6 +506,11 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       return void (await unavailable(detailOf(err)))
     }
     if (self.stopped) return
+    // SSK-2.2: the writing rules the prompt carries whole are read for this answer, before the agent can write
+    if (p.skillReads.length > 0) {
+      const reads = p.skillReads
+      await env.db.withOrg(turn.orgId, (tx) => recordSkillReads(tx, turn, reads), { name: 'specs.agent_chat.skill_reads' })
+    }
     if (p.tools) {
       const ttlSeconds = Math.min(900, Math.ceil(env.config.chatTimeoutMs / 1000) + 60)
       // AGT-2: with specs.agent_writes on, the token may also suggest, comment and propose, bound to this turn

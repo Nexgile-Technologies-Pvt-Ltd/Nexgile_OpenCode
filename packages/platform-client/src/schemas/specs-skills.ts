@@ -27,6 +27,10 @@
  * skills (409 `name_taken`), at most 200 skills a project (422 `limit_reached`, `skills_per_project`). Its front
  * matter holds `name`, `description` (what the agent reads to decide whether the skill fits, at most 1,024
  * characters) and `category` (where the skill is suggested); the list reads them, and says what would not work.
+ *
+ * SSK-2.2: `rules` (`rules: [design.write]`) ties a skill to kinds of writing: the Specs agent writes that kind only
+ * after it read the skill's current version in the same turn (the MCP tool error `rules_not_read`). The list says the
+ * rules each skill holds (a writing-rules skill without a `rules` key holds its own kind's).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -47,8 +51,13 @@ export const MAX_SKILLS_PER_PROJECT = 200
 export const SKILL_MAX_BYTES = 256 * 1024
 
 /** What would not work in a skill's front matter (`@nexgile/spec-model/skills` `SKILL_ISSUES`). */
-export const SKILL_ISSUES = ['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid'] as const
+export const SKILL_ISSUES = ['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid', 'rules_unknown'] as const
 export const SkillIssueSchema = z.enum(SKILL_ISSUES)
+
+/** SSK-2.2: the kinds of writing a skill's `rules` may tie it to (`@nexgile/spec-model/skills` `SKILL_RULE_ACTIONS`; a test keeps them equal). */
+export const SKILL_RULE_ACTIONS = ['requirements.write', 'design.write', 'work_items.write', 'knowledge.write', 'tests.write', 'feedback.write'] as const
+export type SkillRuleActionName = (typeof SKILL_RULE_ACTIONS)[number]
+export const SkillRuleActionSchema = z.enum(SKILL_RULE_ACTIONS)
 
 export const SkillSummary = z.strictObject({
   id: Id,
@@ -60,6 +69,8 @@ export const SkillSummary = z.strictObject({
   description: z.string().max(4096).nullable(),
   category: SkillCategorySchema,
   issues: z.array(SkillIssueSchema).max(SKILL_ISSUES.length),
+  /** SSK-2.2: the kinds of writing the skill is tied to, in `SKILL_RULE_ACTIONS` order (empty: none). */
+  rules: z.array(SkillRuleActionSchema).max(SKILL_RULE_ACTIONS.length),
   /**
    * SSK-2: the skill Nexgile ships that this one is the project's copy of (`writing-rules/requirements`,
    * `writing-rules/design`, `writing-rules/work-items`), or null for the team's own.

@@ -255,6 +255,11 @@
  * `AGENT_PROMPT_WRITE_TOOL_NAMES`), which the automation editor's Tools table lists, add 515 bytes minified and 174
  * gzip (364,041 and 86,497 on Linux before them, with ACC-3.1; 364,556 and 86,671 with them), past 356 KB by 12 bytes.
  * The budgets are now 358 KB and 85 KB.
+ *
+ * SSK-2.2 (2026-12-19): a skill's `rules` on the Skills list (the six kinds of writing it may be tied to), the
+ * `rules_unknown` issue, the `rules_not_read` tool error and the `specs.skill_rules` flag, which the Skills tab and a
+ * skill's Writing rules section use, add 245 bytes minified and 99 gzip (372,647 and 87,935 on Linux before them, with
+ * EDT-8; 372,892 and 88,034 with them), past 364 KB by 156 bytes. The minified budget is now 366 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -270,7 +275,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 364 * 1024, gzipBytes: 86 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 366 * 1024, gzipBytes: 86 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

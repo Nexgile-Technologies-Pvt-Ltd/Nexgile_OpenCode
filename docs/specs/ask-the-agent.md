@@ -309,6 +309,12 @@ document, how to split a design into work items. Ask the agent uses them in two 
   since). Your question keeps the skill you chose. Later questions of the chat remind the agent which skill an earlier
   question chose, by name. An ended answer shows them as "Used skill: <title>" ("Used skills: …" for more, "(deleted)"
   after a deleted one), and they are in your personal export (`skillIds`).
+- **The team's writing rules** (SSK-2.2). Skills tied to a kind of writing ([skill rules](skills.md#skill-rules), such
+  as the three writing-rules skills every project has) are read before the agent writes that kind in an answer. A
+  question about a requirements, design or task document carries the text of the skills tied to its kind, before the
+  skill you chose and your question; for any other kind the agent reads them with `read_skill`. Until it has read
+  them, as they are now, in this answer, a suggestion, a new document, new work items, a new title or drafted test
+  cases of that kind are refused and the agent reads them first. Comments, moves and deletions are not held.
 
 ### Choosing a skill in the question box
 

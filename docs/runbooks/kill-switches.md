@@ -322,6 +322,21 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_chat_skills` (or `set specs.agent_chat_skills --deny-org <slug>` for one
   organisation), then `set specs.agent_chat_skills --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md#skills).
 
+### specs.skill_rules
+
+- **When**: skill rules (SSK-2.2) misbehave: the Specs agent's writes refused with `rules_not_read` when they should
+  not be (a burst of `specs_agent_limit_refusals_total{limit="rules_not_read"}` with no answer that recovers), prompts
+  that grow too large or cost too much with long writing rules, or a team's rules that make the agent write what the
+  team did not mean.
+- **What people see**: the Specs agent's writes no longer wait for the skills tied to their kind (no `rules_not_read`);
+  a chat turn's prompt leaves out the list of the skills tied to each kind and the rules of the document asked about,
+  and records nothing as read; a Draft or Refine job's prompt leaves out the team's writing rules. **Keeps working**:
+  the skills themselves (the Skills tab, the Skill tab's Writing rules section, which still writes the `rules` line),
+  `list_skills` and `read_skill`, a skill a question chooses, and the jobs and answers themselves.
+- **Command and back on**: `kill specs.skill_rules` (or `set specs.skill_rules --deny-org <slug>` for one
+  organisation), then `set specs.skill_rules --enabled true`. A turn that is running keeps the prompt it started with;
+  its writes stop waiting at the next flag read. Runbook: [specs-agent-chat.md](specs-agent-chat.md#skill-rules).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

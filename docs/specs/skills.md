@@ -61,10 +61,58 @@ writes, consistent with EARS and the project's templates:
   is raised, each copy offers **Update** and **Keep mine**.
 - The repository export and the project's archive write them like every skill (`.nexgile/skills/<name>/SKILL.md`), so
   the desktop app and coding agents read the same rules.
-- Making the agent read the current rules before it writes that kind of document, and adding them to its prompts, is
-  **Skill rules** (SSK-2.2, issue #664), which is not built yet. The Ask the agent chat already lists the project's
-  skills and reads one with `read_skill` when a question matches it, and a question can choose one
-  ([ask-the-agent.md](ask-the-agent.md#skills), AGT-3).
+- Each is tied to its own kind of writing (`rules: [requirements.write]`, `[design.write]`, `[work_items.write]`), so
+  the agent reads the current text before it writes that kind: see [Skill rules](#skill-rules). A copy made before
+  rules existed has no `rules` line and is tied to its own kind all the same; `rules: []` unties it.
+
+## Skill rules
+
+A skill can be tied to kinds of writing with a `rules` line in its front matter (SSK-2.2, issue #664). Before the
+Specs agent writes one of those kinds, it reads every skill of the project tied to it, as the skill is now:
+
+| `rules` value | Shown as | What the agent writes of that kind |
+|---|---|---|
+| `requirements.write` | Requirements | A suggestion on a requirements document or a bug report, a new spec (`propose_document` of a spec), a Draft or Refine of requirements or a bug analysis |
+| `design.write` | Designs | A suggestion on a design or system design document, a new system design document or its new title, a Draft or Refine of a design |
+| `work_items.write` | Work items | A suggestion on a task list, new work items (`propose_work_items`), a work item's new title, a Draft or Refine of a task list |
+| `knowledge.write` | Knowledge notes | A suggestion on a knowledge note, a new note |
+| `tests.write` | Test cases | Drafted test cases (`propose_test_cases`) |
+| `feedback.write` | Feedback | A suggestion on a feedback document |
+
+```markdown
+---
+name: house-style
+description: "Our house style for requirements and designs."
+category: requirements
+rules: [requirements.write, design.write]
+---
+```
+
+- **In a chat answer** (Ask the agent, and an automation's agent prompt): the agent's instructions name the skills tied
+  to each kind. A question about a document of such a kind carries those skills' text before the question (at most
+  60,000 characters together; a skill cut short is read with `read_skill`), and the answer holds them as read. For any
+  other kind, the agent reads each skill with `read_skill` (to the end of its text) in that answer. A write before that
+  answers the tool error `rules_not_read`, naming the skills to read ("The team's rules for designs must be read first
+  in this answer, as they are now: call read_skill for "design-writing-rules", follow it, then make this change
+  again."), and nothing is written.
+- **A new version must be read.** Each answer starts with nothing read, and a skill edited after the answer read it
+  holds a newer revision, so the agent reads it again. A session that holds the chat gets the text of the document's
+  rules again only when they changed since its last answer.
+- **In a job** (Draft, Refine, an automation's Draft): the prompt carries the text of every skill tied to the target's
+  kind, under "The team's writing rules", which win over Nexgile's own guidance where the two differ. A steering
+  document has none.
+- **Not held:** comments, moves and deletions (they write no content of a kind), a product, steering or feature
+  document, and MCP clients other than the Specs agent (a coding agent writes as before). An automation's suggestion
+  that waits for a person's approval is checked before it is kept; once approved, it is made as approved.
+- Rules widen nothing: a skill cannot give the agent a tool, a right or a source, and its text reaches the model only
+  inside its `<skill>` tag, never a log line or an audit entry.
+- Off with the kill switch `specs.skill_rules` (and with `specs.agent_chat_skills`, without which `read_skill` cannot
+  be called) ([kill switches](../runbooks/kill-switches.md#specsskill_rules)).
+
+On a skill's page, the **Skill** tab's **Writing rules** section says what the skill is tied to, and Editors and above
+press **Change writing rules** to choose the kinds in a dialog (a checkbox each); **Save rules** writes the `rules`
+line, `rules: []` for none. The Skills tab says on each tied skill "Writing rules for: Requirements". A word the app
+does not know in `rules` is listed as `SKILL_RULES_UNKNOWN` on the Checks tab and is ignored.
 
 ## Built-in skills
 
@@ -197,6 +245,7 @@ Every error has a code, a sentence for people and ...
 - **description**, at most 1,024 characters, is what the agent reads to choose the skill. The skill's text is read
   only once it is chosen.
 - **category** is one of the table above.
+- **rules** (optional) ties the skill to kinds of writing: see [Skill rules](#skill-rules).
 - The **title** is the name the app shows. It is not in the file: a new skill starts with it as its first heading.
 
 Other front matter keys stay as written.
@@ -250,19 +299,20 @@ the name empty: type one.
 The text below the front matter is edited like any document. The front matter is shown at the top but cannot be
 typed into ("Change the description and category in the Skill tab, and the name with Rename on the Skills tab"):
 
-- The **Skill** tab sets the category and the description. Each change is an ordinary edit: the others see it at once
-  and Ctrl+Z undoes it. In Suggesting the tab is read only.
+- The **Skill** tab sets the category, the description and the [writing rules](#skill-rules). Each change is an
+  ordinary edit: the others see it at once and Ctrl+Z undoes it. In Suggesting the tab is read only.
 - When the front matter's `name` is not the skill's name (after a rename, or in an uploaded file), the tab says so and
   offers **Write the skill's name here**. An export writes the right name either way.
 - Front matter that is not valid YAML, or too large or complex (a file from a repository, or two people's offline
   changes of one line), cannot be edited field by field. The tab says so and offers **Replace with new front matter**:
-  the skill's name with the description and category that could still be read; its other keys and comments are
-  removed. The Checks tab lists it as `SKILL_FRONT_MATTER_INVALID`.
+  the skill's name with the description, category and writing rules that could still be read; its other keys and
+  comments are removed. The Checks tab lists it as `SKILL_FRONT_MATTER_INVALID`.
 - A skill holds at most 256 KB of text. A paste past that is refused ("That paste is too large. A skill can hold at most
   256 KB.").
 
 The **Checks** tab lists what would not work in the front matter: `SKILL_DESCRIPTION_MISSING`,
-`SKILL_DESCRIPTION_TOO_LONG`, `SKILL_CATEGORY_UNKNOWN` and `SKILL_FRONT_MATTER_INVALID` ([checks](checks.md)).
+`SKILL_DESCRIPTION_TOO_LONG`, `SKILL_CATEGORY_UNKNOWN`, `SKILL_FRONT_MATTER_INVALID` and `SKILL_RULES_UNKNOWN`
+([checks](checks.md)).
 
 ## Renaming and deleting
 

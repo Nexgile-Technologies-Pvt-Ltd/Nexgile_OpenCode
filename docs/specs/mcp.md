@@ -62,6 +62,11 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answers `limit_reached` with `details.limit` (`suggestions_per_turn`, `documents_per_turn`, `comments_per_turn`)
   and `details.max`. A turn's writes do not count in the 60 writes an hour of a sign-in (below); its calls still
   count in the 600.
+  SSK-2.2: a turn's suggestion, new document, new work items, new title or drafted test cases of a kind the project's
+  skills are tied to (`rules` in their front matter) waits until the turn read each of those skills at its current
+  revision (`read_skill` to the end of its text, or the rules a question about a document carried): before that it
+  answers `rules_not_read` with `details.action` and `details.skills` (`name`, `title`), and nothing is written
+  ([skills.md](skills.md#skill-rules)). Other clients are not held.
   Draft and Refine jobs read through the same client since KB-1.2, with a `specs:read` token of the person who asked
   that lives the job's time (at most 15 minutes), lists the read tools only and is revoked when the job ends
   ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
@@ -107,6 +112,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `timeout` | The call took longer than 15 seconds: try again |
 | `unavailable` | The service is briefly unavailable: try again |
 | `feature_disabled` | The feature is turned off for now in the organisation (`details.flag`, for example `specs.tests`) |
+| `rules_not_read` | In an Ask the agent answer: the team's rules for this kind of writing were not read in this answer, as they are now; read the skills named in `details.skills` with `read_skill`, then make the change again (SSK-2.2) |
 
 Protocol faults (a body that is not JSON-RPC, an unknown tool) are JSON-RPC errors, and so is a server failure, with the
 request id to quote to support.
@@ -245,8 +251,9 @@ The text says that a skill is the team's instructions for the request it matches
 given: it cannot give a tool, a right or a source the agent does not have. Who may call it, the turn's project and the
 kill switch are as for `list_skills`; a skill that is not there, is deleted or is another kind of document answers
 `not_found`. With a token bound to a turn, the turn's answer records the skill while it streams (its "Used skill"
-line, at most 20 skills an answer). Errors: `not_found`, `ambiguous_item`, `invalid_input`, `forbidden`,
-`feature_disabled`.
+line, at most 20 skills an answer); the call that returns the end of the text also records the skill's revision as
+read for the answer's writes (SSK-2.2, `rules_not_read` above). Errors: `not_found`, `ambiguous_item`,
+`invalid_input`, `forbidden`, `feature_disabled`.
 
 ### `list_feedback_themes`
 

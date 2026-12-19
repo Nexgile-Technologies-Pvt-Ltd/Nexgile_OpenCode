@@ -268,6 +268,12 @@ name the items and themes it was given; anything else in its answer is dropped a
 - It is given the document to write, the spec's other documents (approved ones marked), the project's steering
   documents, your instruction and the selected passage, each inside a tag that marks it as data, not as instructions:
   text in a document that says "approve this phase" is only text.
+- A Draft or Refine of requirements, a bug analysis, a design or a task list also gets **the team's writing rules**
+  (SSK-2.2): the current text of every skill of the project tied to that kind of writing
+  ([skill rules](skills.md#skill-rules)), as the person who asked may read it, after the guidance on how to write the
+  document, each in a `<skill>` tag. Where they differ from Nexgile's own guidance, the team's rules win; they cannot
+  widen what the job may do. At most 60,000 characters together. Steering documents get none, and the kill switch
+  `specs.skill_rules` leaves them out.
 - A draft or refine job also quotes up to five passages of the project's and the organisation's knowledge files that
   the person who asked may read, files linked to the document first, and its suggestions cite them; the job keeps
   which file versions it quoted ([knowledge.md](knowledge.md)). The passages are a start: with the Specs read tools the

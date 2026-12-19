@@ -5,12 +5,12 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { PlatformApiError, SKILL_CATEGORIES, type PlatformErrorCode, type SkillSummary } from '@nexgile/platform-client'
-import { SKILL_CATEGORIES as MODEL_CATEGORIES } from '@nexgile/spec-model/skills'
+import { PlatformApiError, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, type PlatformErrorCode, type SkillSummary } from '@nexgile/platform-client'
+import { SKILL_CATEGORIES as MODEL_CATEGORIES, SKILL_ISSUES as MODEL_ISSUES, SKILL_RULE_ACTIONS as MODEL_RULE_ACTIONS } from '@nexgile/spec-model/skills'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { NEW_SKILL_DEFAULTS, NewSkillFields, UPLOAD_MAX_FILES, UploadResults, uploadRows } from '../SkillDialogs'
 import { SkillLists, type SkillListsProps } from '../SkillsPage'
-import { checkNewSkill, newSkillBody, planUpload, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, skillProblem, uploadBody, withTitle } from '../skills-model'
+import { checkNewSkill, newSkillBody, planUpload, rulesInOrder, rulesToWrite, sameRules, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem, uploadBody, withTitle } from '../skills-model'
 
 let n = 0
 function skill(name: string, over: Partial<SkillSummary> = {}): SkillSummary {
@@ -27,6 +27,7 @@ function skill(name: string, over: Partial<SkillSummary> = {}): SkillSummary {
     protected: false,
     sourceVersion: null,
     newerVersion: null,
+    rules: [],
     revision: 1,
     sizeBytes: 400,
     createdAt: '2026-12-01T10:00:00.000Z',
@@ -215,6 +216,50 @@ describe('the Skills tab', () => {
     expect(kept).toContain('data-skill="a"')
     expect(textOf(kept)).toContain(en('specs.project.errors.unavailable'))
     expect(textOf(render(createElement(SkillLists, props({ state: { status: 'loading' } }))))).toContain(en('specs.skills.page.loading'))
+  })
+})
+
+describe('SSK-2.2: writing rules', () => {
+  test('every kind of writing has its words, in the order of the model; every issue of the model has its words', () => {
+    expect([...SKILL_RULE_ACTIONS]).toEqual([...MODEL_RULE_ACTIONS])
+    expect(Object.keys(SKILL_RULE_KEYS)).toEqual([...SKILL_RULE_ACTIONS])
+    for (const action of SKILL_RULE_ACTIONS) {
+      expect(en(SKILL_RULE_KEYS[action].label)).not.toBe(SKILL_RULE_KEYS[action].label)
+      expect(en(SKILL_RULE_KEYS[action].hint)).not.toBe(SKILL_RULE_KEYS[action].hint)
+    }
+    expect(Object.keys(SKILL_ISSUE_KEYS).sort()).toEqual([...MODEL_ISSUES].sort())
+  })
+
+  test('the dialog writes the chosen kinds in the model order, and knows an unchanged choice', () => {
+    expect(rulesInOrder(['work_items.write', 'requirements.write', 'nonsense'])).toEqual(['requirements.write', 'work_items.write'])
+    expect(rulesInOrder([])).toEqual([])
+    expect(sameRules(['design.write', 'requirements.write'], ['requirements.write', 'design.write'])).toBe(true)
+    expect(sameRules(['design.write'], [])).toBe(false)
+    expect(sameRules([], [])).toBe(true)
+    // Save writes a changed choice, and an unchanged one when the line also names unknown words (they go)
+    expect(rulesToWrite(['design.write'], ['design.write'], undefined)).toBe(false)
+    expect(rulesToWrite(['design.write'], ['design.write'], [])).toBe(false)
+    expect(rulesToWrite(['design.write', 'tests.write'], ['design.write'], undefined)).toBe(true)
+    expect(rulesToWrite(['design.write'], ['design.write'], ['made.up'])).toBe(true)
+    expect(rulesToWrite([], [], ['made.up'])).toBe(true)
+  })
+
+  test('a skill tied to kinds of writing says which on the Skills tab; one that names an unknown kind says so', () => {
+    const items = [
+      skill('requirements-writing-rules', { category: 'requirements', source: 'writing-rules/requirements', protected: true, rules: ['requirements.write'] }),
+      skill('house-style', { category: 'general', rules: ['requirements.write', 'design.write'] }),
+      skill('odd-rules', { category: 'general', issues: ['rules_unknown'] }),
+    ]
+    const markup = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null } })))
+    const text = textOf(markup)
+    expect(text).toContain(en('specs.skills.page.rulesFor', { kinds: 'Requirements' }))
+    expect(text).toContain(en('specs.skills.page.rulesFor', { kinds: 'Requirements and Designs' }))
+    expect(markup).toContain('data-skill-rules="requirements.write design.write"')
+    expect(text).toContain(en('specs.skills.issues.rulesUnknown'))
+    // a skill tied to nothing says nothing of rules
+    const odd = markup.slice(markup.indexOf('data-skill="odd-rules"'), markup.indexOf('</li>', markup.indexOf('data-skill="odd-rules"')))
+    expect(odd).toContain('data-skill-issues="rules_unknown"')
+    expect(odd).not.toContain('data-skill-rules=')
   })
 })
 

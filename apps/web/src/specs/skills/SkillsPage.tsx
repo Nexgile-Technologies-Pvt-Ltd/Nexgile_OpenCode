@@ -8,6 +8,8 @@
  * SSK-2: the project's three writing-rules skills (`protected`) carry a "Writing rules" badge and have no Delete: an
  * Editor reads instead that they can be edited and renamed but not deleted (the server refuses with `skill_protected`).
  *
+ * SSK-2.2: a skill tied to kinds of writing says which ("Writing rules for: Requirements"), its default included.
+ *
  * SSK-3.1: a copy of another built-in skill carries a "Built-in" badge. A copy for which Nexgile ships a newer version
  * says so ("A newer version is available"); people allowed `document.edit` get Update (after a question) and Keep mine
  * (at once; the notice comes back for the next version). **Add built-in skill** (people allowed `spec.create`) lists
@@ -20,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_SKILLS_PER_PROJECT, SKILL_CATEGORIES, type SkillSummary, type SpecProjectDetail } from '@nexgile/platform-client'
 import { skillFilePath } from '@nexgile/spec-model/skills'
-import { formatNumber } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -38,7 +40,7 @@ import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { SkillRatingsSection } from './SkillRatings'
 import { AddBuiltinSkillDialog, DeleteSkillDialog, NewSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
-import { SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, skillProblem } from './skills-model'
+import { SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem } from './skills-model'
 
 /** How often an open Skills tab reads its list again when no event came. */
 export const SKILLS_REFRESH_MS = 60_000
@@ -134,6 +136,11 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                       <p className="line-clamp-3 break-words text-label-sm" data-skill-description="">{skill.description}</p>
                     ) : (
                       <p className="text-label-sm italic text-foreground/60">{t('specs.skills.page.noDescription')}</p>
+                    )}
+                    {skill.rules.length > 0 && (
+                      <p className="text-label-sm text-foreground/80" data-skill-rules={skill.rules.join(' ')}>
+                        {t('specs.skills.page.rulesFor', { kinds: formatList(skill.rules.map((action) => t(SKILL_RULE_KEYS[action].label)), { locale }) })}
+                      </p>
                     )}
                     {skill.issues.length > 0 && (
                       <ul className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-label={t('specs.skills.page.issues')} data-skill-issues={skill.issues.join(' ')}>

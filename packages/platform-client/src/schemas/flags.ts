@@ -38,6 +38,7 @@ export const FLAG_KEYS = [
   'specs.agent_test_cases',
   'specs.agent_chat_attachments',
   'specs.agent_chat_skills',
+  'specs.skill_rules',
   'specs.run_in_cloud',
   'specs.automations',
   'specs.pr_sync',

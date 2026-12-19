@@ -11,6 +11,8 @@
  *   who write its documents. Only a skill of the project in the path is deleted; any other document answers 404.
  * - SSK-2: the list says which skills are the project's writing rules (`source`, `protected`); their delete answers
  *   409 `skill_protected` (writing-rules.ts).
+ * - SSK-2.2: the list says the kinds of writing each skill is tied to (`rules`, `skillRulesOf`: a writing-rules skill
+ *   without a `rules` key holds its own kind's); the agent's turns enforce them (mcp/turn-rules.ts).
  * - SSK-3.1 (builtin-skills.ts): the list says the built-in version a copy holds and the newer one Nexgile ships; the
  *   built-in skills the project lacks, **Add built-in skill** (`specs.spec.create`, as making any project document),
  *   **Update** and **Keep mine** (`specs.document.edit`).
@@ -21,7 +23,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { BuiltinSkillSummary, SkillRatingRow, SkillRatings, SkillSummary, SPECS_SKILLS_ROUTES } from '@nexgile/platform-client'
 import type { BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
-import { readSkillFrontMatter, SKILL_CATEGORIES, skillIssues } from '@nexgile/spec-model/skills'
+import { readSkillFrontMatter, SKILL_CATEGORIES, skillIssues, skillRulesOf } from '@nexgile/spec-model/skills'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -45,6 +47,7 @@ export function skillSummary(d: ProjectDocRow): SkillSummary {
     description: fm.description === null ? null : [...fm.description].slice(0, DESCRIPTION_MAX_CHARS).join(''),
     category: fm.category,
     issues: skillIssues(fm),
+    rules: skillRulesOf(fm, d.skillSource),
     source: d.skillSource,
     protected: isProtectedSkill(d.skillSource),
     sourceVersion: d.skillSource === null ? null : (d.skillSourceVersion ?? 1),

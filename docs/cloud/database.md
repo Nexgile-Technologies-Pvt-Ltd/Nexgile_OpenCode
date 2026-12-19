@@ -544,6 +544,10 @@ The base tables:
   person is deleted), `rated_at` and `rated_skill_ids` (`uuid[] not null default '{}'`, at most 20: the skills of the
   agent's answer, copied when it is rated so the counts per skill outlive the chat). One check, added `not valid` and
   then validated, keeps a rating and its time together. Expand only.
+- `0124_agent_chat_skill_reads.sql` (SSK-2.2) adds `spec_agent_chat_messages.skill_reads` (nullable `jsonb`): on an
+  Ask the agent answer, the revision of each skill its turn read (`{ "<skill id>": <revision> }`, ids and revisions
+  only, at most 32,000 characters, checked), which the turn's writes of a kind with skill rules wait for. The check is
+  added `not valid` and validated afterwards. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

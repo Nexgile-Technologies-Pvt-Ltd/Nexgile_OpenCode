@@ -91,14 +91,15 @@ export const promptSkillsOf = (facts: readonly SkillFacts[]): AgentChatPromptSki
 export async function projectSkill(tx: OrgTx, projectId: string, ref: { id: string } | { name: string }): Promise<SkillWithText | null> {
   const id = 'id' in ref ? ref.id : null
   const name = 'name' in ref ? ref.name : null
-  const rows = await tx.named('specs.agent_chat.skill')<{ id: string; projectId: string; name: string | null; title: string; markdown: string; revision: number }>`
+  const rows = await tx.named('specs.agent_chat.skill')<{ id: string; projectId: string; name: string | null; title: string; markdown: string; revision: number | string }>`
     select id, project_id as "projectId", name, title, markdown, revision
     from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is null
       and (${id}::uuid is null or id = ${id}::uuid) and (${name}::text is null or name = ${name}::text)
     limit 1`
   const row = rows[0]
-  return row ? { ...factsOf(row), markdown: row.markdown ?? '', revision: row.revision } : null
+  // a bigint column: the driver answers it as text
+  return row ? { ...factsOf(row), markdown: row.markdown ?? '', revision: Number(row.revision) } : null
 }
 
 /** A skill of the person's chat project that they may read (their role, a share counted as SPC-01 counts it), or null. */

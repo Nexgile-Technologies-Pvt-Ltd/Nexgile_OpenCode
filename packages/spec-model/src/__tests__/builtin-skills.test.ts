@@ -31,8 +31,8 @@ describe('the catalogue', () => {
       expect(SKILL_SOURCE_PATTERN.test(s.source)).toBe(true);
       expect(Number.isInteger(s.version) && s.version >= 1).toBe(true);
       expect(s.description.length).toBeGreaterThan(0);
-      // a copy's text: the three keys a skill has, no version
-      expect(frontMatterOfMarkdown(s.markdown)!.split('\n').map((l) => l.split(':')[0])).toEqual(['name', 'description', 'category']);
+      // a copy's text: the keys a skill has (SSK-2.2: rules for the writing rules), no version
+      expect(frontMatterOfMarkdown(s.markdown)!.split('\n').map((l) => l.split(':')[0])).toEqual(s.protected ? ['name', 'description', 'category', 'rules'] : ['name', 'description', 'category']);
       expect(skillIssues(readSkillFrontMatter(s.markdown))).toEqual([]);
       expect(builtinSkillOf(s.source)).toBe(s);
     }

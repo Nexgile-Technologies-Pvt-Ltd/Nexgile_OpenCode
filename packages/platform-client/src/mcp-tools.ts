@@ -168,6 +168,8 @@ export const SPECS_MCP_ERROR_CODES = [
   'timeout',
   'unavailable',
   'feature_disabled',
+  // SSK-2.2: a turn of the Specs agent wrote a kind of item before it read the current version of every skill tied to it
+  'rules_not_read',
 ] as const
 export type SpecsMcpErrorCode = (typeof SPECS_MCP_ERROR_CODES)[number]
 

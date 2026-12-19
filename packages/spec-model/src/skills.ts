@@ -14,8 +14,10 @@
  *   …
  *
  * `description` (at most {@link MAX_SKILL_DESCRIPTION_CHARS} characters) is what the agent reads to decide whether a
- * skill fits a request; `category` decides where the skill is suggested. Pure and browser-safe: the web app, the
- * checks and platform-api share it.
+ * skill fits a request; `category` decides where the skill is suggested. SSK-2.2: `rules` (`rules: [design.write]`)
+ * ties the skill to kinds of writing ({@link SKILL_RULE_ACTIONS}): the Specs agent writes that kind only after it read
+ * the skill's current version in the same turn. Pure and browser-safe: the web app, the checks and platform-api share
+ * it.
  */
 import { isMap, parseDocument } from 'yaml';
 import { isProjectDocName, MAX_PROJECT_DOC_BYTES } from './project-docs.ts';
@@ -33,6 +35,57 @@ export const DEFAULT_SKILL_CATEGORY: SkillCategory = 'general';
 
 export function isSkillCategory(value: unknown): value is SkillCategory {
   return typeof value === 'string' && (SKILL_CATEGORIES as readonly string[]).includes(value);
+}
+
+/**
+ * SSK-2.2: the kinds of writing a skill's `rules` may tie it to. The Specs agent cannot suggest on, create or propose
+ * that kind of item in a turn until it has read the current version of every skill tied to it.
+ */
+export type SkillRuleAction = 'requirements.write' | 'design.write' | 'work_items.write' | 'knowledge.write' | 'tests.write' | 'feedback.write';
+
+/** The actions, in the order the Rules dialog lists them. */
+export const SKILL_RULE_ACTIONS: readonly SkillRuleAction[] = ['requirements.write', 'design.write', 'work_items.write', 'knowledge.write', 'tests.write', 'feedback.write'];
+
+export function isSkillRuleAction(value: unknown): value is SkillRuleAction {
+  return typeof value === 'string' && (SKILL_RULE_ACTIONS as readonly string[]).includes(value);
+}
+
+/**
+ * SSK-2.2: the rule a writing-rules skill (SSK-2) holds when its front matter has no `rules` key: each is tied to the
+ * kind it is written for, so the copies made before `rules` existed hold it too. `rules: []` unties one.
+ */
+export const WRITING_RULES_DEFAULT_RULES: Readonly<Record<string, SkillRuleAction>> = Object.freeze({
+  'writing-rules/requirements': 'requirements.write',
+  'writing-rules/design': 'design.write',
+  'writing-rules/work-items': 'work_items.write',
+});
+
+/**
+ * SSK-2.2: the rule that covers writing a document of this kind (a spec document, a project document, a knowledge
+ * note), or null for one no rule covers (product and steering documents, feature documents, skills). A bug report's
+ * Expected Behaviour is written by the requirements rules, a spec's task list by the work item rules.
+ */
+export function skillRuleActionOfKind(kind: string): SkillRuleAction | null {
+  switch (kind) {
+    case 'requirements':
+    case 'bugfix':
+      return 'requirements.write';
+    case 'design':
+    case 'system_design':
+      return 'design.write';
+    case 'tasks':
+    case 'work_item':
+      return 'work_items.write';
+    case 'knowledge':
+    case 'note':
+      return 'knowledge.write';
+    case 'test_case':
+      return 'tests.write';
+    case 'feedback':
+      return 'feedback.write';
+    default:
+      return null;
+  }
 }
 
 /** Characters of a skill's description: what the agent reads to decide whether the skill fits (8090 and SKILL.md allow 1,024). */
@@ -126,6 +179,13 @@ export interface SkillFrontMatter {
   category: SkillCategory;
   /** A `category:` that is none of {@link SKILL_CATEGORIES}, cut to 100 characters. */
   unknownCategory?: string;
+  /**
+   * SSK-2.2: the actions `rules:` names that the app knows, each once, in {@link SKILL_RULE_ACTIONS} order; null when the
+   * front matter has no `rules` key (a writing-rules skill then holds its default: {@link skillRulesOf}).
+   */
+  rules: SkillRuleAction[] | null;
+  /** SSK-2.2: what `rules:` names that is no action the app knows (each cut to 100 characters, at most 10). */
+  unknownRules?: string[];
   /** Why the front matter cannot be read as YAML or edited (`steering/front-matter-rules.ts`); null when it can. */
   problem: FrontMatterProblem | null;
 }
@@ -147,33 +207,80 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
 /** A `category:` line of front matter that does not parse as YAML (read leniently, as the steering parser reads its keys). */
 const CATEGORY_LINE = /^category:[ \t]*["']?([^"'#\r\n]*?)["']?[ \t]*(?:#.*)?$/m;
 
+/** SSK-2.2: a `rules:` line of front matter that does not parse as YAML: `rules: [a, b]` or `rules: a` (read leniently). */
+const RULES_LINE = /^rules:[ \t]*(?:\[([^\]\r\n]*)\]|([^\s#\[\]]+))?[ \t]*(?:#.*)?$/m;
+
+const RULE_VALUES_MAX = 10;
+const UNKNOWN_RULE_MAX_CHARS = 100;
+
+/** SSK-2.2: the known and unknown actions of a `rules` value (a list of strings, or one string; an empty value names none). */
+function rulesOfValue(value: unknown): { rules: SkillRuleAction[]; unknown: string[] } {
+  const items = value === null || value === undefined ? [] : Array.isArray(value) ? value : [value];
+  const known = new Set<SkillRuleAction>();
+  const unknown: string[] = [];
+  for (const item of items) {
+    const word = typeof item === 'string' ? item.trim() : typeof item === 'number' || typeof item === 'boolean' ? String(item) : JSON.stringify(item) ?? '';
+    if (!word) continue;
+    if (isSkillRuleAction(word)) known.add(word);
+    else if (unknown.length < RULE_VALUES_MAX && !unknown.includes(word)) unknown.push([...word].slice(0, UNKNOWN_RULE_MAX_CHARS).join(''));
+  }
+  return { rules: SKILL_RULE_ACTIONS.filter((a) => known.has(a)), unknown };
+}
+
+/** SSK-2.2: the `rules` of front matter that is not YAML, from a one-line `rules:`; null without one that can be read so. */
+function lenientRules(raw: string): unknown {
+  const m = RULES_LINE.exec(raw);
+  if (!m || (m[1] === undefined && m[2] === undefined)) return null;
+  if (m[1] !== undefined) return m[1].split(',').map((w) => w.trim().replace(/^["']|["']$/g, ''));
+  return [m[2]!.replace(/^["']|["']$/g, '')];
+}
+
 /**
- * The front matter of a skill's Markdown. Only `name`, `description` and `category` are read; other keys are kept in
- * the text but never reach the agent. Front matter that is not YAML is read leniently (the steering parser's
+ * The front matter of a skill's Markdown. Only `name`, `description`, `category` and `rules` are read; other keys are
+ * kept in the text but never reach the agent. Front matter that is not YAML is read leniently (the steering parser's
  * `key: value` lines), front matter too large or complex to parse is not read at all; both say so in `problem`.
  */
 export function readSkillFrontMatter(markdown: string): SkillFrontMatter {
   const raw = frontMatterOfMarkdown(markdown);
-  if (raw === null) return { name: null, description: null, category: DEFAULT_SKILL_CATEGORY, problem: null };
+  if (raw === null) return { name: null, description: null, category: DEFAULT_SKILL_CATEGORY, rules: null, problem: null };
   const problem = frontMatterProblem(raw);
   let name: string | null = null;
   let description: string | null = null;
   let category: string | null = null;
+  let rulesValue: unknown = undefined;
+  let hasRules = false;
   if (problem === null) {
     const values = frontMatterValues(raw) ?? {};
     name = text(values.name);
     description = text(values.description);
     category = text(values.category);
+    hasRules = Object.hasOwn(values, 'rules');
+    rulesValue = values.rules;
   } else if (problem === 'invalid') {
     // what the desktop would read from it: the lenient `key: value` lines
     const parsed = parseSteeringContent(`---\n${raw}\n---\n`);
     name = parsed.name ?? null;
     description = parsed.description ?? null;
     category = text(CATEGORY_LINE.exec(raw)?.[1]);
+    rulesValue = lenientRules(raw);
+    hasRules = rulesValue !== null;
   }
-  const out: SkillFrontMatter = { name, description, category: isSkillCategory(category) ? category : DEFAULT_SKILL_CATEGORY, problem };
+  const read = hasRules ? rulesOfValue(rulesValue) : null;
+  const out: SkillFrontMatter = { name, description, category: isSkillCategory(category) ? category : DEFAULT_SKILL_CATEGORY, rules: read ? read.rules : null, problem };
   if (category !== null && !isSkillCategory(category)) out.unknownCategory = category.slice(0, UNKNOWN_CATEGORY_MAX_CHARS);
+  if (read && read.unknown.length > 0) out.unknownRules = read.unknown;
   return out;
+}
+
+/**
+ * SSK-2.2: the actions a skill is tied to: what its front matter's `rules` names, or, without a `rules` key, a
+ * writing-rules skill's default ({@link WRITING_RULES_DEFAULT_RULES}; `source` is its `skill_source`). Front matter too
+ * large or complex to read ties the skill to nothing it cannot read.
+ */
+export function skillRulesOf(fm: Pick<SkillFrontMatter, 'rules'>, source: string | null | undefined): SkillRuleAction[] {
+  if (fm.rules !== null) return fm.rules;
+  const fallback = source ? WRITING_RULES_DEFAULT_RULES[source] : undefined;
+  return fallback ? [fallback] : [];
 }
 
 /** AGT-3: what the Specs agent follows of a skill: its text without the front matter, trimmed. */
@@ -182,17 +289,21 @@ export function skillInstructionsOf(markdown: string): string {
 }
 
 /** Why a skill's front matter would not work as the team means it. */
-export type SkillIssue = 'description_required' | 'description_too_long' | 'category_unknown' | 'front_matter_invalid';
+export type SkillIssue = 'description_required' | 'description_too_long' | 'category_unknown' | 'front_matter_invalid' | 'rules_unknown';
 
-export const SKILL_ISSUES: readonly SkillIssue[] = ['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid'];
+export const SKILL_ISSUES: readonly SkillIssue[] = ['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid', 'rules_unknown'];
 
-/** What would not work in a skill's front matter: no description (the agent cannot tell when to use it), one too long, an unknown category, front matter that is not YAML. */
+/**
+ * What would not work in a skill's front matter: no description (the agent cannot tell when to use it), one too long,
+ * an unknown category, front matter that is not YAML, a `rules` entry that is no action the app knows (SSK-2.2).
+ */
 export function skillIssues(fm: SkillFrontMatter): SkillIssue[] {
   const issues: SkillIssue[] = [];
   if (fm.problem !== null) issues.push('front_matter_invalid');
   if (!fm.description) issues.push('description_required');
   else if ([...fm.description].length > MAX_SKILL_DESCRIPTION_CHARS) issues.push('description_too_long');
   if (fm.unknownCategory !== undefined) issues.push('category_unknown');
+  if (fm.unknownRules !== undefined) issues.push('rules_unknown');
   return issues;
 }
 
@@ -201,6 +312,13 @@ export interface SkillFrontMatterFields {
   name: string;
   description: string;
   category: SkillCategory;
+  /** SSK-2.2: written as `rules: [a, b]` when set (null or absent: no `rules` line). */
+  rules?: readonly SkillRuleAction[] | null;
+}
+
+/** SSK-2.2: a `rules` value as front matter writes it: a flow list in {@link SKILL_RULE_ACTIONS} order (`[]` for none). */
+export function skillRulesText(rules: readonly SkillRuleAction[]): string {
+  return `[${SKILL_RULE_ACTIONS.filter((a) => rules.includes(a)).join(', ')}]`;
 }
 
 function frontMatterLines(fields: SkillFrontMatterFields): string[] {
@@ -208,13 +326,14 @@ function frontMatterLines(fields: SkillFrontMatterFields): string[] {
   const description = fields.description.replace(/\s+/g, ' ').trim();
   lines.push(`description: ${yamlString(description)}`);
   lines.push(`category: ${fields.category}`);
+  if (fields.rules) lines.push(`rules: ${skillRulesText(fields.rules)}`);
   return lines;
 }
 
 /**
- * New front matter with only the skill's three keys, without the `---` lines: what the Skill tab writes over front
- * matter it cannot edit (not YAML, too large or complex), so the skill can be fixed in the browser. Other keys and
- * comments are not kept.
+ * New front matter with only the skill's keys (`name`, `description`, `category`, and `rules` when given), without the
+ * `---` lines: what the Skill tab writes over front matter it cannot edit (not YAML, too large or complex), so the
+ * skill can be fixed in the browser. Other keys and comments are not kept.
  */
 export function skillFrontMatterText(fields: SkillFrontMatterFields): string {
   return frontMatterLines(fields).join('\n');
@@ -333,5 +452,21 @@ export function setSkillFrontMatterFields(raw: string | null, fields: { descript
   };
   put('description', fields.description.replace(/\s+/g, ' ').trim());
   put('category', fields.category);
+  return doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
+}
+
+/**
+ * SSK-2.2: the front matter text of a skill (as the editor's `frontMatter` node holds it) with `rules` set to `rules`, a
+ * flow list in {@link SKILL_RULE_ACTIONS} order (`rules: []` for none, which also unties a writing-rules skill from its
+ * default): the Rules dialog's change. Other keys, their order and comments stay. Throws {@link SkillFrontMatterInvalid}
+ * for front matter that is not YAML or too large or complex to edit.
+ */
+export function setSkillFrontMatterRules(raw: string | null, rules: readonly SkillRuleAction[]): string {
+  const problem = frontMatterProblem(raw);
+  if (problem !== null) throw new SkillFrontMatterInvalid(problem);
+  const doc = parseDocument(raw ?? '', { uniqueKeys: true });
+  if (doc.contents !== null && !isMap(doc.contents)) throw new SkillFrontMatterInvalid('invalid');
+  const node = doc.createNode(SKILL_RULE_ACTIONS.filter((a) => rules.includes(a)), { flow: true });
+  doc.set('rules', node);
   return doc.toString({ lineWidth: 0 }).replace(/\n+$/, '');
 }
