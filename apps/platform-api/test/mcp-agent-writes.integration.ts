@@ -38,9 +38,12 @@ import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken, revokeInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
+import { createNote, deleteFile } from '../src/knowledge/files.ts'
 import { createProjectDoc, createStarterSet } from '../src/specs/project-docs.ts'
 import { createProject, createSpec, putMember } from '../src/specs/store.ts'
-import { createWorkItem } from '../src/specs/work-items/service.ts'
+import { readLiveDocument } from '../src/specs/collab/index.ts'
+import { decideSuggestion, suggestionsEnv } from '../src/specs/suggestions.ts'
+import { createWorkItem, updateWorkItem } from '../src/specs/work-items/service.ts'
 import { createTestRun } from '../src/testing/runs.ts'
 import { createTestCase } from '../src/testing/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
@@ -1828,5 +1831,299 @@ describe('TST-5: file_bug', () => {
     // every bug of the execution keeps its run and case
     const rows = (await w.t.admin`select distinct run_id as run, case_id as "case" from test_bugs where execution_id = ${ex.id}`) as Array<Record<string, unknown>>
     expect(rows).toEqual([{ run: ex.runId, case: ex.caseId }])
+  })
+})
+
+// ── KB-4: what the knowledge skills read and write ──────────────────────────
+
+describe('KB-4: list_done_work_items, a note\'s document, appends at its end, and links to proposed work items', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const kb = { projectId: '', key: 'KBF', keptSpec: '' }
+  const ids: Record<string, string> = {}
+  const keys: Record<string, string> = {}
+  let today = 0
+  const at = (days: number, hours = 0, minutes = 0) => new Date(today - days * DAY + hours * 3_600_000 + minutes * 60_000)
+  const dayOf = (d: Date) => d.toISOString().slice(0, 10)
+  let logFile = ''
+  let logDocument = ''
+  let plainNote = ''
+  const LOG = '# Decision log\n\n- **2026-11-20**: The greeting is one line. (Planning call)\n- **2026-12-02**: A blank name is greeted as "world". (Comment on the requirements)\n'
+
+  /** Moves an item's last move to Done (its `created` event when made Done, else its status event) to `when`. */
+  async function doneAt(name: string, when: Date, field: 'created' | 'status' = 'status') {
+    const n = await w.t.admin`
+      update work_item_events set at = ${when}
+      where id = (select id from work_item_events where item_id = ${ids[name]!} and field = ${field}
+                    and ((field = 'status' and new = '"done"'::jsonb) or (field = 'created' and new->>'status' = 'done'))
+                  order by at desc, id desc limit 1)`
+    expect((n as unknown as { count: number }).count).toBe(1)
+  }
+
+  async function link(name: string, ref: Record<string, unknown>, unlinked = false) {
+    await w.t.admin`
+      insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by, unlinked_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${kb.projectId}, ${ids[name]!}, 'pull_request', ${ref}::jsonb, 'manual', ${f.people.owner.userId}, ${unlinked ? new Date(w.clock.now) : null})`
+  }
+
+  beforeAll(async () => {
+    today = Math.floor(w.clock.now / DAY) * DAY
+    const owner = f.people.owner
+    await f.inA(async (tx) => {
+      const p = await createProject(tx, f.ctx, owner, { name: 'Release notes', key: kb.key, description: 'KB-4', visibility: 'private' })
+      kb.projectId = p.id
+      await putMember(tx, f.ctx, owner, p.id, f.people.editor.userId, 'editor')
+      await putMember(tx, f.ctx, owner, p.id, f.people.viewer.userId, 'viewer')
+      const kept = await createSpec(tx, f.ctx, owner, p.id, { name: 'Kept spec', type: 'feature' })
+      const doomed = await createSpec(tx, f.ctx, owner, p.id, { name: 'Doomed spec', type: 'feature' })
+      kb.keptSpec = kept.spec.slug
+      const wctx = { audit: f.ctx.audit, now: Date.now }
+      const make = async (name: string, title: string, type: 'feature' | 'bug' | 'chore' | 'docs' | 'test', status: 'done' | 'ready', specId?: string) => {
+        const row = await createWorkItem(tx, wctx, owner, p.id, { title, type, status, ...(specId ? { specId } : {}) })
+        ids[name] = row.id
+        keys[name] = `${kb.key}-${row.number}`
+      }
+      const move = (name: string, status: 'done' | 'in_progress') => updateWorkItem(tx, wctx, owner, ids[name]!, { status })
+      await make('start', 'Start of the range', 'docs', 'done')
+      await make('greet', 'Greet by name 👋', 'feature', 'ready')
+      await move('greet', 'done')
+      await make('twice', 'Done twice', 'chore', 'done')
+      await move('twice', 'in_progress')
+      await move('twice', 'done')
+      await make('blank', 'Blank names', 'bug', 'ready')
+      await move('blank', 'done')
+      await make('old', 'Done long ago', 'feature', 'done')
+      await make('reopened', 'Reopened since', 'chore', 'done')
+      await move('reopened', 'in_progress')
+      await make('end', 'End of the range', 'test', 'done')
+      await make('kept', 'Of the kept spec', 'feature', 'done', kept.spec.id)
+      await make('doomed', 'Of a deleted spec', 'feature', 'done', doomed.spec.id)
+      await make('open', 'Never done', 'feature', 'ready')
+    }, owner.userId)
+    await doneAt('start', at(7), 'created')
+    await doneAt('greet', at(6, 10))
+    await doneAt('kept', at(5, 9), 'created')
+    await doneAt('twice', at(10), 'created')
+    await doneAt('twice', at(4, 12))
+    await doneAt('blank', at(3, 23, 30))
+    await doneAt('old', at(20), 'created')
+    await doneAt('reopened', at(5), 'created')
+    await doneAt('end', at(2), 'created')
+    await doneAt('doomed', at(5), 'created')
+    await w.t.admin`update specs set deleted_at = ${new Date(w.clock.now)} where project_id = ${kb.projectId} and title = 'Doomed spec'`
+    await link('greet', { repo: 'acme/hello-world', number: 12, url: 'https://github.com/acme/hello-world/pull/12', title: 'Add greet(name)', state: 'merged', mergedAt: at(6, 9).toISOString() })
+    await link('greet', { repo: 'acme/hello-world', number: 11, url: 'https://github.com/acme/hello-world/pull/11', title: 'An old try', state: 'closed', mergedAt: null }, true)
+    await link('greet', { repo: 'acme/hello-world', number: 13, title: 'No address' })
+    await link('blank', { repo: 'acme/hello-world', number: 14, url: 'https://github.com/acme/hello-world/pull/14', title: null, state: 'open', mergedAt: null })
+    // KB-3: the decision log, a document of the editor, and a note saved without one
+    const actor = { userId: f.people.owner.userId }
+    const ctx = { audit: w.deps.auditSink, config: w.config.knowledge }
+    logFile = (await createNote(w.t.db, ctx, app.deps.objects, actor, { orgId: A, projectId: kb.projectId, name: 'Decision log', markdown: LOG, documents: true })).id
+    plainNote = (await createNote(w.t.db, ctx, app.deps.objects, actor, { orgId: A, projectId: kb.projectId, name: 'Plain note', markdown: '# Plain\n\nNo document.\n' })).id
+    logDocument = ((await w.t.admin`select document_id as id from knowledge_files where id = ${logFile}`) as Array<{ id: string }>)[0]!.id
+    expect(logDocument).toBeTruthy()
+  }, 120_000)
+
+  type Done = { project: { key: string }; from: string; to: string; items: Array<{ key: string; type: string; doneAt: string; statusName: string; spec: { slug: string } | null; url: string; pullRequests: Array<Record<string, unknown>> }>; nextCursor: string | null }
+  const listed = (r: ToolResult) => r.structuredContent as Done
+
+  test('the items Done in the range, oldest first, with their linked pull requests; a day as `to` takes the whole day', async () => {
+    const turn = await turnOf(f.people.editor, { projectId: kb.projectId })
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'list_done_work_items', { project: kb.key, from: dayOf(at(7)), to: dayOf(at(3)) })
+      expect(res.isError).toBeUndefined()
+      const out = listed(res)
+      expect([out.from, out.to]).toEqual([at(7).toISOString(), at(2).toISOString()])
+      // the reopened item, the one done long ago, the one done when the range ends, the deleted spec's and the one never done are not listed
+      expect(out.items.map((i) => i.key)).toEqual(['start', 'greet', 'kept', 'twice', 'blank'].map((n) => keys[n]))
+      const byKey = (n: string) => out.items.find((i) => i.key === keys[n])!
+      expect(byKey('twice').doneAt).toBe(at(4, 12).toISOString())
+      expect(byKey('greet')).toMatchObject({ type: 'feature', statusName: 'Done', spec: null, url: expect.stringContaining(`/specs/${kb.key}/items/${keys.greet}`) })
+      expect(byKey('greet').pullRequests).toEqual([{ repository: 'acme/hello-world', number: 12, url: 'https://github.com/acme/hello-world/pull/12', title: 'Add greet(name)', state: 'merged', mergedAt: at(6, 9).toISOString() }])
+      expect(byKey('blank').pullRequests).toEqual([{ repository: 'acme/hello-world', number: 14, url: 'https://github.com/acme/hello-world/pull/14', title: null, state: 'open', mergedAt: null }])
+      expect(byKey('start').pullRequests).toEqual([])
+      expect(byKey('kept').spec).toMatchObject({ slug: kb.keptSpec })
+      expect(out.nextCursor).toBeNull()
+      const text = res.content.map((x) => x.text ?? '').join('')
+      expect(text).toContain(`5 work items of ${kb.key} done from ${at(7).toISOString()} to ${at(2).toISOString()}, oldest first:`)
+      expect(text).toContain(`- **${keys.greet}** Greet by name 👋 (done ${dayOf(at(6))}; acme/hello-world#12 merged ${dayOf(at(6))})`)
+      expect(text).toContain(`- **${keys.start}** Start of the range (done ${dayOf(at(7))}; no pull request)`)
+    })
+  })
+
+  test('pages with a cursor; without `to` the range ends now; times bound it exactly; a spec filters it', async () => {
+    const turn = await turnOf(f.people.editor, { projectId: kb.projectId })
+    await withTurn(turn, async (c) => {
+      const range = { project: kb.key, from: dayOf(at(7)), to: dayOf(at(3)) }
+      const p1 = listed(await call(c, 'list_done_work_items', { ...range, limit: 2 }))
+      const p2 = listed(await call(c, 'list_done_work_items', { ...range, limit: 2, cursor: p1.nextCursor }))
+      const p3 = listed(await call(c, 'list_done_work_items', { ...range, limit: 2, cursor: p2.nextCursor }))
+      expect([p1, p2, p3].map((p) => [p.items.map((i) => i.key), p.nextCursor === null])).toEqual([
+        [[keys.start, keys.greet], false],
+        [[keys.kept, keys.twice], false],
+        [[keys.blank], true],
+      ])
+      const open = listed(await call(c, 'list_done_work_items', { project: kb.key, from: dayOf(at(7)) }))
+      expect(open.items.map((i) => i.key)).toEqual(['start', 'greet', 'kept', 'twice', 'blank', 'end'].map((n) => keys[n]))
+      expect(open.to).toBe(new Date(w.clock.now).toISOString())
+      // a time as `from` is in the range, as `to` is not
+      const exact = listed(await call(c, 'list_done_work_items', { project: kb.key, from: at(6, 10).toISOString(), to: at(4, 12).toISOString() }))
+      expect(exact.items.map((i) => i.key)).toEqual([keys.greet, keys.kept])
+      const spec = listed(await call(c, 'list_done_work_items', { project: kb.key, from: dayOf(at(30)), spec: kb.keptSpec }))
+      expect(spec.items.map((i) => i.key)).toEqual([keys.kept])
+      const bad = await call(c, 'list_done_work_items', { ...range, cursor: 'not-a-cursor' })
+      expect(codeOf(bad)).toBe('invalid_input')
+    })
+  })
+
+  test('a range that ends before it starts, starts in the future or is not a date is refused; another organisation\'s project, or one the person is not in, is not found; a Viewer reads it', async () => {
+    const turn = await turnOf(f.people.editor, { projectId: kb.projectId })
+    await withTurn(turn, async (c) => {
+      for (const [args, code, message] of [
+        [{ from: dayOf(at(3)), to: dayOf(at(7)) }, 'invalid_input', 'to: must come after from'],
+        [{ from: dayOf(at(3)), to: dayOf(at(4)) }, 'invalid_input', 'to: must come after from'],
+        [{ from: dayOf(at(-2)) }, 'invalid_input', 'from: is not in the past'],
+        [{ from: 'last week' }, 'invalid_input', /from/],
+        [{ from: '2026-02-30' }, 'invalid_input', /from/],
+        [{ from: dayOf(at(3)), limit: 101 }, 'invalid_input', /limit/],
+      ] as const) {
+        const res = await call(c, 'list_done_work_items', { project: kb.key, ...args })
+        expect([codeOf(res), messageOf(res)]).toEqual([code, typeof message === 'string' ? message : expect.stringMatching(message)])
+      }
+      // the editor is in organisation B's project too: it is read there, as list_work_items does, and has nothing done
+      expect(listed(await call(c, 'list_done_work_items', { project: 'GBX', from: dayOf(at(7)) })).items).toEqual([])
+    })
+    // the owner of A is not in organisation B
+    const owner = await turnOf(f.people.owner, { projectId: kb.projectId })
+    await withTurn(owner, async (c) => {
+      expect(codeOf(await call(c, 'list_done_work_items', { project: 'GBX', from: dayOf(at(7)) }))).toBe('not_found')
+      expect(codeOf(await call(c, 'list_done_work_items', { project: 'GBX', organisation: f.orgB.slug, from: dayOf(at(7)) }))).toBe('not_found')
+    })
+    const outsider = await turnOf(f.people.commenter)
+    await withTurn(outsider, async (c) => expect(codeOf(await call(c, 'list_done_work_items', { project: kb.key, from: dayOf(at(7)) }))).toBe('not_found'))
+    const viewer = await turnOf(f.people.viewer, { projectId: kb.projectId })
+    await withTurn(viewer, async (c) => expect(listed(await call(c, 'list_done_work_items', { project: kb.key, from: dayOf(at(7)), to: dayOf(at(3)) })).items).toHaveLength(5))
+  })
+
+  test('with specs.done_work_items off the tool is not listed and a call answers feature_disabled; on again, it lists', async () => {
+    const turn = await turnOf(f.people.editor, { projectId: kb.projectId })
+    await setFlag('specs.done_work_items', { enabled: false })
+    try {
+      await withTurn(turn, async (c) => {
+        expect((await c.listTools()).tools.map((t) => t.name)).not.toContain('list_done_work_items')
+        const off = await call(c, 'list_done_work_items', { project: kb.key, from: dayOf(at(7)) })
+        expect([codeOf(off), messageOf(off)]).toEqual(['feature_disabled', expect.stringContaining('list the Done items with list_work_items instead')])
+      })
+    } finally {
+      await setFlag('specs.done_work_items', null)
+    }
+    await withTurn(turn, async (c) => {
+      expect((await c.listTools()).tools.map((t) => t.name)).toContain('list_done_work_items')
+      expect(listed(await call(c, 'list_done_work_items', { project: kb.key, from: dayOf(at(7)) })).items.length).toBeGreaterThan(0)
+    })
+  })
+
+  test("read_knowledge_file gives a note's document id (null for a note without one); suggest_spec_change at: end adds the entries after the log's last block, the earlier ones untouched", async () => {
+    const turn = await turnOf(f.people.editor, { projectId: kb.projectId })
+    const entries = '- **2026-12-05**: The name is kept as typed. (Comment on the requirements)\n- **2026-12-19**: A name is cut to 100 characters. (This chat) 🙂'
+    let suggestionId = ''
+    await withTurn(turn, async (c) => {
+      const log = await call(c, 'read_knowledge_file', { fileId: logFile })
+      expect(log.isError).toBeUndefined()
+      expect(log.structuredContent).toMatchObject({ fileId: logFile, name: 'Decision log', documentId: logDocument })
+      const plain = await call(c, 'read_knowledge_file', { fileId: plainNote })
+      expect(plain.structuredContent).toMatchObject({ fileId: plainNote, documentId: null })
+      const read = await call(c, 'read_spec_document', { document: logDocument })
+      expect(read.structuredContent).toMatchObject({ id: logDocument, kind: 'knowledge' })
+      // a quote with at: end, or at: end with replace or no text, is refused by the schema
+      for (const args of [
+        { quote: { exact: 'Planning call' }, at: 'end', kind: 'insert', text: entries },
+        { at: 'end', kind: 'replace', text: entries },
+        { at: 'end', kind: 'insert' },
+        { kind: 'insert', text: entries },
+      ]) {
+        expect(codeOf(await call(c, 'suggest_spec_change', { document: logDocument, note: 'Two decisions', ...args }))).toBe('invalid_input')
+      }
+      const before = (await w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${logDocument}`) as Array<{ n: number }>
+      expect(before[0]!.n).toBe(0)
+      const made = await call(c, 'suggest_spec_change', { document: logDocument, kind: 'insert', at: 'end', text: entries, note: 'Two decisions of the chat and the comments' })
+      expect([made.isError ?? false, codeOf(made)]).toEqual([false, null])
+      suggestionId = made.structuredContent.suggestion.id
+      expect(made.structuredContent.suggestion).toMatchObject({ status: 'pending', url: expect.stringContaining(`/specs/knowledge/${logDocument}?suggestion=${suggestionId}`) })
+      expect(made.content.map((x) => x.text ?? '').join('')).toContain('Suggested an addition at the end to the knowledge document')
+    })
+    const [row] = (await w.t.admin`select kind, source, author_user_id as author, status from spec_suggestions where id = ${suggestionId}`) as Array<Record<string, unknown>>
+    expect(row).toEqual({ kind: 'insert', source: 'agent', author: f.people.editor.userId, status: 'pending' })
+    // nothing changes until a person accepts it; then the entries follow the earlier ones, which are as they were
+    const live = () => readLiveDocument(A, logDocument, ({ doc, adapter, kind }) => adapter.toMarkdown(doc, kind))
+    expect(await live()).not.toContain('2026-12-19')
+    await decideSuggestion(suggestionsEnv(app.deps), { userId: f.people.owner.userId, source: 'person' }, A, suggestionId, 'accept')
+    const after = (await live())!
+    expect(after).toContain('- **2026-11-20**: The greeting is one line. (Planning call)')
+    expect(after.indexOf('2026-12-02')).toBeLessThan(after.indexOf('2026-12-05'))
+    expect(after.trimEnd().endsWith('(This chat) 🙂')).toBe(true)
+    expect(after).toContain('\n- **2026-12-05**: The name is kept as typed.')
+  })
+
+  test('at: end: the longest text (20,000 characters of another script) is suggested; a text over it, a Viewer\'s turn and a deleted note are refused, and nothing is stored for them', async () => {
+    const actor = { userId: f.people.owner.userId }
+    const ctx = { audit: w.deps.auditSink, config: w.config.knowledge }
+    const scratch = await createNote(w.t.db, ctx, app.deps.objects, actor, { orgId: A, projectId: kb.projectId, name: `Scratch log ${Bun.randomUUIDv7().slice(-6)}`, markdown: '# Scratch\n\n- one\n', documents: true })
+    const scratchDocument = ((await w.t.admin`select document_id as id from knowledge_files where id = ${scratch.id}`) as Array<{ id: string }>)[0]!.id
+    const count = async () => ((await w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${scratchDocument}`) as Array<{ n: number }>)[0]!.n
+    const editor = await turnOf(f.people.editor, { projectId: kb.projectId })
+    await withTurn(editor, async (c) => {
+      // 20,000 characters (the schema's limit) of Japanese: 60,000 bytes, under the suggestion's 64 KiB
+      const longest = `- ${'決'.repeat(19_998)}`
+      const made = await call(c, 'suggest_spec_change', { document: scratchDocument, kind: 'insert', at: 'end', text: longest, note: 'The longest entry' })
+      expect([codeOf(made), made.content.map((x) => x.text ?? '').join('')]).toEqual([null, expect.stringContaining('Suggested an addition at the end')])
+      const over = await call(c, 'suggest_spec_change', { document: scratchDocument, kind: 'insert', at: 'end', text: `${longest}決`, note: 'One too many' })
+      expect(codeOf(over)).toBe('invalid_input')
+    })
+    expect(await count()).toBe(1)
+    const viewer = await turnOf(f.people.viewer, { projectId: kb.projectId })
+    await withTurn(viewer, async (c) => {
+      const refused = await call(c, 'suggest_spec_change', { document: scratchDocument, kind: 'insert', at: 'end', text: '- From a Viewer', note: 'No' })
+      expect([codeOf(refused)]).toEqual([expect.stringMatching(/^(forbidden|not_found)$/)])
+    })
+    // the note deleted meanwhile: its document is gone with it
+    await w.t.db.withOrg(A, (tx) => deleteFile(tx, scratch.id), { userId: f.people.owner.userId })
+    await withTurn(editor, async (c) => {
+      expect(codeOf(await call(c, 'suggest_spec_change', { document: scratchDocument, kind: 'insert', at: 'end', text: '- Too late', note: 'Gone' }))).toBe('not_found')
+      expect(codeOf(await call(c, 'read_knowledge_file', { fileId: scratch.id }))).toBe('not_found')
+    })
+    expect(await count()).toBe(1)
+  })
+
+  test('a proposed note links work items proposed before it as [words](proposal:p1/n); a link to anything else is refused and nothing is stored', async () => {
+    const turn = await turnOf(f.people.admin, { projectId: kb.projectId })
+    await w.t.db.withOrg(A, (tx) => putMember(tx, f.ctx, f.people.owner, kb.projectId, f.people.admin.userId, 'admin'), { userId: f.people.owner.userId })
+    await readRules(kb.projectId, turn.messageId)
+    const note = (markdown: string, title = `Planning ${Bun.randomUUIDv7().slice(-6)}`) => ({ type: 'note', title, markdown, summary: 'The meeting notes' })
+    await withTurn(turn, async (c) => {
+      // before any work items proposal: p1 is no work items proposal yet
+      const early = await call(c, 'propose_document', note('- [Write the page](proposal:p1/1)'))
+      expect([codeOf(early), messageOf(early)]).toEqual(['invalid_input', expect.stringContaining('names p1, which is not a work items proposal of this answer: propose the work items first, then the note.')])
+      const items = await call(c, 'propose_work_items', { items: [{ title: 'Write the page' }, { title: 'Invite the families' }], summary: 'The actions' })
+      expect(items.structuredContent.proposal).toEqual({ id: 'p1', kind: 'work_items' })
+      for (const [markdown, words] of [
+        ['- [Third](proposal:p1/3)', 'names item 3 of p1, which has 2.'],
+        ['- [Zero](proposal:p1/0)', 'names item 0 of p1, which has 2.'],
+        ['- [Page](<proposal:p1/1>)', 'write a link to a work item proposed in this answer as [its words](proposal:p1/2)'],
+        ['- [Page]( proposal:p1/1)', 'write a link to a work item proposed in this answer as [its words](proposal:p1/2)'],
+        ['- [Page](proposal:p9/1)', 'names p9, which is not a work items proposal of this answer'],
+      ] as const) {
+        const res = await call(c, 'propose_document', note(markdown))
+        expect([codeOf(res), messageOf(res)]).toEqual(['invalid_input', expect.stringContaining(words)])
+      }
+      const ok = await call(c, 'propose_document', note('## Action items\n\n- [Write the page](proposal:p1/1). Owner: Tom.\n- [Invite the families 👪](proposal:p1/2). Owner: not named.\n- A [plain link](https://example.test).'))
+      expect(ok.structuredContent.proposal).toEqual({ id: 'p2', kind: 'document' })
+      // a note that names the note itself
+      const self = await call(c, 'propose_document', note('- [Back](proposal:p2/1)'))
+      expect(messageOf(self)).toContain('names p2, which is not a work items proposal of this answer')
+    })
+    expect((await proposalsOf(turn.messageId)).map((p) => [p.id, p.kind])).toEqual([
+      ['p1', 'work_items'],
+      ['p2', 'document'],
+    ])
   })
 })

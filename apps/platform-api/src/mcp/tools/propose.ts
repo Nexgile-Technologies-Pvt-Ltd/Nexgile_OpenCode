@@ -41,11 +41,12 @@ import {
   type AgentChatProposedTestCase,
 } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
+import { readMessage } from '../../specs/agent-chat/store.ts'
 import { addTurnProposal, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
 import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
@@ -183,6 +184,10 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
       if (!deps.app.flags.isEnabled('specs.knowledge', { orgId: tx.orgId, userId: ctx.principal.userId })) throw new McpToolFailure('forbidden', 'Knowledge files are turned off for this organisation.')
       if (!(await mayManageKnowledge(tx, ctx.principal.userId, place.projectId))) throw new McpToolFailure('forbidden', "The person's role in this project does not allow them to add knowledge files, so you cannot propose a note. Tell them so in your answer.")
       if (await knowledgeNameTaken(tx, place.projectId, input.title)) throw new McpToolFailure('invalid_input', `title: the project has a knowledge file or note named "${input.title}". Choose another title.`)
+      // KB-4: a link to a proposed work item names an earlier work items proposal of this answer, and an item it holds
+      const earlier = ((await readMessage(tx, place.turn.messageId))?.proposals ?? []).map((p) => ({ id: p.id, kind: p.kind, ...(p.kind === 'work_items' ? { items: p.items.length } : {}) }))
+      const links = agentChatProposalLinkProblem(input.markdown, earlier)
+      if (links) throw new McpToolFailure('invalid_input', links)
       return { ...base, documentType: 'note', name: input.title, specType: null, flow: null, scope: null }
     }
     await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })

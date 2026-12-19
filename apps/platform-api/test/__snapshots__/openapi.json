@@ -2624,6 +2624,18 @@
             }
           },
           {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "coding_agent",
+                "specs_agent"
+              ]
+            }
+          },
+          {
             "name": "query",
             "in": "query",
             "required": false,
@@ -3131,7 +3143,8 @@
                               "enum": [
                                 "cloud_workspace",
                                 "desktop",
-                                "nexgile"
+                                "nexgile",
+                                "specs_project"
                               ]
                             },
                             "workspaceId": {
@@ -3142,6 +3155,11 @@
                             "project": {
                               "type": "string",
                               "maxLength": 200
+                            },
+                            "specsProjectId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                             },
                             "source": {
                               "type": "string",
@@ -3369,6 +3387,13 @@
                       ],
                       "additionalProperties": false
                     },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "coding_agent",
+                        "specs_agent"
+                      ]
+                    },
                     "versions": {
                       "maxItems": 100,
                       "type": "array",
@@ -3558,7 +3583,8 @@
                                 "enum": [
                                   "cloud_workspace",
                                   "desktop",
-                                  "nexgile"
+                                  "nexgile",
+                                  "specs_project"
                                 ]
                               },
                               "workspaceId": {
@@ -3569,6 +3595,11 @@
                               "project": {
                                 "type": "string",
                                 "maxLength": 200
+                              },
+                              "specsProjectId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               },
                               "source": {
                                 "type": "string",
@@ -3663,6 +3694,7 @@
                   },
                   "required": [
                     "skill",
+                    "target",
                     "versions",
                     "installs"
                   ],

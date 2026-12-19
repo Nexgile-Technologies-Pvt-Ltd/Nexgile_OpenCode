@@ -400,6 +400,62 @@ export function agentChatDocumentSections(markdown: string, max: number = Number
   return [...out.slice(0, max - 1), out.slice(max - 1).join('\n\n')];
 }
 
+// ── links from a proposed note to proposed work items (KB-4) ───────────────
+
+/**
+ * KB-4: a proposed knowledge note links a work item that the same answer proposes before it as
+ * `[its words](proposal:p1/2)`: item 2 of the proposal `p1`. When the person creates the note, each such link whose
+ * work items were created already becomes a link to the item (`[its words (NEX-12)](/o/…/items/NEX-12)`), and any other
+ * keeps its words without a link (`resolveAgentChatProposalLinks`). The words are one line of 1 to 300 characters with
+ * no `[` or `]`.
+ */
+const PROPOSAL_LINK = /\[([^\[\]\n]{1,300})\]\(proposal:(p[0-9]{1,2})\/([0-9]{1,2})\)/g;
+/** Any link to `proposal:`, written as above or not. */
+const PROPOSAL_TARGET = /\]\(\s*<?proposal:/gi;
+
+export interface AgentChatProposalLink {
+  /** The link's words. */
+  text: string;
+  /** The proposal it names (`p1`). */
+  proposal: string;
+  /** The item of that proposal, from 1. */
+  item: number;
+}
+
+/** KB-4: the links of a note's Markdown to proposed work items, in order. */
+export function agentChatProposalLinks(markdown: string): AgentChatProposalLink[] {
+  return [...markdown.matchAll(PROPOSAL_LINK)].map((m) => ({ text: m[1]!, proposal: m[2]!, item: Number(m[3]) }));
+}
+
+/**
+ * KB-4: what is wrong with a proposed note's links to proposed work items, or null: a link to `proposal:` not written
+ * as `[words](proposal:p1/2)`, or one naming a proposal that is not an earlier work items proposal of the answer
+ * (`earlier`: its proposals so far, with how many items each work items proposal holds) or an item it does not hold.
+ */
+export function agentChatProposalLinkProblem(markdown: string, earlier: ReadonlyArray<{ id: string; kind: string; items?: number }>): string | null {
+  const links = agentChatProposalLinks(markdown);
+  if ((markdown.match(PROPOSAL_TARGET) ?? []).length !== links.length) {
+    return 'markdown: write a link to a work item proposed in this answer as [its words](proposal:p1/2), item 2 of the proposal p1, with no [ or ] in its words.';
+  }
+  for (const l of links) {
+    const p = earlier.find((e) => e.id === l.proposal);
+    if (!p || p.kind !== 'work_items') return `markdown: the link [${l.text}](proposal:${l.proposal}/${l.item}) names ${l.proposal}, which is not a work items proposal of this answer: propose the work items first, then the note.`;
+    if (l.item < 1 || l.item > (p.items ?? 0)) return `markdown: the link [${l.text}](proposal:${l.proposal}/${l.item}) names item ${l.item} of ${l.proposal}, which has ${p.items ?? 0}.`;
+  }
+  return null;
+}
+
+/**
+ * KB-4: a note's Markdown with its links to proposed work items resolved: a link whose item exists
+ * (`resolve(proposal, item)` answers its key and page) becomes `[words (KEY)](page)`; any other becomes its words.
+ */
+export function resolveAgentChatProposalLinks(markdown: string, resolve: (proposal: string, item: number) => { key: string; url: string } | null): string {
+  return markdown.replace(PROPOSAL_LINK, (_whole, text: string, proposal: string, item: string) => {
+    const found = resolve(proposal, Number(item));
+    return found ? `[${text} (${found.key})](${found.url})` : text;
+  });
+}
+
 /**
  * The proposals of an answer: the last fenced block (```json or ```) whose JSON is an object with a `proposals` list,
  * taken out of the text. An answer with no such block keeps its text and has no proposals. At most
@@ -550,6 +606,11 @@ export const AGENT_CHAT_PROMPT_THEME_ITEMS = 20;
 export interface AgentChatPromptInput {
   /** `orgSlug`: the tools name an organisation by its slug, never its id. */
   project: { name: string; key: string; orgId: string; orgSlug: string; projectId: string };
+  /**
+   * KB-4: today's date (`YYYY-MM-DD`, UTC), so that the agent dates what it writes (a decision log's entries, meeting
+   * notes) and reads "since the last release" against a known day. Absent: not stated.
+   */
+  today?: string;
   /** AGT-1: what the person is looking at (the question's context, else the chat's); first in the prompt. */
   context?: AgentChatPromptContext | null;
   /** The document the chat was started on: always in the prompt with its text (`context` of kind `document` when `context` is absent). */
@@ -849,13 +910,14 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     `You are the Specs agent of Nexgile, answering a member of the team about the project "${oneLine(project.name)}" (key ${oneLine(project.key)}, organisation id ${project.orgId}, project id ${project.projectId}).`,
     'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length > 0 ? ' and the code of its repositories' : '') + '.',
     'Be brief and exact. Say when the project does not say something; never guess an answer and present it as the project\'s.',
+    ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (UTC).`] : []),
     '',
     '## What you can read',
     '',
   ];
   if (input.toolsAvailable) {
     lines.push(
-      '- The Specs tools: list_projects, search_specs to find where something was written or decided (documents, comments and items), list_spec_documents and read_spec_document for documents, list_work_items and get_work_item for work items, list_test_cases and get_test_case for test cases, list_feedback_themes for feedback, get_code_coverage for which files of the connected repositories the documents link to (code coverage), get_push_changes for what a push changed in a repository and list_linked_documents for the documents whose code links point at changed files' + (input.knowledgeAvailable ? ', search_knowledge and read_knowledge_file for knowledge files, list_knowledge_folders for the knowledge folders and which files are in each, view_knowledge_image to look at a knowledge file that is an image (a screen, a whiteboard, a diagram)' : '') + '. They read as the person who asks: you see what they may see, nothing more.',
+      '- The Specs tools: list_projects, search_specs to find where something was written or decided (documents, comments and items), list_spec_documents and read_spec_document for documents, list_work_items and get_work_item for work items, list_done_work_items for the work items done between two dates with their pull requests (release notes), list_test_cases and get_test_case for test cases, list_feedback_themes for feedback, get_code_coverage for which files of the connected repositories the documents link to (code coverage), get_push_changes for what a push changed in a repository and list_linked_documents for the documents whose code links point at changed files' + (input.knowledgeAvailable ? ', search_knowledge and read_knowledge_file for knowledge files, list_knowledge_folders for the knowledge folders and which files are in each, view_knowledge_image to look at a knowledge file that is an image (a screen, a whiteboard, a diagram)' : '') + '. They read as the person who asks: you see what they may see, nothing more.',
       // SAG-09 follow-up: this line said "Pass orgId <id>", and the tools' `organisation` takes a slug, so a model that
       // passed the id was told it is in no such organisation (list_work_items, list_spec_documents: not_found).
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,

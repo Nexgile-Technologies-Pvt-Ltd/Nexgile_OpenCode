@@ -400,6 +400,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       messages.push({ role: 'person', text: question.text })
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
+        // KB-4: the agent dates a decision log's entries and meeting notes with it
+        today: new Date(env.now()).toISOString().slice(0, 10),
         context,
         documents: docs.others,
         repositories: facts.repositoryNames,

@@ -544,12 +544,25 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: notes in the Specs editor (KB-3) misbehave: opening a note written before KB-3 fails or makes wrong
   documents, or new notes should stop becoming documents while a fault is found.
 - **What people see**: **Open** on a note that has no document yet says "Opening notes in the editor is turned off for
-  now…"; the route (`POST .../knowledge/:fileId/document`) answers 403 `feature_disabled`. **New note** saves the note
-  as before KB-3 (converted by `knowledge.ingest`, no document). **Keeps working**: notes that have a document open,
+  now…"; the route (`POST .../knowledge/:fileId/document`) answers 403 `feature_disabled`. **New note**, and
+  **Create** on a note the agent proposed (KB-4), save the note as before KB-3 (converted by `knowledge.ingest`, no
+  document): the agent cannot suggest changes to such a note (the skill **Decision log** cannot append to it) until it
+  is opened once with the switch back on. **Keeps working**: notes that have a document open,
   are edited, commented on and indexed as before (their text lives only in the document); the lists, search, previews
   and agents' reads.
 - **Command and back on**: `kill specs.knowledge_documents`, then `set specs.knowledge_documents --enabled true`. Notes
   written meanwhile get their document on their first open. Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.done_work_items
+
+- **When**: the Specs tool `list_done_work_items` (KB-4) loads the database (it reads the history of every item of a
+  project changed since the range's start) or lists wrong items, and agents keep calling it for release notes.
+- **What people see**: no client lists `list_done_work_items`; a call answers `feature_disabled`, which tells the agent
+  to list Done items with `list_work_items` instead and to say that their dates are not known. The built-in skill
+  **Release notes** then writes notes without dates and says so. **Keeps working**: every other tool, the work items
+  and their pull requests, and the other knowledge skills.
+- **Command and back on**: `kill specs.done_work_items` (or `set specs.done_work_items --deny-org <slug>` for one
+  organisation), then `set specs.done_work_items --enabled true`. Nothing is stored, so nothing is lost meanwhile.
 
 ### specs.feedback_form
 

@@ -178,6 +178,24 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.
 
+## Notes the agent writes
+
+Ask the agent proposes notes, and the person creates them with **Create** on the proposal (AGT-2.2). Four built-in
+skills write notes the team keeps (KB-4, [skills.md](skills.md#knowledge-skills)): **Meeting notes** from a transcript,
+**Product research** with each finding citing its source, **Release notes** of the work items done in a range of dates
+(`list_done_work_items`, [mcp.md](mcp.md#list_done_work_items)), and **Decision log**, which appends dated entries to
+the project's `Decision log` note.
+
+- **A note the agent proposes is a note of the editor** (KB-3), as one made with **New note**: people comment on it,
+  suggest in it and see its history. With `specs.knowledge_documents` off it is saved as a note of the list, as before.
+- **Links to work items proposed with it.** Meeting notes proposes a work item for each action item, then the note,
+  whose action items link to them. Create the work items first: each link then opens its work item. A note created
+  before its work items keeps the words without links, and says so on the proposal.
+- **Appending, never rewriting.** The agent reads a note of the editor as it is now (`read_knowledge_file` gives its
+  `documentId`) and adds to it as a suggestion at its end (`suggest_spec_change` with `at: end`), which an Editor
+  accepts or rejects as any suggestion. Decision log never replaces or deletes an earlier entry: a correction is a new
+  entry. A note saved before notes opened in the editor has no document until someone opens it once.
+
 ## Refused and failed files
 
 | What you see | Why | What to do |

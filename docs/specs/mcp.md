@@ -141,6 +141,21 @@ in every project they can open. Input: `organisation`, `project`, `assignee` (`m
 name of the project's own status, such as "QA" for `in_review`, or the built-in name), `priority`, `type`,
 `assignee`, `spec`, `url` and `updatedAt`. Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`.
 
+### `list_done_work_items`
+
+Read (KB-4, `specs:read`). The work items of one `project` that moved to Done between `from` and `to`, oldest first,
+each with when it was done and its linked pull requests: what the built-in skill **Release notes** writes from. `from`
+and `to` are a day such as `2026-12-01` (UTC) or a time with its offset such as `2026-12-01T09:30:00Z`; a `to` that is
+a day takes the whole day, and no `to` is now. An item counts when it last moved to Done inside the range and is
+still Done; one reopened since, or done again later, is not in it. `spec` (slug or id) keeps one spec's items;
+`limit` (1 to 100, default 50) and `cursor` page. The answer has the `project`, the range (`from`, `to`) and `items`,
+each with `key`, `title`, `type`, `statusName`, `doneAt`, `assignee`, `spec`, `url` and `pullRequests` (`repository`,
+`number`, `url`, `title`, `state` and `mergedAt` as SPC-12 last read them; unlinked ones are left out), and
+`nextCursor`. The person must be able to view the project, as for `list_work_items`. Errors: `not_found` and
+`ambiguous_item` for the project, `invalid_input` (a `to` before `from`, a `from` in the future, a day that does not
+exist, a bad cursor), `feature_disabled` while the kill switch `specs.done_work_items` is off (the tool is not listed
+then).
+
 ### `get_work_item`
 
 Read. One item by `item` (key or id), with `organisation` optional: its fields, the Markdown `brief` (what to do, the
@@ -199,8 +214,10 @@ brief), as it was converted and indexed: Markdown, each section under its headin
 (`version`), with credentials redacted. `section` (a heading, as in `headingPath`) keeps only the text under it. Pages
 of at most 50,000 characters: while `next` is not null, call again with `cursor` set to it. The answer has `fileId`,
 `name`, `folderPath` (KB-2: the folders the file is in, outermost first; the first page's text also starts with a line
-naming them), `version`, `status`, `text`, `total` and `next`; a file that is not converted yet (or was refused) has no
-text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+naming them), `documentId` (KB-4: a note written in the editor is a document, KB-3: read its text as it is now with
+`read_spec_document`, and change it with `suggest_spec_change` or `comment_on_document`; the first page's text says
+so; null for an uploaded file or a note not opened in the editor yet), `version`, `status`, `text`, `total` and
+`next`; a file that is not converted yet (or was refused) has no text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`
@@ -468,8 +485,10 @@ is refused. The answer is the comment's `id` and `url`. Errors: `not_found`, `am
 Write. Proposes a change to a spec `document`; a person accepts or rejects it in the editor, and the document does not
 change until then. Input: `kind` (`insert`, `delete` or `replace`), `quote` (`exact`, the text to change or after which
 to insert, up to 2,000 characters, with `prefix` and `suffix` of up to 64 when it occurs more than once), `text` (the
-new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. The answer is the suggestion's
-`id`, `status` and `url`. Errors: `not_found`, `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`,
+new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. KB-4: instead of `quote`,
+`at: "end"` with `kind: "insert"` adds `text` as whole blocks after the document's last block (new paragraphs, list
+items or sections: an entry appended to a note's log); it needs a text that makes at least one block, and one the
+document's kind allows (`invalid_input` otherwise). The answer is the suggestion's `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`,
 `too_large`, `rate_limited`, `request_id_reused`.
 
 ### `comment_on_document`
@@ -807,6 +826,7 @@ retries; pass `organisation` when asked.
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Test cases | `list_test_cases`: pages of 100 cases |
+| Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders and 200 uncovered folders a repository |
 | Code index status | `get_code_index_status`: 100 repositories; the runner is asked for at most 5 seconds |
@@ -838,6 +858,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (KB-4):** `list_done_work_items`, a read tool of every client (`specs:read`, also on the Ask the agent
+  chat's list and an automation's): the work items done in a range of dates with their pull requests. Kill switch
+  `specs.done_work_items`. `read_knowledge_file`'s answer has `documentId`. `suggest_spec_change` takes `at: "end"`
+  instead of `quote`, for an insert after the document's last block; a client that sends a `quote` sees no change.
 - **2026-12 (CAG-1):** five write tools (`specs:write`) for coding agents, every client's but the Ask the agent
   chat's: `create_work_item` and `update_work_item` (not its status: `update_work_item_status` keeps those rules),
   `create_knowledge_note` (made empty, its text as suggestions), `suggest_knowledge_change` and

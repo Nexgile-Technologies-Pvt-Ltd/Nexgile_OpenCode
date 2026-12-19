@@ -234,6 +234,32 @@ describe('an answer that ended', () => {
     expect(made).not.toContain('data-proposal-note')
   })
 
+  test('KB-4: a proposed note that links work items proposed with it says to create them first; one without such links, or created, does not', () => {
+    const items: AgentChatProposal = { id: 'p1', kind: 'work_items', summary: 'Action items', specId: null, items: [{ title: 'Beta sign-up page', purpose: 'Owner: Tom', type: 'feature' }], applied: null } as AgentChatProposal
+    const note: AgentChatProposal = {
+      id: 'p2',
+      kind: 'document',
+      summary: 'Meeting notes',
+      documentType: 'note',
+      title: 'Planning meeting 2026-12-15',
+      name: 'planning-meeting-2026-12-15',
+      specType: null,
+      flow: null,
+      scope: null,
+      markdown: '## Action items\n\n- [Beta sign-up page](proposal:p1/1). Owner: Tom.',
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [items, note] })] })
+    expect(html).toContain('data-proposal-links=""')
+    expect(textOf(html)).toContain(en('specs.agent.chat.proposal.noteLinksNote'))
+    expect(textOf(html)).toContain(en('specs.agent.chat.proposal.noteTextNote'))
+    // no link to a proposal, a document that is not a note, or a note already created: no line
+    expect(view({ messages: [question, answer({ proposals: [{ ...note, markdown: '## Action items\n\n- Beta sign-up page' }] })] })).not.toContain('data-proposal-links')
+    expect(view({ messages: [question, answer({ proposals: [{ ...note, documentType: 'product' }] })] })).not.toContain('data-proposal-links')
+    const made = view({ messages: [question, answer({ proposals: [{ ...note, applied: { at: AT, created: { type: 'note', id: DOC, specId: null, specSlug: null, name: 'planning-meeting-2026-12-15' }, suggestionIds: [], skipped: 0 } }] })] })
+    expect(made).not.toContain('data-proposal-links')
+  })
+
   test('a proposal cannot be applied while its answer streams', () => {
     const suggestion: AgentChatProposal = { id: 'p1', kind: 'suggestion', documentId: DOC, documentTitle: null, summary: 'S', changes: [{ find: 'a', replace: 'b' }], applied: null }
     expect(view({ messages: [question, answer({ status: 'streaming', proposals: [suggestion] })] })).toMatch(/<button[^>]*disabled=""[^>]*data-proposal-apply="p1"/)

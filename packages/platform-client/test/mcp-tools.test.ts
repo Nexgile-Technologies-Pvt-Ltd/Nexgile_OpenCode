@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import {
+  doneWorkItemsRange,
   isSpecsMcpToolName,
   SPECS_MCP_AGENT_ONLY_TOOLS,
   SPECS_MCP_CHAT_ONLY_TOOLS,
@@ -29,6 +30,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   whoami: {},
   list_projects: { organisation: 'acme' },
   list_work_items: { project: 'NEX', assignee: 'anyone', status: ['in_progress'], limit: 10 },
+  list_done_work_items: { organisation: 'acme', project: 'NEX', from: '2026-12-01', to: '2026-12-15T18:00:00+05:30', spec: 'sign-in', limit: 100, cursor: 'next-page' },
   get_work_item: { item: ITEM },
   list_spec_documents: { project: 'NEX' },
   read_spec_document: { document: DOC, offset: 0, limit: 1000 },
@@ -80,11 +82,12 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("forty-seven tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two and CAG-1's five), snake_case, each read or write, with a title and a description", () => {
+  test("forty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five and KB-4's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
       'list_work_items',
+      'list_done_work_items',
       'get_work_item',
       'list_spec_documents',
       'read_spec_document',
@@ -130,7 +133,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'suggest_knowledge_change',
       'create_feedback_theme',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(47)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(48)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -191,6 +194,53 @@ describe('SPECS_MCP_TOOLS', () => {
     const comment = SPECS_MCP_TOOLS.add_comment.input
     expect(comment.safeParse({ item: ITEM, body: 'b'.repeat(SPECS_MCP_LIMITS.commentChars + 1) }).success).toBe(false)
     expect(comment.safeParse({ item: ITEM, body: '' }).success).toBe(false)
+  })
+
+  test('KB-4: list_done_work_items takes a project and a range of days or times; suggest_spec_change appends with at: end', () => {
+    const done = SPECS_MCP_TOOLS.list_done_work_items.input
+    expect(done.safeParse({ project: 'NEX', from: '2026-12-01' }).success).toBe(true)
+    expect(done.safeParse({ project: 'NEX', from: '2026-12-01T09:30:00Z', to: '2026-12-02T09:30:00.123+01:00' }).success).toBe(true)
+    for (const bad of [
+      { project: 'NEX' },
+      { from: '2026-12-01' },
+      { project: 'NEX', from: '' },
+      { project: 'NEX', from: 'last week' },
+      { project: 'NEX', from: '2026-02-30' },
+      { project: 'NEX', from: '2026-12-01T09:30:00' },
+      { project: 'NEX', from: '1969-12-31' },
+      { project: 'NEX', from: '2026-12-01', to: 'now' },
+      { project: 'NEX', from: '2026-12-01', limit: 0 },
+      { project: 'NEX', from: '2026-12-01', limit: 101 },
+      { project: 'NEX', from: '2026-12-01', limit: 1.5 },
+      { project: 'NEX', from: '2026-12-01', cursor: '' },
+      { project: 'NEX', from: '2026-12-01', cursor: 'c'.repeat(513) },
+      { project: 'NEX', from: `2026-12-01${' '.repeat(40)}` },
+    ]) expect({ bad, ok: done.safeParse(bad).success }).toEqual({ bad, ok: false })
+    const now = new Date('2026-12-19T12:00:00.000Z')
+    expect(doneWorkItemsRange({ from: '2026-12-01' }, now)).toEqual({ from: new Date('2026-12-01T00:00:00.000Z'), to: now })
+    // a day as `to` takes the whole day; a time is the moment itself
+    expect(doneWorkItemsRange({ from: '2026-12-01', to: '2026-12-01' }, now)).toEqual({ from: new Date('2026-12-01T00:00:00.000Z'), to: new Date('2026-12-02T00:00:00.000Z') })
+    expect(doneWorkItemsRange({ from: '2026-12-01T10:00:00+02:00', to: '2026-12-01T09:00:00Z' }, now)).toEqual({ from: new Date('2026-12-01T08:00:00.000Z'), to: new Date('2026-12-01T09:00:00.000Z') })
+    expect(doneWorkItemsRange({ from: '2026-12-02', to: '2026-12-01' }, now)).toEqual({ problem: 'to: must come after from' })
+    expect(doneWorkItemsRange({ from: '2026-12-01T09:00:00Z', to: '2026-12-01T09:00:00Z' }, now)).toEqual({ problem: 'to: must come after from' })
+    expect(doneWorkItemsRange({ from: '2026-12-20' }, now)).toEqual({ problem: 'from: is not in the past' })
+    expect(doneWorkItemsRange({ from: 'yesterday' }, now)).toEqual({ problem: expect.stringContaining('from:') })
+
+    const suggest = SPECS_MCP_TOOLS.suggest_spec_change.input
+    const end = { document: DOC, kind: 'insert', at: 'end', text: '## 2026-12-19: Use PostgreSQL\n\nDecided by Dana.', note: 'From the meeting' }
+    expect(suggest.safeParse(end).success).toBe(true)
+    for (const [bad, path] of [
+      [{ ...end, quote: { exact: 'old text' } }, []],
+      [{ ...end, kind: 'replace' }, ['at']],
+      [{ ...end, kind: 'delete' }, ['at']],
+      [{ ...end, text: '  \n ' }, ['text']],
+      [{ ...end, at: 'start' }, ['at']],
+      [{ document: DOC, kind: 'insert', text: 'x', note: 'n' }, []],
+    ] as const) {
+      const res = suggest.safeParse(bad)
+      expect({ bad, ok: res.success }).toEqual({ bad, ok: false })
+      expect(res.error?.issues.some((i) => JSON.stringify(i.path) === JSON.stringify(path))).toBe(true)
+    }
   })
 
   test('AGT-2: comment_on_document and list_document_comments limits', () => {

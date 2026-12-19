@@ -24,11 +24,16 @@
  * - **What the reads answer** is made from the fixture and checked against the tool's output schema, so a skill's
  *   script reads what the server would send: `whoami`, `list_projects`, `list_spec_documents`, `read_spec_document`,
  *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
- *   `list_test_cases`, `list_document_comments` (the fixture's open threads, GRN-3.1), `list_knowledge_folders`, and
- *   GRN-1.2's `get_workflow_state` and `set_workflow_state` (the guided workflows' saved progress, refused to a role
- *   that may not suggest), and BRN-1.2's `get_code_index_status` (the fixture's repository, ready or still indexing:
- *   `codeIndex`). The writes are recorded (`suggestions`, `comments`, `proposals`, the card); a note proposed
- *   and then applied with `chat.apply` is a knowledge note of the project from then on.
+ *   `list_test_cases`, `list_document_comments` (the fixture's threads, open or resolved: GRN-3.1, KB-4),
+ *   `list_knowledge_folders`, GRN-1.2's `get_workflow_state` and `set_workflow_state` (the guided workflows' saved
+ *   progress, refused to a role that may not suggest), BRN-1.2's `get_code_index_status` (the fixture's repository,
+ *   ready or still indexing: `codeIndex`), `read_chat_attachment` (a file of the fixture's `attachments/` a question
+ *   attached, KB-4) and `list_done_work_items` (the fixture's work items done in the range, with their pull requests,
+ *   at the chat's `now`: KB-4). A note's document (`read_knowledge_file`'s `documentId`) is read and suggested on like
+ *   any document (KB-4's decision log, with `suggest_spec_change` `at: 'end'`), and a proposed note's links to
+ *   proposed work items are checked as propose.ts does (`agentChatProposalLinkProblem`). The writes are recorded
+ *   (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with `chat.apply` is a
+ *   knowledge note of the project from then on.
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
  *   every other chat made with it: the saved workflow progress, the documents `chat.create` made from a proposal (a
  *   spec's three documents, a feature, product or steering document, each starting with its title, its sections as
@@ -41,11 +46,14 @@
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
 import { AGENT_CHAT_LIMITS, checkTestCaseFields, knowledgeNameProblem, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
-import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_WRITE_LIMITS,
   agentChatDocumentSections,
+  agentChatProposalLinkProblem,
+  agentChatReferenceLines,
+  agentChatReferenceSummary,
   agentChatSkillSummary,
   markdownTextLevels,
   renderAgentChatAnswers,
@@ -70,7 +78,7 @@ import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from 
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { FIXTURE_PERSON, fixtureId, type FixtureDocument, type FixtureNote, type FixtureSkill, type FixtureSpec, type SkillFixture } from './fixtures.ts'
+import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureNote, type FixtureSkill, type FixtureSpec, type SkillFixture } from './fixtures.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
 
@@ -122,7 +130,12 @@ export interface SkillChatOptions {
   store?: SkillProjectStore
   /** BRN-1.2: the code index of the fixture's repository, as `get_code_index_status` answers (default `ready`). */
   codeIndex?: 'ready' | 'indexing'
+  /** KB-4: the chat's moment now (`list_done_work_items` without `to`; today's date in the prompt); default `SKILL_CHAT_NOW`. */
+  now?: string
 }
+
+/** KB-4: the moment a chat of the harness runs at, unless it says another. */
+export const SKILL_CHAT_NOW = '2026-12-19T12:00:00.000Z'
 
 /** A call of the model: a tool's name and its arguments, as the model wrote them. */
 export interface SkillModelCall {
@@ -233,6 +246,8 @@ export interface SkillAskOptions {
   chosen?: string | null
   /** Steps of the model at most (default 40). */
   maxSteps?: number
+  /** KB-4: files of the fixture's `attachments/` the question attaches, by name. */
+  attachments?: readonly string[]
 }
 
 export interface SkillChat {
@@ -304,7 +319,11 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
 
 /** The fixture's documents as a run record names them (`SkillRun.documents`), with those made in the store's chats. */
 export function skillRunDocuments(fixture: SkillFixture, store?: SkillProjectStore): Record<string, SkillRunDocument> {
-  return Object.fromEntries([...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name }]))
+  return Object.fromEntries([
+    ...[...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name }] as const),
+    // KB-4: a note's document, by its document id
+    ...fixture.knowledge.map((n) => [n.documentId, { kind: 'knowledge', spec: null, title: n.name }] as const),
+  ])
 }
 
 // ── the chat ────────────────────────────────────────────────────────────────
@@ -328,6 +347,7 @@ interface PersonMessage {
   role: 'person'
   text: string
   chosen: FixtureSkill | null
+  attachments: FixtureAttachment[]
 }
 
 interface AgentMessage {
@@ -342,6 +362,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const switches: SkillChatSwitches = { ...ALL_ON, ...options.switches }
   const store = options.store ?? newSkillProjectStore()
   const docs = (): FixtureDocument[] => [...fixture.documents, ...store.documents]
+  const now = new Date(options.now ?? SKILL_CHAT_NOW)
   const contextDocument = options.contextDocumentId ? docs().find((d) => d.id === options.contextDocumentId) : null
   if (options.contextDocumentId && !contextDocument) throw new Error(`no document ${options.contextDocumentId} in the fixture ${fixture.folder}`)
   const turns: SkillTurn[] = []
@@ -372,11 +393,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     const prompts = agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
+        today: now.toISOString().slice(0, 10),
         context,
         documents: prompted.others,
         repositories: fixture.repository ? [fixture.repository] : [],
         knowledgeAvailable: switches.tools && switches.knowledge,
-        attachmentsAvailable: false,
+        // AGT-4.2: once a question of the chat attached a file (turns.ts)
+        attachmentsAvailable: messages.some((m) => m.role === 'person' && m.attachments.length > 0),
         skills: switches.skills ? promptSkills(fixture.skills) : [],
         writingRules: rulesOn ? chatWritingRules(fixture.skills) : [],
       },
@@ -387,7 +410,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       messages: conversation(),
       skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
       followUpSkill: agentChatTurnSkillLines(skillInput, true).lines,
-      references: () => [],
+      references: (withTools, budget) =>
+        agentChatReferenceLines(
+          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: null, height: null, text: a.text } })),
+          { toolsAvailable: withTools, knowledgeAvailable: withTools && switches.knowledge, budget },
+        ),
       contextNow: null,
       maxChars: SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
     })
@@ -436,8 +463,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return messages.map((m, i) => {
       if (m.role === 'agent') return { role: 'agent' as const, text: m.card ? [m.text.trim(), renderAgentChatQuestions(m.card)].filter(Boolean).join('\n\n') : m.text }
       const last = i === messages.length - 1
-      // an earlier question's skill goes by name (a new session does not get its text again)
-      return { role: 'person' as const, text: m.text, ...(!last && m.chosen && switches.skills ? { references: agentChatSkillSummary(m.chosen) } : {}) }
+      // an earlier question's files and skill go by name (a new session does not get their text again)
+      const notes = last
+        ? []
+        : [
+            ...(m.attachments.length > 0 ? [agentChatReferenceSummary(m.attachments.map((a) => ({ kind: 'attachment', id: a.id, label: a.name })))] : []),
+            ...(m.chosen && switches.skills ? [agentChatSkillSummary(m.chosen)] : []),
+          ]
+      return { role: 'person' as const, text: m.text, ...(notes.length > 0 ? { references: notes.join('\n') } : {}) }
     })
   }
 
@@ -453,9 +486,15 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   }
 
   function documentOf(id: string): FixtureDocument {
-    const d = docs().find((x) => x.id === id)
+    const d = docs().find((x) => x.id === id) ?? noteDocuments().find((x) => x.id === id)
     if (!d) throw new Refusal('not_found', `The document ${id} was not found, or you cannot open it.`)
     return d
+  }
+
+  /** KB-3: the notes' documents, which `read_spec_document` reads and `suggest_spec_change` suggests on. */
+  function noteDocuments(): FixtureDocument[] {
+    if (!switches.knowledge) return []
+    return allNotes().map((n) => ({ id: n.documentId, kind: 'knowledge', title: n.name, name: n.name, spec: null, markdown: n.markdown, revision: 1, skillSource: null }))
   }
 
   function project(ref: string | undefined): void {
@@ -546,7 +585,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, folderPath: [], version: 1, status: 'ready', text: page, total: text.length, next }
+        return { fileId: note.id, name: note.name, folderPath: [], documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next }
       }
       case 'list_skills':
         project(str('project'))
@@ -598,7 +637,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const doc = documentOf(str('document')!)
         if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
         requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
-        anchor(doc, input.quote as QuotedPassage, input.kind === 'replace' ? str('text') : undefined)
+        // KB-4: `at: 'end'` adds blocks after the last one (no quote to anchor)
+        if (input.at !== 'end') anchor(doc, input.quote as QuotedPassage, input.kind === 'replace' ? str('text') : undefined)
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
@@ -623,6 +663,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           if (!switches.knowledge) throw new Refusal('forbidden', 'Knowledge files are turned off for this organisation.')
           if (!mayManageKnowledge()) throw new Refusal('forbidden', "The person's role in this project does not allow them to add knowledge files, so you cannot propose a note. Tell them so in your answer.")
           if (allNotes().some((n) => n.name === title)) throw new Refusal('invalid_input', `title: the project has a knowledge file or note named "${title}". Choose another title.`)
+          // KB-4: its links to work items proposed in this answer (propose.ts)
+          const earlier = turn.proposals.map((p) => ({ id: p.id, kind: p.tool === 'propose_work_items' ? 'work_items' : p.tool, ...(p.tool === 'propose_work_items' ? { items: (p.input.items as unknown[]).length } : {}) }))
+          const links = agentChatProposalLinkProblem(str('markdown')!, earlier)
+          if (links) throw new Refusal('invalid_input', links)
         } else {
           if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
           if (type === 'spec') {
@@ -651,20 +695,75 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         return propose(turn, 'propose_work_items', input, 'work_items')
       }
       case 'list_document_comments': {
-        // GRN-3.1: the fixture's comments are open threads of one comment each, by a person
+        // GRN-3.1 and KB-4: the fixture's threads by a person, open (the default) or resolved, with their replies
         const doc = documentOf(str('document')!)
         const status = str('status') ?? 'open'
-        const threads = status === 'resolved' ? [] : fixture.comments.filter((c) => c.documentId === doc.id)
+        const threads = fixture.comments.filter((c) => c.documentId === doc.id && (status === 'all' || c.status === status))
         return {
           threads: threads.slice(0, typeof input.limit === 'number' ? input.limit : 50).map((c) => ({
             id: c.id,
-            status: 'open',
+            status: c.status,
             quote: c.quote,
             orphaned: false,
-            comments: [{ id: fixtureId(fixture.folder, 'comment-body', c.id), author: { id: c.author.id, name: c.author.name }, source: 'person', body: c.body, createdAt: STAMP }],
+            comments: [
+              { id: fixtureId(fixture.folder, 'comment-body', c.id), author: { id: c.author.id, name: c.author.name }, source: 'person', body: c.body, createdAt: new Date(c.at).toISOString() },
+              ...c.replies.map((r, i) => ({ id: fixtureId(fixture.folder, 'comment-body', c.id, String(i + 1)), author: { id: r.author.id, name: r.author.name }, source: 'person', body: r.body, createdAt: new Date(r.at).toISOString() })),
+            ],
             url: `https://app.test/threads/${c.id}`,
           })),
           nextCursor: null,
+        }
+      }
+      case 'read_chat_attachment': {
+        // AGT-4.2: a file a question of this chat attached
+        const file = messages.flatMap((m) => (m.role === 'person' ? m.attachments : [])).find((a) => a.id === str('attachmentId'))
+        if (!file) throw new Refusal('not_found', `The attachment ${str('attachmentId')} was not found in this chat.`)
+        const from = str('cursor') ? Number(str('cursor')) : 0
+        const page = file.text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
+        const next = from + page.length < file.text.length ? String(from + page.length) : null
+        return { attachmentId: file.id, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, width: null, height: null, text: page, total: file.text.length, next, shown: false, notShown: null }
+      }
+      case 'list_done_work_items': {
+        // KB-4: the items whose status became Done in [from, to) and is Done now, oldest first, with their pull requests
+        project(str('project'))
+        const range = doneWorkItemsRange({ from: str('from')!, ...(str('to') !== undefined ? { to: str('to')! } : {}) }, now)
+        if ('problem' in range) throw new Refusal('invalid_input', range.problem)
+        const spec = str('spec')
+        if (spec !== undefined && !docs().some((d) => d.spec && (d.spec.slug === spec || d.spec.id === spec))) throw new Refusal('not_found', `The spec ${spec} was not found in the project.`)
+        const specOf = (slug: string | null) => (slug ? (docs().find((d) => d.spec?.slug === slug)?.spec ?? null) : null)
+        const done = fixture.workItems
+          .filter((w) => w.status === 'done' && w.doneAt !== null && new Date(w.doneAt) >= range.from && new Date(w.doneAt) < range.to)
+          .filter((w) => spec === undefined || specOf(w.spec)?.slug === spec || specOf(w.spec)?.id === spec)
+          .sort((a, b) => new Date(a.doneAt!).getTime() - new Date(b.doneAt!).getTime() || (a.id < b.id ? -1 : 1))
+        const from = str('cursor') ? Number(str('cursor')) : 0
+        const limit = typeof input.limit === 'number' ? input.limit : 50
+        const page = done.slice(from, from + limit)
+        return {
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          from: range.from.toISOString(),
+          to: range.to.toISOString(),
+          items: page.map((w) => {
+            const s = specOf(w.spec)
+            return {
+              key: w.key,
+              title: w.title,
+              type: w.type,
+              statusName: 'Done',
+              doneAt: new Date(w.doneAt!).toISOString(),
+              assignee: w.assignee ? { id: fixtureId('person', w.assignee), name: w.assignee } : null,
+              spec: s ? { slug: s.slug, title: s.title } : null,
+              url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${w.key}`,
+              pullRequests: w.pullRequests.map((p) => ({
+                repository: fixture.repository!,
+                number: p.number,
+                url: `https://github.test/${fixture.repository}/pull/${p.number}`,
+                title: p.title,
+                state: p.state,
+                mergedAt: p.mergedAt ? new Date(p.mergedAt).toISOString() : null,
+              })),
+            }
+          }),
+          nextCursor: from + page.length < done.length ? String(from + page.length) : null,
         }
       }
       case 'list_test_cases': {
@@ -757,7 +856,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     async ask(question, model, opts = {}) {
       const chosen = opts.chosen ? skillOf(opts.chosen) : null
       if (opts.chosen && !chosen) throw new Error(`no skill ${opts.chosen} in the fixture ${fixture.folder}`)
-      return run({ role: 'person', text: question, chosen: chosen ?? null }, model, opts.maxSteps ?? 40)
+      const attachments = (opts.attachments ?? []).map((name) => {
+        const a = fixture.attachments.find((x) => x.name === name)
+        if (!a) throw new Error(`no attachment ${name} in the fixture ${fixture.folder}`)
+        return a
+      })
+      return run({ role: 'person', text: question, chosen: chosen ?? null, attachments }, model, opts.maxSteps ?? 40)
     },
     async answer(given, model, opts = {}) {
       const last = turns.at(-1)
@@ -782,14 +886,15 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(given.note !== undefined ? { note: given.note } : {}),
       }
       const checked = checkedAnswers(card, answers)
-      return run({ role: 'person', text: renderAgentChatAnswers(card, checked), chosen: null }, model, opts.maxSteps ?? 40)
+      return run({ role: 'person', text: renderAgentChatAnswers(card, checked), chosen: null, attachments: [] }, model, opts.maxSteps ?? 40)
     },
     apply(proposalId, turnIndex) {
       const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
       const proposal = turn?.proposals.find((p) => p.id === proposalId)
       if (!proposal) throw new Error(`no proposal ${proposalId}`)
       if (proposal.tool !== 'propose_document' || proposal.input.type !== 'note') throw new Error('the harness applies only a proposed note')
-      const note: FixtureNote = { id: fixtureId(fixture.folder, 'applied-note', String(turn!.index), proposalId), name: String(proposal.input.title), markdown: String(proposal.input.markdown) }
+      const id = fixtureId(fixture.folder, 'applied-note', String(turn!.index), proposalId)
+      const note: FixtureNote = { id, name: String(proposal.input.title), markdown: String(proposal.input.markdown), documentId: fixtureId(fixture.folder, 'applied-note-document', id) }
       notes.push(note)
       return note
     },
@@ -932,13 +1037,13 @@ function queryTerms(query: string): { need: string[]; not: string[] } {
 /** Sections of the notes holding every word of the query (with the note's name), most matches first. */
 function searchNotes(notes: readonly FixtureNote[], query: string) {
   const { need, not } = queryTerms(query)
-  const hits: Array<{ fileId: string; name: string; version: number; headingPath: string[]; snippet: string; score: number }> = []
+  const hits: Array<{ fileId: string; name: string; folderPath: string[]; version: number; headingPath: string[]; snippet: string; score: number }> = []
   for (const note of notes) {
     for (const s of noteSections(note.markdown)) {
       const hay = `${note.name}\n${s.text}`.toLowerCase()
       if (need.length === 0 || !need.every((w) => hay.includes(w)) || not.some((w) => hay.includes(w))) continue
       const score = need.reduce((n, w) => n + hay.split(w).length - 1, 0)
-      hits.push({ fileId: note.id, name: note.name, version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score })
+      hits.push({ fileId: note.id, name: note.name, folderPath: [], version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score })
     }
   }
   return hits.sort((a, b) => b.score - a.score)

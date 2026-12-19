@@ -30,6 +30,8 @@ describe('the tools of an agent_prompt action', () => {
     // GRN-2: the reads are the chat's, without ask_questions (nobody reads an automation's chat to answer), nor GRN-1.1's workflow progress,
     // nor AGT-8's web search (an automation never searches the web)
     expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['search_web', 'read_web_page', 'ask_questions', 'get_workflow_state'])
+    // KB-4: an automation lists what was done in a range too (release notes on a schedule)
+    expect(AGENT_PROMPT_READ_TOOLS).toContain('list_done_work_items')
     expect(unknownAgentTools({ ask_questions: 'allow' })).toEqual(['ask_questions'])
     for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'ask_questions')).toBe(false)
     expect(Object.keys(AGENT_WRITE_ACTIONS).sort()).toEqual([...AGENT_PROMPT_WRITE_TOOLS].sort())

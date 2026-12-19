@@ -25,7 +25,7 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
     return { where, page }
   })
   if (!out.where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
-  const base = documentUrl(deps, found.org.slug, out.where.projectKey, out.where.specSlug, found.hit.kind)
+  const base = documentUrl(deps, found.org.slug, out.where.projectKey, out.where.specSlug, found.hit.kind, found.hit.id)
   const threads = out.page.items.map((t) => ({
     id: t.id,
     status: t.status,

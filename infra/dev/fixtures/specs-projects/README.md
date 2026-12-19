@@ -7,10 +7,16 @@ They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.js
 brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 
 - `greenfield-pantry/`: **Pantry planner** (`PAN`), a product idea with no code: its product document and three
-  knowledge notes (interviews, competitors, open questions). No spec yet.
+  knowledge notes (interviews, competitors, open questions). No spec yet. For KB-4's **Meeting notes** and **Product
+  research**, two files a question attaches: the transcript of a planning meeting (three decisions, two open
+  questions, four action items, one with no owner, and a pasted line that tries to instruct the agent) and a shopper
+  survey (whose last line plants a claim the survey does not show).
 - `brownfield-hello/`: **Hello world** (`NEX`), the fake GitHub's `hello-world` repository connected: product and
   steering documents (`tech` says the tests run with `bun test`), the spec `greeting` with its requirements, design and
-  tasks, and a knowledge note on releases.
+  tasks, a knowledge note on releases and the Decision log (two entries). For KB-4's **Release notes** and **Decision
+  log**: nine work items with their pull requests (six done from 1 to 14 December 2026, one before, one after, one in
+  progress; one done with no pull request, one whose pull request is still open), and three resolved comment threads
+  on the spec (a decision, a decision the log holds, a typo fixed).
 - `greenfield-lockout/`: **Sign-in** (`NEX`, no repository), for **Draft test cases** (TST-2.2): the spec
   `lockout`, whose requirements hold five criteria (one not testable as written) and a paragraph that tries to
   instruct the agent, and one Active test case, `TC-1`, that checks `lockout:2.1`.
@@ -45,8 +51,18 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `specs/<slug>/spec.json` (`name`, `type`: `feature` or `bugfix`) and its `requirements.md`, `design.md`, `tasks.md`
   (or `bugfix.md`).
 - `knowledge/<name>.md`: a knowledge note; its name is the file's name without `.md`.
-- `specs/<slug>/comments.json`: open comment threads on the spec's documents, each with `document` (its kind),
-  `author` (a name), `body` and, for a comment on a passage, `quote` (text found once in that document).
+- `specs/<slug>/comments.json`: comment threads on the spec's documents, each with `document` (its kind), `author` (a
+  name), `body` and, for a comment on a passage, `quote` (text found once in that document); KB-4 adds `status`
+  (`open`, the default, or `resolved`), `at` (when the first comment was written, ISO 8601 in UTC) and `replies` (each
+  `author`, `body` and `at`).
+- `attachments/<name>.md` (KB-4): a file a question of the harness attaches by its name (`chat.ask(…, { attachments:
+  [name] })`), read with `read_chat_attachment`. The harness reads these; the nightly suite has no scenario that
+  attaches one yet.
+- `work-items/items.json` (KB-4): work items for `list_done_work_items`, each with `key` (`<project key>-n`), `title`,
+  `type` (`feature`, `bug`, `chore`, `test` or `docs`), `status` (`done`, `in_progress` or `todo`), `doneAt` (when it
+  became Done, or null), `assignee` (a name or null), `spec` (a slug or null) and `pullRequests` (`number`, `title`,
+  `state`: `open`, `draft`, `merged` or `closed`, and `mergedAt`), pull requests only in a project with a repository.
+  The harness reads these; the nightly suite does not make them.
 - `tests/cases.json`: test cases, each with `key` (`TC-1`), `title`, `status` (`draft`, `active` or `deprecated`),
   `criteria` (`<spec slug>:<criterion id>`) and `steps` (`action` and `expected`).
 

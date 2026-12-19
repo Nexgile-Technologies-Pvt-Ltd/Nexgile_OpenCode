@@ -37,6 +37,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
@@ -386,6 +387,12 @@ function ProposalCard({
           <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
           <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{proposal.markdown}</pre>
         </details>
+      )}
+      {/* KB-4: a note that links work items proposed with it: they are created first for the links to open them */}
+      {proposal.kind === 'document' && proposal.documentType === 'note' && !applied && agentChatProposalLinks(proposal.markdown).length > 0 && (
+        <p className="text-label-sm text-foreground/70" data-proposal-links="">
+          {t('specs.agent.chat.proposal.noteLinksNote')}
+        </p>
       )}
       {applied ? (
         <p className="text-label-sm text-foreground/70" data-proposal-applied="">

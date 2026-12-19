@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -120,7 +120,9 @@ beforeAll(async () => {
   P.editor2 = await w.signIn(`agc-editor2-${Date.now().toString(36)}@a.test`)
   P.limits = await w.signIn(`agc-limits-${Date.now().toString(36)}@a.test`)
   P.cost = await w.signIn(`agc-cost-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost]) await addMember(w, A, p, 'editor')
+  // KB-4: an Editor of its own, so that its questions count toward nobody else's 60 a day
+  P.notes = await w.signIn(`agc-notes-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -141,7 +143,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -1265,6 +1267,52 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const taken = await apply(P.editor, chatId, messageId, 'p2')
     expect([taken.status, taken.body.error.code]).toEqual([409, 'name_taken'])
     expect(await appliedOf(P.editor, chatId, 'p2')).toBeNull()
+  })
+
+  test('KB-4: a note links the work items proposed with it; created after them, each link is the item\'s page, created first it keeps the words; it is an editor document', async () => {
+    const tag = Date.now().toString(36)
+    const markdown = (title: string) =>
+      [`# ${title}`, '', '## Action items', '', '- [Write the sign-up page](proposal:p1/1). Owner: Tom.', '- [Invite the families 👪](proposal:p1/2). Owner: not named.', '', 'Kept: [a page](https://example.test/x).'].join('\n')
+    const [place] = (await w.t.admin`select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.id = ${projectId}`) as Array<{ slug: string; key: string }>
+    const noteText = async (fileId: string) => {
+      const [row] = (await w.t.admin`select f.document_id as "documentId", d.markdown, d.kind from knowledge_files f left join spec_documents d on d.id = f.document_id where f.id = ${fileId}`) as Array<{ documentId: string | null; markdown: string | null; kind: string | null }>
+      return row!
+    }
+    // the work items first, then the note
+    const after = `Planning ${tag}`
+    const first = await proposed(P.notes, [
+      { kind: 'work_items', summary: 'Track the actions', specId: null, items: [{ title: 'Write the sign-up page' }, { title: 'Invite the families' }] },
+      documentProposal({ documentType: 'note', title: after, name: after, markdown: markdown(after) }),
+    ])
+    const made = await apply(P.notes, first.chatId, first.messageId, 'p1')
+    expect(made.status).toBe(200)
+    const keys = (made.body.proposal.applied.workItems as Array<{ key: string }>).map((i) => i.key)
+    expect(keys).toHaveLength(2)
+    const note = await apply(P.notes, first.chatId, first.messageId, 'p2')
+    expect([note.status, note.body.error ?? null]).toEqual([200, null])
+    const linked = await noteText(note.body.proposal.applied.created.id)
+    expect(linked.documentId).not.toBeNull()
+    expect(linked.kind).toBe('knowledge')
+    const page = (key: string) => `/o/${place!.slug}/specs/${place!.key}/items/${key}`
+    expect(linked.markdown).toContain(`[Write the sign-up page (${keys[0]})](${page(keys[0]!)})`)
+    expect(linked.markdown).toContain(`[Invite the families 👪 (${keys[1]})](${page(keys[1]!)})`)
+    expect(linked.markdown).toContain('[a page](https://example.test/x)')
+    expect(linked.markdown).not.toContain('proposal:p1/')
+    // the proposal keeps the agent's text as it was proposed
+    expect((await detail(P.notes, first.chatId)).messages[1]!.proposals.find((p) => p.id === 'p2')!).toMatchObject({ markdown: markdown(after) })
+    // the note first: the words stay, without a link; the work items can still be made afterwards
+    const before = `Planning first ${tag}`
+    const second = await proposed(P.notes, [
+      { kind: 'work_items', summary: 'Track the actions', specId: null, items: [{ title: 'Write the sign-up page' }, { title: 'Invite the families' }] },
+      documentProposal({ documentType: 'note', title: before, name: before, markdown: markdown(before) }),
+    ])
+    const plain = await apply(P.notes, second.chatId, second.messageId, 'p2')
+    expect(plain.status).toBe(200)
+    const unlinked = await noteText(plain.body.proposal.applied.created.id)
+    expect(unlinked.markdown).toContain('- Write the sign-up page. Owner: Tom.')
+    expect(unlinked.markdown).toContain('- Invite the families 👪. Owner: not named.')
+    expect(unlinked.markdown).not.toContain('proposal:')
+    expect((await apply(P.notes, second.chatId, second.messageId, 'p1')).status).toBe(200)
   })
 
   test('rename: a spec, a project document and a work item get the new title', async () => {

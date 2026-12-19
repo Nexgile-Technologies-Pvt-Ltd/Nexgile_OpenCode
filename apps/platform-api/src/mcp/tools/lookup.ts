@@ -219,9 +219,16 @@ export const knowledgeNoteUrl = (deps: McpToolDeps, orgSlug: string, documentId:
 /** A work item's page (`…/items/NEX-12`, the link of SPC-16's notifications). */
 export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, itemKey: string): string => `${projectUrl(deps, orgSlug, projectKey)}/items/${enc(itemKey)}`
 
-/** A spec document's page (`…/s/<spec>/<kind>`); the project's page for a document without a spec (steering). */
-export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string | null, kind: string): string =>
-  specSlug ? `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}` : projectUrl(deps, orgSlug, projectKey)
+/**
+ * A spec document's page (`…/s/<spec>/<kind>`); KB-4: a knowledge note's (KB-3, `<PLATFORM_PUBLIC_URL>/o/<slug>/specs/knowledge/<id>`)
+ * when its id is given; the project's page for another document without a spec (steering).
+ */
+export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string | null, kind: string, documentId?: string): string =>
+  specSlug
+    ? `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}`
+    : kind === 'knowledge' && documentId
+      ? `${issuerOf(deps.app.config.publicUrl)}/o/${enc(orgSlug)}/specs/knowledge/${enc(documentId)}`
+      : projectUrl(deps, orgSlug, projectKey)
 
 /** Where a document's page is: its project's key and its spec's slug (null for a project document). */
 export async function documentPlaceOf(tx: OrgTx, documentId: string): Promise<{ projectKey: string; specSlug: string | null } | null> {

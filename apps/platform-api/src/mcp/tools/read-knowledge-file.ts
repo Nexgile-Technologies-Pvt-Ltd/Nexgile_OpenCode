@@ -3,7 +3,9 @@
  * web app), as SAG-02 converted and indexed it (knowledge/text.ts), in pages of at most 50,000 characters with a
  * `next` cursor; `section` keeps only what is under one heading. A file the person cannot read is not found, as one
  * that does not exist. While the kill switch `specs.knowledge` is off, nothing is found. KB-2: the answer gives the
- * file's folder path (`folderPath`), and the first page's text says which folder it is in.
+ * file's folder path (`folderPath`), and the first page's text says which folder it is in. KB-4: a note written in the
+ * editor (KB-3) gives its document's id (`documentId`), so an agent reads its text as it is now with read_spec_document
+ * and suggests in it (the built-in skill Decision log appends to its log this way); null for an uploaded file.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
@@ -24,15 +26,17 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
     if (!(await mayOnKnowledgeFile(tx, ctx.principal.userId, input.fileId, 'knowledge.read'))) return null
     const file = await knowledgeFileText(tx, input.fileId, input.section)
     if (!file) return null
-    const where = await tx.named('mcp.read_knowledge_file.project')<{ projectId: string | null; folderId: string | null }>`
-      select project_id as "projectId", folder_id as "folderId" from knowledge_files where id = ${input.fileId} and org_id = ${tx.orgId}`
-    return { ...file, projectId: where[0]?.projectId ?? undefined, folderPath: await folderPathOf(tx, where[0]?.folderId ?? null) }
+    const where = await tx.named('mcp.read_knowledge_file.project')<{ projectId: string | null; folderId: string | null; documentId: string | null }>`
+      select f.project_id as "projectId", f.folder_id as "folderId", d.id as "documentId"
+      from knowledge_files f left join spec_documents d on d.id = f.document_id and d.org_id = f.org_id and d.deleted_at is null
+      where f.id = ${input.fileId} and f.org_id = ${tx.orgId}`
+    return { ...file, projectId: where[0]?.projectId ?? undefined, folderPath: await folderPathOf(tx, where[0]?.folderId ?? null), documentId: where[0]?.documentId ?? null }
   })
   const file = found.hit
   const page = pageOf(file.markdown, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.knowledgePageChars)
   const end = page.offset + page.markdown.length
   const next = page.truncated ? String(end) : null
-  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, version: file.version, status: file.status, text: page.markdown, total: page.total, next }
+  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next }
   let text = page.markdown
   if (!text) {
     text = input.section
@@ -45,5 +49,7 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   }
   // KB-2: where the file is kept, on its first page
   if (page.offset === 0 && file.folderPath.length > 0) text = `_${flat(file.name)} is in the folder ${flat(file.folderPath.join(' / '))}._\n\n${text}`
+  // KB-4: a note written in the editor is a document: what reads it as it is now and what changes it
+  if (page.offset === 0 && file.documentId) text = `_This note is the document ${file.documentId}: read_spec_document reads its text as it is now, and suggest_spec_change and comment_on_document change it._\n\n${text}`
   return { result, text }
 })

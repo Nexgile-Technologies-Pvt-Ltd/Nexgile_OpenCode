@@ -46,7 +46,7 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
         )
       : start({ type: 'document' }),
   )
-  const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind)}?thread=${thread.id}`
+  const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id)}?thread=${thread.id}`
   const dropped = mentions.dropped.length > 0 ? ` These mentions were left as plain names (not members of the project, or more than 5): ${mentions.dropped.join(', ')}.` : ''
   return {
     result: { thread: { id: thread.id, url }, ...(mentions.dropped.length > 0 ? { droppedMentions: mentions.dropped } : {}) },

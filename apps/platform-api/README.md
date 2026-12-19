@@ -2583,6 +2583,21 @@ anyone else gets 404, signed out 401.
   recursive CTE); `list_knowledge_folders` (`mcp/tools/list-knowledge-folders.ts`) lists a place's folders and files
   for agents, and the chat's `propose_move` takes `knowledgeFile` or `knowledgeFolder` (applied through `updateFile`
   and `updateFolder` once a person confirms).
+- **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
+  `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
+  For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
+  `pullRequestsOf` in `mcp/reads.ts`): a project's items whose latest move to Done (`work_item_events`, `status` to
+  `"done"` or created Done) is in `[from, to)` and that are Done now, with their linked pull requests
+  (`work_item_links` of kind `pull_request`, not unlinked), keyset pages on `(doneAt, id)`; kill switch
+  `specs.done_work_items` (default on; off: not listed, a call answers `feature_disabled`). `read_knowledge_file`
+  answers the note's `documentId`; `suggest_spec_change` with `at: 'end'` appends whole blocks through
+  `createBlockSuggestion`. A chat's note proposal links work items proposed before it as `[words](proposal:p1/2)`
+  (`agentChatProposalLinkProblem` checks them at `propose_document`; `resolveAgentChatProposalLinks` turns them into
+  links to the created items, or plain words, when the note is created), and a proposed note is made as a note of the
+  editor while `specs.knowledge_documents` is on (`createProposedNote`). The chat's prompt says today's date (UTC).
+  Tests: `test/mcp-agent-writes.integration.ts` ("KB-4"), `agent-chat/__tests__/chat.integration.ts`, the skill
+  harness's scripted runs (`test/skill-harness/builtin-skills.test.ts`) and, on the local stack with runner
+  containers, `apps/web/e2e/specs/specs-knowledge-skills.e2e.ts`.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),

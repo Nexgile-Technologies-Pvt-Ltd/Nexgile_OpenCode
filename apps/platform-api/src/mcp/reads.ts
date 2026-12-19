@@ -7,6 +7,9 @@
  *   rule and a spec, in keyset pages whose cursor works across organisations (`updated_at`, then id);
  * - `list_spec_documents`: a project's live specs with their live documents, and whether each is approved (SPC-07's
  *   lock).
+ *
+ * KB-4 adds `list_done_work_items`' page: a project's items that are Done and moved there in a range of dates, oldest
+ * first, with their linked pull requests (`doneItemsOf`, `pullRequestsOf`).
  */
 import type { OrgTx, SpecDocumentKindName, SpecRow } from '@nexgile/db'
 import type { OrgRole, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
@@ -123,4 +126,83 @@ export async function specDocumentsOf(tx: OrgTx, projectId: string, specId: stri
     if (r.id && r.kind && r.revision !== null && r.updatedAt) entry.documents.push({ id: r.id, kind: r.kind, revision: r.revision, approved: r.lock === 'approved', updatedAt: r.updatedAt })
   }
   return out
+}
+
+export interface McpDoneItemRow {
+  id: string
+  number: number
+  projectKey: string
+  title: string
+  type: WorkItemType
+  /** WI-4: the item's own status name (null: Done's). */
+  statusName: string | null
+  assigneeId: string | null
+  assigneeName: string | null
+  specSlug: string | null
+  specTitle: string | null
+  /** When it last moved to Done (see `doneItemsOf`). */
+  doneAt: Date
+  /** `doneAt` in microseconds since the epoch (the cursor's position). */
+  us: string
+}
+
+export interface McpDoneItemFilter {
+  projectId: string
+  /** The range, `[from, to)`. */
+  from: Date
+  to: Date
+  /** A spec's slug or id. */
+  spec?: string
+  limit: number
+  cursor?: string
+}
+
+/**
+ * KB-4: a page of the project's items that are Done now and moved to Done in `[from, to)`, by that moment and then id
+ * (`limit + 1` rows tell whether more follow). The moment is the item's last `status` history event to `done` (or its
+ * `created` event, for an item made Done); an item with neither (written before its history was kept) counts its last
+ * change. An item reopened since is not Done, so it is not listed; an item of a deleted spec is not either, as
+ * `list_work_items` has it. Every change of an item moves `updated_at`, which is never before the moment: the filter
+ * on it keeps the history's look-ups to the items changed since `from`.
+ */
+export async function doneItemsOf(tx: OrgTx, f: McpDoneItemFilter): Promise<McpDoneItemRow[]> {
+  const after = decodeCursor(f.cursor)
+  return tx.named('mcp.work_items.done')<McpDoneItemRow>`
+    select d.*, (extract(epoch from d."doneAt") * 1000000)::bigint::text as us
+    from (
+      select w.id, w.number, p.key as "projectKey", w.title, w.type, st.name as "statusName",
+             w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName", s.slug as "specSlug", s.title as "specTitle",
+             coalesce((select max(e.at) from work_item_events e
+                       where e.org_id = w.org_id and e.item_id = w.id
+                         and ((e.field = 'status' and e.new = '"done"'::jsonb) or (e.field = 'created' and e.new->>'status' = 'done'))),
+                      w.updated_at) as "doneAt"
+      from work_items w
+      join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+      left join users ua on ua.id = w.assignee_user_id
+      left join specs s on s.id = w.spec_id and s.org_id = w.org_id
+      left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
+      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and w.updated_at >= ${f.from}
+        and s.deleted_at is null
+        and (${f.spec ?? null}::text is null or s.slug = ${f.spec ?? null} or s.id::text = ${f.spec ?? null})
+    ) d
+    where d."doneAt" >= ${f.from} and d."doneAt" < ${f.to}
+      and (${after?.us ?? null}::bigint is null
+           or (d."doneAt", d.id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by d."doneAt", d.id
+    limit ${f.limit + 1}`
+}
+
+/** A pull request linked to an item (SPC-10's link, as SPC-12 last read it). */
+export interface McpPullRequestRow {
+  itemId: string
+  ref: { repo?: unknown; number?: unknown; url?: unknown; title?: unknown; state?: unknown; mergedAt?: unknown }
+}
+
+/** KB-4: the pull requests linked to `itemIds` now (unlinked ones left out), each item's oldest link first. */
+export async function pullRequestsOf(tx: OrgTx, itemIds: readonly string[]): Promise<McpPullRequestRow[]> {
+  if (itemIds.length === 0) return []
+  return tx.named('mcp.work_items.done_pull_requests')<McpPullRequestRow>`
+    select item_id as "itemId", ref from work_item_links
+    where org_id = ${tx.orgId} and item_id = any(${textArray(itemIds)}::uuid[]) and kind = 'pull_request' and unlinked_at is null
+    order by item_id, created_at, id`
 }

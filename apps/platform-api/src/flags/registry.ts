@@ -424,13 +424,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_documents',
     description:
-      "Knowledge notes in the Specs editor (KB-3): while off, New note writes a plain note (as before KB-3) and a note that has no document yet cannot be opened in the editor (403 feature_disabled). Notes that have a document keep being edited, commented on and indexed.",
+      "Knowledge notes in the Specs editor (KB-3): while off, New note (and Create on a note the agent proposed, KB-4) writes a plain note (as before KB-3) and a note that has no document yet cannot be opened in the editor (403 feature_disabled). Notes that have a document keep being edited, commented on and indexed.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-19',
     gates: { routes: ['specs.knowledge.document'] },
-    enforcedIn: 'the route gate of specs.knowledge.document, and knowledge/files.ts createNote (each New note, per organisation and person)',
+    enforcedIn: 'the route gate of specs.knowledge.document, knowledge/files.ts createNote (each New note, per organisation and person), and agent-chat/proposals.ts createProposedNote (each note the agent proposed, KB-4)',
   },
   {
     key: 'specs.knowledge_folders',
@@ -442,6 +442,16 @@ export const FLAGS = [
     created: '2026-12-19',
     gates: { routes: ['specs.knowledge.org.folders.create', 'specs.knowledge.project.folders.create', 'specs.knowledge.folders.update', 'specs.knowledge.folders.delete'] },
     enforcedIn: 'the route gate of the four folder changes, knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
+  },
+  {
+    key: 'specs.done_work_items',
+    description:
+      "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-done-work-items.ts (each call, per organisation and person)',
   },
   {
     key: 'specs.agent_job_tools',

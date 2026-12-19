@@ -212,6 +212,12 @@ export interface ProposalServices {
     enabled: (ctx: { orgId: string; userId: string }) => boolean
     /** KB-2: the kill switch `specs.knowledge_folders`. */
     foldersEnabled: (ctx: { orgId: string; userId: string }) => boolean
+    /**
+     * KB-4: the kill switch `specs.knowledge_documents` (KB-3): while it is on, a note the agent proposed is made a
+     * document of the Specs editor, as New note makes one, so that the agent can suggest changes to it later (a
+     * decision log's next entries).
+     */
+    documentsEnabled?: (ctx: { orgId: string; userId: string }) => boolean
   }
 }
 
@@ -273,7 +279,8 @@ export async function createProposedDocument(tx: OrgTx, s: ProposalServices, per
 export async function createProposedNote(s: ProposalServices, db: Parameters<typeof createNote>[0], person: SpecsChangeActor, orgId: string, projectId: string, proposal: DocumentProposal): Promise<NonNullable<AgentChatApplied['created']>> {
   if (!s.knowledge) throw new ApiError('unavailable', 'Knowledge files are not available here.')
   const name = proposal.name ?? proposal.title
-  const file = await createNote(db, s.knowledge.context, s.knowledge.objects, { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }, { orgId, projectId, name, markdown: proposal.markdown }, { onlyNew: true })
+  const documents = s.knowledge.documentsEnabled?.({ orgId, userId: person.userId }) ?? false
+  const file = await createNote(db, s.knowledge.context, s.knowledge.objects, { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }, { orgId, projectId, name, markdown: proposal.markdown, documents }, { onlyNew: true })
   return { type: 'note', id: file.id, specId: null, specSlug: null, name: file.name }
 }
 

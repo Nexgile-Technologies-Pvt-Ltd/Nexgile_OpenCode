@@ -46,10 +46,12 @@ import {
 } from '@nexgile/platform-client'
 import {
   agentChatChangeForms,
+  agentChatProposalLinks,
   extractAgentChatProposals,
   parseAgentChatCitations,
   removeAgentChatMarkers,
   renderAgentChatAnswers,
+  resolveAgentChatProposalLinks,
   type AgentChatRawProposal,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -169,7 +171,8 @@ export interface AgentChatEnv {
       | 'specs.agent_workflows'
       | 'specs.agent_chat_models'
       | 'specs.knowledge_folders'
-      | 'specs.agent_chat_queue',
+      | 'specs.agent_chat_queue'
+      | 'specs.knowledge_documents',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -1041,7 +1044,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     workItems: input.workItems,
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
-    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx) } } : {}),
+    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }
 }
 
@@ -1126,8 +1129,10 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             if (!services.knowledge?.enabled({ orgId: tx.orgId, userId: person.userId })) throw new ApiError('feature_disabled', 'Knowledge files are turned off for this organisation.')
             if (!(await mayManageKnowledge(tx, person.userId, chat.projectId))) throw new ApiError('forbidden', 'Your role does not allow adding knowledge files to this project.')
             if (await knowledgeNameTaken(tx, chat.projectId, proposal.name ?? proposal.title)) throw new ApiError('name_taken', 'A knowledge file or note of this name exists.')
+            // KB-4: links to work items the answer proposed point at the items made from them by now
+            const markdown = await withProposalLinks(tx, chat.projectId, message.proposals, proposal.markdown)
             await setApplied(tx, message, proposal.id, { at })
-            return { kind: 'note', chat, proposal }
+            return { kind: 'note', chat, proposal: { ...proposal, markdown } }
           }
           const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal)
           await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
@@ -1194,6 +1199,22 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
     { userId: input.actor.userId, name: 'specs.agent_chat.applied' },
   )
   return appliedOut(env, message, input.proposalId)
+}
+
+/**
+ * KB-4: a proposed note's Markdown with its links to the answer's proposed work items (`[words](proposal:p1/2)`)
+ * resolved: an item made from that proposal already becomes a link to its page (`/o/<slug>/specs/<KEY>/items/<item>`,
+ * the key added to the words); one not made (the work items were not created, or not yet) keeps its words only.
+ */
+async function withProposalLinks(tx: OrgTx, projectId: string, proposals: readonly AgentChatProposal[], markdown: string): Promise<string> {
+  if (agentChatProposalLinks(markdown).length === 0) return markdown
+  const rows = await tx.named('specs.agent_chat.note_links_place')<{ slug: string; key: string }>`
+    select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${projectId}`
+  const place = rows[0]
+  return resolveAgentChatProposalLinks(markdown, (id, n) => {
+    const made = proposals.find((p) => p.id === id && p.kind === 'work_items')?.applied?.workItems?.[n - 1]
+    return made && place ? { key: made.key, url: `/o/${encodeURIComponent(place.slug)}/specs/${encodeURIComponent(place.key)}/items/${encodeURIComponent(made.key)}` } : null
+  })
 }
 
 function appliedOut(env: AgentChatEnv, message: AgentChatMessageRow, proposalId: string): Applied {

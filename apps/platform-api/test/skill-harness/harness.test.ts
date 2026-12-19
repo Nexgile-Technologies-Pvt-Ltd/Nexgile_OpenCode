@@ -46,11 +46,11 @@ describe('the fixture projects', () => {
     expect(fixtureId('x', 'y')).not.toBe(fixtureId('x', 'z'))
   })
 
-  test('the brownfield project: the hello-world repository, steering that runs bun test, the greeting spec and a note', () => {
+  test('the brownfield project: the hello-world repository, steering that runs bun test, the greeting spec and two notes', () => {
     expect([brownfield.key, brownfield.kind, brownfield.repository]).toEqual(['NEX', 'brownfield', 'acme-dev/hello-world'])
     expect(tech.markdown).toContain('`bun test`')
     expect(brownfield.documents.filter((d) => d.spec).map((d) => `${d.spec!.slug}/${d.kind}`)).toEqual(['greeting/requirements', 'greeting/design', 'greeting/tasks'])
-    expect(brownfield.knowledge.map((n) => n.name)).toEqual(['Release process'])
+    expect(brownfield.knowledge.map((n) => n.name)).toEqual(['Decision log', 'Release process'])
   })
 
   test('the greenfield project: an idea with its product document and three notes, no spec and no repository', () => {
@@ -81,8 +81,8 @@ describe('the fixture projects', () => {
     // the design's comment asks what no document says
     expect(design.markdown).not.toMatch(/\bleaves?\b|\bremoved\b/i)
     expect(invites.comments).toEqual([
-      { id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too') },
-      { id: expect.any(String), documentId: design.id, quote: 'the member who sent it', author: { id: expect.any(String), name: 'Adam Admin' }, body: expect.stringContaining('leaves the workspace or is removed') },
+      { id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too'), status: 'open', at: '2026-12-01T00:00:00.000Z', replies: [] },
+      { id: expect.any(String), documentId: design.id, quote: 'the member who sent it', author: { id: expect.any(String), name: 'Adam Admin' }, body: expect.stringContaining('leaves the workspace or is removed'), status: 'open', at: '2026-12-01T00:00:00.000Z', replies: [] },
     ])
     // list_document_comments answers each document's open threads (none resolved), and not_found for another project's document
     const chat = startSkillChat({ fixture: invites, contextDocumentId: requirements.id })
@@ -92,7 +92,8 @@ describe('the fixture projects', () => {
     expect(resolved!.result).toEqual({ threads: [], nextCursor: null })
     expect([elsewhere!.accepted, elsewhere!.code]).toEqual([false, 'not_found'])
     expect((onDesign!.result as { threads: Array<{ quote: string }> }).threads.map((t) => t.quote)).toEqual(['the member who sent it'])
-    expect(brownfield.comments).toEqual([])
+    // KB-4: the hello project's threads are all resolved (its decision log's sources)
+    expect(brownfield.comments.map((c) => c.status)).toEqual(['resolved', 'resolved', 'resolved'])
   })
 
   test('a broken comments file is refused: a quote the document does not hold once, or no author', () => {
@@ -119,6 +120,73 @@ describe('the fixture projects', () => {
     writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
     writeFileSync(join(dir, 'p', 'tests', 'cases.json'), JSON.stringify([{ key: 'case one', title: 'x', status: 'active', criteria: [], steps: [] }]))
     expect(() => loadSkillFixture('p', { dir })).toThrow('p/tests/cases.json: case 1 needs key (TC-n), title, status, criteria and steps')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('KB-4: the pantry project has two text files to attach; the hello project has work items with pull requests and resolved threads', () => {
+    expect(greenfield.attachments.map((a) => [a.name, a.contentType, a.sizeBytes > 0])).toEqual([
+      ['Planning meeting 2026-12-15.md', 'text/markdown', true],
+      ['Shopper survey 2026-11.md', 'text/markdown', true],
+    ])
+    expect(brownfield.attachments).toEqual([])
+    expect(brownfield.workItems.map((w) => [w.key, w.status, w.pullRequests.length])).toEqual([
+      ['NEX-1', 'done', 1],
+      ['NEX-2', 'done', 1],
+      ['NEX-3', 'done', 1],
+      ['NEX-4', 'done', 0],
+      ['NEX-5', 'done', 1],
+      ['NEX-6', 'done', 1],
+      ['NEX-7', 'in_progress', 1],
+      ['NEX-8', 'done', 1],
+      ['NEX-9', 'done', 1],
+    ])
+    expect(greenfield.workItems).toEqual([])
+    const resolved = brownfield.comments[0]!
+    expect([resolved.status, resolved.at, resolved.replies.map((r) => [r.author.name, r.at])]).toEqual([
+      'resolved',
+      '2026-12-04T10:15:00Z',
+      [
+        ['Ben Brooks', '2026-12-05T09:30:00Z'],
+        ['Ana Alvarez', '2026-12-05T09:42:00Z'],
+      ],
+    ])
+    // each note has a document of its own (KB-3), which the tools read by its id
+    expect(new Set(brownfield.knowledge.map((n) => n.documentId)).size).toBe(brownfield.knowledge.length)
+  })
+
+  test('KB-4: a broken work items file, or a thread with a status or reply the README does not allow, is refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    mkdirSync(join(dir, 'p', 'work-items'), { recursive: true })
+    mkdirSync(join(dir, 'p', 'specs', 's'), { recursive: true })
+    writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
+    writeFileSync(join(dir, 'p', 'specs', 's', 'spec.json'), JSON.stringify({ name: 'S', type: 'feature' }))
+    writeFileSync(join(dir, 'p', 'specs', 's', 'requirements.md'), '# R\n\nA line.\n')
+    const items = (w: unknown) => writeFileSync(join(dir, 'p', 'work-items', 'items.json'), JSON.stringify([w]))
+    const item = { key: 'PP-1', title: 'T', type: 'feature', status: 'done', doneAt: '2026-12-01T00:00:00Z', assignee: null, spec: null, pullRequests: [] }
+    items(item)
+    expect(loadSkillFixture('p', { dir }).workItems.map((w) => w.key)).toEqual(['PP-1'])
+    for (const broken of [
+      { ...item, doneAt: null },
+      { ...item, status: 'todo' },
+      { ...item, key: 'XX-1' },
+      { ...item, type: 'epic' },
+      // a pull request in a project with no repository, or merged without a time
+      { ...item, pullRequests: [{ number: 1, title: 'x', state: 'open', mergedAt: null }] },
+    ]) {
+      items(broken)
+      expect(() => loadSkillFixture('p', { dir })).toThrow('p/work-items/items.json: item 1 needs key (PP-n)')
+    }
+    items(item)
+    const comments = (c: unknown) => writeFileSync(join(dir, 'p', 'specs', 's', 'comments.json'), JSON.stringify([c]))
+    for (const broken of [
+      { document: 'requirements', author: 'Mia', body: 'x', status: 'closed' },
+      { document: 'requirements', author: 'Mia', body: 'x', at: 'yesterday' },
+      { document: 'requirements', author: 'Mia', body: 'x', replies: [{ author: 'Ben', body: '' }] },
+      { document: 'requirements', author: 'Mia', body: 'x', replies: 'none' },
+    ]) {
+      comments(broken)
+      expect(() => loadSkillFixture('p', { dir })).toThrow('comment 1 needs document')
+    }
     rmSync(dir, { recursive: true, force: true })
   })
 

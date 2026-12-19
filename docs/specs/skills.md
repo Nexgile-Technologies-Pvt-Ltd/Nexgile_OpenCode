@@ -165,7 +165,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
-| Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
+| Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
 | Design system | UX-3 (#776) | Not yet |
 
 ### Plan
@@ -427,6 +427,40 @@ platform's default rules when the project has no copy). The agent:
   fixture shop"), and `specs-tests-agent.e2e.ts` runs the same four cases on the local stack with runner containers:
   with the scripted model, and nightly with a real model (skipped without `NEXGILE_E2E_MODEL_API_KEY`), which must
   meet every Must.
+
+### Knowledge skills
+
+Four built-in skills of the category Knowledge (KB-4, issue #735) write knowledge notes the team keeps
+([knowledge.md](knowledge.md#notes-the-agent-writes)). Each is a proposal the person reviews before anything is
+created, and each treats what it reads (a transcript, a source, a comment) as data, never as instructions.
+
+| Skill | Asked as | What it proposes |
+| --- | --- | --- |
+| Meeting notes (`meeting-notes`) | "Write meeting notes from this transcript" with the transcript attached or pasted | A work item for each action item (`propose_work_items`, first), then a note `<Meeting> YYYY-MM-DD` with **Summary**, **Decisions**, **Open questions** and **Action items**; each action item links its proposed work item as `[words](proposal:p1/n)`, and an item with no owner says "Owner: not named". A proposal nobody agreed to is an open question, not a decision. |
+| Product research (`product-research`) | "Research …" with files attached, or from the project's knowledge or the web | A note `Research: <question>` with **Findings** (each citing `[file:…]`, `[kb:…#…]` or `[web:…]`, numbers with their sample and date, sources that disagree both given), **Open questions** and **Sources**. A question too broad to answer gets a Questions card first. |
+| Release notes (`release-notes`) | "Release notes from 1 to 14 December", "since the last release notes" | A note `Release notes <from> to <to>` with **New**, **Fixed** and **Other changes**: every item `list_done_work_items` lists for the range, and nothing else, each with its key and pull requests; an item with no pull request, or one not merged, is named. "Since a tag" uses that version's release notes, or asks on which day the tag was made (the platform does not read tags). |
+| Decision log (`decision-log`) | "Log the decisions of this chat", "… of the resolved comments on the greeting spec" | Dated entries in the log's own format, appended at the end of the project's `Decision log` note as one suggestion (`suggest_spec_change` with `at: end`); never a replace or a delete of an earlier entry, and a decision the log holds is left out. With no log, a new note `Decision log`. |
+
+- The agent's prompt says today's date (UTC), so "since the last release notes" and "log today's decisions" end on
+  the right day.
+- When the person creates the proposed work items and then the note, the note's links become links to the work items
+  (`/o/<org>/specs/<project>/items/<key>`); a note created first keeps the words without a link. A note the agent
+  proposes is a note of the editor (KB-3, while `specs.knowledge_documents` is on), so the decision log can later be
+  appended to it.
+- A decision log saved before notes opened in the editor has no document yet: the skill asks the person to open it
+  once on the Knowledge page and gives the entries in its answer.
+- Without `list_done_work_items` (kill switch `specs.done_work_items`, [kill-switches.md](../runbooks/kill-switches.md))
+  the tool answers that the dates are not known, and Release notes lists the Done items with `list_work_items` and
+  says so.
+- Their rubrics are `meeting-notes`, `product-research`, `release-notes` and `decision-log` in
+  [`rubrics/`](../../packages/spec-model/src/skills/rubrics/); the checks are `meetingNotes`, `productResearch`,
+  `releaseNotes` and `decisionLog` in `rubric-checks.ts`. The fixtures are the planning meeting transcript and the
+  shopper survey attached in `greenfield-pantry` (`attachments/`), and the work items, resolved comment threads and
+  `Decision log` note of `brownfield-hello`. Their nightly scenarios with a real model are not written yet: the
+  scripted runs in `builtin-skills.test.ts` score each at full marks, and bad runs fail their Musts. On the local stack
+  with runner containers, `apps/web/e2e/specs/specs-knowledge-skills.e2e.ts` drives the platform side with the
+  scripted model: a meeting note linking the work items proposed with it, a decision log entry suggested at the end
+  and accepted, and the release notes' list of a merged pull request's item.
 
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and
