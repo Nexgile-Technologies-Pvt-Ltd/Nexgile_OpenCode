@@ -6,23 +6,99 @@
  * project someone added the person to shows without a reload. The header links to My work, Connect a coding agent and
  * the organisation's Skills Library (SAG-03).
  *
+ * SPJ-2: under **Archived**, the archived projects the person may restore (a project's owner, an organisation's owners
+ * and admins: only what `GET …/archived-spec-projects` returns for them), newest archived first, each with the date it
+ * is deleted for good and **Restore**. Restore sends one request (a second press while it runs does nothing), takes the
+ * row away and reads the projects again; a project restored elsewhere meanwhile (409 `not_archived`) or past its date
+ * (404) leaves the list with a sentence that says so. A project archived from its settings arrives here with a notice.
+ *
  * Names and descriptions other people chose are React text, never HTML.
  */
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SpecProjectListItem } from '@nexgile/platform-client'
+import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { PrimaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { formatDate } from '../../settings/format'
 import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
+import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { sortProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
+import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
+import { clearHomeNotice, peekHomeNotice } from '../home-notice'
 import { connectAgentPath, myWorkPath, newProjectPath, projectPath, skillsLibraryPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
-import { specsProblem } from '../specs-errors'
+import { SPECS_CONFLICT_KEYS, specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** SPJ-2's Archived section's state: the row being restored, and a refusal under one row. */
+export interface ArchivedProps {
+  snapshot: ListSnapshot<SpecArchivedProjectItem>
+  restoringId: string | null
+  problem: { id: string; problem: SpecsProblem } | null
+  onRestore(item: SpecArchivedProjectItem): void
+}
+
+function ArchivedRow({ item, restoring, busy, problem, onRestore }: { item: SpecArchivedProjectItem; restoring: boolean; busy: boolean; problem: SpecsProblem | null; onRestore(): void }) {
+  const { t, i18n } = useTranslation()
+  const date = formatDate(item.purgeAfter, i18n.language || 'en') ?? item.purgeAfter
+  return (
+    <li className="flex flex-col gap-2 rounded-md border border-dashed border-border p-3" data-archived-project={item.key}>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="min-w-0 break-words text-label-lg font-semibold" {...nameProps(item.name, PROJECT_NAME_MAX)} />
+            <KeyBadge projectKey={item.key} />
+          </div>
+          <p className="text-label-sm text-foreground/70">
+            <time dateTime={item.purgeAfter} data-purge-after={item.purgeAfter}>{t('specs.project.archived.deletesOn', { date })}</time>
+            {' · '}
+            {t('specs.project.home.specsCount', { count: item.specsCount })}
+          </p>
+        </div>
+        <SecondaryButton
+          onClick={onRestore}
+          disabled={busy}
+          aria-disabled={busy}
+          aria-label={t('specs.project.archived.restoreOf', { name: item.name })}
+          data-restore-project={item.key}
+        >
+          {restoring ? t('specs.project.archived.restoring') : t('specs.project.archived.restore')}
+        </SecondaryButton>
+      </div>
+      <SpecsProblemNotice problem={problem} />
+    </li>
+  )
+}
+
+/** The Archived section: nothing until the list answered with at least one project. */
+export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: ArchivedProps) {
+  const { t } = useTranslation()
+  if (snapshot.status !== 'ready' || snapshot.items.length === 0) return null
+  return (
+    <section aria-labelledby="specs-archived-heading" className="flex flex-col gap-2 pt-4" data-archived-projects="">
+      <div className="flex flex-col gap-1">
+        <h2 id="specs-archived-heading" className="text-label-lg font-semibold">{t('specs.project.archived.title')}</h2>
+        <p className="text-label-sm text-foreground/70">{t('specs.project.archived.description')}</p>
+      </div>
+      <ul className="flex flex-col gap-2" data-archived-list="">
+        {snapshot.items.map(item => (
+          <ArchivedRow
+            key={item.id}
+            item={item}
+            restoring={restoringId === item.id}
+            busy={restoringId !== null}
+            problem={problem?.id === item.id ? problem.problem : null}
+            onRestore={() => onRestore(item)}
+          />
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 export interface SpecsHomeViewProps {
   orgSlug: string
@@ -31,6 +107,11 @@ export interface SpecsHomeViewProps {
   snapshot: ListSnapshot<SpecProjectListItem>
   now: number
   onRetry(): void
+  /** SPJ-2: the Archived section (none: not shown). */
+  archived?: ArchivedProps
+  /** SPJ-2: what the last archive or restore did, in a polite live region. */
+  notice?: string | null
+  noticeRef?: Ref<HTMLDivElement>
 }
 
 function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; orgSlug: string; now: number }) {
@@ -64,7 +145,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
@@ -94,6 +175,13 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           {mayCreate && projects.length > 0 && newButton}
         </div>
       </div>
+      <div aria-live="polite" data-home-notice="">
+        {notice && (
+          <div ref={noticeRef} tabIndex={-1} className="outline-none">
+            <Notice tone="info">{notice}</Notice>
+          </div>
+        )}
+      </div>
       {snapshot.status === 'loading' && <SkeletonRows label={t('specs.project.home.loading')} />}
       {snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
       {snapshot.status === 'ready' && snapshot.error !== null && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
@@ -112,22 +200,84 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           </ul>
         </section>
       )}
+      {archived && <ArchivedProjects {...archived} />}
     </div>
   )
 }
 
 export default function SpecsHomePage({ client }: { client?: SpecsClient }) {
   const org = useCurrentOrg()
-  const { snapshot, store } = useSpecsProjects(org.orgId, client)
+  return <SpecsHome key={org.orgId} orgId={org.orgId} orgSlug={org.slug} orgName={org.name} mayCreate={canCreateProject(org.role)} client={client} />
+}
+
+function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: string; orgSlug: string; orgName: string; mayCreate: boolean; client?: SpecsClient }) {
+  const { t } = useTranslation()
+  const { snapshot, store } = useSpecsProjects(orgId, client)
+  const archived = useArchivedProjects(orgId, client)
+  const [notice, setNotice] = useState<string | null>(() => peekHomeNotice(orgId))
+  const [restoringId, setRestoringId] = useState<string | null>(null)
+  const [problem, setProblem] = useState<{ id: string; problem: SpecsProblem } | null>(null)
+  const running = useRef(false)
+  const noticeRef = useRef<HTMLDivElement>(null)
+  const focusNotice = useRef(false)
+
+  // The notice of an archive is shown once
+  useEffect(() => {
+    clearHomeNotice(orgId)
+  }, [orgId])
+
+  // After a restore the row is gone: the focus goes to the sentence that says what happened
+  useEffect(() => {
+    if (focusNotice.current && notice) {
+      focusNotice.current = false
+      noticeRef.current?.focus()
+    }
+  }, [notice])
+
+  async function restore(item: SpecArchivedProjectItem) {
+    if (running.current) return
+    running.current = true
+    setRestoringId(item.id)
+    setProblem(null)
+    setNotice(null)
+    const leave = (message: string) => {
+      archived.store.update(items => items.filter(i => i.id !== item.id))
+      focusNotice.current = true
+      setNotice(message)
+    }
+    try {
+      await (client ?? platform).call('specs.projects.restore', { params: { orgId, projectId: item.id } })
+      leave(t('specs.project.archived.restored', { name: item.name }))
+      void store.refresh()
+    } catch (error) {
+      const found = specsProblem(error)
+      if (found.key === SPECS_CONFLICT_KEYS.not_archived) {
+        // restored meanwhile (another tab, someone else): it is a live project again
+        leave(t(found.key))
+        void store.refresh()
+      } else if (found.gone) {
+        leave(t('specs.project.archived.gone', { name: item.name }))
+      } else {
+        setProblem({ id: item.id, problem: found })
+        if (found.notAllowed) void archived.store.refresh()
+      }
+    } finally {
+      running.current = false
+      setRestoringId(null)
+    }
+  }
+
   return (
     <SpecsHomeView
-      key={org.orgId}
-      orgSlug={org.slug}
-      orgName={org.name}
-      mayCreate={canCreateProject(org.role)}
+      orgSlug={orgSlug}
+      orgName={orgName}
+      mayCreate={mayCreate}
       snapshot={snapshot}
       now={Date.now()}
       onRetry={() => void store.refresh()}
+      archived={{ snapshot: archived.snapshot, restoringId, problem, onRestore: item => void restore(item) }}
+      notice={notice}
+      noticeRef={noticeRef}
     />
   )
 }

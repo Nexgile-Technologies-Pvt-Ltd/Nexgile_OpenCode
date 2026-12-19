@@ -1040,6 +1040,12 @@ export const AUDIT_ACTIONS = {
     description: 'A spec project was deleted (archived); it is purged after 30 days.',
     sample: { specs: 3 },
   },
+  'specs.project.restored': {
+    targetType: 'spec_project',
+    details: z.strictObject({ specs: Count }),
+    description: 'An archived spec project was restored before its purge date, with its specs, members and settings (SPJ-2).',
+    sample: { specs: 3 },
+  },
   'specs.project.deleted': {
     targetType: 'spec_project',
     details: z.strictObject({ specs: Count, documents: Count }),

@@ -15,8 +15,8 @@ import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
-import { roleAllowsSpecs, type SpecsAction, type SpecsRole } from '../authz.ts'
-import { connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
+import { specsActionsOf, type SpecsAction, type SpecsRole } from '../authz.ts'
+import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
@@ -142,7 +142,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -232,6 +232,8 @@ async function scene(
     await w.t.admin`insert into knowledge_links (id, org_id, file_id, target_type, target_id, created_by) values (${linkId}, ${A}, ${result.knowledgeFileId}, 'document', ${made.designId}, ${P.owner.userId})`
     result = { ...result, knowledgeLinkId: linkId }
   }
+  // SPJ-2: archived by its owner through the service (what the restore route takes)
+  if (opts.archived) await w.t.db.withOrg(A, (tx) => archiveProject(tx, sctx, owner, made.projectId), { userId: P.owner.userId })
   return result
 }
 
@@ -340,7 +342,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -355,6 +357,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projects.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}`) },
   'specs.projects.update': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { name: 'Renamed' }) },
   'specs.projects.delete': { action: 'project.delete', ok: 202, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}`) },
+  // SPJ-2: restore an archived project (the same right as archiving it); the archived projects each caller may restore
+  'specs.projects.restore': { action: 'project.delete', ok: 200, fresh: { archived: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/restore`) },
+  'specs.projects.listArchived': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/archived-spec-projects?limit=100`) },
   'specs.members.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/members`) },
   'specs.members.put': {
     action: 'members.manage',
@@ -765,7 +770,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
   if (route.action === 'org.manage') return FIXTURE_ROLES[caller].orgRole === 'owner' || FIXTURE_ROLES[caller].orgRole === 'admin' ? route.ok : 403
   const role = FIXTURE_EFFECTIVE_ROLES[caller]
   if (!role) return 404
-  return roleAllowsSpecs(role, route.action) ? route.ok : 403
+  return specsActionsOf(role, FIXTURE_ROLES[caller].orgRole).includes(route.action) ? route.ok : 403
 }
 
 describe('the permission matrix over HTTP', () => {
@@ -1119,6 +1124,134 @@ describe('deleting and restoring', () => {
     }
     const list = await api(P.owner, 'GET', `${org()}/spec-projects?limit=100`)
     expect(list.body.items.map((p: { id: string }) => p.id)).not.toContain(s.projectId)
+  })
+
+  // ---- SPJ-2: archive from the app, list the archived projects, restore within 30 days ----
+
+  const archivedIds = async (who: Person) => {
+    const res = await api(who, 'GET', `${org()}/archived-spec-projects?limit=100`)
+    expect(res.status).toBe(200)
+    return res.body.items.map((p: { id: string }) => p.id) as string[]
+  }
+
+  test('SPJ-2: archive, then restore brings the project back with its specs, members, settings and connected repository', async () => {
+    const s = await scene({ repository: true, workItems: true })
+    // settings that must survive: a description, organisation visibility, a pull request setting
+    expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { description: 'Kept while archived', visibility: 'organisation' })).status).toBe(200)
+    const settingsBefore = await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/settings`)
+    expect(settingsBefore.status).toBe(200)
+    const membersBefore = (await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/members?limit=100`)).body.items
+    const archived = await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}`)
+    expect(archived.status).toBe(202)
+    // gone from the home list, by id, by key and for its items; listed under Archived for its owner with the purge date
+    expect((await api(P.owner, 'GET', `${org()}/spec-projects?limit=100`)).body.items.map((p: { id: string }) => p.id)).not.toContain(s.projectId)
+    expect((await api(P.owner, 'GET', `${org()}/work-items/${s.itemKey}`)).status).toBe(404)
+    const listed = (await api(P.owner, 'GET', `${org()}/archived-spec-projects?limit=100`)).body.items.find((p: { id: string }) => p.id === s.projectId)
+    expect(listed).toMatchObject({ id: s.projectId, key: s.key, name: 'Specs demo', description: 'Kept while archived', visibility: 'organisation', specsCount: 1, archivedAt: archived.body.archivedAt, purgeAfter: archived.body.purgeAfter })
+    // a second archive of the same project: 404 (it is not a live project any more)
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}`)).status).toBe(404)
+    // the key stays taken while archived
+    expect((await api(P.editor, 'POST', `${org()}/spec-projects`, { name: 'Same key', key: s.key, visibility: 'private' })).body.error.code).toBe('key_taken')
+
+    const restored = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)
+    expect(restored.status).toBe(200)
+    expect(restored.body).toMatchObject({ id: s.projectId, key: s.key, description: 'Kept while archived', visibility: 'organisation', myRole: 'owner' })
+    expect(restored.body.allowed).toContain('project.delete')
+    expect(await archivedIds(P.owner)).not.toContain(s.projectId)
+    expect((await api(P.owner, 'GET', `${org()}/spec-projects?limit=100`)).body.items.find((p: { id: string }) => p.id === s.projectId)).toMatchObject({ specsCount: 1 })
+    expect((await api(P.viewer, 'GET', `${org()}/specs/${s.specId}`)).status).toBe(200)
+    expect((await api(P.viewer, 'GET', `${org()}/documents/${s.documentIds[0]}`)).status).toBe(200)
+    expect((await api(P.owner, 'GET', `${org()}/work-items/${s.itemKey}`)).status).toBe(200)
+    expect((await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/members?limit=100`)).body.items).toEqual(membersBefore)
+    expect((await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/settings`)).body).toEqual(settingsBefore.body)
+    expect((await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/repositories`)).body.items).toHaveLength(1)
+    // restoring a live project (a second press, another tab): 409 not_archived for those who may; 403 for an editor
+    const again = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)
+    expect(again.status).toBe(409)
+    expect(again.body.error.details).toEqual({ reason: 'not_archived' })
+    expect((await api(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)).status).toBe(403)
+    // one activity row and one audit row each way
+    expect(await count('spec_activity', { verb: 'specs.project.restored' })).toBeGreaterThan(0)
+    const [audit] = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.project.restored' and target_id = ${s.projectId}`) as Array<{ details: unknown }>
+    expect(audit?.details).toEqual({ specs: 1 })
+  })
+
+  test('SPJ-2: who archives and restores: the project owner and organisation owners and admins; project admins, editors and the view-only member get 403', async () => {
+    for (const who of ['admin', 'editor', 'commenter', 'viewer', 'orgViewer'] as const) {
+      const s = await scene()
+      const refused = await api(P[who], 'DELETE', `${org()}/spec-projects/${s.projectId}`)
+      expect({ who, status: refused.status }).toEqual({ who, status: 403 })
+      expect((await api(P[who], 'GET', `${org()}/spec-projects/${s.projectId}`)).body.allowed).not.toContain('project.delete')
+    }
+    // the organisation admin (no project role) and the organisation owner archive and restore any project
+    for (const who of [P.orgAdmin, c.members.A.owner]) {
+      const s = await scene()
+      expect((await api(who, 'GET', `${org()}/spec-projects/${s.projectId}`)).body.allowed).toContain('project.delete')
+      expect((await api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}`)).status).toBe(202)
+      expect(await archivedIds(who)).toContain(s.projectId)
+      expect((await api(who, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)).status).toBe(200)
+    }
+    // an archived project: its members other than the owner may not restore it (403), and do not see it listed
+    const s = await scene({ archived: true })
+    for (const who of ['admin', 'editor', 'commenter', 'viewer', 'orgViewer'] as const) {
+      expect({ who, status: (await api(P[who], 'POST', `${org()}/spec-projects/${s.projectId}/restore`)).status }).toEqual({ who, status: 403 })
+      expect(await archivedIds(P[who])).not.toContain(s.projectId)
+    }
+    // a member of the organisation without a role on the private project, and another organisation: 404, not listed
+    expect((await api(c.members.A.editor, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)).status).toBe(404)
+    expect(await archivedIds(c.members.A.editor)).not.toContain(s.projectId)
+    expect((await api(P.outsider, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)).status).toBe(404)
+    expect((await api(P.outsider, 'GET', `${org(c.orgB.id)}/archived-spec-projects?limit=100`)).body.items.map((p: { id: string }) => p.id)).not.toContain(s.projectId)
+    expect((await api(null, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)).status).toBe(401)
+    // still archived after every refusal, and the owner restores it
+    expect(await archivedIds(P.owner)).toContain(s.projectId)
+    expect((await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)).status).toBe(200)
+  })
+
+  test('SPJ-2: after the purge date the project is no longer listed and restore answers 404; a malformed or unknown id is 404', async () => {
+    const s = await scene({ archived: true })
+    expect(await archivedIds(P.owner)).toContain(s.projectId)
+    // one minute before the 30 days are over (on the service clock) it is listed and can still come back
+    const day = 86_400_000
+    await w.t.admin`update spec_projects set archived_at = ${new Date(w.clock.now - 30 * day + 60_000)} where id = ${s.projectId}`
+    expect(await archivedIds(P.owner)).toContain(s.projectId)
+    const early = await scene({ archived: true })
+    await w.t.admin`update spec_projects set archived_at = ${new Date(w.clock.now - 30 * day + 60_000)} where id = ${early.projectId}`
+    expect((await api(P.owner, 'POST', `${org()}/spec-projects/${early.projectId}/restore`)).status).toBe(200)
+    // one minute after them: not listed, and restore answers 404 (the purge job deletes it)
+    await w.t.admin`update spec_projects set archived_at = ${new Date(w.clock.now - 30 * day - 60_000)} where id = ${s.projectId}`
+    expect(await archivedIds(P.owner)).not.toContain(s.projectId)
+    expect(await archivedIds(P.orgAdmin)).not.toContain(s.projectId)
+    const late = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/restore`)
+    expect(late.status).toBe(404)
+    expect((await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}`)).status).toBe(404)
+    expect((await api(P.owner, 'POST', `${org()}/spec-projects/not-a-uuid/restore`)).status).toBe(400)
+    expect((await api(P.owner, 'POST', `${org()}/spec-projects/${Bun.randomUUIDv7()}/restore`)).status).toBe(404)
+  })
+
+  test('SPJ-2: the archived list is newest first, pages with a cursor, and a restore counts against the project limit', async () => {
+    const first = await scene({ archived: true })
+    const second = await scene({ archived: true })
+    await w.t.admin`update spec_projects set archived_at = archived_at - interval '1 second' where id = ${first.projectId}`
+    const ids = await archivedIds(P.owner)
+    expect(ids.indexOf(second.projectId)).toBeLessThan(ids.indexOf(first.projectId))
+    const page1 = await api(P.owner, 'GET', `${org()}/archived-spec-projects?limit=1`)
+    expect(page1.body.items).toHaveLength(1)
+    expect(page1.body.nextCursor).toEqual(expect.any(String))
+    const page2 = await api(P.owner, 'GET', `${org()}/archived-spec-projects?limit=1&cursor=${encodeURIComponent(page1.body.nextCursor)}`)
+    expect(page2.status).toBe(200)
+    expect(page2.body.items[0].id).not.toBe(page1.body.items[0].id)
+    // the limit: an organisation already at its live project limit cannot get one back (422 limit_reached)
+    const spare = await scene()
+    const [{ live }] = (await w.t.admin`select count(*)::int as live from spec_projects where org_id = ${A} and archived_at is null`) as Array<{ live: number }>
+    const limited = w.app({ config: { specs: { ...WORLD_LIMITS, maxProjectsPerOrg: live } } })
+    const full = await api(P.owner, 'POST', `${org()}/spec-projects/${first.projectId}/restore`, undefined, undefined, limited)
+    expect(full.status).toBe(422)
+    expect(full.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'projects_per_org', max: live } })
+    expect(await archivedIds(P.owner)).toContain(first.projectId)
+    // one live project fewer, and it comes back
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${spare.projectId}`, undefined, undefined, limited)).status).toBe(202)
+    expect((await api(P.owner, 'POST', `${org()}/spec-projects/${first.projectId}/restore`, undefined, undefined, limited)).status).toBe(200)
   })
 })
 

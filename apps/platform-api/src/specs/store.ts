@@ -566,6 +566,49 @@ export async function archiveProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   return { id: projectId, archivedAt: at, purgeAfter: new Date(at.getTime() + RETENTION_MS) }
 }
 
+/** When an archived project is purged (`archivedAt` + 30 days). */
+export function purgeDateOf(archivedAt: Date): Date {
+  return new Date(archivedAt.getTime() + RETENTION_MS)
+}
+
+/**
+ * SPJ-2: restore an archived project before its purge date, with everything in it (its specs, members, settings and
+ * connected repositories were kept while it was archived). 409 `conflict` with `reason` `not_archived` for a live
+ * project; 404 once its 30 days are over (the purge job deletes it); 422 `limit_reached` like a new project, when the
+ * organisation has as many live projects as it may.
+ */
+export async function restoreProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string): Promise<SpecProjectRow> {
+  // One project creation (or restore) of the organisation at a time, so the count below is exact (createProject's lock).
+  await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
+  const rows = await tx.named('specs.project.lock_any')<SpecProjectRow>`
+    select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for update`
+  const project = rows[0]
+  if (!project) throw new ApiError('not_found')
+  if (!project.archivedAt) throw new ApiError('conflict', 'The project is not archived.', { details: { reason: 'not_archived' } })
+  const nowMs = ctx.now()
+  if (project.archivedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')
+  const [{ count }] = (await tx.named('specs.project.count')<{ count: number }>`
+    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null`) as [{ count: number }]
+  if (count >= ctx.limits.maxProjectsPerOrg) throw limitReached(ctx, 'projects_per_org', ctx.limits.maxProjectsPerOrg)
+  const [{ specs }] = (await tx.named('specs.project.live_specs_restore')<{ specs: number }>`
+    select count(*)::int as specs from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null`) as [{ specs: number }]
+  const at = new Date(nowMs)
+  const restored = await tx.named('specs.project.restore')<SpecProjectRow>`
+    update spec_projects set archived_at = null, updated_at = ${at} where id = ${projectId} and org_id = ${tx.orgId}
+    returning ${PROJECT_COLUMNS(tx)}`
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.project.restored',
+    objectType: 'spec_project',
+    objectId: projectId,
+    ...eventActor(actor),
+    data: { specs },
+    meta: actor.meta,
+  })
+  await notifyRightsChanged(tx, projectId)
+  return restored[0] as SpecProjectRow
+}
+
 // ---- connected repositories ----
 
 export const DEFAULT_SPECS_ROOT = '.nexgile/specs'

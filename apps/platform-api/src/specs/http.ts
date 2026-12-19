@@ -68,6 +68,8 @@ export function noteLastOwner(ctx: RequestContext, projectId: string) {
 type Params<K extends string> = { params: { orgId: string } & Record<K, string> }
 
 export const projectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project', id: i.params.projectId, orgId: i.params.orgId })
+/** SPJ-2: a project archived or live (the restore route; a purged one answers 404 like one that does not exist). */
+export const anyProjectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_any', id: i.params.projectId, orgId: i.params.orgId })
 export const projectKeyResource = (i: Params<'key'>): ResourceRef => ({ type: 'spec_project_key', id: i.params.key, orgId: i.params.orgId })
 export const specResource = (i: Params<'specId'>): ResourceRef => ({ type: 'spec', id: i.params.specId, orgId: i.params.orgId })
 export const documentResource = (i: Params<'documentId'>): ResourceRef => ({ type: 'spec_document', id: i.params.documentId, orgId: i.params.orgId })

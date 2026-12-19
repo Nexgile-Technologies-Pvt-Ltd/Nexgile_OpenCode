@@ -149,6 +149,8 @@ function fakeTx(w: World, queries: string[] = []): OrgTx {
         return w.orgRole ? [{ orgRole: w.orgRole, projectRole: w.projectRole }] : []
       case 'specs.authz.project':
         return w.archived ? [] : [{ id: PROJECT, visibility: w.visibility }]
+      case 'specs.authz.any_project':
+        return [{ id: PROJECT, visibility: w.visibility }]
       case 'specs.authz.project_key':
         return w.archived ? [] : [{ id: PROJECT }]
       case 'specs.authz.spec':
@@ -212,7 +214,35 @@ describe('the spec_project, spec_project_key, spec and spec_document resolvers',
     expect(await decideOn({ orgRole: 'viewer', projectRole: 'owner', visibility: 'private' }, 'document.comment', { type: 'spec_project', id: PROJECT })).toMatchObject({ allow: false, status: 403 })
     expect((await decideOn({ orgRole: 'viewer', projectRole: 'owner', visibility: 'private' }, 'document.read', { type: 'spec_project', id: PROJECT })).allow).toBe(true)
     expect((await decideOn({ orgRole: 'admin', projectRole: null, visibility: 'private' }, 'members.manage', { type: 'spec_project', id: PROJECT })).allow).toBe(true)
-    expect(await decideOn({ orgRole: 'owner', projectRole: null, visibility: 'private' }, 'project.delete', { type: 'spec_project', id: PROJECT })).toMatchObject({ allow: false, status: 403 })
+    // SPJ-2: an organisation owner or admin archives any project; an organisation editor only one they own
+    expect((await decideOn({ orgRole: 'owner', projectRole: null, visibility: 'private' }, 'project.delete', { type: 'spec_project', id: PROJECT })).allow).toBe(true)
+    expect((await decideOn({ orgRole: 'admin', projectRole: null, visibility: 'private' }, 'project.delete', { type: 'spec_project', id: PROJECT })).allow).toBe(true)
+    expect(await decideOn({ orgRole: 'admin', projectRole: null, visibility: 'private' }, 'members.manage', { type: 'spec_project', id: PROJECT })).toMatchObject({ allow: true })
+    expect(await decideOn({ orgRole: 'editor', projectRole: 'admin', visibility: 'private' }, 'project.delete', { type: 'spec_project', id: PROJECT })).toMatchObject({ allow: false, status: 403 })
+    expect((await decideOn({ orgRole: 'editor', projectRole: 'owner', visibility: 'private' }, 'project.delete', { type: 'spec_project', id: PROJECT })).allow).toBe(true)
+    // the view-only role, even a project owner, may not
+    expect(await decideOn({ orgRole: 'viewer', projectRole: 'owner', visibility: 'private' }, 'project.delete', { type: 'spec_project', id: PROJECT })).toMatchObject({ allow: false, status: 403 })
+  })
+
+  test('SPJ-2: spec_project_any answers for an archived project and a live one, with the same rights as spec_project', async () => {
+    const archived = { type: 'spec_project_any', id: PROJECT }
+    // a live project resolves too (the restore route answers it 409 not_archived)
+    expect((await decideOn({ orgRole: 'owner', projectRole: 'owner', visibility: 'private' }, 'project.delete', archived)).allow).toBe(true)
+    for (const [world, allow] of [
+      [{ orgRole: 'editor', projectRole: 'owner' }, true],
+      [{ orgRole: 'owner', projectRole: null }, true],
+      [{ orgRole: 'admin', projectRole: null }, true],
+      [{ orgRole: 'editor', projectRole: 'admin' }, false],
+      [{ orgRole: 'editor', projectRole: 'editor' }, false],
+      [{ orgRole: 'viewer', projectRole: 'owner' }, false],
+    ] as const) {
+      const d = await decideOn({ ...world, visibility: 'private', archived: true }, 'project.delete', archived)
+      expect({ world, allow: d.allow }).toEqual({ world, allow })
+      if (!d.allow) expect(d.status).toBe(403)
+    }
+    // no role on a private archived project: 404, so its id does not leak
+    expect(await decideOn({ orgRole: 'editor', projectRole: null, visibility: 'private', archived: true }, 'project.delete', archived)).toMatchObject({ allow: false, status: 404 })
+    expect(await decideOn({ orgRole: 'owner', projectRole: 'owner', visibility: 'private', archived: true }, 'project.delete', { ...archived, id: 'not-a-uuid' })).toMatchObject({ allow: false, status: 404 })
   })
 
   test('an approved document refuses document.edit to everyone, and nothing else', async () => {
@@ -278,12 +308,12 @@ describe('authorizeSpecs (code that is not a route)', () => {
 })
 
 describe('registering resolvers', () => {
-  test('the four core types; registerSpecsResolvers twice changes nothing; another type of a later issue registers once', () => {
+  test('the five core types; registerSpecsResolvers twice changes nothing; another type of a later issue registers once', () => {
     const r = new ResourceGrantRegistry()
     registerSpecsResolvers(r)
     registerSpecsResolvers(r)
-    expect(r.types()).toEqual(['spec', 'spec_document', 'spec_project', 'spec_project_key'])
-    expect(specsCoreResolvers().map((x) => x.type)).toEqual(['spec_project', 'spec_project_key', 'spec', 'spec_document'])
+    expect(r.types()).toEqual(['spec', 'spec_document', 'spec_project', 'spec_project_any', 'spec_project_key'])
+    expect(specsCoreResolvers().map((x) => x.type)).toEqual(['spec_project', 'spec_project_any', 'spec_project_key', 'spec', 'spec_document'])
     registerSpecsResolver('spec_comment', async () => PROJECT, r)
     expect(() => registerSpecsResolver('spec_comment', async () => PROJECT, r)).toThrow('already registered')
   })

@@ -3,7 +3,9 @@
  *
  * - General (`project.manage`): name, key, description and visibility; Save sends only what changed. A new key
  *   changes the project's addresses (the page moves to it); SPC-01 refuses it with 409 `key_locked` once the project
- *   has work items, and with `key_taken` when another project uses it.
+ *   has work items, and with `key_taken` when another project uses it. SPJ-2: **Archive project** with
+ *   `project.delete` (the project's owners, the organisation's owners and admins), after a confirmation that names the
+ *   project and the date it will be deleted; the Specs home then lists it under Archived, with Restore until then.
  * - Members (everyone who can see the project; role controls with `members.manage`): `MembersTable.tsx`.
  * - Repositories (`repositories.manage`): `RepositoryPicker.tsx`.
  * - Pull requests (`project.manage` for the switches, `repositories.manage` for Re-scan): SPC-12's
@@ -18,7 +20,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { formatDate } from '../../settings/format'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -30,14 +34,18 @@ import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { PullRequestSettings } from '../prs/PullRequestSettings'
-import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
+import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
+import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
-import { projectSettingsPath, type SettingsTab } from '../paths'
-import { visibleSettingsTabs } from '../permissions'
+import { projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
+import { projectAllows, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues } from '../project-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
 import { VisibilityField } from './NewProjectPage'
+
+/** SPJ-2: an archived project is deleted for good this many days after it was archived (SPC-01's `SPECS_RETENTION_DAYS`). */
+export const ARCHIVE_RETENTION_DAYS = 30
 
 export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   general: 'specs.project.settings.general',
@@ -244,6 +252,48 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
           </SecondaryButton>
         </div>
       </form>
+      {projectAllows(project, 'project.delete') && <ArchiveProject org={org} project={project} client={client} controls={controls} />}
     </div>
+  )
+}
+
+/** SPJ-2: Archive project, after a confirmation that names the project and the date it will be deleted. */
+function ArchiveProject({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
+  const { t, i18n } = useTranslation()
+  const id = useId()
+  const [confirming, setConfirming] = useState(false)
+  const locale = i18n.language || 'en'
+  // The date the server will set (archived now, deleted 30 days later); the answer's own date is what the home shows
+  const purgeDate = formatDate(new Date(Date.now() + ARCHIVE_RETENTION_DAYS * 86_400_000).toISOString(), locale) ?? ''
+  return (
+    <section aria-labelledby={`${id}-archive`} className="mt-4 flex max-w-xl flex-col items-start gap-2 rounded-md border border-destructive/40 p-4" data-archive-project="">
+      <h3 id={`${id}-archive`} className="text-label-lg font-semibold">{t('specs.project.archive.title')}</h3>
+      <p className="text-label-sm text-foreground/70">{t('specs.project.archive.description')}</p>
+      <DangerButton onClick={() => setConfirming(true)} data-archive-project-button="">{t('specs.project.archive.button')}</DangerButton>
+      {confirming && (
+        <ConfirmDialog
+          name="archive-project"
+          danger
+          title={t('specs.project.archive.confirmTitle', { name: project.name })}
+          description={<p>{t('specs.project.archive.confirmDescription', { name: project.name, date: purgeDate })}</p>}
+          confirmLabel={t('specs.project.archive.button')}
+          busyLabel={t('specs.project.archive.archiving')}
+          describe={error => {
+            const found = specsProblem(error)
+            // 403: the person may no longer archive it (the page reads the project again); 404: it is gone already
+            if (found.notAllowed || found.gone) void controls.reload()
+            return found
+          }}
+          onClose={() => setConfirming(false)}
+          onConfirm={async () => {
+            const archived = await client.call('specs.projects.delete', { params: { orgId: org.orgId, projectId: project.id } })
+            projectsStore(org.orgId, client).update(items => items.filter(item => item.id !== project.id))
+            void archivedProjectsStore(org.orgId, client).refresh()
+            setHomeNotice(org.orgId, t('specs.project.archive.done', { name: project.name, date: formatDate(archived.purgeAfter, locale) ?? archived.purgeAfter }))
+            navigateShell(specsHomePath(org.slug))
+          }}
+        />
+      )}
+    </section>
   )
 }

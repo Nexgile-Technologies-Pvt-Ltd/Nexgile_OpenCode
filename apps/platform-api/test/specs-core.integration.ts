@@ -13,15 +13,15 @@ import {
   authorizeSpecs,
   effectiveRole,
   registerSpecsResolvers,
-  roleAllowsSpecs,
   SPECS_ACTIONS,
   specsAction,
+  specsActionsOf,
   SpecsForbidden,
   SpecsNotFound,
   type SpecsActor,
 } from '../src/specs/authz.ts'
 import { createProject, createSpec, putMember, removeMember } from '../src/specs/store.ts'
-import { createSpecsFixture, FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
+import { createSpecsFixture, FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { platformTestDb, type PlatformTestDb } from './helpers/platform-db.ts'
 
 const SPECS_TABLES = ['spec_projects', 'spec_project_members', 'spec_project_repositories', 'specs', 'spec_documents', 'spec_document_versions', 'spec_activity']
@@ -182,7 +182,8 @@ describe('the fixture people through decide()', () => {
           { type: 'spec_document', id: document?.id as string },
         ]) {
           const d = await f.inA((tx) => decide(tx, person(f.people[who]), specsAction(action), { orgId: f.orgA.id, resource: { ...resource, orgId: f.orgA.id } }, grants))
-          const want = role === null ? { allow: false, status: 404 } : roleAllowsSpecs(role, action) ? { allow: true } : { allow: false, status: 403 }
+          // SPJ-2: an organisation owner or admin also archives (`project.delete`) any project
+          const want = role === null ? { allow: false, status: 404 } : specsActionsOf(role, FIXTURE_ROLES[who].orgRole).includes(action) ? { allow: true } : { allow: false, status: 403 }
           expect({ who, action, type: resource.type, ...(d.allow ? { allow: true } : { allow: false, status: d.status }) }).toEqual({ who, action, type: resource.type, ...want })
         }
       }

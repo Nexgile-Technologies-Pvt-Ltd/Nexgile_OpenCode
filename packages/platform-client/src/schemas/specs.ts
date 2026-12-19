@@ -7,6 +7,8 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId                       specs.projects.get          specs.project.view
  * PATCH  /api/v1/orgs/:orgId/spec-projects/:projectId                       specs.projects.update       specs.project.manage
  * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId                       specs.projects.delete       specs.project.delete (202, archived)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/restore               specs.projects.restore      specs.project.delete (an archived project, until purgeAfter; 409 not_archived)
+ * GET    /api/v1/orgs/:orgId/archived-spec-projects                         specs.projects.listArchived org.read (the archived projects the caller may restore)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/members               specs.members.list          specs.project.view
  * PUT    /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId       specs.members.put           specs.members.manage
  * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId       specs.members.remove        specs.members.manage
@@ -158,6 +160,18 @@ export const SpecProjectArchived = z.strictObject({
   /** When the project and everything in it is deleted for good. */
   purgeAfter: Timestamp,
 })
+
+/**
+ * SPJ-2: an archived project the caller may restore (a project owner, or an organisation owner or admin), with when it
+ * was archived, when it is deleted for good, and how many live specs it had.
+ */
+export const SpecArchivedProjectItem = SpecProject.extend({
+  archivedAt: Timestamp,
+  purgeAfter: Timestamp,
+  specsCount: z.number().int().min(0),
+})
+
+export const SpecArchivedProjectsPage = Page(SpecArchivedProjectItem)
 
 // ---- members ----
 
@@ -313,6 +327,7 @@ export const SpecActivityPage = Page(SpecActivityEntry)
 export type SpecProject = z.infer<typeof SpecProject>
 export type SpecProjectListItem = z.infer<typeof SpecProjectListItem>
 export type SpecProjectDetail = z.infer<typeof SpecProjectDetail>
+export type SpecArchivedProjectItem = z.infer<typeof SpecArchivedProjectItem>
 export type SpecProjectMember = z.infer<typeof SpecProjectMember>
 export type SpecProjectRepository = z.infer<typeof SpecProjectRepository>
 export type Spec = z.infer<typeof Spec>
@@ -386,6 +401,25 @@ export const SPECS_ROUTES = {
     params: ProjectParams,
     response: SpecProjectArchived,
     status: 202,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.restore': defineRoute({
+    id: 'specs.projects.restore',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/restore',
+    params: ProjectParams,
+    response: SpecProjectDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.listArchived': defineRoute({
+    id: 'specs.projects.listArchived',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/archived-spec-projects',
+    params: OrgParams,
+    query: PageQuery,
+    response: SpecArchivedProjectsPage,
     auth: 'session',
     scope: 'org',
   }),

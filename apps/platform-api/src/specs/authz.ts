@@ -12,6 +12,9 @@
  *   'organisation'` gives every member at least `viewer`. An organisation `viewer` is capped at `viewer`.
  * - No effective role (a private project the person is not a member of), an archived project, or an id the
  *   organisation does not have: the resolver answers null, which PLT-04 answers 404, so project ids do not leak.
+ * - SPJ-2: an organisation owner or admin may also archive any project (`project.delete`, a project owner's right),
+ *   and the `spec_project_any` resolver answers for a project whether it is archived or not, so the restore route
+ *   is checked the same way (the actions of the role the person has on it) and can say that a project is not archived.
  * - Non-person sources (an agent, an automation, an MCP client, an API token) act as their person, and their
  *   scopes can only narrow the actions.
  * - A document whose `lock` is `approved` refuses `document.edit` to everyone (SPC-07).
@@ -107,6 +110,17 @@ export function actionsOfSpecsRole(role: SpecsRole): SpecsAction[] {
   return SPECS_ACTIONS.filter((a) => roleAllowsSpecs(role, a)).sort()
 }
 
+/**
+ * The actions a person has on a project from their effective role and their organisation role, sorted: the role's
+ * actions, and `project.delete` for an organisation owner or admin (SPJ-2: they archive and restore any project of
+ * the organisation, while their project role stays at least Admin).
+ */
+export function specsActionsOf(role: SpecsRole, orgRole: OrgRole | null): SpecsAction[] {
+  const actions = actionsOfSpecsRole(role)
+  if ((orgRole === 'owner' || orgRole === 'admin') && !actions.includes('project.delete')) return [...actions, 'project.delete' as const].sort()
+  return actions
+}
+
 /** The higher of two roles (null counts as no role). */
 export function higherRole(a: SpecsRole | null, b: SpecsRole | null): SpecsRole | null {
   if (!a) return b
@@ -153,6 +167,11 @@ export interface SpecsProjectRef {
  * person is not a member of the organisation (or it is deleted), or has no role on a private project.
  */
 export async function effectiveRole(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, project: SpecsProjectRef): Promise<SpecsRole | null> {
+  return (await effectiveAccess(tx, actor, project)).role
+}
+
+/** `effectiveRole`, with the person's organisation role (null with it when they are not a member). */
+export async function effectiveAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; orgRole: OrgRole | null }> {
   if (tx.orgId !== project.orgId) throw new Error('effectiveRole: the transaction is for another organisation')
   const rows = await tx.named('specs.authz.role')<{ orgRole: OrgRole; projectRole: SpecsRole | null }>`
     select m.role as "orgRole", pm.role as "projectRole"
@@ -161,8 +180,8 @@ export async function effectiveRole(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>
     left join spec_project_members pm on pm.project_id = ${project.id} and pm.user_id = m.user_id
     where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null`
   const row = rows[0]
-  if (!row) return null
-  return combineRoles(row.orgRole, row.projectRole, project.visibility)
+  if (!row) return { role: null, orgRole: null }
+  return { role: combineRoles(row.orgRole, row.projectRole, project.visibility), orgRole: row.orgRole }
 }
 
 /** What a resolver needs to know about the object an id names. */
@@ -183,18 +202,30 @@ export async function findLiveProject(tx: OrgTx, projectId: string): Promise<Spe
   return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility } : null
 }
 
+/**
+ * SPJ-2: a project of the transaction's organisation, archived or live (not purged yet), or null. Whether an archived
+ * one's 30 days are over is the restore's own check (404 then).
+ */
+export async function findAnyProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
+  if (!UUID.test(projectId)) return null
+  const rows = await tx.named('specs.authz.any_project')<{ id: string; visibility: 'private' | 'organisation' }>`
+    select id, visibility from spec_projects where id = ${projectId} and org_id = ${tx.orgId}`
+  const row = rows[0]
+  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility } : null
+}
+
 /** The actions `principal` has on the object `find` locates, or null (404) when there is none or no role on it. */
-async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTargetInfo | null): Promise<ReadonlySet<Action> | null> {
+async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTargetInfo | null, findProject: (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | null> = findLiveProject): Promise<ReadonlySet<Action> | null> {
   if (!info) return null
   const userId = memberIdOf(principal)
   if (!userId) return null
-  const project = await findLiveProject(tx, info.projectId)
+  const project = await findProject(tx, info.projectId)
   if (!project) return null
-  const role = await effectiveRole(tx, { userId }, project)
+  const { role, orgRole } = await effectiveAccess(tx, { userId }, project)
   if (!role) return null
   const scopes = scopesOf(principal)
   const actions = new Set<Action>()
-  for (const a of actionsOfSpecsRole(role)) {
+  for (const a of specsActionsOf(role, orgRole)) {
     if (info.locked && a === 'document.edit') continue
     const name = specsAction(a)
     if (scopes && !scopes.includes(name)) continue
@@ -207,12 +238,17 @@ async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTarget
  * A resolver for one object type of the specs module, from a lookup of the object's project (and lock). `idPattern`
  * is what an id of the type looks like (a UUID unless said otherwise); any other id answers null (404) unread.
  */
-export function specsResolver(type: string, find: (tx: OrgTx, id: string) => Promise<SpecsTargetInfo | null>, idPattern: RegExp = UUID): ResourceGrantResolver {
+export function specsResolver(
+  type: string,
+  find: (tx: OrgTx, id: string) => Promise<SpecsTargetInfo | null>,
+  idPattern: RegExp = UUID,
+  findProject?: (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | null>,
+): ResourceGrantResolver {
   return {
     type,
     async resolve(tx, principal, ref: ResourceRef) {
       if (ref.orgId !== tx.orgId || !idPattern.test(ref.id)) return null
-      return resolveActions(tx, principal, await find(tx, ref.id))
+      return resolveActions(tx, principal, await find(tx, ref.id), findProject)
     },
   }
 }
@@ -235,10 +271,14 @@ export function registerSpecsResolver(
   )
 }
 
-/** The resolvers of this issue: a project by id or by key (`GET …/spec-projects/by-key/:key`), a spec, a document. */
+/**
+ * The resolvers of this issue: a project by id or by key (`GET …/spec-projects/by-key/:key`), a spec, a document; and
+ * SPJ-2's project archived or not (`POST …/spec-projects/:projectId/restore`).
+ */
 export function specsCoreResolvers(): ResourceGrantResolver[] {
   return [
     specsResolver('spec_project', async (_tx, id) => ({ projectId: id })),
+    specsResolver('spec_project_any', async (_tx, id) => ({ projectId: id }), UUID, findAnyProject),
     specsResolver(
       'spec_project_key',
       async (tx, key) => {
@@ -358,8 +398,8 @@ export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check'> }):
 
 /** The actions `actor` has on a project (for `allowed` in the project's answer), sorted; empty when none. */
 export async function allowedSpecsActions(tx: OrgTx, actor: Pick<SpecsActor, 'userId' | 'scopes'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; allowed: SpecsAction[] }> {
-  const role = await effectiveRole(tx, actor, project)
+  const { role, orgRole } = await effectiveAccess(tx, actor, project)
   if (!role) return { role: null, allowed: [] }
-  const allowed = actionsOfSpecsRole(role).filter((a) => !actor.scopes || actor.scopes.includes(specsAction(a)))
+  const allowed = specsActionsOf(role, orgRole).filter((a) => !actor.scopes || actor.scopes.includes(specsAction(a)))
   return { role, allowed }
 }

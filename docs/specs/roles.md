@@ -57,3 +57,7 @@ Creating a project is an organisation action: organisation owners, admins and ed
 | `phase.reopen` | yes | yes |  |  |  | Reopen an approved phase; the same policy (SPC-07) |
 
 Actions marked with an issue number belong to routes that issue adds; SPC-01 adds the roles and the check.
+
+Archiving a project (`project.delete`) is a project owner's right, and also every organisation owner's and admin's
+(SPJ-2), although their project role is Admin. Whoever may archive a project may restore it within 30 days, from
+**Archived** on the Specs home, which lists only the archived projects the person may restore.

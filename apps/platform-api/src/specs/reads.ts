@@ -61,6 +61,41 @@ export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: O
   })
 }
 
+export interface ArchivedProjectItem {
+  project: SpecProjectRow & { archivedAt: Date }
+  /** Live (not deleted) specs of the project. */
+  specsCount: number
+}
+
+/**
+ * SPJ-2: the archived projects the caller may restore, not purged yet (archived less than `retentionMs` before
+ * `nowMs`), newest archived first: every one for an organisation owner or admin, else those the caller owns (an
+ * organisation viewer, capped at Viewer, owns none in effect).
+ */
+export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest, nowMs: number, retentionMs: number): Promise<PageOf<ArchivedProjectItem>> {
+  if (orgRole === 'viewer') return { items: [], nextCursor: null }
+  const after: Cursor | null = decodeCursor(page.cursor)
+  const all = orgRole === 'owner' || orgRole === 'admin'
+  const cutoff = new Date(nowMs - retentionMs)
+  const rows = await tx.named('specs.project.list_archived')<SpecProjectRow & { us: string; specsCount: number }>`
+    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.next_item_number as "nextItemNumber",
+           p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
+           (extract(epoch from p.archived_at) * 1000000)::bigint::text as us,
+           (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount"
+    from spec_projects p
+    left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
+    where p.org_id = ${tx.orgId} and p.archived_at is not null and p.archived_at > ${cutoff}
+      and (${all} or pm.role = 'owner')
+      and (${after?.us ?? null}::bigint is null
+           or (p.archived_at, p.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by p.archived_at desc, p.id desc
+    limit ${page.limit + 1}`
+  return pageOf(rows, page.limit, (r) => r.id, (r) => {
+    const { us: _us, specsCount, ...project } = r
+    return { project: project as SpecProjectRow & { archivedAt: Date }, specsCount }
+  })
+}
+
 /** A live project by its key. */
 export async function getProjectByKey(tx: OrgTx, key: string): Promise<SpecProjectRow | null> {
   const rows = await tx.named('specs.project.by_key')<SpecProjectRow>`

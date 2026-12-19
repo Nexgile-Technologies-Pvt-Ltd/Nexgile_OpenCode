@@ -325,6 +325,163 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   await expectNoSeriousViolations(viewer.page)
 })
 
+/** SPJ-2: the Archived section of a Specs home, and one archived project's row in it. */
+const archivedSection = (page: Page) => page.locator('[data-archived-projects]')
+const archivedRow = (page: Page, key: string) => page.locator(`[data-archived-project="${key}"]`)
+
+test('SPJ-2: an owner archives "Gap check" after confirming, it leaves the home for Archived with its deletion date, and Restore brings it back with its specs and members; an Editor and a project Admin have no Archive and get 403', async ({ page, browser, specsTeam, consoleGuard }) => {
+  // the refusals below are 403s, and the archived project's address a 404, which browsers log
+  consoleGuard.allow(/status of (403|404)/)
+  const team = await specsTeam(browser, [
+    { email: 'admin@acme.test', orgRole: 'admin' },
+    { email: 'editor@acme.test', orgRole: 'editor' },
+    { email: 'member@acme.test', orgRole: 'editor' },
+  ])
+  const orgAdmin = team.people['admin@acme.test']!
+  const editor = team.people['editor@acme.test']!
+  const projectAdmin = team.people['member@acme.test']!
+  const project = await createProject(team, { name: 'Gap check', key: 'GC', description: 'Checked by the gap analysis' })
+  await createSpec(team, project.id, { name: 'Login flow', type: 'feature' })
+  await addProjectMember(team, project.id, editor.email, 'editor')
+  await addProjectMember(team, project.id, projectAdmin.email, 'admin')
+
+  // An Editor: no General tab (the not-found page), and the route answers 403
+  await editor.page.goto(specsPaths.settings(team.orgSlug, 'GC', 'general'))
+  await expect(notFoundHeading(editor.page)).toBeVisible()
+  await expect(clientOf(team, editor).call('specs.projects.delete', { params: { orgId: team.orgId, projectId: project.id } })).rejects.toMatchObject({ status: 403 })
+  // A project Admin (an organisation editor): General, but no Archive section, and 403
+  await projectAdmin.page.goto(specsPaths.settings(team.orgSlug, 'GC', 'general'))
+  await expect(projectAdmin.page.locator('[data-general-settings]')).toBeVisible()
+  await expect(projectAdmin.page.locator('[data-archive-project]')).toHaveCount(0)
+  await expect(clientOf(team, projectAdmin).call('specs.projects.delete', { params: { orgId: team.orgId, projectId: project.id } })).rejects.toMatchObject({ status: 403 })
+  // An organisation admin without a project role sees the section (they may archive any project)
+  await orgAdmin.page.goto(specsPaths.settings(team.orgSlug, 'GC', 'general'))
+  await expect(orgAdmin.page.getByRole('button', { name: en('specs.project.archive.button') })).toBeVisible()
+
+  // The owner: Archive project opens a confirmation that names the project and the date; Cancel changes nothing
+  await page.goto(specsPaths.settings(team.orgSlug, 'GC', 'general'))
+  const section = page.locator('[data-archive-project]')
+  await expect(section.getByRole('heading', { name: en('specs.project.archive.title') })).toBeVisible()
+  await section.getByRole('button', { name: en('specs.project.archive.button') }).click()
+  const dialog = page.locator('[data-settings-dialog="archive-project"]')
+  await expect(dialog.getByRole('heading', { name: en('specs.project.archive.confirmTitle', { name: 'Gap check' }) })).toBeVisible()
+  await expect(dialog).toContainText('Gap check leaves the Specs home for everyone who can see it. It can be restored until ')
+  await expectNoSeriousViolations(page)
+  await shot(page, 'spj2-archive-dialog')
+  await dialog.getByRole('button', { name: en('cloud.common.cancel') }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(section.getByRole('button', { name: en('specs.project.archive.button') })).toBeFocused()
+  expect((await projectsOf(page, team.orgId)).map(p => p.key)).toContain('GC')
+
+  // Confirmed: one DELETE, then the Specs home with the notice; the project is under Archived with its date
+  const deletes: string[] = []
+  page.on('request', request => { if (request.method() === 'DELETE' && request.url().includes(`/spec-projects/${project.id}`)) deletes.push(request.url()) })
+  await section.getByRole('button', { name: en('specs.project.archive.button') }).click()
+  await dialog.getByRole('button', { name: en('specs.project.archive.button') }).dblclick()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.home(team.orgSlug)}`)
+  expect(deletes).toHaveLength(1)
+  await expect(page.locator('[data-home-notice]')).toContainText('Gap check was archived. It can be restored until ')
+  await expect(projectRow(page, 'GC')).toHaveCount(0)
+  const row = archivedRow(page, 'GC')
+  await expect(row).toBeVisible()
+  await expect(archivedSection(page).getByRole('heading', { level: 2, name: en('specs.project.archived.title') })).toBeVisible()
+  const [archived] = (await clientOf(team).call('specs.projects.listArchived', { params: { orgId: team.orgId }, query: { limit: 100 } })).items
+  expect(archived).toMatchObject({ key: 'GC', name: 'Gap check', specsCount: 1 })
+  expect(Date.parse(archived!.purgeAfter) - Date.parse(archived!.archivedAt)).toBe(30 * 86_400_000)
+  await expect(row.locator('time')).toHaveAttribute('datetime', archived!.purgeAfter)
+  await expect(row.locator('time')).toContainText(/^Deleted on /)
+  await expect(row).toContainText('1 spec')
+  await expectNoSeriousViolations(page)
+  await shot(page, 'spj2-archived-on-home')
+  // the notice is shown once: the home read again has none
+  await page.reload()
+  await expect(archivedRow(page, 'GC')).toBeVisible()
+  await expect(page.locator('[data-home-notice]')).toHaveText('')
+
+  // Nobody can open it now; its key stays taken
+  await page.goto(specsPaths.project(team.orgSlug, 'GC'))
+  await expect(notFoundHeading(page)).toBeVisible()
+  await expect(clientOf(team).call('specs.projects.create', { params: { orgId: team.orgId }, body: { name: 'Same key', key: 'GC', visibility: 'private' } })).rejects.toMatchObject({ status: 409 })
+
+  // Who sees it under Archived: the organisation admin, not the Editor nor the project Admin (and they cannot restore it)
+  await orgAdmin.page.goto(specsPaths.home(team.orgSlug))
+  await expect(archivedRow(orgAdmin.page, 'GC')).toBeVisible()
+  for (const person of [editor, projectAdmin]) {
+    await person.page.goto(specsPaths.home(team.orgSlug))
+    await expect(person.page.locator('[data-specs-home]')).toBeVisible()
+    await expect(person.page.locator('[data-specs-empty="projects"], [data-projects-list]').first()).toBeVisible()
+    await expect(archivedSection(person.page)).toHaveCount(0)
+    await expect(clientOf(team, person).call('specs.projects.restore', { params: { orgId: team.orgId, projectId: project.id } })).rejects.toMatchObject({ status: 403 })
+  }
+
+  // Restore: one request, the row leaves Archived, the notice takes the focus, and the project is back in the list
+  await page.goto(specsPaths.home(team.orgSlug))
+  const restores: string[] = []
+  page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith(`/spec-projects/${project.id}/restore`)) restores.push(request.url()) })
+  await archivedRow(page, 'GC').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'Gap check' }) }).dblclick()
+  await expect(page.locator('[data-home-notice]')).toContainText(en('specs.project.archived.restored', { name: 'Gap check' }))
+  await expect(page.locator('[data-home-notice] > div')).toBeFocused()
+  expect(restores).toHaveLength(1)
+  await expect(archivedSection(page)).toHaveCount(0)
+  await expect(projectRow(page, 'GC')).toBeVisible()
+  await expect(projectRow(page, 'GC').locator('[data-specs-count]')).toHaveAttribute('data-specs-count', '1')
+  await expectNoSeriousViolations(page)
+  // with its specs, members and settings
+  await projectRow(page, 'GC').getByRole('link', { name: 'Gap check' }).click()
+  await expect(page.locator('[data-spec-row="login-flow"]')).toBeVisible()
+  const members = (await clientOf(team).call('specs.members.list', { params: { orgId: team.orgId, projectId: project.id }, query: { limit: 100 } })).items
+  expect(Object.fromEntries(members.map(m => [m.userId, m.role]))).toEqual({ [team.owner.userId]: 'owner', [editor.userId]: 'editor', [projectAdmin.userId]: 'admin' })
+  expect(await clientOf(team).call('specs.projects.get', { params: { orgId: team.orgId, projectId: project.id } })).toMatchObject({ name: 'Gap check', description: 'Checked by the gap analysis', key: 'GC', visibility: 'private' })
+  await editor.page.goto(specsPaths.project(team.orgSlug, 'GC'))
+  await expect(editor.page.locator('[data-spec-row="login-flow"]')).toBeVisible()
+})
+
+test('SPJ-2: Restore of a project restored elsewhere, or past its date, says so and leaves the list; a refusal stays under its row; Archived fits 360 px', async ({ page, specsTeam, browser, consoleGuard }) => {
+  // the 409, 404 and 422 answers below are logged by the browser
+  consoleGuard.allow(/status of (409|404|422)/)
+  const team = await specsTeam(browser, [])
+  const a = await createProject(team, { name: 'Restored elsewhere', key: 'RE' })
+  const b = await createProject(team, { name: 'Past its date', key: 'PD' })
+  const c = await createProject(team, { name: 'At the limit', key: 'AL' })
+  for (const p of [a, b, c]) await clientOf(team).call('specs.projects.delete', { params: { orgId: team.orgId, projectId: p.id } })
+  await page.goto(specsPaths.home(team.orgSlug))
+  for (const key of ['RE', 'PD', 'AL']) await expect(archivedRow(page, key)).toBeVisible()
+
+  // Restored in another tab meanwhile: 409 not_archived, the row leaves and the project is listed
+  await clientOf(team).call('specs.projects.restore', { params: { orgId: team.orgId, projectId: a.id } })
+  await archivedRow(page, 'RE').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'Restored elsewhere' }) }).click()
+  await expect(page.locator('[data-home-notice]')).toContainText(en('specs.project.errors.notArchived'))
+  await expect(archivedRow(page, 'RE')).toHaveCount(0)
+  await expect(projectRow(page, 'RE')).toBeVisible()
+
+  // Past its date (the server answers 404): the row leaves with the sentence
+  await page.route(`**/spec-projects/${b.id}/restore`, route => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: { code: 'not_found', message: 'Not found.', requestId: 'req_e2e' } }) }))
+  await archivedRow(page, 'PD').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'Past its date' }) }).click()
+  await expect(page.locator('[data-home-notice]')).toContainText(en('specs.project.archived.gone', { name: 'Past its date' }))
+  await expect(archivedRow(page, 'PD')).toHaveCount(0)
+
+  // The project limit (422): the sentence under its own row, the row stays, the button works again
+  await page.route(`**/spec-projects/${c.id}/restore`, route => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'limit_reached', message: 'The limit.', requestId: 'req_e2e', details: { limit: 'projects_per_org', max: 1 } } }) }))
+  await archivedRow(page, 'AL').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'At the limit' }) }).click()
+  await expect(archivedRow(page, 'AL')).toContainText(en('specs.project.errors.limitReached'))
+  await expect(archivedRow(page, 'AL').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'At the limit' }) })).toBeEnabled()
+  await page.unroute(`**/spec-projects/${c.id}/restore`)
+
+  // At 360 px: no horizontal scroll, axe passes, the button is reachable with the keyboard
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expectNoHorizontalScroll(page, 'the Specs home with Archived')
+  await expectNoSeriousViolations(page)
+  await focusDocumentStart(page)
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab')
+    if (await page.evaluate(() => document.activeElement?.getAttribute('data-restore-project') === 'AL')) break
+  }
+  await expect(archivedRow(page, 'AL').getByRole('button')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-home-notice]')).toContainText(en('specs.project.archived.restored', { name: 'At the limit' }))
+  await expect(projectRow(page, 'AL')).toBeVisible()
+})
+
 test('the last owner cannot step down: the sentence shows and nothing changes; with a second owner they can, and stay Admin as the organisation\'s owner', async ({ page, browser, specsTeam, consoleGuard }) => {
   // The refusal is a 409, which browsers log
   consoleGuard.allow(/status of 409/)

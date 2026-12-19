@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
-import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
@@ -311,7 +311,7 @@ interface ASpecProject {
  * viewers, so the role matrix sees their refusals (403). The fixture context has no project limit (the suite makes
  * hundreds of projects in A).
  */
-async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; member?: boolean } = {}): Promise<ASpecProject> {
+async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; member?: boolean; archived?: boolean } = {}): Promise<ASpecProject> {
   const owner = ctx.members.A.owner.userId
   const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => ctx.world.clock.now }
   const actor = { userId: owner, source: 'person' as const }
@@ -325,6 +325,7 @@ async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; me
       const { spec, documents } = await createSpec(tx, sctx, actor, project.id, { name: `A secret spec ${key}`, type: 'feature', description: 'A secret' })
       const connection = inst ? await connectRepository(tx, sctx, actor, project.id, { gitRepositoryId: inst.repoId }) : null
       if (opts.member) await putMember(tx, sctx, actor, project.id, ctx.members.A.viewer.userId, 'commenter')
+      if (opts.archived) await archiveProject(tx, sctx, actor, project.id)
       const documentIds = documents.map((d) => d.id)
       const ids = [project.id, name, spec.id, spec.slug, spec.title, ...documentIds, ...documents.map((d) => d.markdownSha256)]
       if (connection && inst) ids.push(connection.id, inst.repoId, inst.fullName)
@@ -338,7 +339,7 @@ async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; me
 const underB = (ctx: TwoOrgContext, req: { params: Record<string, string>; query?: Record<string, string>; body?: unknown }) => ({ ...req, params: { ...req.params, orgId: ctx.orgB.id } })
 
 /** A fixture of a route that names A's project (or its spec or document) in its path. */
-function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { repository?: boolean; member?: boolean } = {}): IsolationFixture {
+function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { repository?: boolean; member?: boolean; archived?: boolean } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aSpecProject(ctx, opts)
@@ -1579,6 +1580,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projects.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.update': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Renamed by B', visibility: 'private' } })),
   'specs.projects.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // SPJ-2: A's archived project, which B may neither restore nor see listed
+  'specs.projects.restore': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { archived: true }),
+  'specs.projects.listArchived': {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { archived: true })
+      return { input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: p.ids }
+    },
+  },
   'specs.members.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } }), { member: true }),
   'specs.members.put': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, userId: ctx.members.A.viewer.userId }, body: { role: 'owner' } }), { member: true }),
   'specs.members.remove': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, userId: ctx.members.A.viewer.userId } }), { member: true }),

@@ -44,7 +44,7 @@ admins also see a link to invite someone new to the organisation.
 
 | Role | Can |
 |---|---|
-| Owner | everything, including making someone else an owner and deleting the project |
+| Owner | everything, including making someone else an owner and archiving the project |
 | Admin | everything an editor can, plus approving phases, deleting specs, managing members, connecting repositories and changing the project's settings |
 | Editor | create and edit specs, accept or reject suggestions, resolve comments and work on tasks |
 | Commenter | read specs, comment and suggest changes, but not edit |
@@ -53,7 +53,8 @@ admins also see a link to invite someone new to the organisation.
 **About roles** on the Members tab explains the same in the app. A few rules:
 
 - A project always has at least one owner. To step down as the last owner, make someone else an owner first.
-- Organisation owners and admins act as at least Admin on every project; organisation viewers are at most Viewer.
+- Organisation owners and admins act as at least Admin on every project, and may also archive and restore it;
+  organisation viewers are at most Viewer.
 - Only an owner can make someone an owner or change an owner's role.
 
 ## Connect a repository
@@ -77,6 +78,18 @@ On the project's page, select **New spec** (editors and above), then:
 
 The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
 approval", and you can filter it by type and by phase.
+
+## Archive a project, and restore it
+
+A project you no longer need can be archived: open it, then **Settings**, **General**, and select **Archive project**
+(project owners, and organisation owners and admins). The confirmation names the project and the date it will be
+deleted, 30 days later. An archived project leaves the Specs home for everyone; nobody can open it, and its key stays
+taken.
+
+Until that date, the people who may archive it find it under **Archived** at the bottom of the Specs home, with the date
+it will be deleted, and **Restore** brings it back as it was: its specs, documents, work items, members, settings and
+connected repositories. After that date it is deleted for good and can't be restored. A restore counts against the
+organisation's limit of projects like a new one.
 
 ## When something goes wrong
 

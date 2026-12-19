@@ -3,6 +3,7 @@
  *
  * - `useSpecsProjects(orgId)`: the organisation's projects, every page, read again on window focus and every 30 s
  *   (the event stream is per project, so the home polls: a project someone added you to shows without a reload);
+ * - `useArchivedProjects(orgId)`: SPJ-2's archived projects the person may restore, read with the home's projects;
  * - `useSpecsProject(orgId, key)`: one project by its key (`GET …/spec-projects/by-key/:key`), with `allowed`;
  * - `useProjectSpecs(orgId, projectId)`: the project's specs, every page (500 at most);
  * - `useProjectEvents(orgId, projectId, onChange)`: `subscribeProjectEvents`, calling `onChange` (at most every
@@ -13,7 +14,7 @@
  * organisation id.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { PlatformClient, Spec, SpecProjectDetail, SpecProjectListItem } from '@nexgile/platform-client'
+import type { PlatformClient, Spec, SpecArchivedProjectItem, SpecProjectDetail, SpecProjectListItem } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
@@ -50,6 +51,14 @@ export function projectsStore(orgId: string, client: SpecsClient = platform): Li
   ))
 }
 
+/** SPJ-2: the archived projects the person may restore (the server lists only those), newest archived first. */
+export function archivedProjectsStore(orgId: string, client: SpecsClient = platform): ListStore<SpecArchivedProjectItem> {
+  return specsCache.get(`archived-projects:${orgId}`, () => new ListStore<SpecArchivedProjectItem>(
+    cursor => client.call('specs.projects.listArchived', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+    PROJECT_PAGES_MAX,
+  ))
+}
+
 export function specsStore(orgId: string, projectId: string, client: SpecsClient = platform): ListStore<Spec> {
   return specsCache.get(`specs:${orgId}:${projectId}`, () => new ListStore<Spec>(
     cursor => client.call('specs.specs.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
@@ -66,6 +75,14 @@ function useListStore<T>(store: ListStore<T>): ListSnapshot<T> {
 
 export function useSpecsProjects(orgId: string, client?: SpecsClient): { snapshot: ListSnapshot<SpecProjectListItem>; store: ListStore<SpecProjectListItem> } {
   const store = useMemo(() => projectsStore(orgId, client), [orgId, client])
+  const snapshot = useListStore(store)
+  usePeriodicRefresh(() => void store.refresh(), PROJECTS_REFRESH_MS)
+  return { snapshot, store }
+}
+
+/** SPJ-2: the archived projects, read with the home's projects (on focus and every 30 s). */
+export function useArchivedProjects(orgId: string, client?: SpecsClient): { snapshot: ListSnapshot<SpecArchivedProjectItem>; store: ListStore<SpecArchivedProjectItem> } {
+  const store = useMemo(() => archivedProjectsStore(orgId, client), [orgId, client])
   const snapshot = useListStore(store)
   usePeriodicRefresh(() => void store.refresh(), PROJECTS_REFRESH_MS)
   return { snapshot, store }

@@ -73,6 +73,9 @@ suggestions, versions, approvals, work items, export and import).
 [docs/specs/roles.md](../../docs/specs/roles.md) says (the matrix is `SPECS_MATRIX` in `src/specs/authz.ts`). Every
 route declares a `specs.*` action on a project, spec or document resource, and PLT-04's `authorize()` decides through
 the resolvers registered in `authz.ts`; no other file reads the matrix (`src/specs/__tests__/sources.test.ts`).
+Archiving and restoring a project (`specs.project.delete`) is a project owner's right, and also every organisation
+owner's and admin's (SPJ-2); the restore route names its project through the `spec_project_any` resolver, which finds
+archived projects too.
 
 **Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs.ts`, all under
 `/api/v1/orgs/:orgId`):
@@ -82,6 +85,8 @@ the resolvers registered in `authz.ts`; no other file reads the matrix (`src/spe
 | `GET /spec-projects`, `POST /spec-projects` | `specs.projects.list`, `specs.projects.create` | `org.read` (lists the projects the person can view), `specs.project.create` |
 | `GET /spec-projects/by-key/:key` | `specs.projects.getByKey` | `specs.project.view` |
 | `GET`, `PATCH`, `DELETE /spec-projects/:projectId` | `specs.projects.get`, `.update`, `.delete` (archive, 202) | `specs.project.view`, `specs.project.manage`, `specs.project.delete` |
+| `POST /spec-projects/:projectId/restore` | `specs.projects.restore` (SPJ-2: an archived project, until its `purgeAfter`; 404 after it, 409 `conflict` `not_archived` for a live one, 422 `limit_reached` at the project limit) | `specs.project.delete` |
+| `GET /archived-spec-projects` | `specs.projects.listArchived` (SPJ-2: the archived projects the person may restore, newest archived first, with `archivedAt`, `purgeAfter` and `specsCount`) | `org.read` (lists only what the person may restore) |
 | `GET …/:projectId/members`, `PUT` and `DELETE …/members/:userId` | `specs.members.list`, `.put`, `.remove` | `specs.project.view`, `specs.members.manage` |
 | `GET` and `POST …/:projectId/repositories`, `DELETE …/repositories/:repositoryId` | `specs.repositories.list`, `.connect`, `.disconnect` | `specs.project.view`, `specs.repositories.manage` |
 | `GET` and `POST …/:projectId/specs`, `GET …/specs/by-slug/:slug` | `specs.specs.list`, `.create`, `.getBySlug` | `specs.document.read`, `specs.spec.create` |
