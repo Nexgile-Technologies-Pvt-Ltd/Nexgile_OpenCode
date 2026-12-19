@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -122,7 +122,10 @@ beforeAll(async () => {
   P.cost = await w.signIn(`agc-cost-${Date.now().toString(36)}@a.test`)
   // KB-4: an Editor of its own, so that its questions count toward nobody else's 60 a day
   P.notes = await w.signIn(`agc-notes-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost, P.notes]) await addMember(w, A, p, 'editor')
+  // WI-1's tests send as two people of their own, so the others' daily answers stay as the limits tests expect
+  P.extract = await w.signIn(`agc-extract-${Date.now().toString(36)}@a.test`)
+  P.extract2 = await w.signIn(`agc-extract2-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -143,7 +146,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -1532,6 +1535,107 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const both = await Promise.all([apply(P.owner, chatId, messageId, 'p2'), apply(P.owner, chatId, messageId, 'p2')])
     expect(both.map((r) => r.status).sort()).toEqual([200, 409])
     expect(((await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${projectId} and title = 'Twice'`) as Array<{ n: number }>)[0]!.n).toBe(1)
+  })
+
+  // ── WI-1: items extracted from a document ──
+
+  /** The design of a new spec of the chat's project. */
+  async function designOf(name: string): Promise<{ specId: string; designId: string }> {
+    const made = await inA((tx) => createSpec(tx, sctx, owner(), projectId, { name: `${name} ${Date.now().toString(36)}`, type: 'feature' }))
+    return { specId: made.spec.id, designId: made.documents.find((d) => d.kind === 'design')!.id }
+  }
+
+  const extracted = (specIdOf: string, designId: string, titles: string[]): NewAgentChatProposal => ({
+    kind: 'work_items',
+    summary: 'Items from the design',
+    specId: specIdOf,
+    source: { documentId: designId, title: 'Checkout: Design' },
+    items: titles.map((title) => ({ title, purpose: `Why ${title}.`, acceptance: [`${title} is checked`, 'Its tests pass'], outOfScope: 'The other parts.', type: 'feature' as const })),
+  })
+
+  /** The items of the project linked to the document, with their three parts and spec. */
+  const linkedRows = async (documentId: string) =>
+    (await w.t.admin`
+      select w.title, w.purpose, w.acceptance, w.out_of_scope as "outOfScope", w.spec_id as "specId", cl.created_by as "linkedBy"
+      from work_item_context_links cl join work_items w on w.id = cl.item_id
+      where cl.document_id = ${documentId} and cl.kind = 'document' order by w.number`) as Array<Record<string, unknown>>
+
+  test('WI-1 criterion 2: Create makes each item in the spec with its purpose, acceptance and out of scope, linked to the design by the person', async () => {
+    const { specId: sid, designId } = await designOf('Checkout')
+    const titles = ['Show the cart summary', 'Check the shipping address', 'Take card payments', 'Record the order', 'Send the confirmation email', 'List past orders']
+    const { chatId, messageId, message } = await proposed(P.extract, [extracted(sid, designId, titles)])
+    expect(message.proposals[0]).toMatchObject({ kind: 'work_items', source: { documentId: designId, title: 'Checkout: Design' }, applied: null })
+    // nothing exists before Create
+    expect(await linkedRows(designId)).toEqual([])
+    const res = await apply(P.extract, chatId, messageId, 'p1')
+    expect(res.status).toBe(200)
+    const applied = await appliedOf(P.extract, chatId, 'p1')
+    expect(applied!.workItems).toHaveLength(6)
+    expect(applied!.duplicates).toBeUndefined()
+    const rows = await linkedRows(designId)
+    expect(rows).toEqual(
+      titles.map((title) => ({ title, purpose: `Why ${title}.`, acceptance: [`${title} is checked`, 'Its tests pass'], outOfScope: 'The other parts.', specId: sid, linkedBy: P.extract.userId })),
+    )
+    // the Context shows the link on each item's page
+    const ctx = await api.call(P.extract, 'GET', `/api/v1/orgs/${A}/work-items/${applied!.workItems![0]!.key}/context`)
+    expect(ctx.status).toBe(200)
+    expect(ctx.body.links).toEqual([expect.objectContaining({ kind: 'document', targetId: designId })])
+  })
+
+  test('WI-1, the duplicate rule on Create: an item linked to the design with the title by now is left out and named; a proposal of only such items creates nothing', async () => {
+    const { specId: sid, designId } = await designOf('Discounts')
+    const first = await proposed(P.extract, [extracted(sid, designId, ['Accept discount codes', 'Show the discount'])])
+    const second = await proposed(P.extract2, [extracted(sid, designId, ['  ACCEPT discount   codes', 'Refuse unknown codes']), extracted(sid, designId, ['Show the discount'])])
+    expect((await apply(P.extract, first.chatId, first.messageId, 'p1')).status).toBe(200)
+    const made = (await appliedOf(P.extract, first.chatId, 'p1'))!.workItems!
+    expect((await apply(P.extract2, second.chatId, second.messageId, 'p1')).status).toBe(200)
+    const partly = await appliedOf(P.extract2, second.chatId, 'p1')
+    expect(partly!.workItems!.map((x) => x.key)).toHaveLength(1)
+    expect(partly!.duplicates).toEqual([{ key: made[0]!.key, title: '  ACCEPT discount   codes' }])
+    expect((await apply(P.extract2, second.chatId, second.messageId, 'p2')).status).toBe(200)
+    expect(await appliedOf(P.extract2, second.chatId, 'p2')).toMatchObject({ workItems: [], duplicates: [{ key: made[1]!.key, title: 'Show the discount' }] })
+    expect((await linkedRows(designId)).map((r) => r.title)).toEqual(['Accept discount codes', 'Show the discount', 'Refuse unknown codes'])
+    // a Canceled item no longer counts
+    await w.t.admin`update work_items set status = 'canceled' where id = ${made[1]!.id}`
+    const third = await proposed(P.extract, [extracted(sid, designId, ['Show the discount'])])
+    expect((await apply(P.extract, third.chatId, third.messageId, 'p1')).status).toBe(200)
+    expect((await appliedOf(P.extract, third.chatId, 'p1'))!.workItems).toHaveLength(1)
+  })
+
+  test('WI-1: Create in two chats at once with the same item from one design makes it once; the later names it as left out', async () => {
+    const { specId: sid, designId } = await designOf('Race')
+    const one = await proposed(P.extract, [extracted(sid, designId, ['Pay with a gift card', 'Show the receipt'])])
+    const two = await proposed(P.extract2, [extracted(sid, designId, ['PAY with a gift card'])])
+    const both = await Promise.all([apply(P.extract, one.chatId, one.messageId, 'p1'), apply(P.extract2, two.chatId, two.messageId, 'p1')])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    const rows = await linkedRows(designId)
+    expect(rows.filter((r) => String(r.title).toLowerCase() === 'pay with a gift card')).toHaveLength(1)
+    const applied = [await appliedOf(P.extract, one.chatId, 'p1'), await appliedOf(P.extract2, two.chatId, 'p1')]
+    // whichever went second left the gift card out and named the first's item
+    expect(applied.flatMap((a) => a!.duplicates ?? []).map((d) => d.title.toLowerCase())).toEqual(['pay with a gift card'])
+    expect(applied.reduce((n, a) => n + a!.workItems!.length, 0)).toBe(2)
+  })
+
+  test('WI-1: two presses at once make the items once; a design deleted meanwhile is 404 and creates nothing; a viewer is refused', async () => {
+    const { specId: sid, designId } = await designOf('Twice')
+    const { chatId, messageId } = await proposed(P.extract, [extracted(sid, designId, ['Make it once'])])
+    const both = await Promise.all([apply(P.extract, chatId, messageId, 'p1'), apply(P.extract, chatId, messageId, 'p1')])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    expect((await linkedRows(designId)).map((r) => r.title)).toEqual(['Make it once'])
+
+    const gone = await designOf('Gone')
+    const late = await proposed(P.extract, [extracted(gone.specId, gone.designId, ['Never made'])])
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${gone.designId}`
+    const refused = await apply(P.extract, late.chatId, late.messageId, 'p1')
+    expect(refused.status).toBe(404)
+    expect(refused.body.error.message).toBe('The document these work items come from was deleted, or you cannot open it any more.')
+    expect(await appliedOf(P.extract, late.chatId, 'p1')).toBeNull()
+    expect(((await w.t.admin`select count(*)::int as n from work_items where title = 'Never made'`) as Array<{ n: number }>)[0]!.n).toBe(0)
+
+    const mine = await designOf('Viewer')
+    const viewers = await proposed(P.viewer, [extracted(mine.specId, mine.designId, ['Not for viewers'])])
+    expect((await apply(P.viewer, viewers.chatId, viewers.messageId, 'p1')).status).toBe(403)
+    expect(await linkedRows(mine.designId)).toEqual([])
   })
 })
 

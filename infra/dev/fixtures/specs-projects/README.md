@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Eight small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Nine small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -44,6 +44,10 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   product words), the spec `greeting-api` whose design's rate-limit passage links `src/rate-limit.ts`, and the spec
   `request-log` whose design says logs are kept 30 days (which the code contradicts: the first run's drift). Its
   `pushes.json` holds `raise-rate-limit` (60 to 120) and `readme-only`.
+- `greenfield-checkout/`: **Shop checkout** (`SHOP`, no repository), for **Extract work items** (WI-1): its product
+  document and the spec `checkout`, whose design has six parts under Components and Interfaces (Cart summary, Shipping
+  address form, Card payment, Order record, Confirmation email, Order history page). No work items yet: the second run
+  adds a seventh part, Discount codes, after the first run's items are created.
 
 ## Layout
 

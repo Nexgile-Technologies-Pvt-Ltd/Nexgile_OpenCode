@@ -144,6 +144,13 @@ export const AGENT_CHAT_LIMITS = {
   citationsPerMessage: 100,
   /** Characters of a work item's purpose an agent proposes. */
   workItemPurposeChars: 4000,
+  /**
+   * WI-1: acceptance lines of a work item an agent proposes (the work item writing rules split an item past about
+   * eight), the characters of each, and of its out of scope.
+   */
+  workItemAcceptanceLines: 10,
+  workItemAcceptanceLineChars: 300,
+  workItemOutOfScopeChars: 1000,
   /** EDT-1: documents one chat's changes list (the first changed first), and one decision goes through. */
   changedDocuments: 200,
   /** AGT-2: characters of the Markdown a new document is proposed with. */
@@ -317,6 +324,9 @@ export type AgentChatChange = z.infer<typeof AgentChatChange>
 export const AgentChatProposedItem = z.strictObject({
   title: z.string().min(1).max(WORK_ITEM_LIMITS.titleChars),
   purpose: z.string().max(AGENT_CHAT_LIMITS.workItemPurposeChars).optional(),
+  /** WI-1: the item's acceptance checks and its out of scope, the other two parts of its description. */
+  acceptance: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
+  outOfScope: z.string().max(AGENT_CHAT_LIMITS.workItemOutOfScopeChars).optional(),
   type: z.enum(WORK_ITEM_TYPES).optional(),
 })
 export type AgentChatProposedItem = z.infer<typeof AgentChatProposedItem>
@@ -375,6 +385,11 @@ export const AgentChatApplied = z.strictObject({
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
+  /**
+   * WI-1: Create of items extracted from a document: those left out because an item linked to that document had the
+   * same title by then (the item's key, and the title).
+   */
+  duplicates: z.array(z.strictObject({ key: z.string().max(40), title: z.string().max(WORK_ITEM_LIMITS.titleChars) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
   /** TST-2: Create drafts: the Draft test cases made, by id and number (`TC-<number>`), in the proposal's order. */
   testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
@@ -412,6 +427,12 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     summary: z.string().max(300),
     /** The spec the items belong to (null: the project's backlog). */
     specId: Id.nullable(),
+    /**
+     * WI-1: the document the items were extracted from (a spec's design, a feature document or a system design
+     * document): **Create** links each item to it, and leaves out an item whose title an item linked to it has already.
+     * Absent on proposals made before WI-1 and on those without a source.
+     */
+    source: z.strictObject({ documentId: Id, title: z.string().max(300) }).optional(),
     items: z.array(AgentChatProposedItem).min(1).max(AGENT_CHAT_LIMITS.workItemsPerProposal),
     applied: AgentChatApplied.nullable(),
   }),

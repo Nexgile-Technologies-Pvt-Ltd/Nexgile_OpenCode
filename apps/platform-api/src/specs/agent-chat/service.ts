@@ -72,6 +72,8 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
+import { addContext } from '../work-items/context.ts'
+import { extractSourceOf, linkedTitles, lockExtraction, titleKey } from '../work-items/extract.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { refuseUnofferedModel, turnModelOf } from './models.ts'
@@ -1086,8 +1088,30 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
       switch (proposal.kind) {
         case 'work_items': {
           await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
+          // WI-1: items extracted from a document are linked to it, and one whose title an item linked to it has by
+          // now (made from another tab or chat since the proposal) is left out and named
+          let linked: Map<string, string> | null = null
+          if (proposal.source) {
+            const found = await extractSourceOf(tx, person.userId, chat.projectId, proposal.source.documentId)
+            if (typeof found === 'string') {
+              throw new ApiError('not_found', 'The document these work items come from was deleted, or you cannot open it any more.', { details: { documentId: proposal.source.documentId } })
+            }
+            await lockExtraction(tx, found.id)
+            linked = await linkedTitles(tx, chat.projectId, found.id)
+          }
           const made: Array<{ id: string; key: string }> = []
+          const duplicates: Array<{ key: string; title: string }> = []
           for (const item of proposal.items) {
+            const duplicate = linked?.get(titleKey(item.title))
+            if (duplicate) {
+              duplicates.push({ key: duplicate, title: item.title })
+              continue
+            }
+            const description = {
+              ...(item.purpose ? { purpose: item.purpose } : {}),
+              ...(item.acceptance?.length ? { acceptance: item.acceptance } : {}),
+              ...(item.outOfScope ? { outOfScope: item.outOfScope } : {}),
+            }
             const row = await createWorkItem(
               tx,
               input.workItems,
@@ -1097,14 +1121,18 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
                 title: item.title,
                 ...(proposal.specId ? { specId: proposal.specId } : {}),
                 ...(item.type ? { type: item.type } : {}),
-                ...(item.purpose ? { description: { purpose: item.purpose } } : {}),
+                ...(Object.keys(description).length > 0 ? { description } : {}),
               },
               { sourceRef: `agent-chat:${chat.id}` },
             )
+            if (proposal.source && linked) {
+              await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: proposal.source.documentId }, { knowledgeEnabled: false })
+              linked.set(titleKey(item.title), keyOf(row))
+            }
             made.push({ id: row.id, key: keyOf(row) })
           }
-          const row = await setApplied(tx, message, proposal.id, { at, workItems: made })
-          await auditApplied(env, tx, input, chat, proposal, made.length, 0)
+          const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}) })
+          await auditApplied(env, tx, input, chat, proposal, made.length, duplicates.length)
           return { kind: 'done', message: row }
         }
         case 'test_cases': {

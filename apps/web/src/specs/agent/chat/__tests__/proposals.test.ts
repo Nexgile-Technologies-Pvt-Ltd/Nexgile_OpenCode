@@ -184,3 +184,36 @@ describe('the confirmation', () => {
     expect(proposalLine({ ...top, after: undefined, before: feature('Checkout') } as ConfirmedProposal, en)).toBe('Move Search to the top level, just before Checkout')
   })
 })
+
+describe('WI-1: work items extracted from a document', () => {
+  const extracted = (count: number): AgentChatProposal => ({
+    id: 'p1',
+    kind: 'work_items',
+    summary: 'Items from the design',
+    specId: ID,
+    source: { documentId: ID, title: 'Checkout: Design' },
+    items: Array.from({ length: count }, (_, i) => ({ title: `Part ${i + 1}`, purpose: 'Why.', acceptance: ['It works'], outOfScope: 'The rest.' })),
+    applied: null,
+  })
+
+  test('the line says how many items and which document each is linked to; items without a source say nothing more, as before', () => {
+    expect(proposalLine(extracted(6), en)).toBe('6 work items, each linked to Checkout: Design')
+    expect(proposalLine(extracted(1), en)).toBe('1 work item, linked to Checkout: Design')
+    expect(proposalLine({ id: 'p2', kind: 'work_items', summary: 's', specId: null, items: [{ title: 'Track it' }], applied: null }, en)).toBeNull()
+    // Create applies at once, as Propose work items always did
+    expect([applyLabel(extracted(2), en), needsConfirm(extracted(2))]).toEqual(['Create work items', false])
+  })
+
+  test('once applied: the keys made; the duplicates left out, by their keys; nothing made when every item was one', () => {
+    const p = extracted(3)
+    expect(appliedLine(p, { at: AT, workItems: [{ id: ID, key: 'SHOP-1' }, { id: ID, key: 'SHOP-2' }, { id: ID, key: 'SHOP-3' }] }, en)).toBe('Created SHOP-1, SHOP-2, SHOP-3.')
+    expect(appliedLine(p, { at: AT, workItems: [{ id: ID, key: 'SHOP-9' }], duplicates: [{ key: 'SHOP-1', title: 'Part 1' }] }, en)).toBe(
+      'Created SHOP-9. SHOP-1 has the same title and is linked to the same document already, so that item was left out.',
+    )
+    expect(appliedLine(p, { at: AT, workItems: [], duplicates: [{ key: 'SHOP-1', title: 'Part 1' }, { key: 'SHOP-2', title: 'Part 2' }] }, en)).toBe(
+      'Nothing was created. SHOP-1, SHOP-2 have the same titles and are linked to the same document already, so those 2 items were left out.',
+    )
+    // an empty list without duplicates (a proposal of none cannot be made, but the line still reads)
+    expect(appliedLine(p, { at: AT, workItems: [] }, en)).toBe('Nothing was created.')
+  })
+})

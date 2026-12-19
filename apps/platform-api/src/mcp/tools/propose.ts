@@ -27,6 +27,12 @@
  * TST-7: `propose_test_cases` with `update` proposes a change of one existing case of the project (by key or id, live)
  * instead of new ones, at the version it has now; with `bug`, the cases (new or updated) are linked to that bug of the
  * project when the person applies the proposal.
+ *
+ * WI-1: `propose_work_items` takes each item's acceptance and out of scope (with its purpose, the three parts of the
+ * work item writing rules) and `source`, the document the items are extracted from (work-items/extract.ts): a spec's
+ * design (its items go in that spec), a feature document or a system design document of the project the person can
+ * read. An item whose title an item linked to the source already has, or another item of the proposal has, is refused
+ * (`invalid_input` naming it), so a second extraction proposes only what is new.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -53,6 +59,7 @@ import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
+import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { readBug } from '../../testing/bug-store.ts'
@@ -219,8 +226,15 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   }
 })
 
+/** WI-1: what a call with `source` says while `specs.agent_extract_work_items` is off. */
+export const EXTRACT_OFF = 'Extracting work items from a document is turned off for now in this organisation: list the items in your answer instead.'
+
 export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_work_items')
+  // WI-1's kill switch stops extraction (items with a source) only: items proposed without one still go
+  if (input.source !== undefined && !deps.app.flags.isEnabled('specs.agent_extract_work_items', { orgId: place.org.id, userId: ctx.principal.userId })) {
+    throw new McpToolFailure('feature_disabled', EXTRACT_OFF, { flag: 'specs.agent_extract_work_items' })
+  }
   return propose(deps, ctx, 'propose_work_items', place, async (tx) => {
     await checkRight(deps, tx, ctx, 'workItem.write', { projectId: place.projectId })
     let specId: string | null = null
@@ -229,13 +243,48 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       if (!spec) throw notInProject(`The spec ${input.spec}`)
       specId = spec.id
     }
-    const items = input.items.map((i) => ({
-      title: [...i.title].slice(0, WORK_ITEM_LIMITS.titleChars).join(''),
-      ...(i.purpose?.trim() ? { purpose: i.purpose.trim() } : {}),
-      ...(i.type ? { type: i.type } : {}),
-    }))
+    const items = input.items.map((i) => {
+      const acceptance = (i.acceptance ?? []).map((line) => line.trim()).filter((line) => line !== '')
+      return {
+        title: [...i.title].slice(0, WORK_ITEM_LIMITS.titleChars).join(''),
+        ...(i.purpose?.trim() ? { purpose: i.purpose.trim() } : {}),
+        ...(acceptance.length > 0 ? { acceptance } : {}),
+        ...(i.outOfScope?.trim() ? { outOfScope: i.outOfScope.trim() } : {}),
+        ...(i.type ? { type: i.type } : {}),
+      }
+    })
+    // WI-1: no two items of one proposal with one title
+    const seen = new Map<string, number>()
+    for (const [n, item] of items.entries()) {
+      const before = seen.get(titleKey(item.title))
+      if (before !== undefined) throw new McpToolFailure('invalid_input', `items[${n}].title: items[${before}] has the same title. Merge the two, or give each its own title.`)
+      seen.set(titleKey(item.title), n)
+    }
+    let source: { documentId: string; title: string } | undefined
+    if (input.source !== undefined) {
+      const found = await extractSourceOf(tx, ctx.principal.userId, place.projectId, input.source.toLowerCase())
+      if (found === 'missing') throw notInProject(`The document ${input.source}`)
+      if (found === 'kind') throw new McpToolFailure('invalid_input', "source: work items are extracted from a spec's design, a feature document or a system design document; this document is none of them.")
+      if (found.specId !== null) {
+        if (specId !== null && specId !== found.specId) throw new McpToolFailure('invalid_input', "spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.")
+        specId = found.specId
+      }
+      // the duplicate rule: an item linked to the source with the same title is there already
+      const linked = await linkedTitles(tx, place.projectId, found.id)
+      const taken = items.flatMap((item, n) => {
+        const key = linked.get(titleKey(item.title))
+        return key ? [`items[${n}] (${key})`] : []
+      })
+      if (taken.length > 0) {
+        throw new McpToolFailure(
+          'invalid_input',
+          `${taken.join(', ')}: an item linked to this document has this title already. Leave ${taken.length === 1 ? 'it' : 'them'} out and propose the rest, or give an item a title of its own if it is other work.`,
+        )
+      }
+      source = { documentId: found.id, title: [...found.label].slice(0, 300).join('') }
+    }
     await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
-    return { kind: 'work_items', summary: input.summary, specId, items }
+    return { kind: 'work_items', summary: input.summary, specId, ...(source ? { source } : {}), items }
   })
 })
 

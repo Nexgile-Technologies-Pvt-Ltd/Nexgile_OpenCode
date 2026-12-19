@@ -127,7 +127,8 @@ its status from the checkbox (below; an empty box gives Ready). Making them agai
 - Canceling an item removes its line. When the line has sub-tasks with open items, the page asks first: **Cancel it
   and its sub-tasks** cancels those too. A Done sub-task stays Done and loses its line with the block.
 - An item made on the item page for a spec gets a new task line at the end of its parent's (or of the plan), with the
-  next free number there and its `_Item:` line.
+  next free number there and its `_Item:` line. So do the items the agent extracts from a spec's design (WI-1,
+  [Extract work items](skills.md#extract-work-items)) once you press **Create work items**.
 - Backlog items of no spec never touch a document.
 
 ## The Work items tab
@@ -174,6 +175,10 @@ a heading's link opens the document at that heading. A heading that was renamed 
 - The views filter by the Context: **Linked** keeps items with a link of these kinds, and **Linked to** keeps items
   linked to the items picked; picking a spec keeps items linked to any of its documents
   ([work-item-views.md](work-item-views.md#one-query-for-every-view)).
+- Items the agent extracts from a document (WI-1, [Extract work items](skills.md#extract-work-items)) get that
+  document in their Context when you press **Create work items**, added by you. That link is how a later extraction
+  from the same document knows what was made already, and `list_work_items` with `document` lists them
+  ([mcp.md](mcp.md#list_work_items)).
 
 ## Agent chats
 

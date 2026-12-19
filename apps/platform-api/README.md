@@ -1447,7 +1447,11 @@ the same as a chat that is not there, to project members, admins and other organ
   spec is not deleted). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
   model.
 - **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref
-  `agent-chat:<chatId>`); Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
+  `agent-chat:<chatId>`). WI-1's `source` (`specs/work-items/extract.ts`): the document must still be one the person
+  may read in the chat's project (404 `not_found` otherwise, nothing made); Creates from one document take a
+  transaction lock on it (`lockExtraction`) and leave out an item whose `titleKey` an item not Canceled and linked to
+  the document has (`applied.duplicates`, by key); each made item gets the document in its Context as the person
+  (WI-3's `addContext`). Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
   makes one agent suggestion (`sourceRef.agentChatId`) per change found once in the document, skipping the others; when
   none is found the mark is taken back and 409 `anchor_not_found` answers. `specs.agent_drafting` off refuses it.
   TST-2's `test_cases` (proposals.ts `createProposedTestCases`): TST-1's `createTestCase` for each case in the mark's

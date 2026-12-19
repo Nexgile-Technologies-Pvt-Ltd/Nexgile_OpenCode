@@ -5,7 +5,7 @@
  * that is gone stops the stream; reads of an older chat never land in the one open now.
  */
 import { describe, expect, test } from 'bun:test'
-import type { AgentChat, AgentChatMessage } from '@nexgile/platform-client'
+import type { AgentChat, AgentChatMessage, AgentChatProposal } from '@nexgile/platform-client'
 import { chatTitleOf, createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, type ChatClient } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -505,6 +505,41 @@ describe('TST-2.1: the rights Create drafts needs', () => {
     expect(await store.apply(A, 'p1')).toEqual(applied)
     expect(calls.at(-1)!.input).toEqual({ params: { orgId: ORG, chatId: CHAT, messageId: A }, body: { proposalId: 'p1' } })
     expect(store.snapshot().messages[0]!.proposals[0]!.applied?.testCases).toEqual([{ id: Q, number: 7 }])
+  })
+})
+
+describe('WI-1: a proposal applied in another tab', () => {
+  test('Create answers 409 proposal_applied: the chat is read again, the proposal shows what was made, and the sentence stays', async () => {
+    const items: AgentChatProposal = { id: 'p1', kind: 'work_items', summary: 'Items', specId: null, items: [{ title: 'Made elsewhere' }], applied: null }
+    const made: AgentChatProposal = { ...items, applied: { at: AT, workItems: [{ id: Q, key: 'SHOP-1' }] } }
+    let stored = items
+    const { store, calls } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [stored] })] }),
+      'specs.agentChats.apply': () => ({ status: 409, code: 'proposal_applied' }),
+    })
+    await store.open(CHAT)
+    await settle()
+    expect(store.snapshot().messages[0]!.proposals[0]!.applied).toBeNull()
+    // the other tab pressed Create
+    stored = made
+    expect(await store.apply(A, 'p1')).toBeNull()
+    expect(calls.filter((c) => c.route === 'specs.agentChats.get')).toHaveLength(2)
+    expect(store.snapshot().messages[0]!.proposals[0]!.applied?.workItems).toEqual([{ id: Q, key: 'SHOP-1' }])
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.proposalApplied')
+    expect(store.snapshot().busy).toBe(false)
+  })
+
+  test('another refusal (the role) is not read again', async () => {
+    const items: AgentChatProposal = { id: 'p1', kind: 'work_items', summary: 'Items', specId: null, items: [{ title: 'Never' }], applied: null }
+    const { store, calls } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [items] })] }),
+      'specs.agentChats.apply': () => ({ status: 403, code: 'forbidden' }),
+    })
+    await store.open(CHAT)
+    await settle()
+    expect(await store.apply(A, 'p1')).toBeNull()
+    expect(calls.filter((c) => c.route === 'specs.agentChats.get')).toHaveLength(1)
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.applyForbidden')
   })
 })
 

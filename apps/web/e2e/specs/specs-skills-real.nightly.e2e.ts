@@ -15,7 +15,8 @@
  *    asks nothing more (`support/skill-runs.ts`). Each answer is recorded with its tool calls (from the requests the
  *    model's proxy forwarded), its card and its proposals.
  * 3. A rubric with a second run asks in a new chat: the same question after the note the run proposed is applied (the
- *    agent operating guide's), the same question skipping every card (Plan's, and Quick requirements Q&A's over its
+ *    agent operating guide's), the same question after the run's work items are created and the design gains a part
+ *    (Extract work items', WI-1), the same question skipping every card (Plan's, and Quick requirements Q&A's over its
  *    two cards), or another question with no skill chosen (Draft test cases': cases the person pasted; Get started's
  *    "continue Get started", after the person created the feature document and the spec it proposed, accepted their
  *    suggestions and approved the requirements).
@@ -31,23 +32,25 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseSkillRubric, scoreRubric } from '@nexgile/spec-model/skills/rubric'
-import { RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import { RUBRIC_CHECKS, withSeventhPart, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
 import type { RealModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { agentOperatingGuideScenario } from './skills-real/agent-operating-guide.ts'
 import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
+import { extractWorkItemsScenario } from './skills-real/extract-work-items.ts'
 import { getStartedScenario } from './skills-real/get-started.ts'
 import { planScenario } from './skills-real/plan.ts'
 import { quickDesignQaScenario } from './skills-real/quick-design-qa.ts'
 import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
-import { applyNote, contextDocument, createProposed, isJudge, judgeCriteria, reportScore, runDocuments, runSkillChat, type SkillScenario } from './support/skill-runs.ts'
+import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { applyNote, applyWorkItems, contextDocument, createProposed, isJudge, judgeCriteria, reportScore, runDocuments, runSkillChat, type SkillScenario } from './support/skill-runs.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, draftTestCasesScenario, getStartedScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 
@@ -92,7 +95,13 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
 
       const first = await runSkillChat(team, project, scenario, realModel, { as: EDITOR })
       const run: SkillRun = { skill: rubric.skill, project: project.key, ...(scenario.context ? { context: contextDocument(project, scenario.context) } : {}), documents: runDocuments(project), answers: first.answers }
-      if (scenario.second && 'apply' in scenario.second && first.answers.some((a) => a.proposals.some((p) => p.kind === 'document' && p.documentType === 'note'))) {
+      if (scenario.second && 'apply' in scenario.second && scenario.second.apply === 'work_items' && first.answers.some((a) => a.proposals.some((p) => p.kind === 'work_items'))) {
+        // WI-1: the items made, then the design's seventh part (nobody opened the design, so it is seeded again)
+        await applyWorkItems(team, first, { as: EDITOR })
+        const designId = contextDocument(project, scenario.context!)
+        await seedDocument(team, designId, withSeventhPart(await storedMarkdown(team, designId)))
+        run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: 4 }, realModel, { as: EDITOR })).answers
+      } else if (scenario.second && 'apply' in scenario.second && scenario.second.apply === 'note' && first.answers.some((a) => a.proposals.some((p) => p.kind === 'document' && p.documentType === 'note'))) {
         await applyNote(team, first, { as: EDITOR })
         run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: 3 }, realModel, { as: EDITOR })).answers
       } else if (scenario.second && 'skip' in scenario.second) {

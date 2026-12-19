@@ -294,6 +294,56 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
   )
 }
 
+/**
+ * The items of a Propose work items: each title, and (WI-1) the purpose, acceptance and out of scope it will be created
+ * with, under a disclosure so a list of twenty stays short.
+ */
+function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'work_items' }> }) {
+  const { t } = useTranslation()
+  return (
+    <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-items="">
+      {proposal.items.map((item, i) => {
+        const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope)
+        return (
+          <li key={i} className="min-w-0 break-words" data-proposal-item={i}>
+            {described ? (
+              <details>
+                <summary className="cursor-pointer break-words">{item.title}</summary>
+                {item.purpose && (
+                  <div className="mt-1" data-proposal-item-purpose="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemPurpose')}</p>
+                    <p className="whitespace-pre-wrap break-words">{item.purpose}</p>
+                  </div>
+                )}
+                {item.acceptance && item.acceptance.length > 0 && (
+                  <div className="mt-1" data-proposal-item-acceptance="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemAcceptance')}</p>
+                    <ul className="list-disc pl-4">
+                      {item.acceptance.map((line, j) => (
+                        <li key={j} className="break-words">
+                          {line}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {item.outOfScope && (
+                  <div className="mt-1" data-proposal-item-out-of-scope="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemOutOfScope')}</p>
+                    <p className="whitespace-pre-wrap break-words">{item.outOfScope}</p>
+                  </div>
+                )}
+              </details>
+            ) : (
+              item.title
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 /** TST-2: the Draft test cases a proposal holds: each title, the criteria it checks, and its preconditions and steps. */
 function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'test_cases' }> }) {
   const { t } = useTranslation()
@@ -366,13 +416,7 @@ function ProposalCard({
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2" data-chat-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <p className="break-words text-label-sm font-medium">{proposal.summary}</p>
       {line !== null && <p className="break-words text-label-sm text-foreground/70">{line}</p>}
-      {proposal.kind === 'work_items' && (
-        <ul className="list-disc pl-4 text-label-sm">
-          {proposal.items.map((item, i) => (
-            <li key={i}>{item.title}</li>
-          ))}
-        </ul>
-      )}
+      {proposal.kind === 'work_items' && <ProposedWorkItems proposal={proposal} />}
       {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
       {proposal.kind === 'test_cases' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">

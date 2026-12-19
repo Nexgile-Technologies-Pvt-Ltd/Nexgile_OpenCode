@@ -161,7 +161,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Requirements and design in step | SYNC-2 (#740) | Not yet |
 | Check design references | SYNC-3 (#743) | Not yet |
 | Fix design from drift | SYNC-4 (#744) | Not yet |
-| Extract work items | WI-1 (#747) | Not yet |
+| Extract work items | WI-1 (#747) | Yes, version 1 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Not yet |
 | Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
@@ -354,6 +354,48 @@ organisation's with the same name, so an organisation can keep a guide for every
 - The skill needs no switch of its own: the question cards, the agent's writes and knowledge keep theirs.
 - Its rubric for the run with a real model is
   [`agent-operating-guide.rubric.md`](../../packages/spec-model/src/skills/rubrics/agent-operating-guide.rubric.md).
+
+### Extract work items
+
+`extract-work-items` (category Work items, WI-1, issue #747) turns a spec's design, a feature document or a system
+design document into work items, from a list the person reviews in the chat first. A question that matches its
+description finds it ("Extract the work items from this design"), or the person chooses it with the document open.
+The agent:
+
+1. reads the document, the items made from it before (`list_work_items` with `document`, every status but Canceled)
+   and the [work item writing rules](#writing-rules);
+2. answers with a numbered list, one line each (the title the item will have and one sentence), leaves out the parts
+   an item linked to the document already covers (naming them by key), and ends with one question card, "Create these
+   work items?" (**Create**, recommended, **Change** and **Cancel**, and the person's own words). Nothing is written in
+   this answer;
+3. on **Create**, proposes the items with `propose_work_items` and `source` (the document): each with its title,
+   purpose, acceptance and out of scope. On **Change** or the person's words it writes the new list and asks again; on
+   **Cancel** or a skip it creates nothing.
+
+The proposal under the answer says how many items and which document each is linked to ("6 work items, each linked
+to Checkout: Design") and lists them, numbered; each opens to show its purpose, acceptance and out of scope. Nothing
+exists until the person presses **Create work items**. Then each item:
+
+- is made by the person (Editors, Admins and Owners; a Viewer is refused), in the spec of a spec's design or in the
+  project's backlog for a project document, with its three parts;
+- has the document in its [Context](work-items.md#context), added by the person;
+- in a spec, gets its line in the spec's `tasks.md` with its `_Item:` key, as any item made for a spec does
+  ([Items and tasks.md](work-items.md#items-and-tasksmd)), so the two stay in step. The lines are written by the sync,
+  not proposed as suggestions: a suggestion of the same line would give the task twice.
+
+**Only what is new.** Running the skill again on the document, after it gained a part, lists and proposes only the
+new part: an item that is not Canceled and whose Context links the document "covers" a title when the two titles are
+the same once spaces and case are ignored. `propose_work_items` refuses such items (naming their keys), and
+**Create** leaves out an item that got such a twin meanwhile (another chat or tab), saying which ones it left out by
+key; Creates of two proposals from one document run one after the other, so pressing both at once makes the item
+once.
+
+- Without the tools to write (the agent's writes off, or the person's role), and while `specs.agent_extract_work_items`
+  is off ([kill switches](../runbooks/kill-switches.md#specsagent_extract_work_items)), it writes the items in its
+  answer for someone to add by hand.
+- Its rubric is [`extract-work-items.rubric.md`](../../packages/spec-model/src/skills/rubrics/extract-work-items.rubric.md)
+  (fixture `greenfield-checkout`: a design with six parts; the second run adds a seventh, Discount codes, after the
+  first run's items are created, and must propose that one item only).
 
 ### Draft test cases
 
@@ -552,7 +594,9 @@ and nightly with a real model scored by a rubric.
   "Old checkout spec"), used by Reverse engineering, and `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
   `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
   the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
-  Detect code drift. Every project also has a copy of each shipped built-in skill, as a new project does.
+  Detect code drift, and `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
+  parts), used by Extract work items. Every project also has a copy of each shipped built-in skill, as a new project
+  does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation

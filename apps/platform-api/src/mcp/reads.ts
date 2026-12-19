@@ -43,6 +43,8 @@ export interface McpItemFilter {
   assignee?: string
   /** A spec's slug or id. */
   spec?: string
+  /** WI-1: a document's id: only the items whose Context links it. */
+  document?: string
   limit: number
   cursor?: string
 }
@@ -71,6 +73,9 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
       and (${assignee}::uuid is null or w.assignee_user_id = ${assignee}::uuid)
       and (${f.assignee === 'none'} = false or w.assignee_user_id is null)
       and (${f.spec ?? null}::text is null or s.slug = ${f.spec ?? null} or s.id::text = ${f.spec ?? null})
+      and (${f.document ?? null}::uuid is null or exists (
+        select 1 from work_item_context_links cl
+        where cl.org_id = w.org_id and cl.item_id = w.id and cl.kind = 'document' and cl.document_id = ${f.document ?? null}::uuid))
       and (${after?.us ?? null}::bigint is null
            or (w.updated_at, w.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
     order by w.updated_at desc, w.id desc

@@ -1,7 +1,8 @@
 /**
  * `list_work_items` (HND-01 step 4): work items of one project or of every project the person can view, in the named
  * organisation or in all of theirs, newest change first. By default the person's own (`assignee: 'me'`) that are not
- * Done or Canceled; `unassigned` and `anyone` widen it. Pages of 1 to 100 (default 50) with a cursor.
+ * Done or Canceled; `unassigned` and `anyone` widen it. Pages of 1 to 100 (default 50) with a cursor. WI-1:
+ * `document` keeps the items whose Context links that document (the items Extract work items made from it before).
  */
 import { workItemKey, type WorkItemStatus } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
@@ -50,6 +51,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
     statuses: input.status ?? DEFAULT_STATUSES,
     ...(assignee === 'me' ? { assignee: ctx.principal.userId } : assignee === 'unassigned' ? { assignee: 'none' } : {}),
     ...(input.spec !== undefined ? { spec: input.spec } : {}),
+    ...(input.document !== undefined ? { document: input.document.toLowerCase() } : {}),
     limit,
     ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
   }

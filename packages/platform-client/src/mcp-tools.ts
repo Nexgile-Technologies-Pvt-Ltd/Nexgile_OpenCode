@@ -132,6 +132,10 @@ export const SPECS_MCP_LIMITS = {
   proposalSections: AGENT_CHAT_LIMITS.sectionsPerDocument,
   proposalWorkItems: AGENT_CHAT_LIMITS.workItemsPerProposal,
   proposalPurposeChars: AGENT_CHAT_LIMITS.workItemPurposeChars,
+  /** WI-1: a proposed work item's acceptance lines, the characters of each, and of its out of scope. */
+  proposalAcceptanceLines: AGENT_CHAT_LIMITS.workItemAcceptanceLines,
+  proposalAcceptanceLineChars: AGENT_CHAT_LIMITS.workItemAcceptanceLineChars,
+  proposalOutOfScopeChars: AGENT_CHAT_LIMITS.workItemOutOfScopeChars,
   /** TST-2's `propose_test_cases`: cases of one proposal, and the characters of their text in all. */
   proposalTestCases: AGENT_CHAT_LIMITS.testCasesPerProposal,
   proposalTestCasesChars: AGENT_CHAT_LIMITS.testCasesTextChars,
@@ -285,6 +289,7 @@ const ListWorkItemsInput = z.strictObject({
     .optional()
     .describe('The statuses to list; the default is every status but done and canceled'),
   spec: SpecRef.optional(),
+  document: DocumentId.optional().describe("WI-1: only the items whose Context links this document (its id), such as those extracted from a design before"),
   limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.itemsPageMax).optional().describe('1 to 100, default 50'),
   cursor: z.string().min(1).max(512).optional().describe('nextCursor of the previous page'),
 })
@@ -889,7 +894,10 @@ const ProposeDocumentInput = z.strictObject({
 })
 
 const ProposeWorkItemsInput = z.strictObject({
-  spec: SpecRef.optional().describe("The spec the items belong to (its slug or id); without it, the project's backlog"),
+  spec: SpecRef.optional().describe("The spec the items belong to (its slug or id); without it, the project's backlog, or the spec of source"),
+  source: DocumentId.optional().describe(
+    "WI-1: the document the items are extracted from (its id): a spec's design, a feature document or a system design document of this project. Each item is linked to it, items of a spec's design go in that spec, and an item whose title an item linked to it already has is refused (list_work_items with document lists those).",
+  ),
   items: z
     .array(
       z.strictObject({
@@ -899,7 +907,25 @@ const ProposeWorkItemsInput = z.strictObject({
           .max(SPECS_MCP_LIMITS.proposalPurposeChars)
           .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
           .optional()
-          .describe('Why the item is needed, one or two sentences'),
+          .describe('Why the item is needed and what is true once it is done'),
+        acceptance: z
+          .array(
+            z
+              .string()
+              .trim()
+              .min(1)
+              .max(SPECS_MCP_LIMITS.proposalAcceptanceLineChars)
+              .refine(oneLine, { message: 'must not contain control characters' }),
+          )
+          .max(SPECS_MCP_LIMITS.proposalAcceptanceLines)
+          .optional()
+          .describe('WI-1: the acceptance checks, one observable check a line, at most 10'),
+        outOfScope: z
+          .string()
+          .max(SPECS_MCP_LIMITS.proposalOutOfScopeChars)
+          .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+          .optional()
+          .describe('WI-1: what the item does not do, and where that work is tracked'),
         type: z.enum(WORK_ITEM_TYPES).optional(),
       }),
     )
@@ -1800,7 +1826,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'List work items',
     description:
-      'Work items, newest change first: by default the ones assigned to you that are not done or canceled, across every project you can open. Filter by project, assignee (me, unassigned, anyone), status and spec.',
+      'Work items, newest change first: by default the ones assigned to you that are not done or canceled, across every project you can open. Filter by project, assignee (me, unassigned, anyone), status, spec and a document their Context links.',
     input: ListWorkItemsInput,
     output: ListWorkItemsOutput,
   }),

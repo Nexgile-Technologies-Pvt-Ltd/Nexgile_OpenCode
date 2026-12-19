@@ -203,7 +203,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "List work items",
     },
-    "description": "Work items, newest change first: by default the ones assigned to you that are not done or canceled, across every project you can open. Filter by project, assignee (me, unassigned, anyone), status and spec.",
+    "description": "Work items, newest change first: by default the ones assigned to you that are not done or canceled, across every project you can open. Filter by project, assignee (me, unassigned, anyone), status, spec and a document their Context links.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -224,6 +224,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "nextCursor of the previous page",
           "maxLength": 512,
           "minLength": 1,
+          "type": "string",
+        },
+        "document": {
+          "description": "WI-1: only the items whose Context links this document (its id), such as those extracted from a design before",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
           "type": "string",
         },
         "limit": {
@@ -5779,8 +5785,23 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "items": {
             "additionalProperties": false,
             "properties": {
+              "acceptance": {
+                "description": "WI-1: the acceptance checks, one observable check a line, at most 10",
+                "items": {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "maxItems": 10,
+                "type": "array",
+              },
+              "outOfScope": {
+                "description": "WI-1: what the item does not do, and where that work is tracked",
+                "maxLength": 1000,
+                "type": "string",
+              },
               "purpose": {
-                "description": "Why the item is needed, one or two sentences",
+                "description": "Why the item is needed and what is true once it is done",
                 "maxLength": 4000,
                 "type": "string",
               },
@@ -5816,8 +5837,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
+        "source": {
+          "description": "WI-1: the document the items are extracted from (its id): a spec's design, a feature document or a system design document of this project. Each item is linked to it, items of a spec's design go in that spec, and an item whose title an item linked to it already has is refused (list_work_items with document lists those).",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
         "spec": {
-          "description": "The spec the items belong to (its slug or id); without it, the project's backlog",
+          "description": "The spec the items belong to (its slug or id); without it, the project's backlog, or the spec of source",
           "maxLength": 100,
           "minLength": 1,
           "type": "string",

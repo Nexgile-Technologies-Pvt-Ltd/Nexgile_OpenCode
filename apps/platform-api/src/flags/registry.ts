@@ -256,6 +256,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/turns.ts (the prompt), mcp/tools/index.ts (tools/list, and a call of an unlisted tool) and mcp/tools/propose.ts (each call)',
   },
   {
+    key: 'specs.agent_extract_work_items',
+    description:
+      "Extract work items from Ask the agent (WI-1): while off, the Specs tool propose_work_items refuses a call that names a source document (feature_disabled, saying to list the items in the answer instead), so the built-in skill Extract work items stops at its list. Work items proposed without a source, list_work_items, and Create on items proposed earlier keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/propose.ts (each call with a source)',
+  },
+  {
     key: 'specs.agent_chat_attachments',
     description:
       "Files attached to Ask the agent questions (AGT-4.2): while off, a new upload and a question that sends files answer 403 feature_disabled, a turn that starts leaves the files of its question out of the prompt, and the agent's read_chat_attachment finds nothing. Files already attached can still be listed, opened and deleted; the chat itself keeps working.",

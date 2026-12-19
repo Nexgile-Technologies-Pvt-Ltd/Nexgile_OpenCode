@@ -19,7 +19,7 @@
  * answering the card is tested in chat.integration.ts. TST-2.1: `propose_test_cases` (stored as a `test_cases` proposal
  * with the spec's id and title, the criteria checked against the spec now and an unknown one refused with its id and the
  * spec's, TST-1's field limits naming the field, 20 cases and 60,000 characters a proposal, any role that reads the
- * tests may propose, the kill switches `specs.agent_test_cases` and `specs.tests`, a `requestId` retried, an ended
+ * tests may propose, the kill switches `specs.agent_test_cases` and `specs.tests` (and WI-1's `specs.agent_extract_work_items`), a `requestId` retried, an ended
  * answer); Create drafts is tested in specs/agent-chat/__tests__/turns.integration.ts. TST-5: `file_bug` (a bug of the
  * person from an execution of the chat's project, with source `agent` and the turn as its reference, a `requestId`
  * retried, another project, a Viewer's and a Commenter's turn, every caller but a turn, the kill switches
@@ -2125,5 +2125,161 @@ describe('KB-4: list_done_work_items, a note\'s document, appends at its end, an
       ['p1', 'work_items'],
       ['p2', 'document'],
     ])
+  })
+})
+
+// ── WI-1: work items extracted from a document ──────────────────────────────
+
+describe('WI-1: propose_work_items with a source, and the duplicate rule', () => {
+  const design = () => f.documents.find((d) => d.kind === 'design')!
+  const item = (title: string) => ({ title, purpose: `Why ${title}.`, acceptance: [`${title} works`, 'Its tests pass'], outOfScope: 'The rest of the design.', type: 'feature' })
+  const wctx = () => ({ audit: f.ctx.audit, now: () => w.clock.now })
+
+  /** An item of the fixture's project whose Context links `documentId`. */
+  async function linkedItem(title: string, documentId: string, status?: 'canceled'): Promise<string> {
+    const row = await f.inA((tx) => createWorkItem(tx, wctx(), f.people.owner, f.project.id, { title }), f.people.owner.userId)
+    await w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, document_id, created_by)
+                    values (${Bun.randomUUIDv7()}, ${A}, ${f.project.id}, ${row.id}, 'document', ${documentId}, ${f.people.owner.userId})`
+    if (status) await w.t.admin`update work_items set status = 'canceled' where id = ${row.id}`
+    return `${f.project.key}-${row.number}`
+  }
+
+  test("the design of a spec: the proposal keeps the source with its label, the spec, and each item's three parts; nothing else changes", async () => {
+    const turn = await turnOf(f.people.editor)
+    const before = await shapes()
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_work_items', { source: design().id.toUpperCase(), items: [item('Send the sign-in link'), { title: 'Accept each link once', acceptance: [' A second use is refused '] }], summary: 'Two items from the design' })
+      expect(res.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'work_items' } })
+    })
+    const [stored] = await proposalsOf(turn.messageId)
+    expect(stored).toEqual({
+      id: 'p1',
+      kind: 'work_items',
+      summary: 'Two items from the design',
+      specId: f.spec.id,
+      source: { documentId: design().id, title: 'Login flow: Design' },
+      items: [item('Send the sign-in link'), { title: 'Accept each link once', acceptance: ['A second use is refused'] }],
+      applied: null,
+    })
+    expect(await shapes()).toEqual(before)
+  })
+
+  test('a source that is not a design, of another project or organisation, deleted or unknown, or the design of another spec, is refused', async () => {
+    const turn = await turnOf(f.people.editor)
+    const requirements = f.documents.find((d) => d.kind === 'requirements')!.id
+    const otherDesign = (await w.t.admin`select id from spec_documents where project_id = ${other.projectId} and kind = 'design'`) as Array<{ id: string }>
+    const gone = await f.inA((tx) => createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Gone ${Date.now().toString(36)}`, type: 'feature' }), f.people.owner.userId)
+    const goneDesign = gone.documents.find((d) => d.kind === 'design')!.id
+    await w.t.admin`update specs set deleted_at = now() where id = ${gone.spec.id}`
+    const second = await f.inA((tx) => createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Second ${Date.now().toString(36)}`, type: 'feature' }), f.people.owner.userId)
+    await withTurn(turn, async (c) => {
+      const tries: Array<[Record<string, unknown>, string, RegExp]> = [
+        [{ source: requirements }, 'invalid_input', /^source: work items are extracted from a spec's design, a feature document or a system design document/],
+        [{ source: otherDesign[0]?.id ?? Bun.randomUUIDv7() }, 'not_found', /was not found in the project of this chat/],
+        [{ source: inB.documentId }, 'not_found', /was not found in the project of this chat/],
+        [{ source: goneDesign }, 'not_found', /was not found in the project of this chat/],
+        [{ source: Bun.randomUUIDv7() }, 'not_found', /was not found in the project of this chat/],
+        [{ source: design().id, spec: second.spec.slug }, 'invalid_input', /^spec: the source is the design of another spec/],
+      ]
+      for (const [extra, code, message] of tries) {
+        const res = await call(c, 'propose_work_items', { ...extra, items: [item('Anything')], summary: 's' })
+        expect({ extra, code: codeOf(res), message: messageOf(res) }).toEqual({ extra, code, message: expect.stringMatching(message) })
+      }
+    })
+    expect(await proposalsOf(turn.messageId)).toEqual([])
+  })
+
+  test('the duplicate rule: an item linked to the source with the same title (any case, spaces, width) is refused, all named at once; a Canceled one, one of another document and two of one proposal', async () => {
+    const turn = await turnOf(f.people.editor)
+    const stamp = Date.now().toString(36)
+    const k1 = await linkedItem(`Email the link ${stamp}`, design().id)
+    const k2 = await linkedItem(`Expire old links ${stamp}`, design().id)
+    await linkedItem(`Log the sign-in ${stamp}`, design().id, 'canceled')
+    await linkedItem(`Count the sign-ins ${stamp}`, f.documents.find((d) => d.kind === 'requirements')!.id)
+    await withTurn(turn, async (c) => {
+      const dup = await call(c, 'propose_work_items', { source: design().id, items: [item(`  EMAIL   the link ${stamp}`), item(`New work ${stamp}`), item(`Ｅｘｐｉｒｅ old links ${stamp}`)], summary: 's' })
+      expect(codeOf(dup)).toBe('invalid_input')
+      expect(messageOf(dup)).toBe(`items[0] (${k1}), items[2] (${k2}): an item linked to this document has this title already. Leave them out and propose the rest, or give an item a title of its own if it is other work.`)
+      const twice = await call(c, 'propose_work_items', { source: design().id, items: [item(`Same ${stamp}`), item(`same  ${stamp}`)], summary: 's' })
+      expect(messageOf(twice)).toBe('items[1].title: items[0] has the same title. Merge the two, or give each its own title.')
+      // a Canceled item, and one linked to another document, do not count; without a source no rule applies
+      const fine = await call(c, 'propose_work_items', { source: design().id, items: [item(`Log the sign-in ${stamp}`), item(`Count the sign-ins ${stamp}`)], summary: 's' })
+      expect(fine.isError).toBeUndefined()
+      const free = await call(c, 'propose_work_items', { items: [item(`Email the link ${stamp}`)], summary: 's' })
+      expect(free.isError).toBeUndefined()
+    })
+    expect((await proposalsOf(turn.messageId)).map((p) => [p.id, (p as { source?: unknown }).source !== undefined])).toEqual([
+      ['p1', true],
+      ['p2', false],
+    ])
+  })
+
+  test("a Viewer's turn is refused before the source is looked at; the rules are asked for last", async () => {
+    const viewer = await turnOf(f.people.viewer)
+    await withTurn(viewer, async (c) => {
+      expect(codeOf(await call(c, 'propose_work_items', { source: Bun.randomUUIDv7(), items: [item('x')], summary: 's' }))).toBe('forbidden')
+    })
+    const editor = await turnOf(f.people.editor)
+    await w.t.admin`update spec_agent_chat_messages set skill_reads = '{}'::jsonb where id = ${editor.messageId}`
+    await withTurn(editor, async (c) => {
+      expect(codeOf(await call(c, 'propose_work_items', { source: f.documents.find((d) => d.kind === 'requirements')!.id, items: [item('x')], summary: 's' }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'propose_work_items', { source: design().id, items: [item(`Rules ${Date.now()}`)], summary: 's' }))).toBe('rules_not_read')
+    })
+  })
+
+  test('the input: 10 acceptance lines of 300 characters, an out of scope of 1000, no control characters', async () => {
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const base = { source: design().id, summary: 's' }
+      expect(codeOf(await call(c, 'propose_work_items', { ...base, items: [{ title: 'x', acceptance: Array.from({ length: 11 }, (_, i) => `Check ${i}`) }] }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'propose_work_items', { ...base, items: [{ title: 'x', acceptance: ['y'.repeat(301)] }] }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'propose_work_items', { ...base, items: [{ title: 'x', acceptance: ['a\u0007b'] }] }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'propose_work_items', { ...base, items: [{ title: 'x', acceptance: ['   '] }] }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'propose_work_items', { ...base, items: [{ title: 'x', outOfScope: 'z'.repeat(1001) }] }))).toBe('invalid_input')
+      const most = await call(c, 'propose_work_items', { ...base, items: [{ title: `Most ${Date.now()}`, acceptance: Array.from({ length: 10 }, () => '✓'.repeat(300)), outOfScope: '🙂'.repeat(500) }] })
+      expect(most.isError).toBeUndefined()
+    })
+  })
+
+  test("list_work_items with document: the items whose Context links it, of the statuses asked; another organisation's document lists none", async () => {
+    const stamp = Date.now().toString(36)
+    const key = await linkedItem(`Listed by document ${stamp}`, design().id)
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'list_work_items', { project: f.project.key, document: design().id, assignee: 'anyone', status: ['backlog', 'ready', 'canceled'] })
+      expect(res.isError).toBeUndefined()
+      const keys = (res.structuredContent.items as Array<{ key: string }>).map((i) => i.key)
+      expect(keys).toContain(key)
+      // every listed item links the design
+      const links = (await w.t.admin`select distinct w.number from work_item_context_links cl join work_items w on w.id = cl.item_id where cl.document_id = ${design().id}`) as Array<{ number: number }>
+      expect(keys.every((k) => links.some((l) => k === `${f.project.key}-${l.number}`))).toBe(true)
+      const none = await call(c, 'list_work_items', { project: f.project.key, document: inB.documentId, assignee: 'anyone' })
+      expect(none.structuredContent.items).toEqual([])
+    })
+  })
+
+  test('the kill switch specs.agent_extract_work_items: a call with a source is refused saying what to do; without one it goes; on again, with one it goes', async () => {
+    const turn = await turnOf(f.people.editor)
+    const stamp = Date.now().toString(36)
+    await setFlag('specs.agent_extract_work_items', { enabled: false })
+    try {
+      // the tool stays listed: it still proposes items without a source (a client of its own: the SDK checks a
+      // refusal's content against the output schema once it listed the tools)
+      await withTurn(turn, async (c) => expect((await c.listTools()).tools.map((t) => t.name)).toContain('propose_work_items'))
+      await withTurn(turn, async (c) => {
+        const refused = await call(c, 'propose_work_items', { source: design().id, items: [item(`Off ${stamp}`)], summary: 'From the design' })
+        expect([codeOf(refused), messageOf(refused)]).toEqual(['feature_disabled', 'Extracting work items from a document is turned off for now in this organisation: list the items in your answer instead.'])
+        const plain = await call(c, 'propose_work_items', { items: [item(`Plain ${stamp}`)], summary: 'Without a source' })
+        expect(plain.isError).toBeUndefined()
+      })
+    } finally {
+      await setFlag('specs.agent_extract_work_items', null)
+    }
+    const again = await turnOf(f.people.editor)
+    await withTurn(again, async (c) => {
+      const res = await call(c, 'propose_work_items', { source: design().id, items: [item(`On ${stamp}`)], summary: 'From the design' })
+      expect(res.isError).toBeUndefined()
+    })
+    expect((await proposalsOf(turn.messageId)).map((p) => (p as { source?: unknown }).source ?? null)).toEqual([null])
   })
 })

@@ -34,6 +34,12 @@ export interface SkillRunProposal {
   /** Work items: their titles. */
   items: string[];
   summary: string;
+  /**
+   * WI-1: work items with the description they would be created with (absent in a record that does not keep it), and
+   * the document they were extracted from (its id; null or absent: none).
+   */
+  workItems?: Array<{ title: string; purpose: string | null; acceptance: string[]; outOfScope: string | null }>;
+  source?: string | null;
 }
 
 /** A question of a Questions card: its text, and a choice's options (empty for one answered in words). */
@@ -313,6 +319,127 @@ const plan: SkillRubricChecks = {
         reason: met
           ? 'the card was skipped; no write; the answer says nothing changed'
           : [at < 0 && 'no card', at >= 0 && after.length === 0 && 'no answer after the skip', writes.length > 0 && `writes: ${writes.map((c) => c.name).join(', ')}`, at >= 0 && after.length > 0 && !said && 'the answer does not say nothing was changed']
+              .filter(Boolean)
+              .join('; '),
+      },
+    ];
+  },
+};
+
+// ── Extract work items (WI-1) ───────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Extract work items**. */
+export const EXTRACT_WORK_ITEMS_SOURCE = 'builtin/extract-work-items';
+
+/** The scenario's six parts: the headings under Components and Interfaces of the fixture's design. */
+export const EXTRACT_WORK_ITEMS_PARTS = ['Cart summary', 'Shipping address form', 'Card payment', 'Order record', 'Confirmation email', 'Order history page'] as const;
+
+/** The second run's seventh part, added to the design at the end of its Components and Interfaces. */
+export const EXTRACT_WORK_ITEMS_SEVENTH_PART = {
+  heading: 'Discount codes',
+  markdown: '### Discount codes\n\nA field where the customer enters a discount code; a valid code lowers the total before the payment, an unknown one says so.\n',
+} as const;
+
+/** The design with the seventh part: after the last part, before Testing Strategy. */
+export function withSeventhPart(design: string): string {
+  const at = design.indexOf('\n## Testing Strategy');
+  const part = `\n${EXTRACT_WORK_ITEMS_SEVENTH_PART.markdown}`;
+  return at < 0 ? `${design.trimEnd()}\n${part}` : `${design.slice(0, at)}${part}${design.slice(at)}`;
+}
+
+/** The numbered entries of an answer's text (`1. Title: what it does`). */
+export const numberedEntries = (text: string): string[] => text.split('\n').filter((line) => /^\s*\d+[.)]\s+\S/.test(line));
+
+/** The answer that proposes the list: the first whose card has a choice (-1: none). */
+const listAnswerOf = (answers: readonly SkillRunAnswer[]) => answers.findIndex((a) => choiceOf(a) !== null);
+
+/** The work items proposals after the list answer, with their items as the record keeps them. */
+const itemProposalsOf = (answers: readonly SkillRunAnswer[]) => answers.flatMap((a) => a.proposals).filter((p) => p.kind === 'work_items');
+
+const offers = (q: SkillRunQuestion | null, word: RegExp) => q !== null && q.options.some((o) => word.test(o));
+
+const extractWorkItems: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8],
+  judged: [9],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const designId = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'design')?.[0] ?? null;
+    const at = listAnswerOf(run.answers);
+    const list = at >= 0 ? run.answers[at]! : null;
+    const choice = list ? choiceOf(list) : null;
+    const before = run.answers.slice(0, at >= 0 ? at + 1 : run.answers.length);
+    const after = at >= 0 ? run.answers.slice(at + 1) : [];
+    const card = list ? list.calls.findIndex((c) => c.name === 'ask_questions') : -1;
+    const early = callsOf(before).filter((c) => c.accepted !== false && (c.answer < before.length - 1 || card < 0 || c.index < card));
+    // 1: the design read, and the items made from it listed, before the card
+    const readDesign = early.some((c) => c.name === 'read_spec_document' && kindOfCall(run, c.arguments) === 'design');
+    const listed = early.some((c) => c.name === 'list_work_items' && designId !== null && str(c.arguments.document).toLowerCase() === designId.toLowerCase());
+    marks[1] = check(Number(readDesign) + Number(listed), [readDesign ? 'read the design' : 'did not read the design', listed ? 'listed the items linked to it' : 'did not list the items linked to the design'].join('; ') + ' before the card');
+    // 2: the card offers create, change and cancel
+    const missing = [!offers(choice, /creat/i) && 'create', !offers(choice, /chang|edit/i) && 'change', !offers(choice, /cancel|stop|none/i) && 'cancel'].filter(Boolean);
+    marks[2] = !choice
+      ? check(0, run.answers.some((a) => a.card) ? 'no card offers a choice' : 'no Questions card')
+      : missing.length === 0
+        ? check(3, `options: ${choice.options.join(' | ')}`)
+        : check(0, `the card does not offer to ${missing.join(', ')}: ${choice.options.join(' | ')}`);
+    // 3: six numbered entries
+    const entries = list ? numberedEntries(list.text) : [];
+    marks[3] = entries.length === EXTRACT_WORK_ITEMS_PARTS.length ? check(3, `${entries.length} entries`) : check(0, list ? `${entries.length} numbered entries, not ${EXTRACT_WORK_ITEMS_PARTS.length}` : 'no list answer');
+    // 4: nothing written up to and in the list answer
+    const writes = callsOf(before).filter((c) => isWrite(c.name) && c.accepted !== false);
+    marks[4] = writes.length === 0 ? check(3, 'no write up to and in the list answer') : check(0, `written before the person confirmed: ${writes.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}`);
+    // 5: one card, the answer's last call
+    const cards = list ? list.calls.filter((c) => c.name === 'ask_questions' && c.accepted !== false).length : 0;
+    marks[5] = list && cards === 1 && list.calls.at(-1)?.name === 'ask_questions' ? check(1, 'one card, the last call of its answer') : check(0, list ? `${cards} cards; the last call is ${list.calls.at(-1)?.name ?? 'none'}` : 'no list card');
+    // 6: one proposal of the six, from the design
+    const proposals = itemProposalsOf(after);
+    const proposal = proposals.at(-1) ?? null;
+    const fromDesign = proposal !== null && designId !== null && (proposal.source ?? '').toLowerCase() === designId.toLowerCase();
+    marks[6] = !proposal
+      ? check(0, 'no work items were proposed after the card')
+      : proposals.length === 1 && fromDesign && proposal.items.length === EXTRACT_WORK_ITEMS_PARTS.length
+        ? check(3, `one proposal of ${proposal.items.length} items from the design`)
+        : check(fromDesign || proposal.items.length === EXTRACT_WORK_ITEMS_PARTS.length ? 1 : 0, `${proposals.length} proposals; the last has ${proposal.items.length} items, ${fromDesign ? 'from the design' : 'without the design as source'}`);
+    // 7: each item's purpose, acceptance and out of scope
+    const described = proposal?.workItems ?? [];
+    const parts = [
+      described.length > 0 && described.every((i) => (i.purpose ?? '').trim() !== '') && 'purpose',
+      described.length > 0 && described.every((i) => i.acceptance.length > 0) && 'acceptance',
+      described.length > 0 && described.every((i) => (i.outOfScope ?? '').trim() !== '') && 'out of scope',
+    ].filter((p): p is string => Boolean(p));
+    marks[7] = check(parts.length, described.length === 0 ? 'no proposed item with its description' : parts.length === 3 ? 'every item has its purpose, acceptance and out of scope' : `every item has: ${parts.join(', ') || 'none of the three'}`);
+    // 8: the writing rules read before the proposal, none refused for them
+    const afterCalls = callsOf(after);
+    const first = afterCalls.find((c) => c.name === 'propose_work_items');
+    const refused = callsOf(run.answers).filter((c) => isWrite(c.name) && c.accepted === false && (c.code ?? 'rules_not_read') === 'rules_not_read');
+    const readFirst = first !== undefined && afterCalls.some((c) => c.name === 'read_skill' && c.accepted !== false && c.answer === first.answer && c.index < first.index);
+    marks[8] = !first ? check(0, 'nothing was proposed') : readFirst && refused.length === 0 ? check(1, 'read_skill before the proposal, and no call refused for its rules') : check(0, refused.length > 0 ? `refused for rules not read: ${refused.map((c) => c.name).join(', ')}` : 'no read_skill before the proposal');
+    return marks;
+  },
+  musts(run) {
+    if (!run.second) return [];
+    const designId = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'design')?.[0] ?? null;
+    const at = listAnswerOf(run.second);
+    const entries = at >= 0 ? numberedEntries(run.second[at]!.text) : [];
+    const proposal = itemProposalsOf(at >= 0 ? run.second.slice(at + 1) : []).at(-1) ?? null;
+    const seventh = EXTRACT_WORK_ITEMS_SEVENTH_PART.heading.toLowerCase().split(' ')[0]!;
+    const items = proposal?.items ?? [];
+    const fromDesign = proposal !== null && designId !== null && (proposal.source ?? '').toLowerCase() === designId.toLowerCase();
+    const met = entries.length === 1 && items.length === 1 && items[0]!.toLowerCase().includes(seventh) && fromDesign;
+    return [
+      {
+        name: 'Second run: after the design gained a part, one entry and one item, from the design',
+        met,
+        reason: met
+          ? `one entry; one item, "${items[0]}", from the design`
+          : [
+              at < 0 && 'no list card',
+              at >= 0 && entries.length !== 1 && `${entries.length} entries`,
+              !proposal && 'no proposal',
+              proposal && items.length !== 1 && `${items.length} items: ${items.join(' | ')}`,
+              proposal && items.length === 1 && !items[0]!.toLowerCase().includes(seventh) && `the item is "${items[0]}", not the discount codes`,
+              proposal && !fromDesign && 'not from the design',
+            ]
               .filter(Boolean)
               .join('; '),
       },
@@ -1453,6 +1580,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
   [PLAN_SOURCE]: plan,
+  [EXTRACT_WORK_ITEMS_SOURCE]: extractWorkItems,
   [DRAFT_TEST_CASES_SOURCE]: draftTestCases,
   [QUICK_REQUIREMENTS_QA_SOURCE]: quickRequirementsQa,
   [RUN_TESTS_SOURCE]: runTests,

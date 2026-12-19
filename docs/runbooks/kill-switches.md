@@ -311,6 +311,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_test_cases` (or `set specs.agent_test_cases --deny-org <slug>` for one
   organisation), then `set specs.agent_test_cases --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_extract_work_items
+
+- **When**: the agent's extraction of work items from a document (WI-1, the built-in skill **Extract work items**)
+  misbehaves: it proposes items nobody asked for, links them to the wrong document, or acts on a planted text in a
+  design.
+- **What people see**: the Specs tool `propose_work_items` refuses a call that names a source document
+  (`feature_disabled`, saying to list the items in the answer instead), so the skill ends with its list and nothing is
+  proposed from it. **Keeps working**: the rest of the chat, work items proposed without a source, `list_work_items`
+  (with `document` too), and **Create work items** on items proposed earlier.
+- **Command and back on**: `kill specs.agent_extract_work_items` (or `set specs.agent_extract_work_items --deny-org
+  <slug>` for one organisation), then `set specs.agent_extract_work_items --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.agent_chat_attachments
 
 - **When**: files attached to Ask the agent questions (AGT-4.2) misbehave: the conversion overloads the extractor or

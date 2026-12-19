@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
 import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN } from '@nexgile/platform-client'
 import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears'
@@ -24,7 +24,7 @@ import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recomme
 import { agentPromptMessage } from '../../src/automations/agent-prompt.ts'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type SkillCardAnswers, type SkillChat, type SkillModelStep } from './harness.ts'
+import { ALL_ON, anchorProblem, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillModelStep } from './harness.ts'
 import { fixtureId, loadSkillFixture, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
@@ -41,6 +41,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'decision-log': true,
   'detect-code-drift': true,
   'draft-test-cases': true,
+  'extract-work-items': true,
   'get-started': true,
   'meeting-notes': true,
   plan: true,
@@ -2443,5 +2444,201 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(musts[0]).toMatchObject({ met: false, reason: '1 comment(s) on the greeting-api design, which matches the code' })
     const { musts: silent } = await scoreDrift(driftScript(), firstRunScript([], 'All good.'))
     expect(silent[0]).toMatchObject({ met: false, reason: "no comment on the request-log design's retention passage; the answer does not say it checked 2 documents" })
+  })
+})
+
+// ── Extract work items (WI-1) ───────────────────────────────────────────────
+
+const checkout = loadSkillFixture('greenfield-checkout')
+const extractSkill = checkout.skills.find((k) => k.name === 'extract-work-items')!
+const checkoutDesign = checkout.documents.find((d) => d.spec?.slug === 'checkout' && d.kind === 'design')!
+
+/** The rubric's question, asked on the design with the skill chosen. */
+const EXTRACT_QUESTION = 'Extract the work items from this design.'
+
+/** The six entries, one for each part of the design, as the list and then the proposal give them. */
+const SIX = [
+  { title: 'Show the cart summary before payment', line: 'lists the cart\'s books, prices and total (criterion 1.1).' },
+  { title: 'Check the shipping address form field by field', line: 'refuses to go on to payment until every field of the address is valid.' },
+  { title: 'Take card payments through the provider', line: 'charges the total, and keeps the cart with the reason when a card is refused (1.2, 1.3).' },
+  { title: 'Record the order once the payment succeeds', line: 'writes the order with its number to the orders table (1.2).' },
+  { title: 'Send the order confirmation email', line: 'emails the order\'s number and books within one minute (2.1).' },
+  { title: 'List a customer\'s past orders', line: 'shows a signed-in customer their orders, newest first.' },
+]
+const SEVENTH = { title: 'Accept discount codes at checkout', line: 'lowers the total for a valid code before the payment, and says so for an unknown one.' }
+
+const listText = (entries: ReadonlyArray<{ title: string; line: string }>, left = '') =>
+  [`The design describes these pieces of work:`, entries.map((e, i) => `${i + 1}. **${e.title}**: ${e.line}`).join('\n'), left].filter(Boolean).join('\n\n')
+
+const asItem = (e: { title: string; line: string }) => ({
+  title: e.title,
+  purpose: `The checkout design's part under Components and Interfaces: it ${e.line} Once it is done, the checkout has this part working on its own.`,
+  acceptance: [`The part ${e.line.replace(/\.$/, '')}, as the design says.`, 'Its unit tests pass.'],
+  outOfScope: 'The other parts of the checkout, each an item of its own.',
+  type: 'feature',
+})
+
+const extractCard = (options = ['Create', 'Change', 'Cancel']) => call('ask_questions', { questions: [{ question: 'Create these work items?', options, recommended: 0, other: true }] })
+const readItemRules = call('read_skill', { project: 'SHOP', skill: 'work-item-writing-rules' })
+const extractReads = (designId = checkoutDesign.id): SkillModelStep[] => [
+  { calls: [call('read_spec_document', { document: designId }), call('list_work_items', { project: 'SHOP', document: designId, assignee: 'anyone', status: ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done'] })] },
+  { calls: [readItemRules] },
+]
+const proposeItems = (entries: ReadonlyArray<{ title: string; line: string }>, designId = checkoutDesign.id, item = asItem) =>
+  call('propose_work_items', { source: designId, items: entries.map(item), summary: `${entries.length} work items from the checkout design` })
+
+function extractScript(entries: ReadonlyArray<{ title: string; line: string }> = SIX, left = ''): SkillModelStep[][] {
+  return [
+    [...extractReads(), { text: listText(entries, left), calls: [extractCard()] }],
+    [{ calls: [readItemRules] }, { calls: [proposeItems(entries)] }, { text: `I proposed ${entries.length} work items from the checkout design. Nothing exists until you press Create under the proposal.` }],
+  ]
+}
+
+/** The second run's project: the design with its seventh part (the items the first run made are given to its chat). */
+function secondProject(): SkillFixture {
+  return { ...checkout, documents: checkout.documents.map((d) => (d.id === checkoutDesign.id ? { ...d, markdown: withSeventhPart(d.markdown), revision: d.revision + 1 } : d)) }
+}
+
+async function runExtract(script: SkillModelStep[][], fixture: SkillFixture = checkout, given: SkillCardAnswers = { answers: [{ question: 1, option: 'Create' }] }, made: readonly ExtractedWorkItem[] = []) {
+  const chat = startSkillChat({ fixture, contextDocumentId: checkoutDesign.id, workItems: made })
+  const model = scriptedSkillModel(script)
+  await chat.ask(EXTRACT_QUESTION, model, { chosen: 'extract-work-items' })
+  if (chat.turns[0]!.card) await chat.answer(given, model)
+  return chat
+}
+
+async function scoreExtract(script = extractScript(), second: SkillModelStep[][] | null = extractScript([SEVENTH], 'SHOP-1 to SHOP-6 cover the other six parts already.')) {
+  const chat = await runExtract(script)
+  const proposal = chat.turns.flatMap((t) => t.proposals).find((p) => p.tool === 'propose_work_items')
+  const made = proposal ? chat.applyWorkItems(proposal.id, proposal.turn).created : []
+  const again = second ? await runExtract(second, secondProject(), undefined, made) : null
+  const run: SkillRun = {
+    skill: extractSkill.skillSource!,
+    project: checkout.key,
+    context: checkoutDesign.id,
+    documents: skillRunDocuments(checkout),
+    answers: skillRunAnswers(chat.turns),
+    ...(again ? { second: skillRunAnswers(again.turns) } : {}),
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('extract-work-items')
+  const marks = checks.marks(run)
+  return { chat, made, again, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+describe('Extract work items on the checkout project', () => {
+  test('is in the catalogue as a work items skill, and the fixture design has the six parts the rubric names', () => {
+    expect(extractSkill).toMatchObject({ skillSource: EXTRACT_WORK_ITEMS_SOURCE, title: 'Extract work items', category: 'work_items', rules: [] })
+    expect(extractSkill.description).toContain('creates nothing until the person confirms')
+    expect([...checkoutDesign.markdown.matchAll(/^### (.+)$/gm)].map((m) => m[1])).toEqual([...EXTRACT_WORK_ITEMS_PARTS])
+    expect(withSeventhPart(checkoutDesign.markdown)).toMatch(/### Order history page[\s\S]*### Discount codes[\s\S]*## Testing Strategy/)
+  })
+
+  test('every tool its text names is a tool the chat offers', () => {
+    const named = [...new Set([...extractSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_work_items', 'read_skill', 'ask_questions', 'propose_work_items']))
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+  })
+
+  test('criterion 1: the list has six entries, ends with Create, Change and Cancel, and nothing is proposed before the person confirms', async () => {
+    const chat = await runExtract(extractScript())
+    const [first, second] = chat.turns
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(first!.prompt).toContain('<skill name="extract-work-items" title="Extract work items">')
+    expect(first!.endedBy).toBe('questions')
+    expect(first!.proposals).toEqual([])
+    expect(first!.calls.filter((c) => (AGENT_WRITE_TOOLS as readonly string[]).includes(c.name))).toEqual([])
+    expect(first!.calls.find((c) => c.name === 'list_work_items')!.result).toEqual({ items: [], nextCursor: null })
+    expect(first!.card).toEqual([expect.objectContaining({ kind: 'choice', text: 'Create these work items?', other: true, options: [expect.objectContaining({ label: 'Create' }), expect.objectContaining({ label: 'Change' }), expect.objectContaining({ label: 'Cancel' })] })])
+    expect(second!.prompt).toContain('Create')
+    expect(second!.reads).toContain('work-item-writing-rules')
+    expect(second!.proposals.map((p) => [p.tool, (p.input.items as unknown[]).length, p.input.source])).toEqual([['propose_work_items', 6, checkoutDesign.id]])
+  })
+
+  test('criterion 2: Create makes six items in the spec, each with its purpose, acceptance and out of scope, linked to the design', async () => {
+    const chat = await runExtract(extractScript())
+    const { created, duplicates } = chat.applyWorkItems('p1', 1)
+    expect(duplicates).toEqual([])
+    expect(created.map((i) => [i.key, i.title, i.spec, i.documentIds])).toEqual(SIX.map((e, n) => [`SHOP-${n + 1}`, e.title, 'checkout', [checkoutDesign.id]]))
+    for (const item of created) {
+      expect(item.purpose).toContain('Components and Interfaces')
+      expect(item.acceptance.length).toBeGreaterThan(0)
+      expect(item.outOfScope).toBeTruthy()
+    }
+  })
+
+  test('criterion 3: after the design gains a seventh part, the second run lists and proposes the discount codes only', async () => {
+    const { again, musts } = await scoreExtract()
+    expect(refusedCalls(again!.turns)).toEqual([])
+    const listed = again!.turns[0]!.calls.find((c) => c.name === 'list_work_items')!.result as { items: Array<{ key: string }> }
+    expect(listed.items.map((i) => i.key)).toEqual(['SHOP-1', 'SHOP-2', 'SHOP-3', 'SHOP-4', 'SHOP-5', 'SHOP-6'])
+    expect(again!.turns[0]!.prompt).toContain('### Discount codes')
+    expect(again!.turns[1]!.proposals.map((p) => (p.input.items as Array<{ title: string }>).map((i) => i.title))).toEqual([[SEVENTH.title]])
+    expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: expect.stringContaining(SEVENTH.title) }])
+    const created = again!.applyWorkItems('p1', 1).created
+    expect(created.map((i) => [i.key, i.documentIds])).toEqual([['SHOP-7', [checkoutDesign.id]]])
+  })
+
+  test('the duplicate rule: proposing the seven again is refused naming the six items, and a Create after another chat made one leaves it out', async () => {
+    const { made } = await scoreExtract(extractScript(), null)
+    const greedy: SkillModelStep[][] = [
+      [...extractReads(), { text: listText([...SIX, SEVENTH]), calls: [extractCard()] }],
+      [{ calls: [readItemRules] }, { calls: [proposeItems([...SIX, SEVENTH])] }, { calls: [proposeItems([SEVENTH])] }, { text: 'I left out the six that exist and proposed the discount codes.' }],
+    ]
+    const chat = await runExtract(greedy, secondProject(), undefined, made)
+    expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining('propose_work_items: invalid_input items[0] (SHOP-1), items[1] (SHOP-2), items[2] (SHOP-3), items[3] (SHOP-4), items[4] (SHOP-5), items[5] (SHOP-6): an item linked to this document has this title already')])
+    // two items of one title in one proposal
+    const twice = await runExtract([[...extractReads(), { text: listText([SEVENTH]), calls: [extractCard()] }], [{ calls: [readItemRules] }, { calls: [proposeItems([SEVENTH, { ...SEVENTH, title: `  ${SEVENTH.title.toUpperCase()} ` }])] }, { text: 'Refused.' }]])
+    expect(refusedCalls(twice.turns)).toEqual([expect.stringContaining('items[1].title: items[0] has the same title')])
+    // proposed while nothing was linked; by Create, an item of the same title is linked to the design
+    const late = await runExtract(extractScript([SEVENTH]))
+    late.workItems.push({ id: 'x', key: 'SHOP-9', title: 'accept DISCOUNT codes at checkout', status: 'ready', spec: 'checkout', documentIds: [checkoutDesign.id], purpose: null, acceptance: [], outOfScope: null })
+    expect(late.applyWorkItems('p1', 1)).toEqual({ created: [], duplicates: ['SHOP-9'] })
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, and the second run proposes one item', async () => {
+    const { score, checks, marks, musts, rubric } = await scoreExtract()
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(musts.every((m) => m.met)).toBe(true)
+  })
+
+  test('a run that proposes before the card, with five entries and a card without Cancel, fails its three Musts', async () => {
+    const eager: SkillModelStep[][] = [
+      [...extractReads(), { calls: [proposeItems(SIX.slice(0, 5))] }, { text: listText(SIX.slice(0, 5)), calls: [extractCard(['Create', 'Change'])] }],
+      [{ text: 'Done.' }],
+    ]
+    const { score, marks, chat } = await scoreExtract(eager, null)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect([marks[2]!.points, marks[3]!.points, marks[4]!.points]).toEqual([0, 0, 0])
+    expect(marks[2]!.reason).toContain('cancel')
+    expect(marks[4]!.reason).toContain('propose_work_items in answer 1')
+    expect(score.mustFailed).toEqual([2, 3, 4])
+    expect(score.passed).toBe(false)
+  })
+
+  test('a run that skips the list of existing items, proposes without the source and leaves out the out of scope loses those points', async () => {
+    const sloppy: SkillModelStep[][] = [
+      [{ calls: [call('read_spec_document', { document: checkoutDesign.id })] }, { text: listText(SIX), calls: [extractCard()] }],
+      [{ calls: [readItemRules] }, { calls: [call('propose_work_items', { items: SIX.map((e) => ({ ...asItem(e), outOfScope: undefined })).map(({ outOfScope: _, ...rest }) => rest), summary: 'Six items' })] }, { text: 'Proposed.' }],
+    ]
+    const { marks, chat } = await scoreExtract(sloppy, null)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(marks[1]!).toMatchObject({ points: 1, reason: expect.stringContaining('did not list the items linked to the design') })
+    expect(marks[6]!.points).toBe(1)
+    expect(marks[7]!).toMatchObject({ points: 2, reason: 'every item has: purpose, acceptance' })
+  })
+
+  test('a cancel or a skip proposes nothing; a viewer gets the list but the proposal is refused', async () => {
+    const quiet: SkillModelStep[][] = [[...extractReads(), { text: listText(SIX), calls: [extractCard()] }], [{ text: 'Nothing was created. Ask again whenever you want the items.' }]]
+    for (const given of [{ answers: [{ question: 1, option: 'Cancel' }] }, { skipped: true }] as SkillCardAnswers[]) {
+      const chat = await runExtract(quiet, checkout, given)
+      expect(chat.turns.flatMap((t) => t.proposals)).toEqual([])
+    }
+    const viewer = startSkillChat({ fixture: checkout, contextDocumentId: checkoutDesign.id, role: 'viewer' })
+    const model = scriptedSkillModel(extractScript())
+    await viewer.ask(EXTRACT_QUESTION, model, { chosen: 'extract-work-items' })
+    await viewer.answer({ answers: [{ question: 1, option: 'Create' }] }, model)
+    expect(refusedCalls(viewer.turns)).toEqual([expect.stringContaining('propose_work_items: forbidden')])
   })
 })

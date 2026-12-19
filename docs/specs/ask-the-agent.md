@@ -312,6 +312,15 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   refuses the whole set ("Ask the agent again"), so does a spec deleted meanwhile, and nothing is made. **Draft test
   cases** on a requirements document and **Draft from requirements** on the Test cases list open the drawer with the
   request filled in and the built-in skill **Draft test cases** chosen ([tests.md](tests.md#drafting-cases-with-the-agent)).
+- **Work items extracted from a document** (WI-1, the built-in skill
+  [Extract work items](skills.md#extract-work-items)): the agent first lists the items and asks "Create these work
+  items?" on a card; on **Create** its proposal says how many items and which document each will be linked to, and
+  lists them, numbered, each opening to its purpose, acceptance and out of scope. **Create work items** makes them as
+  you, each with the document in its Context and, for a spec's design, in that spec with a line in its `tasks.md`. An
+  item whose title an item linked to the document has by then (made from another chat or tab) is left out, and the
+  chat names it by key ("Created SHOP-7. SHOP-1 has the same title and is linked to the same document already, so that
+  item was left out."). A document deleted since answers "What this proposal changes is no longer there, or you can
+  no longer open it." and nothing is made.
 
 A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:
@@ -321,7 +330,9 @@ Viewer's agent proposes nothing. Test cases are the exception: anyone who can re
 agent draft them, and **Create drafts** shows only for an Editor, Admin or Owner (a Commenter or a Viewer sees "Only a
 project Editor, Admin or Owner can create these test cases", and the route answers 403 for them).
 
-- Each proposal is applied once; afterwards the chat shows what it made instead of the button. An answer carries at
+- Each proposal is applied once; afterwards the chat shows what it made instead of the button. A tab that still showed
+  the button (the proposal was applied in another tab) says "This proposal was already applied." and then shows what
+  was made. An answer carries at
   most 30 proposals. An answer that failed or was canceled carries none.
 
 ### The Agent changes box

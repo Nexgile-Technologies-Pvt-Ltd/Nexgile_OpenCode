@@ -52,11 +52,12 @@ export interface SkillScenario {
   rules: AnswerRule[]
   /**
    * The rubric's second run, in a new chat: the same question again after the first run's note is applied
-   * (`apply`), the same question with every card skipped (`skip`, over at most `answers` answers, default 2), or
-   * another question with no skill chosen and no document (`question`: the agent finds the skill in the project's list),
-   * after the documents the first run proposed are created (`create: 'proposals'`, `createProposed`) or not.
+   * (`apply: 'note'`) or after its work items are created and the design gains a part (`apply: 'work_items'`, WI-1),
+   * the same question with every card skipped (`skip`, over at most `answers` answers, default 2), or another question
+   * with no skill chosen and no document (`question`: the agent finds the skill in the project's list), after the
+   * documents the first run proposed are created (`create: 'proposals'`, `createProposed`) or not.
    */
-  second?: { apply: 'note' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' }
+  second?: { apply: 'note' | 'work_items' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' }
   /** Answers at most per run (default 5). */
   maxAnswers?: number
 }
@@ -114,6 +115,10 @@ export function proposalOf(p: AgentChatProposal): SkillRunProposal {
     markdown: p.kind === 'document' ? p.markdown : null,
     items: p.kind === 'work_items' ? p.items.map((i) => i.title) : p.kind === 'test_cases' ? p.cases.map((c) => c.title) : [],
     summary: p.summary,
+    // WI-1: each item's description, and the document the items were extracted from
+    ...(p.kind === 'work_items'
+      ? { workItems: p.items.map((i) => ({ title: i.title, purpose: i.purpose ?? null, acceptance: i.acceptance ?? [], outOfScope: i.outOfScope ?? null })), source: p.source?.documentId ?? null }
+      : {}),
   }
 }
 
@@ -233,6 +238,18 @@ export async function createProposed(team: SpecsTeam, record: SkillChatRecord, o
       await clientOf(team).call('specs.phases.approve', { params: { orgId: team.orgId, specId, phase: 'requirements' }, body: { revision: requirements!.revision! } })
     }
   }
+}
+
+/** WI-1: creates the last work items the run proposed, as `as` (Create under the proposal); returns their keys. */
+export async function applyWorkItems(team: SpecsTeam, record: SkillChatRecord, options: { as: string }): Promise<string[]> {
+  const client = clientOf(team, team.people[options.as])
+  const holder = [...record.messages].reverse().find((m) => m.proposals.some((p) => p.kind === 'work_items'))
+  expect(holder, 'the run proposed work items').toBeDefined()
+  const proposal = [...holder!.proposals].reverse().find((p) => p.kind === 'work_items')!
+  const applied = await client.call('specs.agentChats.apply', { params: { orgId: team.orgId, chatId: record.chatId, messageId: holder!.id }, body: { proposalId: proposal.id } })
+  const keys = (applied.proposal.applied?.workItems ?? []).map((w) => w.key)
+  expect(keys.length, 'the items were made').toBeGreaterThan(0)
+  return keys
 }
 
 /** The run as the judge reads it: each answer's message, text, calls, card and proposals. */

@@ -136,8 +136,9 @@ of all of them, and answers `forbidden` when named.
 
 Read. Work items, most recently changed first: by default those assigned to the person that are not Done or Canceled,
 in every project they can open. Input: `organisation`, `project`, `assignee` (`me`, the default, `unassigned` or
-`anyone`), `status` (a list of statuses), `spec` (slug or id), `limit` (1 to 100, default 50), `cursor` (the
-`nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `statusName` (WI-4: the
+`anyone`), `status` (a list of statuses), `spec` (slug or id), `document` (WI-1: a document's id; only the items whose
+[Context](work-items.md#context) links it, such as those extracted from it before), `limit` (1 to 100, default 50),
+`cursor` (the `nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `statusName` (WI-4: the
 name of the project's own status, such as "QA" for `in_review`, or the built-in name), `priority`, `type`,
 `assignee`, `spec`, `url` and `updatedAt`. Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`.
 
@@ -538,6 +539,16 @@ Write, Ask the agent turns only (AGT-2.2). Proposes 1 to 20 new work items (`tit
 the backlog or in `spec` (a slug or id of the chat's project). **Create** makes them as the person. Needs an Editor or
 above. Errors: `forbidden`, `not_found` (the spec), `limit_reached`, `request_id_reused`.
 
+WI-1 ([skills.md](skills.md#extract-work-items)): each item may carry `acceptance` (at most 10 lines of 300
+characters; blank lines are dropped) and `outOfScope` (1,000 characters), and two items of one call may not share a
+title (`invalid_input` naming both). `source` (a document's id) extracts the items from a spec's design, a feature
+document or a system design document of the chat's project: **Create** adds the document to each item's Context, the
+items of a spec's design go in that spec (`spec` may be left out; naming another spec is `invalid_input`), and an item
+whose title an item linked to the document has (not Canceled; spaces and case ignored) is refused, every such item
+named with its key in one `invalid_input` (`list_work_items` with `document` lists them). More errors with `source`:
+`invalid_input` (a document of another kind), `not_found` (deleted, of another project or organisation, or unknown),
+`feature_disabled` (the kill switch `specs.agent_extract_work_items` is off; the call without `source` still works).
+
 ### `propose_rename`
 
 Write, Ask the agent turns only (AGT-2.2). Proposes a new `title` for exactly one of `spec` (a slug or id), `document`
@@ -864,6 +875,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (WI-1):** `list_work_items` takes `document`; `propose_work_items` takes `source` and each item's
+  `acceptance` and `outOfScope`, and refuses an item twice in one call or one an item linked to `source` already has.
 - **2026-12 (KB-4):** `list_done_work_items`, a read tool of every client (`specs:read`, also on the Ask the agent
   chat's list and an automation's): the work items done in a range of dates with their pull requests. Kill switch
   `specs.done_work_items`. `read_knowledge_file`'s answer has `documentId`. `suggest_spec_change` takes `at: "end"`

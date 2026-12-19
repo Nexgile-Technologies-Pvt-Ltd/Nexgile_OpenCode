@@ -47,7 +47,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, checkTestCaseFields, knowledgeNameProblem, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, checkTestCaseFields, knowledgeNameProblem, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -79,6 +79,7 @@ import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
+import { titleKey } from '../../src/specs/work-items/extract.ts'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
@@ -123,6 +124,25 @@ export function newSkillProjectStore(): SkillProjectStore {
   return { workflows: new Map(), documents: [], approved: new Set() }
 }
 
+/**
+ * WI-1: a work item as `list_work_items` and the duplicate rule see it: the fixture's own (KB-4's `work-items/items.json`,
+ * linked to no document), those given to the chat (`workItems`: an earlier chat's), and those its Create made.
+ */
+export interface ExtractedWorkItem {
+  id: string
+  /** `SHOP-1`. */
+  key: string
+  title: string
+  status: keyof typeof WORK_ITEM_STATUS_NAMES
+  /** Its spec's slug, or null for the backlog. */
+  spec: string | null
+  /** The documents its Context links (their ids). */
+  documentIds: string[]
+  purpose: string | null
+  acceptance: string[]
+  outOfScope: string | null
+}
+
 export interface SkillChatOptions {
   fixture: SkillFixture
   /** The person's role in the project (default `editor`). */
@@ -132,6 +152,8 @@ export interface SkillChatOptions {
   contextDocumentId?: string | null
   /** GRN-1.2: the project's state shared with other chats (default: a new one for this chat). */
   store?: SkillProjectStore
+  /** WI-1: work items the project has beyond the fixture's, such as those an earlier chat created (`chat.workItems`). */
+  workItems?: readonly ExtractedWorkItem[]
   /** BRN-1.2: the code index of the fixture's repository, as `get_code_index_status` answers (default `ready`). */
   codeIndex?: 'ready' | 'indexing'
   /** KB-4: the chat's moment now (`list_done_work_items` without `to`; today's date in the prompt); default `SKILL_CHAT_NOW`. */
@@ -275,6 +297,13 @@ export interface SkillChat {
   create(proposalId: string, turn?: number): FixtureDocument[]
   /** The project's state this chat shares. */
   readonly store: SkillProjectStore
+  /** WI-1: work items made in the chat (`applyWorkItems`), after the fixture's. */
+  readonly workItems: ExtractedWorkItem[]
+  /**
+   * WI-1: the person presses Create under a work items proposal: its items become items of the project (linked to its
+   * `source`), less those an item linked to the source has the title of by now (their keys in `duplicates`).
+   */
+  applyWorkItems(proposalId: string, turn?: number): { created: ExtractedWorkItem[]; duplicates: string[] }
 }
 
 /**
@@ -316,7 +345,20 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       const text = (k: string) => (typeof p.input[k] === 'string' ? (p.input[k] as string) : null)
       const listed = Array.isArray(p.input.items) ? p.input.items : Array.isArray(p.input.cases) ? p.input.cases : []
       const items = (listed as Array<{ title?: unknown }>).map((i) => String(i.title ?? ''))
-      return { kind: p.tool === 'propose_document' ? 'document' : p.tool.replace(/^propose_/, ''), documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '' }
+      // WI-1: work items with their description, and the document they come from
+      const described =
+        p.tool === 'propose_work_items'
+          ? {
+              workItems: (listed as Array<{ title?: unknown; purpose?: unknown; acceptance?: unknown; outOfScope?: unknown }>).map((i) => ({
+                title: String(i.title ?? ''),
+                purpose: typeof i.purpose === 'string' ? i.purpose : null,
+                acceptance: Array.isArray(i.acceptance) ? i.acceptance.map(String) : [],
+                outOfScope: typeof i.outOfScope === 'string' ? i.outOfScope : null,
+              })),
+              source: text('source'),
+            }
+          : {}
+      return { kind: p.tool === 'propose_document' ? 'document' : p.tool.replace(/^propose_/, ''), documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '', ...described }
     }),
   }))
 }
@@ -371,12 +413,34 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   if (options.contextDocumentId && !contextDocument) throw new Error(`no document ${options.contextDocumentId} in the fixture ${fixture.folder}`)
   const turns: SkillTurn[] = []
   const notes: FixtureNote[] = []
+  const workItems: ExtractedWorkItem[] = []
   const messages: Array<PersonMessage | AgentMessage> = []
 
   const skillOf = (ref: string): FixtureSkill | undefined => fixture.skills.find((k) => k.name === ref || k.id === ref)
   const isProject = (ref: string) => ref === fixture.key || ref === fixture.projectId
   const isRepository = (ref: string) => fixture.repository !== null && (ref === fixture.repositoryId || ref.toLowerCase() === fixture.repository.toLowerCase())
   const allNotes = () => [...fixture.knowledge, ...notes]
+  // KB-4's fixture items (`todo` as Ready), then those given, then those made here
+  const fixtureItems: ExtractedWorkItem[] = fixture.workItems.map((i) => ({
+    id: i.id,
+    key: i.key,
+    title: i.title,
+    status: i.status === 'todo' ? 'ready' : i.status,
+    spec: i.spec,
+    documentIds: [],
+    purpose: null,
+    acceptance: [],
+    outOfScope: null,
+  }))
+  const givenItems = [...(options.workItems ?? [])]
+  const allItems = () => [...fixtureItems, ...givenItems, ...workItems]
+  /** WI-1: the items not Canceled whose Context links the document, by `titleKey` (work-items/extract.ts). */
+  const linkedTitlesOf = (documentId: string) => {
+    const out = new Map<string, string>()
+    for (const i of allItems()) if (i.status !== 'canceled' && i.documentIds.includes(documentId) && !out.has(titleKey(i.title))) out.set(titleKey(i.title), i.key)
+    return out
+  }
+  const specOf = (ref: string) => docs().find((d) => d.spec && (d.spec.slug === ref || d.spec.id === ref))?.spec ?? null
   const may = (action: SpecsAction) => roleAllowsSpecs(role, action)
   const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
   const rulesOn = switches.skills && switches.rules
@@ -695,7 +759,30 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'propose_work_items': {
         if (!may('workItem.write')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.")
         const spec = str('spec')
-        if (spec !== undefined && !docs().some((d) => d.spec && (d.spec.slug === spec || d.spec.id === spec))) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
+        if (spec !== undefined && !specOf(spec)) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
+        // WI-1, as propose.ts: one title once a proposal, the source a spec's design, no item linked to it with the title
+        const items = input.items as Array<{ title: string }>
+        const seen = new Map<string, number>()
+        for (const [n, item] of items.entries()) {
+          const before = seen.get(titleKey(item.title))
+          if (before !== undefined) throw new Refusal('invalid_input', `items[${n}].title: items[${before}] has the same title. Merge the two, or give each its own title.`)
+          seen.set(titleKey(item.title), n)
+        }
+        const source = str('source')?.toLowerCase()
+        if (source !== undefined) {
+          const doc = docs().find((d) => d.id === source)
+          if (!doc) throw new Refusal('not_found', `The document ${source} was not found in the project of this chat, or you cannot open it.`)
+          if (doc.kind !== 'design' || !doc.spec) throw new Refusal('invalid_input', "source: work items are extracted from a spec's design, a feature document or a system design document; this document is none of them.")
+          if (spec !== undefined && specOf(spec)!.slug !== doc.spec.slug) throw new Refusal('invalid_input', 'spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.')
+          const linked = linkedTitlesOf(source)
+          const taken = items.flatMap((item, n) => {
+            const key = linked.get(titleKey(item.title))
+            return key ? [`items[${n}] (${key})`] : []
+          })
+          if (taken.length > 0) {
+            throw new Refusal('invalid_input', `${taken.join(', ')}: an item linked to this document has this title already. Leave ${taken.length === 1 ? 'it' : 'them'} out and propose the rest, or give an item a title of its own if it is other work.`)
+          }
+        }
         requireRulesRead(turn, 'work_items.write')
         return propose(turn, 'propose_work_items', input, 'work_items')
       }
@@ -737,6 +824,33 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           })),
           unlinkedPaths: grouped.unlinkedPaths,
           truncated: grouped.truncated,
+        }
+      }
+      case 'list_work_items': {
+        // WI-1: the project's items (the fixture's and the chat's), as list-work-items.ts filters them; nobody is assigned
+        project(str('project'))
+        const statuses = Array.isArray(input.status) ? (input.status as string[]) : ['backlog', 'ready', 'blocked', 'in_progress', 'in_review']
+        const spec = str('spec')
+        const doc = str('document')?.toLowerCase()
+        const listed = (str('assignee') ?? 'me') === 'me' ? [] : allItems().filter((i) => statuses.includes(i.status) && (spec === undefined || (i.spec !== null && i.spec === specOf(spec)?.slug)) && (doc === undefined || i.documentIds.includes(doc)))
+        return {
+          items: listed.slice(0, typeof input.limit === 'number' ? input.limit : 50).map((i) => {
+            const itemSpec = i.spec ? specOf(i.spec) : null
+            return {
+              organisation: fixture.org.slug,
+              key: i.key,
+              title: i.title,
+              status: i.status,
+              statusName: WORK_ITEM_STATUS_NAMES[i.status],
+              priority: 'none',
+              type: 'feature',
+              assignee: null,
+              spec: itemSpec ? { slug: itemSpec.slug, title: itemSpec.title } : null,
+              url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${i.key}`,
+              updatedAt: STAMP,
+            }
+          }),
+          nextCursor: null,
         }
       }
       case 'list_document_comments': {
@@ -952,6 +1066,42 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const made = createdDocuments(fixture, proposal, turn!.index)
       store.documents.push(...made)
       return made
+    },
+    workItems,
+    applyWorkItems(proposalId, turnIndex) {
+      const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
+      const proposal = turn?.proposals.find((p) => p.id === proposalId)
+      if (!proposal) throw new Error(`no proposal ${proposalId}`)
+      if (proposal.tool !== 'propose_work_items') throw new Error(`${proposalId} is not a work items proposal`)
+      const source = typeof proposal.input.source === 'string' ? proposal.input.source.toLowerCase() : null
+      const doc = source ? docs().find((d) => d.id === source) : undefined
+      const spec = doc?.spec?.slug ?? (typeof proposal.input.spec === 'string' ? (specOf(proposal.input.spec)?.slug ?? null) : null)
+      const linked = source ? linkedTitlesOf(source) : new Map<string, string>()
+      const created: ExtractedWorkItem[] = []
+      const duplicates: string[] = []
+      for (const given of proposal.input.items as Array<{ title: string; purpose?: string; acceptance?: string[]; outOfScope?: string }>) {
+        const duplicate = linked.get(titleKey(given.title))
+        if (duplicate) {
+          duplicates.push(duplicate)
+          continue
+        }
+        const n = allItems().length + 1
+        const item: ExtractedWorkItem = {
+          id: fixtureId(fixture.folder, 'applied-item', String(turn!.index), proposalId, String(n)),
+          key: `${fixture.key}-${n}`,
+          title: given.title.trim(),
+          status: 'backlog',
+          spec,
+          documentIds: source ? [source] : [],
+          purpose: given.purpose?.trim() || null,
+          acceptance: given.acceptance ?? [],
+          outOfScope: given.outOfScope?.trim() || null,
+        }
+        workItems.push(item)
+        created.push(item)
+        if (source) linked.set(titleKey(item.title), item.key)
+      }
+      return { created, duplicates }
     },
   }
   return chat

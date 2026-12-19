@@ -12,7 +12,7 @@ import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
-import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, startSkillChat, ALL_ON, type SkillModelStep } from './harness.ts'
+import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, startSkillChat, ALL_ON, type ExtractedWorkItem, type SkillModelStep } from './harness.ts'
 import { FIXTURE_ORG, fixtureId, loadSkillFixture, skillFixtureFolders, type SkillFixture } from './fixtures.ts'
 
 const brownfield = loadSkillFixture('brownfield-hello')
@@ -32,7 +32,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-shop', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-start'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-shop', 'greenfield-checkout', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-start'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -316,6 +316,56 @@ describe('the reads answer from the fixture, as their output schemas allow', () 
     expect(none).toEqual({ hits: [] })
     expect(orgOnly).toEqual({ hits: [] })
     expect(file).toMatchObject({ name: 'Open questions', next: null, status: 'ready' })
+  })
+})
+
+describe('WI-1: work items from a document', () => {
+  const checkout = loadSkillFixture('greenfield-checkout')
+  const doc = (kind: string) => checkout.documents.find((d) => d.spec?.slug === 'checkout' && d.kind === kind)!
+  const item = { title: 'Show the cart summary', purpose: 'Why.', acceptance: ['It shows.'], outOfScope: 'The rest.' }
+  const readRules: SkillModelStep = call('read_skill', { project: 'SHOP', skill: 'work-item-writing-rules' })
+
+  test('the checkout project: the spec checkout with requirements and a design, no items', () => {
+    expect([checkout.key, checkout.kind, checkout.repository]).toEqual(['SHOP', 'greenfield', null])
+    expect(checkout.documents.filter((d) => d.spec).map((d) => `${d.spec!.slug}/${d.kind}`)).toEqual(['checkout/requirements', 'checkout/design'])
+    expect(checkout.workItems).toEqual([])
+  })
+
+  test('source: a requirements document, an unknown one and the design of another spec are refused, as propose.ts refuses them', async () => {
+    const chat = startSkillChat({ fixture: checkout })
+    await chat.ask(
+      'Extract work items.',
+      oneAnswer(
+        readRules,
+        call('propose_work_items', { source: doc('requirements').id, items: [item], summary: 'One' }),
+        call('propose_work_items', { source: fixtureId('nowhere'), items: [item], summary: 'One' }),
+        call('propose_work_items', { source: doc('design').id, spec: 'nowhere', items: [item], summary: 'One' }),
+        call('propose_work_items', { source: doc('design').id, items: [item], summary: 'One' }),
+      ),
+    )
+    expect(refusedCalls(chat.turns).map((r) => r.replace(/^answer 1 step \d+ /, ''))).toEqual([
+      expect.stringMatching(/^propose_work_items: invalid_input source: work items are extracted from a spec's design/),
+      expect.stringMatching(/^propose_work_items: not_found The document [0-9a-f-]+ was not found/),
+      expect.stringMatching(/^propose_work_items: not_found The spec nowhere was not found/),
+    ])
+    expect(chat.turns[0]!.proposals.map((p) => p.input.source)).toEqual([doc('design').id])
+  })
+
+  test('list_work_items: only the items linked to the document, of the statuses asked, and none for "me"', async () => {
+    const linked = (key: string, status: 'backlog' | 'done' | 'canceled', ids: string[]): ExtractedWorkItem => ({ id: fixtureId('wi', key), key, title: key, status, spec: 'checkout', documentIds: ids, purpose: null, acceptance: [], outOfScope: null })
+    const workItems = [linked('SHOP-1', 'backlog', [doc('design').id]), linked('SHOP-2', 'done', [doc('design').id]), linked('SHOP-3', 'canceled', [doc('design').id]), linked('SHOP-4', 'backlog', [])]
+    const chat = startSkillChat({ fixture: checkout, workItems })
+    await chat.ask(
+      'Which items came from the design?',
+      oneAnswer(
+        call('list_work_items', { project: 'SHOP', document: doc('design').id, assignee: 'anyone' }),
+        call('list_work_items', { project: 'SHOP', document: doc('design').id.toUpperCase(), assignee: 'anyone', status: ['backlog', 'done'] }),
+        call('list_work_items', { project: 'SHOP', document: doc('design').id }),
+      ),
+    )
+    const keys = chat.turns[0]!.calls.map((c) => (c.result as { items: Array<{ key: string }> }).items.map((i) => i.key))
+    expect(keys).toEqual([['SHOP-1'], ['SHOP-1', 'SHOP-2'], []])
+    expect(refusedCalls(chat.turns)).toEqual([])
   })
 })
 
