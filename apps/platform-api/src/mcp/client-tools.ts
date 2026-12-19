@@ -3,32 +3,64 @@
  * call only its tools, whatever scopes its token holds; a client not listed may call every tool its scopes allow.
  *
  * `tools/list` for such a client lists only these tools, and a `tools/call` of another tool answers the tool error
- * `forbidden` (never the `insufficient_scope` challenge: more scope would not help).
+ * `forbidden` (never the `insufficient_scope` challenge: more scope would not help). A write tool on the list is the
+ * client's only with a token that holds `specs:write`: without it, it is left out of `tools/list` and answers
+ * `forbidden` too.
  *
- * At launch the list has one entry: SAG-09's Ask the agent chat (`nexgile-specs-agent`), which HND-06 issues short-lived
- * `specs:read` tokens to. It reads only: text in documents is written by other people, so the chat agent proposes and
- * the person applies the change in the web app (SAG-09 step 5). SAG-02's two knowledge read tools, SAG-05's
- * `list_feedback_themes`, SPC-14's `search_specs` and KB-1's `view_knowledge_image` are on it; SAG-05's
- * `submit_feedback` (a write) is not.
+ * At launch the list had one entry: SAG-09's Ask the agent chat (`nexgile-specs-agent`), which HND-06 issues
+ * short-lived tokens to. Its read tools: SAG-09's, SAG-02's two knowledge read tools, SAG-05's `list_feedback_themes`,
+ * SPC-14's `search_specs`, KB-1's `view_knowledge_image` and AGT-2's `list_document_comments`. AGT-2 (decision SD-2:
+ * the agent writes only as suggestions a person accepts) adds the writes a chat turn's token may make while
+ * `specs.agent_writes` is on (the token then holds `specs:write`): `suggest_spec_change` (a pending suggestion),
+ * `comment_on_document` (a comment thread) and `add_comment` (a comment in a work item's discussion). Never
+ * `update_work_item_status`, `link_pull_request` or `submit_feedback`: they change items or send things without a
+ * person's review.
  */
-import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2). */
+export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
+  'whoami',
+  'list_projects',
+  'list_work_items',
+  'get_work_item',
+  'list_spec_documents',
+  'read_spec_document',
+  'search_specs',
+  'search_knowledge',
+  'read_knowledge_file',
+  'view_knowledge_image',
+  'list_feedback_themes',
+  'list_document_comments',
+] as const)
+
+/** AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, nothing that decides. */
+export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze(['suggest_spec_change', 'comment_on_document', 'add_comment'] as const)
+
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [SPECS_AGENT_CLIENT_ID]: Object.freeze(['whoami', 'list_projects', 'list_work_items', 'get_work_item', 'list_spec_documents', 'read_spec_document', 'search_specs', 'search_knowledge', 'read_knowledge_file', 'view_knowledge_image', 'list_feedback_themes']),
+  [SPECS_AGENT_CLIENT_ID]: Object.freeze([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]),
 })
 
-/** The tools `clientId` may call at most (its scopes may narrow them further), or null for every tool. */
-export function allowedToolsOf(clientId: string): readonly string[] | null {
-  return Object.hasOwn(CLIENT_TOOL_ALLOW_LIST, clientId) ? CLIENT_TOOL_ALLOW_LIST[clientId]! : null
+const isWrite = (tool: string): boolean => Object.hasOwn(SPECS_MCP_TOOLS, tool) && SPECS_MCP_TOOLS[tool as SpecsMcpToolName].access === 'write'
+
+/**
+ * The tools `clientId` may call at most (its scopes may narrow them further), or null for every tool. With `scopes`, a
+ * listed client's write tools are kept only when they hold `specs:write`.
+ */
+export function allowedToolsOf(clientId: string, scopes?: readonly string[]): readonly string[] | null {
+  if (!Object.hasOwn(CLIENT_TOOL_ALLOW_LIST, clientId)) return null
+  const listed = CLIENT_TOOL_ALLOW_LIST[clientId]!
+  if (scopes === undefined || scopes.includes('specs:write')) return listed
+  return listed.filter((t) => !isWrite(t))
 }
 
-/** True when `clientId` may call `tool` by the allow-list (scopes are checked apart). */
-export function clientMayCall(clientId: string, tool: string): boolean {
-  const allowed = allowedToolsOf(clientId)
+/** True when `clientId` may call `tool` by the allow-list (scopes are checked apart; with `scopes`, as `allowedToolsOf`). */
+export function clientMayCall(clientId: string, tool: string, scopes?: readonly string[]): boolean {
+  const allowed = allowedToolsOf(clientId, scopes)
   return allowed === null || allowed.includes(tool)
 }
 

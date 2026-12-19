@@ -6,6 +6,8 @@
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import type { WorkItemActor, WorkItemsContext } from '../../specs/work-items/service.ts'
+import { commentsEnv, type CommentsEnv } from '../../specs/comments.ts'
+import { agentTurnOf } from '../agent-turn.ts'
 import type { McpToolContext, McpToolDeps } from './define.ts'
 
 /** SPC-10's service context for a call (the routes' `workItemsContext`, with the call's log). */
@@ -27,8 +29,13 @@ export function suggestionsEnvOf(deps: McpToolDeps): SuggestionsEnv {
   return suggestionsEnv(deps.app)
 }
 
-/** The actor of a change: the person through the MCP client, with the request for the audit row. */
+/**
+ * The actor of a change: the person through the MCP client, with the request for the audit row; for an Ask the agent
+ * turn (AGT-2), the person through their chat's agent, with the chat and the answer on the badge.
+ */
 export function changeActorOf(ctx: McpToolContext): WorkItemActor & SuggestionActor {
+  const turn = agentTurnOf(ctx)
+  if (turn) return { ...ctx.actor, meta: ctx.meta, sourceDetails: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId } }
   return {
     ...ctx.actor,
     meta: ctx.meta,
@@ -37,4 +44,9 @@ export function changeActorOf(ctx: McpToolContext): WorkItemActor & SuggestionAc
       ...(ctx.client?.version ? { clientVersion: ctx.client.version.slice(0, 50) } : {}),
     },
   }
+}
+
+/** SPC-05's environment for a call (the routes' `commentsEnv`). */
+export function commentsEnvOf(deps: McpToolDeps): CommentsEnv {
+  return commentsEnv(deps.app)
 }

@@ -219,3 +219,12 @@ export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, 
 /** A spec document's page (`…/s/<spec>/<kind>`); the project's page for a document without a spec (steering). */
 export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string | null, kind: string): string =>
   specSlug ? `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}` : projectUrl(deps, orgSlug, projectKey)
+
+/** Where a document's page is: its project's key and its spec's slug (null for a project document). */
+export async function documentPlaceOf(tx: OrgTx, documentId: string): Promise<{ projectKey: string; specSlug: string | null } | null> {
+  const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null }>`
+    select p.key as "projectKey", s.slug as "specSlug"
+    from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
+    where d.org_id = ${tx.orgId} and d.id = ${documentId}`
+  return rows[0] ?? null
+}

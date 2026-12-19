@@ -7,7 +7,9 @@
  *   and the conversation so far. The runner only runs it.
  * - With OPS-16's `specs.mcp` on, the person gets a `specs:read` token of the first-party client `nexgile-specs-agent`
  *   (HND-06's `issueInternalAgentToken`), living the turn's timeout plus a minute and at most 15 minutes, revoked
- *   when the turn ends however it ends. It goes to the runner only, never to a log.
+ *   when the turn ends however it ends. It goes to the runner only, never to a log. With AGT-2's `specs.agent_writes`
+ *   on, it also carries `specs:write` and is bound to the turn: the agent suggests, comments and proposes through its
+ *   tools, as the person, with source `agent` (apps/platform-api `mcp/agent-turn.ts`).
  * - PLT-15's `subscribeRunner` on `specs:agentChatEvent` is opened before `callRunner('specs:agentChatSend')`. The
  *   deltas of this chat's answer are appended to its `text` at most every 250 ms; each write bumps `seq` and sends
  *   `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')` in its transaction, for the event streams (events.ts).
@@ -49,8 +51,11 @@ const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 export interface AgentChatTurnsDeps {
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
-  /** OPS-16's `specs.mcp` (the tools) and `specs.knowledge` (SAG-02's tools in the prompt). */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
+  /**
+   * OPS-16's `specs.mcp` (the tools), `specs.knowledge` (SAG-02's tools in the prompt) and AGT-2's `specs.agent_writes`
+   * (the turn's token may suggest, comment and propose).
+   */
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -179,6 +184,8 @@ type Prepared =
       kind: 'go'
       request: Omit<SpecAgentChatRequest, 'mcp'>
       tools: boolean
+      /** AGT-2: the token gets `specs:write`, bound to the turn. */
+      writes: boolean
       workspaceId: string | null
       ownerUserId: string | null
       repositoryIds: string[]
@@ -189,6 +196,7 @@ type Prepared =
 async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
   const tools = deps.toolFlag('specs.mcp', { orgId: turn.orgId, userId: turn.userId })
   const knowledge = tools && deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId })
+  const writes = tools && deps.toolFlag('specs.agent_writes', { orgId: turn.orgId, userId: turn.userId })
   return env.db.withOrg(
     turn.orgId,
     async (tx): Promise<Prepared> => {
@@ -218,7 +226,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         repositories: facts.repositoryNames,
         knowledgeAvailable: knowledge,
       }
-      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true })
+      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: writes })
       const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
@@ -234,7 +242,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(deps.model ? { model: deps.model } : {}),
         ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
       }
-      return { kind: 'go', request, tools, workspaceId: facts.workspaceId, ownerUserId: facts.ownerUserId, repositoryIds: facts.repositoryIds, workspaceRepositoryIds: facts.workspaceRepositoryIds }
+      return { kind: 'go', request, tools, writes, workspaceId: facts.workspaceId, ownerUserId: facts.ownerUserId, repositoryIds: facts.repositoryIds, workspaceRepositoryIds: facts.workspaceRepositoryIds }
     },
     { userId: turn.userId, name: 'specs.agent_chat.prepare' },
   )
@@ -338,7 +346,10 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     if (self.stopped) return
     if (p.tools) {
       const ttlSeconds = Math.min(900, Math.ceil(env.config.chatTimeoutMs / 1000) + 60)
-      token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes: ['specs:read'], ttlSeconds, now: new Date(env.now()) })).accessToken
+      // AGT-2: with specs.agent_writes on, the token may also suggest, comment and propose, bound to this turn
+      const scopes = p.writes ? ['specs:read', 'specs:write'] : ['specs:read']
+      const bound = p.writes ? { turn: { chatId: turn.chatId, messageId: turn.messageId } } : {}
+      token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes, ttlSeconds, now: new Date(env.now()), ...bound })).accessToken
     }
     const request: SpecAgentChatRequest = { ...p.request, ...(token ? { mcp: { url: deps.mcpUrl, token } } : {}) }
     // The subscription is opened before the call, so no event can come before it.

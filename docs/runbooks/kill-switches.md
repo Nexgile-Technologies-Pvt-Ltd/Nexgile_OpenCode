@@ -233,6 +233,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_chat`, then `set specs.agent_chat --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_writes
+
+- **When**: Ask the agent (AGT-2) suggests or comments where it should not: a flood of suggestions or comments, changes
+  nobody asked for, or text a document planted that it acted on.
+- **What people see**: the chat keeps answering, read-only, as before AGT-2: a new turn's token holds `specs:read`
+  only and its prompt says the agent cannot change anything (changes come as proposals under the answer). A turn
+  already running stops writing at its next write after the flag service's refresh (10 seconds): its
+  `suggest_spec_change`, `comment_on_document` and `add_comment` answer `forbidden` ("Changes by the agent are turned
+  off for this organisation"). **Keeps working**: everything the agent already suggested or commented (people accept,
+  reject, resolve and delete them as usual), and every other MCP client. `specs.agent_drafting` off also refuses the
+  agent's suggestions (they have source `agent`), not its comments.
+- **Command and back on**: `kill specs.agent_writes` (or `set specs.agent_writes --deny-org <slug>` for one organisation), then
+  `set specs.agent_writes --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

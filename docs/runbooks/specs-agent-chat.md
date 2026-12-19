@@ -14,9 +14,11 @@ agent](../specs/ask-the-agent.md).
 
 Ask the agent is a chat inside a spec project. A person asks a question; the platform stores it with an empty answer
 (`streaming`) and asks the runner of the project's agent workspace for one turn. The turn reads the project through
-HND-01's `/mcp` (the read tools only: specs, knowledge base, code) with a short-lived token of that person
+HND-01's `/mcp` (the read tools: specs, knowledge base, code) with a short-lived token of that person
 (`nexgile-specs-agent`, `specs:read`, at most 15 minutes, revoked when the turn ends), so the agent sees only what the
-person may see. The answer cites its sources; the platform turns the citations into links and drops any the person
+person may see. With AGT-2's `specs.agent_writes` on, the token also holds `specs:write` bound to the turn: the agent
+may suggest changes, comment on documents and comment on work items as that person, in the chat's project, until the
+answer ends (source `agent`; kill switch [`specs.agent_writes`](kill-switches.md#specsagent_writes)). The answer cites its sources; the platform turns the citations into links and drops any the person
 cannot read. Changes the answer proposes become suggestions or work items only when the person presses the button.
 Chats are personal: nobody else, project admins included, reads them.
 

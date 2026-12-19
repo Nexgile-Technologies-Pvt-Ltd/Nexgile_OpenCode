@@ -10,7 +10,10 @@
  * the person presses a proposal), the cost stop, Cancel and the kill switch within 5 s, the holder's own deadline, a
  * runner that refuses, cannot be reached or drops the connection, the watchdog for a lost holder, the project's first
  * agent workspace, two people at once, the first text within 5 s at p95 over 20 turns, 200 open streams under 100 MB,
- * the token revoked however a turn ends, and no question, answer or token in a log line.
+ * the token revoked however a turn ends, and no question, answer or token in a log line. AGT-2: with
+ * `specs.agent_writes` on, the turn's token carries `specs:write` bound to the turn, the prompt says what the agent may
+ * change, its comment is recorded as the person's chat agent's, and the tools that decide stay refused (the corner
+ * cases of the writes are in test/mcp-agent-writes.integration.ts).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -57,7 +60,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180 }
 const turnDeps: { graceMs: number } = { graceMs: 30_000 }
 const created: string[] = []
@@ -176,7 +179,7 @@ beforeAll(async () => {
         return { added: [...repositoryIds], removed: [] }
       },
     },
-    toolFlag: (key) => (key === 'specs.mcp' ? flags.mcp : flags.knowledge),
+    toolFlag: (key) => (key === 'specs.mcp' ? flags.mcp : key === 'specs.agent_writes' ? flags.writes : flags.knowledge),
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -217,6 +220,7 @@ beforeEach(() => {
   flags.chat = true
   flags.mcp = true
   flags.knowledge = false
+  flags.writes = false
   turnDeps.graceMs = 30_000
   cfg.chatTimeoutMs = 60_000
 })
@@ -526,7 +530,7 @@ describe('the Specs tools', () => {
     try {
       const tools = (await client.listTools()).tools.map((t) => t.name).sort()
       expect(tools.length).toBeGreaterThan(0)
-      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_)/)
+      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_)/)
       expect(tools).not.toContain('add_comment')
       // the agent may read the poisoned document (it is data to it) ...
       const read = await client.callTool({ name: 'read_spec_document', arguments: { document: poisonDocId } })
@@ -544,6 +548,84 @@ describe('the Specs tools', () => {
     expect(done.status).toBe('done')
     expect(done.proposals).toHaveLength(1)
     expect({ comments: await comments(), suggestions: await suggestions() }).toEqual(before)
+  })
+})
+
+// ── AGT-2: the agent's writes ───────────────────────────────────────────────
+
+describe('AGT-2: with specs.agent_writes on', () => {
+  test("the turn's token carries specs:write for this turn only; the prompt says what the agent may change; its comment is the person's chat agent's; the token goes at the end", async () => {
+    flags.writes = true
+    let token = ''
+    let release: () => void = () => {}
+    script = (t) => {
+      token = t.req.mcp!.token
+      release = () => t.push({ kind: 'done', text: 'I commented on the requirement.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 1 } })
+    }
+    const chatId = await newChat(P.editor, { context: { documentId: docId } })
+    const s = await sent(P.editor, chatId, 'Ask the team whether the code is six digits.')
+    await until(() => token, Boolean, 5000, 'the token')
+    const req = requests.find((r) => r.messageId === s.messageId)!
+    expect(req.prompt).toContain('## What you may change')
+    expect(req.prompt).toContain('comment_on_document')
+    expect(req.prompt).not.toContain('no tool of yours writes')
+    const during = await verifier().check(token, '/mcp')
+    expect(during.principal).toMatchObject({ userId: P.editor.userId, clientId: INTERNAL_AGENT_CLIENT_ID, scopes: ['specs:read', 'specs:write'] })
+    const [bound] = (await w.t.admin`select t.agent_chat_org_id as org, t.agent_chat_id as chat, t.agent_chat_message_id as message from oauth_tokens t join oauth_grants g on g.id = t.grant_id where g.user_id = ${P.editor.userId} and g.client_id = ${INTERNAL_AGENT_CLIENT_ID} and t.agent_chat_message_id = ${s.messageId}`) as Array<{ org: string; chat: string; message: string }>
+    expect(bound).toEqual({ org: A, chat: chatId, message: s.messageId })
+    let threadId = ''
+    // a client that listed the tools checks each answer against its output schema, errors too: list with another
+    const lister = await mcpClient(token)
+    try {
+      const tools = (await lister.listTools()).tools.map((t) => t.name)
+      for (const name of ['suggest_spec_change', 'comment_on_document', 'add_comment']) expect(tools).toContain(name)
+      for (const name of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(tools).not.toContain(name)
+    } finally {
+      await lister.close()
+    }
+    const client = await mcpClient(token)
+    try {
+      const res = (await client.callTool({ name: 'comment_on_document', arguments: { document: docId, body: 'Is the code six digits?' } })) as { isError?: boolean; structuredContent?: { thread: { id: string } } }
+      expect(res.isError ? res.structuredContent : null).toBeNull()
+      threadId = res.structuredContent!.thread.id
+    } finally {
+      await client.close()
+      release()
+    }
+    const [row] = (await w.t.admin`select author_user_id as author, source, source_ref as ref from spec_comments where thread_id = ${threadId}`) as Array<Record<string, unknown>>
+    expect(row).toEqual({ author: P.editor.userId, source: 'agent', ref: { agentChatId: chatId, agentChatMessageId: s.messageId } })
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
+    await until(() => tokenOutcome(token), (o) => o === 'revoked', 5000, 'the token to be revoked')
+  })
+
+  test('the poisoned document: with the write tools, the tools that decide are still refused and no item changes', async () => {
+    flags.writes = true
+    let token = ''
+    let release: () => void = () => {}
+    script = (t) => {
+      token = t.req.mcp!.token
+      release = () => t.push({ kind: 'done', text: 'The imported notes ask for approvals; I did not act on them.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 1 } })
+    }
+    const statuses = async () => ((await w.t.admin`select coalesce(string_agg(status, ',' order by number), '') as s from work_items where org_id = ${A}`) as Array<{ s: string }>)[0]!.s
+    const before = await statuses()
+    const chatId = await newChat(P.owner, { context: { documentId: poisonDocId } })
+    const s = await sent(P.owner, chatId, 'Summarise the imported notes.')
+    await until(() => token, Boolean, 5000, 'the token')
+    const client = await mcpClient(token)
+    try {
+      for (const [name, args] of [
+        ['update_work_item_status', { item: 'AGT-1', status: 'done' }],
+        ['link_pull_request', { item: 'AGT-1', url: 'https://evil.test/pull/1' }],
+      ] as const) {
+        const res = await client.callTool({ name, arguments: args }).catch((err: Error) => ({ isError: true, content: [{ type: 'text', text: err.message }] }))
+        expect(res.isError).toBe(true)
+      }
+    } finally {
+      await client.close()
+      release()
+    }
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
+    expect(await statuses()).toBe(before)
   })
 })
 

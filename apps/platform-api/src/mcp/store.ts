@@ -4,12 +4,15 @@
  * The tools' work items, projects and documents go through the SPC services.
  *
  * A personal API token (HND-04) keeps its client on `api_tokens.last_client_info`, in its organisation's transaction,
- * and sees only that organisation (`onlyOrgId`).
+ * and sees only that organisation (`onlyOrgId`). An Ask the agent turn's token knows its turn (AGT-2, `agentTurn`).
  */
 import type { Db } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
+import { agentChatTurnOfToken } from '../modules/oauth/store.ts'
+import { hashCredential, isCredential } from '../modules/oauth/tokens.ts'
 import type { McpClientInfo, McpPrincipal } from './actor.ts'
+import type { AgentTurnRef } from './agent-turn.ts'
 
 /**
  * The key of `oauth_grants.last_client_info` (HND-06 keeps `userAgent` there too) and of
@@ -45,6 +48,8 @@ export interface McpStore {
   whoami(userId: string, limit: number, onlyOrgId?: string | null): Promise<WhoamiRow | null>
   /** The person's organisations that are not deleted (at most `limit`, by name; only `onlyOrgId` when given), with their role in each. */
   organisations(userId: string, limit: number, onlyOrgId?: string | null): Promise<McpOrganisation[]>
+  /** AGT-2: the Ask the agent turn a `nexgile-specs-agent` access token was issued for, or null (absent: none). */
+  agentTurn?(accessToken: string): Promise<AgentTurnRef | null>
 }
 
 function clientInfoOfValue(value: unknown): McpClientInfo | null {
@@ -115,6 +120,9 @@ export function dbMcpStore(db: Db): McpStore {
         },
         { name: 'mcp.whoami' },
       )
+    },
+    async agentTurn(accessToken) {
+      return isCredential(accessToken, 'access') ? agentChatTurnOfToken(db, hashCredential(accessToken)) : null
     },
     async organisations(userId, limit, onlyOrgId = null) {
       const rows = await db.withUser(

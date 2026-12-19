@@ -1,12 +1,14 @@
 /**
  * SAG-09 step 5: the token the Ask the agent chat's runner session calls HND-01's `/mcp` with, as the person who asks.
  *
- * `issueInternalAgentToken({ userId, orgId, projectId, scopes, ttlSeconds })` makes one access token for the
- * first-party client `nexgile-specs-agent`: audience `/mcp`, scope `specs:read` only, at most 15 minutes, no refresh
- * token. It goes through the person's grant for that client (made on first use, never shown in Connected apps and
- * never counted in their 50 live grants), so HND-01 sees an ordinary token of that person and checks their rights as
- * usual; HND-01's `CLIENT_TOOL_ALLOW_LIST` gives the client the read tools only. `revokeInternalAgentToken` ends it when
- * the chat turn ends.
+ * `issueInternalAgentToken({ userId, orgId, projectId, scopes, ttlSeconds, turn })` makes one access token for the
+ * first-party client `nexgile-specs-agent`: audience `/mcp`, scope `specs:read`, at most 15 minutes, no refresh token.
+ * It goes through the person's grant for that client (made on first use, never shown in Connected apps and never
+ * counted in their 50 live grants), so HND-01 sees an ordinary token of that person and checks their rights as usual.
+ * With AGT-2's `specs.agent_writes` on, a turn's token also carries `specs:write` and is bound to its turn (the chat and
+ * the answer, stored with the token): HND-01's `CLIENT_TOOL_ALLOW_LIST` then gives the client the suggestions-only write
+ * tools as well, and the MCP server records what they make with source `agent` and the turn. A `specs:write` token
+ * without a turn is refused. `revokeInternalAgentToken` ends it when the chat turn ends.
  *
  * The token is never logged: callers pass it on to the runner only (as the per-chat source's credential). The organisation
  * and project are the turn's; a token carries no organisation access of its own (PLT-04 checks each call).
@@ -22,19 +24,21 @@ export { INTERNAL_AGENT_CLIENT_ID }
 
 /** The longest life of an internal agent token. */
 export const INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS = 15 * 60
-/** The only scopes an internal agent token may carry. */
-export const INTERNAL_AGENT_SCOPES: readonly OAuthScope[] = Object.freeze(['specs:read'] as OAuthScope[])
+/** The only scopes an internal agent token may carry (`specs:write` only with a turn, AGT-2). */
+export const INTERNAL_AGENT_SCOPES: readonly OAuthScope[] = Object.freeze(['specs:read', 'specs:write'] as OAuthScope[])
 const RESOURCE: OAuthResourcePath = '/mcp'
 
 export interface InternalAgentTokenInput {
   userId: string
   orgId: string
   projectId: string
-  /** `['specs:read']`; any other scope throws. */
+  /** `['specs:read']`, or `['specs:read', 'specs:write']` with `turn`; any other scope throws. */
   scopes: readonly string[]
   /** 1 to 900. */
   ttlSeconds: number
   now: Date
+  /** The chat turn the token is for (AGT-2): needed for `specs:write`, stored with the token. */
+  turn?: { chatId: string; messageId: string }
 }
 
 export interface InternalAgentToken {
@@ -64,21 +68,24 @@ export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenI
     throw new RangeError(`an internal agent token lives 1 to ${INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS} seconds`)
   }
   const scopes = OAUTH_SCOPES.filter((s) => input.scopes.includes(s))
-  if (scopes.length === 0 || input.scopes.some((s) => !INTERNAL_AGENT_SCOPES.includes(s as OAuthScope))) {
-    throw new RangeError('an internal agent token carries specs:read only')
+  if (!scopes.includes('specs:read') || input.scopes.some((s) => !INTERNAL_AGENT_SCOPES.includes(s as OAuthScope))) {
+    throw new RangeError('an internal agent token carries specs:read, and specs:write with a turn')
   }
+  if (scopes.includes('specs:write') && !input.turn) throw new RangeError('an internal agent token with specs:write needs its turn')
   const expiresAt = new Date(input.now.getTime() + input.ttlSeconds * 1000)
   return db.system(
     'oauth.verify',
     async (tx) => {
-      // The person's grant for the client: one live grant per person and client (made here, used for every turn)
+      // The person's grant for the client: one live grant per person and client (made here, used for every turn); a
+      // grant made before AGT-2 (specs:read) takes the client's scopes
       const [grant] = await tx.named('oauth.grant.internal_agent')<{ id: string }>`
         insert into oauth_grants (id, user_id, client_id, scopes, resources, created_at, last_used_at)
         values (${Bun.randomUUIDv7()}, ${input.userId}, ${INTERNAL_AGENT_CLIENT_ID}, ${textArray(INTERNAL_AGENT_SCOPES)}::text[], ${textArray([RESOURCE])}::text[], ${input.now}, ${input.now})
-        on conflict (user_id, client_id) where revoked_at is null do update set last_used_at = excluded.last_used_at
+        on conflict (user_id, client_id) where revoked_at is null do update set last_used_at = excluded.last_used_at, scopes = excluded.scopes
         returning id`
       if (!grant) throw new Error('the internal agent grant could not be made')
-      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt })
+      const turn = input.turn ? { orgId: input.orgId, chatId: input.turn.chatId, messageId: input.turn.messageId } : undefined
+      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt, ...(turn ? { agentChat: turn } : {}) })
       return { accessToken, expiresAt, grantId: grant.id, scopes: [...scopes] }
     },
     { name: 'oauth.internal_agent.issue' },

@@ -17,8 +17,11 @@ describe('chargeOf', () => {
     expect(chargeOf(call('add_comment'), 'c')).toEqual({ calls: 1, writes: 1 })
     expect(chargeOf([call('add_comment'), call('get_work_item', 2), { jsonrpc: '2.0', id: 3, method: 'ping' }], 'c')).toEqual({ calls: 2, writes: 1 })
     expect(chargeOf({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'c')).toEqual({ calls: 0, writes: 0 })
-    // the allow-list refuses the agent client's writes (the server answers them forbidden), so they are calls only
-    expect(chargeOf(call('add_comment'), SPECS_AGENT_CLIENT_ID)).toEqual({ calls: 1, writes: 0 })
+    // the allow-list refuses the agent client's writes without specs:write (the server answers them forbidden), so they
+    // are calls only; a chat turn's token with specs:write (AGT-2) writes
+    expect(chargeOf(call('add_comment'), SPECS_AGENT_CLIENT_ID, ['specs:read'])).toEqual({ calls: 1, writes: 0 })
+    expect(chargeOf(call('add_comment'), SPECS_AGENT_CLIENT_ID, ['specs:read', 'specs:write'])).toEqual({ calls: 1, writes: 1 })
+    expect(chargeOf(call('update_work_item_status'), SPECS_AGENT_CLIENT_ID, ['specs:read', 'specs:write'])).toEqual({ calls: 1, writes: 0 })
   })
 })
 

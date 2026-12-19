@@ -370,12 +370,37 @@ export async function issuePair(tx: Tx, i: IssueInput): Promise<IssuedPair> {
  * An access token alone, for one resource, in a family of its own (SAG-09's internal agent token: no refresh token,
  * so nothing can extend it). `expiresAt` is the caller's; the internal agent module keeps it within 15 minutes.
  */
-export async function issueAccessOnly(tx: Tx, i: { grantId: string; resource: OAuthResourcePath; scopes: readonly OAuthScope[]; now: Date; expiresAt: Date }): Promise<string> {
+export async function issueAccessOnly(
+  tx: Tx,
+  i: { grantId: string; resource: OAuthResourcePath; scopes: readonly OAuthScope[]; now: Date; expiresAt: Date; agentChat?: { orgId: string; chatId: string; messageId: string } },
+): Promise<string> {
   const accessToken = newCredential('access')
-  await tx.named('oauth.token.issue_access')`
-    insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at)
-    values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt})`
+  const turn = i.agentChat
+  if (!turn) {
+    await tx.named('oauth.token.issue_access')`
+      insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at)
+      values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt})`
+    return accessToken
+  }
+  await tx.named('oauth.token.issue_access_turn')`
+    insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, agent_chat_org_id, agent_chat_id, agent_chat_message_id)
+    values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt},
+            ${turn.orgId}::uuid, ${turn.chatId}::uuid, ${turn.messageId}::uuid)`
   return accessToken
+}
+
+/** The chat turn an internal agent token was issued for (AGT-2), or null for any other token. */
+export async function agentChatTurnOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; chatId: string; messageId: string } | null> {
+  const rows = await db.system(
+    'oauth.verify',
+    (tx) => tx.named('oauth.token.agent_chat')<{ orgId: string | null; chatId: string | null; messageId: string | null }>`
+      select t.agent_chat_org_id as "orgId", t.agent_chat_id as "chatId", t.agent_chat_message_id as "messageId"
+      from oauth_tokens t join oauth_grants g on g.id = t.grant_id
+      where t.token_hash = ${hash} and t.kind = 'access' and g.client_id = ${INTERNAL_AGENT_CLIENT_ID}`,
+    { name: 'oauth.token.agent_chat' },
+  )
+  const r = rows[0]
+  return r?.orgId && r.chatId && r.messageId ? { orgId: r.orgId, chatId: r.chatId, messageId: r.messageId } : null
 }
 
 /** The token endpoint's refusals (RFC 6749 §5.2, RFC 8707 `invalid_target`). */

@@ -11,6 +11,7 @@ import { actionsOfScopes } from '../authz/scopes.ts'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
 import { principalKey } from '../http/middleware/idempotency.ts'
 import type { SpecsActor } from '../specs/authz.ts'
+import { agentChatSourceRef, type AgentTurnRef } from './agent-turn.ts'
 
 /** The client id of a call made with a personal API token (audit details, the per-client allow-list). */
 export const API_TOKEN_CLIENT_ID = 'api_token'
@@ -96,7 +97,12 @@ export function historyClientNameOf(principal: Pick<McpPrincipal, 'clientName'>)
 /** The longest client name the history and comments keep (their `source_ref` columns hold 300). */
 export const HISTORY_CLIENT_NAME_MAX_CHARS = 200
 
-export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | null): SpecsActor {
+/**
+ * The actor of a call: the person through the MCP client (source `mcp`), or, for an Ask the agent turn's token
+ * (AGT-2, agent-turn.ts), the person who asked through their chat's agent (source `agent`, `agent-chat:<chat id>`).
+ */
+export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | null, turn: AgentTurnRef | null = null): SpecsActor {
+  if (turn) return { userId: principal.userId, source: 'agent', sourceRef: agentChatSourceRef(turn), scopes: specsScopesOf(principal) }
   const clientName = historyClientNameOf(principal)
   return { userId: principal.userId, source: 'mcp', sourceRef: sourceRefOf(principal, client), ...(clientName ? { clientName } : {}), scopes: specsScopesOf(principal) }
 }

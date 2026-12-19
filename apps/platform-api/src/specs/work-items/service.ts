@@ -101,10 +101,14 @@ async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'
 
 /**
  * The `source_ref` of a history row or comment an actor makes: for source `mcp`, the MCP client's name (HND-01), so
- * the history says "via Claude Code"; null otherwise (and for a client without a name, shown as "MCP").
+ * the history says "via Claude Code"; for an Ask the agent turn (AGT-2, source `agent`), its chat
+ * (`agent-chat:<chat id>`); null otherwise (and for a client without a name, shown as "MCP").
  */
-function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName'> | null | undefined, source: WorkItemEventSource | SpecsActor['source'] = actor?.source ?? 'system'): string | null {
-  return actor && actor.source === 'mcp' && source === 'mcp' ? (actor.clientName ?? null) : null
+function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName' | 'sourceRef'> | null | undefined, source: WorkItemEventSource | SpecsActor['source'] = actor?.source ?? 'system'): string | null {
+  if (!actor || actor.source !== source) return null
+  if (actor.source === 'mcp') return actor.clientName ?? null
+  if (actor.source === 'agent' && actor.sourceRef?.startsWith('agent-chat:')) return actor.sourceRef.slice(0, 300)
+  return null
 }
 
 type ItemVerb = 'specs.work_item.created' | 'specs.work_item.updated' | 'specs.work_item.canceled' | 'specs.work_item.restored' | 'specs.work_item.deleted'

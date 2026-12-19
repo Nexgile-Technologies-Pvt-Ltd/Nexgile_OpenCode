@@ -8,8 +8,10 @@
  * - The Specs tools: with `mcp`, the runner first asks `mcp.url` to `initialize` with the token (5 s). When it answers,
  *   the chat gets one source of its own, `specs-chat-<the chat id's last 12 hex digits>` (`type: 'mcp'`, HTTP,
  *   `authType: 'bearer'`), the token stored as its `source_bearer` credential, and a `permissions.json` whose
- *   `allowedMcpPatterns` let Explore mode call only tools named `list_…`, `get_…`, `read_…` and `search_…` (the app
- *   scopes them to `mcp__<slug>__`); the session's `enabledSourceSlugs` is that slug alone, so no other source joins.
+ *   `allowedMcpPatterns` let Explore mode call only tools named `list_…`, `get_…`, `read_…` and `search_…` and AGT-2's
+ *   suggestions-only write tools by exact name (`SPEC_AGENT_CHAT_WRITE_TOOLS`; the app scopes them to
+ *   `mcp__<slug>__`); files and commands stay read-only; the session's `enabledSourceSlugs` is that slug alone, so no
+ *   other source joins.
  *   When it does not answer, or without `mcp`, the session has no source, gets `promptWithoutTools`, and the events say
  *   `toolsUnreachable`.
  * - The session is kept for `idleMs` (30 minutes) after the turn: a follow-up gets `followUp` in it and its token

@@ -9,6 +9,7 @@ import type { McpConfig } from '../config.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
 import type { McpPrincipal } from './actor.ts'
+import type { AgentTurnRef } from './agent-turn.ts'
 import { messagesOf, writeToolsCalled } from './route.ts'
 
 export const MCP_GRANT_WINDOW_SECONDS = 3600
@@ -19,15 +20,23 @@ export interface GrantCharge {
   writes: number
 }
 
-/** The charge of a body: every `tools/call` message is a call; a write tool the client may call is also a write. */
-export function chargeOf(body: unknown, clientId: string): GrantCharge {
+/**
+ * The charge of a body: every `tools/call` message is a call; a write tool the client may call (with `scopes`, as its
+ * token's scopes allow) is also a write.
+ */
+export function chargeOf(body: unknown, clientId: string, scopes?: readonly string[]): GrantCharge {
   let calls = 0
   for (const m of messagesOf(body)) if (typeof m === 'object' && m !== null && (m as { method?: unknown }).method === 'tools/call') calls++
-  return { calls, writes: writeToolsCalled(body, clientId).length }
+  return { calls, writes: writeToolsCalled(body, clientId, scopes).length }
 }
 
-/** Whose limits a request counts against: `grant:<grant id>`, or `token:<token id>` for a personal API token. */
-export function limitKeyOf(principal: McpPrincipal): string {
+/**
+ * Whose limits a request counts against: `grant:<grant id>`, `token:<token id>` for a personal API token, or
+ * `turn:<answer id>` for an Ask the agent turn's token (AGT-2: each turn has the limits a grant has, so one person's
+ * chats do not share them).
+ */
+export function limitKeyOf(principal: McpPrincipal, turn: Pick<AgentTurnRef, 'messageId'> | null = null): string {
+  if (turn) return `turn:${turn.messageId}`
   return principal.kind === 'oauth' ? `grant:${principal.grantId}` : `token:${principal.tokenId}`
 }
 

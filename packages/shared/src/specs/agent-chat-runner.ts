@@ -195,8 +195,24 @@ export function specAgentChatSourceSlug(chatId: string): string {
 }
 
 /**
- * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
- * app to `mcp__<slug>__`): only tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`).
- * HND-01's tool list for the client `nexgile-specs-agent` and the token's `specs:read` refuse the rest anyway.
+ * AGT-2: the write tools a chat's session may call, by their exact names: a suggestion, a comment thread on a document,
+ * a comment in a work item's discussion. Each only proposes or comments; a person decides. HND-01 answers them only for
+ * a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`, `link_pull_request` or
+ * `submit_feedback`.
  */
-export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = ['(?<=__)list_[a-z_]+$', '(?<=__)get_[a-z_]+$', '(?<=__)read_[a-z_]+$', '(?<=__)search_[a-z_]+$', '(?<=__)view_[a-z_]+$'];
+export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = ['suggest_spec_change', 'comment_on_document', 'add_comment'];
+
+/**
+ * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
+ * app to `mcp__<slug>__`): tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`), and
+ * the write tools of AGT-2 by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's
+ * scopes refuse the rest anyway.
+ */
+export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
+  '(?<=__)list_[a-z_]+$',
+  '(?<=__)get_[a-z_]+$',
+  '(?<=__)read_[a-z_]+$',
+  '(?<=__)search_[a-z_]+$',
+  '(?<=__)view_[a-z_]+$',
+  ...SPEC_AGENT_CHAT_WRITE_TOOLS.map((name) => `(?<=__)${name}$`),
+];

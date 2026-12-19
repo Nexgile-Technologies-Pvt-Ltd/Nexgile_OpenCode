@@ -3,15 +3,17 @@
  * `SPECS_MCP_TOOL_MODULES` that the client's allow-list keeps (client-tools.ts), then answers `tools/call` through them
  * (tools/define.ts). SAG-02 added its two read tools (`search_knowledge`, `read_knowledge_file`), SAG-05 its read tool
  * `list_feedback_themes` and its write tool `submit_feedback`, SPC-14 its read tool `search_specs`, KB-1 its read tool
- * `view_knowledge_image`; their names and
- * schemas are in `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
+ * `view_knowledge_image`; their names and schemas are in `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
+ * AGT-2 added `list_document_comments` and `comment_on_document`.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { allowedToolsOf } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
+import { commentOnDocumentTool } from './comment-on-document.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
 import { getWorkItemTool } from './get-work-item.ts'
 import { linkPullRequestTool } from './link-pull-request.ts'
+import { listDocumentCommentsTool } from './list-document-comments.ts'
 import { listFeedbackThemesTool } from './list-feedback-themes.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
@@ -26,7 +28,10 @@ import { updateWorkItemStatusTool } from './update-work-item-status.ts'
 import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
 import { whoamiTool } from './whoami.ts'
 
-/** The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool and SAG-05's two feedback tools, in the order `tools/list` names them. */
+/**
+ * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, SAG-05's two feedback tools
+ * and AGT-2's two document comment tools, in the order `tools/list` names them.
+ */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
   listProjectsTool,
@@ -39,15 +44,17 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readKnowledgeFileTool,
   viewKnowledgeImageTool,
   listFeedbackThemesTool,
+  listDocumentCommentsTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
   addCommentTool,
   suggestSpecChangeTool,
+  commentOnDocumentTool,
   submitFeedbackTool,
 ]
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
-  const allowed = allowedToolsOf(ctx.principal.clientId)
+  const allowed = allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
   for (const m of modules) if (allowed === null || allowed.includes(m.name)) m.register(server, deps, ctx)
   installToolCalls(
     server,

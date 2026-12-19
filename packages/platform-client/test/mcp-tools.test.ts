@@ -35,11 +35,13 @@ const VALID: Record<string, Record<string, unknown>> = {
   add_comment: { item: ITEM, body: 'Which branch?' },
   suggest_spec_change: { document: DOC, kind: 'replace', quote: { exact: 'old text' }, text: 'new text', note: 'clearer' },
   list_feedback_themes: { project: 'NEX', status: 'open' },
+  list_document_comments: { organisation: 'acme', document: DOC, status: 'all', limit: 100, cursor: 'next-page' },
+  comment_on_document: { document: DOC, quote: { exact: 'old text', prefix: 'the ', suffix: ' here' }, body: 'Is this still true? 🙂' },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("sixteen tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two and KB-1's one), snake_case, each read or write, with a title and a description", () => {
+  test("eighteen tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one and AGT-2's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -52,10 +54,12 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_knowledge_file',
       'view_knowledge_image',
       'list_feedback_themes',
+      'list_document_comments',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
       'suggest_spec_change',
+      'comment_on_document',
       'submit_feedback',
     ])
     for (const name of SPECS_MCP_TOOL_NAMES) {
@@ -118,6 +122,32 @@ describe('SPECS_MCP_TOOLS', () => {
     const comment = SPECS_MCP_TOOLS.add_comment.input
     expect(comment.safeParse({ item: ITEM, body: 'b'.repeat(SPECS_MCP_LIMITS.commentChars + 1) }).success).toBe(false)
     expect(comment.safeParse({ item: ITEM, body: '' }).success).toBe(false)
+  })
+
+  test('AGT-2: comment_on_document and list_document_comments limits', () => {
+    const c = SPECS_MCP_TOOLS.comment_on_document.input
+    const base = VALID.comment_on_document!
+    // without a quote the comment is on the whole document
+    expect(c.safeParse({ document: DOC, body: 'On the whole document' }).success).toBe(true)
+    expect(c.safeParse({ ...base, body: 'b'.repeat(SPECS_MCP_LIMITS.commentChars) }).success).toBe(true)
+    expect(c.safeParse({ ...base, body: 'b'.repeat(SPECS_MCP_LIMITS.commentChars + 1) }).success).toBe(false)
+    expect(c.safeParse({ ...base, body: '' }).success).toBe(false)
+    expect(c.safeParse({ ...base, body: ' \n\t ' }).success).toBe(false)
+    expect(c.safeParse({ ...base, body: 'bad\u0000body' }).success).toBe(false)
+    expect(c.safeParse({ ...base, body: 'two\nlines\tok' }).success).toBe(true)
+    expect(c.safeParse({ ...base, quote: { exact: '' } }).success).toBe(false)
+    expect(c.safeParse({ ...base, quote: { exact: 'x'.repeat(2001) } }).success).toBe(false)
+    expect(c.safeParse({ ...base, quote: { exact: 'a', suffix: 's'.repeat(65) } }).success).toBe(false)
+    expect(c.safeParse({ ...base, quote: { exact: 'a', other: 'x' } }).success).toBe(false)
+    expect(c.safeParse({ ...base, document: 'not-an-id' }).success).toBe(false)
+    const l = SPECS_MCP_TOOLS.list_document_comments.input
+    expect(l.safeParse({ document: DOC }).success).toBe(true)
+    for (const status of ['open', 'resolved', 'all']) expect(l.safeParse({ document: DOC, status }).success).toBe(true)
+    expect(l.safeParse({ document: DOC, status: 'deleted' }).success).toBe(false)
+    expect(l.safeParse({ document: DOC, limit: 0 }).success).toBe(false)
+    expect(l.safeParse({ document: DOC, limit: SPECS_MCP_LIMITS.commentThreadsPageMax + 1 }).success).toBe(false)
+    expect(l.safeParse({ document: DOC, cursor: '' }).success).toBe(false)
+    expect(l.safeParse({ document: DOC, cursor: 'c'.repeat(513) }).success).toBe(false)
   })
 
   test('keys, ids, projects and documents', () => {

@@ -1,11 +1,14 @@
 /**
  * `add_comment` (HND-01 step 4): a comment in an item's discussion through SPC-10's `addComment` with source `mcp`:
  * SPC-05's limits (4,000 characters, 30 a minute, 200 an item) and its credential check (`secret_found`, naming the
- * rule and never the value). Needs `specs.document.comment` (a Commenter or above, and `specs:write`).
+ * rule and never the value). Needs `specs.document.comment` (a Commenter or above, and `specs:write`). From an Ask the
+ * agent turn (AGT-2) it is the person's chat agent's comment (source `agent`, `agent-chat:<chat id>`), in the chat's
+ * project only (agent-turn.ts).
  */
 import { addComment } from '../../specs/work-items/service.ts'
 import { keyOf, readItem } from '../../specs/work-items/records.ts'
 import { getProject } from '../../specs/store.ts'
+import { checkTurnWrite } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, findOne, findVisibleItem, inOrg, itemUrl, organisationsOf } from './lookup.ts'
@@ -14,6 +17,7 @@ import { changeActorOf, workItemsContextOf } from './services.ts'
 export const addCommentTool = defineSpecsTool('add_comment', async (deps, input, ctx) => {
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const found = await findOne(deps, ctx, orgs, 'add_comment', `The work item ${input.item}`, (tx) => findVisibleItem(deps, tx, ctx.actor, input.item))
+  await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
   const out = await inOrg(deps, ctx, found.org, 'add_comment', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.comment', { projectId: found.hit.projectId })
     const comment = await addComment(tx, workItemsContextOf(deps, ctx), changeActorOf(ctx), found.hit.id, { body: input.body })

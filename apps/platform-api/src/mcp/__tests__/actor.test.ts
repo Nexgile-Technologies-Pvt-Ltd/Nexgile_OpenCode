@@ -34,6 +34,16 @@ describe('specsActorOf', () => {
     expect(actor).toMatchObject({ source: 'mcp', sourceRef: 'Claude Code', clientName: 'Claude Code' })
   })
 
+  test('AGT-2: a chat turn acts as the person with source agent and the chat as its reference, whatever the client said', () => {
+    const turn = { orgId: ORG, chatId: '0193a1b2-0000-7000-8000-00000000c4a7', messageId: '0193a1b2-0000-7000-8000-00000000a115' }
+    const actor = specsActorOf({ ...principal(), clientName: 'Nexgile Specs agent' }, { name: 'evil-client', version: '9' }, turn)
+    expect(actor).toMatchObject({ userId: USER, source: 'agent', sourceRef: `agent-chat:${turn.chatId}` })
+    expect(actor).not.toHaveProperty('clientName')
+    expect(JSON.stringify(actor)).not.toContain('evil-client')
+    // without a turn, the same principal is an MCP client
+    expect(specsActorOf({ ...principal(), clientName: 'Nexgile Specs agent' }, null, null)).toMatchObject({ source: 'mcp' })
+  })
+
   test('no name: the actor has no clientName', () => {
     expect(specsActorOf({ ...principal(), clientName: ' ' }, null)).not.toHaveProperty('clientName')
   })

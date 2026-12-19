@@ -1,0 +1,75 @@
+/**
+ * AGT-2: the forms of a quoted passage the write tools look for (quote-forms.ts): a client quotes the Markdown that
+ * read_spec_document shows, a document's text holds no Markdown marks.
+ */
+import { describe, expect, test } from 'bun:test'
+import { ApiError } from '../../http/errors.ts'
+import { firstFoundForm, quoteForms } from '../tools/quote-forms.ts'
+
+describe('quoteForms', () => {
+  test('as written, then without block markers, then also without bold and code marks', () => {
+    expect(quoteForms({ exact: '### Requirement 1: **Sign in** with `email`' }).map((f) => f.quote.exact)).toEqual([
+      '### Requirement 1: **Sign in** with `email`',
+      'Requirement 1: **Sign in** with `email`',
+      'Requirement 1: Sign in with email',
+    ])
+    expect(quoteForms({ exact: '1. WHEN a person asks\n2. THE SYSTEM SHALL' }).map((f) => f.quote.exact)).toEqual(['1. WHEN a person asks\n2. THE SYSTEM SHALL', 'WHEN a person asks\nTHE SYSTEM SHALL'])
+    for (const marker of ['- ', '* ', '+ ', '> ', '1) ', '- [ ] ', '- [x] ']) expect(quoteForms({ exact: `${marker}Item` }).map((f) => f.quote.exact)).toEqual([`${marker}Item`, 'Item'])
+  })
+
+  test('plain text has one form; marks in the middle of a line stay', () => {
+    expect(quoteForms({ exact: 'accept each link once' })).toEqual([{ quote: { exact: 'accept each link once' } }])
+    expect(quoteForms({ exact: 'a - b # c' }).map((f) => f.quote.exact)).toEqual(['a - b # c'])
+  })
+
+  test('the prefix, the suffix and a replacement go to the quote\'s level', () => {
+    const forms = quoteForms({ exact: '## Introduction', prefix: '# Title\n', suffix: '\n**Note**' }, '## Overview')
+    expect(forms).toEqual([
+      { quote: { exact: '## Introduction', prefix: '# Title\n', suffix: '\n**Note**' }, text: '## Overview' },
+      { quote: { exact: 'Introduction', prefix: 'Title\n', suffix: '\n**Note**' }, text: 'Overview' },
+      { quote: { exact: 'Introduction', prefix: 'Title\n', suffix: '\nNote' }, text: 'Overview' },
+    ])
+  })
+
+  test('leaves out a form that is empty, changes nothing or repeats one', () => {
+    expect(quoteForms({ exact: '## ' }).map((f) => f.quote.exact)).toEqual(['## '])
+    expect(quoteForms({ exact: '**' }).map((f) => f.quote.exact)).toEqual(['**'])
+    // the replacement equals the quote once the marks are gone: that form would change nothing
+    expect(quoteForms({ exact: '**Sign in**' }, 'Sign in').map((f) => f.quote.exact)).toEqual(['**Sign in**'])
+    expect(quoteForms({ exact: 'Same' }, 'Same')).toEqual([])
+  })
+})
+
+describe('firstFoundForm', () => {
+  const notFound = () => new ApiError('anchor_not_found', 'not there', { details: { reason: 'not_found' } })
+
+  test('tries the next form only when the passage is not found, and answers the first that is', async () => {
+    const tried: string[] = []
+    const out = await firstFoundForm(quoteForms({ exact: '### **Title**' }), async (f) => {
+      tried.push(f.quote.exact)
+      if (f.quote.exact !== 'Title') throw notFound()
+      return 'made'
+    })
+    expect(out).toBe('made')
+    expect(tried).toEqual(['### **Title**', '**Title**', 'Title'])
+  })
+
+  test('another refusal (ambiguous, forbidden, a credential) answers at once', async () => {
+    const tried: string[] = []
+    const err = await firstFoundForm(quoteForms({ exact: '### Title' }), async (f) => {
+      tried.push(f.quote.exact)
+      throw new ApiError('anchor_ambiguous')
+    }).catch((e: unknown) => e)
+    expect((err as ApiError).code).toBe('anchor_ambiguous')
+    expect(tried).toEqual(['### Title'])
+  })
+
+  test('none found: the first refusal answers; no form at all: anchor_not_found', async () => {
+    let n = 0
+    const err = await firstFoundForm(quoteForms({ exact: '### Title' }), async () => {
+      throw new ApiError('anchor_not_found', `refusal ${++n}`)
+    }).catch((e: unknown) => e)
+    expect((err as ApiError).message).toBe('refusal 1')
+    expect(((await firstFoundForm([], async () => 'x').catch((e: unknown) => e)) as ApiError).code).toBe('anchor_not_found')
+  })
+})

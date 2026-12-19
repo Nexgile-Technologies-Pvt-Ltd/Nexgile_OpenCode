@@ -73,8 +73,12 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   version_conflict: 'version_conflict',
   repository_not_connected: 'repository_not_connected',
   limit_reached: 'limit_reached',
-  // SPC-05's secret check, under the name the tools give it
+  // SPC-05's secret check, under the name the tools give it, and its mention checks (AGT-2: comment_on_document)
   secret_in_comment: 'secret_found',
+  mention_not_member: 'invalid_input',
+  too_many_mentions: 'invalid_input',
+  // a kill switch (SAG-01's specs.agent_drafting refuses the agent's suggestions, AGT-2)
+  feature_disabled: 'forbidden',
   // SAG-05's field limits of a feedback item (details name the field and the rule)
   invalid_feedback: 'invalid_input',
   // the organisation's own refusals (OPS-13 suspension, PLT-18 single sign-on)

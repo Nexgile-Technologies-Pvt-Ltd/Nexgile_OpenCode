@@ -9,7 +9,9 @@
  * 2. Scope: a `tools/call` of a write tool needs `specs:write`, otherwise 403 with `WWW-Authenticate: Bearer
  *    error="insufficient_scope", scope="specs:read specs:write", resource_metadata="…"` so the client can ask for more.
  *    An array body (older clients send batches, which the pinned SDK still accepts) is checked message by message. A
- *    tool the client's allow-list refuses is left to the server, which answers `forbidden`.
+ *    tool the client's allow-list refuses (for its token's scopes) is left to the server, which answers `forbidden`.
+ * 3.5 AGT-2: a `tools/call` with an Ask the agent turn's token reads the turn the token was issued for, so its writes
+ *    act as the person's chat agent (source `agent`, agent-turn.ts).
  * 2.5 The grant's (or token's) hourly limits (limits.ts): 429 with `Retry-After` before any tool runs.
  * 3. An `initialize` keeps its `clientInfo` `{ name, version }` on the grant or token (`last_client_info.mcpClient`);
  *    a `tools/call` reads it back, so the item history and the audit log name the client in a stateless server.
@@ -33,7 +35,7 @@ import { issuerOf } from '../modules/oauth/metadata.ts'
 import { toMcpAuthInfo } from '../modules/oauth/verify.ts'
 import { callerKeyOf, clientInfoOf, mcpTokenPrincipal, specsActorOf, type McpClientInfo, type McpPrincipal } from './actor.ts'
 import { newCallScope, toolCallRecorder } from './audit.ts'
-import { clientMayCall } from './client-tools.ts'
+import { clientMayCall, SPECS_AGENT_CLIENT_ID } from './client-tools.ts'
 import { jsonRpcErrorBody } from './errors.ts'
 import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
 import { createMcpMetrics, methodLabelOf } from './metrics.ts'
@@ -69,11 +71,11 @@ function calledTool(message: unknown): string | null {
  * The write tools `body` calls that need `specs:write` from this client: every message of an array body counts.
  * A tool the client's allow-list refuses is not listed (the server answers it `forbidden`).
  */
-export function writeToolsCalled(body: unknown, clientId: string): string[] {
+export function writeToolsCalled(body: unknown, clientId: string, scopes?: readonly string[]): string[] {
   const out: string[] = []
   for (const message of messagesOf(body)) {
     const name = calledTool(message)
-    if (name && isSpecsMcpToolName(name) && SPECS_MCP_TOOLS[name].access === 'write' && clientMayCall(clientId, name)) out.push(name)
+    if (name && isSpecsMcpToolName(name) && SPECS_MCP_TOOLS[name].access === 'write' && clientMayCall(clientId, name, scopes)) out.push(name)
   }
   return out
 }
@@ -127,12 +129,21 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
   /** Steps 2 to 4 for a parsed body. */
   async function answerMcp(
     ctx: RequestContext,
-    principal: McpPrincipal,
+    caller: McpPrincipal,
     tokenClient: McpClientInfo | null,
     body: unknown,
   ): Promise<{ body: Uint8Array; contentType: string; status: number }> {
     const meta = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
-    const writes = writeToolsCalled(body, principal.clientId)
+    // AGT-2: an Ask the agent turn's token acts as the person through their chat's agent (agent-turn.ts), and counts
+    // its hourly limits per turn rather than against the person's grant for the chat client. The chat client writes
+    // only within a turn: a token of it without one (none is issued; HND-06 refuses it) reads only.
+    const agentTurn =
+      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID ? ((await store.agentTurn?.(bearerToken(ctx.headers.get('authorization')) ?? '')) ?? null) : null
+    const principal: McpPrincipal =
+      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && caller.scopes.includes('specs:write')
+        ? { ...caller, scopes: caller.scopes.filter((s) => s !== 'specs:write') }
+        : caller
+    const writes = writeToolsCalled(body, principal.clientId, principal.scopes)
     if (writes.length > 0 && !principal.scopes.includes('specs:write')) {
       ctx.log.info('MCP write tool refused: the token has no specs:write', { event: 'mcp_insufficient_scope', tool: writes[0], ...callerLogFields(principal) })
       const record = toolCallRecorder(deps, metrics, { principal, client: null, meta, log: ctx.log })
@@ -144,12 +155,12 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       }
       throw insufficientScope(deps.config.publicUrl, writes, principal.kind)
     }
-    const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKeyOf(principal), chargeOf(body, principal.clientId), deps.now())
+    const messages = messagesOf(body)
+    const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKeyOf(principal, agentTurn), chargeOf(body, principal.clientId, principal.scopes), deps.now())
     if (over) {
       ctx.log.warn('Rate limit reached', { event: 'rate_limited', route: ctx.route.id, reason: over.limit, retry_after_s: over.retryAfter })
       throw over.error
     }
-    const messages = messagesOf(body)
     const init = messages.find((m) => isRequest(m, 'initialize')) as JsonRpcRequestLike | undefined
     let client: McpClientInfo | null = null
     if (init) {
@@ -164,7 +175,8 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
     }
     const server = createSpecsMcpServer(toolDeps, {
       principal,
-      actor: specsActorOf(principal, client),
+      actor: specsActorOf(principal, client, agentTurn),
+      agentTurn,
       client,
       requestId: ctx.requestId,
       meta,

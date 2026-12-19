@@ -23,6 +23,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
+import { turnCallerKey, type AgentTurnRef } from '../agent-turn.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -50,6 +51,8 @@ export interface McpToolContext {
   signal: AbortSignal
   /** Where the call acted (the organisation and project its lookups found): each call gets its own. */
   scope: McpCallScope
+  /** The Ask the agent turn of a `nexgile-specs-agent` token bound to one (AGT-2, agent-turn.ts); absent otherwise. */
+  agentTurn?: AgentTurnRef | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
   recordCall?: ToolCallRecorder
 }
@@ -95,7 +98,9 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
 
 /**
  * A tool module of one of `SPECS_MCP_TOOLS`. A write tool's call with a `requestId` runs once per grant (or personal
- * API token) and `requestId` (idempotency.ts): a retry gets the first answer.
+ * API token) and `requestId` (idempotency.ts): a retry gets the first answer. AGT-2: an Ask the agent turn's
+ * `requestId`s are its own (`turnCallerKey`): the chat's grant is the person's for every turn, and a model that numbers
+ * its requests from 1 again in the next turn must not get the last turn's answer back.
  */
 export function defineSpecsTool<N extends SpecsMcpToolName>(name: N, handler: ToolHandler<N>): SpecsMcpToolModule {
   return {
@@ -107,7 +112,7 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(name: N, handler: To
         name,
         (input, call) => {
           const run = () => handler(deps, input as SpecsMcpToolInput<N>, call)
-          return write ? withRequestId(deps.app.idempotency, callerKeyOf(call.principal), name, input as Record<string, unknown>, run) : run()
+          return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), call.agentTurn ?? null), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
       )

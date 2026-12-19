@@ -1,0 +1,86 @@
+/**
+ * AGT-2.1: the per-client tool allow-list (client-tools.ts) for the Ask the agent chat's client `nexgile-specs-agent`:
+ * its read tools always, the suggestions-only write tools only with `specs:write` (a turn's token while
+ * `specs.agent_writes` is on), never a tool that decides; every other client keeps every tool its scopes allow.
+ * The server-side checks of each call (tools/list, tools/call, the scope challenge) are in scope-gate.test.ts; the
+ * calls against PostgreSQL in test/mcp-agent-writes.integration.ts.
+ */
+import { describe, expect, test } from 'bun:test'
+import { SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS } from '@nexgile/shared/specs/agent-chat-runner'
+import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../client-tools.ts'
+import { writeToolsCalled } from '../route.ts'
+
+const READ_WRITE = ['specs:read', 'specs:write']
+const READ = ['specs:read']
+const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
+const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
+
+describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {
+  test('may call the read tools and exactly suggest_spec_change, comment_on_document and add_comment', () => {
+    const allowed = [...allowedToolsOf(SPECS_AGENT_CLIENT_ID, READ_WRITE)!].sort()
+    expect(allowed).toEqual([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change'].sort())
+    expect(allowed.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual(['add_comment', 'comment_on_document', 'suggest_spec_change'])
+  })
+
+  test('never a tool that decides, whatever its scopes', () => {
+    for (const scopes of [READ_WRITE, READ, undefined]) {
+      for (const t of DECIDES) expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t, scopes)).toBe(false)
+    }
+    for (const t of DECIDES) expect(SPECS_AGENT_WRITE_TOOLS).not.toContain(t)
+  })
+
+  test('an unknown name or a name that only looks like a tool is not callable', () => {
+    for (const t of ['', 'add_comment ', 'ADD_COMMENT', 'add_comment_all', 'delete_spec', '__proto__', 'constructor', 'toString']) {
+      expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t, READ_WRITE)).toBe(false)
+    }
+  })
+})
+
+describe('the chat client with specs.agent_writes off (specs:read only)', () => {
+  test('may call the read tools only: the write tools leave its list', () => {
+    expect([...allowedToolsOf(SPECS_AGENT_CLIENT_ID, READ)!].sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+    for (const t of SPECS_MCP_WRITE_TOOLS) expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t, READ)).toBe(false)
+    // no scopes at all is the same as specs:read only
+    for (const t of SPECS_AGENT_WRITE_TOOLS) expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t, [])).toBe(false)
+  })
+})
+
+describe('a write tool still needs specs:write', () => {
+  test("a chat token without specs:write that calls a write tool is not challenged for more scope: the tool answers forbidden instead", () => {
+    // the route challenges only writes the client may call (more scope would not help the chat client)
+    expect(writeToolsCalled(call('add_comment'), SPECS_AGENT_CLIENT_ID, READ)).toEqual([])
+    expect(writeToolsCalled(call('add_comment'), SPECS_AGENT_CLIENT_ID, READ_WRITE)).toEqual(['add_comment'])
+    expect(writeToolsCalled([call('comment_on_document'), call('suggest_spec_change', 2), call('read_spec_document', 3)], SPECS_AGENT_CLIENT_ID, READ_WRITE)).toEqual(['comment_on_document', 'suggest_spec_change'])
+    expect(writeToolsCalled(call('update_work_item_status'), SPECS_AGENT_CLIENT_ID, READ_WRITE)).toEqual([])
+  })
+
+  test('another client is challenged for every write tool it calls without specs:write', () => {
+    for (const t of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(t), 'client-1', READ)).toEqual([t])
+  })
+})
+
+describe('the list itself', () => {
+  test('names only tools that exist, and allowListProblems names one that does not', () => {
+    expect(allowListProblems()).toEqual([])
+    expect(allowListProblems(SPECS_MCP_TOOL_NAMES.filter((t) => t !== 'comment_on_document'))).toEqual([`${SPECS_AGENT_CLIENT_ID}: comment_on_document is not a tool of the server`])
+  })
+
+  test('the read tools are reads and the write tools writes', () => {
+    for (const t of SPECS_AGENT_READ_TOOLS) expect(SPECS_MCP_TOOLS[t].access).toBe('read')
+    for (const t of SPECS_AGENT_WRITE_TOOLS) expect(SPECS_MCP_TOOLS[t].access).toBe('write')
+    expect(CLIENT_TOOL_ALLOW_LIST[SPECS_AGENT_CLIENT_ID]).toEqual([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS])
+  })
+
+  test("the runner's patterns allow the same write tools by exact name, and every read tool of the list", () => {
+    expect([...SPEC_AGENT_CHAT_WRITE_TOOLS].sort()).toEqual([...SPECS_AGENT_WRITE_TOOLS].sort())
+    const allowedByRunner = (tool: string) => SPEC_AGENT_CHAT_TOOL_PATTERNS.some((p) => new RegExp(p).test(`mcp__specs-chat-x__${tool}`))
+    for (const t of [...SPECS_AGENT_READ_TOOLS.filter((t) => t !== 'whoami'), ...SPECS_AGENT_WRITE_TOOLS]) expect(allowedByRunner(t)).toBe(true)
+    for (const t of DECIDES) expect(allowedByRunner(t)).toBe(false)
+  })
+
+  test('a client not on the list may call every tool (its scopes decide)', () => {
+    expect(allowedToolsOf('client-1', READ_WRITE)).toBeNull()
+    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(true)
+  })
+})

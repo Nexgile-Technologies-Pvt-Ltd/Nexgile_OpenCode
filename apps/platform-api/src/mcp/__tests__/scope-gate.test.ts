@@ -8,7 +8,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
-import { allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
+import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { insufficientScope, writeToolsCalled } from '../route.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from '../tools/define.ts'
 import { registerSpecsMcpTools } from '../tools/index.ts'
@@ -35,12 +35,15 @@ describe('writeToolsCalled', () => {
 
   test('a write tool the allow-list refuses is left to the server (forbidden), not the scope challenge', () => {
     expect(writeToolsCalled(call('update_work_item_status'), SPECS_AGENT_CLIENT_ID)).toEqual([])
-    expect(writeToolsCalled([call('add_comment'), call('get_work_item', 2)], SPECS_AGENT_CLIENT_ID)).toEqual([])
+    expect(writeToolsCalled(call('update_work_item_status'), SPECS_AGENT_CLIENT_ID, ['specs:read', 'specs:write'])).toEqual([])
+    // AGT-2: the chat's suggestions-only writes are the client's with specs:write only
+    expect(writeToolsCalled([call('add_comment'), call('get_work_item', 2)], SPECS_AGENT_CLIENT_ID, ['specs:read'])).toEqual([])
+    expect(writeToolsCalled([call('add_comment'), call('get_work_item', 2)], SPECS_AGENT_CLIENT_ID, ['specs:read', 'specs:write'])).toEqual(['add_comment'])
   })
 
   test('every write tool of SPECS_MCP_TOOLS is gated', () => {
     for (const name of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(name), 'c')).toEqual([name])
-    expect(SPECS_MCP_WRITE_TOOLS).toEqual(['update_work_item_status', 'link_pull_request', 'add_comment', 'suggest_spec_change', 'submit_feedback'])
+    expect(SPECS_MCP_WRITE_TOOLS).toEqual(['update_work_item_status', 'link_pull_request', 'add_comment', 'suggest_spec_change', 'comment_on_document', 'submit_feedback'])
   })
 })
 
@@ -80,22 +83,23 @@ describe('POST /mcp with a specs:read token', () => {
 })
 
 describe('CLIENT_TOOL_ALLOW_LIST', () => {
-  test('the specs agent client may call the read tools only, and the list names only tools that exist', () => {
+  test('the specs agent client may call the read tools, and with specs:write the suggestions-only writes; the list names only tools that exist', () => {
     expect(allowListProblems()).toEqual([])
-    const tools = CLIENT_TOOL_ALLOW_LIST[SPECS_AGENT_CLIENT_ID]!
-    expect([...tools].sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
-    for (const t of tools) expect(SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access).toBe('read')
-    for (const t of SPECS_MCP_WRITE_TOOLS) expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t)).toBe(false)
+    const reads = allowedToolsOf(SPECS_AGENT_CLIENT_ID, ['specs:read'])!
+    expect([...reads].sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+    for (const t of reads) expect(SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access).toBe('read')
+    for (const t of SPECS_MCP_WRITE_TOOLS) expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t, ['specs:read'])).toBe(false)
+    expect(CLIENT_TOOL_ALLOW_LIST[SPECS_AGENT_CLIENT_ID]!.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual(['add_comment', 'comment_on_document', 'suggest_spec_change'])
     for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('any-registered-client', t)).toBe(true)
   })
 
   test('tools/list of an allow-listed client holds only its tools, and a call of another answers forbidden', async () => {
     // Stub modules for every tool, so the test does not depend on which tools have landed.
     const modules = SPECS_MCP_TOOL_NAMES.map((name) => defineSpecsTool(name, async () => ({ result: {} as never, text: name })))
-    const listed = async (clientId: string) => {
+    const listed = async (clientId: string, scopes: string[] = ['specs:read', 'specs:write'], refused = 'update_work_item_status') => {
       const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
       const ctx: McpToolContext = {
-        principal: principal(['specs:read', 'specs:write'], clientId),
+        principal: principal(scopes, clientId),
         actor: { userId: 'u', source: 'mcp' },
         client: null,
         requestId: 'r',
@@ -107,16 +111,21 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
       registerSpecsMcpTools(server, {} as McpToolDeps, ctx, modules)
       const handlers = (server.server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers
       const list = (await handlers.get('tools/list')!({ method: 'tools/list', params: {} }, {})) as { tools: Array<{ name: string }> }
-      const forbidden = (await handlers.get('tools/call')!({ method: 'tools/call', params: { name: 'add_comment', arguments: {} } }, {})) as {
+      const forbidden = (await handlers.get('tools/call')!({ method: 'tools/call', params: { name: refused, arguments: {} } }, {})) as {
         isError?: boolean
         structuredContent?: { code: string }
       }
       return { names: list.tools.map((t) => t.name), forbidden }
     }
+    // a chat turn's token with specs:write (AGT-2): the read tools and the suggestions-only writes, never a status change
     const agent = await listed(SPECS_AGENT_CLIENT_ID)
-    expect(agent.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+    expect(agent.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change'].sort())
     expect(agent.forbidden.isError).toBe(true)
     expect(agent.forbidden.structuredContent?.code).toBe('forbidden')
+    // with specs:read only (specs.agent_writes off): the read tools, and add_comment answers forbidden
+    const reader = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment')
+    expect(reader.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+    expect(reader.forbidden.structuredContent?.code).toBe('forbidden')
     const other = await listed('client-1')
     expect(other.names.sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
   })

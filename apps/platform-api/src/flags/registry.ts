@@ -196,6 +196,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat (the send path, and the turn that streams)',
   },
   {
+    key: 'specs.agent_writes',
+    description:
+      "The Ask the agent chat writes as suggestions (AGT-2): while off, a chat turn's token reads only (specs:read), so the agent cannot suggest, comment or propose through its Specs tools, and a turn already running gets forbidden from them within 10 seconds; its answers still carry proposals a person applies by button, as before.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: "specs/agent-chat/turns.ts (the scope of a turn's token) and mcp/agent-turn.ts (each write of a turn's token)",
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',
