@@ -1,17 +1,21 @@
 /**
  * SAG-09's schemas and routes: what a person may send, what an answer may carry (citations that lead only to http(s)
- * addresses, proposals with their ids), and the seven routes' shapes.
+ * addresses, proposals with their ids), and the routes' shapes; EDT-1's changes of a chat across documents.
  */
 import { describe, expect, test } from 'bun:test'
 import {
+  AGENT_CHAT_DECIDE_CODES,
   AGENT_CHAT_ERROR_CODES,
   AGENT_CHAT_LIMITS,
+  AgentChatChanges,
   AgentChatCitation,
   AgentChatMessage,
   AgentChatProposal,
   AgentChatsQuery,
   ApplyAgentChatProposalBody,
   CreateAgentChatBody,
+  DecideAgentChatChangesBody,
+  DecideAgentChatChangesResult,
   ROUTES,
   SendAgentChatMessageBody,
   SPECS_AGENT_CHAT_ROUTES,
@@ -21,7 +25,7 @@ const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
 const AT = '2026-12-04T10:00:00.000Z'
 
 describe('the routes', () => {
-  test('eight organisation routes of a session, in ROUTES', () => {
+  test('ten organisation routes of a session, in ROUTES', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
@@ -32,6 +36,8 @@ describe('the routes', () => {
       ['specs.agentChats.cancel', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel', 200],
       ['specs.agentChats.delete', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId', 204],
       ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],
+      ['specs.agentChats.changes', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes', 200],
+      ['specs.agentChats.decideChanges', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide', 200],
     ])
     for (const r of routes) {
       expect({ id: r.id, auth: r.auth, scope: r.scope, inRoutes: (ROUTES as Record<string, unknown>)[r.id] === r }).toEqual({ id: r.id, auth: 'session', scope: 'org', inRoutes: true })
@@ -136,5 +142,61 @@ describe('an answer', () => {
     expect(AgentChatMessage.parse(message)).toEqual(message as never)
     expect(AgentChatMessage.safeParse({ ...message, errorCode: 'quota' }).success).toBe(false)
     expect([...AGENT_CHAT_ERROR_CODES]).toEqual(['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost'])
+  })
+})
+
+describe("EDT-1: a chat's changes across documents", () => {
+  const doc = {
+    documentId: ID,
+    specId: ID,
+    specSlug: 'login',
+    specName: 'Login',
+    kind: 'requirements',
+    name: null,
+    title: 'Requirements',
+    locked: false,
+    suggestions: { pending: 2, accepted: 1, rejected: 0, withdrawn: 0, outdated: 1 },
+    comments: 3,
+    firstChangeAt: AT,
+    lastChangeAt: AT,
+  }
+
+  test('the list: counts by status, never negative; at most 200 documents', () => {
+    const changes = { chatId: ID, documents: [doc], truncated: false, canDecide: true }
+    expect(AgentChatChanges.parse(changes)).toEqual(changes as never)
+    expect(AgentChatChanges.safeParse({ ...changes, documents: [{ ...doc, suggestions: { ...doc.suggestions, pending: -1 } }] }).success).toBe(false)
+    expect(AgentChatChanges.safeParse({ ...changes, documents: [{ ...doc, comments: 1.5 }] }).success).toBe(false)
+    expect(AgentChatChanges.safeParse({ ...changes, documents: [{ ...doc, kind: 'notes' }] }).success).toBe(false)
+    expect(AgentChatChanges.safeParse({ ...changes, extra: 1 }).success).toBe(false)
+    expect(AGENT_CHAT_LIMITS.changedDocuments).toBe(200)
+    expect(AgentChatChanges.safeParse({ ...changes, documents: Array.from({ length: 201 }, () => doc) }).success).toBe(false)
+  })
+
+  test('the decide body: accept or reject, every document or 1 to 200 named ones, nothing else', () => {
+    expect(DecideAgentChatChangesBody.safeParse({ decision: 'accept' }).success).toBe(true)
+    expect(DecideAgentChatChangesBody.safeParse({ decision: 'reject', documentIds: [ID] }).success).toBe(true)
+    expect(DecideAgentChatChangesBody.safeParse({ decision: 'withdraw' }).success).toBe(false)
+    expect(DecideAgentChatChangesBody.safeParse({}).success).toBe(false)
+    expect(DecideAgentChatChangesBody.safeParse({ decision: 'accept', documentIds: [] }).success).toBe(false)
+    expect(DecideAgentChatChangesBody.safeParse({ decision: 'accept', documentIds: ['not-an-id'] }).success).toBe(false)
+    expect(DecideAgentChatChangesBody.safeParse({ decision: 'accept', documentIds: Array.from({ length: 201 }, () => ID) }).success).toBe(false)
+    expect(DecideAgentChatChangesBody.safeParse({ decision: 'accept', suggestionIds: [ID] }).success).toBe(false)
+    const route = SPECS_AGENT_CHAT_ROUTES['specs.agentChats.decideChanges']
+    expect([route.maxBodyBytes, 'idempotency' in route ? route.idempotency : undefined]).toEqual([16_384, undefined])
+  })
+
+  test('the result: each document decided, refused or failed with a known code, and what was skipped and why', () => {
+    const result = {
+      decision: 'accept',
+      documents: [
+        { documentId: ID, outcome: 'decided', code: null, decided: [ID], skipped: [{ id: ID, reason: 'changed_after_proposal' }] },
+        { documentId: ID, outcome: 'refused', code: 'document_locked', decided: [], skipped: [] },
+        { documentId: ID, outcome: 'failed', code: 'unavailable', decided: [], skipped: [] },
+      ],
+    }
+    expect(DecideAgentChatChangesResult.parse(result)).toEqual(result as never)
+    expect([...AGENT_CHAT_DECIDE_CODES]).toEqual(['forbidden', 'document_locked', 'not_found', 'unavailable'])
+    expect(DecideAgentChatChangesResult.safeParse({ ...result, documents: [{ ...result.documents[1], code: 'quota' }] }).success).toBe(false)
+    expect(DecideAgentChatChangesResult.safeParse({ ...result, documents: [{ ...result.documents[0], skipped: [{ id: ID, reason: 'because' }] }] }).success).toBe(false)
   })
 })

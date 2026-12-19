@@ -4,7 +4,8 @@
  * name>"), when it was made, its before and after text and note, Accept and Reject; filters by author and source;
  * "Accept all from…" and "Reject all from…" (one bulk call, after a confirmation); a click on one shows it in the
  * document. Decided and outdated ones are listed under "Decided" with who and when. A drift check's link (SAG-06,
- * `?drift=<id>`) shows only that check's suggestions until "Show all"; its bulk decision names their ids.
+ * `?drift=<id>`) shows only that check's suggestions until "Show all"; its bulk decision names their ids. A document's
+ * link in an Ask the agent chat's Agent changes box (EDT-1, `?chat=<id>`) does the same for that chat's suggestions.
  *
  * The pending list is the page's records store (`records.ts`, shared with the marks' descriptions). It is read again
  * when a suggestion's marks leave the document (someone decided it, or its text was deleted and the server will call
@@ -33,6 +34,7 @@ import {
   bulkLabel,
   bulkOutcome,
   changedIds,
+  chatFilterOf,
   decidedWords,
   driftCheckName,
   filterOptions,
@@ -41,6 +43,7 @@ import {
   keptFilter,
   matches,
   NO_FILTER,
+  ofAgentChat,
   ofDriftCheck,
   shortText,
   sourceBadge,
@@ -87,6 +90,9 @@ export interface SuggestionsPanelViewProps {
   /** SAG-06: the drift check whose suggestions alone are shown (the address's `?drift=<id>`), with its name when known. */
   drift?: { id: string; name: string | null } | null
   onClearDrift?(): void
+  /** EDT-1: the Ask the agent chat whose suggestions alone are shown (the address's `?chat=<id>`). */
+  chat?: { id: string } | null
+  onClearChat?(): void
   onShow(id: string): void
   onDecide(id: string, decision: Decision): void
   /** A bulk decision on what the panel shows (`shownIds`: the ids listed, which a drift check's decision names). */
@@ -218,11 +224,13 @@ function Select({ id, label, value, onChange, children }: { id: string; label: s
 export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
   const { t } = useTranslation()
   const drift = props.drift ?? null
-  const shown = props.pending.filter((r) => matches(r, props.filter) && ofDriftCheck(r, drift?.id ?? null))
-  const filtered = props.filter.author !== null || props.filter.source !== null || drift !== null
+  const chat = props.chat ?? null
+  const shown = props.pending.filter((r) => matches(r, props.filter) && ofDriftCheck(r, drift?.id ?? null) && ofAgentChat(r, chat?.id ?? null))
+  const filtered = props.filter.author !== null || props.filter.source !== null || drift !== null || chat !== null
   const driftName = drift ? (drift.name ?? t('specs.suggestions.panel.thisDriftCheck')) : null
+  const linkName = driftName ?? (chat ? t('specs.suggestions.panel.thisChat') : null)
   const bulkText = (decision: Decision) =>
-    driftName !== null ? t(decision === 'accept' ? 'specs.suggestions.panel.acceptAllFrom' : 'specs.suggestions.panel.rejectAllFrom', { name: driftName, count: shown.length }) : bulkLabel(props.filter, decision, shown.length, props.options, t)
+    linkName !== null ? t(decision === 'accept' ? 'specs.suggestions.panel.acceptAllFrom' : 'specs.suggestions.panel.rejectAllFrom', { name: linkName, count: shown.length }) : bulkLabel(props.filter, decision, shown.length, props.options, t)
   return (
     <section className="flex flex-col gap-2" aria-labelledby="spec-suggestions-heading" aria-busy={props.busy || props.status === 'loading'} data-suggestions-panel="">
       <h2 id="spec-suggestions-heading" className="text-label-lg font-semibold">
@@ -255,6 +263,16 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           <span>{t('specs.suggestions.panel.driftShown', { name: driftName })}</span>
           {props.onClearDrift && (
             <SecondaryButton className="ml-auto h-7 px-2 text-label-sm" onClick={props.onClearDrift} data-suggestions-drift-clear="">
+              {t('specs.suggestions.panel.showAll')}
+            </SecondaryButton>
+          )}
+        </div>
+      )}
+      {chat !== null && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-border px-2 py-1 text-label-sm" data-suggestions-chat={chat.id}>
+          <span>{t('specs.suggestions.panel.chatShown')}</span>
+          {props.onClearChat && (
+            <SecondaryButton className="ml-auto h-7 px-2 text-label-sm" onClick={props.onClearChat} data-suggestions-chat-clear="">
               {t('specs.suggestions.panel.showAll')}
             </SecondaryButton>
           )}
@@ -424,6 +442,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const [decided, setDecided] = useState<Suggestion[]>([])
   const [filter, setFilter] = useState<PanelFilter>(NO_FILTER)
   const [driftId, setDriftId] = useState<string | null>(() => (typeof window === 'undefined' ? null : driftFilterOf(window.location.search)))
+  const [chatId, setChatId] = useState<string | null>(() => (typeof window === 'undefined' ? null : chatFilterOf(window.location.search)))
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState<Decision | null>(null)
@@ -524,7 +543,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const decideAll = useCallback(
     (decision: Decision, shownIds: readonly string[]) => {
       setConfirming(null)
-      const body = driftId !== null ? idsBulkBody(shownIds, decision) : bulkBody(shownFilter, decision)
+      const body = driftId !== null || chatId !== null ? idsBulkBody(shownIds, decision) : bulkBody(shownFilter, decision)
       void run(async () => {
         const result: DecideSuggestionsResult = await client.call('specs.suggestions.decide', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body })
         if (!alive.current) return
@@ -533,7 +552,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         setOutcome(bulkOutcome(result, decision))
       })
     },
-    [client, ctx.documentId, ctx.orgId, driftId, run, shownFilter],
+    [chatId, client, ctx.documentId, ctx.orgId, driftId, run, shownFilter],
   )
 
   return (
@@ -565,6 +584,14 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         // the address no longer names the drift check, so a reload shows everything too
         const url = new URL(window.location.href)
         url.searchParams.delete('drift')
+        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+      }}
+      chat={chatId === null ? null : { id: chatId }}
+      onClearChat={() => {
+        setChatId(null)
+        setConfirming(null)
+        const url = new URL(window.location.href)
+        url.searchParams.delete('chat')
         window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
       }}
       onShow={(id) => void showSuggestion(ctx.editor, id)}

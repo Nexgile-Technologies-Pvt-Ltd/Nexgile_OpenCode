@@ -146,6 +146,11 @@
  * TST-1: the test case routes and schemas (`specs-tests.ts`), which the web app's Tests tab uses, take the own code past
  * 300 KB minified and 74 KB gzip (306,851 and 75,276 on Linux before them, 317,990 and 77,363 with them). The budgets
  * are now 312 KB and 76 KB, which leaves room for TST-1.2's test case files and criterion texts.
+ *
+ * EDT-1: an agent chat's changes across documents (`specs.agentChats.changes` and `decideChanges`, with their schemas),
+ * which the chat's Agent changes box calls, add 1,719 bytes minified and 356 gzip (318,000 and 77,371 on Linux before
+ * them, 319,719 and 77,727 with them), past 312 KB. The budgets are now 314 KB and 77 KB, so that TST-1.2 keeps the room
+ * TST-1 left it.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -161,7 +166,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 312 * 1024, gzipBytes: 76 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 314 * 1024, gzipBytes: 77 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

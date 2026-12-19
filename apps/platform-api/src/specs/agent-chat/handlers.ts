@@ -12,6 +12,11 @@
  * step 7), cancel and delete 60 a minute, apply 60 an hour, per person; reads 600 a minute (specs' READS). Start and
  * send are behind the kill switch `specs.agent_chat` (OPS-16's `gates.routes`, and the service checks it again).
  * Audit rows are the module's own (`specs.agent_chat.*`, written with the change).
+ *
+ * EDT-1's chat changes (`changes.ts`): the list is a read (600 a minute); a decision across documents is 30 a minute
+ * per person, each document checked with the person's own `specs.suggestion.decide` and decided through SPC-04's bulk
+ * decision, whose activity and audit rows (`specs.suggestion.accepted|rejected`) it writes. Neither is behind the kill
+ * switch: deciding what the agent already suggested stays possible when chats are switched off.
  */
 import type { SPECS_AGENT_CHAT_ROUTES } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
@@ -20,8 +25,11 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { specsResolver } from '../authz.ts'
-import { actorOf, projectResource, READS, traceProject } from '../http.ts'
+import { specsCheckOf } from '../authz.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, traceProject } from '../http.ts'
+import { suggestionsEnv } from '../suggestions.ts'
 import { workItemsContext } from '../work-items/routes.ts'
+import { decideChatChanges, readChatChanges, type ChatChangesEnv } from './changes.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
 import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
@@ -33,6 +41,8 @@ export const AGENT_CHAT_SENDS: RateLimitRule = { key: 'user', limit: 20, windowS
 export const AGENT_CHAT_STREAMS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 export const AGENT_CHAT_CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 export const AGENT_CHAT_APPLIES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
+/** EDT-1: decisions on a chat's changes across documents. */
+export const AGENT_CHAT_DECIDES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
 /** Why a state-changing chat route writes no audit row of the binder's. */
 export const CHAT_AUDIT = 'chats are personal; their answers, applied proposals and deletion are audited by the module (specs.agent_chat.*)'
@@ -57,6 +67,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
   let own: AgentChatEnv | null = null
   const envOf = (): AgentChatEnv => configuredAgentChatEnv() ?? (own ??= agentChatEnvOf(deps))
   const streams = new AgentChatStreams({ db: deps.db, logger: deps.logger, connections: deps.metrics.specsAgentChatSseConnections })
+  let changesEnv: ChatChangesEnv | null = null
+  const changesEnvOf = (): ChatChangesEnv => (changesEnv ??= { db: deps.db, suggestions: suggestionsEnv(deps), check: specsCheckOf(deps), logger: deps.logger })
   deps.lifecycle.onShutdown('specs.agent_chat.streams', () => streams.close())
   return {
     'specs.agentChats.list': {
@@ -156,6 +168,34 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           workItems: workItemsContext(deps, ctx),
         })
         return { message: messageJson(applied.message), proposal: applied.proposal }
+      },
+    },
+
+    'specs.agentChats.changes': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { projectId, ...changes } = await readChatChanges(orgScope(ctx).tx, params.chatId, actorOf(ctx).userId)
+        traceProject(ctx, projectId)
+        return changes
+      },
+    },
+
+    'specs.agentChats.decideChanges': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_DECIDES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, ...result } = await decideChatChanges(changesEnvOf(), {
+          orgId: params.orgId,
+          chatId: params.chatId,
+          actor: actorOf(ctx),
+          decision: body.decision,
+          documentIds: body.documentIds,
+        })
+        traceProject(ctx, projectId)
+        return result
       },
     },
   }

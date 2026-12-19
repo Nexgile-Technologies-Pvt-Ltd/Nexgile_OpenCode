@@ -717,6 +717,24 @@ the same as a chat that is not there, to project members, admins and other organ
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
 | `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
+| `GET /agent-chats/:chatId/changes` | `specs.agentChats.changes` (`{ chatId, documents, truncated, canDecide }`) | EDT-1; at most 200 documents, the first changed first |
+| `POST /agent-chats/:chatId/changes/decide` `{ decision, documentIds? }` | `specs.agentChats.decideChanges` (`{ decision, documents }`) | EDT-1; 30 a minute; per document the person's own `specs.suggestion.decide` |
+
+- **A chat's changes** (EDT-1, `changes.ts`): the suggestions with source `agent` and `sourceRef.agentChatId` = the
+  chat (made by its agent through the Specs tools, AGT-2, or applied from its answers) and the comments its agent wrote,
+  found through two partial indexes (`0097_spec_agent_chat_changes_indexes.sql`). **changes** lists each document the
+  chat changed with its title, its spec's slug and name (null for a project document), whether it is approved, the
+  chat's suggestions by status and its comments (deleted comments, documents and specs left out), and whether the
+  person's role may decide (`canDecide`). **decideChanges** goes through each document with pending suggestions of the
+  chat (or each one of `documentIds`, in the list's order) on its own: the person's `specs.suggestion.decide` there
+  (else `refused` / `forbidden`, nothing changed), then SPC-04's bulk decision of the chat's pending suggestions there
+  (`decideSuggestions` with `agentChatId`; one server change, all or nothing). Each entry says `decided` (with the ids
+  decided and skipped: `changed_after_proposal` for a suggestion someone typed in since), `refused` (`forbidden`,
+  `document_locked` for an approved document, `not_found` for a document the chat did not change or one deleted
+  meanwhile) or `failed` (`unavailable`: that document's change was not stored, its suggestions are pending). One
+  document's refusal or failure never stops the next. The activity and audit rows are the bulk decision's
+  (`specs.suggestion.accepted|rejected`). Neither route is behind the kill switch `specs.agent_chat`: what the agent
+  already suggested can still be decided when chats are off.
 
 - **The context** (AGT-1, context.ts): what the agent reads first. `AgentChatContext` is `{ kind: 'document', documentId,
   headingId? }`, `{ kind: 'workItem', itemId }`, `{ kind: 'feedbackItem', itemId }`, `{ kind: 'theme', themeId }`,

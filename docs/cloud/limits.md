@@ -176,7 +176,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.activity.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/activity) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.agentChats.apply` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.cancel` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/cancel) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.changes` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-1 |
 | `specs.agentChats.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.decideChanges` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-1 |
 | `specs.agentChats.delete` (DELETE /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.events` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.get` (GET /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
@@ -566,6 +568,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.create` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
+| A request body of `specs.agentChats.decideChanges` | request | 16 KiB | — | 413 `payload_too_large` | EDT-1 |
 | A request body of `specs.agentChats.send` | request | 64 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentJobs.create` | request | 32 KiB | — | 413 `payload_too_large` | SAG-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
@@ -717,6 +720,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Ask the agent answers streaming | chat | 1 | at once | 409 `turn_in_progress` | SAG-09 |
 | Ask the agent answer streams open | person, per instance | 5 | at once | 429 `rate_limited` (`details.limit`: `agent_chat_streams`) | SAG-09 |
 | Messages of an Ask the agent chat (questions and answers) | chat | 200 | — | 409 `chat_full`: start a new chat | SAG-09 |
+| Documents an Ask the agent chat's changes list, and one decision on them goes through | chat | 200 | — | the first changed are listed (`truncated: true`) and decided; 400 `validation_failed` for more `documentIds` | EDT-1 |
 | A question to Ask the agent | message | 4,000 characters | — | 400 `validation_failed` | SAG-09 |
 | An Ask the agent chat kept without use | chat | 180 days (`SPECS_AGENT_CHAT_RETENTION_DAYS`) | — | the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) | SAG-09 |
 | Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |

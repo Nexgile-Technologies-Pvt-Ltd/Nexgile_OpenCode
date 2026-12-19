@@ -426,6 +426,10 @@ The base tables:
   `spec_search_chunks` hold the target and object type `test_case`, and `spec_search` find a case by its key
   (`TC-2`). Everything goes with its project and organisation; a person's ids become null when the person is deleted.
   Expand only.
+- `0097_spec_agent_chat_changes_indexes.sql` (EDT-1, `-- migrate: no-transaction`) builds two partial indexes
+  concurrently, on `(org_id, source_ref->>'agentChatId', document_id)` of `spec_suggestions` and on
+  `(org_id, source_ref->>'agentChatId')` of `spec_comments`, both `where source = 'agent'`: an Ask the agent chat's
+  suggestions and comments across documents (its Agent changes box). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -24,7 +24,7 @@
  *   so a change that cannot be stored leaves the record `pending` and the document as it was (503 `unavailable`,
  *   which the panel shows as `specs.suggestions.errors.notApplied` with Retry).
  * - `decideSuggestions` (`POST …/suggestions/decide`): up to 500 of a document's pending suggestions, by ids, author or
- *   source, in one server change, all or none. A bulk accept leaves out a program's suggestion whose marked text is no
+ *   source (or, for EDT-1's chat changes, an Ask the agent chat), in one server change, all or none. A bulk accept leaves out a program's suggestion whose marked text is no
  *   longer the text it proposed (`skipped`, `changed_after_proposal`; it can be accepted on its own), and ones whose
  *   text is gone (`outdated`).
  * - Notifications (PLT-12 through `SpecsNotifier`, in the decision's transaction, ids only): the author is told of a
@@ -898,6 +898,8 @@ export interface BulkDecision {
   ids?: readonly string[] | undefined
   authorUserId?: string | undefined
   source?: SuggestionSource | undefined
+  /** EDT-1: only the agent's suggestions of this Ask the agent chat (`source: 'agent'`, `sourceRef.agentChatId`). */
+  agentChatId?: string | undefined
 }
 
 export interface BulkResult {
@@ -919,6 +921,7 @@ async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Pro
       and (${ids}::uuid[] is not null or s.status = 'pending')
       and (${input.authorUserId ?? null}::uuid is null or s.author_user_id = ${input.authorUserId ?? null}::uuid)
       and (${input.source ?? null}::text is null or s.source = ${input.source ?? null}::text)
+      and (${input.agentChatId ?? null}::text is null or (s.source = 'agent' and s.source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
     order by s.created_at, s.id
     limit ${SUGGESTION_LIMITS.bulkMax + 1}
     for update of s`
@@ -1060,6 +1063,7 @@ async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, 
           and (${ids}::uuid[] is null or id = any(${ids}::uuid[]))
           and (${input.authorUserId ?? null}::uuid is null or author_user_id = ${input.authorUserId ?? null}::uuid)
           and (${input.source ?? null}::text is null or source = ${input.source ?? null}::text)
+          and (${input.agentChatId ?? null}::text is null or (source = 'agent' and source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
         order by created_at, id limit 1`
       const row = first[0] ? await readRow(tx, first[0].id) : null
       if (!row) return

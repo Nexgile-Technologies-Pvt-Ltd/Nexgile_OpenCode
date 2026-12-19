@@ -1,6 +1,7 @@
 /**
  * What the Suggestions panel shows (SPC-04 step 7), without React: the source badges, pending suggestions in document
- * order, the author and source filters, and the bodies and labels of "Accept all from…" and "Reject all from…".
+ * order, the author and source filters, a drift check's (SAG-06, `?drift=`) and an agent chat's (EDT-1, `?chat=`)
+ * filter from the address, and the bodies and labels of "Accept all from…" and "Reject all from…".
  */
 import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsResult, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
@@ -101,7 +102,23 @@ export function ofDriftCheck(record: Pick<Suggestion, 'source' | 'sourceRef'>, d
   return driftCheckId === null || (record.source === 'automation' && record.sourceRef.driftCheckId === driftCheckId)
 }
 
-/** The body of a bulk decision on one drift check's suggestions: their ids (at most the bulk limit). */
+const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * EDT-1: the Ask the agent chat whose suggestions the spec page's address asks for (`?chat=<id>`, a document's link in
+ * the chat's Agent changes box); null without one or for a value that is not an id.
+ */
+export function chatFilterOf(search: string): string | null {
+  const value = new URLSearchParams(search).get('chat')
+  return value && CHAT_ID.test(value) ? value.toLowerCase() : null
+}
+
+/** Whether a suggestion is one of the agent chat `?chat=<id>` names (every one without a chat). */
+export function ofAgentChat(record: Pick<Suggestion, 'source' | 'sourceRef'>, chatId: string | null): boolean {
+  return chatId === null || (record.source === 'agent' && record.sourceRef.agentChatId?.toLowerCase() === chatId)
+}
+
+/** The body of a bulk decision on one drift check's (or agent chat's) suggestions: their ids (at most the bulk limit). */
 export function idsBulkBody(ids: readonly string[], decision: 'accept' | 'reject'): DecideSuggestionsBody {
   return { decision, ids: ids.slice(0, SUGGESTION_LIMITS.bulkMax) }
 }

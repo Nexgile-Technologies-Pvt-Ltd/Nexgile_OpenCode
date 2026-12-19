@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { bulkBody, bulkLabel, bulkOutcome, changedIds, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, NO_FILTER, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, NO_FILTER, ofAgentChat, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { SuggestionsPanelView, withMarks, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
 const BEN = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -325,5 +325,48 @@ describe('a drift check\'s suggestions (SAG-06)', () => {
     expect([...items(markup).keys()]).toEqual([])
     expect(textOf(markup)).toContain('Showing the suggestions of this drift check only.')
     expect(markup).not.toContain('data-suggestions-bulk=')
+  })
+})
+
+describe('an agent chat\'s suggestions (EDT-1, a document\'s link in the chat\'s Agent changes box)', () => {
+  const CHAT = '01a2273d-97a2-7000-9e62-0000000000c1'
+  const OTHER_CHAT = '01a2273d-97a2-7000-9e62-0000000000c2'
+  const fromChat = (n: number, chat = CHAT) => record(n, { source: 'agent', authorUserId: ANN, authorName: 'Ann Owner', sourceRef: { agentChatId: chat, agentChatMessageId: id(90 + n) } })
+  const pending = [record(1), fromChat(6), fromChat(7), fromChat(8, OTHER_CHAT), EVERY_SOURCE[1]!]
+
+  test('?chat=<id> is read from the address when it is an id; anything else is no filter', () => {
+    expect(chatFilterOf(`?chat=${CHAT}`)).toBe(CHAT)
+    expect(chatFilterOf(`?drift=x&chat=${CHAT.toUpperCase()}`)).toBe(CHAT)
+    for (const search of ['', '?chat=', '?chat=abc', `?chat=${CHAT}x`, `?chat=${CHAT.slice(1)}`, '?chat=%3Cscript%3E', `?other=${CHAT}`]) expect(chatFilterOf(search)).toBeNull()
+  })
+
+  test('it keeps that chat\'s agent suggestions only (not another chat\'s, an agent run\'s, or a person\'s that copied the field); its bulk decision names their ids', () => {
+    expect(pending.filter((r) => ofAgentChat(r, CHAT)).map((r) => r.id)).toEqual([id(6), id(7)])
+    expect(pending.filter((r) => ofAgentChat(r, null))).toHaveLength(pending.length)
+    expect(ofAgentChat(record(9, { sourceRef: { agentChatId: CHAT } }), CHAT)).toBe(false)
+    expect(ofAgentChat(fromChat(10, CHAT.toUpperCase()), CHAT)).toBe(true)
+    expect(idsBulkBody([id(6), id(7)], 'reject')).toEqual({ decision: 'reject', ids: [id(6), id(7)] })
+  })
+
+  test('the panel says so with Show all, and the bulk buttons count and name the chat\'s suggestions', () => {
+    const view = (confirming: 'accept' | null) => render(<SuggestionsPanelView {...props({ pending, options: filterOptions(pending, t), confirming, chat: { id: CHAT }, onClearChat: () => undefined })} />)
+    const markup = view(null)
+    expect([...items(markup).keys()]).toEqual([id(6), id(7)])
+    expect(textOf(markup)).toContain('Showing the suggestions of one agent chat only.')
+    expect(textOf(markup)).toContain('Accept all from this agent chat (2) Reject all from this agent chat (2)')
+    expect(markup).toContain(`data-suggestions-chat="${CHAT}"`)
+    expect(markup).toContain('data-suggestions-chat-clear')
+    expect(textOf(view('accept'))).toContain('Accept these 2 suggestions?')
+    // with the author filter too, both apply
+    const both = render(<SuggestionsPanelView {...props({ pending, options: filterOptions(pending, t), filter: { author: 'nobody', source: null }, chat: { id: CHAT } })} />)
+    expect([...items(both).keys()]).toEqual([])
+    expect(textOf(both)).toContain(t('specs.suggestions.panel.noneShown'))
+  })
+
+  test('a chat whose suggestions here are all decided lists none and offers no bulk decision', () => {
+    const markup = render(<SuggestionsPanelView {...props({ pending: [record(1)], options: filterOptions([record(1)], t), chat: { id: CHAT } })} />)
+    expect([...items(markup).keys()]).toEqual([])
+    expect(markup).not.toContain('data-suggestions-bulk=')
+    expect(markup).not.toContain('data-suggestions-chat-clear')
   })
 })

@@ -48,6 +48,24 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - If a decision could not be applied, the panel says "This change could not be applied. Try again." with **Retry**.
   Nothing was changed: all the suggestions of that decision are still pending.
 
+## From an agent chat
+
+The suggestions and comments an **Ask the agent** chat makes in the project's documents carry the chat on their badge.
+Two routes of the chat (EDT-1; its owner only, like the chat) look at them across documents:
+
+- `GET /api/v1/orgs/:orgId/agent-chats/:chatId/changes` lists every document the chat changed, the first changed
+  first: its title and spec, whether it is approved, the chat's suggestions by status (pending, accepted, rejected,
+  withdrawn, outdated) and the comments its agent wrote; and whether your role may accept and reject (`canDecide`).
+- `POST /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide` with `{ "decision": "accept" }` or `"reject"`, and
+  optionally `documentIds`, decides the chat's pending suggestions document by document, with the same rules as the
+  panel's **Accept all**: Editors and above, all or nothing in each document, and a suggestion someone typed in after
+  the agent proposed it is left pending and reported as changed. Each document answers on its own: decided, refused
+  (your role cannot decide there, the document is approved, or it is gone) or failed (try again; nothing changed in it).
+
+A document's link from the chat opens it with the Suggestions panel showing only that chat's suggestions
+(`?chat=<chat id>`): "Showing the suggestions of one agent chat only." **Accept all from this agent chat** and
+**Reject all from this agent chat** decide those; **Show all** shows every pending suggestion again.
+
 ## Notifications
 
 - When someone accepts or rejects your suggestion, you get a notification (in the inbox, and by email unless you turned

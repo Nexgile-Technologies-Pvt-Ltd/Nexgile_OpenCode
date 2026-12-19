@@ -11,6 +11,8 @@
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/cancel                       specs.agentChats.cancel   the owner
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.delete   the owner (204)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with specs.document.suggest or specs.workItem.write
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/changes                      specs.agentChats.changes  the owner (EDT-1)
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide               specs.agentChats.decideChanges  the owner, per document with specs.suggestion.decide (EDT-1)
  *
  * Chats are personal: nobody else, not even an Admin, can list, open, stream or apply another person's chat (404).
  *
@@ -19,13 +21,19 @@
  * (`AgentChatMessageContext`, a document's with the passage the person selected), since the person moves between pages
  * during a chat; `context: null` asks without one. The platform checks that the person may read the target (404
  * otherwise, a forged one alike) and puts it first in the prompt, inside its `<untrusted_…>` tag.
+ *
+ * EDT-1: a chat's changes are the suggestions (`source: 'agent'`, `sourceRef.agentChatId`) and comments its agent made
+ * in the project's documents, and the ones the person applied from its answers. **changes** lists each document with
+ * its counts; **decideChanges** accepts or rejects the pending ones across documents, each document through SPC-04's
+ * bulk decision (all or nothing in that document; a suggestion someone typed in since is left pending and reported).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
 import { AgentJobSelection } from './specs-agent-jobs.ts'
-import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
+import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES } from './specs-work-items.ts'
+import { SpecDocumentKindSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -50,6 +58,8 @@ export const AGENT_CHAT_LIMITS = {
   citationsPerMessage: 100,
   /** Characters of a work item's purpose an agent proposes. */
   workItemPurposeChars: 4000,
+  /** EDT-1: documents one chat's changes list (the first changed first), and one decision goes through. */
+  changedDocuments: 200,
 } as const
 
 export const AGENT_CHAT_MESSAGE_ROLES = ['person', 'agent'] as const
@@ -314,6 +324,77 @@ export type AgentChatDeltaEvent = z.infer<typeof AgentChatDeltaEvent>
 export const AgentChatDoneEvent = z.strictObject({ message: AgentChatMessage })
 export type AgentChatDoneEvent = z.infer<typeof AgentChatDoneEvent>
 
+/** EDT-1: what a chat's agent changed in one document, for the Agent changes box. */
+export const AgentChatChangedDocument = z.strictObject({
+  documentId: Id,
+  /** The spec, its slug and name, for the link; null for a project document (product, steering, system design). */
+  specId: Id.nullable(),
+  specSlug: z.string().max(200).nullable(),
+  specName: z.string().max(200).nullable(),
+  kind: SpecDocumentKindSchema,
+  /** A project document's name (its file); null for a spec's document. */
+  name: z.string().max(64).nullable(),
+  title: z.string().max(200),
+  /** Approved (SPC-07): a decision there may be refused with `document_locked`. */
+  locked: z.boolean(),
+  /** The chat's suggestions in the document by status. */
+  suggestions: z.strictObject({
+    pending: z.number().int().min(0),
+    accepted: z.number().int().min(0),
+    rejected: z.number().int().min(0),
+    withdrawn: z.number().int().min(0),
+    outdated: z.number().int().min(0),
+  }),
+  /** The comments the chat's agent wrote in the document (deleted ones not counted). */
+  comments: z.number().int().min(0),
+  firstChangeAt: Timestamp,
+  lastChangeAt: Timestamp,
+})
+export type AgentChatChangedDocument = z.infer<typeof AgentChatChangedDocument>
+
+export const AgentChatChanges = z.strictObject({
+  chatId: Id,
+  /** The documents the chat changed, the first changed first; deleted documents and specs are left out. */
+  documents: z.array(AgentChatChangedDocument).max(AGENT_CHAT_LIMITS.changedDocuments),
+  /** More documents than listed. */
+  truncated: z.boolean(),
+  /** Whether the person's role in the project may accept and reject suggestions (`specs.suggestion.decide`). */
+  canDecide: z.boolean(),
+})
+export type AgentChatChanges = z.infer<typeof AgentChatChanges>
+
+/** Accept or reject the chat's pending suggestions, in these documents or in every document it changed. */
+export const DecideAgentChatChangesBody = z.strictObject({
+  decision: z.enum(['accept', 'reject']),
+  documentIds: z.array(Id).min(1).max(AGENT_CHAT_LIMITS.changedDocuments).optional(),
+})
+export type DecideAgentChatChangesBody = z.input<typeof DecideAgentChatChangesBody>
+
+/**
+ * Why nothing was decided in a document: `forbidden` (the person's role cannot decide there), `document_locked` (an
+ * approved document), `not_found` (not a document the chat changed, or deleted meanwhile), `unavailable` (the change
+ * could not be stored; every suggestion there is still pending).
+ */
+export const AGENT_CHAT_DECIDE_CODES = ['forbidden', 'document_locked', 'not_found', 'unavailable'] as const
+export type AgentChatDecideCode = (typeof AGENT_CHAT_DECIDE_CODES)[number]
+
+export const AgentChatDocumentDecision = z.strictObject({
+  documentId: Id,
+  outcome: z.enum(['decided', 'refused', 'failed']),
+  code: z.enum(AGENT_CHAT_DECIDE_CODES).nullable(),
+  /** The suggestions decided, and the ones left as they were with why (SPC-04's bulk decision). */
+  decided: z.array(Id).max(SUGGESTION_LIMITS.bulkMax),
+  skipped: z.array(z.strictObject({ id: Id, reason: z.enum(BULK_SKIP_REASONS) })).max(SUGGESTION_LIMITS.bulkMax),
+})
+export type AgentChatDocumentDecision = z.infer<typeof AgentChatDocumentDecision>
+
+export const DecideAgentChatChangesResult = z.strictObject({
+  decision: z.enum(['accept', 'reject']),
+  /** One entry per document with pending suggestions of the chat (or named in `documentIds`), in the list's order. */
+  documents: z.array(AgentChatDocumentDecision).max(AGENT_CHAT_LIMITS.changedDocuments),
+})
+export type DecideAgentChatChangesResult = z.infer<typeof DecideAgentChatChangesResult>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
 
@@ -404,5 +485,25 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     scope: 'org',
     idempotency: 'supported',
     maxBodyBytes: 1024,
+  }),
+  'specs.agentChats.changes': defineRoute({
+    id: 'specs.agentChats.changes',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/changes',
+    params: ChatParams,
+    response: AgentChatChanges,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.decideChanges': defineRoute({
+    id: 'specs.agentChats.decideChanges',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide',
+    params: ChatParams,
+    body: DecideAgentChatChangesBody,
+    response: DecideAgentChatChangesResult,
+    auth: 'session',
+    scope: 'org',
+    maxBodyBytes: 16_384,
   }),
 } as const
