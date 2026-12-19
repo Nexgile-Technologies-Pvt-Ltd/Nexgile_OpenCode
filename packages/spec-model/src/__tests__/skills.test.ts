@@ -45,7 +45,7 @@ describe('categories and limits', () => {
     expect(MAX_SKILL_DESCRIPTION_CHARS).toBe(1024);
     expect(MAX_SKILLS_PER_PROJECT).toBe(200);
     expect(MAX_SKILL_BYTES).toBe(MAX_PROJECT_DOC_BYTES);
-    expect([...SKILL_ISSUES]).toEqual(['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid']);
+    expect([...SKILL_ISSUES]).toEqual(['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid', 'rules_unknown']);
   });
 });
 
@@ -58,7 +58,7 @@ describe('the starter Markdown', () => {
   });
 
   it('reads back as written, and as a SKILL.md the desktop reads (name and description)', () => {
-    expect(readSkillFrontMatter(md)).toEqual({ name: 'write-api-errors', description: 'How we word "API errors": read it first.', category: 'design', problem: null });
+    expect(readSkillFrontMatter(md)).toEqual({ name: 'write-api-errors', description: 'How we word "API errors": read it first.', category: 'design', rules: null, problem: null });
     const steering = parseSteeringContent(md);
     expect({ name: steering.name, description: steering.description, warning: steering.warning }).toEqual({ name: 'write-api-errors', description: 'How we word "API errors": read it first.', warning: undefined });
     expect(skillIssues(readSkillFrontMatter(md))).toEqual([]);
@@ -74,19 +74,19 @@ describe('the starter Markdown', () => {
 
 describe('the front matter reader', () => {
   it('reads no front matter as general, without a description', () => {
-    expect(readSkillFrontMatter('# Just text\n')).toEqual({ name: null, description: null, category: 'general', problem: null });
+    expect(readSkillFrontMatter('# Just text\n')).toEqual({ name: null, description: null, category: 'general', rules: null, problem: null });
   });
 
   it('keeps unknown keys out, and reads an unknown category as general and says so', () => {
-    const fm = readSkillFrontMatter('---\nname: a\ndescription: d\ncategory: Design\ninclusion: always\nrules: [x]\n---\nBody\n');
-    expect(fm).toEqual({ name: 'a', description: 'd', category: 'general', unknownCategory: 'Design', problem: null });
-    expect(Object.keys(fm).sort()).toEqual(['category', 'description', 'name', 'problem', 'unknownCategory']);
+    const fm = readSkillFrontMatter('---\nname: a\ndescription: d\ncategory: Design\ninclusion: always\nowner: [x]\n---\nBody\n');
+    expect(fm).toEqual({ name: 'a', description: 'd', category: 'general', unknownCategory: 'Design', rules: null, problem: null });
+    expect(Object.keys(fm).sort()).toEqual(['category', 'description', 'name', 'problem', 'rules', 'unknownCategory']);
     expect(skillIssues(fm)).toEqual(['category_unknown']);
   });
 
   it('reads front matter that is not YAML leniently, as the desktop does, and says it is invalid', () => {
     const fm = readSkillFrontMatter('---\nname: globs\ndescription: For **/*.ts files\ncategory: tests\nfileMatchPattern: **/*.ts\n---\n');
-    expect(fm).toEqual({ name: 'globs', description: 'For **/*.ts files', category: 'tests', problem: 'invalid' });
+    expect(fm).toEqual({ name: 'globs', description: 'For **/*.ts files', category: 'tests', rules: null, problem: 'invalid' });
     expect(skillIssues(fm)).toEqual(['front_matter_invalid']);
   });
 
@@ -159,7 +159,7 @@ describe('the front matter of an upload or an export', () => {
 
   it("replaces the file's values when not asked to keep them, and an unknown category always", () => {
     const out = withSkillFrontMatter('---\ndescription: Old\ncategory: nonsense\n---\nBody\n', fields, { description: false, category: true });
-    expect(readSkillFrontMatter(out)).toEqual({ name: 'triage', description: 'Given', category: 'feedback', problem: null });
+    expect(readSkillFrontMatter(out)).toEqual({ name: 'triage', description: 'Given', category: 'feedback', rules: null, problem: null });
   });
 
   it('refuses front matter that is not YAML rather than lose its keys', () => {

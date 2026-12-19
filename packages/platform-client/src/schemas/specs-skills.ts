@@ -18,10 +18,19 @@
  * POST   …/spec-projects/:projectId/skills/:documentId/builtin/update     specs.skills.updateBuiltin  specs.document.edit  (Update: the shipped text as a new version)
  * POST   …/spec-projects/:projectId/skills/:documentId/builtin/keep       specs.skills.keepBuiltin    specs.document.edit  (Keep mine: no notice until a higher version)
  *
+ * EDT-8: how useful people found the comments of the agent that used each skill, for a month (UTC), from the ratings
+ * given when they resolved the threads the agent started (`specs-comments.ts`):
+ *
+ * GET    …/spec-projects/:projectId/skills/ratings?month=YYYY-MM          specs.skills.ratings        specs.project.manage (Admins and Owners)
+ *
  * A skill's `name` is its folder in a repository (`.nexgile/skills/<name>/SKILL.md`): unique among the project's
  * skills (409 `name_taken`), at most 200 skills a project (422 `limit_reached`, `skills_per_project`). Its front
  * matter holds `name`, `description` (what the agent reads to decide whether the skill fits, at most 1,024
  * characters) and `category` (where the skill is suggested); the list reads them, and says what would not work.
+ *
+ * SSK-2.2: `rules` (`rules: [design.write]`) ties a skill to kinds of writing: the Specs agent writes that kind only
+ * after it read the skill's current version in the same turn (the MCP tool error `rules_not_read`). The list says the
+ * rules each skill holds (a writing-rules skill without a `rules` key holds its own kind's).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -42,8 +51,13 @@ export const MAX_SKILLS_PER_PROJECT = 200
 export const SKILL_MAX_BYTES = 256 * 1024
 
 /** What would not work in a skill's front matter (`@nexgile/spec-model/skills` `SKILL_ISSUES`). */
-export const SKILL_ISSUES = ['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid'] as const
+export const SKILL_ISSUES = ['description_required', 'description_too_long', 'category_unknown', 'front_matter_invalid', 'rules_unknown'] as const
 export const SkillIssueSchema = z.enum(SKILL_ISSUES)
+
+/** SSK-2.2: the kinds of writing a skill's `rules` may tie it to (`@nexgile/spec-model/skills` `SKILL_RULE_ACTIONS`; a test keeps them equal). */
+export const SKILL_RULE_ACTIONS = ['requirements.write', 'design.write', 'work_items.write', 'knowledge.write', 'tests.write', 'feedback.write'] as const
+export type SkillRuleActionName = (typeof SKILL_RULE_ACTIONS)[number]
+export const SkillRuleActionSchema = z.enum(SKILL_RULE_ACTIONS)
 
 export const SkillSummary = z.strictObject({
   id: Id,
@@ -55,6 +69,8 @@ export const SkillSummary = z.strictObject({
   description: z.string().max(4096).nullable(),
   category: SkillCategorySchema,
   issues: z.array(SkillIssueSchema).max(SKILL_ISSUES.length),
+  /** SSK-2.2: the kinds of writing the skill is tied to, in `SKILL_RULE_ACTIONS` order (empty: none). */
+  rules: z.array(SkillRuleActionSchema).max(SKILL_RULE_ACTIONS.length),
   /**
    * SSK-2: the skill Nexgile ships that this one is the project's copy of (`writing-rules/requirements`,
    * `writing-rules/design`, `writing-rules/work-items`), or null for the team's own.
@@ -105,6 +121,40 @@ export const KeepBuiltinSkillBody = z.strictObject({ version: z.number().int().m
 export type BuiltinSkillSummary = z.infer<typeof BuiltinSkillSummary>
 export type BuiltinSkillList = z.infer<typeof BuiltinSkillList>
 
+/** EDT-8: a month, `YYYY-MM` (UTC). */
+export const RatingMonth = z.string().regex(/^(20[2-9]\d)-(0[1-9]|1[0-2])$/)
+
+export const SkillRatingsQuery = z.strictObject({
+  /** The month to count (UTC); the current one when absent. */
+  month: RatingMonth.optional(),
+})
+
+/** EDT-8: the ratings of one skill's comments in the month; `skill` null for comments whose answer used no skill. */
+export const SkillRatingRow = z.strictObject({
+  skill: z
+    .strictObject({
+      id: Id,
+      /** Null once the skill's document is gone. */
+      name: z.string().max(64).nullable(),
+      title: z.string().max(200).nullable(),
+      deleted: z.boolean(),
+    })
+    .nullable(),
+  up: z.number().int().min(0),
+  down: z.number().int().min(0),
+})
+
+export const SkillRatings = z.strictObject({
+  month: RatingMonth,
+  /** Most rated first, then by title; the row without a skill last. A comment of an answer that used two skills counts for both. */
+  items: z.array(SkillRatingRow).max(MAX_SKILLS_PER_PROJECT * 5 + 1),
+  /** Each rated thread once. */
+  total: z.strictObject({ up: z.number().int().min(0), down: z.number().int().min(0) }),
+})
+
+export type SkillRatingRow = z.infer<typeof SkillRatingRow>
+export type SkillRatings = z.infer<typeof SkillRatings>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const SkillParams = z.strictObject({ orgId: Id, projectId: Id, documentId: Id })
 
@@ -125,6 +175,16 @@ export const SPECS_SKILLS_ROUTES = {
     params: SkillParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.ratings': defineRoute({
+    id: 'specs.skills.ratings',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/ratings',
+    params: ProjectParams,
+    query: SkillRatingsQuery,
+    response: SkillRatings,
     auth: 'session',
     scope: 'org',
   }),

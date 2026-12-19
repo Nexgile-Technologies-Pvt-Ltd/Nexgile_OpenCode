@@ -37,10 +37,13 @@ import ProjectDocPage from './product-docs/ProjectDocPage'
 import DesignComponentPage from './design-docs/DesignComponentPage'
 import DesignPage from './design-docs/DesignPage'
 import SkillsPage from './skills/SkillsPage'
+import FeaturesPage from './features/FeaturesPage'
 import ProjectHistoryPage from './versions/ProjectHistoryPage'
 import WorkItemPage from './items/WorkItemPage'
 import TestCasePage from './tests/TestCasePage'
 import TestCasesPage from './tests/TestCasesPage'
+import TestBugPage from './tests/TestBugPage'
+import TestBugsPage from './tests/TestBugsPage'
 import TestRunPage from './tests/TestRunPage'
 import TestRunsPage from './tests/TestRunsPage'
 import MyWorkPage from './views/MyWorkPage'
@@ -104,6 +107,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SkillsPage key={`${route.key}/skills`} projectKey={route.key} />
     case 'skill':
       return <ProjectDocPage key={`${route.key}/skills/${route.name}`} projectKey={route.key} name={route.name} tab="skills" />
+    case 'features':
+      return <FeaturesPage key={`${route.key}/features`} projectKey={route.key} />
+    case 'feature':
+      return <ProjectDocPage key={`${route.key}/features/${route.name}`} projectKey={route.key} name={route.name} tab="features" />
     case 'designComponent':
       return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
     case 'history':
@@ -130,6 +137,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <TestRunsPage key={`${route.key}/tests/runs`} projectKey={route.key} />
     case 'testRun':
       return <TestRunPage key={`${route.key}/tests/runs/${route.runId}`} projectKey={route.key} runId={route.runId} />
+    case 'testBugs':
+      return <TestBugsPage key={`${route.key}/tests/bugs`} projectKey={route.key} />
+    case 'testBug':
+      return <TestBugPage key={`${route.key}/tests/bugs/${route.number}`} projectKey={route.key} number={route.number} />
     case 'feedback':
       return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':

@@ -108,7 +108,7 @@ describe("a document's words and counts", () => {
   })
 })
 
-const chat: AgentChat = { id: CHAT, projectId: DOC, title: 'Tighten sign-in', context: null, automation: null, messageCount: 2, streaming: false, needsInput: false, createdAt: AT, updatedAt: AT }
+const chat: AgentChat = { id: CHAT, projectId: DOC, title: 'Tighten sign-in', context: null, automation: null, messageCount: 2, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, model: null, createdAt: AT, updatedAt: AT }
 const answer = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
   id: '01a2273d-97a2-7000-9e62-0000000000b2',
   chatId: CHAT,
@@ -130,7 +130,7 @@ const answer = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
 const view = (message: AgentChatMessage) =>
   render(
     createElement(AskAgentView, {
-      state: { chats: [chat], chatId: CHAT, messages: [message], opening: false, busy: false, draft: '', problem: null, references: [], files: [], notices: [] },
+      state: { chats: [chat], chatId: CHAT, messages: [message], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [] },
       place,
       locale: 'en',
       confirmingDelete: null,

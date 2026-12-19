@@ -9,7 +9,9 @@
  * - a knowledge file: `knowledge.read` on it (SAG-02's rules), and the file not deleted;
  * - code: a repository connected to the chat's project (not removed), as `<owner>/<name>` in any case; the link is the
  *   file on its host at the commit the turn read, else the repository's default branch;
- * - a work item (AGT-1, `[item:NC-12]`): an item of the chat's project, by its key, while the person has a role there.
+ * - a work item (AGT-1, `[item:NC-12]`): an item of the chat's project, by its key, while the person has a role there;
+ * - a web page (AGT-8, `[web:<address>]`): only a result or page this answer's web tools listed or read (`web_reads`,
+ *   web-reads.ts), with the title found there (else the address's host); the agent cannot cite an address it made up.
  *
  * Everything else is dropped, and its marker is removed from the text (so no id of something the person cannot see
  * stays behind). Lookups are made once per document, file and project.
@@ -19,12 +21,15 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
+import { webPagesByKey, webReadsOf } from './web-reads.ts'
 
 export interface CitationReader {
   userId: string
   projectId: string
   /** AGT-4.2: the chat whose attachments `[file:…]` may name (none: no file is cited). */
   chatId?: string
+  /** AGT-8: the answer whose web reads `[web:…]` may name (none: no web page is cited). */
+  messageId?: string
 }
 
 export interface ResolvedCitations {
@@ -87,6 +92,7 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
   let repos: Map<string, RepoInfo> | null = null
   const items = new Map<string, { id: string; title: string } | null>()
   let viewsProject: boolean | null = null
+  let webPages: Map<string, { url: string; title: string }> | null = null
 
   for (const c of parsed) {
     if ('invalid' in c) {
@@ -137,6 +143,14 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
         continue
       }
       citations.push({ kind: 'file', marker: c.marker, attachmentId: c.attachmentId, name: fitText(file.name, 200), contentType: file.contentType })
+    } else if (c.kind === 'web') {
+      webPages ??= who.messageId ? await answerWebPages(tx, who.messageId) : new Map()
+      const page = webPages.get(c.url)
+      if (!page) {
+        dropped.add(c.marker)
+        continue
+      }
+      citations.push({ kind: 'web', marker: c.marker, url: page.url, title: fitText(page.title || new URL(page.url).hostname, 300) })
     } else {
       repos ??= await projectRepositories(tx, who.projectId)
       const repo = repos.get(c.repository.toLowerCase())
@@ -149,6 +163,13 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
     }
   }
   return { citations, dropped }
+}
+
+/** AGT-8: the web results and pages the answer's tools listed or read, by `webCitationKey`. */
+async function answerWebPages(tx: OrgTx, messageId: string): Promise<Map<string, { url: string; title: string }>> {
+  const rows = await tx.named('specs.agent_chat.citation_web')<{ webReads: unknown }>`
+    select web_reads as "webReads" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
+  return webPagesByKey(webReadsOf(rows[0]?.webReads))
 }
 
 /** AGT-4.2: a file a question of the chat took, ready, of the chat's owner; null otherwise. */

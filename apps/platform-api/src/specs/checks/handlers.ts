@@ -115,6 +115,20 @@ async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, documents: C
   return { documents, result }
 }
 
+/**
+ * ACC-3: a spec's traceability from the same cached run as its Checks tab, for the project home's `uncovered_criteria`
+ * prompt; null when the run cannot be had now (stopped or unavailable: the home leaves the prompt out).
+ */
+export async function specTraceability(ctx: RequestContext, deps: AppDeps, tx: OrgTx, spec: { id: string; slug: string; type: SpecChecksOptions['type'] }): Promise<SpecChecksResult['traceability'] | null> {
+  try {
+    const { result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+    return result.traceability
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'unavailable') return null
+    throw error
+  }
+}
+
 function answer(documents: CheckedDocument[], result: SpecChecksResult) {
   return {
     documents: documents.map((d) => ({ id: d.id, kind: d.kind, revision: d.revision })),

@@ -68,6 +68,8 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
         commit: '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c',
         before: '6113728f27ae82c7b1a177c8d03f9e96e0adf246',
         linked: null,
+        triggerIndex: 0,
+        repositoryId: '01a2273d-97a2-7000-9e62-918f72541c98',
       },
       maxAttempts: TRIGGER_JOB_ATTEMPTS,
       async handler(payload, ctx) {
@@ -76,7 +78,17 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
         const sha = (v: unknown) => (typeof v === 'string' && /^[0-9a-f]{40}$/.test(v) ? v : null)
         // a job queued before SYNC-1.1 has no before and no linked: it runs as it would have
         const linked = typeof payload.linked === 'boolean' ? payload.linked : null
-        await runPushJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, deliveryId: payload.deliveryId.slice(0, 100), commit: sha(payload.commit), before: sha(payload.before), linked })
+        // a job queued before AUTO-3 has no triggerIndex and no repositoryId: its automation's first code-push trigger
+        const triggerIndex = typeof payload.triggerIndex === 'number' && Number.isInteger(payload.triggerIndex) ? payload.triggerIndex : null
+        await runPushJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), {
+          automationId,
+          deliveryId: payload.deliveryId.slice(0, 100),
+          commit: sha(payload.commit),
+          before: sha(payload.before),
+          linked,
+          triggerIndex,
+          repositoryId: uuidOf(payload.repositoryId),
+        })
       },
     })
   }
@@ -86,9 +98,12 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
       maxAttempts: TRIGGER_JOB_ATTEMPTS,
       async handler(payload, ctx) {
         const automationId = uuidOf(payload.automationId)
+        // a document's quiet period, or TST-6's of a test case
         const documentId = uuidOf(payload.documentId)
-        if (!automationId || !documentId) throw new Error(`${DEBOUNCE_JOB} needs automationId and documentId`)
-        await runDebounceJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, documentId })
+        const caseId = uuidOf(payload.caseId)
+        if (!automationId || (!documentId && !caseId)) throw new Error(`${DEBOUNCE_JOB} needs automationId and documentId or caseId`)
+        const subject = documentId ? { kind: 'document' as const, id: documentId } : { kind: 'test_case' as const, id: caseId as string }
+        await runDebounceJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, subject })
       },
     })
   }

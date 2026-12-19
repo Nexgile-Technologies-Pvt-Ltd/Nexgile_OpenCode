@@ -69,6 +69,23 @@ describe('the layout', () => {
     for (const bad of ['.nexgile/skills/Errors/SKILL.md', '.nexgile/skills/errors/other.md', '.nexgile/skills/errors/scripts/SKILL.md', '.nexgile/skills/SKILL.md', '.nexgile/skills/../x/SKILL.md', '.nexgile/skills/errors/skill.md']) expect(exportPathAllowed(bad, ROOTS)).toBe(false)
   })
 
+  test('DOC-1.3: a feature goes to .nexgile/features/<name>.md whatever the roots, its text as stored; two features never clash with a steering file', () => {
+    expect(projectDocumentPath(ROOTS, { kind: 'feature', name: 'checkout' })).toBe('.nexgile/features/checkout.md')
+    expect(projectDocumentPath({ steeringRoot: 'docs/steering' }, { kind: 'feature', name: 'checkout' })).toBe('.nexgile/features/checkout.md')
+    expect(projectDocumentPath(ROOTS, { kind: 'feature', name: null })).toBeNull()
+    const text = '# Checkout 💳 チェックアウト\n\n## Requirements\n\n- Pay by card.\n'
+    const files = projectFiles(ROOTS, [doc('f1', 'feature', text, 'checkout'), doc('s1', 'steering', '# Checkout\n', 'checkout')])
+    expect(files.map((f) => [f.path, f.content, f.documentId, f.specId])).toEqual([
+      ['.nexgile/features/checkout.md', text, 'f1', null],
+      ['.nexgile/steering/checkout.md', '# Checkout\n', 's1', null],
+    ])
+    expect(layoutOf(ROOTS, [], [doc('f1', 'feature', text, 'checkout'), doc('f2', 'feature', '# Search\n', 'search')]).map((f) => f.path)).toEqual(['.nexgile/features/checkout.md', '.nexgile/features/search.md'])
+    // only <name>.md right under the folder, the name of the document name rule
+    expect(exportPathAllowed('.nexgile/features/checkout.md', ROOTS)).toBe(true)
+    expect(exportPathAllowed(`.nexgile/features/${'a'.repeat(64)}.md`, ROOTS)).toBe(true)
+    for (const bad of ['.nexgile/features/Checkout.md', '.nexgile/features/checkout.txt', '.nexgile/features/web/checkout.md', '.nexgile/features/.md', '.nexgile/features/../x.md', `.nexgile/features/${'a'.repeat(65)}.md`, '.nexgile/features/-x.md']) expect(exportPathAllowed(bad, ROOTS)).toBe(false)
+  })
+
   test('product and steering documents go to <steeringRoot>/<name>.md, system design documents to design-<name>.md', () => {
     expect(projectDocumentPath(ROOTS, { kind: 'product', name: 'product' })).toBe('.nexgile/steering/product.md')
     expect(projectDocumentPath(ROOTS, { kind: 'steering', name: 'tech' })).toBe('.nexgile/steering/tech.md')

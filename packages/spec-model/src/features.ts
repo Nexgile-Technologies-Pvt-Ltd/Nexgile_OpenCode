@@ -10,6 +10,36 @@ import { escapeUntrustedData, SPEC_AGENT_REPLY_LANGUAGE, SPEC_AGENT_REPLY_MAX_CH
 import { flowPhases, isGatedFlow, type SpecFlow } from './flows.ts';
 import type { SpecDocKind, SpecType } from './types.ts';
 
+/**
+ * Where feature documents live in a repository (DOC-1.3): `.nexgile/features/<name>.md`, whatever the project's specs
+ * and steering roots, as skills live in `.nexgile/skills/`. DOC-2 adds a tree of features; until then the folder is flat.
+ */
+export const FEATURES_ROOT = '.nexgile/features';
+
+/** The repository file of the feature `name`. */
+export function featureFilePath(name: string, root: string = FEATURES_ROOT): string {
+  return `${root}/${name}.md`;
+}
+
+const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+
+/**
+ * The title of a feature file the project does not have yet (an import): its first `# ` heading before any code fence,
+ * when it is one line of at most 200 characters, else the name.
+ */
+export function featureTitleOf(markdown: string, name: string): string {
+  const text = markdown.replace(/^\ufeff/, '').replace(FRONT_MATTER, '');
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) break;
+    const heading = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    if (!heading) continue;
+    const title = heading[1]!.trim();
+    if (title && title.length <= 200 && !/[\u0000-\u001f\u007f]/.test(title)) return title;
+    break;
+  }
+  return name;
+}
+
 /** Most live feature documents one project may hold. */
 export const MAX_FEATURES_PER_PROJECT = 200;
 

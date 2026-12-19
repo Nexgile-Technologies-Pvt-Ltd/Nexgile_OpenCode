@@ -4,9 +4,10 @@
  * position; the page's checks are the API's own, as sentences; history rows never quote text.
  */
 import { describe, expect, test } from 'bun:test'
-import type { TestCaseSummary } from '@nexgile/platform-client'
+import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
 import {
   caseFaults,
+  draftedFromChat,
   draftsOf,
   faultsOfError,
   filtersOf,
@@ -191,5 +192,28 @@ describe('the case page', () => {
   test('labels typed as a line: trimmed, each once whatever its case', () => {
     expect(parseLabelLine(' smoke, Pay ,, SMOKE, पेमेंट ')).toEqual(['smoke', 'Pay', 'पेमेंट'])
     expect(parseLabelLine('')).toEqual([])
+  })
+})
+
+describe('TST-2.2: draftedFromChat', () => {
+  const CHAT = '01A2273D-97A2-7000-9E62-0000000000A1'
+  const ME = '00000000-0000-4000-8000-000000000007'
+  const ASK = '/o/acme-dev/specs/NEX/ask'
+  const tc = (over: Partial<Pick<TestCase, 'source' | 'sourceRef' | 'createdBy'>> = {}): Pick<TestCase, 'source' | 'sourceRef' | 'createdBy'> => ({ source: 'agent', sourceRef: `agent-chat:${CHAT}`, createdBy: { id: ME, name: 'Eddie Editor' }, ...over })
+
+  test("a case from a chat: its creator gets the link to the chat (the id in lower case); anyone else none", () => {
+    expect(draftedFromChat(tc(), ME, ASK)).toEqual({ href: `${ASK}?chat=${CHAT.toLowerCase()}` })
+    expect(draftedFromChat(tc(), '00000000-0000-4000-8000-000000000001', ASK)).toEqual({ href: null })
+    expect(draftedFromChat(tc(), null, ASK)).toEqual({ href: null })
+    // a creator who left the project (no person any more)
+    expect(draftedFromChat(tc({ createdBy: null }), ME, ASK)).toEqual({ href: null })
+  })
+
+  test('any other case is not one; a reference that is not a chat id links nowhere', () => {
+    expect(draftedFromChat(tc({ source: 'person', sourceRef: null }), ME, ASK)).toBeNull()
+    expect(draftedFromChat(tc({ source: 'mcp', sourceRef: 'agent-chat:x' }), ME, ASK)).toBeNull()
+    expect(draftedFromChat(tc({ sourceRef: null }), ME, ASK)).toBeNull()
+    expect(draftedFromChat(tc({ sourceRef: 'agent-job:123' }), ME, ASK)).toBeNull()
+    expect(draftedFromChat(tc({ sourceRef: 'agent-chat:../../admin' }), ME, ASK)).toEqual({ href: null })
   })
 })

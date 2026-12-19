@@ -9,5 +9,9 @@ One file per built-in skill, `<name>.rubric.md`, for the run with a real model t
   person reading the run.
 - **Pass**: the total a run needs.
 
-Until the nightly suite lands, a person scores a recorded run by hand with the same file. The folder is not part of the
-catalogue (`../builtin/` is), so nothing here reaches a project.
+The criteria a program can decide are checked by the skill's entry in `RUBRIC_CHECKS` (`../rubric-checks.ts`), on a
+record of the run; the rest are scored by a judge model in the nightly run, or by a person reading a recorded run. The
+same checks score the skill's scripted run in `bun test`
+(`apps/platform-api/test/skill-harness/builtin-skills.test.ts`); `../rubric.ts` reads the file
+(`parseSkillRubric`) and adds up a score (`scoreRubric`). The folder is not part of the catalogue (`../builtin/` is), so
+nothing here reaches a project. docs/specs/skills.md, "Testing built-in skills", says how the runs work.

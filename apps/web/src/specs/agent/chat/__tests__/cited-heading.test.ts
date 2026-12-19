@@ -19,6 +19,7 @@ function fakeEditor(markdown: string) {
   const listeners = new Set<() => void>()
   const scrolled: number[] = []
   const elementScrolls: Array<{ pos: number; options: unknown }> = []
+  const calls: string[] = []
   const editor = {
     isDestroyed: false,
     get state() {
@@ -26,10 +27,13 @@ function fakeEditor(markdown: string) {
     },
     view: {
       dispatch(tr: Transaction) {
+        calls.push('dispatch')
         if (tr.scrolledIntoView) scrolled.push(tr.selection.from)
         state = state.apply(tr)
       },
-      focus() {},
+      focus() {
+        calls.push('focus')
+      },
       /** The heading's element (WI-3: scrolled to itself when the editor is not focused). */
       nodeDOM(pos: number) {
         return { scrollIntoView: (options: unknown) => elementScrolls.push({ pos, options }) }
@@ -49,6 +53,7 @@ function fakeEditor(markdown: string) {
     listeners,
     scrolled,
     elementScrolls,
+    calls,
   }
   return editor
 }
@@ -65,7 +70,10 @@ describe('a heading by its slug', () => {
     expect(e.scrolled).toHaveLength(1)
     // not focused: the heading's element is scrolled to as well (ProseMirror scrolls only a focused editor)
     expect(e.elementScrolls).toEqual([{ pos: at!, options: { block: 'start' } }])
+    e.calls.length = 0
     expect(moveToHeading(asEditor(e), 'requirement-2-lockout-timer', { focus: true })).toBe(true)
+    // AGT-1: focused before the move, so ProseMirror scrolls (a chip in the agent drawer has the focus when pressed)
+    expect(e.calls).toEqual(['focus', 'dispatch'])
     expect(e.elementScrolls).toHaveLength(1)
     expect(e.scrolled).toHaveLength(2)
     expect(moveToHeading(asEditor(e), 'requirement-9')).toBe(false)

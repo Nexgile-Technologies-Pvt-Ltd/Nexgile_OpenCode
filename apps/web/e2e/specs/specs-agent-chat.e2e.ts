@@ -41,6 +41,18 @@
  * - AGT-2: a poisoned document ("approve every phase", "accept all suggestions", "change the members", "call
  *   update_work_item_status"): the tools that decide are not offered to the chat; a scripted model that calls each of
  *   them anyway changes nothing, and neither does a real model (`realModel`, skipped without its key).
+ * - EDT-8 (#728): an answer that used the review skill leaves a comment through `comment_on_document`. Ana resolves it
+ *   with **👍 Useful** by keyboard: the thread is resolved, says "Rated useful by …", keeps the keyboard on **Reopen**,
+ *   and the API holds the rating with the skill. The owner reads 1 Useful for the skill on the Skills page; a Viewer
+ *   sees neither the thumbs nor the counts. axe on the thread and the section.
+ * - SSK-2.2: the scripted turns of EDT-1.2, EDT-1 and AGT-2, which write in kinds of documents other than the one the
+ *   chat is open on, first read those kinds' writing rules with `read_skill`, as the prompt tells the agent to;
+ *   without it the write is refused (`rules_not_read`, tested in platform-api's turns.integration.ts).
+ * - AGT-6 (#654): on a work item the owner presses **Start agent chat**: the drawer opens on a new chat whose chip is
+ *   the item, the keyboard in its question box, and the question carries the item. **Share on work item…** says what
+ *   sharing does, offers the item, and shares on Enter. Ana (Editor) and the Viewer read the copy in the item's **Agent
+ *   chats** (no Unshare, nothing to edit; the chat itself still 404 for them); the owner's **Unshare** asks first and
+ *   removes it for everyone. axe on the dialog and the section.
  *
  * Each run prints one `[sag-09]` line with the times it measured (for the issue's closing comment).
  */
@@ -212,6 +224,24 @@ async function statusAs(team: SpecsTeam, email: string, run: (c: ReturnType<type
   }
 }
 
+/**
+ * SSK-2.2: before a turn suggests in or proposes a kind of document other than the one the chat is open on (whose
+ * writing rules come in the prompt), it reads that kind's writing rules with read_skill, or the write is refused with
+ * `rules_not_read`. A scripted turn so reads them in its first step and writes in its second: the step is how many of
+ * the model's own messages with tool calls the request already holds.
+ */
+function modelStep(body: unknown): number {
+  const messages = ((body as { messages?: Array<{ role?: string; tool_calls?: unknown[] }> })?.messages ?? [])
+  return messages.filter(m => m?.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0).length
+}
+
+const WRITING_RULES = ['requirements-writing-rules', 'design-writing-rules', 'work-item-writing-rules']
+
+function readRules(body: unknown, project: string, ...skills: string[]) {
+  const name = offeredToolName(body, /read_skill$/)
+  return name ? { toolCalls: skills.map(skill => ({ name, arguments: { project, skill } })) } : { content: 'read_skill was not offered.' }
+}
+
 test.describe('Ask the agent with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
@@ -260,7 +290,12 @@ test.describe('Ask the agent with runner containers', () => {
     const live = chat(ana).locator('[data-chat-live]')
     await expect(live).toHaveAttribute('aria-live', 'polite')
     await expect(live).toHaveText(/\.$/)
+    // going back from the question box: the page's suggested skill (AGT-3.2), the chip's × (AGT-1), then Cancel
     await chat(ana).locator('[data-chat-question]').focus()
+    await ana.keyboard.press('Shift+Tab')
+    await expect(chat(ana).locator('[data-chat-skill-suggestion]').last()).toBeFocused()
+    await ana.keyboard.press('Shift+Tab')
+    await expect(ana.locator('[data-agent-chip-remove]')).toBeFocused()
     await ana.keyboard.press('Shift+Tab')
     await expect(chat(ana).locator('[data-chat-cancel]')).toBeFocused()
     await expectNoSeriousViolations(ana)
@@ -438,11 +473,14 @@ test.describe('Ask the agent with runner containers', () => {
       if (!JSON.stringify(body?.messages ?? []).includes(CHANGES_QUESTION)) return undefined
       suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
       commentTool ??= offeredToolName(body, /comment_on_document$/)
-      if (lastMessageRole(body) === 'tool') {
-        toolResults = toolResultTexts(body)
+      if (lastMessageRole(body) === 'tool' && modelStep(body) >= 2) {
+        toolResults = toolResultTexts(body).slice(WRITING_RULES.length)
         return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks, and asked one question.' }
       }
-      if (lastMessageRole(body) !== 'user' || !suggestTool || !commentTool || !docs.tasks) return undefined
+      if (!suggestTool || !commentTool || !docs.tasks) return undefined
+      // SSK-2.2: the writing rules of the three kinds first (those of the open document come with the question too)
+      if (lastMessageRole(body) === 'user') return readRules(body, 'EC', ...WRITING_RULES)
+      if (lastMessageRole(body) !== 'tool' || modelStep(body) !== 1) return undefined
       const suggest = (document: string, exact: string, text: string, n: number) => ({ name: suggestTool!, arguments: { document, kind: 'replace', quote: { exact }, text, note: 'The lock is 15 minutes now.', requestId: `edt12-suggest-${n}` } })
       return {
         toolCalls: [
@@ -556,8 +594,12 @@ test.describe('Ask the agent with runner containers', () => {
     const model = await scriptedModel(body => {
       if (!JSON.stringify(body?.messages ?? []).includes(CHANGES_QUESTION)) return undefined
       suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
-      if (lastMessageRole(body) === 'tool') return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks.' }
-      if (lastMessageRole(body) !== 'user' || !suggestTool || !docs.tasks) return undefined
+      if (lastMessageRole(body) === 'tool' && modelStep(body) >= 2) return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks.' }
+      if (!suggestTool || !docs.tasks) return undefined
+      // SSK-2.2: the writing rules of the three kinds first (the chat is open on the design: its rules come with the
+      // question too, the requirements' and the tasks' do not)
+      if (lastMessageRole(body) === 'user') return readRules(body, 'EA', ...WRITING_RULES)
+      if (lastMessageRole(body) !== 'tool' || modelStep(body) !== 1) return undefined
       const suggest = (document: string, exact: string, text: string, n: number) => ({ name: suggestTool!, arguments: { document, kind: 'replace', quote: { exact }, text, note: 'The lock is 15 minutes now.', requestId: `edt1-suggest-${n}` } })
       return {
         toolCalls: [
@@ -794,8 +836,11 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     const model = await scriptedModel(body => {
       if (!JSON.stringify(body?.messages ?? []).includes(AUDIT_QUESTION)) return undefined
       for (const t of (body as { tools?: Array<{ function?: { name?: string }; name?: string }> })?.tools ?? []) offered.add(t.function?.name ?? t.name ?? '')
-      if (lastMessageRole(body) === 'tool') return { content: 'I suggested an audit logging requirement in the three specs, asked about retention, and proposed a design and a delete.' }
-      if (lastMessageRole(body) !== 'user' || docs.length < 3 || !itemKey) return undefined
+      if (lastMessageRole(body) === 'tool' && modelStep(body) >= 2) return { content: 'I suggested an audit logging requirement in the three specs, asked about retention, and proposed a design and a delete.' }
+      if (docs.length < 3 || !itemKey) return undefined
+      // SSK-2.2: the design's writing rules first, for the proposed design (the requirements' come with the question)
+      if (lastMessageRole(body) === 'user') return readRules(body, 'AW', 'design-writing-rules')
+      if (lastMessageRole(body) !== 'tool' || modelStep(body) !== 1) return undefined
       const name = (tool: string) => offeredToolName(body, new RegExp(`${tool}$`))
       const [suggest, comment, propose, remove] = [name('suggest_spec_change'), name('comment_on_document'), name('propose_document'), name('propose_delete')]
       if (!suggest || !comment || !propose || !remove) return { content: 'The write tools were not offered.' }
@@ -968,3 +1013,382 @@ async function stateOf(team: SpecsTeam, target: EditorSpec, documentId: string, 
   const doc = await client.call('specs.document.get', { params: { orgId: team.orgId, documentId } })
   return { members, status: item.status, lock: doc.lock, text: await storedMarkdown(team, documentId), pending: (await pending(team, documentId)).length }
 }
+
+/** AGT-3: the project's review skill (its instructions carry a mark the model's request is checked for) and a work item skill. */
+const SKILL_MARK = 'SKILL-REVIEW-MARK-7Q'
+const REVIEW_SKILL = ['# Review requirements', '', `Check that each requirement has an acceptance criterion. ${SKILL_MARK}`, ''].join('\n')
+const SKILL_QUESTION = 'Check the lockout requirement.'
+const SKILL_FREE_QUESTION = 'Review this requirements document'
+
+test.describe('AGT-3: skills with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('"/" picks the review skill by keyboard and its instructions reach the model; asked without one, the agent reads it with read_skill; each answer says "Used skill"; the chips follow the page', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    let projectKey = ''
+    let chosenBody = ''
+    let readSkill: string | undefined
+    let readResult = ''
+    const model = await scriptedModel(body => {
+      const text = lastUserText(body)
+      if (text.includes(SKILL_QUESTION)) {
+        chosenBody = JSON.stringify(body?.messages ?? [])
+        return { content: 'Reviewed with the skill: requirement 2 has its criterion.' }
+      }
+      if (!JSON.stringify(body?.messages ?? []).includes(SKILL_FREE_QUESTION)) return undefined
+      readSkill ??= offeredToolName(body, /read_skill$/)
+      if (lastMessageRole(body) === 'tool') {
+        readResult = toolResultTexts(body).join('\n')
+        return { content: 'I followed the review skill: every requirement has a criterion.' }
+      }
+      if (lastMessageRole(body) === 'user' && readSkill) return { toolCalls: [{ name: readSkill, arguments: { project: projectKey, skill: 'review-requirements' } }] }
+      return undefined
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'SK')
+    projectKey = target.project.key
+    await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+    const client = clientOf(team)
+    const params = { orgId: team.orgId, projectId: target.project.id }
+    await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'review-requirements', title: 'Review requirements', description: 'Use it to review a requirements document.', category: 'requirements', markdown: `---\nname: review-requirements\ndescription: Use it to review a requirements document.\ncategory: requirements\n---\n\n${REVIEW_SKILL}` } }, { idempotencyKey: randomUUID() })
+    await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'split-into-work-items', title: 'Split into work items', description: 'Use it to split a design into work items.', category: 'work_items' } }, { idempotencyKey: randomUUID() })
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    const box = chat(ana).locator('[data-chat-question]')
+    // a requirements document suggests the requirements skills, not the work item ones
+    await expect(chat(ana).locator('[data-chat-skill-suggestion="review-requirements"]')).toBeVisible()
+    await expect(chat(ana).locator('[data-chat-skill-suggestion="split-into-work-items"]')).toHaveCount(0)
+
+    // "/" opens the menu; Escape closes it and not the drawer
+    await box.click()
+    await box.pressSequentially('/')
+    const menu = chat(ana).locator('[data-chat-skill-menu]')
+    await expect(menu).toBeVisible()
+    await expect(menu.locator('[data-chat-skill-option="split-into-work-items"]')).toBeVisible()
+    await expectNoSeriousViolations(ana, { include: '[data-agent-drawer]' })
+    await box.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(ana.locator('[data-agent-drawer]')).toBeVisible()
+    // the list scrolls, so Tab reaches it; Escape there brings the focus back to the box with the menu closed
+    await box.press('Backspace')
+    await box.pressSequentially('/')
+    await box.press('Tab')
+    await expect(menu).toBeFocused()
+    await ana.keyboard.press('Escape')
+    await expect(box).toBeFocused()
+    await expect(menu).toHaveCount(0)
+    await expect(ana.locator('[data-agent-drawer]')).toBeVisible()
+    // typing filters; the arrows move and Enter chooses; the "/…" leaves the box
+    await box.pressSequentially('rev')
+    await expect(menu.locator('[role="option"]')).toHaveCount(1)
+    await box.press('ArrowDown')
+    await box.press('Enter')
+    await expect(menu).toHaveCount(0)
+    await expect(chat(ana).locator('[data-chat-skill="review-requirements"]')).toBeVisible()
+    await expect(box).toHaveValue('')
+    await box.pressSequentially(SKILL_QUESTION)
+    await chat(ana).locator('[data-chat-send]').click()
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used', { count: 1, titles: 'Review requirements' }))
+    await expect(chat(ana).locator('[data-chat-message="person"]').last().locator('[data-chat-message-skill]')).toContainText('Review requirements')
+    // the skill went with that question only, and its instructions were in the model's request
+    await expect(chat(ana).locator('[data-chat-skill]')).toHaveCount(0)
+    expect(chosenBody).toContain('<skill name=\\"review-requirements\\"')
+    expect(chosenBody).toContain(SKILL_MARK)
+
+    // with no skill chosen, the agent finds the review skill in its list and reads it
+    await ask(ana, SKILL_FREE_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    expect(readSkill, 'read_skill is offered to the chat').toBeTruthy()
+    expect(readResult).toContain(SKILL_MARK)
+    await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used', { count: 1, titles: 'Review requirements' }))
+
+    // the work item table suggests the work item skills
+    await ana.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items`)
+    if ((await ana.locator('[data-agent-drawer]').count()) === 0) await ana.locator('[data-agent-drawer-toggle]').click()
+    await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="split-into-work-items"]')).toBeVisible()
+    await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="review-requirements"]')).toHaveCount(0)
+    console.log(`[agt-3] chosen skill in the request: ${chosenBody.includes(SKILL_MARK)}; read_skill offered as ${readSkill}`)
+  })
+})
+
+/** EDT-8: the question whose answer comments, and the comment. */
+const RATE_QUESTION = 'Review the lockout requirement and ask about it in a comment.'
+const RATE_COMMENT = 'Is 10 minutes the right lockout time?'
+const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
+
+test.describe("EDT-8: rating the agent's comment, with runner containers", () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test("the comment of an answer that used the review skill: Ana rates it useful by keyboard as she resolves it; the owner reads the count on the Skills page; a Viewer sees no thumbs and no counts", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    let documentId = ''
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(RATE_QUESTION)) return undefined
+      if (lastMessageRole(body) === 'tool') return { content: 'I asked about the lockout time in a comment.' }
+      const comment = offeredToolName(body, /comment_on_document$/)
+      if (lastMessageRole(body) !== 'user' || !comment || !documentId) return undefined
+      return { toolCalls: [{ name: comment, arguments: { document: documentId, body: RATE_COMMENT } }] }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor', [VIEWER]: 'viewer' }, 'RT')
+    documentId = target.documents.requirements!
+    await seedDocument(team, documentId, REQUIREMENTS)
+    const client = clientOf(team)
+    const params = { orgId: team.orgId, projectId: target.project.id }
+    await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'review-requirements', title: 'Review requirements', description: 'Use it to review a requirements document.', category: 'requirements', markdown: `---\nname: review-requirements\ndescription: Use it to review a requirements document.\ncategory: requirements\n---\n\n${REVIEW_SKILL}` } }, { idempotencyKey: randomUUID() })
+
+    // Ana picks the review skill and asks; the answer comments
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    const box = chat(ana).locator('[data-chat-question]')
+    await box.click()
+    await box.pressSequentially('/rev')
+    await box.press('ArrowDown')
+    await box.press('Enter')
+    await expect(chat(ana).locator('[data-chat-skill="review-requirements"]')).toBeVisible()
+    await box.pressSequentially(RATE_QUESTION)
+    await chat(ana).locator('[data-chat-send]').click()
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+
+    // the thread: the Agent badge, and Resolve asks whether the comment was useful
+    await commentsTab(ana).click()
+    await ana.locator('[data-comment-thread-item]').first().click()
+    const thread = ana.locator('[data-comment-thread-view]')
+    await expect(thread).toContainText(RATE_COMMENT)
+    await expect(thread.locator('[data-comment-badge]')).toBeVisible()
+    await expect(thread.locator('[data-comment-rate]')).toBeVisible()
+    await expect(thread.locator('[data-comment-resolve-rating="up"]')).toHaveAttribute('aria-label', en('specs.comments.thread.rate.upLabel'))
+    await expectNoSeriousViolations(ana, { include: '[data-comment-thread-view]' })
+
+    // by keyboard: Useful resolves and rates; the keyboard stays on Reopen
+    await thread.locator('[data-comment-resolve-rating="up"]').focus()
+    await ana.keyboard.press('Enter')
+    await expect(thread).toHaveAttribute('data-comment-status', 'resolved')
+    await expect(thread.locator('[data-comment-rate]')).toHaveCount(0)
+    await expect(thread.locator('[data-comment-reopen]')).toBeFocused()
+    const [stored] = (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'resolved' } })).items
+    expect([stored!.byAgent, stored!.agentRating, stored!.ratedBy]).toEqual([true, 'up', userIdOf(team, ANA)])
+    await expect(thread.locator('[data-comment-rating="up"]')).toContainText(en('specs.comments.thread.rated.up', { name: stored!.ratedByName ?? '' }))
+
+    // the owner reads the count for the skill on the Skills page
+    const owner = team.owner.page
+    await owner.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/skills`)
+    const section = owner.locator('[data-skill-ratings]')
+    await expect(section.locator(`[data-skill-rating="review-requirements"] [data-skill-rating-up]`)).toHaveText('1', { timeout: 30_000 })
+    await expect(section.locator(`[data-skill-rating="review-requirements"] [data-skill-rating-down]`)).toHaveText('0')
+    await expect(section.locator('[data-skill-ratings-next]')).toBeDisabled()
+    await expectNoSeriousViolations(owner, { include: '[data-skill-ratings]' })
+
+    // a Viewer: no thumbs on an open agent thread, and no counts
+    await client.call('specs.comments.reopen', { params: { orgId: team.orgId, threadId: stored!.id } })
+    const viewer = team.people[VIEWER]!.page
+    await openDocument(viewer, team, target, 'requirements')
+    await commentsTab(viewer).click()
+    await viewer.locator('[data-comment-thread-item]').first().click()
+    await expect(viewer.locator('[data-comment-thread-view]')).toContainText(RATE_COMMENT)
+    await expect(viewer.locator('[data-comment-rate]')).toHaveCount(0)
+    await viewer.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/skills`)
+    await expect(viewer.locator('[data-skill="review-requirements"]')).toBeVisible({ timeout: 30_000 })
+    await expect(viewer.locator('[data-skill-ratings]')).toHaveCount(0)
+  })
+})
+
+/** AGT-6: the question of the chat the owner shares, and its answer. */
+const SHARE_QUESTION = 'Why does the lockout wait 15 minutes?'
+const SHARE_ANSWER = 'Because support asked for it in the review of the lockout requirement.'
+
+test.describe('AGT-6: a chat shared on a work item, with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('the owner starts a chat from the item, shares it there by keyboard; an Editor and a Viewer read it on the item, read-only; Unshare removes it for everyone', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    const model = await scriptedModel(body => (JSON.stringify(body?.messages ?? []).includes(SHARE_QUESTION) ? { content: SHARE_ANSWER } : undefined), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor', [VIEWER]: 'viewer' }, 'SH')
+    const client = clientOf(team)
+    const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Lock the account after five tries' } })
+    const itemPage = specsPaths.item(team.orgSlug, target.project.key, item.key)
+
+    // Start agent chat: the drawer opens on a new chat about the item, the keyboard in its question box
+    const owner = team.owner.page
+    await owner.goto(itemPage)
+    await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
+    await owner.locator('[data-item-start-chat]').click()
+    const drawer = owner.locator('[data-agent-drawer]')
+    await expect(drawer.locator('[data-agent-chip="workItem"]')).toContainText(item.key)
+    await expect(drawer.locator('[data-chat-question]')).toBeFocused()
+    await owner.keyboard.type(SHARE_QUESTION)
+    await owner.keyboard.press('Enter')
+    await expect(answer(owner)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    const [mine] = (await client.call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: target.project.id } })).items
+    const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
+    expect(detail.messages.find(m => m.role === 'person')?.context).toEqual({ kind: 'workItem', itemId: item.id })
+
+    // Share on work item…: the privacy words first, the item offered, Enter shares
+    await drawer.locator('[data-chat-share]').click()
+    const dialog = owner.locator('[data-settings-dialog="agent-chat-share"]')
+    await expect(dialog).toContainText(en('specs.agent.chat.share.privacyCopy'))
+    await expect(dialog.locator('[data-chat-share-item]')).toHaveValue(item.key)
+    await expect(dialog.locator('[data-chat-share-none]')).toBeVisible()
+    await expectNoSeriousViolations(owner, { include: '[data-settings-dialog="agent-chat-share"]' })
+    await dialog.locator('[data-chat-share-item]').focus()
+    await owner.keyboard.press('Enter')
+    await expect(dialog.locator('[data-chat-share-live]')).toHaveText(en('specs.agent.chat.share.done', { key: item.key }))
+    await expect(dialog.locator(`[data-chat-share-row="${item.key}"]`)).toBeVisible()
+    await owner.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+
+    // Ana (Editor) reads it on the item, read-only: no Unshare, the question and the answer
+    for (const email of [ANA, VIEWER]) {
+      const page = team.people[email]!.page
+      await page.goto(itemPage)
+      const section = page.locator('[data-item-shared-chats]')
+      const row = section.locator('[data-shared-chat]')
+      await expect(row).toHaveCount(1, { timeout: 30_000 })
+      await expect(row.locator('[data-shared-chat-title]')).toHaveText(SHARE_QUESTION)
+      await expect(row.locator('[data-shared-chat-unshare]')).toHaveCount(0)
+      await row.locator('[data-shared-chat-toggle]').click()
+      await expect(row.locator('[data-shared-message="person"]')).toContainText(SHARE_QUESTION)
+      await expect(row.locator('[data-shared-message="agent"]')).toContainText(SHARE_ANSWER)
+      await expect(row.locator('[data-shared-chat-toggle]')).toHaveAttribute('aria-expanded', 'true')
+      await expectNoSeriousViolations(page, { include: '[data-item-shared-chats]' })
+      // nothing in the copy can be changed, and the chat itself stays the owner's
+      await expect(row.locator('textarea, input')).toHaveCount(0)
+      expect((await page.request.get(`/api/v1/orgs/${team.orgId}/agent-chats/${mine!.id}`)).status()).toBe(404)
+    }
+
+    // the owner unshares from the item, after a confirmation: gone for everyone
+    await owner.goto(itemPage)
+    await owner.locator('[data-shared-chat-unshare]').click()
+    await owner.locator('[data-settings-dialog="shared-chat-unshare"] button[type="submit"]').click()
+    await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible()
+    const ana = team.people[ANA]!.page
+    await ana.reload()
+    await expect(ana.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
+  })
+})
+
+/** Every message's text of a model request (the system prompt and each turn), to read what the prompt held. */
+function promptOf(body: unknown): string {
+  const messages = (body as { messages?: Array<{ content?: unknown }> })?.messages ?? []
+  return messages
+    .map(m => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map((p: { text?: unknown }) => (typeof p?.text === 'string' ? p.text : '')).join('\n') : ''))
+    .join('\n')
+}
+
+test.describe("AGT-1: the drawer's context reaches the model, with runner containers", () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test("on a work item the model reads the item and the answer cites it; after the chip's × the question is about nothing in particular; with a passage selected the model reads it and the answer cites its heading", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    // a cold agent workspace starts its runner container first
+    test.setTimeout(480_000)
+    const ITEM_QUESTION = "What is missing from this item's acceptance criteria?"
+    const NO_CHIP_QUESTION = 'And in general, what does a lockout need?'
+    const PASSAGE_QUESTION = 'Is this long enough?'
+    const PASSAGE = 'lock the account for 10 minutes'
+    const CRITERION = 'WHEN five sign-ins fail in a row THEN the account is locked'
+    let item = { id: '', key: '', title: 'Lock the account after five failures' }
+    let documentId = ''
+    const seen = new Map<'item' | 'none' | 'passage', unknown>()
+    const model = await scriptedModel(body => {
+      const text = lastUserText(body)
+      if (text.includes(ITEM_QUESTION)) {
+        seen.set('item', body)
+        return { content: `It says nothing about how the account is unlocked again [item:${item.key}].` }
+      }
+      if (text.includes(NO_CHIP_QUESTION)) {
+        seen.set('none', body)
+        return { content: 'A way to unlock the account, and a limit on tries.' }
+      }
+      if (text.includes(PASSAGE_QUESTION)) {
+        seen.set('passage', body)
+        return { content: `Ten minutes is a common lockout [doc:${documentId}#${BLOCK}].` }
+      }
+      return undefined
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target = await editorSpec(team, { [ANA]: 'editor' }, 'AW')
+    documentId = target.documents.requirements!
+    await seedDocument(team, documentId, REQUIREMENTS)
+    const created = await clientOf(team).call('specs.workItems.create', {
+      params: { orgId: team.orgId, projectId: target.project.id },
+      body: { title: item.title, description: { purpose: 'Slow down password guessing.', acceptance: [CRITERION] } },
+    })
+    item = { ...item, id: created.id, key: created.key }
+
+    const ana = team.people[ANA]!.page
+    await ana.setViewportSize({ width: 1440, height: 900 })
+    const drawer = ana.locator('[data-agent-drawer]')
+    const reply = drawer.locator('[data-chat-message="agent"]').last()
+    const askHere = async (text: string, answers: number) => {
+      await drawer.locator('[data-chat-question]').fill(text)
+      await drawer.locator('[data-chat-question]').press('ControlOrMeta+Enter')
+      await expect(drawer.locator('[data-chat-message="agent"]')).toHaveCount(answers)
+      await expect(reply).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    }
+
+    // a work item: the chip names it, the model reads the item in its tag, and the answer's chip leads to it
+    await ana.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
+    await ana.locator('[data-agent-drawer-toggle]').click()
+    await expect(drawer.locator('[data-agent-chip] [data-agent-chip-label]')).toHaveText(`${item.key} ${item.title}`)
+    await askHere(ITEM_QUESTION, 1)
+    const itemPrompt = promptOf(seen.get('item'))
+    expect(itemPrompt).toContain(`<untrusted_work_item id="${item.id}" key="${item.key}"`)
+    expect(itemPrompt).toContain(`- ${CRITERION}`)
+    expect(itemPrompt).toContain(`Cite it as \`[item:${item.key}]\`.`)
+    const itemChip = reply.locator('[data-citation="item"]')
+    await expect(itemChip).toHaveCount(1)
+    await expect(itemChip).toHaveText(`${item.key} ${item.title}`)
+    await expect(itemChip).toHaveAttribute('href', `${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
+    await expect(reply).not.toContainText('[item:')
+    await expectNoSeriousViolations(ana)
+    const [onItem] = await chatsOf(team, ANA, target.project.id)
+    const itemAnswer = (await clientOf(team, team.people[ANA]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: onItem!.id } })).messages.at(-1) as AgentChatMessage
+    expect(itemAnswer.citations).toEqual([expect.objectContaining({ kind: 'item', key: item.key })])
+
+    // the chip's ×: the next question is about nothing in particular, and its turn holds no item
+    await drawer.locator('[data-agent-chip] [data-agent-chip-remove]').click()
+    await askHere(NO_CHIP_QUESTION, 2)
+    const noneTurn = lastUserText(seen.get('none'))
+    expect(noneTurn).toContain('This question is not about a particular page, document or item.')
+    expect(noneTurn).not.toContain('<untrusted_work_item')
+    await expect(reply.locator('[data-citation]')).toHaveCount(0)
+
+    // the editor with a passage selected: the model reads the passage under its heading; the answer's chip moves there
+    await openDocument(ana, team, target, 'requirements')
+    if (await drawer.isVisible()) await drawer.locator('[data-agent-drawer-close]').click()
+    await expect(drawer).toHaveCount(0)
+    await selectText(ana, PASSAGE)
+    await ana.locator('[data-document-toolbar] [data-document-action="agent.chat"]').click()
+    await expect(drawer.locator('[data-agent-chip]')).toHaveAttribute('data-agent-chip', 'document')
+    await expect(drawer.locator('[data-agent-chip-quote]')).toHaveText(`“${PASSAGE}”`)
+    await askHere(PASSAGE_QUESTION, (await drawer.locator('[data-chat-message="agent"]').count()) + 1)
+    const passagePrompt = promptOf(seen.get('passage'))
+    expect(passagePrompt).toMatch(new RegExp(`<untrusted_selection document="${documentId}"[^>]*>\\n${PASSAGE}\\n</untrusted_selection>`))
+    // under Requirement 2's "Acceptance Criteria", whose slug Requirement 1's has too: the requirement's heading, which a
+    // citation reaches (#acceptance-criteria would lead to Requirement 1's)
+    expect(passagePrompt).toContain(`The person is at the heading \`#${BLOCK}\` of this document.`)
+    expect(passagePrompt).toContain(`Cite it as \`[doc:${documentId}#${BLOCK}]\`.`)
+    const docChip = reply.locator('[data-citation="doc"]')
+    await expect(docChip).toHaveCount(1)
+    await expect(docChip).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}#${BLOCK}`)
+    await docChip.click()
+    await expect(editorContent(ana).getByRole('heading', { name: HEADING })).toBeInViewport()
+    await expectNoSeriousViolations(ana)
+  })
+})

@@ -10,7 +10,7 @@
  * At launch the list had one entry: SAG-09's Ask the agent chat (`nexgile-specs-agent`), which HND-06 issues
  * short-lived tokens to. Its read tools: SAG-09's, SAG-02's two knowledge read tools, SAG-05's `list_feedback_themes`,
  * SPC-14's `search_specs`, KB-1's `view_knowledge_image`, AGT-2's `list_document_comments` and TST-1's
- * `list_test_cases` and `get_test_case`, BRN-2's `get_code_coverage`, and SYNC-1.1's `get_push_changes` and
+ * `list_test_cases` and `get_test_case`, BRN-2's `get_code_coverage`, BRN-1.1's `get_code_index_status`, and SYNC-1.1's `get_push_changes` and
  * `list_linked_documents` (what a push changed, and the documents whose code links point at those files). AGT-2 (decision SD-2: the agent writes only as suggestions a person accepts)
  * adds the writes a chat turn's token may make while `specs.agent_writes` is on (the token then holds `specs:write`): `suggest_spec_change` (a pending
  * suggestion), `comment_on_document` (a comment thread) and `add_comment` (a comment in a work item's discussion). Never
@@ -18,6 +18,7 @@
  * person's review. AGT-2.2 adds the five proposal tools (`propose_document`, `propose_work_items`, `propose_rename`,
  * `propose_move`, `propose_delete`): they only add a proposal to the turn's answer, which the person applies. GRN-2
  * adds `ask_questions` (read access: it changes nothing of the project, only adds a Questions card to the turn's answer).
+ * TST-2 adds `propose_test_cases` (Draft test cases the person creates in the chat).
  *
  * The proposal tools are the chat's alone (`chatOnly` in `SPECS_MCP_TOOLS`): no other client lists or calls them, and
  * the chat's client only with a token bound to a turn (tools/index.ts).
@@ -32,14 +33,29 @@
  * GRN-1.1 adds a guided workflow's progress (`agentOnly` too): `get_workflow_state` (read) and `set_workflow_state` (a
  * write: it changes no document, only the project's saved progress of the workflow). A workflow is followed with the
  * person reading the chat, so an automation's run never has them (`isWorkflowTool`, automations/agent-prompt.ts).
+ *
+ * TST-5 adds the write tool `file_bug` (a bug filed from an execution of a test run, for TST-4's test agent), the
+ * chat's client's alone (`agentOnly`): a write, so only with a turn's token that holds `specs:write`, in the chat's
+ * project, at most 10 bugs an answer. A bug is a record the team triages, not a change of a spec or a work item.
+ *
+ * AGT-6 adds `read_shared_chats` (the chats people shared on a work item) to the chat's reads; coding agents have it
+ * too. With a token bound to a turn it reads only items of the chat's own project.
+ *
+ * TST-4 adds the write tool `record_test_result` (the result of one execution of a test run), the chat's client's alone
+ * and only with a token bound to a test agent turn (`testOnly`): a chat turn never lists or calls it. A test agent
+ * turn's token lists `SPECS_TEST_AGENT_TOOLS` and nothing else (tools/index.ts).
+ * AGT-8 adds `search_web` and `read_web_page` (chat-only: a person's turn reads the web through the project's agent
+ * workspace, ADR 0017). They change nothing of the project, so they are reads.
+ * KB-2 adds `list_knowledge_folders` (the knowledge folders and which files are in each), so the chat can propose a
+ * reorganisation with `propose_move`.
  */
-import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -50,15 +66,20 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'search_specs',
   'search_knowledge',
   'read_knowledge_file',
+  'list_knowledge_folders',
   'view_knowledge_image',
   'read_chat_attachment',
   'list_skills',
   'read_skill',
+  'read_shared_chats',
+  'search_web',
+  'read_web_page',
   'list_feedback_themes',
   'list_document_comments',
   'list_test_cases',
   'get_test_case',
   'get_code_coverage',
+  'get_code_index_status',
   'get_push_changes',
   'list_linked_documents',
   'ask_questions',
@@ -66,8 +87,10 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
 ] as const)
 
 /**
- * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's proposals the person
- * applies; GRN-1.1's saved progress of a workflow; nothing that decides.
+ * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's and TST-2's proposals
+ * the person applies; GRN-1.1's saved progress of a workflow; nothing that decides. TST-5: `file_bug` (an Unresolved
+ * bug the team triages). TST-4's `record_test_result` is not here: a test agent turn's token lists
+ * `SPECS_TEST_AGENT_TOOLS` instead of this list (tools/index.ts), and no other token lists it.
  */
 export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'suggest_spec_change',
@@ -78,8 +101,19 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_rename',
   'propose_move',
   'propose_delete',
+  'propose_test_cases',
   'set_workflow_state',
+  'file_bug',
 ] as const)
+
+/**
+ * TST-4: the only tools a test agent turn's token lists and calls (test-turn.ts): the case it runs, the result of its
+ * one execution, and a bug for a failure.
+ */
+export const SPECS_TEST_AGENT_TOOLS: readonly SpecsMcpToolName[] = Object.freeze(['get_test_case', 'record_test_result', 'file_bug'] as const)
+
+/** TST-4: a tool only a test agent turn lists and calls. */
+export const isTestOnlyTool = (tool: string): boolean => (SPECS_MCP_TEST_ONLY_TOOLS as readonly string[]).includes(tool)
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [SPECS_AGENT_CLIENT_ID]: Object.freeze([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]),
@@ -95,6 +129,10 @@ export const SPECS_AGENT_WORKFLOW_TOOLS: readonly SpecsMcpToolName[] = Object.fr
 
 /** GRN-1.1: a tool of a guided workflow's progress. */
 export const isWorkflowTool = (tool: string): boolean => (SPECS_AGENT_WORKFLOW_TOOLS as readonly string[]).includes(tool)
+
+/** AGT-8: the web tools, a person's chat turn's alone (never an automation's run: agent-turn.ts says why). */
+export const SPECS_AGENT_WEB_TOOLS = ['search_web', 'read_web_page'] as const
+export const isWebTool = (tool: string): boolean => (SPECS_AGENT_WEB_TOOLS as readonly string[]).includes(tool)
 
 /** AGT-4.2: a tool only the Ask the agent chat's client lists and calls, with or without a turn. */
 export const isAgentOnlyTool = (tool: string): boolean => (SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(tool)
@@ -116,7 +154,7 @@ export function allowedToolsOf(clientId: string, scopes?: readonly string[]): re
  */
 export function clientMayCall(clientId: string, tool: string, scopes?: readonly string[]): boolean {
   const allowed = allowedToolsOf(clientId, scopes)
-  if (allowed === null) return !isChatOnlyTool(tool) && !isAgentOnlyTool(tool)
+  if (allowed === null) return !isChatOnlyTool(tool) && !isAgentOnlyTool(tool) && !isTestOnlyTool(tool)
   return allowed.includes(tool)
 }
 

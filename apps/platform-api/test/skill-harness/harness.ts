@@ -1,0 +1,838 @@
+/**
+ * SSK-3.2: the skill test harness. It plays an Ask the agent chat on a fixture project (fixtures.ts) with a scripted
+ * model, in memory: no database, no runner, no model.
+ *
+ * - **The prompt** of each turn is made by the code a real turn uses (`agentChatTurnPrompts` and
+ *   `agentChatTurnSkillLines` of `agent-chat/turn-prompt.ts`, `buildAgentChatInstructions`): the fixture's documents
+ *   (the question's context first, text within the prompt's budget, as turns.ts `promptDocuments` reads them), its
+ *   repository, its skills listed for `read_skill`, SSK-2.2's writing rules (listed, and carried whole for a question on
+ *   a document of a kind with rules), the chosen skill in its `<skill>` section, and the conversation so far with each
+ *   Questions card and the person's answers as the platform writes them (`renderAgentChatQuestions`,
+ *   `renderAgentChatAnswers`).
+ * - **The model** is a function the test writes (`scriptedSkillModel` plays a list of steps): each step is some text of
+ *   the answer and the tool calls it makes; a step without calls ends the answer. It sees the prompt and what each
+ *   call answered.
+ * - **Each tool call** is checked as the Specs MCP server would: the tool is one the turn offers (the chat's client's
+ *   tools, `allowedToolsOf`, less those a switch turns off), its input passes the tool's own schema, it names the
+ *   fixture's project, documents, specs, skills and notes (else `not_found`), the person's role allows the change
+ *   (`roleAllowsSpecs`, `knowledgeActionsIn`: `forbidden`), SSK-2.2's rules were read in this answer
+ *   (`rules_not_read`, with the server's own message), a quote is in the document (`anchor_not_found`,
+ *   `anchor_ambiguous`), a Questions card passes GRN-2's `questionsCardOf` and is asked once an answer (the answer ends
+ *   with it), a note's name passes `knowledgeNameProblem` and is free, proposed test cases pass TST-1's
+ *   `checkTestCaseFields` and name criteria their spec has, and an answer holds at most
+ *   `AGENT_CHAT_LIMITS.proposalsPerMessage` proposals.
+ * - **What the reads answer** is made from the fixture and checked against the tool's output schema, so a skill's
+ *   script reads what the server would send: `whoami`, `list_projects`, `list_spec_documents`, `read_spec_document`,
+ *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
+ *   `list_test_cases`, `list_document_comments` (the fixture's open threads, GRN-3.1). The
+ *   writes are recorded (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with
+ *   `chat.apply` is a knowledge note of the project from then on. Any other offered tool is checked against its schema
+ *   and answered as accepted without being simulated (`simulated: false`).
+ *
+ * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
+ * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
+ * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
+ */
+import { AGENT_CHAT_LIMITS, checkTestCaseFields, knowledgeNameProblem, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
+import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import {
+  AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
+  AGENT_CHAT_WRITE_LIMITS,
+  agentChatDocumentSections,
+  agentChatSkillSummary,
+  markdownTextLevels,
+  renderAgentChatAnswers,
+  renderAgentChatQuestions,
+  type AgentChatPromptContext,
+  type AgentChatPromptDocument,
+  type AgentChatPromptRuleSkill,
+  type AgentChatTurnMessage,
+} from '@nexgile/shared/specs/agent-chat-prompt'
+import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
+import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
+import type { SkillRunAnswer, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
+import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
+import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
+import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
+import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
+import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
+import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
+import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
+import { FIXTURE_PERSON, fixtureId, type FixtureDocument, type FixtureNote, type FixtureSkill, type SkillFixture } from './fixtures.ts'
+
+// ── what a test gives and gets ──────────────────────────────────────────────
+
+/** The switches of a turn (each a kill switch of the platform, all on by default). */
+export interface SkillChatSwitches {
+  /** `specs.mcp`: the Specs tools at all. */
+  tools: boolean
+  /** `specs.knowledge`: the knowledge tools and notes. */
+  knowledge: boolean
+  /** `specs.agent_writes`: the turn's token may write (suggestions, comments, proposals). */
+  writes: boolean
+  /** `specs.agent_questions`: the Questions card. */
+  questions: boolean
+  /** `specs.agent_test_cases` with `specs.tests`. */
+  testCases: boolean
+  /** `specs.agent_chat_skills`: skills listed, chosen and read. */
+  skills: boolean
+  /** `specs.skill_rules`: SSK-2.2's writing rules. */
+  rules: boolean
+}
+
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, skills: true, rules: true }
+
+export interface SkillChatOptions {
+  fixture: SkillFixture
+  /** The person's role in the project (default `editor`). */
+  role?: SpecsRole
+  switches?: Partial<SkillChatSwitches>
+  /** The document the chat is on (the drawer's chip: a skill's page puts the skill there); default none. */
+  contextDocumentId?: string | null
+}
+
+/** A call of the model: a tool's name and its arguments, as the model wrote them. */
+export interface SkillModelCall {
+  name: string
+  arguments: unknown
+}
+
+/** One step of the model: text of its answer, then the calls it makes. A step without calls ends the answer. */
+export interface SkillModelStep {
+  text?: string
+  calls?: SkillModelCall[]
+}
+
+/** What the model sees before each step. */
+export interface SkillModelView {
+  /** The turn's prompt as a new session gets it: with the tools, or without them while they are switched off. */
+  prompt: string
+  /** The answer (0 for the chat's first) and the model's step in it. */
+  turn: number
+  step: number
+  /** The calls of this answer so far, with what each answered. */
+  calls: readonly SkillToolCall[]
+  /** The tools the turn offers. */
+  tools: readonly string[]
+}
+
+export type SkillModel = (view: SkillModelView) => SkillModelStep | Promise<SkillModelStep>
+
+/** A tool call of the model, checked and answered. */
+export interface SkillToolCall {
+  turn: number
+  step: number
+  name: string
+  arguments: unknown
+  accepted: boolean
+  /** The code the platform answers for a refusal (`invalid_input`, `not_found`, `forbidden`, `rules_not_read`, …), or `not_offered`; null when accepted. */
+  code: string | null
+  /** What the tool said (a refusal's reason). */
+  message: string
+  /** What an accepted call answered (null for one not simulated). */
+  result: unknown
+  /** Answered from the fixture (false: only its input was checked). */
+  simulated: boolean
+}
+
+export interface SkillProposal {
+  /** `p1`, `p2`, … in the answer. */
+  id: string
+  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases'
+  input: Record<string, unknown>
+  turn: number
+}
+
+export interface SkillSuggestion {
+  id: string
+  documentId: string
+  input: Record<string, unknown>
+  turn: number
+}
+
+export interface SkillComment {
+  id: string
+  documentId: string
+  input: Record<string, unknown>
+  turn: number
+}
+
+/** One answer of the chat. */
+export interface SkillTurn {
+  index: number
+  /** The person's message (a question, or their answers as the platform writes them). */
+  message: string
+  /** The skill the question chose (its name), or null. */
+  chosen: string | null
+  prompt: string
+  promptWithoutTools: string
+  /** The prompt a session that holds the chat gets. */
+  followUp: string
+  tools: string[]
+  calls: SkillToolCall[]
+  /** The answer's text (every step's, joined). */
+  answer: string
+  /** Its Questions card, as stored. */
+  card: AgentChatQuestion[] | null
+  proposals: SkillProposal[]
+  suggestions: SkillSuggestion[]
+  comments: SkillComment[]
+  /** The skills it held as read: carried whole in the prompt, then read with `read_skill` (names, in order). */
+  reads: string[]
+  /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit. */
+  endedBy: 'answer' | 'questions' | 'steps'
+}
+
+/**
+ * The person's answers to a card: by question number (from 1) and option number (from 1) or label, or their own text.
+ * `keepDefaults` sends each default the card shows chosen (GRN-3.1's `preselected`) that `answers` does not change, as
+ * the web card does when the person submits it.
+ */
+export interface SkillCardAnswers {
+  skipped?: boolean
+  note?: string
+  answers?: Array<{ question: number; option?: number | string; text?: string }>
+  keepDefaults?: boolean
+}
+
+export interface SkillAskOptions {
+  /** A skill of the project, by name, that the question chooses (the "/" menu, or Ask on the skill's page). */
+  chosen?: string | null
+  /** Steps of the model at most (default 40). */
+  maxSteps?: number
+}
+
+export interface SkillChat {
+  readonly fixture: SkillFixture
+  readonly role: SpecsRole
+  readonly switches: SkillChatSwitches
+  readonly turns: SkillTurn[]
+  /** Knowledge notes made in the chat (`apply`), after the fixture's. */
+  readonly notes: FixtureNote[]
+  /** The person asks; the model answers. */
+  ask(question: string, model: SkillModel, options?: SkillAskOptions): Promise<SkillTurn>
+  /** The person answers the last answer's card; the model answers. */
+  answer(answers: SkillCardAnswers, model: SkillModel, options?: Omit<SkillAskOptions, 'chosen'>): Promise<SkillTurn>
+  /** The person applies a proposal: a note proposed with `propose_document` becomes a knowledge note of the project. */
+  apply(proposalId: string, turn?: number): FixtureNote
+}
+
+/**
+ * A model that plays `turns[t][s]` at step `s` of its `t`-th answer (counted from the first answer it gives, so a chat
+ * may use one model per answer), and fails the test when the script has no such step.
+ */
+export function scriptedSkillModel(turns: ReadonlyArray<ReadonlyArray<SkillModelStep>>): SkillModel {
+  let first: number | null = null
+  return (view) => {
+    first ??= view.turn
+    const t = view.turn - first
+    const step = turns[t]?.[view.step]
+    if (!step) throw new Error(`the script has no step ${view.step + 1} of answer ${t + 1}`)
+    return step
+  }
+}
+
+/** The calls of a run that were refused, as `<tool>: <code> <message>` lines (for a failing test's message). */
+export function refusedCalls(turns: readonly SkillTurn[]): string[] {
+  return turns.flatMap((t) => t.calls.filter((c) => !c.accepted).map((c) => `answer ${t.index + 1} step ${c.step + 1} ${c.name}: ${c.code} ${c.message}`))
+}
+
+/** The answers of a run as the rubric checks read them (`@nexgile/spec-model/skills/rubric-checks`). */
+export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
+  return turns.map((t) => ({
+    message: t.message,
+    text: t.answer,
+    calls: t.calls.map((c) => ({ name: c.name, arguments: (c.arguments ?? {}) as Record<string, unknown>, accepted: c.accepted, code: c.code })),
+    card: t.card
+      ? t.card.map((q) => ({
+          text: q.text,
+          options: q.kind === 'choice' ? q.options.map((o) => o.label) : [],
+          recommended: q.kind === 'choice' ? (q.options.find((o) => o.id === q.recommended)?.label ?? null) : null,
+          preselected: q.kind === 'choice' && q.preselected === true,
+          other: q.kind === 'choice' && q.other,
+        }))
+      : null,
+    proposals: t.proposals.map((p): SkillRunProposal => {
+      const text = (k: string) => (typeof p.input[k] === 'string' ? (p.input[k] as string) : null)
+      const listed = Array.isArray(p.input.items) ? p.input.items : Array.isArray(p.input.cases) ? p.input.cases : []
+      const items = (listed as Array<{ title?: unknown }>).map((i) => String(i.title ?? ''))
+      return { kind: p.tool === 'propose_document' ? 'document' : p.tool.replace(/^propose_/, ''), documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '' }
+    }),
+  }))
+}
+
+/** The fixture's documents as a run record names them (`SkillRun.documents`). */
+export function skillRunDocuments(fixture: SkillFixture): Record<string, SkillRunDocument> {
+  return Object.fromEntries(fixture.documents.map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title }]))
+}
+
+// ── the chat ────────────────────────────────────────────────────────────────
+
+const STAMP = '2026-12-01T00:00:00.000Z'
+const KNOWLEDGE_TOOLS = ['search_knowledge', 'read_knowledge_file', 'view_knowledge_image']
+const SKILL_TOOLS = ['list_skills', 'read_skill']
+
+class Refusal extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+interface PersonMessage {
+  role: 'person'
+  text: string
+  chosen: FixtureSkill | null
+}
+
+interface AgentMessage {
+  role: 'agent'
+  text: string
+  card: AgentChatQuestion[] | null
+}
+
+export function startSkillChat(options: SkillChatOptions): SkillChat {
+  const { fixture } = options
+  const role: SpecsRole = options.role ?? 'editor'
+  const switches: SkillChatSwitches = { ...ALL_ON, ...options.switches }
+  const contextDocument = options.contextDocumentId ? fixture.documents.find((d) => d.id === options.contextDocumentId) : null
+  if (options.contextDocumentId && !contextDocument) throw new Error(`no document ${options.contextDocumentId} in the fixture ${fixture.folder}`)
+  const turns: SkillTurn[] = []
+  const notes: FixtureNote[] = []
+  const messages: Array<PersonMessage | AgentMessage> = []
+
+  const skillOf = (ref: string): FixtureSkill | undefined => fixture.skills.find((k) => k.name === ref || k.id === ref)
+  const isProject = (ref: string) => ref === fixture.key || ref === fixture.projectId
+  const allNotes = () => [...fixture.knowledge, ...notes]
+  const may = (action: SpecsAction) => roleAllowsSpecs(role, action)
+  const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
+  const rulesOn = switches.skills && switches.rules
+
+  async function run(person: PersonMessage, model: SkillModel, maxSteps: number): Promise<SkillTurn> {
+    const index = turns.length
+    messages.push(person)
+    const tools = offeredTools(switches)
+    const contextRules = rulesOn && contextDocument ? rulesFor(skillRuleActionOfKind(contextDocument.kind)) : []
+    const skillInput = {
+      rules: contextRules.map(asRule),
+      documentKind: contextDocument && contextRules.length > 0 ? contextDocument.kind : (contextDocument?.kind ?? ''),
+      chosen: switches.skills && person.chosen ? { id: person.chosen.id, name: person.chosen.name, title: person.chosen.title, instructions: skillInstructionsOf(person.chosen.markdown) } : null,
+      chosenUnavailable: false,
+    }
+    const included = new Set(agentChatTurnSkillLines(skillInput, true).includedRules)
+    const docs = promptDocuments(fixture.documents, contextDocument?.id ?? null)
+    const context: AgentChatPromptContext | null = contextDocument ? { kind: 'document', document: docs.context!, headingId: null, selection: null } : null
+    const prompts = agentChatTurnPrompts({
+      base: {
+        project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
+        context,
+        documents: docs.others,
+        repositories: fixture.repository ? [fixture.repository] : [],
+        knowledgeAvailable: switches.tools && switches.knowledge,
+        attachmentsAvailable: false,
+        skills: switches.skills ? promptSkills(fixture.skills) : [],
+        writingRules: rulesOn ? chatWritingRules(fixture.skills) : [],
+      },
+      writes: switches.tools && switches.writes,
+      writeLimits: AGENT_CHAT_WRITE_LIMITS,
+      questions: switches.tools && switches.questions,
+      testCases: switches.tools && switches.writes && switches.testCases,
+      messages: conversation(),
+      skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
+      followUpSkill: agentChatTurnSkillLines(skillInput, true).lines,
+      references: () => [],
+      contextNow: null,
+      maxChars: SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
+    })
+    const turn: SkillTurn = {
+      index,
+      message: person.text,
+      chosen: person.chosen?.name ?? null,
+      ...prompts,
+      tools,
+      calls: [],
+      answer: '',
+      card: null,
+      proposals: [],
+      suggestions: [],
+      comments: [],
+      reads: contextRules.filter((k) => included.has(k.id)).map((k) => k.name),
+      endedBy: 'steps',
+    }
+    turns.push(turn)
+    const texts: string[] = []
+    for (let step = 0; step < maxSteps; step++) {
+      const next = await model({ prompt: switches.tools ? turn.prompt : turn.promptWithoutTools, turn: index, step, calls: turn.calls, tools })
+      if (next.text?.trim()) texts.push(next.text.trim())
+      const calls = next.calls ?? []
+      if (calls.length === 0) {
+        turn.endedBy = 'answer'
+        break
+      }
+      for (const call of calls) {
+        const outcome = callTool(turn, step, call)
+        turn.calls.push(outcome)
+        if (outcome.accepted && call.name === 'ask_questions') {
+          turn.endedBy = 'questions'
+          break
+        }
+      }
+      if (turn.endedBy === 'questions') break
+    }
+    turn.answer = texts.join('\n\n')
+    messages.push({ role: 'agent', text: turn.answer, card: turn.card })
+    return turn
+  }
+
+  /** The conversation the prompt carries: every message before, then the question (turns.ts). */
+  function conversation(): AgentChatTurnMessage[] {
+    return messages.map((m, i) => {
+      if (m.role === 'agent') return { role: 'agent' as const, text: m.card ? [m.text.trim(), renderAgentChatQuestions(m.card)].filter(Boolean).join('\n\n') : m.text }
+      const last = i === messages.length - 1
+      // an earlier question's skill goes by name (a new session does not get its text again)
+      return { role: 'person' as const, text: m.text, ...(!last && m.chosen && switches.skills ? { references: agentChatSkillSummary(m.chosen) } : {}) }
+    })
+  }
+
+  function rulesFor(action: SkillRuleAction | null): FixtureSkill[] {
+    if (!action) return []
+    return fixture.skills.filter((k) => k.rules.includes(action)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  }
+
+  function requireRulesRead(turn: SkillTurn, action: SkillRuleAction | null): void {
+    if (!rulesOn || !action) return
+    const unread = rulesFor(action).filter((k) => !turn.reads.includes(k.name))
+    if (unread.length > 0) throw new Refusal('rules_not_read', rulesNotRead(action, unread).message)
+  }
+
+  function documentOf(id: string): FixtureDocument {
+    const d = fixture.documents.find((x) => x.id === id)
+    if (!d) throw new Refusal('not_found', `The document ${id} was not found, or you cannot open it.`)
+    return d
+  }
+
+  function project(ref: string | undefined): void {
+    if (ref !== undefined && !isProject(ref)) throw new Refusal('not_found', `The project ${ref} was not found, or you cannot open it.`)
+  }
+
+  function callTool(turn: SkillTurn, step: number, call: SkillModelCall): SkillToolCall {
+    const base = { turn: turn.index, step, name: call.name, arguments: call.arguments }
+    if (!turn.tools.includes(call.name)) return { ...base, accepted: false, code: 'not_offered', message: `${call.name} is not a tool of this turn.`, result: null, simulated: false }
+    const tool = SPECS_MCP_TOOLS[call.name as SpecsMcpToolName]
+    const parsed = tool.input.safeParse(call.arguments ?? {})
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
+      return { ...base, accepted: false, code: 'invalid_input', message: `${issue?.path.join('.') || 'input'}: ${issue?.message ?? 'is not valid'}`, result: null, simulated: false }
+    }
+    try {
+      const answered = simulate(turn, call.name as SpecsMcpToolName, parsed.data as Record<string, unknown>)
+      if (answered === NOT_SIMULATED) return { ...base, accepted: true, code: null, message: 'accepted (not simulated)', result: null, simulated: false }
+      const out = tool.output.safeParse(answered)
+      if (!out.success) throw new Error(`the harness's answer to ${call.name} does not pass its output schema: ${out.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+      return { ...base, accepted: true, code: null, message: 'accepted', result: out.data, simulated: true }
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err
+      return { ...base, accepted: false, code: err.code, message: err.message, result: null, simulated: true }
+    }
+  }
+
+  function propose(turn: SkillTurn, tool: SkillProposal['tool'], input: Record<string, unknown>, kind: string): unknown {
+    if (turn.proposals.length >= AGENT_CHAT_LIMITS.proposalsPerMessage) {
+      throw new Refusal('limit_reached', `An answer carries at most ${AGENT_CHAT_LIMITS.proposalsPerMessage} proposals: say what else you would change in the answer instead.`)
+    }
+    const id = `p${turn.proposals.length + 1}`
+    turn.proposals.push({ id, tool, input, turn: turn.index })
+    return { proposal: { id, kind } }
+  }
+
+  function simulate(turn: SkillTurn, name: SpecsMcpToolName, input: Record<string, unknown>): unknown {
+    const str = (k: string) => (typeof input[k] === 'string' ? (input[k] as string) : undefined)
+    switch (name) {
+      case 'whoami':
+        return { user: { id: FIXTURE_PERSON.id, email: FIXTURE_PERSON.email, name: FIXTURE_PERSON.name }, organisations: [{ ...fixture.org }], client: { name: 'Nexgile Specs agent' } }
+      case 'list_projects':
+        return { projects: [{ organisation: fixture.org.slug, id: fixture.projectId, key: fixture.key, name: fixture.name, myRole: role }] }
+      case 'list_spec_documents': {
+        project(str('project'))
+        const specs = new Map<string, { spec: { slug: string; title: string; type: 'feature' | 'bugfix' }; documents: unknown[] }>()
+        for (const d of fixture.documents) {
+          if (!d.spec) continue
+          const want = str('spec')
+          if (want !== undefined && want !== d.spec.slug && want !== d.spec.id) continue
+          const entry = specs.get(d.spec.slug) ?? { spec: { slug: d.spec.slug, title: d.spec.title, type: d.spec.type }, documents: [] }
+          entry.documents.push({ id: d.id, kind: d.kind, revision: d.revision, approved: false, updatedAt: STAMP })
+          specs.set(d.spec.slug, entry)
+        }
+        if (str('spec') !== undefined && specs.size === 0) throw new Refusal('not_found', `The spec ${str('spec')} was not found in the project.`)
+        return { specs: [...specs.values()] }
+      }
+      case 'read_spec_document': {
+        let doc: FixtureDocument
+        if (str('document')) doc = documentOf(str('document')!)
+        else {
+          project(str('project'))
+          const found = fixture.documents.find((d) => d.spec && (d.spec.slug === str('spec') || d.spec.id === str('spec')) && d.kind === str('kind'))
+          if (!found) throw new Refusal('not_found', `The ${str('kind')} document of the spec ${str('spec')} was not found.`)
+          doc = found
+        }
+        const offset = typeof input.offset === 'number' ? input.offset : 0
+        const limit = typeof input.limit === 'number' ? input.limit : SPECS_MCP_LIMITS.documentPageChars
+        const markdown = doc.markdown.slice(offset, offset + limit)
+        return { id: doc.id, kind: doc.kind, revision: doc.revision, markdown, offset, total: doc.markdown.length, truncated: offset + markdown.length < doc.markdown.length }
+      }
+      case 'search_knowledge': {
+        // without project: the organisation's own files, of which a fixture has none
+        project(str('project'))
+        const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!).slice(0, typeof input.limit === 'number' ? input.limit : 8)
+        return { hits: hits.map((h) => ({ ...h, organisation: fixture.org.slug, projectId: fixture.projectId })) }
+      }
+      case 'read_knowledge_file': {
+        const note = allNotes().find((n) => n.id === str('fileId'))
+        if (!note) throw new Refusal('not_found', `The knowledge file ${str('fileId')} was not found, or you cannot open it.`)
+        let text = note.markdown
+        if (str('section')) {
+          const section = noteSections(note.markdown).find((s) => s.headingPath.at(-1) === str('section'))
+          if (!section) throw new Refusal('not_found', `The file has no section "${str('section')}".`)
+          text = section.text
+        }
+        const from = str('cursor') ? Number(str('cursor')) : 0
+        const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
+        const next = from + page.length < text.length ? String(from + page.length) : null
+        return { fileId: note.id, name: note.name, version: 1, status: 'ready', text: page, total: text.length, next }
+      }
+      case 'list_skills':
+        project(str('project'))
+        return { project: { id: fixture.projectId, key: fixture.key, name: fixture.name }, skills: promptSkills(fixture.skills) }
+      case 'read_skill': {
+        project(str('project'))
+        const skill = skillOf(str('skill')!)
+        if (!skill) throw new Refusal('not_found', `The skill ${str('skill')} was not found in the project.`)
+        const instructions = skillInstructionsOf(skill.markdown)
+        const from = str('cursor') ? Number(str('cursor')) : 0
+        const page = instructions.slice(from, from + SPECS_MCP_LIMITS.skillPageChars)
+        const next = from + page.length < instructions.length ? String(from + page.length) : null
+        // the whole of it read: the answer holds it as read (SSK-2.2)
+        if (next === null && !turn.reads.includes(skill.name)) turn.reads.push(skill.name)
+        return { id: skill.id, name: skill.name, title: skill.title, description: skill.description, category: skill.category, instructions: page, total: instructions.length, next }
+      }
+      case 'ask_questions': {
+        const made = questionsCardOf(input as never)
+        if ('problem' in made) throw new Refusal('invalid_input', `${made.problem} Fix it and call ask_questions again.`)
+        if (turn.card) throw new Refusal('forbidden', "You asked your questions in this answer already: a turn asks once. Stop here and wait for the person's answers.")
+        turn.card = made.card
+        return { asked: made.card.length }
+      }
+      case 'suggest_spec_change': {
+        const doc = documentOf(str('document')!)
+        if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
+        requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        anchor(doc, input.quote as QuotedPassage, input.kind === 'replace' ? str('text') : undefined)
+        const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
+        turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
+        return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
+      }
+      case 'comment_on_document': {
+        const doc = documentOf(str('document')!)
+        if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
+        if (input.quote) anchor(doc, input.quote as QuotedPassage)
+        const id = fixtureId(fixture.folder, 'comment', String(turn.index), String(turn.comments.length))
+        turn.comments.push({ id, documentId: doc.id, input, turn: turn.index })
+        return { thread: { id, url: `https://app.test/threads/${id}` } }
+      }
+      case 'propose_document': {
+        const sections = agentChatDocumentSections(str('markdown')!)
+        if (sections.length > SPECS_MCP_LIMITS.proposalSections) throw new Refusal('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}.`)
+        const type = str('type')!
+        const title = str('title')!
+        if (type === 'note') {
+          const problem = knowledgeNameProblem(title)
+          if (problem) throw new Refusal('invalid_input', `title: a note's title is its name, which ${problem}.`)
+          if (!str('markdown')!.trim()) throw new Refusal('invalid_input', 'markdown: a note needs its text.')
+          if (!switches.knowledge) throw new Refusal('forbidden', 'Knowledge files are turned off for this organisation.')
+          if (!mayManageKnowledge()) throw new Refusal('forbidden', "The person's role in this project does not allow them to add knowledge files, so you cannot propose a note. Tell them so in your answer.")
+          if (allNotes().some((n) => n.name === title)) throw new Refusal('invalid_input', `title: the project has a knowledge file or note named "${title}". Choose another title.`)
+        } else {
+          if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
+          if (type === 'spec') {
+            const slug = slugifySpecName(title)
+            if (!SPEC_NAME_REGEX.test(slug)) throw new Refusal('invalid_input', 'title: a spec needs a title with letters or digits.')
+            if (fixture.documents.some((d) => d.spec?.slug === slug)) throw new Refusal('invalid_input', `title: the project has a spec named "${slug}". Choose another title.`)
+          } else {
+            const docName = str('name') ?? docNameOf(title)
+            if (!docName) throw new Refusal('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
+            if (fixture.documents.some((d) => !d.spec && d.name === docName)) throw new Refusal('invalid_input', `name: the project has a document named "${docName}". Choose another name.`)
+          }
+        }
+        requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? null)
+        return propose(turn, 'propose_document', input, 'document')
+      }
+      case 'propose_work_items': {
+        if (!may('workItem.write')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.")
+        const spec = str('spec')
+        if (spec !== undefined && !fixture.documents.some((d) => d.spec && (d.spec.slug === spec || d.spec.id === spec))) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
+        requireRulesRead(turn, 'work_items.write')
+        return propose(turn, 'propose_work_items', input, 'work_items')
+      }
+      case 'list_document_comments': {
+        // GRN-3.1: the fixture's comments are open threads of one comment each, by a person
+        const doc = documentOf(str('document')!)
+        const status = str('status') ?? 'open'
+        const threads = status === 'resolved' ? [] : fixture.comments.filter((c) => c.documentId === doc.id)
+        return {
+          threads: threads.slice(0, typeof input.limit === 'number' ? input.limit : 50).map((c) => ({
+            id: c.id,
+            status: 'open',
+            quote: c.quote,
+            orphaned: false,
+            comments: [{ id: fixtureId(fixture.folder, 'comment-body', c.id), author: { id: c.author.id, name: c.author.name }, source: 'person', body: c.body, createdAt: STAMP }],
+            url: `https://app.test/threads/${c.id}`,
+          })),
+          nextCursor: null,
+        }
+      }
+      case 'list_test_cases': {
+        project(str('project'))
+        const words = (str('query') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+        const cases = fixture.testCases.filter(
+          (c) =>
+            (str('status') === undefined || c.status === str('status')) &&
+            (str('criterion') === undefined || c.criteria.includes(str('criterion')!)) &&
+            words.every((w) => c.title.toLowerCase().includes(w) || c.key.toLowerCase() === w),
+        )
+        const page = cases.slice(0, typeof input.limit === 'number' ? input.limit : 50)
+        return {
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          cases: page.map((c) => ({ id: c.id, key: c.key, title: c.title, status: c.status, defaultAssignee: null, labels: [], steps: c.steps.length, url: `https://app.test/tests/${c.key}` })),
+          total: cases.length,
+          nextCursor: null,
+        }
+      }
+      case 'propose_test_cases': {
+        // TST-2's checks (mcp/tools/propose.ts): TST-1's fields, the spec, its criteria now, then the rules for test cases
+        const cases = (input.cases as Array<{ title: string; description?: string; preconditions?: string; steps: Array<{ action: string; expected: string }>; criteria?: string[] }>).map((c) => ({
+          ...c,
+          title: c.title.trim(),
+          steps: c.steps.map((st) => ({ action: st.action.trim(), expected: st.expected.trim() })),
+          criteria: c.criteria ?? [],
+        }))
+        for (const [i, c] of cases.entries()) {
+          const problem = checkTestCaseFields(c, `cases[${i}]`)[0]
+          if (problem) throw new Refusal('invalid_input', `${problem.field.replace(/\.(\d+)\./g, '[$1].')}: ${problem.rule}`)
+        }
+        const spec = str('spec')
+        if (spec === undefined) {
+          if (cases.some((c) => c.criteria.length > 0)) throw new Refusal('invalid_input', 'spec: name the spec whose acceptance criteria the cases check.')
+        } else {
+          const doc = fixture.documents.find((d) => d.spec && (d.spec.slug === spec || d.spec.id === spec) && (d.kind === 'requirements' || d.kind === 'bugfix'))
+          if (!doc) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
+          const known = criterionIdsOf(doc.markdown, doc.kind === 'bugfix' ? 'bugfix' : 'requirements')
+          const own = `${doc.spec!.slug}:`
+          const unknown = cases.flatMap((c, i) => c.criteria.map((id) => (id.startsWith(own) ? id.slice(own.length) : id)).filter((id) => !known.includes(id)).map((id) => `${id} (cases[${i}])`))
+          if (unknown.length > 0) throw new Refusal('invalid_input', `criteria: ${unknown.join(', ')} ${unknown.length === 1 ? 'is not a criterion' : 'are not criteria'} of the spec ${doc.spec!.slug} (its criteria are ${known.join(', ')}). Correct them and propose again: nothing was proposed.`)
+        }
+        requireRulesRead(turn, 'tests.write')
+        return propose(turn, 'propose_test_cases', input, 'test_cases')
+      }
+      default:
+        return NOT_SIMULATED
+    }
+  }
+
+  function anchor(doc: FixtureDocument, quote: QuotedPassage, replacement?: string): void {
+    const problem = anchorProblem(doc.markdown, quote, replacement)
+    if (problem === 'anchor_not_found') throw new Refusal('anchor_not_found', `The quoted text was not found in ${doc.title}. Read the document again and quote it exactly.`)
+    if (problem === 'anchor_ambiguous') throw new Refusal('anchor_ambiguous', `The quoted text occurs more than once in ${doc.title}: add a prefix or a suffix.`)
+  }
+
+  const chat: SkillChat = {
+    fixture,
+    role,
+    switches,
+    turns,
+    notes,
+    async ask(question, model, opts = {}) {
+      const chosen = opts.chosen ? skillOf(opts.chosen) : null
+      if (opts.chosen && !chosen) throw new Error(`no skill ${opts.chosen} in the fixture ${fixture.folder}`)
+      return run({ role: 'person', text: question, chosen: chosen ?? null }, model, opts.maxSteps ?? 40)
+    },
+    async answer(given, model, opts = {}) {
+      const last = turns.at(-1)
+      if (!last?.card) throw new Error('the last answer asked no questions')
+      const card = last.card
+      const named = new Set((given.answers ?? []).map((a) => a.question))
+      const defaults: NonNullable<SkillCardAnswers['answers']> = given.keepDefaults
+        ? card.flatMap((q, i) => (q.kind === 'choice' && q.preselected === true && q.recommended !== null && !named.has(i + 1) ? [{ question: i + 1, option: q.options.findIndex((o) => o.id === q.recommended) + 1 }] : []))
+        : []
+      const answers: AgentChatAnswers = {
+        messageId: fixtureId(fixture.folder, 'answer', String(last.index)),
+        skipped: given.skipped ?? false,
+        answers: [...(given.answers ?? []), ...defaults].map((a) => {
+          const q = card[a.question - 1]
+          if (!q) throw new Error(`the card has no question ${a.question}`)
+          if (a.option === undefined) return { questionId: q.id, text: a.text ?? '' }
+          if (q.kind !== 'choice') throw new Error(`question ${a.question} has no options`)
+          const option = typeof a.option === 'number' ? q.options[a.option - 1] : q.options.find((o) => o.label === a.option)
+          if (!option) throw new Error(`question ${a.question} has no option ${String(a.option)}`)
+          return { questionId: q.id, optionId: option.id }
+        }),
+        ...(given.note !== undefined ? { note: given.note } : {}),
+      }
+      const checked = checkedAnswers(card, answers)
+      return run({ role: 'person', text: renderAgentChatAnswers(card, checked), chosen: null }, model, opts.maxSteps ?? 40)
+    },
+    apply(proposalId, turnIndex) {
+      const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
+      const proposal = turn?.proposals.find((p) => p.id === proposalId)
+      if (!proposal) throw new Error(`no proposal ${proposalId}`)
+      if (proposal.tool !== 'propose_document' || proposal.input.type !== 'note') throw new Error('the harness applies only a proposed note')
+      const note: FixtureNote = { id: fixtureId(fixture.folder, 'applied-note', String(turn!.index), proposalId), name: String(proposal.input.title), markdown: String(proposal.input.markdown) }
+      notes.push(note)
+      return note
+    },
+  }
+  return chat
+}
+
+const NOT_SIMULATED = Symbol('not simulated')
+
+/** SSK-2.2: the kind of writing each type of new document is (propose.ts). */
+const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = { spec: 'requirements.write', system_design: 'design.write', note: 'knowledge.write', product: null, steering: null }
+
+/** The tools a turn offers with these switches: the chat's client's (writes with `specs:write`), less those switched off. */
+export function offeredTools(switches: SkillChatSwitches): string[] {
+  if (!switches.tools) return []
+  const listed = allowedToolsOf(SPECS_AGENT_CLIENT_ID, switches.writes ? ['specs:read', 'specs:write'] : ['specs:read']) ?? []
+  return listed.filter(
+    (t) =>
+      (switches.knowledge || !KNOWLEDGE_TOOLS.includes(t)) &&
+      (switches.questions || t !== 'ask_questions') &&
+      (switches.skills || !SKILL_TOOLS.includes(t)) &&
+      (switches.testCases || t !== 'propose_test_cases'),
+  )
+}
+
+const asRule = (k: FixtureSkill): AgentChatPromptRuleSkill => ({ id: k.id, name: k.name, title: k.title, instructions: skillInstructionsOf(k.markdown) })
+
+const CATEGORY_ORDER = new Map<string, number>(SKILL_CATEGORIES.map((c, i) => [c, i]))
+
+/** The project's skills as the prompt and `list_skills` list them: by category, then title (agent-chat/skills.ts). */
+function promptSkills(skills: readonly FixtureSkill[]) {
+  return [...skills]
+    .sort((a, b) => CATEGORY_ORDER.get(a.category)! - CATEGORY_ORDER.get(b.category)! || a.title.localeCompare(b.title, 'en') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((k) => ({ id: k.id, name: k.name, title: k.title, description: k.description, category: k.category }))
+}
+
+/**
+ * The documents of the prompt as turns.ts `promptDocuments` reads them: the context document first, then the project's
+ * own documents, then the specs' (by spec title, kind, title), with text for those within the budget.
+ */
+export function promptDocuments(documents: readonly FixtureDocument[], contextId: string | null): { context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] } {
+  const rows = [...documents].sort(
+    (a, b) =>
+      Number(b.id === contextId) - Number(a.id === contextId) ||
+      Number(a.spec !== null) - Number(b.spec !== null) ||
+      (a.spec?.title ?? '').localeCompare(b.spec?.title ?? '', 'en') ||
+      (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) ||
+      a.title.localeCompare(b.title, 'en') ||
+      (a.id < b.id ? -1 : 1),
+  )
+  let budget = AGENT_CHAT_PROMPT_DOCUMENT_CHARS
+  const withText = new Set<string>()
+  for (const r of rows) {
+    if (budget <= 0) break
+    withText.add(r.id)
+    budget -= r.markdown.length
+  }
+  const docOf = (r: FixtureDocument): AgentChatPromptDocument => ({ id: r.id, kind: r.kind, title: r.title, specName: r.spec?.title ?? null, markdown: withText.has(r.id) ? r.markdown.slice(0, AGENT_CHAT_PROMPT_DOCUMENT_CHARS) : null })
+  const context = contextId ? rows.find((r) => r.id === contextId) : undefined
+  return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
+}
+
+interface NoteSection {
+  headingPath: string[]
+  text: string
+}
+
+/** A note's sections by heading (the text before the first heading is its own section). */
+function noteSections(markdown: string): NoteSection[] {
+  const out: NoteSection[] = []
+  const path: string[] = []
+  let current: NoteSection = { headingPath: [], text: '' }
+  for (const line of markdown.split('\n')) {
+    const h = /^(#{1,6}) +(.+?)\s*$/.exec(line)
+    if (h) {
+      if (current.text.trim() || current.headingPath.length > 0) out.push(current)
+      path.length = h[1]!.length - 1
+      path[h[1]!.length - 1] = h[2]!
+      current = { headingPath: path.filter(Boolean), text: `${line}\n` }
+    } else current.text += `${line}\n`
+  }
+  if (current.text.trim()) out.push(current)
+  return out
+}
+
+/** The words of a query, as `search_knowledge` takes them: "a phrase" whole, -word left out. */
+function queryTerms(query: string): { need: string[]; not: string[] } {
+  const need: string[] = []
+  const not: string[] = []
+  for (const m of query.toLowerCase().matchAll(/(-?)"([^"]+)"|(-?)(\S+)/g)) {
+    const neg = (m[1] ?? m[3]) === '-'
+    const term = (m[2] ?? m[4] ?? '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    if (!term || term.toLowerCase() === 'or') continue
+    ;(neg ? not : need).push(term)
+  }
+  return { need, not }
+}
+
+/** Sections of the notes holding every word of the query (with the note's name), most matches first. */
+function searchNotes(notes: readonly FixtureNote[], query: string) {
+  const { need, not } = queryTerms(query)
+  const hits: Array<{ fileId: string; name: string; version: number; headingPath: string[]; snippet: string; score: number }> = []
+  for (const note of notes) {
+    for (const s of noteSections(note.markdown)) {
+      const hay = `${note.name}\n${s.text}`.toLowerCase()
+      if (need.length === 0 || !need.every((w) => hay.includes(w)) || not.some((w) => hay.includes(w))) continue
+      const score = need.reduce((n, w) => n + hay.split(w).length - 1, 0)
+      hits.push({ fileId: note.id, name: note.name, version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score })
+    }
+  }
+  return hits.sort((a, b) => b.score - a.score)
+}
+
+/** Whether a quote anchors in the document: the forms the server tries (quote-forms.ts), in its text at each level. */
+export function anchorProblem(markdown: string, quote: QuotedPassage, replacement?: string): 'anchor_not_found' | 'anchor_ambiguous' | null {
+  const levels = markdownTextLevels(markdown)
+  for (const form of quoteForms(quote, replacement)) {
+    for (const text of levels) {
+      const at: number[] = []
+      for (let i = text.indexOf(form.quote.exact); i >= 0; i = text.indexOf(form.quote.exact, i + 1)) at.push(i)
+      if (at.length === 0) continue
+      const fits = at.filter((i) => {
+        const before = text.slice(0, i).trimEnd()
+        const after = text.slice(i + form.quote.exact.length).trimStart()
+        return (!form.quote.prefix?.trim() || before.endsWith(form.quote.prefix.trim())) && (!form.quote.suffix?.trim() || after.startsWith(form.quote.suffix.trim()))
+      })
+      if (fits.length === 1) return null
+      if (fits.length > 1) return 'anchor_ambiguous'
+    }
+  }
+  return 'anchor_not_found'
+}
+
+/** A product or steering document's file name from its title (propose.ts). */
+function docNameOf(title: string): string | null {
+  const name = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+    .replace(/-+$/, '')
+  return /^[a-z0-9][a-z0-9-]{0,63}$/.test(name) ? name : null
+}

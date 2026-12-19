@@ -281,6 +281,23 @@ describe('the firewalls', () => {
     expect(output[at('meta l4proto { tcp, udp } accept') + 1]).toBe('reject')
   })
 
+  test("AGT-8: a Specs agent workspace's runner reaches its gateway's browse port too, and its gateway takes it from that runner only", () => {
+    const base = { gateway: { address: GW, port: 3128 }, direct: [], callers: [PLATFORM_IP], ports: { rpc: 9100, health: 9101 } }
+    const runner = runnerFirewall({ ...base, gateway: { ...base.gateway, browsePort: 3129 } })
+    const out = runner.slice(runner.indexOf('chain output'), runner.indexOf('chain forward'))
+    expect(out).toContain(`ip6 daddr ${GW} tcp dport 3128 accept`)
+    expect(out).toContain(`ip6 daddr ${GW} tcp dport 3129 accept`)
+    expect(out.match(/dport/g)?.length).toBe(2)
+    // Any other runner: as before, the gateway's port only
+    expect(runnerFirewall(base)).not.toContain('3129')
+    expect(runnerFirewall({ ...base, gateway: { ...base.gateway, browsePort: null } })).toBe(runnerFirewall(base))
+    const gateway = gatewayFirewall({ runner: RUNNER, port: 3128, browsePort: 3129 })
+    const input = gateway.slice(gateway.indexOf('chain input'), gateway.indexOf('chain output'))
+    expect(input).toContain(`ip6 saddr ${RUNNER} tcp dport 3129 accept`)
+    expect(input.match(/dport/g)?.length).toBe(2)
+    expect(gatewayFirewall({ runner: RUNNER, port: 3128 })).not.toContain('3129')
+  })
+
   test('only addresses and ports reach a rule: anything else is refused, never written', () => {
     const base = { gateway: { address: GW, port: 3128 }, direct: [], callers: [PLATFORM_IP], ports: { rpc: 9100, health: 9101 } }
     for (const bad of ['fdaa::1 accept; ip6 daddr ::/0', 'example.com', '', '10.0.0.1/0', `${GW}\n    accept`]) {

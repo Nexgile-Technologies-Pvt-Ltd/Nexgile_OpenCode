@@ -128,6 +128,12 @@ export interface RunnerBrowserConfig {
   gateway: { url: string; host: string; port: number } | null
   /** The gateway's `browse` listener port (`NEXGILE_EGRESS_BROWSE_PORT`, default 3129), for `public` mode. */
   browsePort: number
+  /**
+   * AGT-8 (`NEXGILE_SPECS_WEB_SEARCH=on`, ADR 0017): a Specs agent workspace's web reader, a Chromium of its own that
+   * opens pages for the Specs agent's `search_web` and `read_web_page` through the gateway's `browse` listener (with
+   * `NEXGILE_EGRESS_BROWSE_APPROVED=D12` and, with a gateway, its secret). The agent's own browser keeps `mode`.
+   */
+  specsWeb?: boolean
 }
 
 /** The decision that must be recorded before the browser may reach public hosts (FND-01). */
@@ -362,6 +368,18 @@ export function readRunnerConfig(env: Env): RunnerConfig {
       else if (secret.length < BROWSE_SECRET_MIN_LENGTH || /\s/.test(secret) || new Set(secret).size < 8) problems.push(`NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least ${BROWSE_SECRET_MIN_LENGTH} characters`)
     }
   }
+  // AGT-8: the Specs agent's web reader, public hosts through the browse listener, approved for the Specs agent only
+  const specsWebRaw = get('NEXGILE_SPECS_WEB_SEARCH') ?? 'off'
+  if (specsWebRaw !== 'on' && specsWebRaw !== 'off') problems.push('NEXGILE_SPECS_WEB_SEARCH must be on or off')
+  const specsWeb = specsWebRaw === 'on'
+  if (specsWeb) {
+    if (approved !== BROWSE_APPROVAL) problems.push(`NEXGILE_SPECS_WEB_SEARCH=on needs NEXGILE_EGRESS_BROWSE_APPROVED=${BROWSE_APPROVAL}: the Specs agent reads the web only under decision ${BROWSE_APPROVAL} (ADR 0017)`)
+    if (gateway && browseMode !== 'public') {
+      const secret = get('NEXGILE_EGRESS_BROWSE_SECRET')
+      if (!secret) problems.push('NEXGILE_SPECS_WEB_SEARCH=on needs NEXGILE_EGRESS_BROWSE_SECRET (the gateway\'s browse listener secret)')
+      else if (secret.length < BROWSE_SECRET_MIN_LENGTH || /\s/.test(secret) || new Set(secret).size < 8) problems.push(`NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least ${BROWSE_SECRET_MIN_LENGTH} characters`)
+    }
+  }
   // RUN-08: the workspace's time zone; a name the runtime does not know would leave every scheduled time in UTC
   const tzRaw = get('TZ')
   const timeZone = tzRaw ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
@@ -406,7 +424,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     ...(gitCredentialSocket ? { gitCredentialSocket } : {}),
     gitHelpersDir,
     cloneTimeoutMs,
-    browser: { mode: browseMode!, gateway, browsePort },
+    browser: { mode: browseMode!, gateway, browsePort, ...(specsWeb ? { specsWeb: true } : {}) },
     timeZone,
     warnings,
   }

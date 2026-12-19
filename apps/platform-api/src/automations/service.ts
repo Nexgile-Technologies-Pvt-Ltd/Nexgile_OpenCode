@@ -6,7 +6,8 @@
  * Checks of a create or an edit, besides the shapes of platform-client's automations.ts (400 `validation_failed`):
  * the cron and timezone of a schedule, a once time in the future, the repository, spec, document and theme of the
  * project, the agent job kind (one SAG-01's registry marks automatable, else 422 `invalid_action`), the cost per run
- * (at most SAG-01's per-job cap), the run-as member (a member of the project), the number of automations in the project
+ * (at most SAG-01's per-job cap), an agent job on a Tests trigger names its spec or document (and a refine its document
+ * kind), the run-as member (a member of the project), the number of automations in the project
  * (422 `limit_reached`), and the risky settings (403 `forbidden`, `risky_setting`, unless the caller is the project's
  * Admin or Owner).
  *
@@ -19,6 +20,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   AUTOMATION_LIMITS,
+  AUTOMATION_TESTS_TRIGGER_TYPES,
   type Automation,
   type AutomationAction,
   type AutomationEffectivePermissions,
@@ -43,7 +45,7 @@ import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { agentToolWords, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import { recommendedViewOf, SHIPPED_CATALOGUE, type RecommendedCatalogue } from './recommended-catalogue.ts'
-import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTime, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
+import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
 import {
   automationTypes,
   cancelActiveRuns,
@@ -109,28 +111,50 @@ const iso = (d: Date | string): string => new Date(d).toISOString()
 
 // ── checks of a create or an edit ───────────────────────────────────────────
 
-async function checkTrigger(tx: OrgTx, env: AutomationsEnv, projectId: string, trigger: AutomationTrigger): Promise<void> {
+/** `at` is the trigger's path in the body (`body.trigger`, or `body.triggers.<i>`). */
+async function checkTrigger(tx: OrgTx, env: AutomationsEnv, projectId: string, trigger: AutomationTrigger, at: string): Promise<void> {
   switch (trigger.type) {
     case 'schedule': {
       const problem = scheduleProblem(trigger)
-      if (problem) throw invalid(`body.trigger.${problem.path}`, problem.message)
+      if (problem) throw invalid(`${at}.${problem.path}`, problem.message)
       return
     }
     case 'once':
-      if (new Date(trigger.runAt).getTime() <= env.now()) throw invalid('body.trigger.runAt', 'must be in the future')
+      if (new Date(trigger.runAt).getTime() <= env.now()) throw invalid(`${at}.runAt`, 'must be in the future')
       return
     case 'code_push':
-      if (!(await repositoryOfProject(tx, projectId, trigger.repositoryId))) throw invalid('body.trigger.repositoryId', 'is not a repository connected to this project')
+      if (!(await repositoryOfProject(tx, projectId, trigger.repositoryId))) throw invalid(`${at}.repositoryId`, 'is not a repository connected to this project')
       return
     case 'work_item_created':
-      if (trigger.specId && !(await specOfProject(tx, projectId, trigger.specId))) throw invalid('body.trigger.specId', 'is not a spec of this project')
+      if (trigger.specId && !(await specOfProject(tx, projectId, trigger.specId))) throw invalid(`${at}.specId`, 'is not a spec of this project')
       return
     case 'feedback_created':
-      if (trigger.themeId && !(await themeOfProject(tx, projectId, trigger.themeId))) throw invalid('body.trigger.themeId', 'is not a feedback theme of this project')
+      if (trigger.themeId && !(await themeOfProject(tx, projectId, trigger.themeId))) throw invalid(`${at}.themeId`, 'is not a feedback theme of this project')
       return
     default:
       return
   }
+}
+
+/**
+ * AUTO-3: the triggers a create or an edit sends (`triggers`, or `trigger` for one), each checked; a time trigger an
+ * edit leaves as it was is not checked again (a once time that has passed stays until the person changes it).
+ */
+async function checkTriggers(
+  tx: OrgTx,
+  env: AutomationsEnv,
+  projectId: string,
+  body: { trigger?: AutomationTrigger | undefined; triggers?: AutomationTrigger[] | undefined },
+  before: readonly AutomationTrigger[] = [],
+): Promise<AutomationTrigger[] | undefined> {
+  const triggers = body.triggers ?? (body.trigger ? [body.trigger] : undefined)
+  if (!triggers) return undefined
+  const kept = new Set(before.map((t) => JSON.stringify(t)))
+  for (const [i, t] of triggers.entries()) {
+    if (kept.has(JSON.stringify(t))) continue
+    await checkTrigger(tx, env, projectId, t, body.triggers ? `body.triggers.${i}` : 'body.trigger')
+  }
+  return triggers
 }
 
 async function checkAction(tx: OrgTx, projectId: string, action: AutomationAction): Promise<void> {
@@ -149,6 +173,18 @@ async function checkAction(tx: OrgTx, projectId: string, action: AutomationActio
     if (!doc) throw invalid('body.action.documentId', 'is not a document of this project')
     if (action.specId && doc.specId !== action.specId) throw invalid('body.action.documentId', 'is not a document of that spec')
   }
+}
+
+/**
+ * TST-6: a Tests trigger names a test case, a test run or a bug, never a spec or a document, so an agent job on one
+ * names its own spec (or document), and a refine its document kind (`target`): otherwise every run would fail
+ * `invalid_action` (`agentJobInput` has nothing to fall back on). 400 `validation_failed` at the missing field.
+ * AUTO-3: with several triggers, one Tests trigger among them is enough to need it (its runs name no spec either).
+ */
+export function checkJobOnTestsTrigger(triggers: readonly AutomationTrigger[], action: AutomationAction): void {
+  if (action.type !== 'agent_job' || !triggers.some((t) => (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(t.type))) return
+  if (!action.specId && !action.documentId) throw invalid('body.action.specId', 'is required: a Tests trigger names no spec or document')
+  if (action.kind === 'refine' && !action.target) throw invalid('body.action.target', 'is required: a Tests trigger names no document')
 }
 
 /**
@@ -311,6 +347,7 @@ export async function automationsJson(
       state: automationState(r, orgPaused),
       pausedReason: r.pausedReason,
       trigger: r.trigger,
+      triggers: r.triggers,
       action: r.action,
       restrictions: r.restrictions,
       acceptedRestrictions: r.acceptedRestrictions,
@@ -349,6 +386,7 @@ export async function runJson(tx: OrgTx, r: RunRow): Promise<z.input<typeof Auto
     costUsd: r.costUsd,
     errorCode: r.errorCode,
     requestedBy: r.requestedBy ? { userId: r.requestedBy, name: names.get(r.requestedBy)?.name ?? null } : null,
+    test: r.test,
     createdAt: iso(r.createdAt),
     startedAt: r.startedAt ? iso(r.startedAt) : null,
     finishedAt: r.finishedAt ? iso(r.finishedAt) : null,
@@ -392,8 +430,10 @@ export async function createAutomation(
       details: { limit: 'automations_per_project', max: env.limits.projectMax },
     })
   }
-  await checkTrigger(tx, env, projectId, body.trigger)
+  const triggers = await checkTriggers(tx, env, projectId, body)
+  if (!triggers) throw invalid('body.triggers', 'needs either trigger or triggers')
   await checkAction(tx, projectId, body.action)
+  checkJobOnTestsTrigger(triggers, body.action)
   checkRestrictions(env, body.restrictions)
   await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions: body.restrictions })
   const asks = body.runAsUserId !== undefined && body.runAsUserId !== callerId ? body.runAsUserId : null
@@ -409,12 +449,12 @@ export async function createAutomation(
     runAsUserId: callerId,
     runAsAcceptedAt: now,
     pendingRunAsUserId: asks,
-    trigger: body.trigger,
+    triggers,
     action: body.action,
     restrictions: body.restrictions,
     acceptedRestrictions: body.restrictions,
     pausedReason: null,
-    nextRunAt: body.enabled ? nextRunTime(body.trigger, now) : null,
+    nextRunAt: body.enabled ? nextRunTimeOf(triggers, now) : null,
     createdBy: callerId,
     updatedBy: callerId,
     createdAt: now,
@@ -425,6 +465,7 @@ export async function createAutomation(
   await audit(tx, env, 'automations.created', personActor(callerId), { type: 'automation', id: row.id }, {
     project_id: projectId,
     trigger: row.trigger.type,
+    ...(row.triggers.length > 1 ? { triggers: row.triggers.map((t) => t.type) } : {}),
     action: row.action.type,
     run_as_user_id: callerId,
     enabled: row.enabled,
@@ -450,14 +491,14 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     throw new ApiError('version_conflict', 'Someone else changed this automation since you opened it; nothing was changed.', { details: { updatedAt: iso(row.updatedAt) } })
   }
   const fields: AutomationEditField[] = []
-  const next = { name: row.name, trigger: row.trigger, action: row.action, restrictions: row.restrictions }
+  const next = { name: row.name, triggers: row.triggers, action: row.action, restrictions: row.restrictions }
   if (body.name !== undefined && body.name !== row.name) {
     next.name = body.name
     fields.push('name')
   }
-  if (body.trigger !== undefined && !sameJson(body.trigger, row.trigger)) {
-    await checkTrigger(tx, env, row.projectId, body.trigger)
-    next.trigger = body.trigger
+  const sent = body.triggers ?? (body.trigger !== undefined ? [body.trigger] : undefined)
+  if (sent !== undefined && !sameJson(sent, row.triggers)) {
+    next.triggers = (await checkTriggers(tx, env, row.projectId, body, row.triggers)) ?? row.triggers
     fields.push('trigger')
   }
   if (body.action !== undefined && !sameJson(body.action, row.action)) {
@@ -470,6 +511,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     next.restrictions = body.restrictions
     fields.push('restrictions')
   }
+  if (fields.includes('trigger') || fields.includes('action')) checkJobOnTestsTrigger(next.triggers, next.action)
   await checkRisky(tx, callerId, row.projectId, { action: row.action, restrictions: row.restrictions }, { action: next.action, restrictions: next.restrictions })
 
   const runAsChange = body.runAsUserId !== undefined && (body.runAsUserId !== row.runAsUserId || row.pendingRunAsUserId !== null) ? body.runAsUserId : undefined
@@ -487,7 +529,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
   const now = new Date(env.now())
   const change: AutomationChange = {
     name: next.name,
-    trigger: next.trigger,
+    triggers: next.triggers,
     action: next.action,
     restrictions: outcome.restrictions,
     acceptedRestrictions: outcome.acceptedRestrictions,
@@ -502,7 +544,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
   }
   const pausedAfter = 'pausedReason' in change ? change.pausedReason : row.pausedReason
   if (fields.includes('trigger') || pausedAfter !== row.pausedReason) {
-    change.nextRunAt = row.enabled && pausedAfter === null ? nextRunTime(next.trigger, now) : null
+    change.nextRunAt = row.enabled && pausedAfter === null ? nextRunTimeOf(next.triggers, now) : null
   }
   const saved = await saveAutomation(tx, row, change)
   if (fields.length > 0) {
@@ -553,7 +595,7 @@ export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: strin
       throw new ApiError('conflict', 'The person this automation runs as has no access to the project. Ask a member to take it over first.', { details: { reason: 'run_as_no_access' } })
     }
   }
-  const saved = await saveAutomation(tx, row, { enabled: true, pausedReason: null, failureStreak: 0, nextRunAt: nextRunTime(row.trigger, now), updatedBy: callerId, updatedAt: now })
+  const saved = await saveAutomation(tx, row, { enabled: true, pausedReason: null, failureStreak: 0, nextRunAt: nextRunTimeOf(row.triggers, now), updatedBy: callerId, updatedAt: now })
   await audit(tx, env, 'automations.enabled', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, was_paused: row.pausedReason })
   await enqueueSchedule(tx, saved)
   return saved
@@ -572,7 +614,7 @@ export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: stri
     runAsAcceptedAt: now,
     pendingRunAsUserId: null,
     acceptedRestrictions: row.restrictions,
-    ...(unpause ? { pausedReason: null, nextRunAt: row.enabled ? nextRunTime(row.trigger, now) : null } : {}),
+    ...(unpause ? { pausedReason: null, nextRunAt: row.enabled ? nextRunTimeOf(row.triggers, now) : null } : {}),
     updatedBy: callerId,
     updatedAt: now,
   })
@@ -598,6 +640,8 @@ export interface RunTrigger {
    * the switches, the pause and the run-as person, and before the limits (a skipped run counts towards none).
    */
   skip?: 'no_linked_documents' | null
+  /** AUTO-3: a person's Test on a real record: not counted towards (nor stopped by) the automation's `maxRunsPerDay`. */
+  test?: boolean
 }
 
 /** The start of today in UTC (an automation's `maxRunsPerDay` counts from it). */
@@ -631,7 +675,7 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
     if (!role) reason = 'run_as_no_access'
     else if (!permitsAction(permissions, row.action)) reason = 'not_permitted'
     else if (trigger.skip) reason = trigger.skip
-    else if ((await countAutomationRunsSince(tx, row.id, startOfUtcDay(now))) >= row.acceptedRestrictions.maxRunsPerDay) reason = 'daily_limit'
+    else if (!trigger.test && (await countAutomationRunsSince(tx, row.id, startOfUtcDay(now))) >= row.acceptedRestrictions.maxRunsPerDay) reason = 'daily_limit'
     else if ((await countOrgRunsSince(tx, new Date(now.getTime() - 3_600_000))) >= env.limits.orgRunsPerHour) reason = 'org_hourly_limit'
   }
 
@@ -644,6 +688,7 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
     status: reason ? 'skipped' : 'queued',
     skippedReason: reason,
     requestedBy: trigger.requestedBy ?? null,
+    test: trigger.test ?? false,
     createdAt: now,
   })
 

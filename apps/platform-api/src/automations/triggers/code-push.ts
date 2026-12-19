@@ -16,14 +16,20 @@
  * (GitHub's limit per commit), more than 5,000 paths, or a payload without its lists. Decided when the push arrives, in
  * the transaction that queues the job.
  *
+ * AUTO-3: an automation may have several code-push triggers (other repositories or branches). A push starts one run
+ * when any of them matches; the run names the first (`triggerIndex`) and its repository. `linkedFilesOnly` skips the
+ * run only when every trigger that matched asks for it.
+ *
  * Branch globs: `*` is any run of characters but `/`, `**` any run including `/`, `?` one character but `/`.
  */
 import type { Db } from '@nexgile/db'
+import type { AutomationTrigger } from '@nexgile/platform-client'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { anyDocumentLinks } from '../../specs/design-docs/linking.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
 import { readAutomation } from '../store.ts'
+import { firedIndex } from './activity.ts'
 import { enqueuePush } from './queue.ts'
 import { automationsForPush, connectionOf, defaultBranchOf } from './store.ts'
 
@@ -107,24 +113,29 @@ export async function pushesFor(db: Db, e: GitEvent): Promise<string[]> {
       let defaultBranch: string | null | undefined
       let paths: string[] | null | undefined
       for (const automation of await automationsForPush(tx, repositoryId)) {
-        if (automation.trigger.type !== 'code_push') continue
-        let match: boolean
-        if (automation.trigger.branches.length === 0) {
-          // GitHub's payload names the default branch as it was at the push; the synced column is the fallback
-          if (defaultBranch === undefined) defaultBranch = pushed.defaultBranch ?? (await defaultBranchOf(tx, repositoryId))
-          match = defaultBranch !== null && pushed.branch === defaultBranch
-        } else {
-          match = automation.trigger.branches.some((g) => branchMatches(g, pushed.branch))
+        const matches: Array<{ index: number; trigger: PushTrigger }> = []
+        for (const [index, trigger] of automation.triggers.entries()) {
+          if (trigger.type !== 'code_push' || trigger.repositoryId !== repositoryId) continue
+          let match: boolean
+          if (trigger.branches.length === 0) {
+            // GitHub's payload names the default branch as it was at the push; the synced column is the fallback
+            if (defaultBranch === undefined) defaultBranch = pushed.defaultBranch ?? (await defaultBranchOf(tx, repositoryId))
+            match = defaultBranch !== null && pushed.branch === defaultBranch
+          } else {
+            match = trigger.branches.some((g) => branchMatches(g, pushed.branch))
+          }
+          if (match) matches.push({ index, trigger })
         }
-        if (!match) continue
+        const first = matches[0]
+        if (!first) continue
         // SYNC-1.1: whether a document of the project links a file the push changed (null: not asked, or not known)
         let linked: boolean | null = null
-        if (automation.trigger.linkedFilesOnly) {
+        if (matches.every((m) => m.trigger.linkedFilesOnly)) {
           if (paths === undefined) paths = pushedPaths(e.payload)
           const connection = paths === null ? null : await connectionOf(tx, automation.projectId, repositoryId)
           if (paths !== null && connection) linked = await anyDocumentLinks(tx, { projectId: automation.projectId, repositoryId: connection, paths })
         }
-        await enqueuePush(tx, automation.id, e.deliveryId, { commit: pushed.commit, before: pushed.before, linked })
+        await enqueuePush(tx, automation.id, e.deliveryId, { commit: pushed.commit, before: pushed.before, linked, triggerIndex: first.index, repositoryId })
         out.push(automation.id)
       }
       return out
@@ -140,6 +151,20 @@ export interface PushJobPayload {
   before: string | null
   /** SYNC-1.1: false skips the run `no_linked_documents`; true or null runs it. */
   linked: boolean | null
+  /** AUTO-3: the first code-push trigger that matched, and the pushed repository (absent in a job queued before AUTO-3). */
+  triggerIndex?: number | null
+  repositoryId?: string | null
+}
+
+type PushTrigger = Extract<AutomationTrigger, { type: 'code_push' }>
+
+/** The code-push trigger a push job names: at its index when that is still a code-push trigger of its repository, else the first of the repository (or the first at all). */
+function pushTriggerOf(triggers: readonly AutomationTrigger[], payload: Pick<PushJobPayload, 'triggerIndex' | 'repositoryId'>): { index: number; trigger: PushTrigger } | null {
+  const fits = (t: AutomationTrigger | undefined): t is PushTrigger => t?.type === 'code_push' && (!payload.repositoryId || t.repositoryId === payload.repositoryId)
+  const at = payload.triggerIndex ?? -1
+  if (fits(triggers[at])) return { index: at, trigger: triggers[at] as PushTrigger }
+  const index = triggers.findIndex(fits)
+  return index >= 0 ? { index, trigger: triggers[index] as PushTrigger } : null
 }
 
 /**
@@ -152,16 +177,18 @@ export async function runPushJob(env: AutomationsEnv, db: Db, orgId: string, pay
     async (tx) => {
       const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
       if (!automation) return 'gone'
-      const repositoryId = automation.trigger.type === 'code_push' ? automation.trigger.repositoryId : null
+      const of = pushTriggerOf(automation.triggers, payload)
+      const repositoryId = payload.repositoryId ?? of?.trigger.repositoryId ?? null
       const summary = {
         type: 'code_push',
+        ...(of ? firedIndex(automation.triggers, of.index) : {}),
         deliveryId: payload.deliveryId,
         ...(repositoryId ? { repositoryId } : {}),
         commit: payload.commit,
         ...(payload.before ? { before: payload.before } : {}),
       }
       // the trigger may have lost the setting since the push arrived: then the run goes on
-      const skip = payload.linked === false && automation.trigger.type === 'code_push' && automation.trigger.linkedFilesOnly ? 'no_linked_documents' : null
+      const skip = payload.linked === false && of?.trigger.linkedFilesOnly ? 'no_linked_documents' : null
       await startRun(tx, env, automation, { summary, chainDepth: 0, skip })
       return 'started'
     },

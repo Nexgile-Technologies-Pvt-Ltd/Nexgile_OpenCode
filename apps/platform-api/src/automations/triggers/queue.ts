@@ -6,8 +6,9 @@
  * - `automations.schedule` `{ automationId, dueAt }` at `dueAt` (= `next_run_at`), key `automation-schedule:<id>:<dueAt>`;
  *   a handler whose `dueAt` is no longer the automation's `next_run_at` does nothing;
  * - `automations.event` `{ automationId, activityId }`, key `automation-event:<automationId>:<activityId>`: one run per
- *   automation and activity row (document created, work item created or status, knowledge file, feedback);
- * - `automations.push` `{ automationId, deliveryId, commit, before, linked }`, key `automation-push:<automationId>:<deliveryId>`:
+ *   automation and activity row (document created, work item created or status, knowledge file, feedback, and TST-6's
+ *   test case created, test run completed and bug reported);
+ * - `automations.push` `{ automationId, deliveryId, commit, before, linked, triggerIndex, repositoryId }`, key `automation-push:<automationId>:<deliveryId>`:
  *   one run per automation and GitHub delivery, also when GitHub redelivers it. `before` is the commit the branch was at
  *   (null for a new branch); `linked` (SYNC-1.1, a `linkedFilesOnly` trigger) whether a document links a file the push
  *   changed, null when not asked or not known (a job queued before SYNC-1.1 has neither);
@@ -15,9 +16,11 @@
  *   minute, key `automation-debounce:<automationId>:<documentId>:<minute>`: the edits whose quiet periods end within the
  *   same minute share one job, which finds all of them over. A quiet period that ends within the hour after the last
  *   run waits for that hour: key `automation-debounce:<automationId>:<documentId>:after:<last run, ms>`, one per run.
+ *   TST-6: a test case's edits use the same job and keys with `{ automationId, caseId }` (the case's id in the key).
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { AutomationRow } from '../store.ts'
+import type { DebounceSubject } from './store.ts'
 
 export const SCHEDULE_JOB = 'automations.schedule'
 export const EVENT_JOB = 'automations.event'
@@ -51,9 +54,9 @@ export const DEBOUNCE_MIN_GAP_MS = 3_600_000
 /** When the job of a quiet period that ends at `quietUntil` runs: that time rounded up to the whole minute. */
 export const debounceDue = (quietUntil: Date): Date => new Date(Math.ceil(quietUntil.getTime() / 60_000) * 60_000)
 
-/** Whether an automation waits for a time: on, not paused, a schedule or once trigger with a next time. */
-export function waitsForTime(row: Pick<AutomationRow, 'enabled' | 'pausedReason' | 'nextRunAt' | 'trigger'>): boolean {
-  return row.enabled && row.pausedReason === null && row.nextRunAt !== null && (row.trigger.type === 'schedule' || row.trigger.type === 'once')
+/** Whether an automation waits for a time: on, not paused, a schedule or once trigger (AUTO-3: any of them) with a next time. */
+export function waitsForTime(row: Pick<AutomationRow, 'enabled' | 'pausedReason' | 'nextRunAt' | 'triggers'>): boolean {
+  return row.enabled && row.pausedReason === null && row.nextRunAt !== null && row.triggers.some((t) => t.type === 'schedule' || t.type === 'once')
 }
 
 /**
@@ -83,32 +86,52 @@ export interface PushFacts {
   commit: string | null
   before: string | null
   linked: boolean | null
+  /** AUTO-3: the first of the automation's code-push triggers that matched, and the pushed repository. */
+  triggerIndex?: number
+  repositoryId?: string
 }
 
 export async function enqueuePush(tx: OrgTx, automationId: string, deliveryId: string, push: PushFacts): Promise<void> {
   await IN_TX.enqueue(
-    { kind: PUSH_JOB, payload: { automationId, deliveryId, commit: push.commit, before: push.before, linked: push.linked }, dedupeKey: pushKey(automationId, deliveryId), maxAttempts: TRIGGER_JOB_ATTEMPTS },
+    {
+      kind: PUSH_JOB,
+      payload: {
+        automationId,
+        deliveryId,
+        commit: push.commit,
+        before: push.before,
+        linked: push.linked,
+        ...(push.triggerIndex !== undefined ? { triggerIndex: push.triggerIndex } : {}),
+        ...(push.repositoryId !== undefined ? { repositoryId: push.repositoryId } : {}),
+      },
+      dedupeKey: pushKey(automationId, deliveryId),
+      maxAttempts: TRIGGER_JOB_ATTEMPTS,
+    },
     tx,
   )
 }
 
+/** A quiet period's job payload: the automation and the document, or (TST-6) the test case, whose edits it waits for. */
+export const debouncePayload = (automationId: string, subject: DebounceSubject): { automationId: string; documentId: string } | { automationId: string; caseId: string } =>
+  subject.kind === 'test_case' ? { automationId, caseId: subject.id } : { automationId, documentId: subject.id }
+
 /** The job of a quiet period that ends at `quietUntil` (an edit's time plus the trigger's `quietMinutes`). */
-export async function enqueueDebounce(tx: OrgTx, automationId: string, documentId: string, quietUntil: Date): Promise<void> {
+export async function enqueueDebounce(tx: OrgTx, automationId: string, subject: DebounceSubject, quietUntil: Date): Promise<void> {
   const runAt = debounceDue(quietUntil)
   await IN_TX.enqueue(
-    { kind: DEBOUNCE_JOB, payload: { automationId, documentId }, runAt, dedupeKey: debounceKey(automationId, documentId, runAt), maxAttempts: TRIGGER_JOB_ATTEMPTS },
+    { kind: DEBOUNCE_JOB, payload: debouncePayload(automationId, subject), runAt, dedupeKey: debounceKey(automationId, subject.id, runAt), maxAttempts: TRIGGER_JOB_ATTEMPTS },
     tx,
   )
 }
 
 /** The job at the end of the hour after the last run, for a quiet period that ended inside it. */
-export async function enqueueDebounceAfterRun(tx: OrgTx, automationId: string, documentId: string, lastRunAt: Date): Promise<void> {
+export async function enqueueDebounceAfterRun(tx: OrgTx, automationId: string, subject: DebounceSubject, lastRunAt: Date): Promise<void> {
   await IN_TX.enqueue(
     {
       kind: DEBOUNCE_JOB,
-      payload: { automationId, documentId },
+      payload: debouncePayload(automationId, subject),
       runAt: new Date(lastRunAt.getTime() + DEBOUNCE_MIN_GAP_MS),
-      dedupeKey: debounceAfterRunKey(automationId, documentId, lastRunAt),
+      dedupeKey: debounceAfterRunKey(automationId, subject.id, lastRunAt),
       maxAttempts: TRIGGER_JOB_ATTEMPTS,
     },
     tx,

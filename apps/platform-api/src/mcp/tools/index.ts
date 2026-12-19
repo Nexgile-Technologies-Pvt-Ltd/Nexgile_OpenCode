@@ -10,16 +10,25 @@
  * is off). BRN-2 added the read tool `get_code_coverage`. AGT-4.2 added `read_chat_attachment`, registered only for the
  * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`. AGT-3.1 added
  * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`. GRN-1.1 added the chat's `get_workflow_state`
- * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off).
+ * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off). TST-2 added the turn's
+ * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off). TST-5 added the write tool
+ * `file_bug`, agent-only too (TST-4's test agent files bugs with it). AGT-6 added the read tool `read_shared_chats`
+ * (the chats shared on a work item), for every client. BRN-1.1 added the read tool `get_code_index_status`, for every
+ * client. TST-4 added `record_test_result`, registered only for a test agent turn's token (`testOnly`), which lists
+ * `get_test_case`, `record_test_result` and `file_bug` and nothing else.
+ * (the chats shared on a work item), for every client. AGT-8 added the turn's `search_web` and `read_web_page`
+ * (chat-only, and not listed while `specs.agent_web_search` is off; each call also checks the organisation's setting).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
+import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
+import { getCodeIndexStatusTool } from './get-code-index-status.ts'
 import { getPushChangesTool } from './get-push-changes.ts'
 import { getTestCaseTool } from './get-test-case.ts'
 import { getWorkItemTool } from './get-work-item.ts'
@@ -31,28 +40,32 @@ import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
+import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
-import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeWorkItemsTool } from './propose.ts'
+import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
+import { readSharedChatsTool } from './read-shared-chats.ts'
 import { readSkillTool } from './read-skill.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
+import { recordTestResultTool } from './record-test-result.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
 import { searchSpecsTool } from './search-specs.ts'
 import { submitFeedbackTool } from './submit-feedback.ts'
 import { suggestSpecChangeTool } from './suggest-spec-change.ts'
 import { updateWorkItemStatusTool } from './update-work-item-status.ts'
 import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
+import { readWebPageTool, searchWebTool, WEB_OFF } from './web.ts'
 import { whoamiTool } from './whoami.ts'
 import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn } from './workflow-state.ts'
 
 /**
- * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, AGT-4.2's chat file tool,
+ * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-2's knowledge folders, KB-1's image tool, AGT-4.2's chat file tool,
  * AGT-3.1's two skill tools,
- * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool,
+ * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
  * SYNC-1.1's two push tools,
- * AGT-2.2's five proposal tools, GRN-2's `ask_questions` and GRN-1.1's two workflow tools, in the order `tools/list`
- * names them.
+ * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools,
+ * TST-5's `file_bug` and TST-4's `record_test_result`, in the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -64,15 +77,20 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   searchSpecsTool,
   searchKnowledgeTool,
   readKnowledgeFileTool,
+  listKnowledgeFoldersTool,
   viewKnowledgeImageTool,
   readChatAttachmentTool,
   listSkillsTool,
   readSkillTool,
+  readSharedChatsTool,
+  searchWebTool,
+  readWebPageTool,
   listFeedbackThemesTool,
   listDocumentCommentsTool,
   listTestCasesTool,
   getTestCaseTool,
   getCodeCoverageTool,
+  getCodeIndexStatusTool,
   getPushChangesTool,
   listLinkedDocumentsTool,
   updateWorkItemStatusTool,
@@ -85,29 +103,41 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeRenameTool,
   proposeMoveTool,
   proposeDeleteTool,
+  proposeTestCasesTool,
   askQuestionsTool,
   getWorkflowStateTool,
   setWorkflowStateTool,
+  fileBugTool,
+  recordTestResultTool,
   submitFeedbackTool,
 ]
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
-  const allowed = allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
+  // TST-4: a test agent turn's token gets its own three tools in place of its client's list
+  const allowed = ctx.testTurn ? SPECS_TEST_AGENT_TOOLS : allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
   // AUTO-1: an automation's turn does not list the tools its run denies; AGT-2.2: a chat-only tool is listed only for a
   // turn; AGT-4.2: an agent-only tool only for the chat's own client
   // GRN-2: the Questions card only while its kill switch is on (a call then answers `feature_disabled`)
   const questionsOff = (name: string) => name === 'ask_questions' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_questions', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // GRN-1.1: the workflow tools only while their kill switch is on (for the turn's organisation when there is a turn)
   const workflowsOff = (name: string) => isWorkflowTool(name) && !workflowsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // TST-2: Draft test cases only while their kill switch is on
+  const testCasesOff = (name: string) => name === 'propose_test_cases' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_test_cases', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
+  const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
+  // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
+  const webOff = (name: string) => (name === 'search_web' || name === 'read_web_page') && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_web_search', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   const listedWhenOn = (name: string) =>
     (allowed === null || allowed.includes(name)) &&
+    testTurnTool(name) &&
     !(isChatOnlyTool(name) && !ctx.agentTurn) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
     !automationHidesTool(ctx.agentTurn ?? null, name)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !webOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
-  // GRN-1.1: a workflow tool the caller would have, while its switch is off, says so (`feature_disabled`)
-  const switchedOff = (name: string) => (listedWhenOn(name) && workflowsOff(name) ? WORKFLOWS_OFF : null)
+  // GRN-1.1, TST-2: a workflow tool or propose_test_cases the caller would have, while its switch is off, says so
+  // (`feature_disabled`)
+  const switchedOff = (name: string) => (!listedWhenOn(name) ? null : workflowsOff(name) ? WORKFLOWS_OFF : testCasesOff(name) ? TEST_CASES_OFF : webOff(name) ? WEB_OFF : null)
   installToolCalls(
     server,
     modules.map((m) => m.name),

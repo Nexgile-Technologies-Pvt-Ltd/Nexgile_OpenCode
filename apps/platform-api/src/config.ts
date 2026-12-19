@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
+import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -272,6 +273,8 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  /** Run with agent (TST-4.2): the time and cost limits of the test agent's turns and runs. */
+  specsTestAgent: SpecsTestAgentConfig
   drift: DriftConfig
   /** Feedback and themes (SAG-05 step 10). */
   feedback: FeedbackConfig
@@ -811,6 +814,18 @@ export interface SpecsAgentConfig {
   chatMaxCostUsd: number
   /** SPECS_AGENT_CHAT_TIMEOUT_MS: the wall time of one Ask the agent turn. Default 180000 (3 minutes). */
   chatTimeoutMs: number
+  /**
+   * SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD (BRN-1.1): the cap of a turn that runs a workflow skill (Reverse
+   * engineering, Get started: agent-chat/workflow-caps.ts), when the organisation's daily agent cost leaves room for it;
+   * at least SPECS_AGENT_CHAT_MAX_COST_USD. Default 5.
+   */
+  chatWorkflowMaxCostUsd: number
+  /**
+   * SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS (BRN-1.1): the wall time of such a turn, at most 15 minutes (the life of the
+   * turn's token for the Specs tools); a value below SPECS_AGENT_CHAT_TIMEOUT_MS counts as that. Default 900000 (15
+   * minutes).
+   */
+  chatWorkflowTimeoutMs: number
   /** SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: Ask the agent turns one person starts in an organisation in a UTC day. Default 60. */
   chatTurnsPerPersonPerDay: number
   /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
@@ -821,6 +836,31 @@ export interface SpecsAgentConfig {
   chatDocumentsPerTurn: number
   /** SPECS_AGENT_CHAT_COMMENTS_PER_TURN: comments (on documents and work items) one turn may write (AGT-2.3). Default 20. */
   chatCommentsPerTurn: number
+  /**
+   * SPECS_WEB_SEARCH_URL: the results page the agent's `search_web` opens in its workspace's browser (AGT-8, ADR 0017),
+   * with `{query}` once in its query string; https (http only in development and test, for the test stack's fake
+   * search page). Default DuckDuckGo's HTML page (`SPEC_AGENT_WEB_SEARCH_URL_DEFAULT`).
+   */
+  webSearchUrl: string
+}
+
+/**
+ * Run with agent (TST-4.2, testing/agent-run.ts): one turn per execution of a test run in the project's agent workspace.
+ * The defaults are `TEST_AGENT_LIMITS` of `@nexgile/platform-client`.
+ */
+export interface SpecsTestAgentConfig {
+  /**
+   * SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS: the wall time of one execution's turn; the runner stops it there and the
+   * execution is recorded Blocked ("stopped at the time limit"). 60000 to 840000 (the turn's token lives this plus a
+   * minute, at most 15 minutes). Default 600000 (10 minutes).
+   */
+  executionTimeoutMs: number
+  /** SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD: the cap of one execution's turn; Blocked ("cost limit") at it. Default 1.00. */
+  executionMaxCostUsd: number
+  /** SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS: executions one agent run takes (1 to 100). Default 100. */
+  runMaxExecutions: number
+  /** SPECS_TEST_AGENT_RUN_MAX_COST_USD: what one agent run may cost; no execution starts once it spent this. Default 20.00. */
+  runMaxCostUsd: number
 }
 
 /** Drift checks on pull requests (SAG-06 step 6). */
@@ -1326,11 +1366,18 @@ const EnvSchema = z.object({
   SPECS_AGENT_MCP_URL: z.string().max(2048).optional(),
   SPECS_AGENT_CHAT_MAX_COST_USD: usd(100).default(0.5),
   SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
+  SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: usd(100).default(5),
+  SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS: int(10_000, 900_000).default(900_000),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
   SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
   SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN: int(1, 2000).default(200),
   SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN: int(1, 500).default(30),
   SPECS_AGENT_CHAT_COMMENTS_PER_TURN: int(1, 500).default(20),
+  SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS: int(60_000, 840_000).default(600_000),
+  SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD: usd(100).default(1),
+  SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS: int(1, 100).default(100),
+  SPECS_TEST_AGENT_RUN_MAX_COST_USD: usd(10_000).default(20),
+  SPECS_WEB_SEARCH_URL: z.string().max(2048).optional(),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
@@ -2660,6 +2707,14 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     problems.push('PLATFORM_PUBLIC_URL: not a valid URL')
   }
 
+  // AGT-8: the results page of the agent's web search (https; http too for the test stack's fake search page)
+  let webSearchUrl = SPEC_AGENT_WEB_SEARCH_URL_DEFAULT
+  if (e.SPECS_WEB_SEARCH_URL !== undefined) {
+    const problem = searchUrlProblem(e.SPECS_WEB_SEARCH_URL.trim(), { allowHttp: e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test' })
+    if (problem) problems.push(`SPECS_WEB_SEARCH_URL: ${problem}`)
+    else webSearchUrl = e.SPECS_WEB_SEARCH_URL.trim()
+  }
+
   // SAG-09: where an Ask the agent turn's runner session reaches the Specs MCP server (the token's audience stays `/mcp`)
   let specsAgentMcpUrl = `${publicUrl}/mcp`
   if (e.SPECS_AGENT_MCP_URL !== undefined) {
@@ -2776,6 +2831,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const oauth = parseOAuth(e, problems)
   const mcp = parseMcp(e, problems)
   const notifications = parseNotifications(e, problems)
+  // BRN-1.1: a workflow skill's turn gets more than a turn, never less
+  if (e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === 'fly-machines') {
     problems.push('BACKUP_VOLUME_SNAPSHOTS: the fly-machines provider has no named volume snapshots (Fly.io keeps its own daily snapshot of every volume for 5 days; docs/cloud/fly.md)')
@@ -2850,11 +2907,20 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       mcpUrl: specsAgentMcpUrl,
       chatMaxCostUsd: e.SPECS_AGENT_CHAT_MAX_COST_USD,
       chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
+      chatWorkflowMaxCostUsd: e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD,
+      chatWorkflowTimeoutMs: e.SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS,
       chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
       chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
       chatSuggestionsPerTurn: e.SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN,
       chatDocumentsPerTurn: e.SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN,
       chatCommentsPerTurn: e.SPECS_AGENT_CHAT_COMMENTS_PER_TURN,
+      webSearchUrl,
+    },
+    specsTestAgent: {
+      executionTimeoutMs: e.SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS,
+      executionMaxCostUsd: e.SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD,
+      runMaxExecutions: e.SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS,
+      runMaxCostUsd: e.SPECS_TEST_AGENT_RUN_MAX_COST_USD,
     },
     drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
     feedback: { submitterRetentionDays: e.FEEDBACK_SUBMITTER_RETENTION_DAYS },
@@ -2999,6 +3065,10 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_agent_org_daily_cost_usd: config.specsAgent.orgDailyCostUsd,
     specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
     specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
+    specs_test_agent_execution_timeout_ms: config.specsTestAgent.executionTimeoutMs,
+    specs_test_agent_execution_max_cost_usd: config.specsTestAgent.executionMaxCostUsd,
+    specs_test_agent_run_max_executions: config.specsTestAgent.runMaxExecutions,
+    specs_test_agent_run_max_cost_usd: config.specsTestAgent.runMaxCostUsd,
     hnd_cloud_run_default_budget_usd: config.handoff.defaultBudgetUsd,
     hnd_cloud_run_max_budget_usd: config.handoff.maxBudgetUsd,
     hnd_cloud_runs_per_person_per_hour: config.handoff.personRunsPerHour,

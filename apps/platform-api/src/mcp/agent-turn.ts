@@ -36,7 +36,7 @@
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
-import { isChatOnlyTool, isWorkflowTool } from './client-tools.ts'
+import { isChatOnlyTool, isWebTool, isWorkflowTool } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
 
 /**
@@ -52,6 +52,8 @@ export interface AutomationTurnRef {
   tools: Readonly<Record<string, AgentPromptToolPolicy>>
   /** AUTO-1.2: set only for a call a person approved (it runs after the turn's answer ended). */
   approved?: boolean
+  /** AUTO-3: the run is a person's Test (what it writes says "Test run"). */
+  test?: boolean
 }
 
 /** The chat turn a token was issued for (and, for an automation's turn, its run). */
@@ -98,14 +100,18 @@ export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): 
   const chatOnly = `${tool} makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.`
   // GRN-1.1: a guided workflow is followed with the person reading the chat
   const workflow = `${tool} keeps the progress of a guided workflow followed with the person reading the chat, and nobody reads an automation's chat. Do not call it.`
+  // AGT-8: the web is searched for a person who asks in the chat, never by an automation's run
+  const web = isWebTool(tool) ? `${tool} reaches the web for a person who asks in the chat, and an automation's run does not search the web. Do not call it; answer from the project's sources.` : null
   if (a.approved) {
     if (tool === 'ask_questions') return noQuestions
+    if (web) return web
     if (isChatOnlyTool(tool)) return chatOnly
     if (isWorkflowTool(tool)) return workflow
     return a.runStatus === 'running' || a.runStatus === 'waiting' ? null : 'This automation run has ended; nothing more can be done from it.'
   }
   if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
   if (tool === 'ask_questions') return noQuestions
+  if (web) return web
   if (isChatOnlyTool(tool)) return chatOnly
   if (isWorkflowTool(tool)) return workflow
   const policy = automationToolPolicy(turn, tool)

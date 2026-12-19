@@ -92,6 +92,9 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     // a spec project whose tests the person may read is needed for them to get this: pass its id with --data '{"projectId":"…"}'
     case 'specs.test_run.assigned':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), actorName: 'A development owner' }
+    // a spec project whose tests the person may read is needed for them to get this: pass its id with --data '{"projectId":"…"}'
+    case 'specs.test_bug.assigned':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', bugId: crypto.randomUUID(), bugKey: 'BUG-1', actorName: 'A development owner' }
     // a spec project the person may read is needed for them to get this: pass its id with --data '{"projectId":"…"}'
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }

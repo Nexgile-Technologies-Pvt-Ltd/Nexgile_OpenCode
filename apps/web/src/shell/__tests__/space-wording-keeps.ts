@@ -85,6 +85,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.project.home.emptyAskAdmin': 'team',
   'specs.project.new.notAllowed': 'team',
   'specs.skillsLibrary.publish.forbidden': 'team',
+  'specs.tests.bugs.errors.assigneeNotAWriter': 'team',
+  'specs.tests.errors.testerNotAWriter': 'team',
 
   // The header, the account pages and the pages that create or join an organisation
   'web.a11y.organisations': 'organisations',

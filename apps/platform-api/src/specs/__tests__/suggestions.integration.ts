@@ -23,6 +23,8 @@ import { applyServerChange, ServerChangeStoredError, startCollab, type CollabSer
 import { setActiveCollabService } from '../collab/service.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { createSuggestion, decideSuggestion, PAUSE_WINDOW_MS, registerLockedDecisionCheck, startSuggestions, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { commentsEnv, createThread, deleteComment } from '../comments.ts'
+import { createProjectDoc } from '../project-docs.ts'
 
 setDefaultTimeout(30_000)
 
@@ -1220,5 +1222,178 @@ describe('editing alongside, and what is deleted', () => {
     expect(pendingOne.status).toBe(201)
     await w.t.admin`delete from spec_documents where id = ${doc.id}`
     expect(await scalar(w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${doc.id}`)).toBe(0)
+  })
+})
+
+describe("EDT-2: the documents with pending suggestions (the review bar's Next document)", () => {
+  interface Listed {
+    documentId: string
+    specSlug: string | null
+    kind: string
+    name: string | null
+    title: string
+    locked: boolean
+    pending: number
+  }
+  const CHAT = '018f3c1e-7b2a-7c00-9a00-00000000c0a1'
+  const OTHER_CHAT = '018f3c1e-7b2a-7c00-9a00-00000000c0a2'
+  const DRIFT = '018f3c1e-7b2a-7c00-9a00-00000000d0a1'
+  let review = ''
+  const docs = {} as Record<'s1Requirements' | 's1Design' | 's1Tasks' | 's2Design' | 'tech', string>
+  let s2 = ''
+  let chatThread = ''
+  const pendingPath = (query = '', project = review, orgId = A) => `/api/v1/orgs/${orgId}/spec-projects/${project}/pending-suggestions${query ? `?${query}` : ''}`
+  const list = async (query = '', who: Person = P.viewer) => {
+    const res = await w.call(who, 'GET', pendingPath(query))
+    expect(res.status).toBe(200)
+    return res.body as { documents: Listed[]; total: number }
+  }
+  const ids = (r: { documents: Listed[] }) => r.documents.map((d) => d.documentId)
+  const chatAgent: SuggestionActor = { userId: P.owner?.userId ?? '', source: 'agent', sourceRef: `chat:${CHAT}`, sourceDetails: { agentChatId: CHAT, model: 'test-model' } }
+  const step = () => (w.clock.now += 1000)
+
+  beforeAll(async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    chatAgent.userId = P.owner.userId
+    // a project of its own, so the order is the one these tests make
+    const made = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const project = await createProject(tx, sctx, actor, { name: 'Review', key: 'REV', description: 'EDT-2', visibility: 'private' })
+        await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
+        await putMember(tx, sctx, actor, project.id, P.commenter.userId, 'commenter')
+        await putMember(tx, sctx, actor, project.id, P.editor.userId, 'editor')
+        const one = await createSpec(tx, sctx, actor, project.id, { name: 'Review one', type: 'feature', description: 'EDT-2', markdown: { requirements: '# Requirements\n\nFirst requirement line.\n', design: '# Design\n\nFirst design line.\n', tasks: '# Tasks\n\n- [ ] First task line\n' } })
+        step()
+        const two = await createSpec(tx, sctx, actor, project.id, { name: 'Review two', type: 'feature', description: 'EDT-2', markdown: { design: '# Design\n\nSecond design line with words.\n' } })
+        const tech = await createProjectDoc(tx, sctx, actor, project.id, { kind: 'steering', name: 'tech', title: 'Tech review' })
+        return { project: project.id, one, two, tech }
+      },
+      { userId: P.owner.userId },
+    )
+    review = made.project
+    const byKind = (m: typeof made.one, kind: string) => m.documents.find((d) => d.kind === kind)!.id
+    docs.s1Requirements = byKind(made.one, 'requirements')
+    docs.s1Design = byKind(made.one, 'design')
+    docs.s1Tasks = byKind(made.one, 'tasks')
+    docs.s2Design = byKind(made.two, 'design')
+    docs.tech = made.tech.id
+    s2 = made.two.spec.id
+    const techWord = /^#\s+(.+)$/m.exec(made.tech.markdown)?.[1]?.trim() ?? 'Tech review'
+    const doc = (id: string, kind: SpecDocumentKind): Doc => ({ id, kind, specId: '' })
+    const comments = commentsEnv(w.deps)
+    // the chat comments in the second spec's design first (its first change there), then the suggestions
+    step()
+    const thread = await createThread(comments, chatAgent, A, docs.s2Design, { anchor: { type: 'document' }, body: 'A note from the chat' })
+    chatThread = thread.comments[0]!.id
+    step()
+    await createSuggestion(agentEnv(), agentOf('run_review'), A, docs.s1Requirements, { kind: 'replace', anchor: { quote: { exact: 'First' } }, text: 'Primary' })
+    step()
+    const drift: SuggestionActor = { userId: P.owner.userId, source: 'automation', sourceRef: `drift:${DRIFT}`, sourceDetails: { driftCheckId: DRIFT, prNumber: '12', automationName: 'Drift check' } }
+    await createSuggestion(agentEnv(), drift, A, docs.s1Requirements, { kind: 'delete', anchor: { quote: { exact: ' line' } } })
+    step()
+    expect((await create(P.commenter, doc(docs.s1Tasks, 'tasks'), { kind: 'insert', anchor: { quote: { exact: 'task' } }, text: ' review' })).status).toBe(201)
+    step()
+    const mcp: SuggestionActor = { userId: P.editor.userId, source: 'mcp', sourceRef: 'Review client', sourceDetails: { clientName: 'Review client' } }
+    await createSuggestion(env, mcp, A, docs.tech, { kind: 'insert', anchor: { quote: { exact: techWord } }, text: ' (mcp)' })
+    step()
+    await createSuggestion(agentEnv(), chatAgent, A, docs.tech, { kind: 'insert', anchor: { quote: { exact: techWord } }, text: ' (chat)', baseRevision: undefined })
+    step()
+    await createSuggestion(agentEnv(), chatAgent, A, docs.s2Design, { kind: 'replace', anchor: { quote: { exact: 'Second' } }, text: '2nd' })
+    await createSuggestion(agentEnv(), chatAgent, A, docs.s2Design, { kind: 'delete', anchor: { quote: { exact: ' with words' } } })
+    step()
+    // decided ones do not count: the first spec's design has none pending
+    const rejected = await create(P.commenter, doc(docs.s1Design, 'design'), { kind: 'delete', anchor: { quote: { exact: 'First ' } } })
+    expect((await decide(P.owner, rejected.body.id, 'reject')).status).toBe(200)
+  })
+
+  test("the project's order: its specs oldest first, each one's documents in workflow order, then its own documents; with counts (AC3)", async () => {
+    const all = await list()
+    expect(all.total).toBe(4)
+    expect(all.documents.map((d) => ({ id: d.documentId, pending: d.pending }))).toEqual([
+      { id: docs.s1Requirements, pending: 2 },
+      { id: docs.s1Tasks, pending: 1 },
+      { id: docs.s2Design, pending: 2 },
+      { id: docs.tech, pending: 2 },
+    ])
+    expect(all.documents[0]).toMatchObject({ specSlug: expect.any(String), kind: 'requirements', name: null, title: 'Requirements', locked: false })
+    expect(all.documents[3]).toMatchObject({ specSlug: null, specName: null, kind: 'steering', name: 'tech', title: 'Tech review' })
+  })
+
+  test('after the document open now: the ones after it, then from the start; it is left out, also from the total', async () => {
+    // the open document has none pending: the next after it in the order
+    expect(ids(await list(`after=${docs.s1Design}`))).toEqual([docs.s1Tasks, docs.s2Design, docs.tech, docs.s1Requirements])
+    const fromS2 = await list(`after=${docs.s2Design}`)
+    expect({ ids: ids(fromS2), total: fromS2.total }).toEqual({ ids: [docs.tech, docs.s1Requirements, docs.s1Tasks], total: 3 })
+    // the last wraps to the first
+    expect(ids(await list(`after=${docs.tech}`))).toEqual([docs.s1Requirements, docs.s1Tasks, docs.s2Design])
+    // limit: the next one alone, and how many there are
+    const one = await list(`after=${docs.s2Design}&limit=1`)
+    expect({ ids: ids(one), total: one.total }).toEqual({ ids: [docs.tech], total: 3 })
+    // a document of another project, or none: from the start
+    const elsewhere = await newDoc('Another project')
+    expect(ids(await list(`after=${elsewhere.id}`))).toEqual([docs.s1Requirements, docs.s1Tasks, docs.s2Design, docs.tech])
+    expect(ids(await list(`after=${crypto.randomUUID()}`))).toEqual([docs.s1Requirements, docs.s1Tasks, docs.s2Design, docs.tech])
+  })
+
+  test('the filter of the bar: a source, an author, a drift check, both together; nothing matches is an empty list', async () => {
+    const agent = await list('source=agent')
+    expect(agent.documents.map((d) => [d.documentId, d.pending])).toEqual([
+      [docs.s1Requirements, 1],
+      [docs.s2Design, 2],
+      [docs.tech, 1],
+    ])
+    expect(ids(await list('source=automation'))).toEqual([docs.s1Requirements])
+    expect(ids(await list(`drift=${DRIFT}`))).toEqual([docs.s1Requirements])
+    expect(ids(await list(`author=${P.commenter.userId}`))).toEqual([docs.s1Tasks])
+    expect(ids(await list(`author=${P.editor.userId}&source=mcp`))).toEqual([docs.tech])
+    expect(ids(await list(`author=${P.editor.userId}&source=agent`))).toEqual([])
+    expect(await list(`drift=${crypto.randomUUID()}`)).toEqual({ documents: [], total: 0 })
+    expect(ids(await list(`source=agent&after=${docs.s2Design}`))).toEqual([docs.tech, docs.s1Requirements])
+  })
+
+  test("an agent chat's documents in the chat's order (the first it changed first, a comment too), as its Agent changes box lists them", async () => {
+    const chat = await list(`chat=${CHAT}`)
+    // the chat commented in the second spec's design before it suggested in the steering document
+    expect(chat.documents.map((d) => [d.documentId, d.pending])).toEqual([
+      [docs.s2Design, 2],
+      [docs.tech, 1],
+    ])
+    expect(ids(await list(`chat=${CHAT}&after=${docs.s2Design}`))).toEqual([docs.tech])
+    expect(ids(await list(`chat=${CHAT}&after=${docs.tech}`))).toEqual([docs.s2Design])
+    // the upper-case id is the same chat
+    expect(ids(await list(`chat=${CHAT.toUpperCase()}`))).toEqual([docs.s2Design, docs.tech])
+    // a document the chat never changed: from the chat's first
+    expect(ids(await list(`chat=${CHAT}&after=${docs.s1Tasks}`))).toEqual([docs.s2Design, docs.tech])
+    expect(await list(`chat=${OTHER_CHAT}`)).toEqual({ documents: [], total: 0 })
+    // with its comment deleted, the steering document was changed first
+    await deleteComment(commentsEnv(w.deps), chatAgent, A, chatThread)
+    expect(ids(await list(`chat=${CHAT}`))).toEqual([docs.tech, docs.s2Design])
+  })
+
+  test('approved documents say so; a deleted spec or document leaves the list', async () => {
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${docs.s1Tasks}`
+    expect((await list()).documents.find((d) => d.documentId === docs.s1Tasks)?.locked).toBe(true)
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${docs.s1Tasks}`
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${docs.tech}`
+    expect(ids(await list())).toEqual([docs.s1Requirements, docs.s1Tasks, docs.s2Design])
+    await w.t.admin`update spec_documents set deleted_at = null where id = ${docs.tech}`
+    await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, s2), { userId: P.owner.userId })
+    const left = await list()
+    expect({ ids: ids(left), total: left.total }).toEqual({ ids: [docs.s1Requirements, docs.s1Tasks, docs.tech], total: 3 })
+  })
+
+  test('who may read it: every project role; another organisation and someone outside the project 404, signed out 401; a bad filter 400', async () => {
+    for (const who of [P.owner, P.editor, P.commenter, P.viewer]) expect((await w.call(who, 'GET', pendingPath())).status).toBe(200)
+    const notInProject = await w.signIn(`sug-review-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, notInProject, 'editor')
+    expect((await w.call(notInProject, 'GET', pendingPath())).status).toBe(404)
+    expect((await w.call(P.outsider, 'GET', pendingPath())).status).toBe(404)
+    expect((await w.call(P.outsider, 'GET', pendingPath('', review, c.orgB.id))).status).toBe(404)
+    expect((await w.call(null, 'GET', pendingPath())).status).toBe(401)
+    for (const bad of ['source=robot', 'author=ann', 'chat=x', `after=${docs.tech}/..`, 'limit=0', 'limit=51', 'status=decided']) {
+      const res = await w.call(P.viewer, 'GET', pendingPath(bad))
+      expect({ bad, status: res.status, code: res.body?.error?.code }).toEqual({ bad, status: 400, code: 'validation_failed' })
+    }
   })
 })

@@ -357,6 +357,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
       'name',
       'enabled',
       'trigger',
+      'triggers',
       'restrictions',
       'accepted_restrictions',
       'paused_reason',

@@ -27,6 +27,20 @@
  *   the current product marked on every Specs page, the Agents page and a workspace's page, Tab order skip link,
  *   product name, Agents, Specs, both links at 360 px, Specs gone while `specs.enabled` is off for the organisation;
  *   and `/` returning to the product a new person last used.
+ * - ACC-3's project home: a new project's prompt chips follow each role (`first_spec` goes with the first spec); a
+ *   chip puts its prompt in the agent drawer and sends nothing; Enter in the home's box sends the question to a new chat
+ *   (stored with the Specs page as its context), Shift+Enter is a new line. **Needs attention**: an approval asked of
+ *   Mia is in her home and not in Victor's and leaves once she approves from its link; a suggestion shows for the
+ *   people who may decide on it, not for its author or a Viewer. **Continue where you left off**: the last five things
+ *   opened in this browser, newest first, a thing opened again on top, none in another browser, a deleted item gone
+ *   after its link answered not found.
+ * - ACC-4's **Get started** checklist: a new project's five open steps for people who may create specs and none for a
+ *   Viewer (an Editor reads who connects a repository); a note added while the home is open checks the first step
+ *   without a reload, a work item, written requirements and a coding agent's MCP call (a personal API token) theirs;
+ *   each step's link opens the page that completes it and **New spec** its dialog; the home failing shows no
+ *   checklist and Retry brings it. Collapsed stays collapsed after a reload; **Hide checklist** hides it for that
+ *   person only, in their other tab too, and after a reload; **Show checklist** brings it back, the focus following;
+ *   keyboard only, 320 px and axe.
  * - `@slow`: a project of 500 specs shows all 500 (`data-ready`) after the navigation, its times logged in every
  *   browser; `@perf`: in Chromium on the built app, within 1 s. Both need the stack's `SPECS_MAX_DOCUMENTS_PER_PROJECT`
  *   of 1500 (`infra/.env.example`; SPC-01's default of 1000 documents holds 333 specs of three documents) and skip,
@@ -34,7 +48,9 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
-import type { NotificationItem, SpecProjectListItem } from '@nexgile/platform-client'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { API_TOKEN_SCOPE_NAMES, type NotificationItem, type SpecProjectListItem } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { atProvider, pressOnProvider, recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
@@ -42,6 +58,7 @@ import { onDevelopmentServer } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const hex = () => randomBytes(3).toString('hex')
@@ -896,7 +913,8 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await page.reload()
   await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible()
   await focusDocumentStart(page)
-  const order = await tabTo(page, '[data-spec-link]')
+  // ACC-3's question box and chips and ACC-4's checklist come before New spec and the list
+  const order = await tabTo(page, '[data-spec-link]', { max: 60 })
   const first = (what: string) => order.indexOf(what)
   expect(first('skip'), `focus order ${order.join(', ')}`).toBe(0)
   expect(first('header')).toBe(1)
@@ -925,6 +943,398 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys', 'design')}`)
   await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
   await expectNoSeriousViolations(page)
+})
+
+/** ACC-3: an AI connection of the organisation's, which questions to the agent need (the scripted model answers). */
+async function shareConnection(team: SpecsTeam, model: { baseUrl: string; model: string }): Promise<void> {
+  const client = clientOf(team)
+  await client.call('ai.connections.create', {
+    params: { orgId: team.orgId },
+    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
+  })
+  const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
+  await client.call('ai.policy.put', {
+    params: { orgId: team.orgId },
+    body: {
+      expectedVersion: policy.version,
+      allowedModels: policy.allowedModels,
+      allowedMcpServers: policy.allowedMcpServers,
+      defaultPermissionMode: policy.defaultPermissionMode,
+      allowWorkspaceConnections: policy.allowWorkspaceConnections,
+      defaultConnectionSlug: 'scripted',
+    },
+  })
+}
+
+/** ACC-3: the home's prompt chips, once its answer is in. */
+async function homeChips(page: Page): Promise<string[]> {
+  await expect(page.locator('[data-home-attention][data-attention-total]')).toBeVisible()
+  return page.locator('[data-home-prompt]').evaluateAll(els => els.map(e => e.getAttribute('data-home-prompt') ?? ''))
+}
+
+const homeDrawer = (page: Page) => page.locator('[data-agent-drawer]')
+const ACC3_REQUIREMENTS = ['# Requirements Document', '', '## Introduction', '', 'Sign-in links let people in without a password.', '', '## Requirements', '', '### Requirement 1', '', '**User Story:** As a person, I want a sign-in link, so that I can sign in.', '', '#### Acceptance Criteria', '', '1. WHEN the link is older than 15 minutes THEN the system SHALL refuse it', ''].join('\n')
+
+test('ACC-3: a new project\'s chips follow each role; a chip fills the agent drawer and sends nothing; Enter in the home\'s box sends the question to a new chat', async ({ page, browser, specsTeam, scriptedModel }) => {
+  const EDITOR = 'editor@acme.test'
+  const VIEWER = 'viewer@acme.test'
+  const model = await scriptedModel(() => ({ content: 'Start with the sign-in spec.' }), { reply: 'ok' })
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  await shareConnection(team, model)
+  const project = await createProject(team, { name: 'Home start', key: 'HS' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const home = specsPaths.project(team.orgSlug, 'HS')
+  const chats = async () => (await clientOf(team).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items
+
+  // the chips each role may act on
+  await page.goto(home)
+  expect(await homeChips(page)).toEqual(['write_product_overview', 'first_spec', 'connect_repository'])
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(home)
+  expect(await homeChips(editor)).toEqual(['write_product_overview', 'first_spec'])
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(home)
+  expect(await homeChips(viewer)).toEqual([])
+  await expect(viewer.locator('[data-home-question]')).toBeVisible()
+  await expect(page.locator('[data-home-prompt="connect_repository"]')).toHaveAttribute('href', specsPaths.settings(team.orgSlug, 'HS', 'repositories'))
+  await expectNoSeriousViolations(page)
+
+  // a chip: its prompt in the drawer's box, the focus there, nothing sent; Escape gives the focus back to the chip
+  const chip = page.locator('[data-home-prompt="first_spec"]')
+  await chip.click()
+  await expect(homeDrawer(page)).toBeVisible()
+  const drawerBox = homeDrawer(page).locator('[data-chat-question]')
+  await expect(drawerBox).toBeFocused()
+  await expect(drawerBox).toHaveValue(en('specs.project.prompts.firstSpecPrompt'))
+  expect(await chats()).toHaveLength(0)
+  await page.keyboard.press('Escape')
+  await expect(homeDrawer(page)).toHaveCount(0)
+  await expect(chip).toBeFocused()
+
+  // Shift+Enter is a new line; Enter sends the question to a new chat, with the Specs page as its context
+  const box = page.locator('[data-home-question]')
+  await box.click()
+  await page.keyboard.type('What should we build first?')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('We sell tickets.')
+  await expect(box).toHaveValue('What should we build first?\nWe sell tickets.')
+  expect(await chats()).toHaveLength(0)
+  // pressed twice at once (a key held down): one question, one chat
+  await page.evaluate(() => {
+    const box = document.querySelector('[data-home-question]')!
+    for (let i = 0; i < 2; i++) box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+  await expect(homeDrawer(page)).toBeVisible()
+  await expect.poll(async () => (await chats()).length).toBe(1)
+  const [chat] = await chats()
+  // the chat is made first, then the question is sent to it
+  const asked = async () => (await clientOf(team).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat!.id } })).messages.filter(m => m.role === 'person').map(m => ({ text: m.text, context: m.context }))
+  await expect.poll(asked).toEqual([{ text: 'What should we build first?\nWe sell tickets.', context: { kind: 'page', page: 'specs' } }])
+  await expect(homeDrawer(page).locator('[data-chat-question]')).toHaveValue('')
+  await expect(box).toHaveValue('')
+  // Enter in an empty box sends nothing
+  await page.keyboard.press('Escape')
+  await box.focus()
+  await page.keyboard.press('Enter')
+  await expect(homeDrawer(page)).toHaveCount(0)
+  expect(await chats()).toHaveLength(1)
+
+  // the first spec: first_spec goes, for everyone
+  await createSpec(team, project.id, { name: 'Sign-in links', type: 'feature' })
+  await page.reload()
+  expect(await homeChips(page)).toEqual(['write_product_overview', 'connect_repository'])
+  await editor.reload()
+  expect(await homeChips(editor)).toEqual(['write_product_overview'])
+})
+
+test('ACC-3: Needs attention: an approval asked of Mia is in her home, not Victor\'s, and leaves once she approves; a suggestion shows for the people who may decide, not its author or a Viewer', async ({ page, browser, specsTeam }) => {
+  const EDITOR = 'editor@acme.test'
+  const MIA = 'member@acme.test'
+  const VICTOR = 'viewer@acme.test'
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VICTOR, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Attention', key: 'AT' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, MIA, 'editor')
+  await addProjectMember(team, project.id, VICTOR, 'viewer')
+  const spec = await createSpec(team, project.id, { name: 'Sign-in links', type: 'feature' })
+  const requirements = spec.documents.find(d => d.kind === 'requirements')!.id
+  await seedDocument(team, requirements, ACC3_REQUIREMENTS)
+  const miaId = team.people[MIA]!.userId
+  await clientOf(team).call('specs.approvals.updatePolicy', { params: { orgId: team.orgId, specId: spec.id }, body: { approvers: [miaId] } })
+  await clientOf(team, team.people[EDITOR]!).call('specs.phases.requestReview', { params: { orgId: team.orgId, specId: spec.id, phase: 'requirements' }, body: { userIds: [miaId] } })
+  const home = specsPaths.project(team.orgSlug, 'AT')
+  const docHref = specsPaths.spec(team.orgSlug, 'AT', spec.slug, 'requirements')
+
+  // Mia's home lists it, with a link to the document; Victor's does not
+  const mia = team.people[MIA]!.page
+  await mia.goto(home)
+  const approvals = mia.locator('[data-attention="approvals"]')
+  await expect(approvals).toHaveAttribute('data-attention-count', '1')
+  await expect(approvals.locator('[data-attention-link]')).toHaveText(`Sign-in links › ${en('specs.project.attention.phase.requirements')}`)
+  await expect(approvals.locator('[data-attention-link]')).toHaveAttribute('href', docHref)
+  await expect(approvals).toContainText('Eddie Editor')
+  const victor = team.people[VICTOR]!.page
+  await victor.goto(home)
+  await expect(victor.locator('[data-home-attention]')).toHaveAttribute('data-attention-total', '0')
+  await expect(victor.locator('[data-home-attention-empty]')).toBeVisible()
+
+  // she follows the link and approves: back home, the approval is gone and the document is the first to continue with
+  await approvals.locator('[data-attention-link]').click()
+  await expect(mia).toHaveURL(new RegExp(`${escape(docHref)}$`))
+  await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await mia.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]').click()
+  const dialog = mia.locator('[data-settings-dialog="approve-phase"]')
+  await dialog.locator('[data-approve-confirm]').click()
+  await expect(dialog).toBeHidden()
+  await expect(mia.locator('[data-workflow-phase="requirements"]')).toHaveAttribute('data-state', 'approved')
+  await mia.goto(home)
+  await expect(mia.locator('[data-home-attention]')).toHaveAttribute('data-attention-total', '0')
+  await expect(mia.locator('[data-attention="approvals"]')).toHaveCount(0)
+  await expect(mia.locator('[data-home-recent-link]').first()).toHaveAttribute('href', docHref)
+
+  // a suggestion by the editor on the design: the owner and Mia may decide on it; its author and Victor see nothing
+  const design = spec.documents.find(d => d.kind === 'design')!.id
+  await seedDocument(team, design, '# Design Document\n\n## Overview\n\nThe link service signs each link with a key kept in the secret store.\n')
+  await clientOf(team, team.people[EDITOR]!).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: design }, body: { kind: 'replace', anchor: { quote: { exact: 'secret store' } }, text: 'key vault' } })
+  for (const [who, p, shown] of [['owner', page, true], ['Mia', mia, true], ['the author', team.people[EDITOR]!.page, false], ['Victor', victor, false]] as const) {
+    await p.goto(home)
+    await expect(p.locator('[data-home-attention][data-attention-total]'), who).toBeVisible()
+    const list = p.locator('[data-attention="suggestions"]')
+    if (!shown) {
+      await expect(list, who).toHaveCount(0)
+      continue
+    }
+    await expect(list, who).toHaveAttribute('data-attention-count', '1')
+    await expect(list.locator('[data-attention-link]'), who).toHaveAttribute('href', specsPaths.spec(team.orgSlug, 'AT', spec.slug, 'design'))
+  }
+  await mia.setViewportSize({ width: 360, height: 800 })
+  await expectNoHorizontalScroll(mia, 'the home at 360 px with Needs attention')
+  await expectNoSeriousViolations(mia)
+})
+
+test('ACC-3: Continue where you left off: the last five things opened in this browser, newest first; opened again goes on top; another browser has none; a deleted item leaves it', async ({ page, browser, specsTeam, consoleGuard }) => {
+  // the deleted item's page reads it and its parts, which answer 404
+  consoleGuard.allow(/\/work-items\/CW-6(\/|\?|$)/)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Continue', key: 'CW' })
+  const client = clientOf(team)
+  const items = []
+  for (let i = 1; i <= 6; i++) items.push(await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: `Task ${i}` } }))
+  const home = specsPaths.project(team.orgSlug, 'CW')
+  const open = async (key: string) => {
+    await page.goto(specsPaths.item(team.orgSlug, 'CW', key))
+    await expect(page.locator('[data-item-version]')).toBeVisible()
+  }
+  const listed = async () => {
+    await page.goto(home)
+    await expect(page.locator('[data-home-continue]')).toBeVisible()
+    return page.locator('[data-home-recent-link]').evaluateAll(els => els.map(e => (e.textContent ?? '').replace(/^[^:]*:\s*/, '')))
+  }
+
+  await page.goto(home)
+  await expect(page.locator('[data-home-continue-empty]')).toBeVisible()
+  for (const item of items) await open(item.key)
+  expect(await listed()).toEqual(['CW-6 Task 6', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-3 Task 3', 'CW-2 Task 2'])
+  await open('CW-3')
+  expect(await listed()).toEqual(['CW-3 Task 3', 'CW-6 Task 6', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-2 Task 2'])
+  await page.locator('[data-home-recent-link]').first().click()
+  await expect(page).toHaveURL(new RegExp(`${escape(specsPaths.item(team.orgSlug, 'CW', 'CW-3'))}$`))
+
+  // another browser of the same person: nothing kept there
+  const other = await browser.newContext({ baseURL: stack.web })
+  try {
+    const otherPage = await other.newPage()
+    await otherPage.context().addCookies(await page.context().cookies())
+    await otherPage.goto(home)
+    await expect(otherPage.locator('[data-home-continue-empty]')).toBeVisible()
+  } finally {
+    await other.close()
+  }
+
+  // a deleted item: its link answers not found, and it leaves the list
+  await client.call('specs.workItems.delete', { params: { orgId: team.orgId, key: 'CW-6' } })
+  await page.goto(home)
+  await page.locator('[data-home-recent-link]', { hasText: 'CW-6 Task 6' }).click()
+  await expect(notFoundHeading(page)).toBeVisible()
+  expect(await listed()).toEqual(['CW-3 Task 3', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-2 Task 2', 'CW-1 Task 1'])
+})
+
+const checklist = (page: Page) => page.locator('[data-home-checklist]')
+const checklistStep = (page: Page, step: string) => page.locator(`[data-checklist-step="${step}"]`)
+/** The steps as the home shows them: step and whether it is done. */
+async function checklistSteps(page: Page): Promise<Record<string, boolean>> {
+  return Object.fromEntries(await page.locator('[data-checklist-step]').evaluateAll(els => els.map(e => [e.getAttribute('data-checklist-step') ?? '', e.getAttribute('data-done') === 'true'])))
+}
+const ACC4_OPEN = { knowledge: false, repository: false, first_feature: false, work_items: false, coding_agent: false }
+
+/** One call of a Specs MCP tool on the project, as a coding agent connected with the person's API token makes it. */
+async function codingAgentCall(team: SpecsTeam, projectKey: string): Promise<void> {
+  const made = await clientOf(team).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: [...API_TOKEN_SCOPE_NAMES], expiresInDays: 1 } })
+  const client = new Client({ name: 'acc4-e2e', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { Authorization: `Bearer ${made.token}` } } }))
+  try {
+    const listed = (await client.callTool({ name: 'list_work_items', arguments: { organisation: team.orgSlug, project: projectKey } })) as { isError?: boolean }
+    expect(listed.isError ?? false).toBe(false)
+  } finally {
+    await client.close()
+    await clientOf(team).call('me.apiTokens.revoke', { params: { orgId: team.orgId, tokenId: made.apiToken.id } })
+  }
+}
+
+test('ACC-4: a new project shows five open steps to people who may create specs and none to a Viewer; each step is checked from the project\'s state, a note without a reload; each link opens its page', async ({ page, browser, specsTeam, consoleGuard }) => {
+  const EDITOR = 'editor@acme.test'
+  const VIEWER = 'viewer@acme.test'
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Get started', key: 'GS' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const home = specsPaths.project(team.orgSlug, 'GS')
+  const client = clientOf(team)
+
+  // the owner: five open steps, each with the page that completes it
+  await page.goto(home)
+  await expect(checklist(page)).toBeVisible()
+  expect(await checklistSteps(page)).toEqual(ACC4_OPEN)
+  await expect(checklist(page).locator('[data-checklist-progress]')).toHaveText(en('specs.project.checklist.progress', { done: 0, total: 5 }))
+  await expect(page.locator('[data-checklist-action="knowledge"]')).toHaveAttribute('href', `${home}/knowledge`)
+  await expect(page.locator('[data-checklist-action="repository"]')).toHaveAttribute('href', specsPaths.settings(team.orgSlug, 'GS', 'repositories'))
+  await expect(page.locator('[data-checklist-action="work_items"]')).toHaveAttribute('href', `${home}/items`)
+  await expect(page.locator('[data-checklist-action="coding_agent"]')).toHaveAttribute('href', `/o/${team.orgSlug}/specs/connect-agent`)
+  await expectNoSeriousViolations(page)
+  await shot(page, 'acc4-checklist-new-project')
+
+  // an Editor: the same steps, the repository without a link; a Viewer: no checklist and no Show checklist
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(home)
+  await expect(checklist(editor)).toBeVisible()
+  expect(await checklistSteps(editor)).toEqual(ACC4_OPEN)
+  await expect(editor.locator('[data-checklist-action="repository"]')).toHaveCount(0)
+  await expect(editor.locator('[data-checklist-no-action="repository"]')).toHaveText(en('specs.project.checklist.repositoryAdmin'))
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(home)
+  await expect(viewer.locator('[data-home-attention][data-attention-total]')).toBeVisible()
+  await expect(checklist(viewer)).toHaveCount(0)
+  await expect(viewer.locator('[data-checklist-show]')).toHaveCount(0)
+
+  // a note added elsewhere while the home is open: the first step checks itself, without a reload
+  await markPage(page)
+  await client.call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'decisions.md', markdown: '# Decisions\n\nInvoices are kept for ten years.' } })
+  await expect(checklistStep(page, 'knowledge')).toHaveAttribute('data-done', 'true', { timeout: 15_000 })
+  await expect(page.locator('[data-checklist-action="knowledge"]')).toHaveCount(0)
+  await expect(checklist(page).locator('[data-checklist-progress]')).toHaveText(en('specs.project.checklist.progress', { done: 1, total: 5 }))
+  await expectSamePage(page)
+
+  // each link opens its page; back returns to the home with the checklist
+  for (const [step, path, landed] of [
+    ['repository', specsPaths.settings(team.orgSlug, 'GS', 'repositories'), '[data-repositories-settings]'],
+    ['work_items', `${home}/items`, '[data-work-items-empty]'],
+    ['coding_agent', `/o/${team.orgSlug}/specs/connect-agent`, '[data-connect-agent-setup]'],
+  ] as const) {
+    await page.locator(`[data-checklist-action="${step}"]`).click()
+    await expect(page, step).toHaveURL(`${stack.web}${path}`)
+    await expect(page.locator(landed).first(), step).toBeVisible({ timeout: 15_000 })
+    await page.goBack()
+    await expect(checklist(page), step).toBeVisible()
+  }
+  await expectSamePage(page)
+  // Write the first feature opens New spec; Escape gives the focus back
+  const newSpec = page.locator('[data-checklist-action="first_feature"]')
+  await newSpec.click()
+  await expect(newSpecDialog(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(newSpecDialog(page)).toBeHidden()
+  await expect(newSpec).toBeFocused()
+
+  // a work item, written requirements and a coding agent's call check theirs (the MCP read sends no event: a reload)
+  await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'First task' } })
+  await expect(checklistStep(page, 'work_items')).toHaveAttribute('data-done', 'true', { timeout: 15_000 })
+  const spec = await createSpec(team, project.id, { name: 'Sign-in links', type: 'feature' })
+  await page.reload()
+  await expect(checklistStep(page, 'work_items')).toHaveAttribute('data-done', 'true')
+  expect((await checklistSteps(page)).first_feature, 'a spec of starter text is not a written feature').toBe(false)
+  await seedDocument(team, spec.documents.find(d => d.kind === 'requirements')!.id, ACC3_REQUIREMENTS)
+  await codingAgentCall(team, 'GS')
+  await page.reload()
+  await expect(checklist(page).locator('[data-checklist-progress]')).toHaveText(en('specs.project.checklist.progress', { done: 4, total: 5 }))
+  expect(await checklistSteps(page)).toEqual({ ...ACC4_OPEN, knowledge: true, first_feature: true, work_items: true, coding_agent: true })
+  await shot(page, 'acc4-checklist-four-done')
+
+  // the home failing: no checklist (Needs attention says so, with Retry); Retry once it answers brings it back
+  consoleGuard.allow(/\/spec-projects\/[^/]+\/home/)
+  const homeRoute = (url: URL) => url.pathname.endsWith(`/spec-projects/${project.id}/home`)
+  await page.route(homeRoute, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Try again later.' } }) }))
+  await page.reload()
+  await expect(page.locator('[data-home-attention] [data-specs-problem]')).toBeVisible()
+  await expect(checklist(page)).toHaveCount(0)
+  await page.unroute(homeRoute)
+  await page.locator('[data-home-attention] [data-specs-problem]').getByRole('button', { name: en('specs.project.retry') }).click()
+  await expect(checklist(page)).toBeVisible()
+})
+
+test('ACC-4: collapsed stays collapsed; Hide checklist hides it for that person only, in their other tab and after a reload; Show checklist brings it back, the focus following; keyboard only, 320 px', async ({ page, browser, specsTeam }) => {
+  const EDITOR = 'editor@acme.test'
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Hide it', key: 'HI' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const home = specsPaths.project(team.orgSlug, 'HI')
+  await page.goto(home)
+  await expect(checklist(page)).toBeVisible()
+
+  // keyboard: the heading's button collapses the steps, Enter again opens them; collapsed survives a reload
+  const toggle = page.locator('[data-checklist-toggle]')
+  await focusDocumentStart(page)
+  await tabTo(page, '[data-checklist-toggle]')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('[data-checklist-steps]')).toBeHidden()
+  await page.reload()
+  await expect(checklist(page)).toHaveAttribute('data-checklist-state', 'collapsed')
+  await expect(page.locator('[data-checklist-steps]')).toBeHidden()
+  await toggle.focus()
+  await page.keyboard.press('Space')
+  await expect(page.locator('[data-checklist-steps]')).toBeVisible()
+
+  // a second tab of the same person, then Hide checklist by keyboard: gone in both tabs; Show checklist has the focus
+  const second = await page.context().newPage()
+  await second.goto(home)
+  await expect(checklist(second)).toBeVisible()
+  await page.locator('[data-checklist-hide]').focus()
+  await page.keyboard.press('Enter')
+  await expect(checklist(page)).toHaveCount(0)
+  const show = page.locator('[data-checklist-show]')
+  await expect(show).toBeFocused()
+  await expect(checklist(second)).toHaveCount(0)
+  await expect(second.locator('[data-checklist-show]')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('[data-home-attention][data-attention-total]')).toBeVisible()
+  await expect(checklist(page)).toHaveCount(0)
+  await expect(show).toBeVisible()
+  await shot(page, 'acc4-checklist-hidden')
+
+  // for that person only: the Editor still sees it
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(home)
+  await expect(checklist(editor)).toBeVisible()
+
+  // Show checklist by keyboard: back, open, the focus on its heading; the other tab follows
+  await show.focus()
+  await page.keyboard.press('Enter')
+  await expect(checklist(page)).toHaveAttribute('data-checklist-state', 'open')
+  await expect(toggle).toBeFocused()
+  await expect(checklist(second)).toBeVisible()
+  await second.close()
+
+  // 320 px: every step's words and links in the window, nothing scrolls sideways; axe
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expectNoHorizontalScroll(page, 'the home at 320 px with the checklist')
+  for (const step of ['knowledge', 'repository', 'first_feature', 'work_items', 'coding_agent']) {
+    const box = await page.locator(`[data-checklist-action="${step}"]`).boundingBox()
+    expect(box && box.x >= 0 && box.x + box.width <= 320, `${step} at ${JSON.stringify(box)}`).toBe(true)
+  }
+  await expectNoSeriousViolations(page)
+  await shot(page, 'acc4-checklist-320')
 })
 
 /** ACC-1: the header's product links. */

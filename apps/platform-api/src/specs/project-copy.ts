@@ -13,7 +13,8 @@
  *   shares stay behind. A design document keeps its scope, its category (the design part copies the categories
  *   first) and its export path when the new project allows it (else the default one: repositories are not copied).
  *   Links, mentions and design blocks are worked out again in the new project, and the documents are indexed for
- *   search. A feature comes without the specs that change it (`spec_feature_links`: specs are never copied).
+ *   search. A feature comes without the specs that change it (`spec_feature_links`: specs are never copied), and
+ *   with its place in the feature tree (DOC-2.1: its parent's copy and its key).
  * - **Skills**: every live skill, with its source and versions when it is a copy of a built-in skill, so a team's
  *   edited writing rules come along; the new project is then made without its own built-in copies, and a writing
  *   rule the old project lacks is added.
@@ -226,12 +227,16 @@ interface SourceDoc {
   skillSource: string | null
   skillSourceVersion: number | null
   skillKeptVersion: number | null
+  /** DOC-2.1: a feature's place in the feature tree. */
+  parentId: string | null
+  position: string | null
 }
 
 async function sourceDocs(tx: OrgTx, projectId: string, kind: SourceDoc['kind']): Promise<SourceDoc[]> {
   return tx.named('specs.project_copy.documents')<SourceDoc>`
     select id, kind, name, title, markdown, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath",
-           skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion"
+           skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion",
+           parent_id as "parentId", position
     from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = ${kind} and deleted_at is null
     order by created_at, id`
@@ -244,9 +249,9 @@ async function insertDoc(tx: OrgTx, c: Copying, doc: SourceDoc, at: Date, place:
   const size = utf8.encode(doc.markdown).byteLength
   await tx.named('specs.project_copy.document_insert')`
     insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, design_scope, design_category_id, export_path, repository_id,
-                                skill_source, skill_source_version, skill_kept_version, created_at, updated_at)
+                                skill_source, skill_source_version, skill_kept_version, position, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${c.projectId}, null, ${doc.kind}, ${doc.name}, ${doc.title}, ${doc.markdown}, ${sha}, ${size}, ${doc.designScope}, ${place.categoryId}, ${place.exportPath}, ${place.repositoryId},
-            ${doc.skillSource}, ${doc.skillSourceVersion}, ${doc.skillKeptVersion}, ${at}, ${at})`
+            ${doc.skillSource}, ${doc.skillSourceVersion}, ${doc.skillKeptVersion}, ${doc.kind === 'feature' ? doc.position : null}, ${at}, ${at})`
   await tx.named('specs.project_copy.version_insert')`
     insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, markdown, markdown_sha256, created_by, created_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${c.projectId}, 'import', ${`Copied from ${c.sourceKey}`}, ${doc.markdown}, ${sha}, ${c.actor.userId}, ${at})`
@@ -270,7 +275,17 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
       checkRoom(c.env.specs, await documentCounts(tx, c.projectId), docs.length, kind === 'feature' ? 'feature' : 'project')
       const at = new Date(c.env.specs.now())
       const ids: string[] = []
-      for (const doc of docs) ids.push(await insertDoc(tx, c, doc, at, { categoryId: null, exportPath: null, repositoryId: null }))
+      const copies = new Map<string, string>()
+      for (const doc of docs) {
+        const id = await insertDoc(tx, c, doc, at, { categoryId: null, exportPath: null, repositoryId: null })
+        ids.push(id)
+        copies.set(doc.id, id)
+      }
+      // DOC-2.1: the feature tree as it is, each copy under the copy of its parent (all of them are copied)
+      for (const doc of docs) {
+        const parent = doc.parentId ? copies.get(doc.parentId) : undefined
+        if (parent) await tx.named('specs.project_copy.feature_parent')`update spec_documents set parent_id = ${parent} where org_id = ${tx.orgId} and id = ${copies.get(doc.id)!}`
+      }
       await settle(tx, ids, true)
       return { copied: ids.length, skipped: 0 }
     })
@@ -418,7 +433,7 @@ async function copyAutomations(c: Copying): Promise<void> {
   const { rows } = await c.env.db.withOrg(c.orgId, (tx) => listProjectAutomations(tx, c.env.automations, c.sourceId), { userId: c.actor.userId, name: 'specs.project_copy.automations' })
   const count: Count = { copied: 0, skipped: 0 }
   for (const row of rows) {
-    const body = CreateAutomationBody.safeParse({ name: row.name, enabled: false, trigger: row.trigger, action: row.action, restrictions: row.restrictions })
+    const body = CreateAutomationBody.safeParse({ name: row.name, enabled: false, triggers: row.triggers, action: row.action, restrictions: row.restrictions })
     if (!body.success) {
       count.skipped++
       continue

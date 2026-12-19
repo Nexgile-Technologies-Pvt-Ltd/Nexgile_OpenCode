@@ -19,6 +19,10 @@ import {
   specAgentJobSourceSlug,
   specAgentSourceCitations,
   SPEC_AGENT_SOURCES_MAX,
+  parseSpecAgentGuesses,
+  SPEC_AGENT_GUESSES_MAX,
+  SPEC_AGENT_GUESS_QUOTE_MAX_CHARS,
+  SPEC_AGENT_GUESS_TEXT_MAX_CHARS,
   type SpecAgentJobPromptInput,
   type SpecAgentSource,
 } from '../agent-jobs.ts';
@@ -314,6 +318,83 @@ describe('buildSpecAgentJobPrompt', () => {
 
   it('is deterministic', () => {
     expect(buildSpecAgentJobPrompt(base)).toBe(buildSpecAgentJobPrompt(structuredClone(base)));
+  });
+});
+
+describe('guesses (GRN-6.2)', () => {
+  const doc = (inner: string) => `Here it is.\n\n\`\`\`\`markdown\n# Requirements Document\n\n${inner}\n\`\`\`\`\n`;
+  const block = (...lines: string[]) => `\n\`\`\`guesses\n${lines.join('\n')}\n\`\`\`\n`;
+
+  it('asks for the guesses block only when the job wants it, and says what a guess is and how to quote it', () => {
+    const base: SpecAgentJobPromptInput = { kind: 'draft', specName: 'Lockout', specType: 'feature', flow: 'requirements-first', target: 'requirements', documents: [{ target: 'requirements', title: 'Requirements', markdown: '', approved: false }], repositoryAvailable: false };
+    const without = buildSpecAgentJobPrompt(base);
+    expect(without).not.toContain('## Where you had to guess');
+    expect(without).toContain('and nothing after it.');
+    const asked = buildSpecAgentJobPrompt({ ...base, guesses: true });
+    expect(asked).toContain('and nothing after it but the guesses block below.');
+    expect(asked).toContain('## Where you had to guess');
+    expect(asked).toContain('add one fenced code block tagged `guesses` with one JSON object a line');
+    expect(asked).toContain('{"quote": "<the words of your document that hold the guess>", "text": "<what you assumed, and what would confirm it>"}');
+    expect(asked).toContain(`at most ${SPEC_AGENT_GUESSES_MAX}:`);
+    expect(asked).toContain('Each guess becomes a comment on that passage.');
+    // the section is the prompt's last: the answer's own rules stay before it
+    expect(asked.indexOf('## Where you had to guess')).toBeGreaterThan(asked.indexOf('## Answer'));
+    // refine too
+    expect(buildSpecAgentJobPrompt({ ...base, kind: 'refine', guesses: true })).toContain('## Where you had to guess');
+  });
+
+  it('reads one JSON object a line, after the document, which stays the document', () => {
+    const reply = doc('After five failed sign-ins the account is locked.') + block(
+      '{"quote": "After five failed sign-ins", "text": "I assumed five tries; the security policy would confirm it."}',
+      '{"quote": "the account is locked", "text": "Locked for how long? I assumed until a person unlocks it."}',
+    );
+    expect(parseSpecAgentGuesses(reply)).toEqual([
+      { quote: 'After five failed sign-ins', text: 'I assumed five tries; the security policy would confirm it.' },
+      { quote: 'the account is locked', text: 'Locked for how long? I assumed until a person unlocks it.' },
+    ]);
+    // the guesses block never becomes the document
+    expect(parseSpecAgentDocumentReply(reply)?.markdown).toBe('# Requirements Document\n\nAfter five failed sign-ins the account is locked.\n');
+  });
+
+  it('reads a JSON array too, and other scripts and emoji as they are', () => {
+    const reply = doc('x') + block(JSON.stringify([{ quote: 'ロック 🔐 は15分', text: '15分は推測です。' }, { quote: 'Ünïcode', text: 'ok' }]));
+    expect(parseSpecAgentGuesses(reply)).toEqual([{ quote: 'ロック 🔐 は15分', text: '15分は推測です。' }, { quote: 'Ünïcode', text: 'ok' }]);
+  });
+
+  it('leaves out what is not a guess, the same guess twice, and keeps the first ten', () => {
+    const many = Array.from({ length: 14 }, (_, i) => JSON.stringify({ quote: `quote ${i}`, text: `guess ${i}` }));
+    const reply = doc('x') + block(
+      'not json',
+      '{"quote": "", "text": "empty quote"}',
+      '{"quote": "no text", "text": "  "}',
+      '{"quote": 3, "text": "a number"}',
+      `{"quote": "${'q'.repeat(SPEC_AGENT_GUESS_QUOTE_MAX_CHARS + 1)}", "text": "too long a quote"}`,
+      '{"quote": "nul\\u0000", "text": "x"}',
+      '["an", "array line"]',
+      '{"quote": "quote 0", "text": "guess 0"},',
+      ...many,
+    );
+    const got = parseSpecAgentGuesses(reply);
+    expect(got).toHaveLength(SPEC_AGENT_GUESSES_MAX);
+    expect(got.map((g) => g.quote)).toEqual(Array.from({ length: 10 }, (_, i) => `quote ${i}`));
+  });
+
+  it('cuts a long text at a character, never inside an emoji, and folds a quote onto one line', () => {
+    const text = `${'a'.repeat(SPEC_AGENT_GUESS_TEXT_MAX_CHARS - 1)}😀😀`;
+    const [g] = parseSpecAgentGuesses(doc('x') + block(JSON.stringify({ quote: '  two\n  lines ', text })));
+    expect(g!.quote).toBe('two lines');
+    expect([...g!.text]).toHaveLength(SPEC_AGENT_GUESS_TEXT_MAX_CHARS);
+    expect(g!.text.endsWith('😀')).toBe(true);
+  });
+
+  it('none without a block, with an unclosed one, or with only a markdown block; the last guesses block wins', () => {
+    expect(parseSpecAgentGuesses(doc('x'))).toEqual([]);
+    expect(parseSpecAgentGuesses(`${doc('x')}\n\`\`\`guesses\n{"quote": "a", "text": "b"}\n`)).toEqual([]);
+    expect(parseSpecAgentGuesses('```markdown\n{"quote": "a", "text": "b"}\n```\n')).toEqual([]);
+    const two = doc('x') + block('{"quote": "first", "text": "1"}') + block('{"quote": "second", "text": "2"}');
+    expect(parseSpecAgentGuesses(two)).toEqual([{ quote: 'second', text: '2' }]);
+    // a guesses block inside the document's fence is the document's text, not a guess
+    expect(parseSpecAgentGuesses(doc('```guesses\n{"quote": "in", "text": "doc"}\n```'))).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * The runner's environment and spec (PLT-07 step 5): the non-secret variables of `RunnerSpec.env`. Secrets come
- * through PLT-15 only, never through the environment.
+ * through PLT-15 only, never through the environment, with one exception below (AGT-8's browse secret).
  *
  * - RUN-01's required variables in `platform` mode: `NEXGILE_RUNNER_MODE`, `NEXGILE_ENV`, `NEXGILE_WORKSPACE_ID`,
  *   `NEXGILE_RUNNER_ID`, `NEXGILE_PLATFORM_URL` and `NEXGILE_RUNNER_TOKEN_ISSUER`. The provider adds
@@ -13,11 +13,19 @@
  *   for the workspace's kind and the hosts of the workspace's sources, each as the runner reaches it: RUN-19, a
  *   connection to `localhost:4111` is `host.docker.internal:4111` in a Docker runner), and in staging only
  *   `NEXGILE_EGRESS_PRIVATE_ALLOW` for the test organisations.
+ * - The Specs agent's web reader (AGT-8, ADR 0017), in a `specs_agent` workspace only: `NEXGILE_SPECS_WEB_SEARCH=on`,
+ *   `NEXGILE_EGRESS_BROWSE_APPROVED=D12` (the reader reaches public pages through the gateway's `browse` listener; the
+ *   agent's own browser keeps `allowlist`) and `NEXGILE_EGRESS_BROWSE_SECRET`, a random value made for each spec that
+ *   only opens that listener to its own runner. It is the one secret in the environment, as RUN-06 designed it: the
+ *   runner removes it from its environment before any agent command starts, the gateway reads it from its own
+ *   (docker-egress.ts `gatewayEnv`), and neither logs it. Whether a person's question may search is decided here, by
+ *   platform-api, before the runner is called (the organisation's setting and `specs.agent_web_search`).
  *
  * `NEXGILE_RUNNER_ALLOWED_ORIGINS` stays unset (the gateway connects without an `Origin`); `NEXGILE_CONFIG_DIR`, `HOME`
  * and `NEXGILE_WORKSPACE_ROOT` keep the image's `/data/...` defaults (RUN-02 step 4). Only ids and settings: no value
  * a person typed (the workspace's or a repository's name) is ever part of the spec.
  */
+import { randomBytes } from 'node:crypto'
 import { SOURCE_CALLBACK_PATH } from '@nexgile/platform-client'
 import { newRunnerToken } from './credentials.ts'
 import type { OrgTx } from '@nexgile/db'
@@ -149,10 +157,20 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
   if (config.runners.otlpEndpoint) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
+  if (ctx.workspace.kind === 'specs_agent') Object.assign(env, specsWebEnv())
   if (config.env === 'staging' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
     env.NEXGILE_EGRESS_PRIVATE_ALLOW = config.runners.egressPrivateAllow.join(',')
   }
   return env
+}
+
+/** AGT-8: a Specs agent workspace's web reader (see the file comment); a new browse secret each time. */
+export function specsWebEnv(): Record<string, string> {
+  return {
+    NEXGILE_SPECS_WEB_SEARCH: 'on',
+    NEXGILE_EGRESS_BROWSE_APPROVED: 'D12',
+    NEXGILE_EGRESS_BROWSE_SECRET: randomBytes(24).toString('hex'),
+  }
 }
 
 /** The organisation's slug and egress hosts, and the workspace's source hosts (a failing source is logged and skipped). */

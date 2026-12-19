@@ -16,7 +16,17 @@
  * turn refused); applying them is tested in specs/agent-chat/__tests__/chat.integration.ts. GRN-2: `ask_questions`
  * (listed for a person's turn with a read-only token too, the card stored once on the streaming answer, what is not a
  * card, an ended answer, a deleted chat, a revoked token, the kill switch `specs.agent_questions`, every other caller);
- * answering the card is tested in chat.integration.ts.
+ * answering the card is tested in chat.integration.ts. TST-2.1: `propose_test_cases` (stored as a `test_cases` proposal
+ * with the spec's id and title, the criteria checked against the spec now and an unknown one refused with its id and the
+ * spec's, TST-1's field limits naming the field, 20 cases and 60,000 characters a proposal, any role that reads the
+ * tests may propose, the kill switches `specs.agent_test_cases` and `specs.tests`, a `requestId` retried, an ended
+ * answer); Create drafts is tested in specs/agent-chat/__tests__/turns.integration.ts. TST-5: `file_bug` (a bug of the
+ * person from an execution of the chat's project, with source `agent` and the turn as its reference, a `requestId`
+ * retried, another project, a Viewer's and a Commenter's turn, every caller but a turn, the kill switches
+ * `specs.agent_writes` and `specs.tests`, an ended answer, the input's limits and 10 bugs an answer); the bug itself is
+ * tested in testing/__tests__/test-bugs.integration.ts.
+ * SSK-2.2: each turn here holds its project's skills as read, as a turn whose prompt carried them (the writing rules
+ * are tested in test/skill-rules.integration.ts).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -31,6 +41,8 @@ import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fi
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { createWorkItem } from '../src/specs/work-items/service.ts'
+import { createTestRun } from '../src/testing/runs.ts'
+import { createTestCase } from '../src/testing/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
@@ -143,7 +155,20 @@ async function turnOf(who: { userId: string }, opts: { projectId?: string; scope
     turn: { chatId, messageId },
   })
   tokens.push(issued.accessToken)
+  await readRules(projectId, messageId)
   return { chatId, messageId, token: issued.accessToken }
+}
+
+/**
+ * SSK-2.2: as a turn whose prompt carried them, the answer holds the project's skills as read at their revisions, so
+ * that this file's writes are not held by the writing rules (test/skill-rules.integration.ts tests those).
+ */
+async function readRules(projectId: string, messageId: string): Promise<void> {
+  await w.t.admin`
+    update spec_agent_chat_messages set skill_reads = (
+      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
+      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null)
+    where id = ${messageId}`
 }
 
 async function connect(token: string, via: Pick<WorldApp, 'fetch'> = app): Promise<Client> {
@@ -200,12 +225,12 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 // ── the tools of a turn ─────────────────────────────────────────────────────
 
 describe('the tools of a turn', () => {
-  test("a turn's token lists the read tools, the three suggestions-only write tools, the five proposal tools and GRN-1.1's workflow progress; never a tool that decides", async () => {
+  test("a turn's token lists the read tools, the three suggestions-only write tools, the six proposal tools, GRN-1.1's workflow progress and TST-5's file_bug; never a tool that decides", async () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
-      expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change', 'set_workflow_state', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
+      expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'file_bug', 'suggest_spec_change', 'set_workflow_state', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
       // GRN-2's Questions card is the chat's own too
-      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'])
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_items'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
     })
   })
@@ -760,6 +785,202 @@ describe('AGT-2.2: the proposal tools', () => {
     expect(stored.map((p) => [p.kind, p.target?.id])).toEqual([['rename', rules[0]!.id]])
   })
 
+  test('DOC-2.1: propose_move of a feature document: under another feature, before or after one there, or at the top; what cannot hold now is refused and stores nothing', async () => {
+    const feature = async (title: string, parentId: string | null = null) => {
+      const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+      const id = await f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'feature', name, title }).then((d) => d.id), f.people.owner.userId)
+      if (parentId) await w.t.admin`update spec_documents set parent_id = ${parentId} where id = ${id}`
+      return id
+    }
+    const checkout = await feature('Checkout')
+    const saved = await feature('Saved cards')
+    const payments = await feature('Payments', checkout)
+    const token = await feature('Card token', payments)
+    const product = await productDoc('Not a feature')
+    const otherFeature = await f.inA(
+      (tx) => createProjectDoc(tx, f.ctx, f.people.owner, other.projectId, { kind: 'feature', name: `elsewhere-${Date.now().toString(36)}`, title: 'Elsewhere' }).then((d) => d.id),
+      f.people.owner.userId,
+    )
+    const turn = await turnOf(f.people.editor)
+    const before = await shapes()
+    await withTurn(turn, async (c) => {
+      for (const args of [
+        { feature: saved, parent: checkout, before: payments, summary: 'Saved cards belong to checkout' },
+        { feature: saved, parent: checkout, after: payments, summary: 'After payments' },
+        { feature: payments, parent: null, summary: 'Payments on its own' },
+      ]) {
+        const res = await call(c, 'propose_move', args)
+        expect(res.isError ? res.structuredContent : null).toBeNull()
+        expect(res.content.map((x) => x.text ?? '').join('')).toContain('confirm it in a dialog')
+      }
+      const refused: Array<[Record<string, unknown>, string, RegExp?]> = [
+        // under itself or one of its own sub-features
+        [{ feature: checkout, parent: checkout, summary: 's' }, 'invalid_input', /cannot go under itself/],
+        [{ feature: checkout, parent: token, summary: 's' }, 'invalid_input', /one of its own sub-features/],
+        // before/after under another parent
+        [{ feature: saved, parent: null, before: token, summary: 's' }, 'invalid_input', /^before: .*not under the same parent/],
+        [{ feature: saved, parent: checkout, after: checkout, summary: 's' }, 'invalid_input', /^after: /],
+        // a document that is not a feature, as the one to move or as the parent
+        [{ feature: product, parent: null, summary: 's' }, 'invalid_input', /not a feature document/],
+        [{ feature: saved, parent: product, summary: 's' }, 'not_found'],
+        [{ feature: saved, parent: requirementsId, summary: 's' }, 'not_found'],
+        // another project's feature, one that is not there, another organisation's document
+        [{ feature: otherFeature, parent: null, summary: 's' }, 'not_found'],
+        [{ feature: saved, parent: otherFeature, summary: 's' }, 'not_found'],
+        [{ feature: Bun.randomUUIDv7(), parent: null, summary: 's' }, 'not_found'],
+        [{ feature: inB.documentId, parent: null, summary: 's' }, 'not_found'],
+        // a key is a work item's, not a feature's; before goes with a feature only
+        [{ feature: saved, parent: items.keys[0]!, summary: 's' }, 'invalid_input'],
+        [{ item: items.keys[0]!, parent: null, before: saved, summary: 's' }, 'invalid_input'],
+        [{ feature: saved, item: items.keys[0]!, parent: null, summary: 's' }, 'invalid_input'],
+      ]
+      for (const [args, code, message] of refused) {
+        const res = await call(c, 'propose_move', args)
+        expect({ args, code: codeOf(res) }).toEqual({ args, code })
+        if (message) expect(messageOf(res)).toMatch(message)
+      }
+    })
+    // a sixth level: Saved cards, with Leaf under it, under Deep (the fourth level) would reach six
+    await w.t.admin`update spec_documents set parent_id = ${saved} where id = ${(await feature('Leaf'))}`
+    const deep = await feature('Deep', token)
+    await w.t.admin`update spec_documents set parent_id = ${deep} where id = ${(await feature('Deeper'))}`
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_move', { feature: saved, parent: deep, summary: 's' })
+      expect([codeOf(res), messageOf(res)]).toEqual(['invalid_input', expect.stringContaining('more than 5 levels')])
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => p.kind)).toEqual(['move', 'move', 'move'])
+    expect(stored[0]).toMatchObject({ target: { type: 'document', id: saved, label: 'Saved cards' }, to: { type: 'document', id: checkout, label: 'Checkout' }, before: { type: 'document', id: payments, label: 'Payments' } })
+    expect(stored[0]!.after).toBeUndefined()
+    expect(stored[1]).toMatchObject({ after: { id: payments } })
+    expect(stored[2]).toMatchObject({ target: { id: payments }, to: null })
+    // nothing moved: the proposals are applied only when the person confirms
+    expect(((await w.t.admin`select parent_id as p from spec_documents where id = ${saved}`) as Array<{ p: string | null }>)[0]!.p).toBeNull()
+    expect(await shapes()).toMatchObject({ suggestions: before.suggestions, comments: before.comments })
+  })
+
+  test('KB-2: propose_move of a knowledge file into a folder or out of it, and of a folder; what cannot hold now is refused and stores nothing; the kill switch', async () => {
+    const tag = Date.now().toString(36)
+    const folder = async (projectId: string | null, name: string, parentId: string | null = null, org = A) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into knowledge_folders (id, org_id, project_id, parent_id, name) values (${id}, ${org}, ${projectId}, ${parentId}, ${name})`
+      return id
+    }
+    const file = async (projectId: string | null, name: string, folderId: string | null = null, org = A) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, folder_id) values (${id}, ${org}, ${projectId}, ${name}, 'note', 'ready', ${folderId})`
+      return id
+    }
+    const interviews = await folder(f.project.id, `Interviews ${tag}`)
+    const y2026 = await folder(f.project.id, `2026 ${tag}`, interviews)
+    const archive = await folder(f.project.id, `Archive ${tag}`)
+    const ann = await file(f.project.id, `ann-${tag}.md`)
+    const filed = await file(f.project.id, `filed-${tag}.md`, interviews)
+    const elsewhereFolder = await folder(other.projectId, `Elsewhere ${tag}`)
+    const elsewhereFile = await file(other.projectId, `elsewhere-${tag}.md`)
+    const orgFolder = await folder(null, `Org ${tag}`)
+    const orgFile = await file(null, `org-${tag}.md`)
+    const deletedFile = await file(f.project.id, `gone-${tag}.md`)
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${deletedFile}`
+    // a chain four deep under Archive, so that Interviews (two levels) cannot go under its end
+    let deep = archive
+    for (const n of [2, 3, 4]) deep = await folder(f.project.id, `L${n} ${tag}`, deep)
+    const bFolder = await folder(null, `Globex ${tag}`, null, f.orgB.id)
+
+    const turn = await turnOf(f.people.editor)
+    const before = await shapes()
+    await withTurn(turn, async (c) => {
+      // the agent finds the ids with list_knowledge_folders
+      const listed = await call(c, 'list_knowledge_folders', { project: f.project.id })
+      expect(listed.isError ? listed.structuredContent : null).toBeNull()
+      const out = listed.structuredContent as { folders: Array<{ id: string; path: string[] }>; files: Array<{ id: string; folderId: string | null }> }
+      expect(out.folders.find((x) => x.id === y2026)?.path).toEqual([`Interviews ${tag}`, `2026 ${tag}`])
+      expect(out.files.find((x) => x.id === filed)?.folderId).toBe(interviews)
+      expect(out.files.map((x) => x.id)).not.toContain(deletedFile)
+
+      for (const args of [
+        { knowledgeFile: ann, parent: interviews, summary: 'Ann is an interview' },
+        { knowledgeFile: filed, parent: null, summary: 'Out of its folder' },
+        { knowledgeFolder: y2026, parent: null, summary: '2026 on its own' },
+        { knowledgeFolder: interviews, parent: archive, summary: 'Archive the interviews' },
+      ]) {
+        const res = await call(c, 'propose_move', args)
+        expect({ args, error: res.isError ? res.structuredContent : null }).toEqual({ args, error: null })
+        expect(res.content.map((x) => x.text ?? '').join('')).toContain('confirm it in a dialog')
+      }
+      const refused: Array<[Record<string, unknown>, string, RegExp?]> = [
+        // already there
+        [{ knowledgeFile: filed, parent: interviews, summary: 's' }, 'invalid_input', /already; nothing would move/],
+        [{ knowledgeFile: ann, parent: null, summary: 's' }, 'invalid_input', /in no folder already/],
+        [{ knowledgeFolder: y2026, parent: interviews, summary: 's' }, 'invalid_input', /already/],
+        // into itself, into one of its own, past five levels
+        [{ knowledgeFolder: interviews, parent: interviews, summary: 's' }, 'invalid_input', /cannot go into itself/],
+        [{ knowledgeFolder: interviews, parent: y2026, summary: 's' }, 'invalid_input', /cannot go into itself/],
+        [{ knowledgeFolder: interviews, parent: deep, summary: 's' }, 'invalid_input', /more than 5 levels/],
+        // another project's, the organisation's own, another organisation's, a deleted file, one that is not there
+        [{ knowledgeFile: elsewhereFile, parent: null, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: ann, parent: elsewhereFolder, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: orgFile, parent: null, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: ann, parent: orgFolder, summary: 's' }, 'not_found'],
+        [{ knowledgeFolder: bFolder, parent: null, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: deletedFile, parent: interviews, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: Bun.randomUUIDv7(), parent: null, summary: 's' }, 'not_found'],
+        // a folder is not a file, nor a file a folder
+        [{ knowledgeFile: interviews, parent: null, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: ann, parent: filed, summary: 's' }, 'not_found'],
+        // exactly one target; before and after go with a feature only; a parent is an id
+        [{ knowledgeFile: ann, knowledgeFolder: interviews, parent: null, summary: 's' }, 'invalid_input'],
+        [{ knowledgeFile: ann, item: items.keys[0]!, parent: null, summary: 's' }, 'invalid_input'],
+        [{ knowledgeFile: ann, parent: interviews, before: archive, summary: 's' }, 'invalid_input'],
+        [{ knowledgeFile: ann, parent: 'Interviews', summary: 's' }, 'invalid_input'],
+      ]
+      for (const [args, code, message] of refused) {
+        const res = await call(c, 'propose_move', args)
+        expect({ args, code: codeOf(res) }).toEqual({ args, code })
+        if (message) expect(messageOf(res)).toMatch(message)
+      }
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => p.kind)).toEqual(['move', 'move', 'move', 'move'])
+    expect(stored[0]).toMatchObject({ target: { type: 'knowledge_file', id: ann, label: `ann-${tag}.md` }, to: { type: 'knowledge_folder', id: interviews, label: `Interviews ${tag}` } })
+    expect(stored[1]).toMatchObject({ target: { type: 'knowledge_file', id: filed }, to: null })
+    expect(stored[2]).toMatchObject({ target: { type: 'knowledge_folder', id: y2026, label: `2026 ${tag}` }, to: null })
+    expect(stored[3]).toMatchObject({ target: { type: 'knowledge_folder', id: interviews }, to: { type: 'knowledge_folder', id: archive } })
+    // nothing moved: a proposal waits for the person
+    const at = async () => (await w.t.admin`select id, folder_id as f from knowledge_files where id in (${ann}, ${filed}) order by id`) as Array<{ id: string; f: string | null }>
+    expect(Object.fromEntries((await at()).map((r) => [r.id, r.f]))).toEqual({ [ann]: null, [filed]: interviews })
+    expect(((await w.t.admin`select parent_id as p from knowledge_folders where id = ${y2026}`) as Array<{ p: string | null }>)[0]!.p).toBe(interviews)
+    expect(await shapes()).toMatchObject({ suggestions: before.suggestions, comments: before.comments, notes: before.notes })
+
+    // a Viewer and a Commenter may not manage the project's knowledge: forbidden, nothing stored
+    for (const who of [f.people.viewer, f.people.commenter]) {
+      const theirs = await turnOf(who)
+      await withTurn(theirs, async (c) => {
+        expect(codeOf(await call(c, 'propose_move', { knowledgeFile: ann, parent: interviews, summary: 's' }))).toBe('forbidden')
+        // they still read the folders
+        expect((await call(c, 'list_knowledge_folders', { project: f.project.id })).isError).toBeFalsy()
+      })
+      expect(await proposalsOf(theirs.messageId)).toEqual([])
+    }
+
+    // the kill switch: feature_disabled, nothing stored; the folders still list
+    await setFlag('specs.knowledge_folders', { enabled: false })
+    try {
+      const off = await turnOf(f.people.editor)
+      await withTurn(off, async (c) => {
+        const res = await call(c, 'propose_move', { knowledgeFile: ann, parent: interviews, summary: 's' })
+        expect(codeOf(res)).toBe('feature_disabled')
+        expect((res.structuredContent as { details?: unknown }).details).toEqual({ flag: 'specs.knowledge_folders' })
+        expect((await call(c, 'list_knowledge_folders', { project: f.project.id })).isError).toBeFalsy()
+        // a work item still moves
+        expect(codeOf(await call(c, 'propose_move', { item: items.keys[1]!, parent: null, summary: 's' }))).toBeNull()
+      })
+      expect((await proposalsOf(off.messageId)).map((p) => p.target.type)).toEqual(['work_item'])
+    } finally {
+      await setFlag('specs.knowledge_folders', null)
+    }
+  })
+
   test('a requestId retried in the turn stores the proposal once; 30 proposals an answer, then limit_reached', async () => {
     const turn = await turnOf(f.people.owner)
     await withTurn(turn, async (c) => {
@@ -835,6 +1056,211 @@ describe('AGT-2.2: the proposal tools', () => {
         await c.close()
       }
     }
+  })
+})
+
+// ── TST-2.1: propose_test_cases ─────────────────────────────────────────────
+
+describe('TST-2.1: propose_test_cases', () => {
+  const LOCKOUT = `# Requirements: Lockout
+
+## Requirement 1: Lock
+
+### Acceptance Criteria
+
+1. WHEN a person enters a wrong password five times THE SYSTEM SHALL lock the account
+2. WHEN an account is locked THE SYSTEM SHALL email its owner
+
+## Requirement 2: Unlock
+
+### Acceptance Criteria
+
+1. WHEN an hour has passed THE SYSTEM SHALL unlock the account
+2. WHEN an admin unlocks an account THE SYSTEM SHALL record who did
+`
+  const S = { id: '', slug: '', otherSlug: '' }
+  const step = { action: 'Enter a wrong password', expected: 'The sign-in is refused' }
+  const one = (over: Record<string, unknown> = {}) => ({ title: 'Lock after five tries', steps: [step], criteria: ['1.1'], ...over })
+  const args = (cases: unknown[], extra: Record<string, unknown> = {}) => ({ spec: S.slug, cases, summary: 'Cases for the lockout', ...extra })
+  const testCases = async () => Number(((await w.t.admin`select count(*)::int as n from test_cases where org_id in (${A}, ${f.orgB.id})`) as Array<{ n: number }>)[0]!.n)
+
+  beforeAll(async () => {
+    await f.inA(async (tx) => {
+      const made = await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Lockout ${Date.now().toString(36)}`, type: 'feature', markdown: { requirements: LOCKOUT } })
+      S.id = made.spec.id
+      S.slug = made.spec.slug
+    }, f.people.owner.userId)
+    S.otherSlug = ((await w.t.admin`select s.slug from specs s join spec_documents d on d.spec_id = s.id where d.id = ${other.documentId}`) as Array<{ slug: string }>)[0]!.slug
+  })
+
+  test('the cases are stored as one test_cases proposal with the spec named; a slug-prefixed or repeated id is the spec\'s own; nothing else changes', async () => {
+    const turn = await turnOf(f.people.editor)
+    const before = { shapes: await shapes(), cases: await testCases() }
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_test_cases', args([
+        one({ preconditions: '  An account owner@acme.test  ', description: 'Checks the lock 🔒' }),
+        one({ title: '  The owner is told  ', steps: [{ action: '  Look at the inbox ', expected: ' One email ' }], criteria: ['1.2', `${S.slug}:2.1`] }),
+        one({ title: 'Recorded', criteria: [`${S.slug}:2.2`, '2.2'] }),
+      ]))
+      expect(res.isError ? res.structuredContent : res.structuredContent.proposal).toEqual({ id: 'p1', kind: 'test_cases' })
+      expect(res.content[0]!.text).toContain('Proposed a set of Draft test cases as p1')
+      expect(res.content[0]!.text).toContain('When they press Create drafts, the cases are made as Draft.')
+      // by the spec's id too
+      expect(codeOf(await call(c, 'propose_test_cases', args([one()], { spec: S.id })))).toBeNull()
+      // pasted cases that check no criterion name no spec
+      expect(codeOf(await call(c, 'propose_test_cases', { cases: [one({ criteria: [] }), { title: 'No criteria at all', steps: [step] }], summary: 'Pasted' }))).toBeNull()
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => [p.id, p.kind, p.specId, p.specTitle])).toEqual([
+      ['p1', 'test_cases', S.id, expect.stringContaining('Lockout')],
+      ['p2', 'test_cases', S.id, expect.stringContaining('Lockout')],
+      ['p3', 'test_cases', null, null],
+    ])
+    expect(stored[0]!.cases).toEqual([
+      { title: 'Lock after five tries', description: 'Checks the lock 🔒', preconditions: '  An account owner@acme.test  ', steps: [step], criteria: ['1.1'] },
+      { title: 'The owner is told', steps: [{ action: 'Look at the inbox', expected: 'One email' }], criteria: ['1.2', '2.1'] },
+      { title: 'Recorded', steps: [step], criteria: ['2.2'] },
+    ])
+    expect(stored[2]!.cases.map((x: { criteria: string[] }) => x.criteria)).toEqual([[], []])
+    expect(stored.every((p) => p.applied === null)).toBe(true)
+    expect({ shapes: await shapes(), cases: await testCases() }).toEqual(before)
+  })
+
+  test('criterion 9.9 that the spec does not have: refused with the id and the spec\'s ids, and nothing is proposed', async () => {
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_test_cases', args([one(), one({ title: 'Two', criteria: ['1.2', '9.9'] }), one({ title: 'Three', criteria: ['3'] })]))
+      expect(codeOf(res)).toBe('invalid_input')
+      expect(messageOf(res)).toBe(`criteria: 9.9 (cases[1]), 3 (cases[2]) are not criteria of the spec ${S.slug} (its criteria are 1.1, 1.2, 2.1, 2.2). Correct them and propose again: nothing was proposed.`)
+      // the criterion of another spec, by its own slug, is not this one's
+      const elsewhere = await call(c, 'propose_test_cases', args([one({ criteria: [`${S.otherSlug}:1.1`] })]))
+      expect([codeOf(elsewhere), messageOf(elsewhere)]).toEqual(['invalid_input', expect.stringContaining(`${S.otherSlug}:1.1 (cases[0]) is not a criterion`)])
+      // a spec with no criteria yet says so
+      const bare = await f.inA(async (tx) => (await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Bare ${Date.now().toString(36)}`, type: 'feature', markdown: { requirements: '# Requirements: Bare\n\nNothing yet.\n' } })).spec.slug, f.people.owner.userId)
+      expect(messageOf(await call(c, 'propose_test_cases', args([one()], { spec: bare })))).toBe(`criteria: 1.1 (cases[0]) is not a criterion of the spec ${bare} (it has no acceptance criteria yet). Correct them and propose again: nothing was proposed.`)
+    })
+    expect(await proposalsOf(turn.messageId)).toEqual([])
+  })
+
+  test("what is not a case: TST-1's field limits name the field; 20 cases and 60,000 characters a proposal; criteria need a spec; the spec must be the project's", async () => {
+    const turn = await turnOf(f.people.owner)
+    const deletedSpec = await f.inA(async (tx) => {
+      const made = await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Gone ${Date.now().toString(36)}`, type: 'feature', markdown: { requirements: LOCKOUT } })
+      return made.spec.slug
+    }, f.people.owner.userId)
+    await w.t.admin`update specs set deleted_at = now() where slug = ${deletedSpec} and project_id = ${f.project.id}`
+    const big = 'x'.repeat(4000)
+    await withTurn(turn, async (c) => {
+      const cases: Array<[unknown, string, RegExp?]> = [
+        [args([]), 'invalid_input'],
+        [args(Array.from({ length: 21 }, (_, i) => one({ title: `Case ${i}` }))), 'invalid_input'],
+        [args([one({ title: '   ' })]), 'invalid_input', /cases\[0\]\.title: is required/],
+        [args([one({ title: 'x'.repeat(301) })]), 'invalid_input', /cases\[0\]\.title: has more than 300 characters/],
+        [args([one({ title: 'Two\nlines' })]), 'invalid_input', /cases\[0\]\.title: must be one line/],
+        [args([one(), one({ steps: [] })]), 'invalid_input', /cases\[1\]\.steps: needs at least one step/],
+        [args([one({ steps: Array.from({ length: 51 }, () => step) })]), 'invalid_input', /cases\[0\]\.steps: has more than 50 steps/],
+        [args([one({ steps: [step, { action: 'x'.repeat(4001), expected: 'y' }] })]), 'invalid_input', /cases\[0\]\.steps\[1\]\.action: has more than 4000 characters/],
+        [args([one({ steps: [{ action: 'Press', expected: '  ' }] })]), 'invalid_input', /cases\[0\]\.steps\[0\]\.expected: is required/],
+        [args([one({ description: 'a\u0007b' })]), 'invalid_input', /cases\[0\]\.description: must not contain control characters/],
+        [args([one({ preconditions: 'p'.repeat(20_001) })]), 'invalid_input', /cases\[0\]\.preconditions: has more than 20000 characters/],
+        // 16 cases of 4,000 characters' steps: 64,000 in all
+        [args(Array.from({ length: 16 }, (_, i) => one({ title: `Big ${i}`, steps: [{ action: big, expected: 'ok' }] }))), 'invalid_input', /one proposal holds at most 60000/],
+        [args([one({ criteria: ['1.1', '1.1'] })]), 'invalid_input'],
+        [args([one({ criteria: ['not an id'] })]), 'invalid_input'],
+        [args([one({ criteria: Array.from({ length: 101 }, (_, i) => `1.${i}`) })]), 'invalid_input'],
+        [{ cases: [one()], summary: 's' }, 'invalid_input', /spec: name the spec/],
+        [args([one()], { summary: '' }), 'invalid_input'],
+        [args([one({ status: 'active' })]), 'invalid_input'],
+        [args([one()], { spec: 'no-such-spec' }), 'not_found'],
+        [args([one()], { spec: deletedSpec }), 'not_found'],
+        // a spec of another project of the organisation, or of another organisation: not this chat's
+        [args([one()], { spec: S.otherSlug }), 'not_found'],
+        [args([one()], { project: 'NXB' }), 'invalid_input'],
+      ]
+      for (const [input, code, message] of cases) {
+        const res = await call(c, 'propose_test_cases', input as Record<string, unknown>)
+        expect({ input: JSON.stringify(input).slice(0, 80), code: codeOf(res) }).toEqual({ input: JSON.stringify(input).slice(0, 80), code })
+        if (message) expect(messageOf(res)).toMatch(message)
+      }
+      // the longest allowed: 300 characters of emoji and other scripts in a title, 20 cases, 50 steps
+      const longest = await call(c, 'propose_test_cases', args([one({ title: '🔒'.repeat(150) + 'é'.repeat(100) + '支'.repeat(50), steps: Array.from({ length: 50 }, () => step) }), ...Array.from({ length: 19 }, (_, i) => one({ title: `Case ${i}` }))]))
+      expect(longest.isError ? longest.structuredContent : null).toBeNull()
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored).toHaveLength(1)
+    expect(stored[0]!.cases).toHaveLength(20)
+    expect([...stored[0]!.cases[0].title]).toHaveLength(300)
+    expect(stored[0]!.cases[0].steps).toHaveLength(50)
+  })
+
+  test("anyone who reads the project's tests may have the agent propose; the answer tells a person who cannot create cases who can", async () => {
+    const outcomes: Record<string, string> = {}
+    for (const who of ['owner', 'admin', 'editor', 'commenter', 'viewer', 'orgViewer', 'orgAdmin'] as const) {
+      const turn = await turnOf(f.people[who])
+      await withTurn(turn, async (c) => {
+        const res = await call(c, 'propose_test_cases', args([one()]))
+        outcomes[who] = res.isError ? (codeOf(res) ?? '') : res.content[0]!.text!.includes('they cannot press Create drafts') ? 'proposed, cannot create' : 'proposed'
+        if (res.isError) return
+        if (outcomes[who] === 'proposed, cannot create') expect(res.content[0]!.text).toContain('a project Editor, Admin or Owner can create such cases')
+      })
+    }
+    expect(outcomes).toEqual({
+      owner: 'proposed',
+      admin: 'proposed',
+      editor: 'proposed',
+      commenter: 'proposed, cannot create',
+      viewer: 'proposed, cannot create',
+      // an organisation viewer is capped at viewer whatever the project role
+      orgViewer: 'proposed, cannot create',
+      orgAdmin: 'proposed',
+    })
+  })
+
+  test('the kill switches: specs.agent_test_cases hides the tool and refuses it by name; specs.tests refuses it; on again, it works; a requestId retried; an ended answer', async () => {
+    const live = await turnOf(f.people.editor)
+    await withTurn(live, async (c) => {
+      expect((await c.listTools()).tools.map((t) => t.name)).toContain('propose_test_cases')
+    })
+    await setFlag('specs.agent_test_cases', { enabled: false })
+    try {
+      await withTurn(live, async (c) => {
+        const names = (await c.listTools()).tools.map((t) => t.name)
+        expect(names).not.toContain('propose_test_cases')
+        // the other proposal tools stay
+        expect(names).toContain('propose_work_items')
+      })
+      // called by name anyway (a session that listed the tools before): refused, saying what to do instead
+      await withTurn(live, async (c) => {
+        const res = await call(c, 'propose_test_cases', args([one()]))
+        expect([codeOf(res), messageOf(res)]).toEqual(['feature_disabled', 'Drafting test cases is turned off for now in this organisation: put the cases in your answer instead.'])
+      })
+    } finally {
+      await setFlag('specs.agent_test_cases', null)
+    }
+    await setFlag('specs.tests', { enabled: false })
+    try {
+      await withTurn(live, async (c) => {
+        const res = await call(c, 'propose_test_cases', args([one()]))
+        expect([codeOf(res), messageOf(res)]).toEqual(['feature_disabled', 'Tests are turned off for now in this organisation.'])
+      })
+    } finally {
+      await setFlag('specs.tests', null)
+    }
+    expect(await proposalsOf(live.messageId)).toEqual([])
+    await withTurn(live, async (c) => {
+      const withId = args([one()], { requestId: 'draft-cases-0001' })
+      const first = await call(c, 'propose_test_cases', withId)
+      expect(first.structuredContent.proposal).toEqual({ id: 'p1', kind: 'test_cases' })
+      expect((await call(c, 'propose_test_cases', withId)).structuredContent).toEqual(first.structuredContent)
+      expect(codeOf(await call(c, 'propose_test_cases', { ...withId, summary: 'Other' }))).toBe('request_id_reused')
+    })
+    expect(await proposalsOf(live.messageId)).toHaveLength(1)
+    await w.t.admin`update spec_agent_chat_messages set status = 'done', finished_at = now() where id = ${live.messageId}`
+    await withTurn(live, async (c) => {
+      const res = await call(c, 'propose_test_cases', args([one()]))
+      expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('This answer has ended')])
+    })
+    expect(await proposalsOf(live.messageId)).toHaveLength(1)
   })
 })
 
@@ -920,6 +1346,7 @@ async function nextTurn(turn: Turn, who: { userId: string }): Promise<Turn> {
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${turn.chatId}, 'agent', 'streaming', 0.5)`
   const issued = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId: f.project.id, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId: turn.chatId, messageId } })
   tokens.push(issued.accessToken)
+  await readRules(f.project.id, messageId)
   return { chatId: turn.chatId, messageId, token: issued.accessToken }
 }
 
@@ -1151,5 +1578,167 @@ describe('GRN-2: ask_questions', () => {
         await c.close()
       }
     }
+  })
+})
+
+// ── TST-5: file_bug ─────────────────────────────────────────────────────────
+
+describe('TST-5: file_bug', () => {
+  const testsEnv = () => ({ audit: w.deps.auditSink, now: () => w.clock.now })
+  /** An Active case of `projectId` and a run of it, made by the owner: the run's execution. */
+  async function anExecution(projectId: string, title: string): Promise<{ id: string; runId: string; caseId: string }> {
+    const made = await f.inA(async (tx) => {
+      const testCase = await createTestCase(tx, testsEnv(), f.people.owner, projectId, { title, preconditions: 'A person with an account', steps: [{ action: 'Ask for a link', expected: 'It arrives within a minute' }], status: 'active' })
+      const { run } = await createTestRun(tx, testsEnv(), f.people.owner, projectId, { name: `Run of ${title}`, caseIds: [testCase.id] })
+      return { runId: run.id, caseId: testCase.id }
+    }, f.people.owner.userId)
+    const [e] = (await w.t.admin`select id from test_executions where run_id = ${made.runId}`) as Array<{ id: string }>
+    return { id: e!.id, ...made }
+  }
+  const bugCount = async (): Promise<number> => Number(((await w.t.admin`select count(*)::int as n from test_bugs where org_id in (${A}, ${f.orgB.id})`) as Array<{ n: number }>)[0]!.n)
+  const bugArgs = (execution: string, extra: Record<string, unknown> = {}) => ({ execution, description: 'The email came after 3 minutes.\n\nExpected: within a minute.', ...extra })
+
+  test("files an Unresolved bug of the person from an execution of the chat's project: its run and case, source agent and the turn as its reference; a requestId retried files it once", async () => {
+    const ex = await anExecution(f.project.id, 'Sign in with an emailed link')
+    const turn = await turnOf(f.people.editor)
+    const args = bugArgs(ex.id, { title: '  The link arrives late 🐢 ', requestId: 'bug-0001' })
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'file_bug', args)
+      expect(res.isError ? res.structuredContent : null).toBeNull()
+      const bug = res.structuredContent.bug
+      expect(bug).toMatchObject({ status: 'unresolved', evidence: 0 })
+      expect(bug.key).toMatch(/^BUG-[1-9][0-9]*$/)
+      expect(bug.url).toEndWith(`/specs/${f.project.key}/tests/bugs/${bug.key.slice(4)}`)
+      expect(res.content[0]!.text).toContain(`Bug **${bug.key}** filed in ${f.project.key}`)
+      const [row] = (await w.t.admin`
+        select reporter_id as reporter, created_by as by, source, source_ref as ref, run_id as run, execution_id as execution, case_id as "case", title, description, status
+        from test_bugs where id = ${bug.id}`) as Array<Record<string, unknown>>
+      expect(row).toEqual({
+        reporter: f.people.editor.userId,
+        by: f.people.editor.userId,
+        source: 'agent',
+        ref: `agent-chat:${turn.chatId}:${turn.messageId}`,
+        run: ex.runId,
+        execution: ex.id,
+        case: ex.caseId,
+        title: 'The link arrives late 🐢',
+        description: 'The email came after 3 minutes.\n\nExpected: within a minute.',
+        status: 'unresolved',
+      })
+      // its history says who, and how
+      const events = (await w.t.admin`select field, actor_user_id as actor, source, source_ref as ref from test_bug_events where bug_id = ${bug.id}`) as Array<Record<string, unknown>>
+      expect(events).toEqual([{ field: 'created', actor: f.people.editor.userId, source: 'agent', ref: `agent-chat:${turn.chatId}:${turn.messageId}` }])
+      // a retry in the turn files nothing new; the same requestId with another bug is refused
+      const before = await bugCount()
+      const again = await call(c, 'file_bug', args)
+      expect(again.structuredContent).toEqual(res.structuredContent)
+      expect(codeOf(await call(c, 'file_bug', { ...args, description: 'Something else' }))).toBe('request_id_reused')
+      expect(await bugCount()).toBe(before)
+    })
+  })
+
+  test("only the chat's project and the person's rights: another project's execution, a Viewer's or Commenter's turn answer forbidden; an unknown execution, or another organisation's, not_found; nothing is filed", async () => {
+    const here = await anExecution(f.project.id, 'Here')
+    const elsewhere = await anExecution(other.projectId, 'Elsewhere')
+    const before = await bugCount()
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const res = await call(c, 'file_bug', bugArgs(elsewhere.id))
+      expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('only the project of this chat')])
+      expect(codeOf(await call(c, 'file_bug', bugArgs(Bun.randomUUIDv7())))).toBe('not_found')
+      expect(codeOf(await call(c, 'file_bug', bugArgs(here.id, { organisation: f.orgB.slug })))).toBe('not_found')
+    })
+    for (const who of [f.people.viewer, f.people.commenter]) {
+      await withTurn(await turnOf(who), async (c) => {
+        const res = await call(c, 'file_bug', bugArgs(here.id))
+        expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('Editor role')])
+      })
+    }
+    expect(await bugCount()).toBe(before)
+  })
+
+  test('only the turn: a read-only turn, the chat client without a turn and another MCP client neither list it nor file with it', async () => {
+    const ex = await anExecution(f.project.id, 'Only the turn')
+    const before = await bugCount()
+    await withTurn(await turnOf(f.people.editor, { scopes: ['specs:read'] }), async (c) => expect((await c.listTools()).tools.map((t) => t.name)).not.toContain('file_bug'))
+    await withTurn(await turnOf(f.people.editor, { scopes: ['specs:read'] }), async (c) => expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id)))).toBe('forbidden'))
+    const agentGrant = await issueTestGrant({ db: w.t.db, userId: f.people.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now), clientId: SPECS_AGENT_CLIENT_ID })
+    const otherGrant = await issueTestGrant({ db: w.t.db, userId: f.people.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    tokens.push(agentGrant.accessToken, otherGrant.accessToken)
+    for (const token of [agentGrant.accessToken, otherGrant.accessToken]) {
+      const listing = await connect(token)
+      try {
+        expect((await listing.listTools()).tools.map((t) => t.name)).not.toContain('file_bug')
+      } finally {
+        await listing.close()
+      }
+      const c = await connect(token)
+      try {
+        expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id)))).toBe('forbidden')
+      } finally {
+        await c.close()
+      }
+    }
+    expect(await bugCount()).toBe(before)
+  })
+
+  test('refused with the writes and the Tests module: specs.agent_writes off, specs.tests off (feature_disabled), an ended answer, a deleted chat', async () => {
+    const ex = await anExecution(f.project.id, 'Switches')
+    const before = await bugCount()
+    const live = await turnOf(f.people.editor)
+    await withTurn(live, async (c) => {
+      await setFlag('specs.agent_writes', { enabled: false })
+      try {
+        const res = await call(c, 'file_bug', bugArgs(ex.id))
+        expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('turned off')])
+      } finally {
+        await setFlag('specs.agent_writes', null)
+      }
+      for (const rules of [{ enabled: false }, { enabled: true, denyOrgs: [A] }]) {
+        await setFlag('specs.tests', rules)
+        try {
+          const res = await call(c, 'file_bug', bugArgs(ex.id))
+          expect([codeOf(res), res.structuredContent.details]).toEqual(['feature_disabled', { flag: 'specs.tests' }])
+        } finally {
+          await setFlag('specs.tests', null)
+        }
+      }
+      expect(await bugCount()).toBe(before)
+      // on again: it files
+      expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id)))).toBeNull()
+    })
+    for (const end of ['done', 'canceled', 'deleted'] as const) {
+      const turn = await turnOf(f.people.editor)
+      await withTurn(turn, async (c) => {
+        if (end === 'deleted') await w.t.admin`update spec_agent_chats set deleted_at = now() where id = ${turn.chatId}`
+        else await w.t.admin`update spec_agent_chat_messages set status = ${end}, finished_at = now() where id = ${turn.messageId}`
+        const res = await call(c, 'file_bug', bugArgs(ex.id))
+        expect([end, codeOf(res), messageOf(res)]).toEqual([end, 'forbidden', expect.stringContaining('This answer has ended')])
+      })
+    }
+    expect(await bugCount()).toBe(before + 1)
+  })
+
+  test("the input: a blank description or title of 301 characters is invalid_input, a newline in the title too; 10 bugs an answer, then limit_reached; the next answer files again", async () => {
+    const ex = await anExecution(f.project.id, 'Limits')
+    const turn = await turnOf(f.people.editor)
+    const before = await bugCount()
+    await withTurn(turn, async (c) => {
+      const blank = await call(c, 'file_bug', bugArgs(ex.id, { description: ' \n\t ' }))
+      expect([codeOf(blank), blank.structuredContent.details]).toEqual(['invalid_input', { field: 'description' }])
+      const long = await call(c, 'file_bug', bugArgs(ex.id, { title: '🐢'.repeat(301) }))
+      expect([codeOf(long), long.structuredContent.details]).toEqual(['invalid_input', { field: 'title' }])
+      expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id, { title: 'Two\nlines' })))).toBe('invalid_input')
+      // 300 characters outside the BMP (600 UTF-16 units) are a title
+      expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id, { title: '🐢'.repeat(300) })))).toBeNull()
+      expect(await bugCount()).toBe(before + 1)
+      for (let i = 2; i <= 10; i++) expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id, { title: `Bug ${i}` })))).toBeNull()
+      const over = await call(c, 'file_bug', bugArgs(ex.id, { title: 'Bug 11' }))
+      expect([codeOf(over), over.structuredContent.details]).toEqual(['limit_reached', { limit: 'bugs_per_turn', max: 10 }])
+    })
+    expect(await bugCount()).toBe(before + 10)
+    await withTurn(await turnOf(f.people.editor), async (c) => expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id, { title: 'Next answer' })))).toBeNull())
+    // every bug of the execution keeps its run and case
+    const rows = (await w.t.admin`select distinct run_id as run, case_id as "case" from test_bugs where execution_id = ${ex.id}`) as Array<Record<string, unknown>>
+    expect(rows).toEqual([{ run: ex.runId, case: ex.caseId }])
   })
 })

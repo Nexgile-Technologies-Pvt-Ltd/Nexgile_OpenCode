@@ -7,7 +7,7 @@
  */
 import { numberFormat } from '../../format'
 import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
-import { codeOf, detailString, isHandledBySession, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailString, isHandledBySession, retryAfterOf, statusOf } from '../../shell/errors'
 import type { SpecDocumentContext } from '../editor/registries'
 
 /** The side panel tab of the job panel. */
@@ -183,6 +183,16 @@ const NOT_READY_KEYS: Readonly<Record<string, string>> = {
 /** The create route's own refusals, with the sentence `ERROR_CODES` names for each. */
 const CREATE_CODES = ['invalid_target', 'document_too_large', 'phase_gate', 'phase_approved'] as const
 
+/** GRN-6.2: a picked source the server refused (404 `source_not_found`); `values.index` is its place in the request. */
+export const SOURCE_NOT_FOUND = 'specs.agent.errors.sourceNotFound'
+
+/** The refusal of a picked source with its name, when the box still holds the sources as they were sent. */
+export function namedSourceProblem(problem: AgentProblem | null, picked: ReadonlyArray<{ label: string }>): AgentProblem | null {
+  if (problem?.key !== SOURCE_NOT_FOUND) return problem
+  const source = picked[Number(problem.values?.index)]
+  return source ? { key: 'specs.agent.errors.sourceNotFoundNamed', values: { name: source.label } } : problem
+}
+
 /** The sentence of a failed create or cancel call. */
 export function agentProblem(error: unknown): AgentProblem {
   if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
@@ -198,6 +208,8 @@ export function agentProblem(error: unknown): AgentProblem {
     const name = detailString(error, 'requestedByName')
     return name ? { key: 'specs.agent.errors.jobRunningBy', values: { name } } : { key: ERROR_CODES.job_running.i18nKey }
   }
+  // GRN-6.2: only picking sources is off (`specs.agent_job_sources`), not the agent
+  if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_job_sources') return { key: 'specs.agent.errors.sourcesDisabled' }
   if (code === 'feature_disabled') return { key: AGENT_JOB_ERRORS.feature_disabled }
   if (code === 'quota_exceeded' || status === 402) {
     return detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? { key: 'specs.agent.errors.jobsDaily' } : { key: 'specs.agent.errors.dailyCost' }
@@ -205,6 +217,8 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'rate_limited' || status === 429) return { key: 'specs.agent.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
   if (code === 'validation_failed') return { key: 'specs.agent.errors.invalidInput' }
   if (code === 'forbidden' || status === 403) return { key: 'specs.agent.errors.forbidden' }
+  // GRN-6.1/6.2: a picked source was deleted meanwhile, or the person lost access to it: which one (the box names it)
+  if ((code === 'not_found' || status === 404) && detailString(error, 'reason') === 'source_not_found') return { key: SOURCE_NOT_FOUND, values: { index: detailNumber(error, 'index') ?? -1 } }
   if (code === 'not_found' || status === 404) return { key: 'specs.agent.errors.gone' }
   if (code === 'network' || code === 'timeout') return { key: 'specs.agent.errors.offline', retryable: true }
   if (code === 'unavailable' || status === 503) return { key: 'specs.agent.errors.unavailable', retryable: true }

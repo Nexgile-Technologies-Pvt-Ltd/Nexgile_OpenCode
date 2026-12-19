@@ -3,10 +3,13 @@
  * trigger in words (a schedule as the desktop says it), its action, who it runs as, its last run and its state, and
  * New automation for the project's Editors, Admins and Owners. While the organisation's automations are paused, the
  * banner says since when and by whom. Every member of the project reads the list; the server decides every change.
+ *
+ * AUTO-2.2: below the list, the **Recommended** automations (`RecommendedSection`) with **Add**; an automation added
+ * from one whose version rose says **Update available** in the list.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Automation, AutomationsPause, SpecProjectDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, type Automation, type AutomationsPause, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -16,8 +19,9 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { actionWords, triggerWords } from './model'
+import { actionWords, addRecommendedProblem, triggersOf, triggersText } from './model'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
+import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState } from './RecommendedParts'
 
 export interface AutomationsListViewProps {
   orgSlug: string
@@ -32,7 +36,8 @@ export interface AutomationsListViewProps {
 
 function Row({ a, orgSlug, projectKey, repositories, now, locale }: { a: Automation; orgSlug: string; projectKey: string; repositories?: ReadonlyMap<string, string>; now: number; locale: string }) {
   const { t } = useTranslation()
-  const trigger = triggerWords(a.trigger, locale, (k) => t(k), (id) => repositories?.get(id) ?? null)
+  // AUTO-3: every trigger, as alternatives
+  const trigger = triggersText(triggersOf(a), locale, (k, v) => t(k, v), (id) => repositories?.get(id) ?? null)
   const action = actionWords(a.action, (k) => t(k))
   const runAs = a.runAs ? (a.runAs.name ?? t('specs.automations.person.deleted')) : t('specs.automations.runAs.nobody')
   return (
@@ -42,9 +47,10 @@ function Row({ a, orgSlug, projectKey, repositories, now, locale }: { a: Automat
           {a.name}
         </ShellLink>
         <StateBadge automation={a} />
+        {a.recommended?.updateAvailable && <UpdateBadge />}
       </div>
       <p className="text-label-sm" data-automation-trigger="">
-        {t(trigger.key, trigger.values)} · {t(action.key, action.values)}
+        {trigger} · {t(action.key, action.values)}
       </p>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-foreground/70">
         <span data-automation-run-as="">{t('specs.automations.list.runAs', { person: runAs })}</span>
@@ -105,6 +111,13 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [repositories, setRepositories] = useState<ReadonlyMap<string, string>>(new Map())
+  // AUTO-2.2: the repositories a code push entry may be added for (not removed), null until read
+  const [connected, setConnected] = useState<Array<{ id: string; fullName: string }> | null>(null)
+  const [recommended, setRecommended] = useState<RecommendedListState>({ status: 'loading' })
+  const [adding, setAdding] = useState<string | null>(null)
+  const addingRef = useRef(false)
+  const [problems, setProblems] = useState<Record<string, AddProblem>>({})
+  const [added, setAdded] = useState<{ automationId: string; name: string } | null>(null)
   const load = useCallback(async () => {
     try {
       const answer = await client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } })
@@ -113,25 +126,82 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
       setState({ status: 'error', error })
     }
   }, [client, org.orgId, project.id])
+  const loadRecommended = useCallback(async () => {
+    try {
+      const answer = await client.call('specs.automations.recommended', { params: { orgId: org.orgId, projectId: project.id } })
+      setRecommended({ status: 'ready', items: answer.items, canManage: answer.canManage })
+    } catch (error) {
+      setRecommended({ status: 'error', problem: specsProblem(error) })
+    }
+  }, [client, org.orgId, project.id])
   useEffect(() => {
     void load()
-  }, [load])
+    void loadRecommended()
+  }, [load, loadRecommended])
   useEffect(() => {
     let live = true
     client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then(
-      (page) => live && setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName]))),
-      () => undefined,
+      (page) => {
+        if (!live) return
+        setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName])))
+        setConnected(page.items.filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
+      },
+      () => live && setConnected([]),
     )
     return () => {
       live = false
     }
   }, [client, org.orgId, project.id])
+
+  // Add: one at a time; the new automation is off, and the page says where to turn it on
+  const add = async (entryId: string, repositoryId: string | null) => {
+    if (addingRef.current) return
+    addingRef.current = true
+    setAdding(entryId)
+    setAdded(null)
+    const listed = recommended.status === 'ready' ? recommended.items : []
+    const name = listed.find((e) => e.id === entryId)?.name
+    // this entry's last problem goes, and those of entries no longer listed (said once, above the list)
+    setProblems((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== entryId && listed.some((e) => e.id === id))))
+    try {
+      const answer = await client.call(
+        'specs.automations.addRecommended',
+        { params: { orgId: org.orgId, projectId: project.id, entryId }, body: repositoryId ? { repositoryId } : {} },
+        { idempotencyKey: createIdempotencyKey() },
+      )
+      setAdded({ automationId: answer.automation.id, name: answer.automation.name })
+      await Promise.all([load(), loadRecommended()])
+    } catch (error) {
+      const found = addRecommendedProblem(error)
+      setProblems((p) => ({ ...p, [entryId]: { ...found, ...(name !== undefined ? { name } : {}) } }))
+      // the project has it already, or the app no longer offers it: show the lists as they are now
+      if (found.automationId || found.offered === false) await Promise.all([load(), loadRecommended()])
+    } finally {
+      addingRef.current = false
+      setAdding(null)
+    }
+  }
+
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="automations">
       {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.automations.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />}
       {state.status === 'ready' && (
-        <AutomationsListView orgSlug={org.slug} projectKey={project.key} items={state.items} orgPause={state.orgPause} canManage={state.canManage} repositories={repositories} now={Date.now()} />
+        <div className="flex flex-col gap-8">
+          <AutomationsListView orgSlug={org.slug} projectKey={project.key} items={state.items} orgPause={state.orgPause} canManage={state.canManage} repositories={repositories} now={Date.now()} />
+          <RecommendedSection
+            orgSlug={org.slug}
+            projectKey={project.key}
+            state={recommended}
+            automations={state.items}
+            repositories={connected}
+            adding={adding}
+            problems={problems}
+            added={added}
+            onAdd={(entryId, repositoryId) => void add(entryId, repositoryId)}
+            onRetry={() => void loadRecommended()}
+          />
+        </div>
       )}
     </ProjectFrame>
   )

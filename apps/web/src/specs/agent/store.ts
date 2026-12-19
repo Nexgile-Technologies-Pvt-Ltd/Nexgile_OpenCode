@@ -21,8 +21,12 @@ export const POLL_MAX_MS = 30_000
 /** How many of the document's newest jobs a store of some kinds looks through. */
 export const KINDS_LOOKBACK = 20
 
-/** A refine waiting for its instruction: Refine with agent (no passage) or Ask agent (the selected passage). */
+/**
+ * A job waiting for its box: Refine with agent (no passage), Ask agent (the selected passage), or, since GRN-6.2, Draft
+ * with agent (its sources and an optional instruction). Without `kind`, a refine.
+ */
 export interface Composing {
+  kind?: 'draft' | 'refine'
   selection: AgentJobSelection | null
 }
 

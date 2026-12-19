@@ -158,11 +158,11 @@ describe('the pending list', () => {
 
   test('the kind and texts its marks have now: a writer\'s record before its texts were filled, or text typed in since', () => {
     const registered = record(20, { kind: 'insert', beforeText: '', afterText: '' })
-    const live = withMarks(registered, { from: 3, kind: 'replace', deleted: 'capability', inserted: 'feature' })
+    const live = withMarks(registered, { from: 3, to: 20, kind: 'replace', deleted: 'capability', inserted: 'feature' })
     expect(live).toMatchObject({ id: id(20), kind: 'replace', beforeText: 'capability', afterText: 'feature' })
     expect(withMarks(registered, undefined)).toBe(registered)
     const same = record(21)
-    expect(withMarks(same, { from: 1, kind: 'replace', deleted: '15 minutes', inserted: '30 minutes' })).toBe(same)
+    expect(withMarks(same, { from: 1, to: 30, kind: 'replace', deleted: '15 minutes', inserted: '30 minutes' })).toBe(same)
     const markup = render(<SuggestionsPanelView {...props({ pending: [live] })} />)
     expect(markup).toContain(`data-suggestion-id="${id(20)}" data-suggestion-source="person" data-suggestion-kind="replace"`)
     expect(textOf(markup)).toContain('Deletes: capability Inserts: feature')

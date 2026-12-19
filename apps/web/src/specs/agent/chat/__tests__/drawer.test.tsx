@@ -281,6 +281,15 @@ describe("the editor's target", () => {
     expect(headingSlugBefore(plain.state.doc, 1)).toBeNull()
   })
 
+  test("under a heading an earlier one shares (each requirement's Acceptance Criteria), it is the nearest above that a citation reaches", () => {
+    const md = ['# Requirements', '', '### Requirement 1: Two steps', '', '#### Acceptance Criteria', '', 'First criterion.', '', '### Requirement 2: Lockout', '', '#### Acceptance Criteria', '', 'Second criterion.', ''].join('\n')
+    const editor = fakeEditor(md, (d) => at(d, 'Second criterion'))
+    // a citation's #acceptance-criteria would lead to Requirement 1's: the requirement's own heading does not
+    expect(headingSlugBefore(editor.state.doc, editor.state.selection.from)).toBe('requirement-2-lockout')
+    // under the first of them, that one
+    expect(headingSlugBefore(editor.state.doc, at(editor.state.doc, 'First criterion'))).toBe('acceptance-criteria')
+  })
+
   test('a selection goes with the question and shows, shortened, on the chip; the heading is read when it is sent', () => {
     const editor = fakeEditor(DOC_MD, (d) => at(d, 'Locks for'))
     const from = at(editor.state.doc, 'Locks')
@@ -312,6 +321,15 @@ describe("the editor's target", () => {
     expect([none.quote, none.quoteTooLong]).toEqual([undefined, undefined])
     const empty = editorAgentTarget({ documentId: DOC, title: 'Doc', editor, selection: { from, to: from, text: '' } }, { current: editor })
     expect(empty.context).toEqual({ kind: 'document', documentId: DOC })
+  })
+
+  test("AGT-3.2: the editor declares its document's skills (a requirements document's, a design's); without a kind, none", () => {
+    const editor = fakeEditor('# Title\n\nText.\n', (d) => at(d, 'Text'))
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', kind: 'requirements', editor, selection: null }, { current: editor }).skills).toEqual(['requirements'])
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', kind: 'design', editor, selection: null }, { current: editor }).skills).toEqual(['design'])
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', kind: 'tasks', editor, selection: null }, { current: editor }).skills).toEqual(['work_items'])
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', kind: 'steering', editor, selection: null }, { current: editor }).skills).toEqual([])
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', editor, selection: null }, { current: editor }).skills).toBeUndefined()
   })
 
   test("the chip's quote: one line, at most 80 characters, never half an emoji", () => {

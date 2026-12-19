@@ -9,20 +9,40 @@
  * They act in the chat's own project: they take no organisation or project, and they answer `forbidden` for any caller
  * but a turn's token (they are not even listed then: `chatOnly`), and like every write of a turn while
  * `specs.agent_writes` is off or once the answer ended (agent-turn.ts).
+ *
+ * DOC-2.1: `propose_move` also moves a feature document in the project's feature tree (`feature`, `parent`, `before`
+ * or `after`). KB-2: and a knowledge file or folder of the project into a knowledge folder (`knowledgeFile` or
+ * `knowledgeFolder`, `parent` a folder's id or null), for a person with `knowledge.manage` there, while
+ * `specs.knowledge_folders` is on.
+ *
+ * TST-2 adds `propose_test_cases`: Draft test cases a person creates with **Create drafts**. Unlike the others it is
+ * not refused for a role that may not apply it (a Commenter's or Viewer's chat drafts them too, for someone who may);
+ * its answer then tells the agent to say so.
+ * SSK-2.2: a proposal that writes a kind of item with skill rules answers `rules_not_read` (after the other checks)
+ * until the turn read the current version of every skill tied to that kind (turn-rules.ts): a new spec is its
+ * requirements (or bug report), a system design document is a design, a note is knowledge, work items are work items,
+ * a new title is of the kind it names (a design document, a work item), and drafted test cases are test cases. A move
+ * or a deletion writes no content.
  */
 import type { OrgTx } from '@nexgile/db'
-import { knowledgeNameProblem, PROJECT_DOC_NAME_PATTERN, WORK_ITEM_LIMITS, type AgentChatProposal } from '@nexgile/platform-client'
+import { checkTestCaseFields, knowledgeNameProblem, PROJECT_DOC_NAME_PATTERN, WORK_ITEM_LIMITS, type AgentChatProposal, type AgentChatProposedTestCase } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
-import { addTurnProposal, findProposalTarget, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
+import { addTurnProposal, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
+import { planFeatureMove } from '../../specs/feature-tree.ts'
+import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import { criteriaTextOf } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
+import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -57,15 +77,19 @@ const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
   rename: 'new title',
   move: 'move',
   delete: 'deletion',
+  test_cases: 'set of Draft test cases',
 }
 
 /** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */
-async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>) {
-  const made = await inOrg(deps, ctx, place.org, name, async (tx) => addTurnProposal(tx, place.turn.messageId, await check(tx)))
+async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>, note: (tx: OrgTx) => Promise<string> = async () => '') {
+  const { made, extra } = await inOrg(deps, ctx, place.org, name, async (tx) => {
+    const added = await addTurnProposal(tx, place.turn.messageId, await check(tx))
+    return { made: added, extra: await note(tx) }
+  })
   const confirm = made.kind === 'move' || made.kind === 'delete' ? ' They confirm it in a dialog before anything happens.' : ''
   return {
     result: { proposal: { id: made.id, kind: made.kind } },
-    text: `Proposed a ${KIND_WORDS[made.kind]} as ${made.id}: the person sees it under your answer and decides.${confirm} Nothing has changed yet.`,
+    text: `Proposed a ${KIND_WORDS[made.kind]} as ${made.id}: the person sees it under your answer and decides.${confirm} Nothing has changed yet.${extra}`,
   }
 }
 
@@ -110,6 +134,15 @@ async function checkRight(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, act
 
 const notInProject = (what: string) => new McpToolFailure('not_found', `${what} was not found in the project of this chat, or you cannot open it.`)
 
+/** SSK-2.2: the kind of writing each type of new document is (a spec starts with its requirements or bug report). */
+const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = {
+  spec: 'requirements.write',
+  system_design: 'design.write',
+  note: 'knowledge.write',
+  product: null,
+  steering: null,
+}
+
 export const proposeDocumentTool = defineSpecsTool('propose_document', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_document')
   const sections = agentChatDocumentSections(input.markdown)
@@ -117,6 +150,12 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     throw new McpToolFailure('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}. Merge some, or propose more than one document.`)
   }
   return propose(deps, ctx, 'propose_document', place, async (tx) => {
+    const made = await documentProposal(tx)
+    await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
+    return made
+  })
+
+  async function documentProposal(tx: OrgTx): Promise<NewAgentChatProposal> {
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }
     if (input.type === 'note') {
       const problem = knowledgeNameProblem(input.title)
@@ -141,7 +180,7 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
       select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}`
     if (taken.length > 0) throw new McpToolFailure('invalid_input', `name: the project has a document named "${name}". Choose another name.`)
     return { ...base, documentType: input.type, name, specType: null, flow: null, scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null }
-  })
+  }
 })
 
 export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async (deps, input, ctx) => {
@@ -159,6 +198,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       ...(i.purpose?.trim() ? { purpose: i.purpose.trim() } : {}),
       ...(i.type ? { type: i.type } : {}),
     }))
+    await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
     return { kind: 'work_items', summary: input.summary, specId, items }
   })
 })
@@ -180,19 +220,112 @@ function targetRefOf(input: { spec?: string | undefined; document?: string | und
   return { ref: { type: 'comment', id: input.comment ?? '' }, what: `A comment ${input.comment ?? ''} that you made` }
 }
 
+/** SSK-2.2: the kind of writing a new title is: a work item's, or a project document's by its kind (a spec's title is none). */
+async function renameRuleOf(tx: OrgTx, target: { type: string; id: string }): Promise<SkillRuleAction | null> {
+  if (target.type === 'work_item') return 'work_items.write'
+  if (target.type !== 'document') return null
+  const rows = await tx.named('mcp.propose.document_kind')<{ kind: string }>`select kind from spec_documents where org_id = ${tx.orgId} and id = ${target.id}`
+  return rows[0] ? skillRuleActionOfKind(rows[0].kind) : null
+}
+
 export const proposeRenameTool = defineSpecsTool('propose_rename', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_rename')
   const { ref, what } = targetRefOf(input)
   return propose(deps, ctx, 'propose_rename', place, async (tx) => {
     const target = await checkedTarget(deps, ctx, tx, place, 'rename', ref, what)
+    await requireRulesRead(deps, ctx, tx, place.projectId, await renameRuleOf(tx, target))
     return { kind: 'rename', summary: input.summary, target, title: input.title }
   })
 })
 
+/**
+ * DOC-2.1: a feature document under another feature of the project (or at the top), before or after one of the
+ * features there: each must be a live feature of the chat's project, and the move must hold in the tree as it is now
+ * (`planFeatureMove`: no cycle, at most five levels, `before`/`after` under the same parent); applying checks it again.
+ */
+async function proposeFeatureMove(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, place: TurnPlace, input: { feature: string; parent: string | null; before?: string | undefined; after?: string | undefined; summary: string }): Promise<NewAgentChatProposal> {
+  const what = `The feature document ${input.feature}`
+  const target = await checkedTarget(deps, ctx, tx, place, 'move', { type: 'document', id: input.feature }, what)
+  const feature = async (id: string, label: string) => {
+    const found = await findProposalTarget(tx, place.projectId, ctx.principal.userId, { type: 'document', id })
+    if (!found || !(await isFeatureDocument(tx, found.id))) throw notInProject(`${label} ${id}`)
+    return found
+  }
+  if (!(await isFeatureDocument(tx, target.id))) throw new McpToolFailure('invalid_input', `feature: ${input.feature} is not a feature document; only work items and feature documents move.`)
+  const to = input.parent === null ? null : await feature(input.parent, 'parent: the feature document')
+  const before = input.before === undefined ? undefined : await feature(input.before, 'before: the feature document')
+  const after = input.after === undefined ? undefined : await feature(input.after, 'after: the feature document')
+  try {
+    await planFeatureMove(tx, target.id, { parentId: to?.id ?? null, ...(before ? { before: before.id } : {}), ...(after ? { after: after.id } : {}) }, { lock: false })
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'tree_invalid') {
+      const reason = (err.details as { reason?: string } | undefined)?.reason
+      const why =
+        reason === 'cycle'
+          ? `${input.parent} is ${input.feature} itself or one of its own sub-features; a feature cannot go under itself.`
+          : reason === 'too_deep'
+            ? 'there the feature and its sub-features would be more than 5 levels deep.'
+            : `${input.before ?? input.after} is not under the same parent as where the feature goes.`
+      throw new McpToolFailure('invalid_input', `${reason === 'not_sibling' ? (input.before !== undefined ? 'before' : 'after') : 'parent'}: ${why}`)
+    }
+    throw err
+  }
+  return { kind: 'move', summary: input.summary, target, to, ...(before ? { before } : {}), ...(after ? { after } : {}) }
+}
+
+/**
+ * KB-2: a knowledge file or folder of the chat's project into a knowledge folder of the project, or out of every folder
+ * (`parent: null`). Both must be the project's now, the move must hold in the folder tree as it is (no cycle, at most
+ * five levels), and the person must have `knowledge.manage`; applying checks it all again.
+ */
+async function proposeKnowledgeMove(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, place: TurnPlace, input: { knowledgeFile?: string | undefined; knowledgeFolder?: string | undefined; parent: string | null; summary: string }): Promise<NewAgentChatProposal> {
+  if (!deps.app.flags.isEnabled('specs.knowledge_folders', { orgId: tx.orgId, userId: ctx.principal.userId })) {
+    throw new McpToolFailure('feature_disabled', 'Knowledge folders are turned off for now in this organisation: say in your answer where the files should go instead.', { flag: 'specs.knowledge_folders' })
+  }
+  if (!(await mayManageKnowledge(tx, ctx.principal.userId, place.projectId))) {
+    throw new McpToolFailure('forbidden', "The person's role in this project does not allow them to move knowledge files, so you cannot propose it. Tell them so in your answer.")
+  }
+  const isFile = input.knowledgeFile !== undefined
+  const id = (input.knowledgeFile ?? input.knowledgeFolder)!
+  const what = isFile ? `The knowledge file ${id}` : `The knowledge folder ${id}`
+  const target = await findProposalTarget(tx, place.projectId, ctx.principal.userId, isFile ? { type: 'knowledge_file', id } : { type: 'knowledge_folder', id })
+  if (!target) throw notInProject(what)
+  const to = input.parent === null ? null : await findProposalTarget(tx, place.projectId, ctx.principal.userId, { type: 'knowledge_folder', id: input.parent })
+  if (input.parent !== null && !to) throw notInProject(`parent: the knowledge folder ${input.parent}`)
+  const rows = isFile
+    ? await tx.named('mcp.propose.knowledge_file_folder')<{ at: string | null }>`select folder_id as at from knowledge_files where id = ${target.id} and org_id = ${tx.orgId}`
+    : await tx.named('mcp.propose.knowledge_folder_parent')<{ at: string | null }>`select parent_id as at from knowledge_folders where id = ${target.id} and org_id = ${tx.orgId}`
+  if ((rows[0]?.at ?? null) === (to?.id ?? null)) {
+    throw new McpToolFailure('invalid_input', `parent: ${target.label} is ${to ? `in the folder ${to.label}` : 'in no folder'} already; nothing would move.`)
+  }
+  if (!isFile) {
+    try {
+      await planFolderMove(tx, target.id, to?.id ?? null)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'tree_invalid') {
+        const reason = (err.details as { reason?: string } | undefined)?.reason
+        throw new McpToolFailure(
+          'invalid_input',
+          reason === 'cycle' ? `parent: ${input.parent} is ${id} itself or one of its own folders; a folder cannot go into itself.` : 'parent: there the folder and its folders would be more than 5 levels deep.',
+        )
+      }
+      throw err
+    }
+  }
+  return { kind: 'move', summary: input.summary, target, to }
+}
+
 export const proposeMoveTool = defineSpecsTool('propose_move', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_move')
+  if (input.knowledgeFile !== undefined || input.knowledgeFolder !== undefined) {
+    return propose(deps, ctx, 'propose_move', place, (tx) => proposeKnowledgeMove(deps, ctx, tx, place, input))
+  }
+  if (input.feature !== undefined) {
+    const feature = input.feature
+    return propose(deps, ctx, 'propose_move', place, (tx) => proposeFeatureMove(deps, ctx, tx, place, { ...input, feature }))
+  }
   return propose(deps, ctx, 'propose_move', place, async (tx) => {
-    const target = await checkedTarget(deps, ctx, tx, place, 'move', { type: 'work_item', ref: input.item }, `The work item ${input.item}`)
+    const target = await checkedTarget(deps, ctx, tx, place, 'move', { type: 'work_item', ref: input.item! }, `The work item ${input.item}`)
     let to = null
     if (input.parent !== null) {
       to = await findProposalTarget(tx, place.projectId, ctx.principal.userId, { type: 'work_item', ref: input.parent })
@@ -221,3 +354,83 @@ export const proposeDeleteTool = defineSpecsTool('propose_delete', async (deps, 
     return { kind: 'delete', summary: input.summary, target }
   })
 })
+
+/** Characters of a proposed case's text, as TST-1 counts them (code points). */
+const caseChars = (c: AgentChatProposedTestCase): number =>
+  [c.title, c.description ?? '', c.preconditions ?? '', ...c.steps.flatMap((st) => [st.action, st.expected])].reduce((n, text) => n + [...text].length, 0)
+
+/** TST-2: what a call says while `specs.agent_test_cases` is off (the tool is not listed then). */
+export const TEST_CASES_OFF = 'Drafting test cases is turned off for now in this organisation: put the cases in your answer instead.'
+
+/**
+ * TST-2: Draft test cases, from a spec's acceptance criteria or from cases the person pasted. Every case passes TST-1's
+ * field limits (`invalid_input` naming the field); every criterion id is one of the spec's now (`invalid_input` naming
+ * the unknown ids and the spec's, so the agent corrects them; nothing is proposed). Anyone of the project may have the
+ * agent draft them (a proposal changes nothing): **Create drafts** needs `tests.write`, so for a person without it the
+ * answer says that they cannot create them themselves. `feature_disabled` while `specs.agent_test_cases` or TST-1's
+ * `specs.tests` is off.
+ */
+export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async (deps, input, ctx) => {
+  const place = await turnPlace(deps, ctx, 'propose_test_cases')
+  const flagCtx = { orgId: place.org.id, userId: ctx.principal.userId }
+  if (!deps.app.flags.isEnabled('specs.agent_test_cases', flagCtx)) throw new McpToolFailure('feature_disabled', TEST_CASES_OFF, { flag: 'specs.agent_test_cases' })
+  if (!deps.app.flags.isEnabled('specs.tests', flagCtx)) throw new McpToolFailure('feature_disabled', 'Tests are turned off for now in this organisation.', { flag: 'specs.tests' })
+  const cases: AgentChatProposedTestCase[] = input.cases.map((c) => ({
+    title: c.title.trim(),
+    ...(c.description?.trim() ? { description: c.description } : {}),
+    ...(c.preconditions?.trim() ? { preconditions: c.preconditions } : {}),
+    steps: c.steps.map((st) => ({ action: st.action.trim(), expected: st.expected.trim() })),
+    criteria: c.criteria ?? [],
+  }))
+  for (const [i, c] of cases.entries()) {
+    const problem = checkTestCaseFields(c, `cases[${i}]`)[0]
+    if (problem) throw new McpToolFailure('invalid_input', `${problem.field.replace(/\.(\d+)\./g, '[$1].')}: ${CASE_RULE_WORDS[problem.rule](problem.max)}`)
+  }
+  const total = cases.reduce((n, c) => n + caseChars(c), 0)
+  if (total > SPECS_MCP_LIMITS.proposalTestCasesChars) {
+    throw new McpToolFailure('invalid_input', `The cases have ${total} characters of text in all; one proposal holds at most ${SPECS_MCP_LIMITS.proposalTestCasesChars}. Propose them in two or more proposals.`)
+  }
+  if (input.spec === undefined && cases.some((c) => c.criteria.length > 0)) throw new McpToolFailure('invalid_input', 'spec: name the spec whose acceptance criteria the cases check.')
+  return propose(
+    deps,
+    ctx,
+    'propose_test_cases',
+    place,
+    async (tx) => {
+      if (!(await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.read'))) throw notInProject('The project of this chat')
+      // SSK-2.2: test cases are drafted once the team's rules for test cases are read in this answer
+      if (input.spec === undefined) {
+        await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
+        return { kind: 'test_cases', summary: input.summary, specId: null, specTitle: null, cases }
+      }
+      const spec = await findSpec(tx, place.projectId, input.spec)
+      if (!spec) throw notInProject(`The spec ${input.spec}`)
+      const known = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+      // a criterion named as TST-1 references it (`sign-in:2.3`) is the spec's `2.3`
+      const own = `${spec.slug}:`
+      for (const c of cases) c.criteria = [...new Set(c.criteria.map((id) => (id.startsWith(own) ? id.slice(own.length) : id)))]
+      const unknown = cases.flatMap((c, i) => c.criteria.filter((id) => !known.has(id)).map((id) => `${id} (cases[${i}])`))
+      if (unknown.length > 0) {
+        const ids = [...known.keys()]
+        const listed = ids.length === 0 ? 'it has no acceptance criteria yet' : `its criteria are ${ids.slice(0, 200).join(', ')}${ids.length > 200 ? ', …' : ''}`
+        throw new McpToolFailure('invalid_input', `criteria: ${unknown.slice(0, 20).join(', ')} ${unknown.length === 1 ? 'is not a criterion' : 'are not criteria'} of the spec ${spec.slug} (${listed}). Correct them and propose again: nothing was proposed.`)
+      }
+      await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
+      return { kind: 'test_cases', summary: input.summary, specId: spec.id, specTitle: [...spec.title].slice(0, 300).join(''), cases }
+    },
+    async (tx) =>
+      (await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.write'))
+        ? ' When they press Create drafts, the cases are made as Draft.'
+        : " Their role in this project does not let them create test cases, so they cannot press Create drafts: tell them so, and that a project Editor, Admin or Owner can create such cases.",
+  )
+})
+
+/** What TST-1's field rules mean, in words the agent passes on. */
+const CASE_RULE_WORDS: Record<ReturnType<typeof checkTestCaseFields>[number]['rule'], (max?: number) => string> = {
+  required: () => 'is required (not blank)',
+  max_chars: (max) => `has more than ${max} characters`,
+  control_characters: () => 'must not contain control characters',
+  single_line: () => 'must be one line',
+  min_items: () => 'needs at least one step',
+  max_items: (max) => `has more than ${max} steps`,
+}

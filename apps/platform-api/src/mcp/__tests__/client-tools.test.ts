@@ -16,17 +16,20 @@ import { writeToolsCalled } from '../route.ts'
 const READ_WRITE = ['specs:read', 'specs:write']
 const READ = ['specs:read']
 const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
-/** AGT-2.2: the proposal tools, the chat's alone. */
-const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'] as const
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state']
-/** The chat's own tools: the proposals and GRN-2's Questions card. */
-const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions'].sort()
-/** AGT-4.2's file tool, AGT-3.1's skill tools and GRN-1.1's workflow progress: the chat's own client's alone, with any of its tokens. */
-const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state']
+/** AGT-2.2's proposal tools and TST-2's, the chat's alone. */
+const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_items'] as const
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state', 'file_bug']
+/** The chat's own tools: the proposals, GRN-2's Questions card and AGT-8's web tools. */
+const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_web_page'].sort()
+/**
+ * AGT-4.2's file tool, AGT-3.1's skill tools, GRN-1.1's workflow progress, TST-5's `file_bug` and TST-4's
+ * `record_test_result`: the chat's own client's alone (the last for a test agent turn's token only).
+ */
+const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result']
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {
-  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment, the five proposal tools and set_workflow_state', () => {
+  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment, the six proposal tools and set_workflow_state', () => {
     const allowed = [...allowedToolsOf(SPECS_AGENT_CLIENT_ID, READ_WRITE)!].sort()
     expect(allowed).toEqual([...SPECS_MCP_READ_TOOLS, ...CHAT_WRITES].sort())
     expect(allowed.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual([...CHAT_WRITES].sort())
@@ -64,7 +67,7 @@ describe('a write tool still needs specs:write', () => {
     expect(writeToolsCalled(call('update_work_item_status'), SPECS_AGENT_CLIENT_ID, READ_WRITE)).toEqual([])
   })
 
-  test('another client is challenged for every write tool it calls without specs:write, but not for a proposal tool or set_workflow_state (never its own)', () => {
+  test('another client is challenged for every write tool it calls without specs:write, but not for a proposal tool, set_workflow_state or file_bug (never its own)', () => {
     for (const t of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(t), 'client-1', READ)).toEqual(SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) || AGENT_ONLY.includes(t) ? [] : [t])
     expect(writeToolsCalled(call('propose_delete'), SPECS_AGENT_CLIENT_ID, READ_WRITE)).toEqual(['propose_delete'])
   })
@@ -110,6 +113,10 @@ describe('the list itself', () => {
     expect(clientMayCall(SPECS_AGENT_CLIENT_ID, 'get_workflow_state', READ)).toBe(true)
     expect(clientMayCall(SPECS_AGENT_CLIENT_ID, 'set_workflow_state', READ)).toBe(false)
     expect(clientMayCall(SPECS_AGENT_CLIENT_ID, 'set_workflow_state', READ_WRITE)).toBe(true)
+    // TST-5: the agent's bug, for the chat's own client only and only with specs:write
+    expect(clientMayCall('client-1', 'file_bug', READ_WRITE)).toBe(false)
+    expect(clientMayCall(SPECS_AGENT_CLIENT_ID, 'file_bug', READ)).toBe(false)
+    expect(clientMayCall(SPECS_AGENT_CLIENT_ID, 'file_bug', READ_WRITE)).toBe(true)
   })
 
   test('GRN-2: the chat client may ask questions with a read-only token too (the card changes nothing of the project)', () => {

@@ -10,12 +10,22 @@
  *
  * GRN-6.1: both take the sources the person picked (sources.ts); the prompt lists them, and each suggestion's note is
  * the citations of those sources in its text (`specAgentSourceCitations`).
+ *
+ * GRN-6.2: while `specs.agent_job_guesses` is on, the prompt asks where the agent had to guess, and each guess of the
+ * answer (`parseSpecAgentGuesses`) becomes an SPC-05 comment thread on its passage, after the suggestions that hold the
+ * agent's text (`writeGuessComments`); the job counts them (`guess_count`).
+ * SSK-2.2: the prompt carries the team's writing rules for the target: the text of every skill of the project tied to
+ * its kind of writing (`specAgentRuleActionOf`: requirements and a bug report `requirements.write`, a design
+ * `design.write`, a task list `work_items.write`; a steering document none), as the person who asked may read it.
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_JOB_LIMITS, SUGGESTION_LIMITS, type AgentJobErrorCode, type AgentJobTarget } from '@nexgile/platform-client'
 import {
   buildSpecAgentJobPrompt,
+  specAgentRuleActionOf,
   specAgentSourceCitations,
+  parseSpecAgentGuesses,
+  type SpecAgentGuess,
   canWritePhase,
   currentPhase,
   explainSpecAgentDocumentReply,
@@ -27,6 +37,7 @@ import {
   type SpecAgentJobKind,
   type SpecAgentKnowledgeSnippet,
   type SpecAgentJobPromptInput,
+  type SpecAgentWritingRule,
   type SpecDocKind,
   type SpecType,
 } from '@nexgile/spec-model'
@@ -34,11 +45,16 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { ApiError } from '../../http/errors.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
+import { createThread, type CommentActor } from '../comments.ts'
+import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } from './block-diff.ts'
 import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
 import type { AgentJobRow } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
+import { readableSkill } from '../agent-chat/skills.ts'
+import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import type { SpecAgentJobResult } from '@nexgile/spec-model'
 
 const SPEC_TARGETS: readonly SpecDocKind[] = ['requirements', 'bugfix', 'design', 'tasks']
@@ -135,6 +151,8 @@ interface DocumentJobContext {
   selection: SelectionQuote | null
   /** GRN-6.1: the titles of the sources the prompt gave, as the agent cites them. */
   sourceTitles?: string[]
+  /** GRN-6.2: the prompt asked where the agent had to guess. */
+  guesses?: boolean
 }
 
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
@@ -217,10 +235,21 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.sources ? { sources: ctx.sources.sources, sourcesUnavailable: ctx.sources.unavailable } : {}),
         // GRN-9: requirements are written to the project's writing standard
         ...(job.target === 'requirements' ? { requirementsStandard: await projectWritingStandard(tx, job.projectId) } : {}),
+        // GRN-6.2: where the agent had to guess, it says so
+        ...(ctx.guesses ? { guesses: true } : {}),
+        // SSK-2.2: the team's writing rules for the target's kind
+        ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job.projectId, job.requestedBy, job.target) } : {}),
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const sourceTitles = ctx.sources?.sources.map((source) => source.title) ?? []
-      const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection, ...(sourceTitles.length > 0 ? { sourceTitles } : {}) }
+      const context: DocumentJobContext = {
+        base: doc.markdown,
+        editorKind: doc.kind,
+        documentId: doc.id,
+        selection: job.selection,
+        ...(sourceTitles.length > 0 ? { sourceTitles } : {}),
+        ...(ctx.guesses ? { guesses: true } : {}),
+      }
       const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
         buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
       // SAG-02: the project's knowledge, as the person who asked (the spec's introduction is its first document)
@@ -239,6 +268,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       const parsed = explainSpecAgentDocumentReply(result.reply)
       if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
       const planned = planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
+      // GRN-6.2: a guess is about text the agent wrote, so only an answer that changed something has any
+      const guesses = context.guesses ? parseSpecAgentGuesses(result.reply) : []
       if (planned.suggestions.length === 0) return { suggestionCount: 0, skippedCount: planned.skipped }
       // GRN-6.1: a suggestion that cites the person's sources says which in its note
       const titles = context.sourceTitles ?? []
@@ -252,20 +283,72 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
                 return note ? { ...p, note } : p
               }),
             }
-      return (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
+      const written = (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
+      if ('error' in written || written.suggestionCount === 0 || guesses.length === 0) return written
+      return { ...written, guessCount: await writeGuessComments(env, job, result, context.documentId, guesses) }
     },
   }
 }
 
+/** SSK-2.2: the skills of the project tied to the target's kind of writing, with their current text, as `userId` may read them. */
+async function jobWritingRules(tx: OrgTx, projectId: string, userId: string, target: AgentJobTarget): Promise<SpecAgentWritingRule[]> {
+  const action = specAgentRuleActionOf(target)
+  if (!action) return []
+  const out: SpecAgentWritingRule[] = []
+  for (const k of await ruleSkillsOf(tx, projectId, action)) {
+    const skill = await readableSkill(tx, { userId, projectId }, k.id)
+    if (skill) out.push({ name: skill.name, title: skill.title, instructions: skillInstructionsOf(skill.markdown) })
+  }
+  return out
+}
+
+/**
+ * GRN-6.2: each place the agent had to guess as an SPC-05 comment thread on its passage (`createThread`), written by
+ * the agent for the person who asked (source `agent`, the job's run on its badge; for a job an automation started, that
+ * automation's), with what it assumed as the comment. The quote is looked for in the live document, where the
+ * suggestions just made hold the agent's text (as written, then without Markdown marks: `quoteForms`). A quote not
+ * found, or found more than once, and a text SPC-05 refuses (a credential in it) are left out; a comment limit, the
+ * kill switch turned off meanwhile, or the document gone stop the rest. A guess never fails the job. Returns how many
+ * threads were made.
+ */
+export async function writeGuessComments(env: AgentJobsEnv, job: AgentJobRow, result: Pick<SpecAgentJobResult, 'usage'>, documentId: string, guesses: readonly SpecAgentGuess[]): Promise<number> {
+  const comments = env.comments
+  if (!comments || !job.requestedBy || guesses.length === 0) return 0
+  if (!env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy })) return 0
+  const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
+  const actor: CommentActor = job.automationId
+    ? { userId: job.requestedBy, source: 'automation', sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model } }
+    : { userId: job.requestedBy, source: 'agent', sourceDetails: { agentRunId: job.id, ...model } }
+  let made = 0
+  for (const guess of guesses.slice(0, AGENT_JOB_LIMITS.guessesMax)) {
+    try {
+      await firstFoundForm(quoteForms({ exact: guess.quote }), (form) => createThread(comments, actor, job.orgId, documentId, { anchor: { type: 'quote', quote: form.quote }, body: guess.text }))
+      made++
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : null
+      // not placed, or refused for this text only: the next guess may still be
+      if (code === 'anchor_not_found' || code === 'anchor_ambiguous' || code === 'secret_in_comment' || code === 'validation_failed' || code === 'too_many_mentions' || code === 'mention_not_member') continue
+      // a limit, the kill switch, or the document or access gone: none of the rest can be made either
+      env.logger.warn('Agent job: guesses left out', { event: 'specs.agent_job.guesses_stopped', job_id: job.id, org_id: job.orgId, error_code: code ?? 'error', left_out: guesses.length - made })
+      break
+    }
+  }
+  return made
+}
+
 /** SAG-04: the name of the automation that started a job, for its suggestions' badge (none once it was deleted). */
-async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: string): Promise<{ automationName?: string }> {
+/** The automation's name, and AUTO-3's `testRun` when the job is a Test run's (shown "Test run"). */
+async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: string, jobId: string): Promise<{ automationName?: string; testRun?: true }> {
   const rows = await env.db.withOrg(
     orgId,
-    (tx) => tx.named('specs.agent_jobs.automation_name')<{ name: string }>`select name from automations where org_id = ${tx.orgId} and id = ${automationId}`,
+    (tx) => tx.named('specs.agent_jobs.automation_name')<{ name: string; test: boolean }>`
+      select a.name, exists (select 1 from automation_runs r where r.org_id = a.org_id and r.automation_id = a.id and r.agent_job_id = ${jobId} and r.test) as test
+      from automations a where a.org_id = ${tx.orgId} and a.id = ${automationId}`,
     { name: 'specs.agent_jobs.automation_name' },
   )
-  const name = rows[0]?.name
-  return name ? { automationName: name.slice(0, 200) } : {}
+  const row = rows[0]
+  if (!row) return {}
+  return { automationName: row.name.slice(0, 200), ...(row.test ? { testRun: true as const } : {}) }
 }
 
 /**
@@ -307,7 +390,7 @@ export async function writeBlockSuggestions(
           userId: job.requestedBy,
           source: 'automation',
           sourceRef: `automation:${job.automationId}`,
-          sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId)), agentRunId: job.id, ...model },
+          sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model },
         }
       : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
   const own = new Set<string>()

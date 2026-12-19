@@ -1,5 +1,5 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, EDT-7's `shares.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
@@ -14,6 +14,7 @@ import type {
   SPECS_DESIGN_DOCS_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
+  SPECS_HOME_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
   SPECS_PRS_ROUTES,
   SPECS_REPO_ROUTES,
@@ -46,6 +47,7 @@ import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
+import { projectHomeHandlers } from './project-home.ts'
 import { projectHandlers } from './projects.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
@@ -62,6 +64,7 @@ export function specsHandlers(
   deps: AppDeps,
 ): Handlers<
   typeof SPECS_ROUTES &
+    typeof SPECS_HOME_ROUTES &
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
@@ -86,6 +89,7 @@ export function specsHandlers(
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
+    ...projectHomeHandlers(deps),
     ...memberHandlers(deps),
     ...repositoryHandlers(deps),
     ...specHandlers(deps),

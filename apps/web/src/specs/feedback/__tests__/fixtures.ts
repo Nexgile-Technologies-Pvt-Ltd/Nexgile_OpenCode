@@ -31,6 +31,7 @@ export function job(n: number, o: Partial<AgentJob> = {}): AgentJob {
     costUsd: null,
     maxCostUsd: 1,
     suggestionCount: 0,
+    guessCount: 0,
     skippedCount: 0,
     errorCode: null,
     errorDetail: null,

@@ -125,6 +125,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.remove` (DELETE /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `orgs.specsWebSearch.get` (GET /api/v1/orgs/:orgId/settings/specs-web-search) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
+| `orgs.specsWebSearch.set` (PUT /api/v1/orgs/:orgId/settings/specs-web-search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -185,15 +187,24 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.delete` (DELETE /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.deleteAttachment` (DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.events` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.export` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/export.md) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentChats.get` (GET /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.itemShare` (GET /api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
+| `specs.agentChats.itemShares` (GET /api/v1/orgs/:orgId/work-items/:key/shared-chats) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.read` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentChats.readAttachment` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.send` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.share` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/shares) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AGT-6 |
+| `specs.agentChats.shares` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
+| `specs.agentChats.unshare` (DELETE /api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AGT-6 |
+| `specs.agentChats.update` (PATCH /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentJobs.cancel` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/cancel) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.get` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.readiness` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-readiness) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
+| `specs.agentModels.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-models) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-7 |
 | `specs.approvals.get` (GET /api/v1/orgs/:orgId/specs/:specId/approvals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.approvals.updatePolicy` (PATCH /api/v1/orgs/:orgId/specs/:specId/approval-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
@@ -224,6 +235,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.run` (GET /api/v1/orgs/:orgId/automation-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.runNow` (POST /api/v1/orgs/:orgId/automations/:automationId/run-now) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.runs` (GET /api/v1/orgs/:orgId/automations/:automationId/runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.test` (POST /api/v1/orgs/:orgId/automations/:automationId/test) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.testRecords` (GET /api/v1/orgs/:orgId/automations/:automationId/test-records) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.update` (PATCH /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.updateRecommended` (POST /api/v1/orgs/:orgId/automations/:automationId/recommended-update) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
@@ -270,8 +283,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.exports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.features.changes` (GET /api/v1/orgs/:orgId/documents/:documentId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
+| `specs.features.connected` (GET /api/v1/orgs/:orgId/documents/:documentId/connected) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-6 |
+| `specs.features.move` (PATCH /api/v1/orgs/:orgId/documents/:documentId/position) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-2 |
 | `specs.features.ofSpec` (GET /api/v1/orgs/:orgId/specs/:specId/features) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
 | `specs.features.setForSpec` (PUT /api/v1/orgs/:orgId/specs/:specId/features) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
+| `specs.features.tree` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/features/tree) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-2 |
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.completeAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
@@ -295,6 +311,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.delete` (DELETE /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.document` (POST /api/v1/orgs/:orgId/knowledge/:fileId/document) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.download` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.folders.delete` (DELETE /api/v1/orgs/:orgId/knowledge-folders/:folderId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.folders.update` (PATCH /api/v1/orgs/:orgId/knowledge-folders/:folderId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.get` (GET /api/v1/orgs/:orgId/knowledge/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.links.delete` (DELETE /api/v1/orgs/:orgId/knowledge-links/:linkId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.links.document.create` (POST /api/v1/orgs/:orgId/documents/:documentId/knowledge-links) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -303,10 +321,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.links.workItem.list` (GET /api/v1/orgs/:orgId/work-items/:key/knowledge-links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.note` (GET /api/v1/orgs/:orgId/documents/:documentId/knowledge-note) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.createNote` (POST /api/v1/orgs/:orgId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.org.folders.create` (POST /api/v1/orgs/:orgId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.org.folders.list` (GET /api/v1/orgs/:orgId/knowledge-folders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.list` (GET /api/v1/orgs/:orgId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/preview) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.createNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.project.folders.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.project.folders.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.retry` (POST /api/v1/orgs/:orgId/knowledge/:fileId/retry) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -341,6 +363,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.getByKey` (GET /api/v1/orgs/:orgId/spec-projects/by-key/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.home` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/home) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ACC-3 |
 | `specs.projects.list` (GET /api/v1/orgs/:orgId/spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.listArchived` (GET /api/v1/orgs/:orgId/archived-spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.restore` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -363,6 +386,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.skills.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-1 |
 | `specs.skills.keepBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/keep) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-1 |
+| `specs.skills.ratings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/ratings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-8 |
 | `specs.skills.updateBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -381,6 +405,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.decide` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.get` (GET /api/v1/orgs/:orgId/suggestions/:suggestionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.list` (GET /api/v1/orgs/:orgId/documents/:documentId/suggestions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.suggestions.pendingDocuments` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/pending-suggestions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-2 |
 | `specs.suggestions.register` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/register) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
@@ -388,6 +413,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.testBugs.attachments` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.comment` (POST /api/v1/orgs/:orgId/test-bugs/:bugId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.comments` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-bugs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.delete` (DELETE /api/v1/orgs/:orgId/test-bugs/:bugId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.get` (GET /api/v1/orgs/:orgId/test-bugs/:bugId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.history` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.linkWorkItem` (POST /api/v1/orgs/:orgId/test-bugs/:bugId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-bugs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.unlinkWorkItem` (DELETE /api/v1/orgs/:orgId/test-bugs/:bugId/work-items/:workItemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.update` (PATCH /api/v1/orgs/:orgId/test-bugs/:bugId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
 | `specs.testCases.attachments` (GET /api/v1/orgs/:orgId/test-cases/:caseId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.bulk` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/bulk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.comment` (POST /api/v1/orgs/:orgId/test-cases/:caseId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
@@ -404,6 +440,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testExecutions.get` (GET /api/v1/orgs/:orgId/test-executions/:executionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testExecutions.update` (PATCH /api/v1/orgs/:orgId/test-executions/:executionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.addCases` (POST /api/v1/orgs/:orgId/test-runs/:runId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.agentRun` (POST /api/v1/orgs/:orgId/test-runs/:runId/agent-run) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testRuns.agentRunGet` (GET /api/v1/orgs/:orgId/test-runs/:runId/agent-run) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testRuns.agentRunStop` (POST /api/v1/orgs/:orgId/test-runs/:runId/agent-run/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testRuns.assign` (POST /api/v1/orgs/:orgId/test-runs/:runId/executions/assign) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.delete` (DELETE /api/v1/orgs/:orgId/test-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
@@ -623,6 +662,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.agentChats.createAttachment` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.decideChanges` | request | 16 KiB | — | 413 `payload_too_large` | EDT-1 |
 | A request body of `specs.agentChats.send` | request | 512 KiB | — | 413 `payload_too_large` | SAG-09 |
+| A request body of `specs.agentChats.share` | request | 1 KiB | — | 413 `payload_too_large` | AGT-6 |
+| A request body of `specs.agentChats.update` | request | 4 KiB | — | 413 `payload_too_large` | AGT-5 |
 | A request body of `specs.agentJobs.create` | request | 512 KiB | — | 413 `payload_too_large` | SAG-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
@@ -777,8 +818,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sources a Draft or Refine names ("Use these sources") | job | 20 | — | 400 `validation_failed` | GRN-6 |
 | Passages among the sources of a Draft or Refine, in all | job | 65,536 bytes | — | 400 `validation_failed` | GRN-6 |
 | Text of a job's sources in the agent's prompt, in all | job | 100,000 characters | — | the longest are cut; with the Specs tools the agent reads the rest | GRN-6 |
+| Guesses of one Draft or Refine that become comments | job | 10 | — | the rest are left out; one that quotes no passage of the document, or holds a secret, is left out | GRN-6 |
 | An Ask the agent answer's model cost (reserved in the day's agent cost while it streams) | answer | 0.50 USD (`SPECS_AGENT_CHAT_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit` | SAG-09 |
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |
+| An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |
+| An Ask the agent answer that runs a workflow skill | answer | 15 min (`SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step | BRN-1 |
 | Ask the agent answers a person asks for (deleted chats count) | person and organisation | 60 (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`) | 1 day (UTC) | 429 `rate_limited` with `Retry-After` (the next UTC midnight) | SAG-09 |
 | Ask the agent answers streaming | chat | 1 | at once | 409 `turn_in_progress` | SAG-09 |
 | Ask the agent answer streams open | person, per instance | 5 | at once | 429 `rate_limited` (`details.limit`: `agent_chat_streams`) | SAG-09 |
@@ -795,12 +839,20 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Skills the Ask the agent's instructions list (name and description) | turn | 50 | — | the rest are counted; the agent lists them with `list_skills` | AGT-3 |
 | Text of the skill a question chose, in the agent's prompt | turn | 60,000 characters | — | the rest is cut; the agent reads it with `read_skill` | AGT-3 |
 | Skills an Ask the agent answer records (the chosen one and each one `read_skill` read) | answer | 20 | — | the next ones are read but not recorded | AGT-3 |
+| Ask the agent chats shared on one work item | work item | 20 | at once | 422 `limit_reached` (`details.limit`: `shared_chats_per_item`): unshare one first | AGT-6 |
+| Text of the copy of a chat shared on a work item | shared chat | 400,000 characters | — | 422 `limit_reached` (`details.limit`: `shared_chat_chars`): start a new chat | AGT-6 |
+| Ask the agent chats a person pins in a project | person and project | 10 | at once | 422 `limit_reached` (`details.limit`: `pinned_chats`): unpin one first | AGT-5 |
+| The title of an Ask the agent chat (Rename) | chat | 200 characters | — | 400 `validation_failed` | AGT-5 |
 | An Ask the agent chat kept without use | chat | 180 days (`SPECS_AGENT_CHAT_RETENTION_DAYS`) | — | the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) | SAG-09 |
 | Suggestions an Ask the agent answer makes through its tools | answer | 200 (`SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`) | — | the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do | AGT-2 |
 | Documents an Ask the agent answer's suggestions and comments are in | answer | 30 (`SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`) | — | a write in another document answers `limit_reached` (`documents_per_turn`) | AGT-2 |
 | Comments (on documents and work items) an Ask the agent answer writes | answer | 20 (`SPECS_AGENT_CHAT_COMMENTS_PER_TURN`) | — | the tool answers `limit_reached` (`comments_per_turn`) | AGT-2 |
 | Proposals an Ask the agent answer carries (its tools and its text together) | answer | 30 | — | a proposal tool answers `limit_reached`; more in the text are dropped | AGT-2 |
 | People the Ask the agent's comment mentions (members of the project only) | comment | 5 | — | the other mentions are left as plain names (`droppedMentions`); nothing is refused | AGT-2 |
+| Web searches an Ask the agent answer makes | answer | 8 | — | search_web answers `limit_reached`; the agent says what it could not look up | AGT-8 |
+| Web pages an Ask the agent answer reads | answer | 20 | — | read_web_page answers `limit_reached` | AGT-8 |
+| Text of one web page the agent reads | page | 60,000 characters | — | the rest is cut (`truncated`) | AGT-8 |
+| Opening one web page (the agent workspace's browser) | page | 12 s | — | the page counts as not read (`failed`); a search says "I could not search the web just now" | AGT-8 |
 | Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |
 | Drift checks a repository starts (a re-run on GitHub does not count again) | repository | 20 (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`) | 1 h | the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts | SAG-06 |
@@ -822,6 +874,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Text of one knowledge file | file | 2,000,000 characters (`KNOWLEDGE_EXTRACT_MAX_CHARS`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
+| Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
+| Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |
+| A knowledge folder's name | folder | 100 characters | — | 400 `validation_failed` | KB-2 |
 | A feedback item's title and text | item | 200 and 10,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
 | A feedback item's metadata (flat: text, numbers and true or false) | item | 4 KiB | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
 | A public form sender's name and email | item | 100 and 254 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
@@ -853,6 +908,19 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A result's comment | execution | 10,000 characters | — | 422 `invalid_test_run` (`body.comment`) | TST-3 |
 | Evidence files of an execution (screenshots, logs, MP4 or WebM recordings) | execution | 10 files; a video 100 MiB, another file 10 MiB | — | 422 `limit_reached` (`details.limit`: `attachments_per_test_execution`); 413 `payload_too_large` (`details.maxBytes`) | TST-3 |
 | Test cases a run create or add names, executions an assignment names | request | 500 | — | 400 `validation_failed` | TST-3 |
+| One execution's turn of Run with agent | execution | 10 min (`SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("stopped at the time limit") and the agent run goes on | TST-4 |
+| One execution's model cost in Run with agent (at most what the agent run has left) | execution | 1.00 USD (`SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("cost limit") and the agent run goes on | TST-4 |
+| Executions one agent run takes | agent run | 100 (`SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS`) | — | 422 `invalid_agent_run` (`details.rule`: `max_items`) | TST-4 |
+| One agent run's model cost | agent run | 20.00 USD (`SPECS_TEST_AGENT_RUN_MAX_COST_USD`) | — | no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested | TST-4 |
+| Agent runs queued or running | spec project | 1 | at once | 409 `agent_run_active` (`details.agentRunId`, `details.runId`) | TST-4 |
+| Setup notes of an agent run | agent run | 4,000 characters | — | 422 `invalid_agent_run` (`details.field`: `notes`) | TST-4 |
+| Evidence files one turn's `record_test_result` names | turn | 6 | — | the call is refused as invalid input; nothing is recorded | TST-4 |
+| Bugs (not deleted) | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `bugs_per_project`) | TST-5 |
+| A bug's title, description and decline reason | bug | 300, 20,000 and 2,000 characters | — | 422 `invalid_test_bug` naming the field; nothing is stored | TST-5 |
+| Work items a bug is planned in | bug | 20 | — | 422 `limit_reached` (`details.limit`: `work_items_per_bug`) | TST-5 |
+| Files attached to a bug | bug | 20 | — | 422 `limit_reached` (`details.limit`: `attachments_per_test_bug`) | TST-5 |
+| Comments on a bug | bug | 1,000 | — | 422 `limit_reached` (`details.limit`: `comments_per_bug`) | TST-5 |
+| Bugs the agent files in one Ask the agent answer (`file_bug`) | answer | 10 | — | tool error `limit_reached` (`details.limit`: `bugs_per_turn`) | TST-5 |
 | A search (`specs.search.query`, the MCP tool `search_specs`) | request | 200 characters, 50 results a page, 10 pages | — | 400 `validation_failed` | SPC-14 |
 | One search statement | request | 3 s | — | 503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`) | SPC-14 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |

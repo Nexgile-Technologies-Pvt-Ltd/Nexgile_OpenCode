@@ -23,7 +23,11 @@ who it runs as, its last run and its state: **On**, **Off**, **Paused** (with wh
 
 ## Triggers
 
-An automation has one trigger.
+An automation has one to five triggers (AUTO-3), of any mix of the types below. It runs when any of them fires: a
+review that runs when a design is created **and** when it is edited has the two triggers "A document is created" and
+"A document is edited", both for design documents. **Add a trigger** in the editor adds one (its type has the focus);
+**Remove** takes one away. Two triggers that are the same (the same type and the same settings) are refused, and the
+editor names the second.
 
 | Trigger | Runs when | Settings |
 |---|---|---|
@@ -36,8 +40,56 @@ An automation has one trigger.
 | A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
 | A knowledge file is added | A knowledge file is added to the project (its first version) | — |
 | Feedback arrives | A feedback item is created | A theme, kept as it was set. |
+| A test case is created | A test case of the project's [Tests](tests.md) is made (by hand, by a person accepting the agent's draft, or through the API) | — |
+| A test case is edited | A test case was changed and then left alone (also a change made to many cases at once) | The quiet minutes (5 to 240, default 10). It runs once nobody has changed the case for that long, and at most once an hour for each case. A case deleted meanwhile starts nothing. |
+| A test run ends | A test run is ended (**End run**) | — |
+| A bug is reported | A [bug](tests.md#bugs) is filed: with a result (**Report & file bug**), from an execution (**Log bug**), from a run (**+ Bug**) or on its own | — |
+
+The last four are a project's Tests (TST-6): the editor lists them in a group of their own, **Tests**. A test case's
+deletion, a bug's later changes (a new status, an assignee, a link to a work item) and a run's start start nothing.
 
 A time missed while the service was down runs once when it is back; the next time counts from then.
+
+### What a run knows of what started it
+
+A run keeps what started it as ids and short codes, never a title or a text, and a webhook's body can name each of
+them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb`, `objectType` and `objectId`
+(the record's id), and these:
+
+| Trigger | Also |
+|---|---|
+| A document is edited | `documentId`, `lastEditAt` (when its edits stopped) |
+| A work item changes status | `statusFrom`, `statusTo` |
+| Code is pushed | `repositoryId`, `commit`, `before` (the commit before the push; absent for a new branch) |
+| A test case is created | `caseId`, `case` (its key, `TC-12`), `caseNumber` (`12`) |
+| A test case is edited | `caseId`, `case`, `caseNumber`, `lastEditAt` |
+| A test run ends | `testRunId`, and its results at the end: `pass`, `fail`, `blocked`, `skipped`, `invalid`, `untested` (a run has no number) |
+| A bug is reported | `bugId`, `bug` (its key, `BUG-3`), `bugNumber`, and where it was found: `testRunId`, `executionId`, `caseId` |
+
+`{{event.runId}}` is always the automation run's own id, and `{{event.automationId}}`, `{{event.projectId}}` and
+`{{event.trigger}}` (the trigger's type) are there too. A webhook on **A test run ends** that posts
+`{"run": "{{event.testRunId}}", "failed": "{{event.fail}}"}` gets the run's id and how many of its cases failed.
+**Run the agent with a prompt** names the same ids and keys in its first message ("What started this run: …, bug:
+BUG-3"), so the agent reads the case with `get_test_case` before it acts. A run's page says what started it in words
+("BUG-3 was reported", "A test run ended: 7 passed, 2 failed, 1 other") with a link to the case, the test run or the
+bug.
+
+### Several triggers
+
+- **One event, one run.** An event that two of the automation's triggers match (an edit of a design, for an
+  automation with "a design is edited" and "any document is edited"; a push to `main` for two push triggers of the
+  same repository) starts one run, which names the first of them.
+- **Each run says which trigger fired it.** With several triggers, the run's page says "Trigger 2: A document is
+  edited…" (`triggerIndex` in the run's summary, counted from 0); with one, nothing changes.
+- **Quiet minutes.** An edit that more than one "A document is edited" trigger matches (or two "A test case is
+  edited" triggers) waits for the shortest of their quiet periods.
+- **A creation and an edit.** Creating a document (or a test case) and editing it are two events, so each runs the
+  automation once. When the creation's run began after the edit was made (the run read the edited document or case
+  already), the edit starts no second run.
+- **Times.** With a schedule and a once time, the next run is the sooner of them; two due in the same minute run once.
+- **Pushes.** Each push trigger has its repository and branches. "Only pushes that change a linked file" skips a push
+  only when every trigger the push matches has it ticked.
+- An automation saved before AUTO-3 keeps its one trigger; the API answers it in `trigger` and in `triggers`.
 
 ### Pushes that change a linked file
 
@@ -63,7 +115,9 @@ An automation has one action.
 - **Run an agent job**: Refine, Analyze requirements or Check against code (the job kinds marked as automatable), on
   a spec and document you choose or on the one the trigger is about, with an optional instruction. The job is the
   run-as person's, and its suggestions read "Automation <name> (runs as <person>)". People accept or reject them as
-  any other suggestion ([suggestions.md](suggestions.md)).
+  any other suggestion ([suggestions.md](suggestions.md)). A Tests trigger is about a test case, a test run or a bug,
+  which belong to no spec, so with one you choose the spec (and, for Refine, the document): without it the automation
+  is not saved (400 `validation_failed` at `action.specId` or `action.target`), as none of its runs could work.
 - **Start a cloud task**: a task in the project's cloud workspace, the same as [Run in cloud](run-in-cloud.md). With a
   work item trigger it can work on the work item that fired it. It opens a pull request only when the restrictions
   allow it, and it never merges one: merging stays with people.
@@ -100,6 +154,8 @@ Each of the project agent's tools has a setting:
   nobody reads an automation's chat. A call is refused with that reason.
 - Nor are the saved progress of a guided workflow (`get_workflow_state`, `set_workflow_state`; GRN-1.1): a guided
   workflow such as Get started is followed with the person reading the chat. A call is refused with that reason.
+- Nor is filing a bug (`file_bug`; TST-5): it is the test agent's, in a person's chat. The tool settings cannot name
+  it, and a call is refused as Deny.
 - The agent writes only in the automation's project, and only while its run is going: once the run ended, was canceled
   or its automation deleted, every tool answers why it cannot be used.
 - The run ends with the agent's answer: **Succeeded** with the answer's cost, **Failed** with its reason (for example
@@ -141,6 +197,38 @@ instructions. Editing the skill changes the next run. If the project no longer h
 deleted or renamed), the run goes on with the instructions alone and the agent is told the skill is missing. A skill
 never widens what the automation may do: its tools' settings still apply.
 
+### In the editor and on the run's page
+
+In the editor (AUTO-1.3), **Then** → **Run the agent with a prompt** shows, for Editors, Admins and Owners alike (it is
+not a risky setting):
+
+- **Instructions**, with a count of their characters ("120 of 8,000 characters"). Longer instructions are not cut:
+  the count turns red and **Save** names the field. Emoji and other scripts count one character each.
+- **Skill**: **None** or one of the project's skills, shown by title and name. A skill the project no longer has
+  stays chosen and reads "<name> (no longer in this project)" until another is chosen.
+- **Tools**: the project agent's tools, **Reads** then **Writes**, each with its name and **Allow**, **Confirm** or
+  **Deny** (a group of three choices named by the tool, for keyboards and screen readers). **Use the defaults** sets
+  reads to Allow and writes to Confirm again. The automation keeps only the tools set otherwise than their default.
+  When the server refuses a write set to Allow (above), the refusal is shown under **Tools** and the tool's row is
+  marked.
+
+A run's page then shows, between what the run did and what it was allowed:
+
+- **Calls waiting for a person**: each call with its status (**Waiting**, **Running**, **Approved**, **Approved,
+  then refused**, **Rejected**, **Expired**, **Canceled**), when it was asked and when it expires. The person it runs
+  as, and the project's Admins and Owners, also see why the agent asked and what it would send, and press **Approve**
+  or **Reject** (which asks once more, with an optional note for the agent, up to 1,000 characters). While one
+  decision is sent, the other buttons wait. A call someone decided meanwhile, one that expired, or a run that ended
+  says so, and the page shows the call as it is now.
+- **Conversation**: the run's chat. Chats are personal, so only the person the run ran as sees its messages here (the
+  automation's first message folded when it is long) and presses **Continue**, which opens the chat on the project's
+  **Agent** page with its question box. Everyone else reads whose conversation it is.
+- Under **What this run was allowed**: the project's agent, the tools that waited for a person and the tools it may
+  not use, by name.
+
+On the **Agent** page, a chat an automation started says "Started by the automation <name>." with **Open the run**
+(no link once the run was deleted, after 90 days).
+
 ## Recommended
 
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs up to date (AUTO-2):
@@ -160,6 +248,41 @@ Every member of the project sees them; Editors and above add them.
   runs as must still be allowed what the new version sets to **Allow**, else the update is refused and nothing
   changes.
 - The catalogue is the same for every organisation; it is not shared or edited between organisations.
+
+### On the Automations page (AUTO-2.2)
+
+- **Recommended** is below the project's automations, and shows only when Nexgile offers at least one. Each entry
+  has its name, what it does, its trigger ("A push to main in the repository you choose" for a code push), "Agent with
+  a prompt", the skill it follows, and the project's automations made from it, each with its version and **Update
+  available** when a newer one is out.
+- **Add** is for Editors, Admins and Owners; Viewers and Commenters read the entries. An entry that runs on code
+  pushes has a **Repository** picker of the project's repositories it was not added for yet; with no repository
+  connected, or with one automation for each, it says so instead of offering Add. While one Add is on its way, the
+  other buttons wait.
+- After **Add**, the page says "Added "<name>". It is off until you turn it on." with a link to the automation, whose
+  page has **Turn on**. The new automation is in the list above, **Off**. A refused Add is said under its entry: an
+  entry the project has already links that automation. An entry Nexgile stopped offering while the page was open is
+  said above the list by name ("Nexgile no longer offers "<name>", so it was not added."), and the entry goes.
+- By keyboard: once **Add** has gone (the entry is added, or the project had it already), the focus moves to what the
+  page says, so it is read out and Tab goes on from there.
+- The project's list shows **Update available** beside an automation whose entry has a newer version.
+
+On the automation's page, an automation added from a recommended one says which and its version ("Added from the
+recommended automation "<name>", version 1."), or that Nexgile no longer offers it (it keeps working as it is).
+When a newer version is out, **Update available** has **Review the update** for Editors, Admins and Owners: what the
+new version changes (the instructions, with the new text to read, the skill, and each tool whose setting moves, such
+as "Comment on documents: Allow → Confirm"), what stays, and a warning when the form below has changes not saved yet,
+which the update replaces. **Update to version N** sends it; the form then shows the updated automation. A version
+that changed again meanwhile, an automation already up to date, an entry no longer offered, or a write set to Allow
+that the person it runs as may not make is said there, and nothing changes. By keyboard, **Review the update** moves
+the focus to the review's heading and **Cancel** back to **Review the update**; after the update, or a refusal, the
+focus is on what the page says.
+
+For developers: in development (`NEXGILE_ENV=development`) the API also offers the entries of the JSON files in
+`infra/.data/dev-recommended-automations/`, one entry a file, in the format of
+`packages/spec-model/src/automations/recommended.ts` (`apps/platform-api/src/automations/dev-recommended.ts`). Write
+a file to try an entry before its story ships it, and raise its `version` to see **Update available**. The browser
+test uses it; staging and production never read it.
 
 ## Run as and restrictions
 
@@ -197,12 +320,49 @@ Work an automation does (a suggestion, a comment, a document edit, a status chan
 through its tools) is marked as that automation's.
 An automation never runs for its own work, and work made three automations deep starts nothing: the run shows as
 **Skipped** with "it was fired by work of another automation three levels deep, or by its own work".
+The same holds for the Tests triggers: a test case edit or a bug that is an automation's work does not start that
+automation again, and an edit keeps its depth through the quiet minutes.
 
 ## Runs
 
 Every run, also one that did not start, is in the automation's **Run history**, newest first, filtered by status:
-**Queued**, **Running**, **Succeeded**, **Failed**, **Skipped** or **Canceled**. The page reads it again every five
+**Queued**, **Running**, **Waiting for approval**, **Succeeded**, **Failed**, **Skipped** or **Canceled**. The page reads it again every five
 seconds while a run is going. **Run now** starts a run at once.
+
+### Test on a real record
+
+**Test**, on an automation's page for the project's Editors, Admins and Owners, runs the automation once on a record
+you pick, as the person it runs as, also while it is turned off, to try it before you turn it on (AUTO-3).
+
+1. With several triggers, choose the trigger to test.
+2. Pick a record of the project that trigger fires for, newest first (up to 50; type words of its name to narrow the
+   list): a document of its kinds, a work item of its spec and labels, a feedback item of its theme, a knowledge file,
+   a push of its repository, or for a Tests trigger a test case (by its key, `TC-12`), a test run that has ended or a
+   bug (`BUG-3`). A push can be picked only once it has started a run of an automation of the organisation, since
+   GitHub's pushes are kept only as runs. A schedule or a once time needs no record: the test runs as if its time had
+   come.
+3. Press **Run test**. A status says it started, with a link to the run; it shows in the run history.
+
+A test run:
+
+- is marked **Test** in the run history and on its page ("Test by <person>, on the record they picked");
+- does not count toward **Most runs a day**, and is not stopped by it; Pause all, a paused automation, the kill switch
+  and the organisation's runs per hour still apply;
+- marks what it writes: a suggestion or comment says "Test run" beside the automation's name; a webhook carries the
+  header `X-Nexgile-Test-Run: true`; the agent's first message says it is a test;
+- runs on the record as the trigger's own run would: an agent job works on that document, a prompt's conversation
+  starts on it, and a webhook's `{{event.<name>}}` gets the same ids, keys and counts (a test run's results as they
+  are now).
+
+A record deleted meanwhile, or one the trigger no longer fires for (its filters changed), is named, and the list is read
+again.
+
+### Calls waiting on the project's home
+
+A call of a **Run the agent with a prompt** automation that waits for approval (see
+[Calls that wait for approval](#calls-that-wait-for-approval)) is listed under **Needs attention** on the project's
+home, with the automation's name and the tool, until it is approved, rejected or expires. The person the automation
+runs as sees the calls of their runs; project Admins and Owners see every one. Other members do not see them there.
 
 A run's page shows what started it, when it was queued, started and finished, what it cost, what it was allowed, and
 what it did: the agent job and its document, the agent's chat, the cloud task's thread and work item, or the code the
@@ -227,7 +387,7 @@ webhook's endpoint answered. Runs are kept for 90 days.
   or running are canceled within a minute (their agent jobs and cloud tasks are stopped too). Every Automations page
   shows a banner saying since when and by whom, with a link to the setting. **Resume** lets the next trigger run.
 - An operator can turn automations off for every organisation (OPS-16's kill switch `specs.automations`, or
-  `AUTOMATIONS_DISABLED=true`): creating, adding a recommended automation, turning on and Run now then say "Automations are turned off for your
+  `AUTOMATIONS_DISABLED=true`): creating, adding a recommended automation, turning on, Run now and Test then say "Automations are turned off for your
   organisation right now", and runs are skipped. See [kill-switches.md](../runbooks/kill-switches.md).
 
 ## How they differ from desktop automations

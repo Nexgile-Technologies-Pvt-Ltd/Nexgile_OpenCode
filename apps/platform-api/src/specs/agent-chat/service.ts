@@ -18,6 +18,8 @@
  *   (`specs.workItem.write`), each proposal at most once (409 `proposal_applied`). AGT-2.2's kinds (proposals.ts): a new
  *   document with the agent's text as suggestions, a new title, a work item's new parent, a deletion; a `move` or
  *   `delete` only with `confirm: true` (409 `confirmation_required`), and each with the right its route checks.
+ *   TST-2's `test_cases`: Draft test cases with source `agent`, made by a person with `tests.write` (403 otherwise; 403
+ *   `feature_disabled` while `specs.tests` is off), all or none.
  *
  * Chats are personal: every function reads the chat through `ownChat` (404 for anyone but its owner).
  */
@@ -63,16 +65,19 @@ import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
+import { refuseUnofferedModel } from './models.ts'
 import { fitText, resolveCitations } from './citations.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
+import { decideTurnCaps, workflowOfTurn } from './workflow-caps.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
   applyTargetChange,
   createProposedDocument,
   createProposedNote,
+  createProposedTestCases,
   deleteProposedComment,
   knowledgeNameTaken,
   mayManageKnowledge,
@@ -82,6 +87,8 @@ import {
   type TargetProposal,
 } from './proposals.ts'
 import { checkedAnswers } from './questions.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import type { TestsEnv } from '../../testing/service.ts'
 import { lastMessage, notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -123,6 +130,8 @@ export interface AgentChatTurnStart {
   questionId: string
   messageId: string
   maxCostUsd: number
+  /** BRN-1.1: the turn's wall time when it is not `SPECS_AGENT_CHAT_TIMEOUT_MS` (a workflow skill's turn, workflow-caps.ts). */
+  timeoutMs?: number
   startedAt: number
 }
 
@@ -136,9 +145,9 @@ export interface AgentChatEnv {
   /**
    * OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
-   * AGT-4.2's `specs.agent_chat_attachments` for its files.
+   * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts.
    */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing' | 'specs.agent_workflows' | 'specs.agent_chat_models' | 'specs.knowledge_folders', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -203,11 +212,18 @@ export async function startChat(env: AgentChatEnv, tx: OrgTx, actor: ChatActor, 
   // AGT-1: a target the person cannot read is not found, a forged one alike
   const context = bodyContext(body.context)
   if (context) await requireReadableContext(tx, readerOf(env, tx.orgId, actor.userId, projectId), context)
+  // AGT-7: a model the project's agent may use (models.ts), while choosing one is on
+  const model = body.model ?? null
+  if (model !== null) {
+    if (!env.flagEnabled('specs.agent_chat_models', { orgId: tx.orgId, userId: actor.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_models' } })
+    await refuseUnofferedModel(tx, projectId, model)
+  }
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
   await tx.named('specs.agent_chat.insert')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at})`
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at, model_connection, model_id)
+    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at}, ${at},
+      ${model?.connection ?? null}, ${model?.model ?? null})`
   const chat = await readChat(tx, id)
   if (!chat) throw new Error('spec_agent_chats: the insert returned no row')
   return chat
@@ -247,7 +263,6 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
     if (!typed.trim()) throw invalid('body.text', 'must not be empty')
     if ([...typed].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
   }
-  const cap = env.config.chatMaxCostUsd
   const stored = await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -307,13 +322,17 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
           details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString() },
         })
       }
-      const spend = dailyCostDecision(await agentSpendToday(tx, orgId, nowMs), cap, env.config.orgDailyCostUsd, nowMs)
+      // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
+      const workflowsOn = env.flagEnabled('specs.agent_chat_skills', { orgId, userId: actor.userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId: actor.userId })
+      const workflow = workflowsOn ? await workflowOfTurn(tx, { userId: actor.userId, projectId: chat.projectId, chatId }, skillIds[0] ?? null) : null
+      const { caps, spend, fellBack } = decideTurnCaps(env.config, workflow, await agentSpendToday(tx, orgId, nowMs), nowMs)
       if (!spend.allowed) {
         refused(env, orgId, 'chat_daily_cost')
         throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
           details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
         })
       }
+      const cap = caps.maxCostUsd
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)
@@ -336,23 +355,50 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       if (env.startTurn) {
         // ends the answer `lost` if the instance that holds the turn goes away before it ends it
         await IN_TX.enqueue(
-          { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + env.config.chatTimeoutMs + WATCHDOG_GRACE_MS) },
+          { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + caps.timeoutMs + WATCHDOG_GRACE_MS) },
           tx,
         )
       }
       const title = chat.title || fitText(oneLine(question), AGENT_CHAT_LIMITS.titleChars)
-      await tx.named('specs.agent_chat.touch')`update spec_agent_chats set updated_at = ${at}, title = ${title} where id = ${chatId} and org_id = ${orgId}`
+      // AGT-5: the person who asks has read the answers before this one (the new answer is still streaming, so it has
+      // no finished_at yet and its end can still be unread, whatever the clock), and a question brings an archived
+      // chat back to the list
+      await tx.named('specs.agent_chat.touch')`
+        update spec_agent_chats c set updated_at = ${at}, title = ${title}, archived_at = null,
+          last_read_at = greatest(c.last_read_at, (
+            select max(m.finished_at) from spec_agent_chat_messages m
+            where m.org_id = ${orgId} and m.chat_id = c.id and m.role = 'agent'))
+        where c.id = ${chatId} and c.org_id = ${orgId}`
       const q = await readMessage(tx, questionId)
       const a = await readMessage(tx, answerId)
       const updated = await readChat(tx, chatId)
       if (!q || !a || !updated) throw new Error('spec_agent_chat_messages: the insert returned no row')
-      return { chat: updated, question: q, answer: a, startedAt: nowMs }
+      return { chat: updated, question: q, answer: a, startedAt: nowMs, caps, fellBack }
     },
     { userId: actor.userId, name: 'specs.agent_chat.send' },
   )
-  env.logger.info('Ask the agent turn started', { event: 'specs.agent_chat.turn_started', org_id: orgId, chat_id: chatId, message_id: stored.answer.id, max_cost_usd: cap })
+  const { caps } = stored
+  env.logger.info('Ask the agent turn started', {
+    event: 'specs.agent_chat.turn_started',
+    org_id: orgId,
+    chat_id: chatId,
+    message_id: stored.answer.id,
+    max_cost_usd: caps.maxCostUsd,
+    // BRN-1.1: the workflow whose raised caps the turn has; `daily_cost` when it runs one but the day had no room
+    workflow_caps: caps.workflow ?? (stored.fellBack ? 'daily_cost' : 'none'),
+  })
   if (env.startTurn) {
-    env.startTurn({ orgId, projectId: stored.chat.projectId, chatId, userId: actor.userId, questionId: stored.question.id, messageId: stored.answer.id, maxCostUsd: cap, startedAt: stored.startedAt })
+    env.startTurn({
+      orgId,
+      projectId: stored.chat.projectId,
+      chatId,
+      userId: actor.userId,
+      questionId: stored.question.id,
+      messageId: stored.answer.id,
+      maxCostUsd: caps.maxCostUsd,
+      ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}),
+      startedAt: stored.startedAt,
+    })
     return stored
   }
   const ended = await finishTurn(env, { orgId, messageId: stored.answer.id, status: 'failed', errorCode: 'runner_unavailable' })
@@ -406,9 +452,9 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const at = new Date(nowMs)
   const title = fitText(oneLine(input.automationName), AGENT_CHAT_LIMITS.titleChars)
   await tx.named('specs.agent_chat.insert_automation')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, created_at, updated_at)
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, created_at, updated_at, last_read_at)
     values (${chatId}, ${tx.orgId}, ${input.projectId}, ${input.userId}, ${title}, ${stored}::text::jsonb,
-      ${input.automationId}, ${input.runId}, ${answerId}, ${at}, ${at})`
+      ${input.automationId}, ${input.runId}, ${answerId}, ${at}, ${at}, ${at})`
   await tx.named('specs.agent_chat.insert_question')`
     insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
     values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${fitText(input.text.replace(/\r\n?/g, '\n'), AGENT_CHAT_LIMITS.textChars)}, 'done', ${stored}::text::jsonb, ${at}, ${at})`
@@ -588,7 +634,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     text = found.text
     raw = found.proposals
   }
-  const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
+  const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
   // AGT-2.2: the proposals the turn's tools added stay first; an answer that did not finish carries none
@@ -753,7 +799,7 @@ async function stopRunner(env: AgentChatEnv, turn: { orgId: string; chatId: stri
   }
 }
 
-const metaOf = (meta: SpecsRequestMeta | undefined) => (meta ? { requestId: meta.requestId ?? null, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null } : {})
+export const metaOf = (meta: SpecsRequestMeta | undefined) => (meta ? { requestId: meta.requestId ?? null, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null } : {})
 
 // ── apply ───────────────────────────────────────────────────────────────────
 
@@ -769,6 +815,8 @@ export interface ApplyInput {
   workItems: WorkItemsContext
   /** SPC-01's context of the request (AGT-2.2: specs and project documents made, renamed or deleted). */
   specs: SpecsContext
+  /** TST-1's context of the request (TST-2: the Draft test cases Create drafts makes); without it, 503 `unavailable`. */
+  tests?: TestsEnv
 }
 
 export interface Applied {
@@ -801,6 +849,7 @@ async function setApplied(tx: OrgTx, message: AgentChatMessageRow, proposalId: s
 function auditTargetOf(proposal: AgentChatProposal, applied: AgentChatApplied | null): { target_type?: AgentChatTargetType | AgentChatDocumentType; target_id?: string } {
   if (proposal.kind === 'rename' || proposal.kind === 'move' || proposal.kind === 'delete') return { target_type: proposal.target.type, target_id: proposal.target.id }
   if (proposal.kind === 'document' && applied?.created) return { target_type: applied.created.type, target_id: applied.created.id }
+  if (proposal.kind === 'test_cases' && proposal.specId) return { target_type: 'spec', target_id: proposal.specId }
   return {}
 }
 
@@ -837,7 +886,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     workItems: input.workItems,
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
-    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx) } } : {}),
+    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx) } } : {}),
   }
 }
 
@@ -898,6 +947,18 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
           }
           const row = await setApplied(tx, message, proposal.id, { at, workItems: made })
           await auditApplied(env, tx, input, chat, proposal, made.length, 0)
+          return { kind: 'done', message: row }
+        }
+        case 'test_cases': {
+          // TST-2: Draft cases with source `agent` and the chat as reference, made by the person with tests.write
+          if (!env.flagEnabled('specs.tests', { orgId: tx.orgId, userId: person.userId })) throw new ApiError('feature_disabled', 'Tests are turned off for this organisation.', { details: { flag: 'specs.tests' } })
+          if (!input.tests) throw new ApiError('unavailable', 'Test cases cannot be created here.')
+          if (!(await mayOnTests(tx, person.userId, chat.projectId, 'tests.write'))) throw new ApiError('forbidden', 'Your role does not allow creating test cases in this project.')
+          const actor = { ...changer, source: 'agent' as const, sourceRef: `agent-chat:${chat.id}` }
+          const testCases = await createProposedTestCases(tx, input.tests, actor, chat.projectId, proposal)
+          const applied: AgentChatApplied = { at, testCases }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          await auditApplied(env, tx, input, chat, proposal, testCases.length, 0, applied)
           return { kind: 'done', message: row }
         }
         case 'suggestion': {

@@ -208,6 +208,45 @@ describe('buildPlan', () => {
     ])
   })
 
+  test('DOC-1.3: features by file name: the feature of its sync state, else of its name, else a new one; over 256 KB, a bad name or a name a deleted feature holds refused; deeper files left alone', () => {
+    const exported = '# Checkout\n\n## Requirements\n\n- Pay by card.\n'
+    const projectDocs = [
+      // renamed from `pay` after its export: its sync state still points at pay.md
+      doc('f-checkout', 'feature', exported, { specId: null, name: 'checkout' }),
+      doc('f-search', 'feature', '# Search\n', { specId: null, name: 'search' }),
+      // a steering document of the same name is not a feature
+      doc('p-cart', 'steering', '# Cart\n', { specId: null, name: 'cart' }),
+    ]
+    const states = new Map([['f-checkout', { documentId: 'f-checkout', path: '.nexgile/features/pay.md', baseMarkdown: exported, baseBlobSha: 'b', baseCommitSha: 'c' }]])
+    const out = plan(
+      {
+        '.nexgile/features/pay.md': exported.replace('Pay by card.', 'Pay by card or saved card.'),
+        '.nexgile/features/search.md': '# Search\n',
+        '.nexgile/features/cart.md': '# Cart 🛒 カート\n',
+        '.nexgile/features/huge.md': `# Huge\n${'x'.repeat(256 * 1024)}`,
+        '.nexgile/features/Bad_Name.md': '# Bad\n',
+        '.nexgile/features/deleted.md': '# Deleted\n',
+        '.nexgile/features/web/checkout.md': '# Nested\n',
+        '.nexgile/features/README.txt': 'notes\n',
+      },
+      { projectDocs, states, reservedFeatureNames: new Set(['deleted']), reservedSkillNames: new Set(['cart']) },
+    )
+    expect(out.map((f) => [f.path.replace('.nexgile/features/', ''), f.status, f.reason, f.kind, f.documentId])).toEqual([
+      ['Bad_Name.md', 'refused', 'invalid_name', 'feature', null],
+      ['cart.md', 'new', null, 'feature', null],
+      ['deleted.md', 'refused', 'name_reserved', 'feature', null],
+      ['huge.md', 'refused', 'too_large', 'feature', null],
+      ['pay.md', 'fast_forward', null, 'feature', 'f-checkout'],
+      ['search.md', 'unchanged', null, 'feature', 'f-search'],
+    ])
+    // a file that is not UTF-8
+    const l = listRepository([blob('.nexgile/features/odd.md')], ROOTS)
+    expect([...l.features.keys()]).toEqual(['odd'])
+    expect(buildPlan(l, new Map([['.nexgile/features/odd.md', null]]), { specs: new Map(), projectDocs: [], states: new Map() }).map((f) => [f.status, f.reason, f.kind])).toEqual([['refused', 'invalid_text', 'feature']])
+    // `paths` keeps only the files asked for
+    expect([...listRepository([blob('.nexgile/features/a.md'), blob('.nexgile/features/b.md')], ROOTS, ['.nexgile/features/b.md']).features.keys()]).toEqual(['b'])
+  })
+
   test('SPC-09: a file goes to the document of its sync state first, then to the system design document exported there', () => {
     const md = '---\ninclusion: manual\nkind: system-design\nscope: service\n---\n# Billing\n'
     const projectDocs = [

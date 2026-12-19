@@ -393,6 +393,29 @@ export class OrgStore {
     return next
   }
 
+  /** AGT-8: whether the Specs agent may search the web here (`settings.specs.webSearch`; absent: on). */
+  async specsWebSearch(tx: OrgTx): Promise<boolean> {
+    const rows = await tx.named('orgs.specs_web_search_get')<{ enabled: unknown }>`
+      select settings->'specs'->'webSearch' as enabled from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (rows.length === 0) throw new ApiError('not_found')
+    return rows[0]?.enabled !== false
+  }
+
+  /** AGT-8: turn the Specs agent's web search on or off; `org.specs_web_search_changed` when it changed. */
+  async setSpecsWebSearch(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.specs_web_search_lock')<{ enabled: unknown }>`
+      select settings->'specs'->'webSearch' as enabled from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    const before = rows[0]?.enabled !== false
+    if (before === enabled) return enabled
+    await tx.named('orgs.specs_web_search_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('webSearch', ${enabled}::boolean), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.specs_web_search_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
+  }
+
   /**
    * Soft delete (`org.deleted`), after the handler's checks (the slug was confirmed, the sign-in is recent): sets
    * `deleted_at`, revokes the open invitations, and enqueues `org.on_deleted` in the same transaction, so the hooks

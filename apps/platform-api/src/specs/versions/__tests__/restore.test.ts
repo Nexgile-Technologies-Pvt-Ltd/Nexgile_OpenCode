@@ -21,6 +21,8 @@ const KIND_BY_FILE: Record<string, SpecDocumentKind> = {
   'product.md': 'product',
   'system-design.md': 'system_design',
   'skill.md': 'skill',
+  'feature.md': 'feature',
+  'knowledge.md': 'knowledge',
 }
 const EDITS = 50
 const seedFromEnv = Number(process.env.SPEC_EDITOR_SEED)

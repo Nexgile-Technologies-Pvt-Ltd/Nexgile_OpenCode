@@ -336,3 +336,46 @@ describe('the words of failed calls', () => {
     expect(testsProblem({ code: 'forbidden', status: 403 })).toMatchObject({ notAllowed: true })
   })
 })
+
+describe('TST-2.2: drafting with the agent', () => {
+  test('Draft from requirements sits beside + Test case for a writer while drafting is on; never for a viewer', () => {
+    const html = list({ draftShown: true })
+    expect(html).toContain('data-draft-cases-open=""')
+    expect(textOf(html)).toContain(en('specs.tests.draft.fromList'))
+    // before + Test case, in the header's focus order
+    expect(html.indexOf('data-draft-cases-open')).toBeLessThan(html.indexOf('data-new-case-open'))
+    expect(list({ draftShown: false })).not.toContain('data-draft-cases-open')
+    expect(list()).not.toContain('data-draft-cases-open')
+    expect(list({ draftShown: true, rights: rightsOf(VIEWER) })).not.toContain('data-draft-cases-open')
+  })
+
+  const CHAT = '01a2273d-97a2-7000-9e62-0000000000a1'
+  const drafted = testCase({ status: 'draft', source: 'agent', sourceRef: `agent-chat:${CHAT}`, createdBy: { id: ID(7), name: 'Eddie Editor' } })
+
+  test('a case Create drafts made says it was drafted by the agent, and links the chat for the person who created it', () => {
+    const mine = casePage({ testCase: drafted, me: ID(7) })
+    expect(textOf(mine)).toContain(en('specs.tests.page.draftedByAgent'))
+    expect(mine).toContain('data-case-drafted=""')
+    expect(mine).toContain(`href="/o/acme-dev/specs/NEX/ask?chat=${CHAT}"`)
+    expect(mine).toContain(`aria-label="${en('specs.tests.page.openChatLabel')}"`)
+    expect(textOf(mine)).not.toContain(`${en('specs.tests.source.agent')} `)
+  })
+
+  test("someone else sees the line without the link (a chat is its person's own); signed out of the page's session too", () => {
+    for (const me of [ID(1), null]) {
+      const html = casePage({ testCase: drafted, me })
+      expect(textOf(html)).toContain(en('specs.tests.page.draftedByAgent'))
+      expect(html).not.toContain('data-case-chat')
+      expect(html).not.toContain('?chat=')
+    }
+  })
+
+  test('other agent and MCP cases keep their source as before', () => {
+    const viaMcp = casePage({ testCase: testCase({ source: 'mcp', sourceRef: 'Claude Code' }), me: ID(1) })
+    expect(textOf(viaMcp)).toContain(en('specs.tests.source.mcp', { client: 'Claude Code' }))
+    expect(viaMcp).not.toContain('data-case-drafted')
+    const agent = casePage({ testCase: testCase({ source: 'agent', sourceRef: null }), me: ID(1) })
+    expect(agent).toContain('data-case-source="agent"')
+    expect(agent).not.toContain('data-case-drafted')
+  })
+})

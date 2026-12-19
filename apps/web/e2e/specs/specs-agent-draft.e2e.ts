@@ -20,10 +20,19 @@
  *   Japanese with an emoji) reads both through `read_knowledge_file` as the tags under "Sources the person picked"
  *   say, and each suggestion's note lists the sources its text cites; a file of a project the Editor is not in, or a
  *   made-up one, answers 404 `source_not_found` naming its index, and nothing is queued.
+ * - GRN-6.2: Draft with agent opens its box; the Editor picks the two files in "Use these sources" by keyboard (a
+ *   search, a checkbox, Enter in the search starts nothing, fast typing past 200 characters keeps 200 and loops no
+ *   render), presses Draft, and the job reads both; the answer's
+ *   guesses become comment threads by the agent on the passages they quote (one that quotes nothing in the document
+ *   is left out), the status line says "Draft: Done, N suggestions, 2 guesses", and Open comments shows them. The box
+ *   passes axe and fits 320 px; with `specs.agent_job_sources` off the box has no picker.
  * - axe (WCAG 2.2 AA) with the Agent tab in Queued, Running, Done and Failed, and with the instruction box open; the
  *   status line is a polite live region; Tab reaches every button of the tab in the order they are drawn.
  * - With a real model (`realModel`, skipped without its key): Draft, Refine with an instruction and a poisoned document
  *   (it tells the agent to approve, write a file and accept) get suggestions only; the repository checkout stays clean.
+ * - SSK-2.2's criterion 3 with a real model: the team adds "Every requirement has a Terminology section" to the
+ *   project's Requirements writing rules; Draft with agent then suggests a Terminology section (the rule reached the
+ *   model inside the skill's tag). Prints one `[ssk-2.2]` line.
  * - A Viewer, a Commenter and the owner in Viewing mode see no Draft, Refine or Ask button (toolbar or selection menu;
  *   SAG-08's Analyze requirements shows in every mode to whoever may suggest), and the route answers the Viewer's
  *   and the Commenter's `POST …/agent-jobs` from the browser's console with 403.
@@ -37,13 +46,14 @@ import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import type { AgentJob, Suggestion } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
-import { editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -282,6 +292,8 @@ function handbookTurn(body: unknown, runs: Record<'draft' | 'refine', HandbookRu
 
 /** GRN-6.1: two notes a person picks as the sources of a draft (a fact each, cited with its section). */
 const SOURCES_SPEC = 'Lockout from the interviews'
+/** GRN-6.2: the spec of the draft whose answer reports guesses. */
+const GUESSES_SPEC = 'Lockout with guesses'
 const INTERVIEW = { name: 'interview-ops-lead.md', fact: 'After five failed sign-ins in a row the account is locked for fifteen minutes.' }
 const SUPPORT = { name: 'support-notes-日本語-🔐.md', fact: 'A locked person gets an email whose link unlocks the account at once.' }
 const noteText = (heading: string, section: string, fact: string) => `# ${heading}\n\n## ${section}\n\n${fact}\n`
@@ -315,9 +327,9 @@ interface SourcesRun {
  * person picked with the tool named under its tag, one call a turn, then answers with the document, citing each fact
  * it found in what the tools answered as `(Source: <title>, <section>)` (none it did not read).
  */
-function sourcesTurn(body: unknown, run: SourcesRun): { content?: string; toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }> } | undefined {
+function sourcesTurn(body: unknown, run: SourcesRun, options: { spec?: string; criteria?: string[]; after?: string } = {}): { content?: string; toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }> } | undefined {
   const job = jobAsked(body)
-  if (!job || job.spec !== SOURCES_SPEC) return undefined
+  if (!job || job.spec !== (options.spec ?? SOURCES_SPEC)) return undefined
   const prompt = lastUserText(body)
   run.prompt = prompt
   const org = /pass organisation "([^"]+)"/.exec(prompt)?.[1]
@@ -335,8 +347,9 @@ function sourcesTurn(body: unknown, run: SourcesRun): { content?: string; toolCa
   const criteria: string[] = []
   if (read.includes(INTERVIEW.fact)) criteria.push(`1. WHEN a person fails to sign in five times in a row THEN the system SHALL lock the account for fifteen minutes (Source: ${INTERVIEW.name}, Lockout)`)
   if (read.includes(SUPPORT.fact)) criteria.push(`2. WHEN an account is locked THEN the system SHALL email its owner a link that unlocks it at once (Source: ${SUPPORT.name}, Unlock)`)
+  criteria.push(...(options.criteria ?? []))
   return {
-    content: fenced(['# Requirements Document', '', '## Introduction', '', 'Sessions end after a period of inactivity.', '', '## Requirements', '', '### Requirement 1', '', '**User Story:** As an account owner, I want repeated failed sign-ins to lock my account and a way to unlock it, so that nobody guesses my password.', '', '#### Acceptance Criteria', '', ...(criteria.length > 0 ? criteria : ['1. WHEN a session is idle for 15 minutes THEN the system SHALL end it']), ''].join('\n')),
+    content: fenced(['# Requirements Document', '', '## Introduction', '', 'Sessions end after a period of inactivity.', '', '## Requirements', '', '### Requirement 1', '', '**User Story:** As an account owner, I want repeated failed sign-ins to lock my account and a way to unlock it, so that nobody guesses my password.', '', '#### Acceptance Criteria', '', ...(criteria.length > 0 ? criteria : ['1. WHEN a session is idle for 15 minutes THEN the system SHALL end it']), ''].join('\n')) + (options.after ?? ''),
   }
 }
 
@@ -400,9 +413,14 @@ test.describe('agent drafting with runner containers', () => {
     await expect.poll(() => asked.filter(a => a.spec.startsWith('Busy ')).length, { message: 'the three busy jobs reach the model', timeout: 180_000, intervals: [500] }).toBe(3)
     const coldStartMs = Date.now() - startedAt
 
-    // Draft with agent: the Agent tab opens on the job, Queued while the three others run
+    // Draft with agent: the Agent tab opens on its box (GRN-6.2), the instruction focused; Draft starts the job,
+    // Queued while the three others run
     await toolbarAction(editor, 'agent.draft').click()
     await expect(agentTab(editor)).toHaveAttribute('aria-selected', 'true')
+    await expect(panel(editor).locator('[data-agent-instruction="draft"]')).toBeVisible()
+    await expect(panel(editor).locator('#spec-agent-instruction')).toBeFocused()
+    await expect(panel(editor).locator('[data-agent-submit]')).toHaveText(en('specs.agent.instruction.submitDraft'))
+    await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(statusLine('Draft', en('specs.agent.status.queued')))
     await expect(status(editor)).toHaveAttribute('role', 'status')
     await expect(status(editor)).toHaveAttribute('aria-live', 'polite')
@@ -545,6 +563,7 @@ test.describe('agent drafting with runner containers', () => {
     await openDocument(editor, team, handbookSpec, 'requirements')
     const draftStarted = Date.now()
     await toolbarAction(editor, 'agent.draft').click()
+    await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(/Draft: Done, \d+ suggestions?/, { timeout: 300_000 })
     const draftMs = Date.now() - draftStarted
     const [draft] = await jobsOf(team, target.project.id, documentId)
@@ -680,6 +699,138 @@ test.describe('agent drafting with runner containers', () => {
     console.log(`[grn-6.1] draft with 2 sources: ${run.calls.length} tool calls, ${draft!.suggestionCount} suggestions, notes ${drafted.map(r => JSON.stringify(r.note)).join(', ')}`)
   })
 
+  test('GRN-6.2: Draft from its box with two files picked by keyboard; each guess of the answer is a comment by the agent on its passage, and the status line counts suggestions and guesses', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(480_000)
+    const run: SourcesRun = { prompt: '', picked: [], calls: [], results: [] }
+    // two guesses on words of the answer, and one on words that are nowhere in it (left out)
+    const guesses = [
+      { quote: 'older than 24 hours', text: 'Assumed an unlock link lasts 24 hours: neither source says how long. The operations lead can confirm.' },
+      { quote: 'five times in a row', text: 'Assumed the failed sign-ins are counted per account, not per device or per address.' },
+      { quote: 'a sentence that is nowhere in the document', text: 'This one has no passage.' },
+    ]
+    const after = `\n\`\`\`guesses\n${guesses.map(g => JSON.stringify(g)).join('\n')}\n\`\`\`\n`
+    const model = await scriptedModel(body => sourcesTurn(body, run, { spec: GUESSES_SPEC, criteria: ['3. WHEN an unlock link is older than 24 hours THEN the system SHALL refuse it'], after }), { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [EDITOR]: 'editor' }, 'GG')
+    const spec = await createSpec(team, target.project.id, { name: GUESSES_SPEC, type: 'feature' })
+    const documentId = spec.documents.find(d => d.kind === 'requirements')!.id
+    const guessSpec: EditorSpec = { project: target.project, spec, documents: Object.fromEntries(spec.documents.map(d => [d.kind, d.id])) }
+    await seedDocument(team, documentId, BEFORE)
+    const interview = await uploadNote(team, target.project.id, INTERVIEW.name, noteText('Interview with the operations lead', 'Lockout', INTERVIEW.fact))
+    const support = await uploadNote(team, target.project.id, SUPPORT.name, noteText('Support notes', 'Unlock', SUPPORT.fact))
+
+    const editor = team.people[EDITOR]!.page
+    await openDocument(editor, team, guessSpec, 'requirements')
+    await toolbarAction(editor, 'agent.draft').click()
+    const box = panel(editor).locator('[data-agent-instruction="draft"]')
+    await expect(box).toBeVisible()
+    await expect(box.locator('#spec-agent-instruction')).toBeFocused()
+    await expect(box).toContainText(en('specs.agent.instruction.labelDraft'))
+    const picker = box.locator('[data-agent-sources]')
+    // with no search, the project's Ready knowledge files
+    await expect(picker.locator('[data-agent-source-option]')).toHaveCount(2, { timeout: 15_000 })
+    await expectNoSeriousViolations(editor)
+
+    // by keyboard: Tab to the search, type, Tab to the file's checkbox, Space; Enter in the search sends nothing
+    await editor.keyboard.press('Tab')
+    await expect(picker.locator('[data-agent-sources-search]')).toBeFocused()
+    await editor.keyboard.type('interview')
+    await expect(picker.locator('[data-agent-source-option]')).toHaveCount(1)
+    await editor.keyboard.press('Enter')
+    await editor.keyboard.press('Tab')
+    await expect(picker.locator(`[data-agent-source-option="knowledgeFile:${interview}"]`)).toBeFocused()
+    await editor.keyboard.press('Space')
+    await expect(picker.locator('[data-agent-source-chip]')).toHaveCount(1)
+    await picker.locator('[data-agent-sources-search]').focus()
+    await editor.keyboard.press('ControlOrMeta+A')
+    await editor.keyboard.type('日本語')
+    await expect(picker.locator('[data-agent-source-option]')).toHaveCount(1)
+    await expect(picker.locator('[data-agent-source-option]')).toHaveAttribute('data-agent-source-option', `knowledgeFile:${support}`)
+    await editor.keyboard.press('Tab')
+    await editor.keyboard.press('Space')
+    await expect(picker.locator('[data-agent-source-chip]')).toHaveCount(2)
+    await expect(picker.locator('[data-agent-sources-picked]')).toHaveAttribute('aria-label', en('specs.agent.sources.pickedLabel_other', { count: 2 }))
+    // a chip's button takes its file away, and the checkbox gives it back
+    await picker.locator(`[data-agent-source-remove="knowledgeFile:${support}"]`).click()
+    await expect(picker.locator('[data-agent-source-chip]')).toHaveCount(1)
+    await picker.locator(`[data-agent-source-option="knowledgeFile:${support}"]`).check()
+    await expect(picker.locator('[data-agent-source-chip]')).toHaveCount(2)
+    expect(await jobsOf(team, target.project.id, documentId), 'Enter in the search starts no job').toEqual([])
+    // fast typing past the 200 characters the search takes: 200 kept, one answer for the last, no render loop (the
+    // page's console is checked when the test ends)
+    const search = picker.locator('[data-agent-sources-search]')
+    await search.fill('')
+    await search.pressSequentially('x'.repeat(250), { delay: 0 })
+    await expect(search).toHaveValue('x'.repeat(200))
+    await expect(picker.locator('[data-agent-sources-status]')).toHaveText(en('specs.agent.sources.noMatch'))
+    await search.fill('')
+    await expect(picker.locator('[data-agent-source-option]')).toHaveCount(2)
+    await expectNoSeriousViolations(editor)
+    // the box fits a phone's width, the long Japanese name with its emoji included
+    await editor.setViewportSize({ width: 320, height: 800 })
+    await box.scrollIntoViewIfNeeded()
+    expect(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await editor.screenshot({ path: test.info().outputPath('grn-6.2-draft-box-320.png') })
+    await editor.setViewportSize({ width: 1280, height: 900 })
+
+    // Draft, by keyboard from the last checkbox
+    await picker.locator(`[data-agent-source-option="knowledgeFile:${support}"]`).focus()
+    await editor.keyboard.press('Tab')
+    await expect(box.locator('[data-agent-submit]')).toBeFocused()
+    await editor.keyboard.press('Enter')
+    await expect(status(editor)).toHaveText(/^Draft: Done, \d+ suggestions?, 2 guesses$/, { timeout: 300_000 })
+    const [job] = await jobsOf(team, target.project.id, documentId)
+    expect(job).toMatchObject({ kind: 'draft', status: 'succeeded', guessCount: 2, requestedBy: team.people[EDITOR]!.userId })
+    expect(job!.sources!.map(s => s.id)).toEqual([interview, support])
+    await expect(status(editor)).toHaveText(
+      en('specs.agent.panel.statusDoneGuesses', {
+        kind: 'Draft',
+        status: en('specs.agent.status.succeeded'),
+        suggestions: en(job!.suggestionCount === 1 ? 'specs.agent.panel.suggestionCount_one' : 'specs.agent.panel.suggestionCount_other', { count: job!.suggestionCount }),
+        guesses: en('specs.agent.panel.guessCount_other', { count: 2 }),
+      }),
+    )
+    // the prompt asked for the guesses, and the job read both files as the Editor
+    expect(run.prompt).toContain('## Where you had to guess')
+    expect(run.calls.map(c => c.args.fileId)).toEqual([interview, support])
+
+    // AC2: a thread by the agent for the Editor on each passage it guessed, saying what it assumed
+    const { items: threads } = await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: {} })
+    expect(threads.map(t => t.anchor.type === 'range' ? t.anchor.quote.exact : null).sort()).toEqual(['five times in a row', 'older than 24 hours'])
+    for (const thread of threads) {
+      const first = thread.comments[0]!
+      expect(first).toMatchObject({ source: 'agent', authorUserId: team.people[EDITOR]!.userId })
+      expect(first.sourceRef).toMatchObject({ agentRunId: job!.id, model: job!.model })
+      expect(guesses.map(g => g.text)).toContain(first.body)
+    }
+    await expect(panel(editor).locator('[data-agent-guesses="2"]')).toContainText(en('specs.agent.panel.guesses_other', { count: 2 }))
+    await expectNoSeriousViolations(editor)
+    await panel(editor).locator('[data-agent-open-comments]').focus()
+    await editor.keyboard.press('Enter')
+    await expect(editor.locator('[data-side-panel-tab="comments"]')).toHaveAttribute('aria-selected', 'true')
+    await expect(editor.locator('[data-comment-thread-item]')).toHaveCount(2, { timeout: 15_000 })
+    await expect(editor.locator('[data-comments-list]')).toContainText(guesses[0]!.text)
+    await expect(editor.locator('[data-comments-list]')).toContainText(guesses[1]!.text)
+    await editor.screenshot({ path: test.info().outputPath('grn-6.2-guess-comments.png') })
+
+    // the kill switch of picked sources off: the box has no picker, and Draft still works without one
+    team.people[EDITOR]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/agent-jobs$/)
+    await setFlag('specs.agent_job_sources', '--deny-org', team.orgSlug)
+    try {
+      await expect(async () => {
+        await editor.reload()
+        await toolbarAction(editor, 'agent.draft').click()
+        await expect(panel(editor).locator('[data-agent-instruction="draft"]')).toBeVisible()
+        await expect(panel(editor).locator('[data-agent-sources]')).toHaveCount(0, { timeout: 3_000 })
+      }).toPass({ timeout: 90_000 })
+    } finally {
+      await setFlag('specs.agent_job_sources', '--remove-deny-org', team.orgSlug)
+    }
+    console.log(`[grn-6.2] draft with 2 picked sources: ${job!.suggestionCount} suggestions, ${job!.guessCount} guesses as comments of ${threads.length} threads`)
+  })
+
   test('KB-1.2: a real model asked to use the 80-page handbook reads it through read_knowledge_file and suggests its lockout rule', async ({ browser, specsTeam, realModel }) => {
     test.setTimeout(900_000)
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
@@ -741,6 +892,7 @@ test.describe('agent drafting with runner containers', () => {
 
     // Draft with agent, in the browser
     await toolbarAction(editor, 'agent.draft').click()
+    await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(new RegExp(`^Draft: (${en('specs.agent.status.queued')}|${en('specs.agent.status.dispatched')}|${en('specs.agent.status.running')})$`))
     const [asked] = await jobsOf(team, target.project.id, documentId)
     const drafted = await finalOf(asked!.id)
@@ -862,6 +1014,50 @@ test.describe('agent drafting with runner containers', () => {
     expect(suggestions.length, 'the design becomes suggestions').toBeGreaterThan(0)
     expect(suggestions.filter(x => x.status !== 'pending')).toEqual([])
     console.log(`[sag-07] real model ${realModel.provider} ${realModel.upstreamModel}: warm-up ${facts(warm)}; design ${facts(designed)}; ${snippets.length} snippets in the prompt (${snippets.map(x => `${x.path}:${x.lines}`).join(', ')}); ${suggestions.length} suggestions, all pending; design cites greet: ${suggestions.some(x => /greet/i.test(x.afterText))}`)
+  })
+
+  /**
+   * SSK-2.2 (story SSK-2's criterion 3) with a real model: a team's house rule in the project's Requirements writing
+   * rules reaches Draft with agent, and the draft follows it. The rule is the criterion's own sentence, added at the end
+   * of the skill's text before anyone opened it; the draft's suggestions hold a level-2 or level-3 Terminology heading.
+   */
+  test("SSK-2.2: a real model drafts a Terminology section once the team's requirements writing rules ask for one", async ({ browser, specsTeam, realModel }) => {
+    test.setTimeout(900_000)
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await shareConnection(team, realModel)
+    const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TE')
+    const documentId = target.documents.requirements!
+    await seedDocument(team, documentId, BEFORE)
+    const params = { orgId: team.orgId, projectId: target.project.id }
+    const rules = (await clientOf(team).call('specs.skills.list', { params })).items.find(s => s.source === 'writing-rules/requirements')!
+    expect(rules.rules).toEqual(['requirements.write'])
+    const RULE = 'Every requirement has a Terminology section.'
+    await seedDocument(team, rules.id, `${(await storedMarkdown(team, rules.id)).trimEnd()}\n\n## House rules\n\n- ${RULE}\n`)
+    await untilStored(team, rules.id, md => md.includes(RULE), 'the house rule')
+
+    const asked = (await clientOf(team, team.people[EDITOR]).call('specs.agentJobs.create', { params, body: { kind: 'draft', target: 'requirements', specId: target.spec.id } })).job
+    let job!: AgentJob
+    await expect.poll(async () => {
+      job = (await clientOf(team).call('specs.agentJobs.get', { params: { orgId: team.orgId, jobId: asked.id } })).job
+      return job.finishedAt !== null
+    }, { message: 'the draft ends', timeout: 600_000, intervals: [2_000] }).toBe(true)
+    const facts = `${job.status}${job.errorCode ? ` (${job.errorCode})` : ''}, ${job.suggestionCount} suggestions, ${job.inputTokens ?? '?'} in / ${job.outputTokens ?? '?'} out tokens, cost ${job.costUsd ?? '?'} USD`
+    expect(job, facts).toMatchObject({ status: 'succeeded' })
+    // the rule reached the model inside the writing rules skill's tag
+    const prompt = realModel.proxy.requests.map(r => lastUserText(r.body)).find(t => t.includes('# Specs agent job')) ?? ''
+    expect(prompt).toContain('<skill name="requirements-writing-rules"')
+    expect(prompt).toContain(RULE)
+    // and the draft follows it: accepted, the document has a Terminology heading with text under it (a suggestion's
+    // own text has no Markdown marks, so the stored document is what is read)
+    const drafted = await pending(team, documentId)
+    expect(drafted.length).toBeGreaterThan(0)
+    const before = await storedMarkdown(team, documentId)
+    for (const x of drafted) await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: x.id } })
+    const accepted = await untilStored(team, documentId, md => md !== before, 'the accepted draft')
+    const heading = /^#{1,6} +Terminology\b.*\n+(?!#)\S/m.exec(accepted)
+    await test.info().attach('accepted.md', { body: accepted, contentType: 'text/markdown' })
+    console.log(`[ssk-2.2] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; Terminology heading: ${heading ? JSON.stringify(heading[0].split('\n')[0]) : 'none'}`)
+    expect(heading, 'the drafted requirements have a Terminology section').not.toBeNull()
   })
 })
 

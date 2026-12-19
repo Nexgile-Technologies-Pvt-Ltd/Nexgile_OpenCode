@@ -130,7 +130,10 @@ describe('create', () => {
     expect((await w.call(P.viewer, 'GET', `${docs(projectId)}?kind=skill`)).body.items.map((d: { name: string }) => d.name)).toEqual([
       'agent-operating-guide',
       'design-writing-rules',
+      'draft-test-cases',
       'house-style',
+      'plan',
+      'quick-requirements-qa',
       'requirements-writing-rules',
       'review-a',
       'review-b',
@@ -150,7 +153,7 @@ describe('create', () => {
     const rows = await rowsOf(projectId)
     expect(rows.map((r) => r.name)).toEqual(['notes', 'triage', 'write-api-errors'])
     const triage = rows.find((r) => r.name === 'triage')!
-    expect(readSkillFrontMatter(triage.markdown)).toEqual({ name: 'triage', description: 'Sort feedback into themes', category: 'feedback', problem: null })
+    expect(readSkillFrontMatter(triage.markdown)).toEqual({ name: 'triage', description: 'Sort feedback into themes', category: 'feedback', rules: null, problem: null })
     expect(triage.markdown).toContain('license: MIT')
     expect(rows.find((r) => r.name === 'write-api-errors')!.markdown).toBe('---\nname: write-api-errors\ndescription: ""\ncategory: knowledge\n---\n\n# Write API errors\n\nUse the one error shape.\n')
     const events = await activity(projectId, 'specs.project_document.created')

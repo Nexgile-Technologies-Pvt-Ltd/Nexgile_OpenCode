@@ -5,6 +5,8 @@
  * for approval (else the first). A `?thread=` link (an inbox comment item, or a thread's **Copy link**) opens that
  * thread in SPC-05's Comments tab and scrolls to its text (`attachComments`).
  *
+ * DOC-1: the header names the features the spec changes (`SpecFeaturesField`), with Edit for Editors and above.
+ *
  * SPC-07's workflow bar sits above the documents (`SpecApprovalsBar`): one step per phase with what the person may do on
  * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
  * where the spec stands with each connected repository, Export, Import and Download spec.
@@ -23,12 +25,15 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
+import { forgetRecentHref } from '../home/recent'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { nameOf } from '../approvals/model'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
+import { SpecFeaturesField } from '../features/SpecFeaturesField'
+import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, specPath } from '../paths'
@@ -153,6 +158,12 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
     // the lock: an approval locks the document, a reopen unlocks it
     void loadDocument(true)
   }, [loadSpec, loadDocument])
+  // ACC-3: a spec or document that is gone leaves the project home's Continue where you left off (this browser's list)
+  const gone = spec.status === 'notFound' || doc.status === 'notFound'
+  const userId = session?.user.id ?? null
+  useEffect(() => {
+    if (gone && userId && typeof window !== 'undefined') forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, window.location.pathname)
+  }, [gone, userId, org.orgId, project.id])
 
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
@@ -162,83 +173,88 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title}>
       {spec.status === 'loading' && <SkeletonRows rows={6} label={t('specs.project.spec.loading')} />}
       {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
-      {ready && (
-        <div className="flex flex-col gap-4" data-spec-page={ready.slug}>
-          <dl className="flex flex-wrap gap-x-6 gap-y-1 text-label-sm">
-            <div className="flex gap-1.5">
-              <dt className="text-foreground/70">{t('specs.project.specs.columnType')}</dt>
-              <dd>{t(TYPE_KEYS[ready.type])}</dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt className="text-foreground/70">{t('specs.project.specs.columnFlow')}</dt>
-              <dd>
-                {t(flowWords(ready).flow)}
-                {flowWords(ready).designLevel && <> ({t(flowWords(ready).designLevel!)})</>}
-              </dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt className="text-foreground/70">{t('specs.project.specs.columnPhase')}</dt>
-              <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
-            </div>
-          </dl>
-          <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />
-          {session && (
-            <SpecApprovalsBar
-              client={client}
-              orgId={org.orgId}
-              projectId={project.id}
-              specId={ready.id}
-              userId={session.user.id}
-              hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
-              onChanged={afterApproval}
-            />
-          )}
-          {specDocumentKinds(ready).length === 0
-            ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
-            : (
-                <>
-                  <nav aria-label={t('specs.project.spec.documents')} className="border-b border-border">
-                    <ul className="-mb-px flex flex-wrap gap-1">
-                      {specDocumentKinds(ready).map(item => (
-                        <li key={item}>
-                          <ShellLink
-                            href={specPath(org.slug, project.key, ready.slug, item)}
-                            aria-current={item === kind ? 'page' : undefined}
-                            data-document-tab={item}
-                            className={`inline-block border-b-2 px-3 py-1.5 font-mono text-label-sm no-underline ${item === kind ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
-                          >
-                            {SPEC_DOC_FILE_NAMES[item]}
-                          </ShellLink>
-                        </li>
-                      ))}
-                    </ul>
-                  </nav>
-                  {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
-                  {doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
-                  {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
-                  {doc.status === 'ready' && session && (
-                    <div data-spec-document={doc.value.kind}>
-                      <SpecDocumentEditor
-                        key={doc.value.id}
-                        orgId={org.orgId}
-                        projectId={project.id}
-                        orgSlug={org.slug}
-                        projectKey={project.key}
-                        allowed={project.allowed}
-                        specId={ready.id}
-                        document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
-                        agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
-                        approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
-                        approvedBy={approvedBy}
-                        user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
-                        onRightsChanged={onRightsChanged}
-                      />
-                    </div>
-                  )}
-                </>
-              )}
-        </div>
-      )}
+      {/* DOC-2.2: the feature tree in the left rail, this spec marked under the features it changes */}
+      <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentSpecId={ready?.id ?? null}>
+        {ready && (
+          <div className="flex flex-col gap-4" data-spec-page={ready.slug}>
+            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-label-sm">
+              <div className="flex gap-1.5">
+                <dt className="text-foreground/70">{t('specs.project.specs.columnType')}</dt>
+                <dd>{t(TYPE_KEYS[ready.type])}</dd>
+              </div>
+              <div className="flex gap-1.5">
+                <dt className="text-foreground/70">{t('specs.project.specs.columnFlow')}</dt>
+                <dd>
+                  {t(flowWords(ready).flow)}
+                  {flowWords(ready).designLevel && <> ({t(flowWords(ready).designLevel!)})</>}
+                </dd>
+              </div>
+              <div className="flex gap-1.5">
+                <dt className="text-foreground/70">{t('specs.project.specs.columnPhase')}</dt>
+                <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
+              </div>
+              {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
+              <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
+            </dl>
+            <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />
+            {session && (
+              <SpecApprovalsBar
+                client={client}
+                orgId={org.orgId}
+                projectId={project.id}
+                specId={ready.id}
+                userId={session.user.id}
+                hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
+                onChanged={afterApproval}
+              />
+            )}
+            {specDocumentKinds(ready).length === 0
+              ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
+              : (
+                  <>
+                    <nav aria-label={t('specs.project.spec.documents')} className="border-b border-border">
+                      <ul className="-mb-px flex flex-wrap gap-1">
+                        {specDocumentKinds(ready).map(item => (
+                          <li key={item}>
+                            <ShellLink
+                              href={specPath(org.slug, project.key, ready.slug, item)}
+                              aria-current={item === kind ? 'page' : undefined}
+                              data-document-tab={item}
+                              className={`inline-block border-b-2 px-3 py-1.5 font-mono text-label-sm no-underline ${item === kind ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
+                            >
+                              {SPEC_DOC_FILE_NAMES[item]}
+                            </ShellLink>
+                          </li>
+                        ))}
+                      </ul>
+                    </nav>
+                    {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
+                    {doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
+                    {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
+                    {doc.status === 'ready' && session && (
+                      <div data-spec-document={doc.value.kind}>
+                        <SpecDocumentEditor
+                          key={doc.value.id}
+                          orgId={org.orgId}
+                          projectId={project.id}
+                          orgSlug={org.slug}
+                          projectKey={project.key}
+                          allowed={project.allowed}
+                          specId={ready.id}
+                          document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
+                          agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
+                          approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
+                          approvedBy={approvedBy}
+                          user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+                          onRightsChanged={onRightsChanged}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+          </div>
+        )}
+      </WithFeatureNavigator>
     </ProjectFrame>
   )
 }

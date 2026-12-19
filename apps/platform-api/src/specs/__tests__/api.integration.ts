@@ -400,6 +400,8 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.projects.getByKey': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/by-key/${s.key}`) },
   'specs.projects.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}`) },
+  // ACC-3.1's project home: whoever may view the project
+  'specs.projects.home': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/home`) },
   'specs.projects.update': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { name: 'Renamed' }) },
   'specs.projects.delete': { action: 'project.delete', ok: 202, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}`) },
   // SPJ-2: restore an archived project (the same right as archiving it); the archived projects each caller may restore
@@ -480,6 +482,8 @@ const MATRIX: Record<string, RouteCase> = {
     call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/register`, { id: Bun.randomUUIDv7(), kind: 'insert', anchor: { quote: { exact: 'Second anchor' } } }),
   },
   'specs.suggestions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/suggestions`) },
+  // EDT-2's review bar: the project's documents with pending suggestions, for whoever may view the project
+  'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
   'specs.suggestions.reject': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/reject`, { note: 'Not now' }) },
@@ -508,11 +512,13 @@ const MATRIX: Record<string, RouteCase> = {
   // SSK-3.1 built-in skills: Add built-in skill, Update and Keep mine on a fresh project, with a newer catalogue for the
   // call (the rest of their cases: src/specs/__tests__/builtin-skills.integration.ts)
   'specs.skills.builtinList': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/builtin`) },
+  // EDT-8: the ratings of the agent's threads per skill (the rest of their cases: comments.integration.ts)
+  'specs.skills.ratings': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/ratings`) },
   'specs.skills.addBuiltin': {
     action: 'spec.create',
     ok: 201,
     fresh: {},
-    call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin`, { source: 'builtin/plan' })),
+    call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin`, { source: 'builtin/test-phase-plan' })),
   },
   'specs.skills.updateBuiltin': {
     action: 'document.edit',
@@ -529,7 +535,7 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: async (s, who) => {
       const copy = await designRulesOf(s.projectId)
-      return withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${copy.id}/builtin/keep`, { version: 2 }))
+      return withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${copy.id}/builtin/keep`, { version: DESIGN_NEWER }))
     },
   },
   // SPC-09 system design documents and links (the rest of their cases: src/specs/design-docs/__tests__/design-docs.integration.ts)
@@ -556,6 +562,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.ofSpec': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/features`) },
   'specs.features.setForSpec': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/features`, { documentIds: [] }) },
   'specs.features.changes': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/changes`) },
+  'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
+  'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
+  'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
   'specs.agentJobs.create': {
     action: 'document.edit',
@@ -854,6 +863,15 @@ const MATRIX: Record<string, RouteCase> = {
     call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/templates/spec-requirements`, { markdown: '# {{title}}\n\n## Requirements\n' }),
   },
   'specs.templates.reset': { action: 'project.manage', ok: 204, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/templates/spec-requirements`) },
+  // GRN-9's writing standard: read by whoever may read the project's documents, saved by those who manage it. The save
+  // writes the default standard, so no later scene sees a changed one.
+  'specs.writingStandard.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/writing-standard`) },
+  'specs.writingStandard.put': {
+    action: 'project.manage',
+    ok: 200,
+    fresh: {},
+    call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/writing-standard`, { requirementIds: 'numbered', terminology: false, behaviourRules: false }),
+  },
   'specs.orgTemplates.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-templates`) },
   'specs.orgTemplates.get': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-templates/spec-design`) },
   'specs.orgTemplates.put': { action: 'org.manage', ok: 200, call: (_s, who) => api(who, 'PUT', `${org()}/spec-templates/spec-design`, { markdown: '# {{title}}\n\n## Design\n' }) },
@@ -939,21 +957,24 @@ async function anExport(s: Scene): Promise<string> {
 }
 
 /** The document's current revision (a restore names the one the person saw). */
+/** The design writing rules' version one above the shipped one (SSK-2.2 shipped 2). */
+const DESIGN_NEWER = BUILTIN_SKILLS.find((skill) => skill.source === 'writing-rules/design')!.version + 1
 /**
- * SSK-3.1: the shipped catalogue with the design writing rules at version 2 and a skill `builtin/plan` no project has
- * yet, for the length of one call: what Update, Keep mine and Add built-in skill need to answer 200 and 201.
+ * SSK-3.1: the shipped catalogue with the design writing rules one version newer ({@link DESIGN_NEWER}) and a skill
+ * of the test's own, `builtin/test-phase-plan`, no project has yet, for the length of one call: what Update, Keep mine
+ * and Add built-in skill need to answer 200 and 201.
  */
 const NEWER_BUILTINS: readonly BuiltinSkill[] = [
-  ...BUILTIN_SKILLS.map((skill) => (skill.source === 'writing-rules/design' ? { ...skill, version: 2 } : skill)),
+  ...BUILTIN_SKILLS.map((skill) => (skill.source === 'writing-rules/design' ? { ...skill, version: DESIGN_NEWER } : skill)),
   {
-    source: 'builtin/plan',
-    name: 'plan',
-    title: 'Plan',
+    source: 'builtin/test-phase-plan',
+    name: 'test-phase-plan',
+    title: 'Test phase plan',
     description: 'Use when the team asks for a plan of the next phase.',
     category: 'work_items',
     version: 1,
     protected: false,
-    markdown: '---\nname: plan\ndescription: "Use when the team asks for a plan of the next phase."\ncategory: work_items\n---\n\n# Plan\n\nPlan the next phase in steps.\n',
+    markdown: '---\nname: test-phase-plan\ndescription: "Use when the team asks for a plan of the next phase."\ncategory: work_items\n---\n\n# Test phase plan\n\nPlan the next phase in steps.\n',
   },
 ]
 async function withNewerBuiltins(call: () => Promise<Answer>): Promise<Answer> {
@@ -1602,7 +1623,10 @@ describe('pagination', () => {
 
 describe('limits', () => {
   test('each limit answers 422 limit_reached naming it one item past it, and counts specs_limit_reached_total', async () => {
-    const small: SpecsLimits = { maxProjectsPerOrg: 2, maxMembersPerProject: 2, maxSpecsPerProject: 2, maxDocumentsPerProject: 10, maxDocumentBytes: 524_288, maxTitleChars: 20 }
+    // A project starts with a copy of each built-in skill (SSK-3: the three writing rules of SSK-2 among them), and a spec
+    // has three documents: the limit leaves room for two specs and not a third.
+    const maxDocs = BUILTIN_SKILLS.length + 2 * 3
+    const small: SpecsLimits = { maxProjectsPerOrg: 2, maxMembersPerProject: 2, maxSpecsPerProject: 2, maxDocumentsPerProject: maxDocs, maxDocumentBytes: 524_288, maxTitleChars: 20 }
     const app = w.app({ config: { specs: small } })
     // A fresh organisation, so the project limit counts only this test's projects.
     const owner = await w.signIn(`spc-limits-${Date.now().toString(36)}@a.test`)
@@ -1619,20 +1643,20 @@ describe('limits', () => {
     await addMember(w, orgId, P.editor, 'editor')
     expect((await api(owner, 'PUT', `${org(orgId)}/spec-projects/${p1.body.id}/members/${P.viewer.userId}`, { role: 'viewer' }, undefined, app)).status).toBe(200)
     expect((await api(owner, 'PUT', `${org(orgId)}/spec-projects/${p1.body.id}/members/${P.editor.userId}`, { role: 'viewer' }, undefined, app)).body.error.details).toEqual({ limit: 'members_per_project', max: 2 })
-    // specs: two; documents: ten (the project's three writing-rules skills (SSK-2) and two specs of three make nine, so
-    // a third spec is one document set past it)
+    // specs: two; documents: maxDocs (the project's skills and two specs of three fill it, so a third spec is one document
+    // set past it)
     const specs = (name: string) => api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name, type: 'feature' }, undefined, app)
     expect((await specs('One')).status).toBe(201)
     expect((await specs('Two')).status).toBe(201)
     expect((await specs('Three')).body.error.details).toEqual({ limit: 'specs_per_project', max: 2 })
-    const docsApp = w.app({ config: { specs: { ...small, maxSpecsPerProject: 10, maxDocumentsPerProject: 10 } } })
-    expect((await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'Three', type: 'feature' }, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: 10 })
+    const docsApp = w.app({ config: { specs: { ...small, maxSpecsPerProject: 10, maxDocumentsPerProject: maxDocs } } })
+    expect((await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'Three', type: 'feature' }, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: maxDocs })
     // A deleted spec's documents do not count: deleting one makes room again.
     const listed = await api(owner, 'GET', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, undefined, undefined, app)
     expect((await api(owner, 'DELETE', `${org(orgId)}/specs/${listed.body.items[0].id}`, undefined, undefined, app)).status).toBe(204)
     expect((await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'Three', type: 'feature' }, undefined, docsApp)).status).toBe(201)
     // and restoring it would pass the limit again
-    expect((await api(owner, 'POST', `${org(orgId)}/specs/${listed.body.items[0].id}/restore`, undefined, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: 10 })
+    expect((await api(owner, 'POST', `${org(orgId)}/specs/${listed.body.items[0].id}/restore`, undefined, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: maxDocs })
     // titles: 20 characters (a 21-character name or title is one past it)
     const longName = await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'x'.repeat(21), type: 'feature' }, undefined, docsApp)
     expect(longName.body.error.details).toEqual({ limit: 'title_chars', max: 20 })

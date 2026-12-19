@@ -8,7 +8,8 @@
  * - `nextRunAs`: who runs an automation and with which restrictions after an edit, and who must press Take over.
  * - `automationState`: active, disabled, paused, or paused with the whole organisation.
  * - `scheduleProblem` and `nextRunTime`: a schedule's cron (5 fields, through croner) and timezone (an IANA name), and when
- *   a schedule or once trigger fires next.
+ *   a schedule or once trigger fires next; `nextRunTimeOf` and `dueTriggers` do the same for an automation's one to five
+ *   triggers (AUTO-3).
  * - `loopGuardTrips`: the loop guard (step 4), an event the automation made itself or a chain at the desktop's depth.
  */
 import {
@@ -234,6 +235,29 @@ export function nextRunTime(trigger: AutomationTrigger, after: Date): Date | nul
     nextRunMemo.set(key, next)
   }
   return next === null ? null : new Date(next)
+}
+
+/** AUTO-3: when the soonest of an automation's schedule and once triggers fires next after `after` (null: none will). Pure. */
+export function nextRunTimeOf(triggers: readonly AutomationTrigger[], after: Date): Date | null {
+  let soonest: Date | null = null
+  for (const t of triggers) {
+    const at = nextRunTime(t, after)
+    if (at && (!soonest || at.getTime() < soonest.getTime())) soonest = at
+  }
+  return soonest
+}
+
+/**
+ * AUTO-3: the indexes of the schedule and once triggers that fire at `due` (a time `nextRunTimeOf` gave): one run is
+ * made for them all, and its summary names the first. Empty when none fires then (the triggers changed since). Pure.
+ */
+export function dueTriggers(triggers: readonly AutomationTrigger[], due: Date): number[] {
+  const before = new Date(due.getTime() - 1)
+  const out: number[] = []
+  triggers.forEach((t, i) => {
+    if (nextRunTime(t, before)?.getTime() === due.getTime()) out.push(i)
+  })
+  return out
 }
 
 /**

@@ -14,6 +14,7 @@ import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
 import { firstChars, selectionQuote } from '../model'
 import { scrollToCitedHeading } from './AskAgentPanel'
 import { useAgentContext, type AgentTarget } from './drawer-state'
+import { documentSkillCategories } from './skill-menu'
 
 /** How much of the passage the chip shows. */
 export const CHIP_QUOTE_CHARS = 80
@@ -23,14 +24,23 @@ export interface HeadingDoc {
   descendants(f: (node: { type: { name: string }; textContent: string }, pos: number) => boolean | void): void
 }
 
-/** The slug of the last heading that starts at or before `pos`, or null (none, or none with a slug). */
+/**
+ * The slug of the last heading that starts at or before `pos` and that a citation leads to, or null (none, or none with
+ * a slug). A citation's `#<slug>` goes to the first heading with that slug (`cited-heading.ts`), so under a heading whose
+ * slug an earlier one has (each requirement's "Acceptance Criteria" after the first) it is the nearest heading above
+ * that is the first with its slug, such as the requirement's own (AGT-1: the answer cites the passage selected).
+ */
 export function headingSlugBefore(doc: HeadingDoc, pos: number): string | null {
+  const seen = new Set<string>()
   let slug: string | null = null
   doc.descendants((node, at) => {
     if (at > pos) return false
     if (node.type.name !== 'heading') return true
     const s = agentChatHeadingSlug(node.textContent)
-    if (s) slug = s
+    if (s && !seen.has(s)) {
+      seen.add(s)
+      slug = s
+    }
     return false
   })
   return slug
@@ -46,18 +56,21 @@ export function chipQuote(exact: string): string {
 export interface EditorTargetInput {
   documentId: string
   title: string
+  /** AGT-3.2: the document's kind, whose skills the drawer suggests (a requirements document's, a design's…). */
+  kind?: string
   editor: Editor | null
   selection: { from: number; to: number; text: string } | null
 }
 
 /** The editor's target as the drawer reads it (null-free: the document is always there). */
 export function editorAgentTarget(input: EditorTargetInput, live: { current: Editor | null }): AgentTarget {
-  const { documentId, title, editor, selection } = input
+  const { documentId, title, editor, selection, kind } = input
   const quoted = editor && !editor.isDestroyed && selection && selection.from !== selection.to ? selectionQuote(editor.state.doc, selection) : null
   const context: AgentChatMessageContext = { kind: 'document', documentId, ...(quoted?.ok ? { selection: quoted.selection } : {}) }
   return {
     context,
     label: title,
+    ...(kind !== undefined ? { skills: documentSkillCategories(kind) } : {}),
     ...(quoted?.ok ? { quote: chipQuote(quoted.selection.exact) } : {}),
     ...(quoted && !quoted.ok && quoted.reason === 'tooLong' ? { quoteTooLong: true } : {}),
     contextNow: () => {
@@ -74,14 +87,14 @@ export function editorAgentTarget(input: EditorTargetInput, live: { current: Edi
 export function useEditorAgentContext(input: EditorTargetInput): void {
   const live = useRef<Editor | null>(input.editor)
   live.current = input.editor
-  const { documentId, title, editor } = input
+  const { documentId, title, editor, kind } = input
   // the passage is read again when the selection moves or its text changes
   const from = input.selection?.from ?? null
   const to = input.selection?.to ?? null
   const text = input.selection?.text ?? ''
   const target = useMemo(
-    () => editorAgentTarget({ documentId, title, editor, selection: from === null || to === null ? null : { from, to, text } }, live),
-    [documentId, title, editor, from, to, text],
+    () => editorAgentTarget({ documentId, title, editor, selection: from === null || to === null ? null : { from, to, text }, ...(kind !== undefined ? { kind } : {}) }, live),
+    [documentId, title, editor, from, to, text, kind],
   )
   useAgentContext(target)
 }

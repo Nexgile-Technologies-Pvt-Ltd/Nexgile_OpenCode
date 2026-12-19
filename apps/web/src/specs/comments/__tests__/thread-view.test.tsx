@@ -138,6 +138,39 @@ describe('a thread', () => {
     expect(viewer).not.toContain('data-comment-resolve=""')
   })
 
+  test("EDT-8: a thread an agent started is resolved with Useful, Not useful or Skip; a person's thread with Resolve; a resolved one says its rating", () => {
+    const byAgent = thread({ byAgent: true, comments: [comment({ source: 'agent', sourceRef: { agentChatId: 'c1', agentChatMessageId: 'm1' } })] })
+    const agent = render(createElement(ThreadView, props({ thread: byAgent })))
+    expect(agent).toMatch(/role="group" aria-labelledby="[^"]+"[^>]*data-comment-rate=""/)
+    expect(textOf(agent)).toContain("Resolve. Was the agent's comment useful?")
+    expect(agent).toMatch(/aria-label="Useful: resolve and rate the agent&#x27;s comment useful" data-comment-resolve-rating="up"/)
+    expect(agent).toMatch(/aria-label="Not useful: resolve and rate the agent&#x27;s comment not useful" data-comment-resolve-rating="down"/)
+    // Skip resolves without a rating (the same hook as Resolve)
+    expect(agent).toMatch(/aria-label="Skip: resolve without a rating" data-comment-resolve=""/)
+    expect(textOf(agent)).not.toMatch(/\bResolve\b(?!\. Was)/)
+    // the marks are not read out
+    expect(agent).toContain('<span aria-hidden="true">👍</span>')
+    // a person's thread: Resolve only
+    const person = render(createElement(ThreadView, props()))
+    expect(person).not.toContain('data-comment-rate')
+    expect(person).toContain('data-comment-resolve=""')
+    // nobody who may not resolve it sees the choices; a busy thread's are disabled
+    expect(render(createElement(ThreadView, props({ thread: byAgent, userId: BEN })))).not.toContain('data-comment-rate')
+    expect(render(createElement(ThreadView, props({ thread: byAgent, busy: true })))).toMatch(/disabled=""[^>]*data-comment-resolve-rating="up"/)
+    // resolved: the rating and who gave it; a deleted account reads "Deleted user"; reopened, it is still said
+    const resolved = { ...byAgent, status: 'resolved' as const, resolvedBy: ANA, resolvedByName: 'Ana Silva', resolvedAt: '2026-12-02T11:00:00.000Z' }
+    const up = render(createElement(ThreadView, props({ thread: { ...resolved, agentRating: 'up', ratedBy: BEN, ratedByName: 'Ben Okafor', ratedAt: '2026-12-02T11:00:00.000Z' } })))
+    expect(up).toMatch(/data-comment-rating="up"><span aria-hidden="true">👍<\/span> Rated useful by Ben Okafor<\/p>/)
+    expect(up).not.toContain('data-comment-rate=')
+    const down = render(createElement(ThreadView, props({ thread: { ...resolved, agentRating: 'down', ratedBy: null, ratedByName: null, ratedAt: '2026-12-02T11:00:00.000Z' } })))
+    expect(textOf(down)).toContain('Rated not useful by Deleted user')
+    const reopened = render(createElement(ThreadView, props({ thread: { ...byAgent, agentRating: 'down', ratedBy: BEN, ratedByName: 'Ben Okafor', ratedAt: '2026-12-02T11:00:00.000Z' } })))
+    expect(textOf(reopened)).toContain('Rated not useful by Ben Okafor')
+    expect(reopened).toContain('data-comment-rate=""')
+    // skipped: no line
+    expect(render(createElement(ThreadView, props({ thread: resolved })))).not.toContain('data-comment-rating')
+  })
+
   test('a resolved thread says who resolved it and offers Reopen; a reply may reopen it', () => {
     const markup = render(createElement(ThreadView, props({ thread: thread({ status: 'resolved', resolvedBy: BEN, resolvedByName: 'Ben Ortiz', resolvedAt: '2026-12-02T11:00:00.000Z' }) })))
     expect(markup).toContain('data-comment-status="resolved"')

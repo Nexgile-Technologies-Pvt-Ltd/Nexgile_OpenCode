@@ -3,19 +3,35 @@
  * not end `done`. Every refusal has its sentence under `specs.agent.chat.errors.*` (step 11), or SAG-01's agent words
  * where they mean the same (the runner, the network, the session).
  */
-import { ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
-import { codeOf, detailString, isHandledBySession, statusOf } from '../../../shell/errors'
+import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
+import { codeOf, detailString, invalidFields, isHandledBySession, statusOf } from '../../../shell/errors'
 import { agentProblem, type AgentProblem } from '../model'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
 const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required', 'questions_closed'] as const
 
+/**
+ * AGT-7: a model the chat may no longer name (the organisation's Allowed models or its shared connections changed
+ * since the list was read), or choosing a model turned off; null for any other refusal.
+ */
+export function modelProblem(error: unknown): AgentProblem | null {
+  const code = codeOf(error)
+  if (code === 'validation_failed' && invalidFields(error).includes('model')) return { key: 'specs.agent.chat.model.notAllowed' }
+  if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_chat_models') return { key: 'specs.agent.chat.model.off' }
+  return null
+}
+
 /** The sentence of a refused chat request (start, send, cancel, delete, apply). */
 export function chatProblem(error: unknown): AgentProblem {
   if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
+  const model = modelProblem(error)
+  if (model) return model
   const code = codeOf(error)
   if (code && (CHAT_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CHAT_CODES)[number]].i18nKey }
+  // AGT-3.2: skills turned off, or the skill chosen gone (deleted, or no longer theirs to read)
+  if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_chat_skills') return { key: 'specs.agent.chat.errors.skillsOff' }
   if (code === 'feature_disabled') return { key: 'specs.agent.chat.errors.featureDisabled' }
+  if (code === 'not_found' && detailString(error, 'reason') === 'skill_not_found') return { key: 'specs.agent.chat.errors.skillGone' }
   // AGT-1: what the question was about (the drawer's chip) was deleted meanwhile, or the person lost access to it
   if (code === 'not_found' && detailString(error, 'reason') === 'context_not_found') return { key: 'specs.agent.chat.errors.contextGone' }
   // the organisation's agent cost of the day, shared with agent jobs
@@ -49,8 +65,24 @@ export function openProblem(error: unknown): AgentProblem {
   return chatProblem(error)
 }
 
+/**
+ * AGT-5: the sentence of a refused Rename, Pin, Archive or Download (and AGT-7's change of model): the pinned chats'
+ * limit, a model or a title the platform did not take, a chat deleted meanwhile (another tab), or what any chat call
+ * says.
+ */
+export function historyProblem(error: unknown): AgentProblem {
+  if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
+  const model = modelProblem(error)
+  if (model) return model
+  const code = codeOf(error)
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'pinned_chats') return { key: 'specs.agent.chat.history.errors.pinLimit', values: { max: AGENT_CHAT_LIMITS.pinnedChats } }
+  if (code === 'validation_failed') return { key: 'specs.agent.chat.history.errors.title', values: { max: AGENT_CHAT_LIMITS.titleChars } }
+  if (code === 'not_found' || statusOf(error) === 404) return { key: 'specs.agent.chat.errors.chatGone' }
+  return chatProblem(error)
+}
+
 /** Refusals of an apply whose registry sentence fits as it is. */
-const APPLY_REGISTRY_CODES = ['anchor_not_found', 'work_item_linked'] as const
+const APPLY_REGISTRY_CODES = ['anchor_not_found', 'work_item_linked', 'limit_reached'] as const
 
 /**
  * AGT-2.2: the sentence of a refused apply. It names what the change itself ran into (the person's role, something
@@ -68,7 +100,7 @@ export function applyProblem(error: unknown): AgentProblem {
   if (code === 'name_taken') return { key: 'specs.agent.chat.errors.nameTaken' }
   if (code === 'forbidden' || status === 403) return { key: 'specs.agent.chat.errors.applyForbidden' }
   if (code === 'not_found' || status === 404) return { key: 'specs.agent.chat.errors.applyGone' }
-  if (code === 'validation_failed' || code === 'dependency_cycle' || code === 'conflict') return { key: 'specs.agent.chat.errors.applyInvalid' }
+  if (code === 'validation_failed' || code === 'dependency_cycle' || code === 'conflict' || code === 'invalid_test_case') return { key: 'specs.agent.chat.errors.applyInvalid' }
   return chatProblem(error)
 }
 

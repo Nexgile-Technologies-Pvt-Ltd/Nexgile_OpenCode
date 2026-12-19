@@ -1,17 +1,19 @@
 /**
- * GRN-1.1: the progress of a guided workflow of the Specs agent in a project (GRN-1's Get started), one
+ * GRN-1.1: the progress of a guided workflow of the Specs agent in a project (GRN-1's Get started; BRN-1.1 adds
+ * Reverse engineering's, `reverse_engineering`, migration 0129), one
  * `spec_workflow_runs` row per project and workflow (migration 0120), so that a later chat resumes it. The Ask the
  * agent chat reads it with `get_workflow_state` and replaces it with `set_workflow_state`
  * (mcp/tools/workflow-state.ts); both need the person's right to suggest in the project (`document.suggest`:
  * Commenters and above), as the workflow writes only suggestions and proposals.
  *
  * A save replaces the state whole and keeps who started the run and when; the last save wins. The state is
- * `WorkflowState` (`@nexgile/platform-client/schemas/specs-workflows`; checked before it is stored, at most 16 KB):
+ * the workflow's own `WORKFLOW_STATE_SCHEMAS` entry (`@nexgile/platform-client/schemas/specs-workflows`; checked
+ * before it is stored, at most 16 KB):
  * names a person or the agent chose and step names, never a document's text. Nothing is written in the activity or the audit log: the run
  * changes no document, and every document change of the workflow is a suggestion or a proposal with its own record.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WorkflowState, type SpecAgentWorkflow, type SpecAgentWorkflowRun } from '@nexgile/platform-client/schemas/specs-workflows'
+import { WORKFLOW_STATE_SCHEMAS, type SpecAgentWorkflow, type SpecAgentWorkflowRun, type WorkflowState } from '@nexgile/platform-client/schemas/specs-workflows'
 
 interface RunRow {
   state: unknown
@@ -27,7 +29,7 @@ const person = (id: string | null, name: string | null) => (id === null ? null :
 
 function runOf(workflow: SpecAgentWorkflow, row: RunRow): SpecAgentWorkflowRun {
   // a stored state this release cannot read (written by a later one) is answered as it is stored
-  const parsed = WorkflowState.safeParse(row.state)
+  const parsed = WORKFLOW_STATE_SCHEMAS[workflow].safeParse(row.state)
   return {
     workflow,
     state: (parsed.success ? parsed.data : row.state) as SpecAgentWorkflowRun['state'],
@@ -52,7 +54,8 @@ export async function readWorkflowRun(tx: OrgTx, projectId: string, workflow: Sp
 
 /** Saves `state` as the project's run of `workflow` (the first save starts it), and answers the run. */
 export async function saveWorkflowRun(tx: OrgTx, projectId: string, workflow: SpecAgentWorkflow, state: WorkflowState, userId: string): Promise<SpecAgentWorkflowRun> {
-  const checked = WorkflowState.parse(state)
+  // the workflow's own state (BRN-1.1: Get started's and Reverse engineering's differ)
+  const checked = WORKFLOW_STATE_SCHEMAS[workflow].parse(state)
   await tx.named('specs.workflow_runs.save')`
     insert into spec_workflow_runs (org_id, project_id, workflow, state, started_by, updated_by)
     values (${tx.orgId}, ${projectId}, ${workflow}, ${JSON.stringify(checked)}::text::jsonb, ${userId}, ${userId})

@@ -62,7 +62,8 @@ export async function uploadKnowledgeFiles(
   deps: KnowledgeUploadDeps,
   scope: KnowledgeScope,
   files: readonly PickedFile[],
-  options: { onProgress?: (progress: KnowledgeUploadProgress) => void; signal?: AbortSignal } = {},
+  /** KB-2: `folderId`, the folder new files go in (a new version keeps its file's). */
+  options: { onProgress?: (progress: KnowledgeUploadProgress) => void; signal?: AbortSignal; folderId?: string | null } = {},
 ): Promise<KnowledgeFile[]> {
   checkPick(files)
   const hash = deps.hash ?? ((file: UploadFile) => hashInWorker(file))
@@ -73,6 +74,7 @@ export async function uploadKnowledgeFiles(
   for (const file of files) sha256.push(await hash(file))
   const body = {
     files: files.map((file, i) => ({ name: file.name.trim(), contentType: knowledgeContentTypeOf(file)!, sizeBytes: file.size, sha256: sha256[i]! })),
+    ...(options.folderId ? { folderId: options.folderId } : {}),
   }
   const idempotencyKey = (deps.newKey ?? createIdempotencyKey)()
   const answer: KnowledgeUploadResult =

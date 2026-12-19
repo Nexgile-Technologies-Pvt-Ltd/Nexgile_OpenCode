@@ -7,27 +7,54 @@
  * webhook action) are shown to everyone but only a project Admin or Owner changes them (`canSetRisky`); the form says
  * that widening them asks the run-as person to press Take over again. A webhook header can name an organisation
  * secret instead of a value: the secret's value is never shown or typed here.
+ *
+ * AUTO-1.3: an agent prompt action has its instructions (with a count of their characters: over the limit is named
+ * under the field, never cut), the project skill they follow (one the project no longer has stays chosen and says so),
+ * and the tool table: each of the project agent's Specs tools, reads then writes, set to Allow, Confirm or Deny (a
+ * radio group per tool, named by the tool).
  */
 import { useId, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AUTOMATION_DOCUMENT_KINDS, AUTOMATION_LIMITS, AUTOMATION_TRIGGER_TYPES, AUTOMATION_WORK_ITEM_STATUSES, type AutomationActionType } from '@nexgile/platform-client'
+import {
+  AGENT_PROMPT_READ_TOOL_NAMES,
+  AGENT_PROMPT_TOOL_POLICIES,
+  AGENT_PROMPT_WRITE_TOOL_NAMES,
+  AUTOMATION_DOCUMENT_KINDS,
+  AUTOMATION_LIMITS,
+  AUTOMATION_TESTS_TRIGGER_TYPES,
+  AUTOMATION_TRIGGER_TYPES,
+  AUTOMATION_WORK_ITEM_STATUSES,
+  type AgentPromptToolPolicy,
+  type AutomationActionType,
+} from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import {
   ACTION_TYPE_KEYS,
   AUTOMATABLE_JOB_KINDS,
+  charCount,
   DOCUMENT_KIND_KEYS,
   FIELD_LABEL_KEYS,
-  hasTriggerWorkItem,
+  isTestsTrigger,
   JOB_KIND_KEYS,
   JOB_TARGET_KEYS,
   JOB_TARGETS,
   MODE_KEYS,
   PERMISSION_MODES,
+  TOOL_POLICY_KEYS,
+  toolsDraftOf,
+  toolWords,
   TRIGGER_TYPE_KEYS,
+  draftHasTestsTrigger,
+  draftHasTriggerWorkItem,
+  fieldKeyParts,
+  TRIGGER_FIELDS,
   type AutomationDraft,
-  type DraftField,
+  type FieldKey,
   type HeaderDraft,
+  type TriggerDraft,
+  type TriggerField,
 } from './model'
 
 export interface FormPerson {
@@ -38,18 +65,25 @@ export interface FormPerson {
 export interface AutomationFormProps {
   draft: AutomationDraft
   onChange(patch: Partial<AutomationDraft>): void
-  /** The fields with a problem (the first one is focused by the page). */
-  fields: readonly DraftField[]
+  /** The fields with a problem (the first one is focused by the page; AUTO-3: `triggers.<n>.<field>` for another trigger's). */
+  fields: readonly FieldKey[]
   canManage: boolean
   canSetRisky: boolean
   members: readonly FormPerson[]
   specs: readonly { id: string; title: string }[]
   /** The project's repositories (`gitRepositoryId`, `fullName`). */
   repositories: readonly { id: string; fullName: string }[]
+  /** AUTO-1.3: the project's skills an agent prompt may follow (null while they are read, or when they could not be). */
+  skills?: readonly { name: string; title: string }[] | null
+  /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
+  toolProblem?: string | null
   busy: boolean
   isNew: boolean
   onSubmit(): void
   onCancel(): void
+  /** AUTO-3: add a trigger (up to `AUTOMATION_LIMITS.triggers`), or remove another trigger (`index` in `moreTriggers`). */
+  onAddTrigger?(): void
+  onRemoveTrigger?(index: number): void
 }
 
 const INPUT = 'rounded-md border bg-background px-3 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
@@ -129,13 +163,153 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
   )
 }
 
-export function AutomationForm(p: AutomationFormProps) {
+/** AUTO-1.3: the tool table: reads, then writes; each tool a radio group (Allow, Confirm, Deny) named by the tool. */
+function ToolTable({ id, tools, onChange, disabled, error, badTool }: { id: string; tools: Readonly<Record<string, AgentPromptToolPolicy>>; onChange(v: Record<string, AgentPromptToolPolicy>): void; disabled: boolean; error: string | null; badTool: string | null }) {
   const { t } = useTranslation()
+  const groups = [
+    { key: 'reads', title: t('specs.automations.editor.agentToolsReads'), names: AGENT_PROMPT_READ_TOOL_NAMES },
+    { key: 'writes', title: t('specs.automations.editor.agentToolsWrites'), names: AGENT_PROMPT_WRITE_TOOL_NAMES },
+  ] as const
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2" tabIndex={-1} aria-describedby={described(id, true, Boolean(error))} data-automation-field="agentTools">
+      <legend className="text-label-sm font-medium">{t('specs.automations.editor.agentTools')}</legend>
+      <FieldText id={id} hint={t('specs.automations.editor.agentToolsHint')} error={error} />
+      {groups.map((g) => (
+        <div key={g.key} className="flex min-w-0 flex-col rounded-md border border-border" data-agent-tools-group={g.key}>
+          <p className="border-b border-border px-3 py-1.5 text-label-sm font-semibold">{g.title}</p>
+          <ul className="divide-y divide-border">
+            {g.names.map((tool) => {
+              const bad = tool === badTool
+              return (
+                <li key={tool} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 ${bad ? 'bg-destructive/5' : ''}`} data-agent-tool={tool} data-agent-tool-policy={tools[tool]}>
+                  <span id={`${id}-${tool}`} className="flex min-w-0 flex-col">
+                    <span className="text-label-sm">{toolWords(tool, t)}</span>
+                    <code className="break-all text-label-xs text-foreground/60">{tool}</code>
+                  </span>
+                  <span role="radiogroup" aria-labelledby={`${id}-${tool}`} aria-invalid={bad ? true : undefined} className="flex flex-wrap gap-x-3 gap-y-1">
+                    {AGENT_PROMPT_TOOL_POLICIES.map((policy) => (
+                      <label key={policy} className="flex items-center gap-1.5 text-label-sm">
+                        <input type="radio" name={`${id}-${tool}`} value={policy} checked={tools[tool] === policy} disabled={disabled} onChange={() => onChange({ ...tools, [tool]: policy })} data-agent-tool-option={policy} />
+                        {t(TOOL_POLICY_KEYS[policy])}
+                      </label>
+                    ))}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ))}
+      <SecondaryButton className="self-start" disabled={disabled} onClick={() => onChange(toolsDraftOf(null))} data-agent-tools-defaults="">
+        {t('specs.automations.editor.agentToolsDefaults')}
+      </SecondaryButton>
+    </fieldset>
+  )
+}
+
+/**
+ * AUTO-3: one trigger's fields (its type and settings). The first trigger's fields carry their own names
+ * (`data-automation-field="cron"`); another's `triggers.<n>.<field>`, as its problems are named.
+ */
+function TriggerFields({
+  uid,
+  index,
+  draft: d,
+  off,
+  problem,
+  repositories,
+  specs,
+  onChange: set,
+}: {
+  uid: string
+  index: number
+  draft: TriggerDraft
+  off: boolean
+  problem(field: FieldKey): string | null
+  repositories: readonly { id: string; fullName: string }[]
+  specs: readonly { id: string; title: string }[]
+  onChange(patch: Partial<TriggerDraft>): void
+}) {
+  const { t } = useTranslation()
+  // a field of this trigger (`statusFrom`, `specId` and `linkedFilesOnly` have no problem of their own)
+  const key = (field: TriggerField | 'statusFrom' | 'specId' | 'linkedFilesOnly'): FieldKey => (index === 0 ? (field as FieldKey) : (`triggers.${index}.${field}` as FieldKey))
+  return (
+    <>
+      <Select id={`${uid}-trigger`} field={key('triggerType')} label={t('specs.automations.editor.triggerType')} value={d.triggerType} disabled={off} error={problem(key('triggerType'))} onChange={(v) => set({ triggerType: v as TriggerDraft['triggerType'] })}>
+        {AUTOMATION_TRIGGER_TYPES.filter((type) => !isTestsTrigger(type)).map((type) => (
+          <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
+        ))}
+        {/* TST-6: a project's Tests, in a group of their own */}
+        <optgroup label={t('specs.automations.editor.triggerGroupTests')}>
+          {AUTOMATION_TESTS_TRIGGER_TYPES.map((type) => (
+            <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
+          ))}
+        </optgroup>
+      </Select>
+      {d.triggerType === 'schedule' && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField id={`${uid}-cron`} label={t('specs.automations.editor.cron')} hint={t('specs.automations.editor.cronHint')} value={d.cron} disabled={off} error={problem(key('cron')) ?? undefined} onChange={(e) => set({ cron: e.target.value })} className="font-mono" data-automation-field={key('cron')} />
+          <TextField id={`${uid}-tz`} label={t('specs.automations.editor.timezone')} hint={t('specs.automations.editor.timezoneHint')} value={d.timezone} disabled={off} error={problem(key('timezone')) ?? undefined} onChange={(e) => set({ timezone: e.target.value })} data-automation-field={key('timezone')} />
+        </div>
+      )}
+      {d.triggerType === 'once' && (
+        <TextField id={`${uid}-at`} type="datetime-local" label={t('specs.automations.editor.runAt')} hint={t('specs.automations.editor.runAtHint')} value={d.runAt} disabled={off} error={problem(key('runAt')) ?? undefined} onChange={(e) => set({ runAt: e.target.value })} data-automation-field={key('runAt')} />
+      )}
+      {d.triggerType === 'code_push' && (
+        <>
+          <Select id={`${uid}-repo`} field={key('repositoryId')} label={t('specs.automations.editor.repository')} value={d.repositoryId} disabled={off} error={problem(key('repositoryId'))} hint={repositories.length === 0 ? t('specs.automations.editor.repositoryNone') : undefined} onChange={(v) => set({ repositoryId: v })}>
+            <option value="">{t('specs.automations.editor.choose')}</option>
+            {repositories.map((r) => (
+              <option key={r.id} value={r.id}>{r.fullName}</option>
+            ))}
+          </Select>
+          <Area id={`${uid}-branches`} field={key('branches')} rows={3} label={t('specs.automations.editor.branches')} hint={t('specs.automations.editor.branchesHint')} value={d.branches} disabled={off} error={problem(key('branches'))} onChange={(v) => set({ branches: v })} />
+          <Check id={`${uid}-linked`} field={key('linkedFilesOnly')} label={t('specs.automations.editor.linkedFilesOnly')} hint={t('specs.automations.editor.linkedFilesOnlyHint')} checked={d.linkedFilesOnly} disabled={off} onChange={(v) => set({ linkedFilesOnly: v })} />
+        </>
+      )}
+      {(d.triggerType === 'document_created' || d.triggerType === 'document_edited') && (
+        <Choices id={`${uid}-kinds`} field={key('kinds')} legend={t('specs.automations.editor.kinds')} hint={t('specs.automations.editor.kindsHint')} options={AUTOMATION_DOCUMENT_KINDS} chosen={d.kinds} disabled={off} error={problem(key('kinds'))} labelOf={(k) => t(DOCUMENT_KIND_KEYS[k])} onChange={(kinds) => set({ kinds })} />
+      )}
+      {(d.triggerType === 'document_edited' || d.triggerType === 'test_case_edited') && (
+        <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t(d.triggerType === 'test_case_edited' ? 'specs.automations.editor.quietMinutesHintCase' : 'specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem(key('quietMinutes')) ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field={key('quietMinutes')} />
+      )}
+      {d.triggerType === 'work_item_created' && (
+        <>
+          <Select id={`${uid}-spec`} field={key('specId')} label={t('specs.automations.editor.spec')} value={d.specId} disabled={off} onChange={(v) => set({ specId: v })}>
+            <option value="">{t('specs.automations.editor.specAny')}</option>
+            {specs.map((s) => (
+              <option key={s.id} value={s.id}>{s.title}</option>
+            ))}
+          </Select>
+          <Area id={`${uid}-labels`} field={key('labels')} rows={2} label={t('specs.automations.editor.labels')} hint={t('specs.automations.editor.labelsHint')} value={d.labels} disabled={off} error={problem(key('labels'))} onChange={(v) => set({ labels: v })} />
+        </>
+      )}
+      {d.triggerType === 'work_item_status' && (
+        <>
+          <Choices id={`${uid}-from`} field={key('statusFrom')} legend={t('specs.automations.editor.statusFrom')} hint={t('specs.automations.editor.statusFromHint')} options={AUTOMATION_WORK_ITEM_STATUSES} chosen={d.statusFrom} disabled={off} labelOf={(s) => t(WORK_ITEM_STATUS_KEYS[s])} onChange={(statusFrom) => set({ statusFrom })} />
+          <Choices id={`${uid}-to`} field={key('statusTo')} legend={t('specs.automations.editor.statusTo')} options={AUTOMATION_WORK_ITEM_STATUSES} chosen={d.statusTo} disabled={off} error={problem(key('statusTo'))} labelOf={(s) => t(WORK_ITEM_STATUS_KEYS[s])} onChange={(statusTo) => set({ statusTo })} />
+        </>
+      )}
+    </>
+  )
+}
+
+export function AutomationForm(p: AutomationFormProps) {
+  const { t, i18n } = useTranslation()
   const uid = useId()
   const d = p.draft
   const off = !p.canManage || p.busy
   const risky = off || !p.canSetRisky
-  const problem = (f: DraftField) => (p.fields.includes(f) ? t('specs.automations.editor.invalid', { field: t(FIELD_LABEL_KEYS[f]) }) : null)
+  // TST-6: a test case, run or bug names no spec or document, so an agent job on one is given its own (AUTO-3: any of the triggers)
+  const testsTrigger = draftHasTestsTrigger(d)
+  const problem = (f: FieldKey) => {
+    if (!p.fields.includes(f)) return null
+    const { index, field } = fieldKeyParts(f)
+    // AUTO-3: a trigger the same as another is named by its number
+    if (field === 'triggerType') return t('specs.automations.editor.triggerSame', { n: index + 1 })
+    const label = t(FIELD_LABEL_KEYS[field])
+    return index === 0 || !(TRIGGER_FIELDS as readonly string[]).includes(field) ? t('specs.automations.editor.invalid', { field: label }) : t('specs.automations.editor.invalidTrigger', { field: label, n: index + 1 })
+  }
   const set = (patch: Partial<AutomationDraft>) => p.onChange(patch)
   const setHeader = (i: number, patch: Partial<HeaderDraft>) => set({ headers: d.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) })
   const submit = (e: FormEvent) => {
@@ -158,61 +332,41 @@ export function AutomationForm(p: AutomationFormProps) {
       />
 
       <Section title={t('specs.automations.editor.when')}>
-        <Select id={`${uid}-trigger`} field="triggerType" label={t('specs.automations.editor.triggerType')} value={d.triggerType} disabled={off} onChange={(v) => set({ triggerType: v as AutomationDraft['triggerType'] })}>
-          {AUTOMATION_TRIGGER_TYPES.map((type) => (
-            <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
-          ))}
-        </Select>
-        {d.triggerType === 'schedule' && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextField id={`${uid}-cron`} label={t('specs.automations.editor.cron')} hint={t('specs.automations.editor.cronHint')} value={d.cron} disabled={off} error={problem('cron') ?? undefined} onChange={(e) => set({ cron: e.target.value })} className="font-mono" data-automation-field="cron" />
-            <TextField id={`${uid}-tz`} label={t('specs.automations.editor.timezone')} hint={t('specs.automations.editor.timezoneHint')} value={d.timezone} disabled={off} error={problem('timezone') ?? undefined} onChange={(e) => set({ timezone: e.target.value })} data-automation-field="timezone" />
-          </div>
+        {d.moreTriggers.length > 0 && <p className="text-label-sm text-foreground/70" data-automation-triggers-hint="">{t('specs.automations.editor.triggersAny')}</p>}
+        <TriggerFields uid={`${uid}-t0`} index={0} draft={d} off={off} problem={problem} repositories={p.repositories} specs={p.specs} onChange={(patch) => set(patch)} />
+        {d.moreTriggers.map((more, i) => (
+          <fieldset key={i} className="flex flex-col gap-3 rounded-md border border-dashed border-border p-3" data-automation-trigger={i + 1}>
+            <legend className="px-1 text-label-sm font-semibold">{t('specs.automations.editor.triggerN', { n: i + 2 })}</legend>
+            <TriggerFields
+              uid={`${uid}-t${i + 1}`}
+              index={i + 1}
+              draft={more}
+              off={off}
+              problem={problem}
+              repositories={p.repositories}
+              specs={p.specs}
+              onChange={(patch) => set({ moreTriggers: d.moreTriggers.map((m, j) => (j === i ? { ...m, ...patch } : m)) })}
+            />
+            {!off && p.onRemoveTrigger && (
+              <SecondaryButton className="self-start" onClick={() => p.onRemoveTrigger?.(i)} aria-label={t('specs.automations.editor.removeTriggerN', { n: i + 2 })} data-automation-remove-trigger={i + 1}>
+                {t('specs.automations.editor.removeTrigger')}
+              </SecondaryButton>
+            )}
+          </fieldset>
+        ))}
+        {!off && p.onAddTrigger && d.moreTriggers.length + 1 < AUTOMATION_LIMITS.triggers && (
+          <SecondaryButton className="self-start" onClick={p.onAddTrigger} data-automation-add-trigger="">
+            {t('specs.automations.editor.addTrigger')}
+          </SecondaryButton>
         )}
-        {d.triggerType === 'once' && (
-          <TextField id={`${uid}-at`} type="datetime-local" label={t('specs.automations.editor.runAt')} hint={t('specs.automations.editor.runAtHint')} value={d.runAt} disabled={off} error={problem('runAt') ?? undefined} onChange={(e) => set({ runAt: e.target.value })} data-automation-field="runAt" />
-        )}
-        {d.triggerType === 'code_push' && (
-          <>
-            <Select id={`${uid}-repo`} field="repositoryId" label={t('specs.automations.editor.repository')} value={d.repositoryId} disabled={off} error={problem('repositoryId')} hint={p.repositories.length === 0 ? t('specs.automations.editor.repositoryNone') : undefined} onChange={(v) => set({ repositoryId: v })}>
-              <option value="">{t('specs.automations.editor.choose')}</option>
-              {p.repositories.map((r) => (
-                <option key={r.id} value={r.id}>{r.fullName}</option>
-              ))}
-            </Select>
-            <Area id={`${uid}-branches`} field="branches" rows={3} label={t('specs.automations.editor.branches')} hint={t('specs.automations.editor.branchesHint')} value={d.branches} disabled={off} error={problem('branches')} onChange={(v) => set({ branches: v })} />
-            <Check id={`${uid}-linked`} field="linkedFilesOnly" label={t('specs.automations.editor.linkedFilesOnly')} hint={t('specs.automations.editor.linkedFilesOnlyHint')} checked={d.linkedFilesOnly} disabled={off} onChange={(v) => set({ linkedFilesOnly: v })} />
-          </>
-        )}
-        {(d.triggerType === 'document_created' || d.triggerType === 'document_edited') && (
-          <Choices id={`${uid}-kinds`} field="kinds" legend={t('specs.automations.editor.kinds')} hint={t('specs.automations.editor.kindsHint')} options={AUTOMATION_DOCUMENT_KINDS} chosen={d.kinds} disabled={off} error={problem('kinds')} labelOf={(k) => t(DOCUMENT_KIND_KEYS[k])} onChange={(kinds) => set({ kinds })} />
-        )}
-        {d.triggerType === 'document_edited' && (
-          <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t('specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem('quietMinutes') ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field="quietMinutes" />
-        )}
-        {d.triggerType === 'work_item_created' && (
-          <>
-            <Select id={`${uid}-spec`} field="specId" label={t('specs.automations.editor.spec')} value={d.specId} disabled={off} onChange={(v) => set({ specId: v })}>
-              <option value="">{t('specs.automations.editor.specAny')}</option>
-              {p.specs.map((s) => (
-                <option key={s.id} value={s.id}>{s.title}</option>
-              ))}
-            </Select>
-            <Area id={`${uid}-labels`} field="labels" rows={2} label={t('specs.automations.editor.labels')} hint={t('specs.automations.editor.labelsHint')} value={d.labels} disabled={off} error={problem('labels')} onChange={(v) => set({ labels: v })} />
-          </>
-        )}
-        {d.triggerType === 'work_item_status' && (
-          <>
-            <Choices id={`${uid}-from`} field="statusFrom" legend={t('specs.automations.editor.statusFrom')} hint={t('specs.automations.editor.statusFromHint')} options={AUTOMATION_WORK_ITEM_STATUSES} chosen={d.statusFrom} disabled={off} labelOf={(s) => t(WORK_ITEM_STATUS_KEYS[s])} onChange={(statusFrom) => set({ statusFrom })} />
-            <Choices id={`${uid}-to`} field="statusTo" legend={t('specs.automations.editor.statusTo')} options={AUTOMATION_WORK_ITEM_STATUSES} chosen={d.statusTo} disabled={off} error={problem('statusTo')} labelOf={(s) => t(WORK_ITEM_STATUS_KEYS[s])} onChange={(statusTo) => set({ statusTo })} />
-          </>
+        {!off && d.moreTriggers.length + 1 >= AUTOMATION_LIMITS.triggers && (
+          <p className="text-label-sm text-foreground/70" data-automation-triggers-full="">{t('specs.automations.editor.triggersFull', { max: AUTOMATION_LIMITS.triggers })}</p>
         )}
       </Section>
 
       <Section title={t('specs.automations.editor.then')}>
         <Select id={`${uid}-action`} field="actionType" label={t('specs.automations.editor.actionType')} value={d.actionType} disabled={off || webhookLocked} hint={!p.canSetRisky ? t('specs.automations.editor.webhookAdminOnly') : undefined} onChange={(v) => set({ actionType: v as AutomationActionType })}>
-          {/* AUTO-1: an agent_prompt action is shown as it is; its editor comes with AUTO-1.3 */}
-          {([...(['agent_job', 'cloud_task', 'webhook'] as const), ...(d.actionType === 'agent_prompt' ? (['agent_prompt'] as const) : [])] as const).map((type) => (
+          {(['agent_job', 'agent_prompt', 'cloud_task', 'webhook'] as const).map((type) => (
             <option key={type} value={type} disabled={type === 'webhook' && !p.canSetRisky && d.actionType !== 'webhook'}>
               {t(ACTION_TYPE_KEYS[type])}
             </option>
@@ -226,15 +380,24 @@ export function AutomationForm(p: AutomationFormProps) {
               ))}
             </Select>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Select id={`${uid}-jobspec`} field="jobSpecId" label={t('specs.automations.editor.jobSpec')} value={d.jobSpecId} disabled={off} onChange={(v) => set({ jobSpecId: v, documentId: '' })}>
-                <option value="">{t('specs.automations.editor.jobSpecTrigger')}</option>
+              <Select
+                id={`${uid}-jobspec`}
+                field="jobSpecId"
+                label={t('specs.automations.editor.jobSpec')}
+                value={d.jobSpecId}
+                disabled={off}
+                hint={testsTrigger ? t('specs.automations.editor.jobSpecHintTests') : undefined}
+                error={problem('jobSpecId')}
+                onChange={(v) => set({ jobSpecId: v, documentId: '' })}
+              >
+                <option value="">{t(testsTrigger ? 'specs.automations.editor.jobSpecChoose' : 'specs.automations.editor.jobSpecTrigger')}</option>
                 {p.specs.map((s) => (
                   <option key={s.id} value={s.id}>{s.title}</option>
                 ))}
               </Select>
               {d.jobKind === 'refine' && (
-                <Select id={`${uid}-target`} field="target" label={t('specs.automations.editor.target')} value={d.target} disabled={off} onChange={(v) => set({ target: v })}>
-                  <option value="">{t('specs.automations.editor.targetTrigger')}</option>
+                <Select id={`${uid}-target`} field="target" label={t('specs.automations.editor.target')} value={d.target} disabled={off} error={problem('target')} onChange={(v) => set({ target: v })}>
+                  <option value="">{t(testsTrigger ? 'specs.automations.editor.targetChoose' : 'specs.automations.editor.targetTrigger')}</option>
                   {JOB_TARGETS.map((k) => (
                     <option key={k} value={k}>{t(JOB_TARGET_KEYS[k])}</option>
                   ))}
@@ -244,10 +407,48 @@ export function AutomationForm(p: AutomationFormProps) {
             <Area id={`${uid}-instruction`} field="instruction" label={t('specs.automations.editor.instruction')} hint={t('specs.automations.editor.instructionHint')} value={d.instruction} maxLength={AUTOMATION_LIMITS.promptChars} disabled={off} error={problem('instruction')} onChange={(v) => set({ instruction: v })} />
           </>
         )}
+        {d.actionType === 'agent_prompt' && (
+          <>
+            <p className="text-label-sm text-foreground/70" data-agent-prompt-intro="">{t('specs.automations.editor.agentPromptHint')}</p>
+            <Area
+              id={`${uid}-instructions`}
+              field="agentInstructions"
+              rows={8}
+              label={t('specs.automations.editor.agentInstructions')}
+              hint={t('specs.automations.editor.agentInstructionsHint')}
+              value={d.agentInstructions}
+              disabled={off}
+              error={problem('agentInstructions')}
+              onChange={(v) => set({ agentInstructions: v })}
+            />
+            {(() => {
+              const count = charCount(d.agentInstructions)
+              const over = count > AUTOMATION_LIMITS.agentInstructionsChars
+              return (
+                <p className={`-mt-2 text-label-sm ${over ? 'text-destructive' : 'text-foreground/60'}`} data-agent-instructions-count={over ? 'over' : 'ok'}>
+                  {t(over ? 'specs.automations.editor.agentInstructionsOver' : 'specs.automations.editor.agentInstructionsCount', {
+                    count: formatNumber(count, { locale: i18n.language || 'en' }),
+                    max: formatNumber(AUTOMATION_LIMITS.agentInstructionsChars, { locale: i18n.language || 'en' }),
+                  })}
+                </p>
+              )
+            })()}
+            <Select id={`${uid}-skill`} field="agentSkill" label={t('specs.automations.editor.agentSkill')} hint={t('specs.automations.editor.agentSkillHint')} value={d.agentSkill} disabled={off} error={problem('agentSkill')} onChange={(v) => set({ agentSkill: v })}>
+              <option value="">{t('specs.automations.editor.agentSkillNone')}</option>
+              {d.agentSkill && !(p.skills ?? []).some((s) => s.name === d.agentSkill) && (
+                <option value={d.agentSkill}>{p.skills == null ? d.agentSkill : t('specs.automations.editor.agentSkillMissing', { name: d.agentSkill })}</option>
+              )}
+              {(p.skills ?? []).map((s) => (
+                <option key={s.name} value={s.name}>{s.title && s.title !== s.name ? t('specs.automations.editor.agentSkillOption', { title: s.title, name: s.name }) : s.name}</option>
+              ))}
+            </Select>
+            <ToolTable id={`${uid}-tools`} tools={d.agentTools} disabled={off} error={problem('agentTools')} badTool={p.toolProblem ?? null} onChange={(agentTools) => set({ agentTools })} />
+          </>
+        )}
         {d.actionType === 'cloud_task' && (
           <>
             <Area id={`${uid}-prompt`} field="prompt" rows={5} label={t('specs.automations.editor.prompt')} hint={t('specs.automations.editor.promptHint')} value={d.prompt} maxLength={AUTOMATION_LIMITS.promptChars} disabled={off} error={problem('prompt')} onChange={(v) => set({ prompt: v })} />
-            {hasTriggerWorkItem(d.triggerType) && (
+            {draftHasTriggerWorkItem(d) && (
               <Check id={`${uid}-item`} field="useTriggerWorkItem" label={t('specs.automations.editor.useTriggerWorkItem')} hint={t('specs.automations.editor.useTriggerWorkItemHint')} checked={d.useTriggerWorkItem} disabled={off} onChange={(v) => set({ useTriggerWorkItem: v })} />
             )}
           </>

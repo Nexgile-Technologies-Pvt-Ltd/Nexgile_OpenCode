@@ -29,7 +29,7 @@ import { parseSpec } from './grammar/spec/document.ts';
 import type { SpecDiagnostic, SpecFiles, SpecType, SpecWorkflow } from './grammar/spec/schema.ts';
 import { findTemplatePlaceholders, type PlaceholderFinding } from './placeholders.ts';
 import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS, steeringPromptChars } from './project-docs.ts';
-import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, skillIssues, type SkillIssue } from './skills.ts';
+import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, skillIssues, type SkillIssue } from './skills.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 
 /** The documents the Specs product edits (`SpecDocumentKind` of `@nexgile/spec-editor`). */
@@ -217,6 +217,11 @@ const SKILL_ISSUE_WORDS: Record<SkillIssue, { code: string; key: string; message
     code: 'SKILL_FRONT_MATTER_INVALID',
     key: 'specs.skills.checks.frontMatterInvalid',
     message: 'The front matter is not valid YAML, or too large or complex to read; the agent may not read the skill as written.',
+  },
+  rules_unknown: {
+    code: 'SKILL_RULES_UNKNOWN',
+    key: 'specs.skills.checks.rulesUnknown',
+    message: `The rules name an action the app does not know; only ${SKILL_RULE_ACTIONS.join(', ')} tie a skill to writing.`,
   },
 };
 

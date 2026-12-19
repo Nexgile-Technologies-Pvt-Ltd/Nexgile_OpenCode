@@ -35,6 +35,7 @@ import { registerMcpServersHandlers } from './mcp-servers'
 import { registerSpecsHandlers } from './specs'
 import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
 import { registerSpecAgentChatHandlers } from './spec-agent-chat'
+import { registerSpecTestExecutionHandlers } from './spec-test-execution'
 import { registerSteeringHandlers } from './steering'
 import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
 import { registerCustomAgentsHandlers } from './custom-agents'
@@ -95,6 +96,7 @@ export function registerCoreRpcHandlers(
   registerSpecsHandlers(server, deps)
   registerSpecAgentJobHandlers(server, deps)
   registerSpecAgentChatHandlers(server, deps)
+  registerSpecTestExecutionHandlers(server, deps)
   registerSteeringHandlers(server, deps)
   registerClaudeCodeSyncHandlers(server, deps)
   registerCustomAgentsHandlers(server, deps)

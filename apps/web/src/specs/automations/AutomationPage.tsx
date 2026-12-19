@@ -10,8 +10,16 @@
  *   opens its detail page.
  *
  * While the organisation's automations are paused, the banner says so on this page too.
+ *
+ * AUTO-3: the editor holds one to five triggers (**Add a trigger**, **Remove**), the summary names them all, and
+ * **Test** (`TestParts`) runs the automation once on a record the person picks; Test runs carry a Test badge in the
+ * history.
+ *
+ * AUTO-2.2: an automation added from a Recommended entry says which, and **Update available** once the entry's version
+ * rose: **Review the update** shows what the new version changes; **Update to version N** replaces the action's
+ * instructions, skill and tools (the server keeps the rest), and the form starts again from the result.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -27,8 +35,29 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AutomationForm, type FormPerson } from './AutomationForm'
-import { automationProblem, AUTOMATIONS_POLL_MS, bodyOf, browserTimezone, draftOf, isTurnedOn, mayTakeOver, rightsOf, RUN_STATUS_KEYS, runIsGoing, RUNS_PAGE_SIZE, triggerWords, type AutomationDraft, type DraftField } from './model'
-import { PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
+import {
+  automationProblem,
+  AUTOMATIONS_POLL_MS,
+  bodyOf,
+  browserTimezone,
+  draftOf,
+  isSkillName,
+  isTurnedOn,
+  mayTakeOver,
+  newTriggerDraft,
+  rightsOf,
+  RUN_STATUS_KEYS,
+  runIsGoing,
+  RUNS_PAGE_SIZE,
+  triggersOf,
+  triggersText,
+  updateRecommendedProblem,
+  type AutomationDraft,
+  type FieldKey,
+} from './model'
+import { PauseBanner, RunReason, RunStatusBadge, StateBadge, TestRunBadge } from './parts'
+import { RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
+import { AutomationTest } from './TestParts'
 
 // ── the header: state, run-as, Take over and the controls ───────────────────
 
@@ -144,10 +173,15 @@ export function RunHistory(p: RunHistoryProps) {
           {p.runs.map((run) => (
             <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-label-sm" data-automation-run={run.id}>
               <RunStatusBadge status={run.status} />
+              {run.test && <TestRunBadge />}
               <ShellLink href={automationRunPath(p.orgSlug, p.projectKey, run.id)} className="underline underline-offset-2" data-automation-run-link="">
                 {t('specs.automations.runs.when', { when: relativeTime(run.createdAt, p.now, locale) ?? run.createdAt })}
               </ShellLink>
-              <span className="text-foreground/70">{run.requestedBy ? t('specs.automations.runs.byPerson', { person: run.requestedBy.name ?? t('specs.automations.person.deleted') }) : t('specs.automations.runs.byTrigger')}</span>
+              <span className="text-foreground/70">
+                {run.requestedBy
+                  ? t(run.test ? 'specs.automations.runs.testByPerson' : 'specs.automations.runs.byPerson', { person: run.requestedBy.name ?? t('specs.automations.person.deleted') })
+                  : t('specs.automations.runs.byTrigger')}
+              </span>
               <RunReason run={run} />
             </li>
           ))}
@@ -170,6 +204,8 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   const [members, setMembers] = useState<FormPerson[]>([])
   const [specs, setSpecs] = useState<Array<{ id: string; title: string }>>([])
   const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([])
+  // AUTO-1.3: the skills an agent prompt may follow (null until read, and when they cannot be)
+  const [skills, setSkills] = useState<Array<{ name: string; title: string }> | null>(null)
   useEffect(() => {
     let live = true
     const params = { orgId, projectId }
@@ -185,11 +221,15 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       (page) => live && setRepositories(page.items.filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName }))),
       () => undefined,
     )
+    client.call('specs.skills.list', { params }).then(
+      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title })).sort((a, b) => a.name.localeCompare(b.name))),
+      () => undefined,
+    )
     return () => {
       live = false
     }
   }, [client, orgId, projectId])
-  return { members, specs, repositories }
+  return { members, specs, repositories, skills }
 }
 
 function AutomationScreen({ org, project, automationId, client }: { org: CurrentOrg; project: SpecProjectDetail; automationId: string | null; client: SpecsClient }) {
@@ -199,8 +239,11 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const rights = rightsOf(project.myRole)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [draft, setDraft] = useState<AutomationDraft | null>(null)
-  const [fields, setFields] = useState<DraftField[]>([])
+  const [fields, setFields] = useState<FieldKey[]>([])
+  // AUTO-3: where the focus goes once the form shows an added trigger, or lost a removed one
+  const focusAfterEdit = useRef<string | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [toolProblem, setToolProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -208,6 +251,16 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [status, setStatus] = useState<AutomationRunStatus | ''>('')
   const choices = useProjectChoices(client, org.orgId, project.id)
   const automation = loaded.status === 'ready' ? loaded.automation : null
+  // AUTO-2.2: the Recommended entry it was added from, as the catalogue lists it now
+  const [entry, setEntry] = useState<RecommendedEntryState>({ status: 'loading' })
+  const [reviewing, setReviewing] = useState(false)
+  const [updating, setUpdating] = useState(false)
+  const updatingRef = useRef(false)
+  const [updateProblem, setUpdateProblem] = useState<SpecsProblem | null>(null)
+  // after an update the review is gone: the focus goes to the status that says it was made
+  const focusSaved = useRef(false)
+  const savedRef = useRef<HTMLParagraphElement>(null)
+  const entryId = automation?.recommended?.entryId ?? null
 
   const load = useCallback(async () => {
     if (automationId === null) {
@@ -231,6 +284,50 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   useEffect(() => {
     void load()
   }, [load])
+
+  const loadEntry = useCallback(async () => {
+    if (!entryId) return
+    try {
+      const list = await client.call('specs.automations.recommended', { params: { orgId: org.orgId, projectId: project.id } })
+      setEntry({ status: 'ready', entry: list.items.find((e) => e.id === entryId) ?? null })
+    } catch (error) {
+      setEntry({ status: 'error', problem: specsProblem(error) })
+    }
+  }, [client, entryId, org.orgId, project.id])
+  useEffect(() => {
+    void loadEntry()
+  }, [loadEntry])
+
+  const updateToEntry = async (version: number) => {
+    if (!automation || updatingRef.current) return
+    updatingRef.current = true
+    setUpdating(true)
+    setUpdateProblem(null)
+    setSaved(null)
+    try {
+      const answer = await client.call('specs.automations.updateRecommended', { params: { orgId: org.orgId, automationId: automation.id }, body: { version } })
+      replace(answer.automation, answer.orgPause)
+      setFields([])
+      setProblem(null)
+      setToolProblem(null)
+      setReviewing(false)
+      focusSaved.current = true
+      setSaved('specs.automations.recommended.updated')
+      await loadEntry()
+    } catch (error) {
+      const found = updateRecommendedProblem(error)
+      setUpdateProblem(found)
+      if (found.reload) await Promise.all([load(), loadEntry()])
+    } finally {
+      updatingRef.current = false
+      setUpdating(false)
+    }
+  }
+
+  useEffect(() => {
+    if (saved && focusSaved.current) savedRef.current?.focus()
+    focusSaved.current = false
+  }, [saved])
 
   // the form starts from what was read (and again after a save)
   const draftSource = loaded.status === 'ready' ? loaded.automation : undefined
@@ -264,6 +361,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const act = async (op: () => Promise<void>) => {
     setBusy(true)
     setProblem(null)
+    setToolProblem(null)
     setSaved(null)
     try {
       await op()
@@ -271,12 +369,34 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       const found = automationProblem(error)
       setProblem(found)
       if (found.draftField) setFields([found.draftField])
+      setToolProblem(found.draftField === 'agentTools' && typeof found.values?.tool === 'string' ? found.values.tool : null)
     } finally {
       setBusy(false)
     }
   }
 
   const replace = (a: Automation, orgPause: AutomationsPause) => setLoaded({ status: 'ready', automation: a, orgPause })
+
+  useEffect(() => {
+    const selector = focusAfterEdit.current
+    if (!selector) return
+    focusAfterEdit.current = null
+    document.querySelector<HTMLElement>(selector)?.focus()
+  }, [draft])
+
+  const addTrigger = () => {
+    if (!draft) return
+    const n = draft.moreTriggers.length + 1
+    focusAfterEdit.current = `[data-automation-field="triggers.${n}.triggerType"]`
+    setDraft({ ...draft, moreTriggers: [...draft.moreTriggers, newTriggerDraft(draft, browserTimezone())] })
+  }
+  const removeTrigger = (index: number) => {
+    if (!draft) return
+    // the triggers after it move up: their problems are named again at the next save
+    focusAfterEdit.current = '[data-automation-add-trigger]'
+    setFields((f) => f.filter((k) => !k.startsWith('triggers.')))
+    setDraft({ ...draft, moreTriggers: draft.moreTriggers.filter((_, i) => i !== index) })
+  }
 
   const save = () =>
     void act(async () => {
@@ -309,6 +429,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const locale = i18n.language || 'en'
   const now = Date.now()
   const title = useMemo(() => (automation ? automation.name : t('specs.automations.editor.newTitle')), [automation, t])
+  // the form has changes an update would replace
+  const dirty = useMemo(() => (automation && draft ? JSON.stringify(draft) !== JSON.stringify(draftOf(automation, me, browserTimezone())) : false), [automation, draft, me])
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
@@ -323,11 +445,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
             <PauseBanner pause={loaded.orgPause} orgSlug={org.slug} />
             {automation && (
               <>
-                <p className="text-label-sm" data-automation-summary="">
-                  {(() => {
-                    const w = triggerWords(automation.trigger, locale, (k) => t(k), (id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null)
-                    return t(w.key, w.values)
-                  })()}
+                <p className="text-label-sm" data-automation-summary="" data-automation-triggers={triggersOf(automation).length}>
+                  {triggersText(triggersOf(automation), locale, (k, v) => t(k, v), (id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null)}
                 </p>
                 <AutomationControls
                   automation={automation}
@@ -365,10 +484,43 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                     })
                   }
                 />
+                {rights.canManage && (
+                  <AutomationTest
+                    orgId={org.orgId}
+                    orgSlug={org.slug}
+                    projectKey={project.key}
+                    automation={automation}
+                    client={client}
+                    now={now}
+                    repositoryName={(id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null}
+                    onStarted={() => {
+                      void loadRuns(null).catch(() => undefined)
+                    }}
+                  />
+                )}
+                <RecommendedUpdate
+                  automation={automation}
+                  entry={entry}
+                  canManage={rights.canManage}
+                  reviewing={reviewing}
+                  busy={updating || busy}
+                  dirty={dirty}
+                  problem={updateProblem}
+                  onReview={() => {
+                    setUpdateProblem(null)
+                    setReviewing(true)
+                  }}
+                  onCancel={() => {
+                    setUpdateProblem(null)
+                    setReviewing(false)
+                  }}
+                  onUpdate={(version) => void updateToEntry(version)}
+                  onRetry={() => void loadEntry()}
+                />
               </>
             )}
             {saved && (
-              <p role="status" className="text-label-sm" data-automation-saved="">
+              <p ref={savedRef} role="status" tabIndex={-1} className="text-label-sm outline-none" data-automation-saved="">
                 {t(saved)}
               </p>
             )}
@@ -383,14 +535,19 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 members={choices.members}
                 specs={choices.specs}
                 repositories={choices.repositories}
+                skills={choices.skills}
+                toolProblem={toolProblem}
                 busy={busy}
                 isNew={automation === null}
                 onSubmit={save}
+                onAddTrigger={addTrigger}
+                onRemoveTrigger={removeTrigger}
                 onCancel={() => {
                   if (!automation) return navigateShell(automationsPath(org.slug, project.key))
                   setDraft(draftOf(automation, me, browserTimezone()))
                   setFields([])
                   setProblem(null)
+                  setToolProblem(null)
                 }}
               />
             )}

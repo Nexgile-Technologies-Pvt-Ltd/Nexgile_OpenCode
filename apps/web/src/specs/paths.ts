@@ -26,6 +26,8 @@
  *   '<KEY>/design/<name>'                a system design document (SPC-09)
  *   '<KEY>/skills'                       the project's skills for the Specs agent (SSK-1)
  *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
+ *   '<KEY>/features'                     the project's living feature documents (DOC-1)
+ *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
  *   '<KEY>/design/components/<Name>'     a component or model of the registry (DOC-3)
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
@@ -44,6 +46,8 @@
  *   '<KEY>/tests/cases/<n>'              a test case, `TC-<n>` (TST-1)
  *   '<KEY>/tests/runs'                   the project's test runs (TST-3), with the list's filters in `?…`
  *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
+ *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
+ *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -90,6 +94,9 @@ export type SpecsRoute =
   /** SSK-1: the project's skills, and one skill by its name. */
   | { page: 'skills'; key: string }
   | { page: 'skill'; key: string; name: string }
+  /** DOC-1: the project's feature documents, and one feature by its name. */
+  | { page: 'features'; key: string }
+  | { page: 'feature'; key: string; name: string }
   | { page: 'designComponent'; key: string; name: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
@@ -115,6 +122,9 @@ export type SpecsRoute =
   /** TST-3: the project's test runs, and one run by its id. */
   | { page: 'testRuns'; key: string }
   | { page: 'testRun'; key: string; runId: string }
+  /** TST-5: the project's bugs, and one bug by its number (`BUG-3` is 3). */
+  | { page: 'testBugs'; key: string }
+  | { page: 'testBug'; key: string; number: number }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -222,6 +232,11 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'skill', key, name: third }
   }
+  if (second === 'features') {
+    if (third === undefined) return { page: 'features', key }
+    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    return { page: 'feature', key, name: third }
+  }
   if (second === 'items') {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
@@ -233,6 +248,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === 'runs') {
       if (fourth === undefined) return { page: 'testRuns', key }
       return UUID.test(fourth) ? { page: 'testRun', key, runId: fourth.toLowerCase() } : NOT_FOUND
+    }
+    if (third === 'bugs') {
+      if (fourth === undefined) return { page: 'testBugs', key }
+      return TEST_CASE_NUMBER.test(fourth) ? { page: 'testBug', key, number: Number(fourth) } : NOT_FOUND
     }
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
@@ -340,6 +359,16 @@ export function skillPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/skills/${enc(name)}`
 }
 
+/** The project's living feature documents (DOC-1). */
+export function featuresPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/features`
+}
+
+/** A feature document of the project (DOC-1). */
+export function featurePath(orgSlug: string, key: string, name: string): string {
+  return `${projectPath(orgSlug, key)}/features/${enc(name)}`
+}
+
 /** A component or model of the project's registry: its definitions and the documents that mention it (DOC-3). */
 export function designComponentPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/design/components/${enc(name)}`
@@ -360,9 +389,9 @@ export function knowledgePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/knowledge`
 }
 
-/** Ask the agent: the person's chats in the project (SAG-09). */
-export function askPath(orgSlug: string, key: string): string {
-  return `${projectPath(orgSlug, key)}/ask`
+/** Ask the agent: the person's chats in the project (SAG-09); `chatId` opens that chat (AGT-2.4's `?chat=`). */
+export function askPath(orgSlug: string, key: string, chatId?: string | null): string {
+  return `${projectPath(orgSlug, key)}/ask${chatId ? `?chat=${enc(chatId)}` : ''}`
 }
 
 /** The project's automations (SAG-04). */
@@ -416,6 +445,16 @@ export function testRunsPath(orgSlug: string, key: string, search = ''): string 
 /** A test run, by its id, with the table's filters and the open execution when given (`?execution=<id>`). */
 export function testRunPath(orgSlug: string, key: string, runId: string, search = ''): string {
   return `${testRunsPath(orgSlug, key)}/${enc(runId)}${search}`
+}
+
+/** The project's bugs (TST-5), with the list's filters when given (`?status=unresolved`, `tests/bugs-model.ts`). */
+export function testBugsPath(orgSlug: string, key: string, search = ''): string {
+  return `${testsPath(orgSlug, key)}/bugs${search}`
+}
+
+/** A bug, by its number (`BUG-3` is 3): the address the API's work items, MCP answers and emails use too. */
+export function testBugPath(orgSlug: string, key: string, number: number): string {
+  return `${testBugsPath(orgSlug, key)}/${number}`
 }
 
 /** The project's feedback inbox (SAG-05), with the inbox's filters when given (`?status=new`, `feedback/model.ts`). */

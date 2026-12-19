@@ -38,20 +38,20 @@ Creating a project is an organisation action: organisation owners, admins and ed
 | `document.read` | yes | yes | yes | yes | yes | Read a spec and its documents (JSON and Markdown) |
 | `document.comment` | yes | yes | yes | yes |  | Comment on a document (SPC-05) |
 | `document.suggest` | yes | yes | yes | yes |  | Suggest a change to a document (SPC-04) |
-| `document.edit` | yes | yes | yes |  |  | Edit a document and rename a spec; refused to everyone on an approved document (SPC-07); rename and delete a project skill (SSK-1) |
+| `document.edit` | yes | yes | yes |  |  | Edit a document and rename a spec; refused to everyone on an approved document (SPC-07); rename and delete a project skill (SSK-1); rename a feature and change the features a spec changes (DOC-1); move a feature in the feature tree (DOC-2) |
 | `suggestion.decide` | yes | yes | yes |  |  | Accept or reject a suggestion (SPC-04) |
 | `comment.moderate` | yes | yes | yes |  |  | Resolve or delete other people's comments (SPC-05) |
-| `spec.create` | yes | yes | yes |  |  | Create a spec, a project document or a skill (SSK-1: also an upload of skills) |
+| `spec.create` | yes | yes | yes |  |  | Create a spec, a project document, a skill (SSK-1: also an upload of skills) or a feature (DOC-1) |
 | `version.name` | yes | yes | yes |  |  | Name a version (SPC-06) |
 | `workItem.write` | yes | yes | yes |  |  | Create and change work items (SPC-10) |
 | `repo.export` | yes | yes | yes |  |  | Export specs to a connected repository (SPC-13) |
-| `spec.delete` | yes | yes |  |  |  | Delete a spec, and restore it within 30 days |
+| `spec.delete` | yes | yes |  |  |  | Delete a spec, and restore it within 30 days; delete a feature (DOC-1) |
 | `version.restore` | yes | yes |  |  |  | Restore a document to an earlier version (SPC-06) |
 | `workItem.delete` | yes | yes |  |  |  | Delete work items (SPC-10) |
 | `repo.import` | yes | yes |  |  |  | Import specs from a connected repository (SPC-13) |
 | `members.manage` | yes | yes |  |  |  | Add, change and remove members (only an owner gives or takes the owner role) |
 | `repositories.manage` | yes | yes |  |  |  | Connect and disconnect repositories |
-| `project.manage` | yes | yes |  |  |  | Rename the project, change its key (until a work item exists), description and visibility |
+| `project.manage` | yes | yes |  |  |  | Rename the project, change its key (until a work item exists), description and visibility; read the ratings of the agent's comments per skill (EDT-8) |
 | `project.delete` | yes |  |  |  |  | Archive the project (purged 30 days later) |
 | `phase.approve` | yes | yes |  |  |  | Approve a phase; the spec's approval policy can change who may (SPC-07) |
 | `phase.reopen` | yes | yes |  |  |  | Reopen an approved phase; the same policy (SPC-07) |
@@ -92,10 +92,10 @@ organisation owner or admin acts as at least Admin; no role is 404):
 
 | Tests action | Owner | Admin | Editor | Commenter | Viewer | What it allows |
 |---|---|---|---|---|---|---|
-| Read (`tests.read`) | yes | yes | yes | yes | yes | See test cases, their history and discussion, and the test counts on the requirements page |
-| Comment (`tests.comment`) | yes | yes | yes | yes |  | Comment on a test case |
-| Write (`tests.write`) | yes | yes | yes |  |  | Create and change test cases; make test runs, add cases, start them, and record results on executions of their own or of nobody |
-| Manage (`tests.manage`) | yes | yes |  |  |  | Delete test cases and runs; end anyone's run, give executions to testers and record on anyone's execution (a run's owner may do these on their own run) |
+| Read (`tests.read`) | yes | yes | yes | yes | yes | See test cases, runs and bugs, their history and discussion, and the test counts on the requirements page |
+| Comment (`tests.comment`) | yes | yes | yes | yes |  | Comment on a test case or a bug |
+| Write (`tests.write`) | yes | yes | yes |  |  | Create and change test cases; make test runs, add cases, start them, and record results on executions of their own or of nobody; file, change and promote bugs (making a work item from a bug also takes the right to create work items) |
+| Manage (`tests.manage`) | yes | yes |  |  |  | Delete test cases, runs and bugs; end anyone's run, give executions to testers and record on anyone's execution (a run's owner may do these on their own run) |
 
 API tokens and OAuth clients: `specs:read` keeps Read, `specs:write` Write and Comment; Manage needs a person signed in
 to the web app.

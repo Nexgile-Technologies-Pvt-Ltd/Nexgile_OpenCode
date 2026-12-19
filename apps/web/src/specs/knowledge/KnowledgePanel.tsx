@@ -16,8 +16,12 @@
  *   note written before KB-3 gets its document on the first open (`specs.knowledge.document`). A note that has a
  *   document shows when it was last changed instead of a size and version, and no Preview or versions: its history is
  *   in the editor;
- * - on a project's page, the search over its and the organisation's files, with the heading path and the snippet of
- *   each hit.
+ * - on a project's page, the search over its and the organisation's files, with the folder path, the heading path and
+ *   the snippet of each hit;
+ * - KB-2: the folders beside the list (KnowledgeFolders.tsx): **All files** or one folder's files, new files and notes
+ *   go in the folder shown, and people who may change files drag a file onto a folder or use its **Move…** form (the
+ *   keyboard's way). On a project's page the folders and the list follow the project's event stream, so another
+ *   person's change shows at once; the organisation's page reads them again every 30 seconds and on focus.
  *
  * Upload progress and each result are read out in a `polite` live region. Names, notes and snippets are text, never
  * HTML. The page never decides access: the server answers every request, and its error is worded with
@@ -25,7 +29,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -33,6 +37,10 @@ import { knowledgeNotePath } from '../paths'
 import { navigateShell } from '../../shell/router'
 import { loadOrgPeople } from '../org-people'
 import type { SpecsProblem } from '../specs-errors'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useProjectEvents } from '../hooks/useSpecsProject'
+import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
+import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome } from './KnowledgeFolders'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
@@ -102,6 +110,16 @@ export interface FileRowProps {
   onOpen?(): void
   /** KB-3: that open is on its way. */
   opening?: boolean
+  /** KB-2: the names of the folders it is in (shown in All files); null or empty: none shown. */
+  folderPath?: string[] | null
+  /** KB-2: the place's folders, for Move… and dragging the row (people who may change files). */
+  folders?: readonly KnowledgeFolder[]
+  /** KB-2: its Move… form is open, and why the last move failed. */
+  movingOpen?: boolean
+  moveError?: string | null
+  onAskMove?(): void
+  onMove?(folderId: string | null): void
+  onCancelMove?(): void
 }
 
 /** KB-3's Open as a link: the look of a primary button. */
@@ -170,11 +188,23 @@ export function FileRow(p: FileRowProps) {
   // KB-3: a note written in the editor is read there, with its history
   const inEditor = p.file.kind === 'note' && p.file.documentId !== null
   const preview = previewOffered(p.file) && !inEditor
+  // KB-2: people who may change files file it in a folder
+  const movable = p.canManage && (p.folders?.length ?? 0) > 0 && p.onMove !== undefined
   return (
     <li
       className={`flex flex-col gap-2 px-3 py-3 ${p.highlighted ? 'bg-accent/10' : ''}`}
       data-knowledge-file={p.file.id}
       data-knowledge-file-status={p.file.status}
+      {...(movable
+        ? {
+            draggable: true,
+            onDragStart: (event: DragEvent<HTMLLIElement>) => {
+              // KB-2: dropped on a folder of the tree, the file goes in it
+              event.dataTransfer.setData(DRAG_FILE, p.file.id)
+              event.dataTransfer.effectAllowed = 'move'
+            },
+          }
+        : {})}
       {...(p.highlighted ? { 'data-knowledge-highlighted': '', tabIndex: -1, ref: (el: HTMLLIElement | null) => el?.scrollIntoView?.({ block: 'center' }) } : {})}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -182,6 +212,11 @@ export function FileRow(p: FileRowProps) {
         <StatusBadge status={p.file.status} />
         {p.file.kind === 'note' && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.note')}</span>}
       </div>
+      {p.folderPath && p.folderPath.length > 0 && (
+        <p className="break-words text-label-sm text-foreground/70" data-knowledge-file-folder="">
+          {t('specs.knowledge.folders.in', { path: p.folderPath.join(' / ') })}
+        </p>
+      )}
       <p className="text-label-sm text-foreground/70" data-knowledge-meta="">
         {inEditor ? t('specs.knowledge.noteMeta', { person: p.addedBy, when }) : t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
       </p>
@@ -240,6 +275,11 @@ export function FileRow(p: FileRowProps) {
             {t('specs.knowledge.versions.show', { count: p.file.currentVersion })}
           </SecondaryButton>
         )}
+        {movable && !p.movingOpen && (
+          <SecondaryButton onClick={() => p.onAskMove?.()} disabled={p.busy} aria-label={t('specs.knowledge.folders.fileMoveOf', { name: p.file.name })} data-knowledge-file-move="">
+            {t('specs.knowledge.folders.move')}
+          </SecondaryButton>
+        )}
         {p.canManage && p.file.status === 'failed' && (
           <SecondaryButton onClick={p.onRetry} disabled={p.busy} data-knowledge-retry="">
             {t('specs.knowledge.retry')}
@@ -262,6 +302,17 @@ export function FileRow(p: FileRowProps) {
           </span>
         )}
       </div>
+      {movable && p.movingOpen && (
+        <MoveToFolder
+          folders={p.folders ?? []}
+          fileName={p.file.name}
+          current={p.file.folderId}
+          busy={p.busy}
+          error={p.moveError ?? null}
+          onMove={(folderId) => p.onMove?.(folderId)}
+          onCancel={() => p.onCancelMove?.()}
+        />
+      )}
       {preview && previewing && (
         <div id={`${id}-preview`}>
           <KnowledgePreview
@@ -318,6 +369,11 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
             <span className="break-all font-medium">{h.name}</span>
             {h.projectId === null && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.search.orgFile')}</span>}
           </span>
+          {h.folderPath.length > 0 && (
+            <span className="break-words text-label-sm text-foreground/70" data-knowledge-hit-folder="">
+              {t('specs.knowledge.folders.in', { path: h.folderPath.join(' / ') })}
+            </span>
+          )}
           {h.headingPath.length > 0 && (
             <span className="break-words text-label-sm text-foreground/70" data-knowledge-hit-path="">
               {h.headingPath.join(' › ')}
@@ -346,6 +402,9 @@ export interface KnowledgePanelProps {
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
 type SearchState = { status: 'idle' } | { status: 'searching'; query: string } | { status: 'done'; query: string; hits: KnowledgeHit[] } | { status: 'error'; query: string; problem: SpecsProblem }
 
+/** KB-2: how often the organisation's page reads its folders and files again (a project's follows its event stream). */
+export const KNOWLEDGE_REFRESH_MS = 30_000
+
 const byName = (a: KnowledgeFile, b: KnowledgeFile) => (a.name === b.name ? a.id.localeCompare(b.id) : a.name < b.name ? -1 : 1)
 
 /** `rows` with `changed` put in (new ones added in name order). */
@@ -353,6 +412,16 @@ function merged(rows: readonly KnowledgeFile[], changed: readonly KnowledgeFile[
   const byId = new Map(rows.map((f) => [f.id, f]))
   for (const f of changed) byId.set(f.id, f)
   return [...byId.values()].sort(byName)
+}
+
+/** KB-2: the address's parameter naming the folder shown. */
+const FOLDER_PARAM = 'folder'
+
+/** The folder the address names (`?folder=<id>`), or null for All files (and for anything that is not an id). */
+function folderInAddress(): string | null {
+  if (typeof window === 'undefined') return null
+  const id = new URLSearchParams(window.location.search).get(FOLDER_PARAM)
+  return id && Id.safeParse(id).success ? id.toLowerCase() : null
 }
 
 export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }: KnowledgePanelProps) {
@@ -380,19 +449,69 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const [mentionedFile] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('file')))
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState<SearchState>({ status: 'idle' })
+  // KB-2: the place's folders (null until read, or when they could not be), the folder shown (null: All files), and a
+  // file's open Move… form
+  const [folders, setFolders] = useState<KnowledgeFolder[] | null>(null)
+  // KB-2: the folder shown is in the address (`?folder=<id>`), so a reload, Back and a shared link show it again
+  const [folderId, setFolderId] = useState<string | null>(folderInAddress)
+  const [moving, setMoving] = useState<{ fileId: string; error: string | null } | null>(null)
+  /** KB-2: a folder just made or moved, which the tree opens its parents to show. */
+  const [reveal, setReveal] = useState<{ folderId: string } | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const filesRef = useRef<KnowledgeFile[]>([])
   const { orgId, projectId } = scope
 
   const listQuery = useCallback(
     (cursor?: string) => {
-      const query = { limit: KNOWLEDGE_PAGE, ...(cursor ? { cursor } : {}) }
+      const query = { limit: KNOWLEDGE_PAGE, ...(cursor ? { cursor } : {}), ...(folderId ? { folderId } : {}) }
       return projectId === null
         ? client.call('specs.knowledge.org.list', { params: { orgId }, query })
         : client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query })
     },
-    [client, orgId, projectId],
+    [client, orgId, projectId, folderId],
   )
+
+  const loadFolders = useCallback(async () => {
+    try {
+      const answer = projectId === null ? await client.call('specs.knowledge.org.folders.list', { params: { orgId } }) : await client.call('specs.knowledge.project.folders.list', { params: { orgId, projectId } })
+      setFolders(orderFolders(answer.folders))
+      return answer.folders
+    } catch {
+      // the list still works without its folders
+      return null
+    }
+  }, [client, orgId, projectId])
+
+  useEffect(() => {
+    void loadFolders()
+  }, [loadFolders, round])
+
+  // the folder shown was deleted (here or by someone else), or the address named one that is not here: All files
+  useEffect(() => {
+    if (folderId !== null && folders !== null && !folders.some((f) => f.id === folderId)) setFolderId(null)
+  }, [folders, folderId])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const url = new URL(window.location.href)
+    if (folderId === null) url.searchParams.delete(FOLDER_PARAM)
+    else url.searchParams.set(FOLDER_PARAM, folderId)
+    const next = `${url.pathname}${url.search}${url.hash}`
+    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', next)
+  }, [folderId])
+
+  /** KB-2: the folders and the first page again, without the loading state (another person's change, or a refresh). */
+  const refreshQuietly = useCallback(() => {
+    void loadFolders()
+    listQuery().then(
+      (page) => setList((l) => (l.status === 'ready' && !l.loadingMore ? { status: 'ready', files: page.items, nextCursor: page.nextCursor, loadingMore: false } : l)),
+      () => undefined,
+    )
+  }, [loadFolders, listQuery])
+  useProjectEvents(orgId, projectId, refreshQuietly)
+  usePeriodicRefresh(() => {
+    if (projectId === null) refreshQuietly()
+  }, KNOWLEDGE_REFRESH_MS)
 
   useEffect(() => {
     let live = true
@@ -461,8 +580,10 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     setActionProblem(null)
     setAnnouncement(t('specs.knowledge.announce.uploading', { count: picked.length }))
     try {
-      const added = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked, { onProgress: setProgress })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, added) } : l))
+      const added = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked, { onProgress: setProgress, folderId })
+      // a new version of a file of another folder keeps its folder: only the files of the folder shown join the list
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, added.filter((f) => folderId === null || f.folderId === folderId)) } : l))
+      if (folderId !== null) void loadFolders()
       setAnnouncement(t('specs.knowledge.announce.uploaded', { count: added.length }))
     } catch (error) {
       if (error instanceof KnowledgePickError) {
@@ -556,6 +677,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     try {
       await client.call('specs.knowledge.delete', { params: { orgId, fileId: file.id } })
       setList((l) => (l.status === 'ready' ? { ...l, files: l.files.filter((f) => f.id !== file.id) } : l))
+      if (file.folderId !== null) void loadFolders()
       if (expanded?.fileId === file.id) setExpanded(null)
       setAnnouncement(t('specs.knowledge.announce.deleted', { name: file.name }))
     } catch (error) {
@@ -575,12 +697,13 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     setNoteError(null)
     setSavingNote(true)
     try {
-      const body = { name, markdown: noteText }
+      const body = { name, markdown: noteText, ...(folderId ? { folderId } : {}) }
       const answer =
         projectId === null
           ? await client.call('specs.knowledge.org.createNote', { params: { orgId }, body })
           : await client.call('specs.knowledge.project.createNote', { params: { orgId, projectId }, body })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      setList((l) => (l.status === 'ready' && (folderId === null || answer.file.folderId === folderId) ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      if (folderId !== null) void loadFolders()
       setAnnouncement(t('specs.knowledge.announce.noteSaved', { name }))
       setNoteOpen(false)
       setNoteName('')
@@ -591,6 +714,113 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     } finally {
       setSavingNote(false)
     }
+  }
+
+  /** The words of a refused folder request. */
+  const refused = (error: unknown): FolderOutcome => {
+    const problem = knowledgeProblem(error)
+    return { ok: false, message: t(problem.key, problem.values) }
+  }
+  const folderName = (id: string | null) => (id === null ? t('specs.knowledge.folders.all') : (folders?.find((f) => f.id === id)?.name ?? ''))
+
+  /** KB-2: files a file in a folder (null: out of every folder), by its Move… form or a drop on the tree. */
+  async function fileInto(fileId: string, to: string | null): Promise<FolderOutcome> {
+    const file = filesRef.current.find((f) => f.id === fileId)
+    if (file?.folderId === to || busyFile) return { ok: true }
+    setBusyFile(fileId)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId }, body: { folderId: to } })
+      // in a folder's view a file filed elsewhere leaves the list
+      setList((l) => (l.status === 'ready' ? { ...l, files: folderId === null || answer.file.folderId === folderId ? merged(l.files, [answer.file]) : l.files.filter((f) => f.id !== fileId) } : l))
+      setMoving(null)
+      const path = folderPath(folders ?? [], to).join(' / ')
+      setAnnouncement(to === null ? t('specs.knowledge.folders.announce.unfiled', { name: answer.file.name }) : t('specs.knowledge.folders.announce.filed', { name: answer.file.name, folder: path }))
+      void loadFolders()
+      return { ok: true }
+    } catch (error) {
+      const outcome = refused(error)
+      if (moving?.fileId === fileId) setMoving({ fileId, error: outcome.ok ? null : outcome.message })
+      else setActionProblem(knowledgeProblem(error))
+      // the folder or the file may be gone: read them again
+      refreshQuietly()
+      return outcome
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
+  async function createFolder(name: string, parentId: string | null): Promise<FolderOutcome> {
+    try {
+      const body = { name, ...(parentId ? { parentId } : {}) }
+      const answer =
+        projectId === null
+          ? await client.call('specs.knowledge.org.folders.create', { params: { orgId }, body })
+          : await client.call('specs.knowledge.project.folders.create', { params: { orgId, projectId }, body })
+      setAnnouncement(t('specs.knowledge.folders.announce.created', { name: answer.folder.name }))
+      await loadFolders()
+      setReveal({ folderId: answer.folder.id })
+      return { ok: true }
+    } catch (error) {
+      return refused(error)
+    }
+  }
+
+  async function renameFolder(id: string, name: string): Promise<FolderOutcome> {
+    try {
+      const answer = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: id }, body: { name } })
+      setAnnouncement(t('specs.knowledge.folders.announce.renamed', { name: answer.folder.name }))
+      await loadFolders()
+      return { ok: true }
+    } catch (error) {
+      void loadFolders()
+      return refused(error)
+    }
+  }
+
+  async function moveFolder(id: string, parentId: string | null): Promise<FolderOutcome> {
+    try {
+      const answer = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: id }, body: { parentId } })
+      const all = await loadFolders()
+      setReveal({ folderId: id })
+      const to = parentId === null ? t('specs.knowledge.folders.top') : folderPath(all ?? folders ?? [], parentId).join(' / ')
+      setAnnouncement(t('specs.knowledge.folders.announce.moved', { name: answer.folder.name, to }))
+      return { ok: true }
+    } catch (error) {
+      void loadFolders()
+      return refused(error)
+    }
+  }
+
+  async function deleteFolder(id: string): Promise<FolderOutcome> {
+    const name = folderName(id)
+    const parent = folders?.find((f) => f.id === id)?.parentId ?? null
+    try {
+      await client.call('specs.knowledge.folders.delete', { params: { orgId, folderId: id } })
+      setAnnouncement(t('specs.knowledge.folders.announce.deleted', { name }))
+      if (folderId === id) setFolderId(parent)
+      await loadFolders()
+      return { ok: true }
+    } catch (error) {
+      void loadFolders()
+      return refused(error)
+    }
+  }
+
+  /** A drop on the tree: a refusal is said in the page's notice and its live region. */
+  function dropFile(fileId: string, to: string | null) {
+    void fileInto(fileId, to).then((outcome) => {
+      if (!outcome.ok) setAnnouncement(outcome.message)
+    })
+  }
+
+  function dropFolder(id: string, parentId: string | null) {
+    void moveFolder(id, parentId).then((outcome) => {
+      if (!outcome.ok) {
+        setActionProblem({ key: 'specs.knowledge.folders.errors.moveFailed', values: { reason: outcome.message } })
+        setAnnouncement(outcome.message)
+      }
+    })
   }
 
   async function runSearch(event: FormEvent) {
@@ -609,6 +839,16 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
 
   const addedBy = useMemo(() => (file: KnowledgeFile) => (file.createdBy === null ? t('specs.knowledge.deletedUser') : names.get(file.createdBy) || t('specs.knowledge.someone')), [names, t])
   const field = 'h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  // KB-2: the folder shown, and whether the folders show at all (a reader sees them once there are some)
+  const shownFolder = folderId === null ? null : (folders?.find((f) => f.id === folderId) ?? null)
+  const showFolders = folders !== null && (canManage || folders.length > 0)
+  const showFolder = (next: string | null) => {
+    if (next === folderId) return
+    setFolderId(next)
+    setMoving(null)
+    setConfirming(null)
+    setExpanded(null)
+  }
 
   return (
     <div className="flex flex-col gap-5" data-knowledge-panel={projectId === null ? 'org' : 'project'}>
@@ -653,6 +893,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
           >
             <p className="text-label-sm" id={`${id}-drop-hint`}>{t('specs.knowledge.add.drop', { max: KNOWLEDGE_FILES_PER_REQUEST })}</p>
             <p className="text-label-sm text-foreground/70">{t('specs.knowledge.add.types')}</p>
+            {shownFolder && (
+              <p className="break-words text-label-sm font-medium" data-knowledge-adding-to="">
+                {t('specs.knowledge.folders.addingTo', { folder: folderPath(folders ?? [], shownFolder.id).join(' / ') })}
+              </p>
+            )}
             <input
               ref={picker}
               type="file"
@@ -709,13 +954,24 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
 
       <SpecsProblemNotice problem={actionProblem} />
 
-      <section aria-labelledby={`${id}-files`} className="flex flex-col gap-2">
-        <h2 id={`${id}-files`} className="text-label-lg font-semibold">{t('specs.knowledge.files.title')}</h2>
+      <div className="flex flex-col gap-4 md:flex-row md:items-start">
+        {showFolders && (
+          <section aria-labelledby={`${id}-folders`} className="flex min-w-0 flex-col gap-2 md:w-64 md:shrink-0" data-knowledge-folders="">
+            <h2 id={`${id}-folders`} className="text-label-lg font-semibold">{t('specs.knowledge.folders.title')}</h2>
+            <FolderTree folders={folders ?? []} selected={folderId} onSelect={showFolder} canManage={canManage} onDropFile={dropFile} onDropFolder={dropFolder} onRefused={(message) => setAnnouncement(message)} reveal={reveal} />
+            {canManage && <FolderActions folders={folders ?? []} selected={folderId} onCreate={createFolder} onRename={renameFolder} onMove={moveFolder} onDelete={deleteFolder} />}
+            {canManage && (folders?.length ?? 0) > 0 && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.dragHint')}</p>}
+          </section>
+        )}
+      <section aria-labelledby={`${id}-files`} className="flex min-w-0 flex-1 flex-col gap-2">
+        <h2 id={`${id}-files`} className="break-words text-label-lg font-semibold" data-knowledge-files-title="">
+          {shownFolder ? t('specs.knowledge.folders.filesOf', { folder: shownFolder.name }) : t('specs.knowledge.files.title')}
+        </h2>
         {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
         {list.status === 'ready' && files.length === 0 && (
           <p className="text-label-sm text-foreground/70" data-knowledge-empty="">
-            {t(canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')}
+            {shownFolder ? t('specs.knowledge.folders.empty') : t(canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')}
           </p>
         )}
         {files.length > 0 && (
@@ -746,6 +1002,13 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                 onAskDelete={() => setConfirming(file.id)}
                 onDelete={() => void remove(file)}
                 onCancelDelete={() => setConfirming(null)}
+                folderPath={folderId === null && folders ? folderPath(folders, file.folderId) : null}
+                {...(folders ? { folders } : {})}
+                movingOpen={moving?.fileId === file.id}
+                moveError={moving?.fileId === file.id ? moving.error : null}
+                onAskMove={() => setMoving({ fileId: file.id, error: null })}
+                onMove={(to) => void fileInto(file.id, to)}
+                onCancelMove={() => setMoving(null)}
               />
             ))}
           </ul>
@@ -756,6 +1019,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
           </SecondaryButton>
         )}
       </section>
+      </div>
     </div>
   )
 }

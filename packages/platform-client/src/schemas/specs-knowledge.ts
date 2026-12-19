@@ -18,6 +18,18 @@
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/document                    specs.knowledge.document            knowledge.read (a note's document, made on first open; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/documents/:documentId/knowledge-note          specs.knowledge.note                specs.document.read (the note a knowledge document holds)
  *
+ * KB-2: folders, in a project's knowledge or the organisation's own (at most five levels, 500 a place, by name). A file
+ * or note is in at most one folder (`folderId`); the list takes `folderId` (a folder's id, or `none` for the files in
+ * no folder), and an upload, a note and the file's PATCH name the folder. Search hits and the agents' knowledge tools
+ * give each file's folder path. A folder that holds files or folders is not deleted (409 `folder_not_empty`).
+ *
+ * GET    /api/v1/orgs/:orgId/knowledge-folders                             specs.knowledge.org.folders.list      knowledge.read
+ * POST   /api/v1/orgs/:orgId/knowledge-folders                             specs.knowledge.org.folders.create    knowledge.manage (201; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders    specs.knowledge.project.folders.list  knowledge.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders    specs.knowledge.project.folders.create knowledge.manage (201; Idempotency-Key)
+ * PATCH  /api/v1/orgs/:orgId/knowledge-folders/:folderId                   specs.knowledge.folders.update        knowledge.manage (rename, or move under another folder of the same place)
+ * DELETE /api/v1/orgs/:orgId/knowledge-folders/:folderId                   specs.knowledge.folders.delete        knowledge.manage (204; 409 folder_not_empty)
+ *
  * KB-3: a note is written in the Specs editor, together, with comments, suggestions and versions: its text is a spec
  * document of kind `knowledge` (`documentId`), in the note's project, or for an organisation note in the
  * organisation's knowledge project, a project nobody sees (no list, search or project route shows it). New note makes
@@ -137,6 +149,65 @@ export const KnowledgeName = z
 
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/, { message: 'must be 64 lower-case hex characters' })
 
+/** KB-2: a folder sits at most this many levels deep (a top-level folder is level 1). */
+export const KNOWLEDGE_FOLDER_MAX_DEPTH = 5
+/** KB-2: folders of one project, or of the organisation's own knowledge (`limit_reached`, `details.limit`: `knowledge_folders`). */
+export const KNOWLEDGE_FOLDERS_PER_PLACE = 500
+export const KNOWLEDGE_FOLDER_NAME_MAX_CHARS = 100
+
+/** KB-2: a folder's name: a file name's rules (no `/`, `\\` or control characters, no spaces around), at most 100 characters. */
+export function knowledgeFolderNameProblem(name: string): string | null {
+  if (name.length > KNOWLEDGE_FOLDER_NAME_MAX_CHARS) return `must be 1 to ${KNOWLEDGE_FOLDER_NAME_MAX_CHARS} characters`
+  const problem = knowledgeNameProblem(name)
+  return problem === `must be 1 to ${KNOWLEDGE_NAME_MAX_CHARS} characters` ? `must be 1 to ${KNOWLEDGE_FOLDER_NAME_MAX_CHARS} characters` : problem
+}
+
+export const KnowledgeFolderName = z
+  .string()
+  .max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)
+  .superRefine((name, ctx) => {
+    const problem = knowledgeFolderNameProblem(name)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })
+
+/** KB-2: a folder of a project's knowledge, or of the organisation's own (`projectId` null). */
+export const KnowledgeFolder = z.strictObject({
+  id: Id,
+  projectId: Id.nullable(),
+  /** The folder it sits in; null at the top. */
+  parentId: Id.nullable(),
+  name: z.string().max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS),
+  /** The files and notes in it, and the folders right under it. */
+  fileCount: z.number().int().min(0),
+  folderCount: z.number().int().min(0),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type KnowledgeFolder = z.infer<typeof KnowledgeFolder>
+
+/** Every folder of the place, parents before their children, each level by name. */
+export const KnowledgeFolderList = z.strictObject({ folders: z.array(KnowledgeFolder).max(KNOWLEDGE_FOLDERS_PER_PLACE) })
+export type KnowledgeFolderList = z.infer<typeof KnowledgeFolderList>
+
+export const KnowledgeFolderBody = z.strictObject({
+  name: KnowledgeFolderName,
+  /** The folder it goes in, of the same place; null or absent: at the top. */
+  parentId: Id.nullable().optional(),
+})
+export type KnowledgeFolderBody = z.infer<typeof KnowledgeFolderBody>
+
+export const KnowledgeFolderUpdateBody = z
+  .strictObject({
+    name: KnowledgeFolderName.optional(),
+    /** Another folder of the same place (not itself or one inside it), or null for the top. */
+    parentId: Id.nullable().optional(),
+  })
+  .refine((b) => b.name !== undefined || b.parentId !== undefined, { message: 'name or parentId is required' })
+export type KnowledgeFolderUpdateBody = z.infer<typeof KnowledgeFolderUpdateBody>
+
+export const KnowledgeFolderResult = z.strictObject({ folder: KnowledgeFolder })
+
 export const KnowledgeFile = z.strictObject({
   id: Id,
   /** null: one of the organisation's own files. */
@@ -162,6 +233,8 @@ export const KnowledgeFile = z.strictObject({
    * for a file, and for a note written before KB-3 that nobody has opened since.
    */
   documentId: Id.nullable(),
+  /** KB-2: the folder it is in (of its project, or of the organisation's own files), or null. */
+  folderId: Id.nullable(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -200,6 +273,8 @@ export const KnowledgeUploadFile = z.strictObject({
 
 export const KnowledgeUploadBody = z.strictObject({
   files: z.array(KnowledgeUploadFile).min(1).max(KNOWLEDGE_FILES_PER_REQUEST),
+  /** KB-2: the folder new files go in (a new version keeps its file's folder); absent or null: none. */
+  folderId: Id.nullable().optional(),
 })
 export type KnowledgeUploadBody = z.infer<typeof KnowledgeUploadBody>
 
@@ -225,6 +300,8 @@ export const KnowledgeNoteBody = z.strictObject({
   name: KnowledgeName,
   /** Markdown, at most 200 KB as UTF-8. Shown without raw HTML. */
   markdown: z.string().min(1).max(KNOWLEDGE_NOTE_MAX_BYTES),
+  /** KB-2: the folder the note goes in; absent or null: none. */
+  folderId: Id.nullable().optional(),
 })
 export type KnowledgeNoteBody = z.infer<typeof KnowledgeNoteBody>
 
@@ -233,6 +310,8 @@ export const KnowledgeFileResult = z.strictObject({ file: KnowledgeFile })
 export const KnowledgeListQuery = PageQuery.extend({
   /** Part of the name, any case. */
   query: z.string().min(1).max(KNOWLEDGE_NAME_MAX_CHARS).optional(),
+  /** KB-2: only the files of this folder (not of the folders in it), or `none` for the files in no folder. */
+  folderId: z.union([Id, z.literal('none')]).optional(),
 })
 export type KnowledgeListQuery = z.input<typeof KnowledgeListQuery>
 
@@ -249,8 +328,15 @@ export const KnowledgeUpdateBody = z
      * a Ready or Refused image is converted again (`processing`); one still uploading or processing answers 409.
      */
     description: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS).nullable().optional(),
+    /**
+     * KB-2: the folder it goes in, of the place it is in (or goes to, with `projectId`), or null for none. A move to
+     * another project or to the organisation without one takes it out of its folder.
+     */
+    folderId: Id.nullable().optional(),
   })
-  .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined, { message: 'name, projectId or description is required' })
+  .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined || b.folderId !== undefined, {
+    message: 'name, projectId, description or folderId is required',
+  })
 export type KnowledgeUpdateBody = z.infer<typeof KnowledgeUpdateBody>
 
 export const KnowledgeSearchQuery = z.strictObject({
@@ -265,6 +351,8 @@ export const KnowledgeHit = z.strictObject({
   version: z.number().int().min(1),
   /** null: one of the organisation's own files. */
   projectId: Id.nullable(),
+  /** KB-2: the names of the folders the file is in, from the top; empty when it is in none. */
+  folderPath: z.array(z.string().max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)).max(KNOWLEDGE_FOLDER_MAX_DEPTH),
   headingPath: z.array(z.string().max(1000)).max(50),
   /** The passage, its secrets redacted. */
   snippet: z.string().max(20_000),
@@ -334,6 +422,7 @@ const ItemLinkParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const DocumentLinkParams = z.strictObject({ orgId: Id, documentId: Id })
 const LinkParams = z.strictObject({ orgId: Id, linkId: Id })
 const VersionParams = z.strictObject({ orgId: Id, fileId: Id, version: z.coerce.number().int().min(1).max(1_000_000) })
+const FolderParams = z.strictObject({ orgId: Id, folderId: Id })
 
 export const SPECS_KNOWLEDGE_ROUTES = {
   'specs.knowledge.org.list': defineRoute({
@@ -504,6 +593,70 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/documents/:documentId/knowledge-note',
     params: DocumentLinkParams,
     response: KnowledgeNoteDocument,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.org.folders.list': defineRoute({
+    id: 'specs.knowledge.org.folders.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-folders',
+    params: OrgParams,
+    response: KnowledgeFolderList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.org.folders.create': defineRoute({
+    id: 'specs.knowledge.org.folders.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-folders',
+    params: OrgParams,
+    body: KnowledgeFolderBody,
+    response: KnowledgeFolderResult,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.project.folders.list': defineRoute({
+    id: 'specs.knowledge.project.folders.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders',
+    params: ProjectParams,
+    response: KnowledgeFolderList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.project.folders.create': defineRoute({
+    id: 'specs.knowledge.project.folders.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders',
+    params: ProjectParams,
+    body: KnowledgeFolderBody,
+    response: KnowledgeFolderResult,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** KB-2: rename a folder, or move it under another folder of the same place (409 `tree_invalid`: a cycle, or past five levels). */
+  'specs.knowledge.folders.update': defineRoute({
+    id: 'specs.knowledge.folders.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/knowledge-folders/:folderId',
+    params: FolderParams,
+    body: KnowledgeFolderUpdateBody,
+    response: KnowledgeFolderResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** KB-2: delete an empty folder (409 `folder_not_empty` while it holds a file, a note or a folder). */
+  'specs.knowledge.folders.delete': defineRoute({
+    id: 'specs.knowledge.folders.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/knowledge-folders/:folderId',
+    params: FolderParams,
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'org',
   }),

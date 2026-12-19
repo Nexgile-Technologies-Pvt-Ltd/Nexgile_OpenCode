@@ -213,6 +213,8 @@ export type KubernetesApiAccess = { inCluster: true } | { inCluster?: false; url
  */
 export interface EgressGatewayModule {
   GATEWAY_PORT: number
+  /** AGT-8: the gateway's `browse` listener port (3129 when an older copy does not export it). */
+  BROWSE_PORT?: number
   GATEWAY_COMMAND: readonly string[]
   GATEWAY_WORKDIR: string
   gatewayEnv(opts: { workspaceId: string; env: Record<string, string | undefined>; extraAllowed?: readonly string[] }): Array<[string, string]>
@@ -690,6 +692,16 @@ export function runnerEgressEnv(r: HostSandboxRequest, s: Pick<PodSettings, 'nam
   return fromModule("the runner's proxy variables", () => ({ ...egress.module.runnerProxyEnv(gatewayDnsName(r.name, s), directHosts(r.env)) }))
 }
 
+/**
+ * AGT-8: the port of the gateway's `browse` listener when the runner's environment opens it (a Specs agent workspace,
+ * `NEXGILE_EGRESS_BROWSE_SECRET`), else null. Fly.io's firewalls open it (fly-machines-host.ts); Kubernetes does not
+ * yet (`egressPolicyManifest`).
+ */
+export function gatewayBrowsePort(env: Record<string, string | undefined>, module: Pick<EgressGatewayModule, 'BROWSE_PORT'>): number | null {
+  if (!env.NEXGILE_EGRESS_BROWSE_SECRET?.trim()) return null
+  return Number.isInteger(module.BROWSE_PORT) ? module.BROWSE_PORT! : 3129
+}
+
 /** The gateway's variables: docker-egress.ts's `gatewayEnv` of the runner's, with the allow-list `egress.allowList` makes. */
 export function gatewayEnvOf(r: HostSandboxRequest, egress: KubernetesEgress): Array<[string, string]> {
   const runnerList = r.env.NEXGILE_EGRESS_ALLOWED_DOMAINS
@@ -783,7 +795,12 @@ export function gatewayServiceManifest(r: HostSandboxRequest, s: PodSettings, eg
   }
 }
 
-/** A workspace's NetworkPolicy: its gateways take connections on the gateway port from its runners only. Exported for the tests. */
+/**
+ * A workspace's NetworkPolicy: its gateways take connections on the gateway port from its runners only. AGT-8: not on
+ * the gateway's `browse` port, not even for a Specs agent workspace: the runner-hosts module's admission policy allows
+ * this exact spec only, and its own policies pin the gateway port, so on Kubernetes the agent's web search answers that
+ * it could not search until that module opens the port (ADR 0017). Exported for the tests.
+ */
 export function egressPolicyManifest(volume: string, s: Pick<PodSettings, 'namespace'>, egress: KubernetesEgress, owner: { name: string; uid: string }): Record<string, any> {
   return {
     apiVersion: 'networking.k8s.io/v1',

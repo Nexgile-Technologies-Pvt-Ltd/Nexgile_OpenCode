@@ -242,7 +242,9 @@ describe('specs:agentChatSend', () => {
     expect(config).toMatchObject({ slug, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
     expect(JSON.stringify(config)).not.toContain(TOKEN_1)
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(15) // GRN-1.1 added set_workflow_state
+    // the read patterns, eleven write tools by name (GRN-1.1: set_workflow_state; TST-2: propose_test_cases; TST-5:
+    // file_bug) and the Questions card
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(17)
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,
@@ -395,6 +397,30 @@ describe('specs:agentChatSend', () => {
     await h.ended(id.messageId2)
     await Bun.sleep(SHORT_IDLE + 200)
     expect(h.deleted).toEqual(['s1', 's2'])
+  })
+
+  it('AGT-7: makes the session with the chat\'s connection and model, keeps it for the same ones, and replaces it when they change', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('ok'), 5) })
+    const model = { llmConnection: 'org-fast', model: 'deepseek-chat' }
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, model))
+    await h.ended(id.messageId)
+    expect(h.created[0]!.options).toMatchObject({ llmConnection: 'org-fast', model: 'deepseek-chat' })
+    // the same model: the kept session answers the follow-up
+    const same = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 }, { ...model, mcp: { url: MCP_URL, token: TOKEN_2 } }))
+    expect(same).toEqual({ sessionId: 's1', continued: true, toolsReachable: true })
+    await h.ended(id.messageId2)
+    // another model (here the default): a new session with the whole conversation, the old one closed
+    const third = { ...ids(), chatId: id.chatId }
+    const other = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: third.messageId }, { idleMs: SHORT_IDLE }))
+    expect(other).toEqual({ sessionId: 's2', continued: false, toolsReachable: true })
+    expect(h.created).toHaveLength(2)
+    expect(h.created[1]!.options).not.toHaveProperty('llmConnection')
+    expect(h.created[1]!.options).not.toHaveProperty('model')
+    expect(h.deleted).toEqual(['s1'])
+    expect(h.sent.at(-1)).toEqual({ id: 's2', message: PROMPT })
+    await h.ended(third.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
   })
 
   it('stops a turn at its cost limit, at its timeout and on cancel, keeping the session for a follow-up', async () => {

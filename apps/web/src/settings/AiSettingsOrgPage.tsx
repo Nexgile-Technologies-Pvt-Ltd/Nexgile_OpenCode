@@ -17,6 +17,9 @@
  *   their workspaces" and the default shared connection. Save sends the version the page read; a 409
  *   `version_conflict` shows `web.settings.ai.changedElsewhere` with the edits kept and Reload.
  *
+ * - The agent may search the web (AGT-8, `SpecsWebSearchPanel.tsx`): the Ask the agent chat's web search, on by
+ *   default; owners and admins switch it, everyone else reads it.
+ *
  * Changes reach running workspaces at their next heartbeat (about 30 seconds, within a minute).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -36,6 +39,7 @@ import { usePagedList } from './components/use-paged-list'
 import { formatShortDateTime } from './format'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
+import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
 import {
   aiPageControls,
   aiProblem,
@@ -202,6 +206,10 @@ export default function AiSettingsOrgPage() {
 
       <SettingsSection id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
         <PoliciesPanel connections={connections} canEdit={controls.editPolicy} reads={policyReads} />
+      </SettingsSection>
+
+      <SettingsSection id="settings-ai-web-search" title={t('web.settings.ai.webSearch.title')}>
+        <SpecsWebSearchPanel canEdit={controls.editPolicy} />
       </SettingsSection>
 
       {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (

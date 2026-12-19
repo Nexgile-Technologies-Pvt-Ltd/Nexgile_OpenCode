@@ -1,17 +1,20 @@
 /**
  * New spec (SPC-16 step 2), the web version of the desktop dialog: name, type (`SpecTypeToggle`), flow and design level
  * (`SpecFlowPicker`, for a feature; a bug spec always gets the Bugfix flow), description, and the connected repository
- * the spec belongs to. Both pickers are the desktop's own components (`packages/app-ui`), which do not use the
- * desktop client. Create sends one `Idempotency-Key` per submission (`Submitter`); the dialog keeps its values after a
+ * the spec belongs to, and the features it changes (DOC-1, when the project has any: `FeaturePicker`; one deleted
+ * meanwhile is no longer chosen, and the dialog says so). Both pickers are the desktop's own components
+ * (`packages/app-ui`), which do not use the desktop client. Create sends one `Idempotency-Key` per submission (`Submitter`); the dialog keeps its values after a
  * failure, and the focus goes to its first field when it opens and back to New spec when it closes.
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecProjectRepository } from '@nexgile/platform-client'
+import { FeaturePicker, type PickableFeature } from '../features/FeatureDialogs'
 import { SpecFlowPicker } from '@/components/specs/SpecFlowPicker'
 import { SpecTypeToggle } from '@/components/specs/SpecTypeToggle'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX, type NewSpecValues } from '../new-spec-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -27,10 +30,12 @@ export interface NewSpecDialogProps {
 }
 
 /** The form itself, apart from the dialog and the requests (unit tests render it with `react-dom/server`). */
-export function NewSpecFields({ values, onChange, repositories, nameError, descriptionError, busy }: {
+export function NewSpecFields({ values, onChange, repositories, features = null, nameError, descriptionError, busy }: {
   values: NewSpecValues
   onChange(next: NewSpecValues): void
   repositories: readonly Pick<SpecProjectRepository, 'id' | 'fullName' | 'removed'>[] | null
+  /** DOC-1: the project's features (none, or not read yet: the choice is not shown). */
+  features?: readonly PickableFeature[] | null
   nameError: string | null
   descriptionError: string | null
   busy: boolean
@@ -100,6 +105,16 @@ export function NewSpecFields({ values, onChange, repositories, nameError, descr
           </select>
         </div>
       )}
+      {features && features.length > 0 && (
+        <FeaturePicker
+          features={features}
+          selected={values.features}
+          onChange={next => onChange({ ...values, features: next })}
+          busy={busy}
+          legend={t('specs.features.spec.label')}
+          hint={t('specs.project.newSpec.featuresHint')}
+        />
+      )}
     </div>
   )
 }
@@ -111,6 +126,7 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [repositories, setRepositories] = useState<SpecProjectRepository[] | null>(null)
+  const [features, setFeatures] = useState<PickableFeature[] | null>(null)
   const open = useRef(true)
   const submitter = useMemo(
     () => new Submitter<ReturnType<typeof newSpecBody>, Spec>((body, idempotencyKey) =>
@@ -124,6 +140,11 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
     client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
       page => { if (open.current) setRepositories(page.items) },
       () => { if (open.current) setRepositories([]) },
+    )
+    // DOC-1: the project's features, for the Features choice (none, or a failed read: the choice is not shown)
+    client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } }).then(
+      list => { if (open.current) setFeatures([...list.items].sort((a, b) => a.title.localeCompare(b.title))) },
+      () => { if (open.current) setFeatures([]) },
     )
     return () => {
       open.current = false
@@ -147,9 +168,34 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
     setProblem(null)
     const outcome = await submitter.submit(newSpecBody(values))
     if (!open.current) return
+    if (outcome.kind === 'failed' && codeOf(outcome.error) === 'not_found' && (await dropDeletedFeatures())) {
+      if (!open.current) return
+      setBusy(false)
+      setProblem({ key: 'specs.features.errors.featureGone' })
+      return
+    }
+    if (!open.current) return
     setBusy(false)
     if (outcome.kind === 'done') onCreated(outcome.value)
     else if (outcome.kind === 'failed') setProblem(specsProblem(outcome.error))
+  }
+
+  /**
+   * After a 404 (DOC-1): a feature chosen here was deleted since the dialog opened. The features are read again and
+   * the deleted ones are no longer chosen; true when that was it (the project itself gone is another 404).
+   */
+  async function dropDeletedFeatures(): Promise<boolean> {
+    if (values.features.length === 0) return false
+    try {
+      const list = await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })
+      const live = new Set(list.items.map(f => f.id))
+      if (!open.current || values.features.every(id => live.has(id))) return false
+      setFeatures([...list.items].sort((a, b) => a.title.localeCompare(b.title)))
+      setValues(now => ({ ...now, features: now.features.filter(id => live.has(id)) }))
+      return true
+    } catch {
+      return false
+    }
   }
 
   return (
@@ -176,6 +222,7 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
           if (problem?.field === 'name' && next.name !== values.name) setProblem(null)
         }}
         repositories={repositories}
+        features={features}
         nameError={nameError}
         descriptionError={descriptionError}
         busy={busy}

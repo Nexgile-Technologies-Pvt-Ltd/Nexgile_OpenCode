@@ -150,6 +150,10 @@ describe('the answer', () => {
     createdByName: 'Ana',
     createdAt: at,
     updatedAt: at,
+    agentRating: null,
+    ratedBy: null,
+    ratedByName: null,
+    ratedAt: null,
   }
   const comment: CommentRow = {
     id: id(6),

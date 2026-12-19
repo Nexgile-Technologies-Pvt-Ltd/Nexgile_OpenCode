@@ -13,12 +13,14 @@
  * SAG-08 adds **Analyze requirements** in the toolbar of a spec's requirements and bugfix documents, with its own
  * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
  *
- * Draft with agent starts a job at once; Refine with agent and Ask agent open the instruction box in the Agent tab
- * (Ask agent with the selected passage). While the project's agent is known to have no AI connection it can use
+ * Draft with agent, Refine with agent and Ask agent open the box in the Agent tab (Ask agent with the selected
+ * passage), where the person may pick the sources the agent works from (GRN-6.2's "Use these sources") and write an
+ * instruction; its button starts the job. While the project's agent is known to have no AI connection it can use
  * (ACC-2, `readiness.ts`), each of them opens the Agent tab on its setup card instead. Imported once by the spec page and the project document page, in the
  * browser only; a hot reload removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
+import { i18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { registerSpecDocumentAction, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { AgentJobPanel } from './AgentJobPanel'
@@ -33,6 +35,7 @@ import { addToChat, addToChatShown } from './chat/add-to-chat'
 import { agentDrawerSnapshot, openAgentDrawer, resetAgentDrawer } from './chat/drawer-state'
 import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
+import { draftActionShown, draftTestCasesWithAgent, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
 
 const deps = { client: platform }
 
@@ -48,19 +51,19 @@ function unlessBlocked(ctx: SpecDocumentContext, then: () => void): void {
   })
 }
 
+/** GRN-6.2: Draft with agent opens its box first, for the sources to work from (and an instruction, both optional). */
 function draft(ctx: SpecDocumentContext): void {
-  const body = targetBody(ctx)
-  if (!body) return
+  if (!targetBody(ctx)) return
   unlessBlocked(ctx, () => {
+    agentJobStoreFor(platform, ctx).compose({ kind: 'draft', selection: null })
     showSpecSidePanel(AGENT_PANEL_ID)
-    void agentJobStoreFor(platform, ctx).start({ kind: 'draft', ...body })
   })
 }
 
 function refine(ctx: SpecDocumentContext): void {
   if (!targetBody(ctx)) return
   unlessBlocked(ctx, () => {
-    agentJobStoreFor(platform, ctx).compose({ selection: null })
+    agentJobStoreFor(platform, ctx).compose({ kind: 'refine', selection: null })
     showSpecSidePanel(AGENT_PANEL_ID)
   })
 }
@@ -79,7 +82,7 @@ function askWith(ctx: SpecDocumentContext, quote: ReturnType<typeof selectionQuo
     store.showProblem({ key: quote.reason === 'tooLong' ? 'specs.agent.errors.selectionTooLong' : 'specs.agent.errors.selectionEmpty' })
     return
   }
-  store.compose({ selection: quote.selection })
+  store.compose({ kind: 'refine', selection: quote.selection })
 }
 
 /**
@@ -100,6 +103,23 @@ function analyze(ctx: SpecDocumentContext): void {
   if (!analyzeActionShown(ctx)) return
   showSpecSidePanel(ANALYZE_PANEL_ID)
   startAnalysis(analyzeStoreFor(platform, ctx), ctx)
+}
+
+/**
+ * TST-2.2: Draft test cases opens the drawer on a new chat with the request (the spec's title and slug), the project's
+ * copy of the skill chosen, and this document as the chip; nothing is sent. Without the spec's slug (its read failed)
+ * the request names this document instead.
+ */
+function draftTestCases(ctx: SpecDocumentContext): void {
+  if (!ctx.specId) return
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the spec is read keeps the drawer closed
+  const watch = watchDrawerClose()
+  const open = (request: string) => void draftTestCasesWithAgent({ orgId: ctx.orgId, projectId: ctx.projectId, request, from, watch }).finally(() => watch.stop())
+  platform.call('specs.specs.get', { params: { orgId: ctx.orgId, specId: ctx.specId } }).then(
+    (spec) => open(i18n.t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug })),
+    () => open(i18n.t('specs.tests.draft.requestHere')),
+  )
 }
 
 if (typeof window !== 'undefined') {
@@ -137,6 +157,8 @@ if (typeof window !== 'undefined') {
     }),
     // AGT-1: Ask the agent in the toolbar opens the drawer, for everyone, in every mode
     registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', visible: () => true, run: () => openAgentDrawer() }),
+    // TST-2.2: on a spec's requirements or bugfix document, for those who may write test cases
+    registerSpecDocumentAction({ id: 'tests.draft', labelKey: 'specs.tests.draft.action', placement: 'toolbar', visible: (ctx) => draftActionShown(ctx), run: draftTestCases }),
   ]
   if (import.meta.hot)
     import.meta.hot.dispose(() => {

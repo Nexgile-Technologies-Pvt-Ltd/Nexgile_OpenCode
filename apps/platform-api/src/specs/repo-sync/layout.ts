@@ -9,6 +9,7 @@
  * | product and steering documents (SPC-08) | `<steeringRoot>/<name>.md`, the text as stored (front matter included) |
  * | system design documents (SPC-09) | the document's `export_path` (stored when it is made: by default `<steeringRoot>/design-<name>.md`) |
  * | skills (SSK-1) | `.nexgile/skills/<name>/SKILL.md` (the folder the desktop app reads, whatever the roots), the text with its front matter's `name` set to the skill's name (`skillExportText`) |
+ * | features (DOC-1.3) | `.nexgile/features/<name>.md` (whatever the roots), the text as stored |
  *
  * A file's text is the document's materialized Markdown (SPC-02), which leaves out pending suggestions (SPC-04). The
  * export, the archives and the import (to match files back to documents) share this module, so a download holds the
@@ -18,6 +19,7 @@
 import type { SpecDocumentKindSchema } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { parseWorkflowState } from '@nexgile/spec-model'
+import { featureFilePath } from '@nexgile/spec-model/features'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
 import { skillExportText, skillFilePath } from '@nexgile/spec-model/skills'
 import { assertExportPath, type ExportRoots } from './paths.ts'
@@ -82,7 +84,8 @@ export const specFilePath = (roots: Pick<ExportRoots, 'specsRoot'>, slug: string
 
 /**
  * Where a project document goes: `<steeringRoot>/<name>.md`; a system design document to its export path (SPC-09), or
- * `<steeringRoot>/design-<name>.md` for a row without one; a skill to `.nexgile/skills/<name>/SKILL.md` (SSK-1).
+ * `<steeringRoot>/design-<name>.md` for a row without one; a skill to `.nexgile/skills/<name>/SKILL.md` (SSK-1); a
+ * feature to `.nexgile/features/<name>.md` (DOC-1.3).
  */
 export function projectDocumentPath(roots: Pick<ExportRoots, 'steeringRoot'>, doc: Pick<LayoutDocument, 'kind' | 'name' | 'exportPath'>): string | null {
   if (doc.kind === 'system_design' && doc.exportPath) return doc.exportPath
@@ -90,6 +93,7 @@ export function projectDocumentPath(roots: Pick<ExportRoots, 'steeringRoot'>, do
   if (doc.kind === 'product' || doc.kind === 'steering') return `${roots.steeringRoot}/${doc.name}.md`
   if (doc.kind === 'system_design') return defaultDesignExportPath(roots.steeringRoot, doc.name)
   if (doc.kind === 'skill') return skillFilePath(doc.name)
+  if (doc.kind === 'feature') return featureFilePath(doc.name)
   return null
 }
 
@@ -108,7 +112,7 @@ export function specFiles(roots: ExportRoots, spec: LayoutSpec): LayoutFile[] {
   return out
 }
 
-/** The files of the project's product, steering and system design documents and skills. */
+/** The files of the project's product, steering and system design documents, skills and features. */
 export function projectFiles(roots: ExportRoots, docs: readonly LayoutDocument[]): LayoutFile[] {
   const out: LayoutFile[] = []
   for (const doc of docs) {

@@ -60,6 +60,11 @@ export interface StartWorkspaceEgressOptions {
 export const GATEWAY_PREFIX = 'nexgile-egress-'
 export const GATEWAY_PORT = 3128
 /**
+ * The gateway's `browse` listener (RUN-06, `apps/cloud-runner/src/egress-gateway.ts`), which it opens only with
+ * `NEXGILE_EGRESS_BROWSE_SECRET`: AGT-8's web reader of a Specs agent workspace reaches public pages through it.
+ */
+export const BROWSE_PORT = 3129
+/**
  * The gateway's own entry point in the runner image (RUN-02 lays the repository out under /app).
  *
  * `--no-install`: the gateway never installs a package. Without it, Bun auto-installs a package it cannot
@@ -169,16 +174,26 @@ export function runnerProxyEnv(host: string, direct: readonly string[] = []): Ru
 export interface GatewayEnvOptions {
   /** The workspace in the gateway's decision lines (`NEXGILE_EGRESS_WORKSPACE_ID`) */
   workspaceId: string
-  /** The runner's environment: `NEXGILE_ENV`, `NEXGILE_EGRESS_ALLOWED_DOMAINS`, `NEXGILE_EGRESS_PRIVATE_ALLOW` */
+  /**
+   * The runner's environment: `NEXGILE_ENV`, `NEXGILE_EGRESS_ALLOWED_DOMAINS`, `NEXGILE_EGRESS_PRIVATE_ALLOW` and
+   * `NEXGILE_EGRESS_BROWSE_SECRET` (AGT-8: a Specs agent workspace's)
+   */
   env: Record<string, string | undefined>
   /** Entries the gateway allows besides the runner's list (Docker: platform-api's `host:port`) */
   extraAllowed?: readonly string[]
 }
 
+/** Whether the runner's environment opens its gateway's `browse` listener (AGT-8: a Specs agent workspace's). */
+export function gatewayBrowses(env: Record<string, string | undefined>): boolean {
+  return !!env.NEXGILE_EGRESS_BROWSE_SECRET?.trim()
+}
+
 /**
  * The gateway's own variables for a workspace, in order: `NEXGILE_ENV` (the runner's; never missing, which the
  * gateway would read as development), its allow-list (the runner's list and `extraAllowed`), the workspace, its port,
- * and the runner's `NEXGILE_EGRESS_PRIVATE_ALLOW` when set (the gateway accepts it in development and staging only).
+ * the runner's `NEXGILE_EGRESS_PRIVATE_ALLOW` when set (the gateway accepts it in development and staging only), and
+ * the runner's `NEXGILE_EGRESS_BROWSE_SECRET` with `NEXGILE_EGRESS_BROWSE_PORT` when set (AGT-8: the `browse` listener of
+ * a Specs agent workspace's gateway; any other gateway never listens there).
  */
 export function gatewayEnv(opts: GatewayEnvOptions): Array<[string, string]> {
   const environment = opts.env.NEXGILE_ENV
@@ -194,6 +209,10 @@ export function gatewayEnv(opts: GatewayEnvOptions): Array<[string, string]> {
     ['NEXGILE_EGRESS_PORT', String(GATEWAY_PORT)],
   ]
   if (opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW) env.push(['NEXGILE_EGRESS_PRIVATE_ALLOW', opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW])
+  if (gatewayBrowses(opts.env)) {
+    env.push(['NEXGILE_EGRESS_BROWSE_SECRET', opts.env.NEXGILE_EGRESS_BROWSE_SECRET!.trim()])
+    env.push(['NEXGILE_EGRESS_BROWSE_PORT', String(BROWSE_PORT)])
+  }
   return env
 }
 

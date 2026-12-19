@@ -6,7 +6,8 @@
  *   concurrent edits) or at the whole document. The editor sends the range it took from the selection; an agent or MCP
  *   client sends a quote alone, found in the live document (`findQuote`: 409 `anchor_ambiguous` with `details.count`,
  *   409 `anchor_not_found`) and turned into a range there.
- * - Orphans: after each new revision (SPC-02's `onDocumentMaterialized('comments.orphaned')`), the open threads of the
+ * - Orphans: after each stored change (SPC-02's `onDocumentMaterialized('comments.orphaned')`, a change of suggestion
+ *   marks alone included since GRN-6.2), the open threads of the
  *   document are placed with `resolveAnchors`; a thread whose text is gone gets `orphaned_at` (and loses it again when
  *   the text comes back). It stays listed and can still be resolved.
  * - Rights: reading needs `specs.document.read`; a new thread or a reply `specs.document.comment`; editing is the
@@ -28,13 +29,21 @@
  * - Attachments (SPC-17, attachments.ts): each comment lists its ready attachments; a deleted comment lists none, and the
  *   daily attachments sweep deletes them.
  *
+ * - EDT-8: a thread an agent started (`writtenByAgent` on its first comment) takes a rating when it is resolved:
+ *   `up` (useful) or `down` (not useful), by whoever may resolve it, stored on the thread with who gave it and when
+ *   (one per thread: resolving it again with a rating replaces it; without one, or reopened, it keeps it). A rating on
+ *   any other thread answers 400 `validation_failed` (`details.reason` `not_agent_thread`). With the rating the thread
+ *   keeps the skills of the chat answer that wrote its first comment (AGT-3's `skill_ids`), for the Skills page's
+ *   counts per skill and month (`skillRatings`).
+ *
  * Activity and audit: `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|orphaned`, with ids,
- * source and counts, never the text. The project event stream carries them as `comment.changed`.
+ * source and counts (a resolve: its rating), never the text. The project event stream carries them as `comment.changed`.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   COMMENT_LIMITS,
   commentMentions,
+  type CommentAgentRating,
   type CommentAnchor,
   type CommentAnchorInput,
   type CommentSource,
@@ -138,6 +147,11 @@ export interface ThreadRow {
   createdByName: string | null
   createdAt: Date
   updatedAt: Date
+  /** EDT-8: the rating given when it was resolved, by whom and when. */
+  agentRating: CommentAgentRating | null
+  ratedBy: string | null
+  ratedByName: string | null
+  ratedAt: Date | null
 }
 
 export interface CommentRow {
@@ -159,7 +173,8 @@ export interface CommentRow {
 const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
   t.id, t.project_id as "projectId", t.document_id as "documentId", t.anchor, t.status, t.orphaned_at as "orphanedAt",
   t.resolved_by as "resolvedBy", ur.display_name as "resolvedByName", t.resolved_at as "resolvedAt",
-  t.created_by as "createdBy", uc.display_name as "createdByName", t.created_at as "createdAt", t.updated_at as "updatedAt"`
+  t.created_by as "createdBy", uc.display_name as "createdByName", t.created_at as "createdAt", t.updated_at as "updatedAt",
+  t.agent_rating as "agentRating", t.rated_by as "ratedBy", urt.display_name as "ratedByName", t.rated_at as "ratedAt"`
 
 const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.thread_id as "threadId", c.author_user_id as "authorUserId", u.display_name as "authorName", c.source,
@@ -169,7 +184,7 @@ const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
 async function readThread(tx: OrgTx, id: string): Promise<ThreadRow | null> {
   const rows = await tx.named('specs.comments.thread')<ThreadRow>`
     select ${THREAD_COLUMNS(tx)}
-    from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by
+    from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by left join users urt on urt.id = t.rated_by
     where t.id = ${id} and t.org_id = ${tx.orgId}`
   return rows[0] ?? null
 }
@@ -231,6 +246,13 @@ export function commentJson(c: CommentRow) {
   }
 }
 
+/** EDT-8: an agent wrote it: source `agent`, or `automation` for an agent run or a chat turn an automation started. */
+export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | undefined): boolean {
+  if (!c) return false
+  if (c.source === 'agent') return true
+  return c.source === 'automation' && !!(c.sourceRef?.agentRunId || c.sourceRef?.agentChatMessageId)
+}
+
 export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean) {
   return {
     id: t.id,
@@ -246,6 +268,11 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     createdByName: t.createdByName,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
+    byAgent: writtenByAgent(comments[0]),
+    agentRating: t.agentRating,
+    ratedBy: t.ratedBy,
+    ratedByName: t.ratedByName,
+    ratedAt: iso(t.ratedAt),
     unread,
     comments: comments.map(commentJson),
   }
@@ -341,8 +368,11 @@ async function checkRate(env: CommentsEnv, actor: CommentActor): Promise<void> {
 /** The badge details of a source, as stored (empty for a person). */
 function sourceRefOf(actor: CommentActor): SuggestionSourceRef | null {
   if (actor.source === 'person') return null
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(actor.sourceDetails ?? {})) if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
+  const out: Record<string, string | true> = {}
+  for (const [k, v] of Object.entries(actor.sourceDetails ?? {})) {
+    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
+    else if (v === true) out[k] = true // AUTO-3's `testRun`
+  }
   return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
 }
 
@@ -448,6 +478,8 @@ interface EventData {
   specId: string | null
   /** The comment the event is about (absent for resolve, reopen and orphaned). */
   comment?: { id: string; source: CommentSource; body: string; mentions: readonly string[] }
+  /** EDT-8: the rating a resolve gave. */
+  rating?: CommentAgentRating
 }
 
 function commentEvent(verb: CommentVerb, e: EventData) {
@@ -465,6 +497,7 @@ function commentEvent(verb: CommentVerb, e: EventData) {
       thread_id: e.thread.id,
       anchor: e.thread.anchor.type,
       ...(e.comment ? { comment_id: e.comment.id, source: e.comment.source, body_chars: e.comment.body.length, mentions: e.comment.mentions.length } : {}),
+      ...(e.rating ? { rating: e.rating } : {}),
     },
   } as const
 }
@@ -536,8 +569,13 @@ async function checkAuthorOrModerator(tx: OrgTx, actor: CommentActor, authorId: 
   if (!allowed.includes('comment.moderate')) throw new ApiError('forbidden')
 }
 
-async function setStatus(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus): Promise<boolean> {
-  if (t.status === to) return false
+async function setStatus(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus, rating?: CommentAgentRating): Promise<boolean> {
+  const rated = rating !== undefined && to === 'resolved' && (await rate(env, tx, actor, t, rating))
+  if (t.status === to) {
+    // resolved already (another tab, a double click): a rating given now is still the thread's
+    if (rated) await recordSpecsEvent(tx, env.events, { ...commentEvent('specs.comment.resolved', { thread: t, specId: t.specId, rating }), ...eventActor(actor), meta: actor.meta })
+    return rated
+  }
   const now = new Date(env.now())
   if (to === 'resolved') {
     await tx.named('specs.comments.resolve')`
@@ -547,10 +585,34 @@ async function setStatus(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: Th
       update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now} where id = ${t.id} and org_id = ${tx.orgId}`
   }
   await recordSpecsEvent(tx, env.events, {
-    ...commentEvent(to === 'resolved' ? 'specs.comment.resolved' : 'specs.comment.reopened', { thread: t, specId: t.specId }),
+    ...commentEvent(to === 'resolved' ? 'specs.comment.resolved' : 'specs.comment.reopened', { thread: t, specId: t.specId, ...(rated ? { rating } : {}) }),
     ...eventActor(actor),
     meta: actor.meta,
   })
+  return true
+}
+
+/**
+ * EDT-8: stores a rating on a thread an agent started (400 on any other), with the skills of the chat answer that
+ * wrote its first comment. False when the thread already holds this rating from this person.
+ */
+async function rate(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow, rating: CommentAgentRating): Promise<boolean> {
+  const first = await tx.named('specs.comments.first_comment')<Pick<CommentRow, 'source' | 'sourceRef'>>`
+    select source, source_ref as "sourceRef" from spec_comments where org_id = ${tx.orgId} and thread_id = ${t.id} order by seq limit 1`
+  if (!writtenByAgent(first[0])) {
+    throw new ApiError('validation_failed', 'Only a thread an agent started takes a rating.', { details: { field: 'rating', reason: 'not_agent_thread' } })
+  }
+  if (t.agentRating === rating && t.ratedBy === actor.userId) return false
+  const messageId = first[0]?.sourceRef?.agentChatMessageId
+  const skills = UUID.test(messageId ?? '')
+    ? await tx.named('specs.comments.rated_skills')<{ ids: string[] }>`
+        select skill_ids::text[] as ids from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${messageId!}::uuid`
+    : []
+  const skillIds = (skills[0]?.ids ?? []).slice(0, 20)
+  await tx.named('specs.comments.rate')`
+    update spec_comment_threads set agent_rating = ${rating}, rated_by = ${actor.userId}, rated_at = ${new Date(env.now())},
+      rated_skill_ids = ${uuidArray(skillIds)}::uuid[]
+    where id = ${t.id} and org_id = ${tx.orgId}`
   return true
 }
 
@@ -659,14 +721,18 @@ export async function deleteComment(env: CommentsEnv, actor: CommentActor, orgId
   )
 }
 
-/** Resolves or reopens a thread: its author, or a moderator. The same status again changes nothing. */
-export async function setThreadStatus(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, to: CommentThreadStatus): Promise<ThreadView> {
+/**
+ * Resolves or reopens a thread: its author, or a moderator. The same status again changes nothing (but a rating given
+ * with a resolve of a resolved thread is stored: EDT-8).
+ */
+export async function setThreadStatus(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, to: CommentThreadStatus, rating?: CommentAgentRating): Promise<ThreadView> {
   return env.db.withOrg(
     orgId,
     async (tx) => {
       const t = await lockThread(tx, threadId)
       await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
-      const changed = await setStatus(env, tx, actor, t, to)
+      const wasOpen = t.status === 'open'
+      const changed = (await setStatus(env, tx, actor, t, to, rating)) && wasOpen === (to === 'resolved')
       if (changed && to === 'resolved' && t.createdBy) await notify(env, tx, actor, t, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])
       return threadView(tx, actor.userId, threadId)
     },
@@ -712,7 +778,7 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
   const statuses = query.status === 'all' ? '{open,resolved}' : `{${query.status}}`
   const rows = await tx.named('specs.comments.list')<ThreadRow>`
     select ${THREAD_COLUMNS(tx)}
-    from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by
+    from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by left join users urt on urt.id = t.rated_by
     where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = any(${statuses}::text[])
       and (${after?.at ?? null}::timestamptz is null or (t.created_at, t.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by t.created_at, t.id
@@ -786,15 +852,24 @@ export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMateria
   return out
 }
 
-/** Registers `comments.orphaned` (main.ts, where the co-editing service runs). Returns a function that removes it. */
+/**
+ * Registers `comments.orphaned` (main.ts, where the co-editing service runs). Returns a function that removes it. It
+ * also runs after stored updates that left the Markdown as it was (`unchanged`): a thread on a suggestion's inserted
+ * text (GRN-6.2's guesses are on the agent's) loses its text when the suggestion is rejected, and the Markdown, which
+ * holds no pending insertion, does not change then.
+ */
 export function startComments(env: CommentsEnv): () => void {
-  onDocumentMaterialized('comments.orphaned', async (e) => {
-    try {
-      await reconcileOrphans(env, e)
-    } catch (err) {
-      env.logger.warn('Comment orphan check failed', { event: 'specs.comment.orphan_check_failed', document_id: e.documentId, error_name: err instanceof Error ? err.name : typeof err })
-    }
-  })
+  onDocumentMaterialized(
+    'comments.orphaned',
+    async (e) => {
+      try {
+        await reconcileOrphans(env, e)
+      } catch (err) {
+        env.logger.warn('Comment orphan check failed', { event: 'specs.comment.orphan_check_failed', document_id: e.documentId, error_name: err instanceof Error ? err.name : typeof err })
+      }
+    },
+    { unchanged: true },
+  )
   return () => offDocumentMaterialized('comments.orphaned')
 }
 
@@ -862,8 +937,8 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
-        const view = await setThreadStatus(env(), commentActorOf(ctx), params.orgId, params.threadId, 'resolved')
+      async handle(ctx, { params, body }) {
+        const view = await setThreadStatus(env(), commentActorOf(ctx), params.orgId, params.threadId, 'resolved', body?.rating)
         traceProject(ctx, view.projectId)
         return view
       },

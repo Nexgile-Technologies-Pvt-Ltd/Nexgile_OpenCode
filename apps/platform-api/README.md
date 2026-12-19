@@ -110,6 +110,7 @@ entry (ids, part names and the status only). `GET …/:projectId/copy` reads the
 | `GET`, `PATCH`, `DELETE /specs/:specId`, `POST /specs/:specId/restore` | `specs.specs.get`, `.update`, `.delete`, `.restore` | `specs.document.read`, `specs.document.edit`, `specs.spec.delete` (delete and restore) |
 | `GET /documents/:documentId`, `GET /documents/:documentId/markdown` | `specs.document.get`, `specs.document.markdown` | `specs.document.read` |
 | `GET …/:projectId/activity` | `specs.activity.list` | `specs.project.view` |
+| `GET …/:projectId/home` | `specs.projects.home` (ACC-3: the project home, session only. `needsAttention`: review requests asking the person that they may still approve, documents with pending suggestions of others (people who may decide them), documents with comment threads of the person's that others wrote in since they opened them, open status proposals (people who may change work items) and the person's blocked work items, each its count and first 10; `prompts`: the prompt chips that apply and the person may act on; `checklist` (ACC-4, people with `spec.create`, empty for others): the five getting-started steps (knowledge, repository, first feature, work items, coding agent), each done or not from the project's state, the coding agent from `audit_events` through 0127's partial index. `packages/platform-client/src/schemas/specs-home.ts`) | `specs.project.view` |
 
 Lists are cursor-paginated (`?cursor=&limit=`, 1 to 100, default 25). Limits are `SPECS_MAX_*`
 ([docs/cloud/platform-api.md](../../docs/cloud/platform-api.md#configuration); 422 `limit_reached`), and rate limits
@@ -231,7 +232,9 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
    `spec_activity` in the change's transaction; each stream also reads every 5 s and sends a heartbeat comment every
    25 s. A reconnect with `Last-Event-ID` (or `?lastEventId=`) gets every event after it. Each read checks the
    person's access again: a stream ends when they lose the project, and events of documents they cannot read are
-   left out. At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
+   left out, apart from the delete row of a project's own document (`specs.project_document.deleted`,
+   `specs.design_document.deleted`: a feature, product or design document, which everyone who reads the project could
+   read), so an open feature tree or list drops it at once (DOC-2.2). At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
    KB-3: the organisation's knowledge project streams too, to every member (its notes' comments, versions and
    changes reach everyone who has the note open), while its other project routes answer 404.
 
@@ -332,6 +335,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 | `POST /suggestions/:suggestionId/accept`, `…/reject` `{ note? }` | `specs.suggestions.accept`, `.reject` | `specs.suggestion.decide` |
 | `POST /documents/:documentId/suggestions/decide` `{ decision, ids?, authorUserId?, source? }` | `specs.suggestions.decide` | `specs.suggestion.decide` |
 | `POST /suggestions/:suggestionId/withdraw` | `specs.suggestions.withdraw` | the author |
+| `GET /spec-projects/:projectId/pending-suggestions?author=&source=&chat=&drift=&after=&limit=` | `specs.suggestions.pendingDocuments` | `specs.project.view` |
 
 - **Anchors.** `{ quote: { exact, prefix?, suffix? } }` (at most 4,000, 64 and 64 characters) or `{ relative: { start,
   end }, quote? }` (Yjs relative positions, from `yjsAdapter.anchorAt`). Relative positions are tried first, then the
@@ -357,6 +361,17 @@ automation, the MCP client and version, the token's id and name) come from the a
   `outdated` or `changed_after_proposal`: a bulk accept leaves a program's suggestion alone when its marked text is
   no longer what it proposed (SHA-256 of the inserted text, `after_sha256`), because someone typed in it; it can still
   be accepted on its own.
+- **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
+  project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
+  chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
+  title, whether it is approved and its `pending` count. In the project's order: its live specs oldest first, each
+  one's documents in workflow order (requirements, bugfix, design, tasks), then the project's own documents by kind
+  and name; with `chat`, in the order the chat first changed them (its first suggestion or comment there). `after` (a
+  document id) starts the list at the document after it, wrapping around, and leaves it out; an id that is not one of
+  the project's documents is ignored. `limit` is 1 to 50 (default 50); `total` counts every matching document, also
+  those past `limit`. Deleted documents and documents of deleted specs are left out. Every member of the project may
+  read it (it names nothing they cannot open); a person outside the project gets 404, as for the project itself, and a
+  share of one document does not reach it. 600 a minute per person (`docs/cloud/limits.md`).
 - **Failures.** When the change cannot be stored the record stays pending, nothing is half applied, and the route
   answers 503 `unavailable` (`specs_suggestions_apply_failures_total`, log `specs.suggestion.apply_failed` with the
   suggestion ids, the document id and the error name). The panel shows `specs.suggestions.errors.notApplied` with
@@ -491,6 +506,7 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `POST /spec-projects/:projectId/skills/builtin` `{ source }` | `specs.skills.addBuiltin` (201, `Idempotency-Key`) | `specs.spec.create` |
 | `POST /spec-projects/:projectId/skills/:documentId/builtin/update` `{ revision }` | `specs.skills.updateBuiltin` | `specs.document.edit` |
 | `POST /spec-projects/:projectId/skills/:documentId/builtin/keep` `{ version }` | `specs.skills.keepBuiltin` | `specs.document.edit` |
+| `GET /spec-projects/:projectId/skills/ratings?month=YYYY-MM` | `specs.skills.ratings` (EDT-8) | `specs.project.manage` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
@@ -540,10 +556,34 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
   - `keepBuiltin` `{ version }` records the kept version (409 `skill_up_to_date` when nothing is offered or the version
     is above the shipped one). Audit `specs.skill.builtin_kept`.
   - Copies made with the project record no event of their own. Tests swap the catalogue with `useCatalogueForTests`.
+- **Skill rules** (SSK-2.2, `src/specs/agent-chat/skill-rules.ts`, `src/mcp/turn-rules.ts`). A skill's front matter
+  may tie it to kinds of writing, `rules: [requirements.write, design.write]` (`SKILL_RULE_ACTIONS`: also
+  `work_items.write`, `knowledge.write`, `tests.write`, `feedback.write`; `skillRulesOf`); a writing-rules copy
+  without the line is tied to its own kind, `rules: []` unties it, and an unknown word is the issue `rules_unknown`.
+  The list answers `rules` (in that order, the default included).
+  - A turn's token (Ask the agent, an automation's agent prompt) is held: `suggest_spec_change` (by the document's
+    kind, `skillRuleActionOfKind`), `propose_document` (a spec: requirements; a system design: design; a note:
+    knowledge), `propose_work_items`, `propose_rename` (a work item, or a document by its kind) and
+    `propose_test_cases` (tests) answer the tool error `rules_not_read` (`details.action`, `details.skills`: name and
+    title, at most 20) while a live skill of the chat's project tied to that kind is not read in the turn at its
+    current revision. Comments, moves, deletes and other MCP clients are never held. Refusals count in
+    `specs_agent_limit_refusals_total{limit="rules_not_read"}`. An automation's Confirm call is checked before it is
+    kept (`beforeHold` of `defineSpecsTool`), not when the approved call runs.
+  - What a turn read is `spec_agent_chat_messages.skill_reads` (migration 0122: `{ "<skill id>": <revision> }`, written
+    while the answer streams): `read_skill` records a skill at the call that returns the end of its text, and the turn
+    records the rules its prompt carried before the runner takes it.
+  - The turn's instructions with the write tools name the skills tied to each kind ("## Writing rules"); a question
+    about a document of such a kind carries their text (read as the person, at most 60,000 characters, in `<skill>`
+    tags) before the chosen skill and the question, and again in a follow-up only when the chat's last done answer did
+    not hold them at their revision.
+  - A Draft or Refine job's prompt carries the text of the skills tied to its target's kind
+    (`specAgentRuleActionOf`: requirements and bugfix, design, tasks; steering none) as "## The team's writing rules".
+  - Kill switch `specs.skill_rules` (default on; nothing is held, prompts leave the rules out). With
+    `specs.agent_chat_skills` off nothing is held either (`read_skill` answers `feature_disabled`).
 - **Limits.** 200 skills a project (422 `limit_reached`, `skills_per_project`), within SPC-01's documents a project;
   256 KB of Markdown each (`document_bytes`; co-editing refuses growth past it).
 - **Checks** (`runSpecChecks` with kind `skill`): `SKILL_DESCRIPTION_MISSING`, `SKILL_DESCRIPTION_TOO_LONG`,
-  `SKILL_CATEGORY_UNKNOWN`, `SKILL_FRONT_MATTER_INVALID`.
+  `SKILL_CATEGORY_UNKNOWN`, `SKILL_FRONT_MATTER_INVALID`, `SKILL_RULES_UNKNOWN`.
 - **Repository.** The export writes `skillExportText`: the stored text with its `name` line set to the skill's name
   (byte for byte when it already is), never another file of the folder. The import reads only
   `.nexgile/skills/<name>/SKILL.md`; a bad folder name is `invalid_name`, a file over 256 KB `too_large`, and a new
@@ -557,7 +597,8 @@ Tests: `packages/spec-model/src/__tests__/skills.test.ts`, `packages/spec-model/
 `src/specs/__tests__/project-skills.integration.ts` (create, upload, names, rights per role, limits, versions, search,
 another organisation), `src/specs/__tests__/writing-rules.integration.ts` (the seed on creation and its backfill,
 `skill_protected`), `src/specs/__tests__/builtin-skills.integration.ts` (copies, add and add back, newer version,
-Update, Keep mine, rights, limits, a stale revision), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
+Update, Keep mine, rights, limits, a stale revision), `packages/spec-model/src/__tests__/skill-rules.test.ts` and
+`test/skill-rules.integration.ts` (SSK-2.2: the rules through `/mcp` with real turn tokens), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
 `apply.integration.ts`), and the web app's `apps/web/src/specs/skills/__tests__/` and `e2e/specs/specs-skills.e2e.ts`.
 
 ## Feature documents
@@ -581,6 +622,9 @@ live editing (SPC-02), so versions, suggestions, comments and search work as on 
 | `GET /specs/:specId/features` | `specs.features.ofSpec` | `specs.document.read` |
 | `PUT /specs/:specId/features` `{ documentIds }` | `specs.features.setForSpec` | `specs.document.edit` |
 | `GET /documents/:documentId/changes` | `specs.features.changes` | `specs.document.read` |
+| `GET /spec-projects/:projectId/features/tree` | `specs.features.tree` | `specs.document.read` |
+| `PATCH /documents/:documentId/position` `{ parentId, before?, after? }` | `specs.features.move` | `specs.document.edit` |
+| `GET /documents/:documentId/connected` | `specs.features.connected` | `specs.document.read` (no share) |
 
 - **Create** writes the starter text (`newFeatureMarkdown`: the title as a heading and the sections Overview,
   Terminology, Requirements, Behaviour and rules, and Out of scope, each with a line of guidance; no front matter).
@@ -644,6 +688,117 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/s
 (one run per finish with a fake runner, two features, an unchanged answer, a reopened phase and item, both switches
 off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
 create route per role and other organisation).
+
+**In a repository and in the web app (DOC-1.3).**
+
+- **Repository.** SPC-13's export writes each feature to `.nexgile/features/<name>.md` (`featureFilePath` of
+  `@nexgile/spec-model/features`, `layout.ts`), its stored text as it is (a feature has no front matter), whatever the
+  repository's specs and steering folders are; `paths.ts` allows only `<name>.md` with a feature's name directly in
+  that folder. The import reads the same files: a known one (by its sync state, else by name) is planned like any
+  document; a new one is created through `createProjectDoc` with the title of its first `# ` heading
+  (`featureTitleOf`: at most 200 characters, no control characters; else the name). A bad file name is
+  `invalid_name`, a file in a folder under it or not `.md` is left alone, over 256 KB is `too_large`, a name a deleted
+  feature still holds is `name_reserved`, and a new feature past the project's 200 stops the apply as any failed file
+  does (`limit_reached`).
+- **Web app** (`apps/web/src/specs/features/`): the project's **Features** tab (`/o/:org/specs/:key/features`: the
+  feature tree of DOC-2.2 below, **New feature**, and Rename, Delete and the moves on the selected feature by right),
+  the feature's page in the editor
+  (`/o/:org/specs/:key/features/:name`) with its **Changes** side panel (the changes route, read again on the
+  project's events and every 15 seconds while an update is queued or running), the **Features** choice in New spec,
+  and the **Features** field of a spec's header with Edit (`specs.features.setForSpec`). People read about it in
+  [docs/specs/features.md](../../docs/specs/features.md).
+
+Tests: `src/specs/repo-sync/__tests__/layout.test.ts`, `import.test.ts` and `apply.integration.ts` (export, import
+back to the same document, a new one in another project with its heading's title, a reserved name), the web app's
+`src/specs/features/__tests__/features.test.tsx` and `e2e/specs/specs-features.e2e.ts`.
+
+**The feature tree (DOC-2.1, `src/specs/feature-tree.ts`, migrations `0125_specs_feature_tree.sql` and
+`0126_specs_feature_tree_index.sql`).** A feature sits under another feature of its project (`spec_documents.parent_id`)
+at an order key among its siblings (`position`: the fractional keys of `@nexgile/spec-model/order-key` that work
+items use, compared as bytes). Only a feature has either (two checks).
+
+- **The tree** (`specs.features.tree`): every live feature of the project, depth first and siblings by key (one
+  without a key last, by title), each with `parentId`, `position`, `level` (1 to 5), `updatedAt`, the person's
+  `unreadThreads` (open comment threads of the feature where someone else wrote a comment, not deleted, since the
+  person last opened the thread: `spec_comment_reads`, as the comments panel counts them), and the live specs linked
+  to it (`specs`: open ones first, then by title; at most 50, with `specCount` the whole number), each with its type,
+  `state` (`open` or `finished`, as the Changes list says), `finishedAt` and its own `unreadThreads` (the threads of
+  its documents). A feature whose stored parent is not live is shown at the top. The route answers the tree on its own
+  rather than through the documents list, which keeps its shape for every other kind.
+- **A move** (`specs.features.move`) names the new parent (`null`: the top) and at most one of `before` and `after`,
+  a feature under that parent (neither: last). It runs under the project's row lock, so two moves at once cannot make a
+  cycle between them. 404 for a document or parent that is not a live feature of the project (another project's, a
+  deleted one, a steering or spec document); 409 `conflict` (`details.reason: 'not_feature'`) for a document that is
+  not a feature; 409 `tree_invalid` with `details.reason` `cycle` (under itself or one of its own sub-features),
+  `too_deep` (the feature and its sub-features would pass 5 levels; `details.max`) or `not_sibling` (`before`/`after`
+  is not under that parent). 400 for both `before` and `after`. The new key lies between its neighbours'; when they
+  have none, are out of order or the key would pass 48 characters, the siblings' keys are spread again. A move to where
+  the feature is changes nothing and records nothing. A move changes neither the text nor `updated_at` (the Recently
+  edited view is about edits). Answer: `{ id, parentId, position, level }`.
+- **New, deleted and copied.** A new feature goes last at the top. When a feature is deleted its sub-features move up
+  to where it was (under its parent, in their order, between its key and the next sibling's; the siblings' keys are
+  spread again when there is no room), so no live feature is left under a deleted one; its deleted sub-features move
+  up too. Copy project's `features` part keeps the tree (each copy under its parent's copy, with its key). Features
+  made before 0125 got keys in the order of their titles.
+- **The agent.** AGT-2's `propose_move` takes `feature` (the document's id) instead of `item`, `parent` (a feature's
+  id or null) and `before` or `after`; the tool checks the move against the tree as it is (cycle, depth, siblings) and
+  the person's `specs.document.edit`, and applying it (after the confirmation) moves the feature through the same code,
+  so a tree changed since is 409 `tree_invalid` and the proposal stays open.
+- **Audit and activity.** `specs.project_document.moved` (`project_id`, `kind: 'feature'`, `level`, `top`, `spread`:
+  ids and numbers, never a name or title), which the project's event stream passes to every open page.
+- **Limits.** The routes' rate limits (600 tree reads and 120 moves a minute a person, `docs/cloud/limits.md`); 5
+  levels; a key of at most 64 characters (the column's check).
+
+Tests: `src/specs/__tests__/feature-tree.test.ts` (the order, the arrangement with an orphan and a cycle, the keys a
+move writes and when they spread), `feature-tree.integration.ts` (nesting, reordering and lifting; a move to where it
+is; cycles, depth, siblings, 400s and 404s; two moves at once; a deleted parent; unread threads per person on a feature
+and on its specs; rights per role and another organisation), `project-copy.integration.ts` (the copy keeps the
+tree), `test/mcp-agent-writes.integration.ts` and `agent-chat/__tests__/chat.integration.ts` (`propose_move` of a
+feature, and applying it), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
+
+**The feature tree in the web app (DOC-2.2, `apps/web/src/specs/features/`).** `FeatureTree.tsx` draws the tree route's
+answer as an ARIA tree (`role="tree"`, rows with `aria-level`, `aria-posinset`, `aria-setsize` and `aria-expanded`,
+one row in the tab order) on the Features tab and, through `FeatureNavigator.tsx`, beside a feature's and a spec's
+page (from 1280 px; a disclosure below that). `tree-model.ts` holds what is pure: the rows of the Tree, A-Z and Recently
+edited views, the title filter (NFKC, any case; in Tree a match's parents stay), the keyboard model (arrows, Home,
+End, Enter; Alt with the arrows moves), where a drop goes (top or bottom quarter of a row: before or after; the
+middle: under), and the tree after a move. `useFeatureTree.ts` reads the tree route at once, on the project's events,
+when the person opens an unread comment thread on the page, and every minute; a move (`specs.features.move`) shows at
+once, goes back with the reason when refused (`moveProblem` of `model.ts`), and moves made quickly one after another are
+sent in order. The view and filter are in the address (`?view=az&q=card`). People read about it in
+[docs/specs/features.md](../../docs/specs/features.md#on-the-page). Tests: `src/specs/features/__tests__/tree-model.test.ts`
+(the views, the filter, the keyboard model, drops and refusals), `features.test.tsx` (the page per right, the toolbar,
+the address, the refusal sentences), `src/specs/collab/__tests__/collab.integration.ts` (a project document's delete
+reaches the stream) and `e2e/specs/specs-features.e2e.ts` (drag, Alt+arrows, the toolbar, a reload, a second person
+within a second, the refused cycle, the views and the filter, Mia's unread mark, the specs under a feature, a slow and
+a failed move, a deleted feature leaving another's tree, a Viewer, 320 px, axe, the navigator on a feature and a spec).
+
+**Everything connected to a feature (DOC-6, `src/specs/feature-connected.ts`).** `specs.features.connected` assembles a
+feature's **Connected** tab from the tables that already hold each link; it writes nothing and answers ids, keys,
+titles and statuses, never a document's text. The groups: the live specs linked to it (`spec_feature_links`; open
+first, then by title, each with `state` as the Changes list says and its work item counts); those specs' live
+`design` documents; the project's live system design documents the feature links to (its stored `document` links,
+SPC-09) or whose stored external links name the feature's page in the web app (`namesFeaturePage`: `http(s)://…/o/<any
+of the organisation's slugs>/specs/<KEY>/features/<name>`, with or without a trailing slash, query or fragment; a
+feature has no file, so no path link reaches it), each with `direction` `to`, `from` or `both`; those specs' work
+items with `status` and the project's own `statusName`; the feature's `code` links with their check status; the live
+test cases linked to a criterion of those specs (`test_case_criteria`), **null** unless the person has `tests.read` on
+the project while `specs.tests` is on for them (a token's scopes count); and the feedback themes it mentions
+(`spec_document_mentions`, DOC-4) or that are linked to one of those specs or their work items (`feedback_links`),
+each with `via`, **null** without `feedback.read`. Rights: `specs.document.read` on `spec_document` without the
+document's shares, so a person with only a share of the feature, someone with no role on a private project and
+another organisation get 404, as for the links and backlinks routes; 409 `conflict` (`details.reason: 'not_feature'`)
+for a document that is not a feature. Limits: `FEATURE_CONNECTED_MAX` rows a group (100 specs, designs and system
+designs, 500 work items, 200 code links and test cases, 100 themes) with `counts` the whole numbers; 600 reads a minute
+a person (`docs/cloud/limits.md`). The web app's tab (`apps/web/src/specs/features/ConnectedPanel.tsx`, registered by
+`features/index.ts` for feature documents, not on a shared one) reads it at once and on the project's events (a quiet
+read that fails keeps the list), and **Show as a graph** draws it with the Mermaid preview's renderer in a dialog
+(`connected-model.ts`: at most 12 items a group, labels without quotes, angle brackets or backticks). People read about
+it in [docs/specs/features.md](../../docs/specs/features.md#everything-connected-to-a-feature). Tests:
+`src/specs/__tests__/feature-connected.integration.ts` (the Checkout feature's groups, both directions, deleted and
+unlinked items leaving, rights per role, a share only, another organisation, signed out, not a feature, `specs.tests`
+off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's
+`src/specs/features/__tests__/connected.test.tsx` and `e2e/specs/specs-feature-connected.e2e.ts`.
 
 ## System design documents
 
@@ -863,6 +1018,26 @@ by the person who asked. Nothing is applied until a person accepts it.
   cite `(Source: <title>, <section>)`, and each suggestion's note lists the citations of picked sources its text holds
   (`specAgentSourceCitations`, `@nexgile/spec-model`). The kill switch `specs.agent_job_sources` (default on) refuses
   a request with sources (403 `feature_disabled`) and leaves the sources out of jobs dispatched while it is off.
+- **Guesses** (GRN-6.2, document-kinds.ts `writeGuessComments`): a `draft` or `refine` that a person asked for is
+  dispatched with `guesses` while `specs.agent_job_guesses` is on (default on): the prompt's "Where you had to guess"
+  asks for a fenced `guesses` block after the document, one JSON line `{ "quote", "text" }` per place where the agent
+  assumed something nothing it read gave it. `parseSpecAgentGuesses` (`@nexgile/spec-model`) reads the last such
+  block: at most `SPEC_AGENT_GUESSES_MAX` (10), a quote of at most 300 characters and a text of at most 1,000, the
+  same quote once. When the answer made suggestions, each guess becomes an SPC-05 thread (`createThread` with a quote
+  anchor, stored as a `range`) by the agent for the person who asked (`source: 'agent'`, `source_ref` with the run's
+  `agentRunId` and model; an automation's job, by the automation), with the person's rights, so the comment limits
+  and the secret check apply: a guess whose quote is not in the document, or is there twice, or whose text holds a
+  credential, is left out; any other error stops the rest (log `specs.agent_job.guesses_stopped`). The job keeps how
+  many it made in `agent_jobs.guess_count` (migration 0121) and answers `guessCount`; `specs.agent_job.finished`
+  carries `guess_count` when there were any. The kill switch is read at dispatch and again when the answer arrives:
+  off, the agent is not asked and an answer's guesses are ignored. Ask the agent (`agent-chat-prompt.ts`) is told
+  the same: a guess while it drafts or changes a document is a `comment_on_document` thread on that passage.
+- **The web app's box** (GRN-6.2, `apps/web/src/specs/agent/`): Draft with agent opens the Agent tab's box as Refine
+  does (`Composing.kind`), with **Use these sources** (`SourcesPicker.tsx`, `sources.ts`) while
+  `specs.agent_job_sources` is on: Ready knowledge files of the project and the organisation
+  (`specs.knowledge.*.list`), and with a search of two characters or more the project's documents and work items
+  (`specs.search.query`), the job's own document left out; at most 20. The status line counts suggestions and
+  guesses, and **Open comments** opens the Comments tab.
 - **The answer** (block-diff.ts): the reply's last fenced `markdown` block is diffed block by block against the
   Markdown the prompt used; each run of changed blocks is a suggestion (a run of new blocks split before each heading of
   its level), placed in the live document with SPC-02's `applyServerChange`. A block a person changed meanwhile is
@@ -898,8 +1073,8 @@ token counts and cost; never an instruction, a document or an answer). Metrics: 
 `specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
 alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
 with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`
-(and `specs.agent_job_tools` for the Specs read tools of drafts, KB-1.2, and `specs.agent_job_sources` for the sources
-a person picks, GRN-6.1).
+(and `specs.agent_job_tools` for the Specs read tools of drafts, KB-1.2, `specs.agent_job_sources` for the sources
+a person picks, GRN-6.1, and `specs.agent_job_guesses` for the guesses that become comments, GRN-6.2).
 
 **Agent checks (SAG-08, `agent-jobs/kinds/`)**: two kinds that read a spec and report, in the job's `result` (at most
 256 KB; `specs.agent_job.retention` clears it 90 days after the job ended, keeping `counts`).
@@ -994,14 +1169,18 @@ the same as a chat that is not there, to project members, admins and other organ
 
 | Route | Id | Notes |
 |---|---|---|
-| `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=` | `specs.agentChats.list` | the caller's chats, newest first |
-| `POST /spec-projects/:projectId/agent-chats` `{ context? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read |
+| `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=&archived=` | `specs.agentChats.list` | the caller's chats, pinned first, then newest first; `archived` `exclude` (the default), `include` or `only` (AGT-5) |
+| `GET /spec-projects/:projectId/agent-models` | `specs.agentModels.list` (`{ default, models }`) | AGT-7; anyone who may read the project; the models of the shared connections that reach the project's agent, within Allowed models (below); 403 `feature_disabled` while `specs.agent_chat_models` is off |
+| `POST /spec-projects/:projectId/agent-chats` `{ context?, model? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read; AGT-7's `model` `{ connection, model }` or null (below) |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
 | `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
-| `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
+| `PATCH /agent-chats/:chatId` `{ title?, pinned?, archived?, model? }` | `specs.agentChats.update` (`{ chat }`) | AGT-5; 60 a minute; a title of 1 to 200 characters (400); 10 pinned a person and project (422 `limit_reached`, `details.limit` `pinned_chats`); not `pinned` and `archived` both true; AGT-7's `model` (below); a body of 4 KiB |
+| `POST /agent-chats/:chatId/read` | `specs.agentChats.read` (204) | AGT-5; 120 a minute; the chat's finished answers are read |
+| `GET /agent-chats/:chatId/export.md?timeZone=` | `specs.agentChats.export` (`text/markdown`, an attachment `<title>.md`) | AGT-5; 10 a minute; every message in order, citations as links, times in `timeZone` (an IANA name; UTC otherwise) |
+| `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403); `tests.write` for test cases |
 | `GET /agent-chats/:chatId/changes` | `specs.agentChats.changes` (`{ chatId, documents, truncated, canDecide }`) | EDT-1; at most 200 documents, the first changed first |
 | `POST /agent-chats/:chatId/changes/decide` `{ decision, documentIds? }` | `specs.agentChats.decideChanges` (`{ decision, documents }`) | EDT-1; 30 a minute; per document the person's own `specs.suggestion.decide` |
 | `POST /agent-chats/:chatId/attachments` `{ name, contentType, sizeBytes, sha256 }` | `specs.agentChats.createAttachment` (201 `{ attachment, upload, objectId }`, `Idempotency-Key`) | AGT-4.2; 120 an hour; 25 MB, the knowledge types and images (413, 415); 20 not yet sent (422 `limit_reached`) |
@@ -1009,7 +1188,39 @@ the same as a chat that is not there, to project members, admins and other organ
 | `GET /agent-chats/:chatId/attachments/:attachmentId` | `specs.agentChats.attachment` (`{ attachment }`) | AGT-4.2; 600 a minute with the file route |
 | `DELETE /agent-chats/:chatId/attachments/:attachmentId` | `specs.agentChats.deleteAttachment` (204) | AGT-4.2; 120 a minute; 409 `attachment_sent` once a question took it |
 | `GET /agent-chats/:chatId/attachments/:attachmentId/file` | `specs.agentChats.readAttachment` (302 to a signed URL) | AGT-4.2; 409 `object_not_ready`, 404 once refused or failed, 410 `gone` |
+| `GET /agent-chats/:chatId/shares` | `specs.agentChats.shares` (`{ items }`) | AGT-6; the items the caller's own chat is shared on (404 for anyone else's chat) |
+| `POST /agent-chats/:chatId/shares` `{ item }` | `specs.agentChats.share` (201 `{ share }`, `Idempotency-Key`) | AGT-6; 60 an hour with unshare; the caller's own chat, a role with `specs.document.comment` (403); an item of the chat's project (400 `body.item`); a finished answer (400 `chatId`); 20 an item and 400,000 characters a copy (422 `limit_reached`); again on the same item replaces the copy |
+| `GET /work-items/:key/shared-chats` | `specs.agentChats.itemShares` (`{ items }`) | AGT-6; `specs.project.view` on the item; `canUnshare` for the sharer and `specs.project.manage` |
+| `GET /work-items/:key/shared-chats/:shareId` | `specs.agentChats.itemShare` (the summary with `messages`) | AGT-6; the copy as shared |
+| `DELETE /work-items/:key/shared-chats/:shareId` | `specs.agentChats.unshare` (204) | AGT-6; the sharer or `specs.project.manage` (403); 404 once gone |
 
+- **A person's history** (AGT-5, `history.ts`, migration `0130_agent_chat_history.sql`): the chat's own
+  `pinned_at`, `archived_at` and `last_read_at`, since a chat is its person's alone. **update** renames (bidirectional
+  controls taken out, control characters and line breaks made spaces, then trimmed), pins (at most 10 live pinned
+  chats a person has in a project, counted under an advisory lock of the person and project, so two tabs cannot pass
+  it together) and archives; archiving unpins, pinning unarchives, and none of them moves the chat in the list
+  (`updated_at` stays). A chat is `unread` while an answer finished (done or failed; a canceled one does not count)
+  after `last_read_at`; **read** moves it to the latest finished answer, and each question marks the answers before it
+  read and brings an archived chat back. **export** writes the chat as Markdown (`Content-Disposition` with the title,
+  reserved characters taken out, `chat.md` when nothing is left; `nosniff`, `private, no-store`): the project, the
+  start, every question and answer with its time, its items, files and skill, the proposals and a Questions card's
+  questions, and citations as links to the web app. None of the three is behind the kill switch `specs.agent_chat`;
+  each is the chat's owner's alone (404 for anyone else), with no audit event (a person's own view of their chat).
+- **The model of a chat** (AGT-7, `models.ts`, migration `0134_agent_chat_model.sql`): `spec_agent_chats`'
+  `model_connection` and `model_id` (both null: the default). **agentModels.list** gives the models of each shared AI
+  connection that reaches the project's agent workspace (scope `all`, or `selected` with that workspace; a project
+  without one yet lists no `selected` connection) that the AI policy's Allowed models match (`isModelAllowed`, the globs
+  the runner enforces), by connection name, and the default: the default connection's default model when allowed, else
+  its first allowed model, else none (null when there is no default connection). **create** and **update** take
+  `model` `{ connection, model }` (a connection's slug, without `org-`) only from that list, or null for the default:
+  anything else is 400 `validation_failed` at `body.model` with the key `specs.agent.chat.model.notAllowed`, and an
+  update writes nothing else then. Choosing does not move the chat (`updated_at`). Each turn (`turns.ts`) checks the
+  choice again: still offered, the request names `llmConnection` `org-<slug>` and `model`; no longer offered, the turn
+  uses the default and the answer is marked `model_fallback` (`modelFallback: true`), while the chat keeps its choice.
+  The runner keeps a chat's session only for the same connection and model. With the kill switch
+  `specs.agent_chat_models` off the list and a `model` on create or update answer 403 `feature_disabled`, and every
+  turn uses the default without the mark. No key is read: names, slugs and model ids only. The personal export carries
+  the chat's `model` and each answer's `modelFallback`.
 - **A chat's changes** (EDT-1, `changes.ts`): the suggestions with source `agent` and `sourceRef.agentChatId` = the
   chat (made by its agent through the Specs tools, AGT-2, or applied from its answers) and the comments its agent wrote,
   found through two partial indexes (`0097_spec_agent_chat_changes_indexes.sql`). **changes** lists each document the
@@ -1094,13 +1305,43 @@ the same as a chat that is not there, to project members, admins and other organ
   chat's own client only) read the chat's own project only when the token is bound to a turn. Kill switch
   `specs.agent_chat_skills`: off, a question with a skill answers 403 `feature_disabled`, a turn leaves skills out and
   both tools answer `feature_disabled`. The ids are in the person's export (`skillIds`).
+- **Shared chats** (AGT-6, shares.ts, migration 0128): the owner shares a read-only copy of their chat on a work item
+  of its project (`spec_work_item_shared_chats`, one row per item and chat, an upsert on sharing again): the finished
+  turns only (a turn still answered is left out whole), each message's text, status, citations, skill titles, a
+  Questions card's questions and the answers given; never its references or files. Everyone who may open the item
+  reads the copies; the sharer and the project's Admins and Owners unshare (a delete). The copy has no foreign key to
+  the chat: it stays when the chat is deleted or purged, is not in the person's export, and goes with the item.
+  `read_shared_chats` (mcp/tools/read-shared-chats.ts, `specs:read`, every client) answers an item's copies as one
+  Markdown transcript in pages of 100,000 characters; bound to a turn, the chat's own project only. Kill switch
+  `specs.agent_chat_sharing`: off, share answers 403 `feature_disabled` and the tool `feature_disabled`; reading and
+  unsharing go on.
+- **Web search** (AGT-8, [ADR 0017](../../docs/adr/0017-specs-agent-web-search.md), mcp/tools/web.ts, migration 0135):
+  `search_web` and `read_web_page` (`specs:read`, a person's turn only: `chatOnly`, an automation's run refused) ask the
+  project's agent workspace's runner to open the results page (`SPECS_WEB_SEARCH_URL`, DuckDuckGo's HTML page by
+  default) or a page (`specs:agentWebOpen`, service `specs-agent`, as the person, no wake), then judge and cut its
+  answer again (`webPageBlock`: a captcha, 403, 429 or 5xx is blocked). Under the answer's row lock they count the
+  answer's 8 searches and 20 pages and keep, in `spec_agent_chat_messages.web_reads`, the results and pages (address
+  and title, at most 100) and 12-character hashes of the links of the pages read (at most 2,000): `read_web_page`
+  opens only one of those or an address the person wrote in the chat (403 `forbidden` otherwise, before the runner is
+  asked), and `[web:…]` citations are kept only for those pages (citations.ts, web-reads.ts). The person must still
+  have a role on the project. The organisation's setting, `GET`/`PUT /api/v1/orgs/:orgId/settings/specs-web-search`
+  (`orgs.specsWebSearch.get|set`: `org.read` and `org.update`, 300 and 60 a minute, audit
+  `org.specs_web_search_changed` once per change, `settings.specs.webSearch`, absent is on), and the kill switch
+  `specs.agent_web_search` answer `feature_disabled`; a turn's prompt then says web search is turned off here. No query,
+  address or page text is logged or audited.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's
   409 `agent_not_ready`, see agent jobs above), 200 messages per chat (409 `chat_full`),
   `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` (429 `rate_limited`, `Retry-After` to the next UTC midnight; deleted
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
-  `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). It stores the question and a
+  `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
+  (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
+  `skill_source` `builtin/get-started` or `builtin/reverse-engineering`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
+  watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
+  on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
+  in `workflow_caps`). It stores the question and a
   `streaming` answer and the answer's watchdog job, titles the chat with its first question, then hands the turn to the
   runner (`startTurn`). Without a runner the answer ends `failed` / `runner_unavailable` at once.
 - **The turn** (turns.ts, the instance that stored it holds it): the prompt is made here (`agent-chat-prompt.ts`: the
@@ -1135,6 +1376,12 @@ the same as a chat that is not there, to project members, admins and other organ
   `agent-chat:<chatId>`); Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
   makes one agent suggestion (`sourceRef.agentChatId`) per change found once in the document, skipping the others; when
   none is found the mark is taken back and 409 `anchor_not_found` answers. `specs.agent_drafting` off refuses it.
+  TST-2's `test_cases` (proposals.ts `createProposedTestCases`): TST-1's `createTestCase` for each case in the mark's
+  transaction (all or none), status `draft`, source `agent` with `source_ref` `agent-chat:<chatId>`, the person as
+  `created_by`, criteria as `<spec slug>:<id>` of the proposal's spec now; needs `tests.write` (403 `forbidden`) and
+  `specs.tests` on (403 `feature_disabled`); 404 when the spec was deleted, 422 `invalid_test_case` (rule
+  `not_a_criterion`, `details.criterionId`) when a criterion left the requirements, 422 `limit_reached` past TST-1's
+  5,000 cases. The answer's `applied.testCases` holds each case's id and number.
 - **The writes of a turn** (AGT-2.3, `mcp/agent-turn.ts` `withTurnWrite`, `specs/agent-chat/limits.ts`): the
   message's `turn_writes` (migration 0101, `{suggestions, comments, documents: {id: n}}`) is reserved under its row
   lock before each `suggest_spec_change`, `comment_on_document` and `add_comment` of the turn and given back when the
@@ -1162,8 +1409,8 @@ the same as a chat that is not there, to project members, admins and other organ
   delete the files of their questions with them (AGT-4.2). The personal export holds `agent-chats.json`, and
   `agent-chat-files.json` with each file under `agent-chat-files/<chat id>/`.
 
-Audit: `specs.agent_chat.turn_finished`, `.proposal_applied` and `.deleted` (ids, status, counts, cost; never a
-question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outcome}`,
+Audit: `specs.agent_chat.turn_finished`, `.proposal_applied`, `.deleted`, `.shared` and `.unshared` (ids, status,
+counts, cost; never a question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outcome}`,
 `specs_agent_chat_first_token_seconds`, `specs_agent_chat_turn_seconds`, `specs_agent_chat_cost_usd`,
 `specs_agent_chat_sse_connections`, `specs_agent_chat_proposals_applied_total{kind}`,
 `specs_agent_chat_tools_unreachable_total` and `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`,
@@ -1237,15 +1484,27 @@ authenticated caller (`CommentActor`), never from a body.
 | `POST /comment-threads/:threadId/comments` `{ body, reopen? }` | `specs.comments.reply` (201, `Idempotency-Key`) | `specs.document.comment` |
 | `PATCH /comments/:commentId` `{ body }` | `specs.comments.edit` | the author, within 7 days |
 | `DELETE /comments/:commentId` | `specs.comments.delete` | the author, or `specs.comment.moderate` |
-| `POST /comment-threads/:threadId/resolve`, `…/reopen` | `specs.comments.resolve`, `.reopen` | the thread's author, or `specs.comment.moderate` |
+| `POST /comment-threads/:threadId/resolve` `{ rating? }`, `…/reopen` | `specs.comments.resolve`, `.reopen` | the thread's author, or `specs.comment.moderate` |
 | `POST /comment-threads/:threadId/read` | `specs.comments.markRead` (204) | `specs.document.read` |
 
 - **Anchors.** `{ type: 'range', start, end, quote }` (Yjs relative positions from the editor's selection with
   `yjsAdapter.anchorAt`, and the quoted text: at most 4,000, 64 and 64 characters), `{ type: 'quote', quote }` (agents
   and MCP clients: the one occurrence of `prefix + exact + suffix` in the live document, turned into a range there;
   more than one is 409 `anchor_ambiguous` with `details.count`, none 409 `anchor_not_found`), or `{ type: 'document' }`.
-- **Orphans.** After every Markdown copy the `comments.orphaned` handler places the document's open range threads with
-  `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
+- **Ratings** (EDT-8). Resolving a thread whose first comment an agent wrote (source `agent`, or `automation` from
+  an agent run or chat answer: `byAgent` in the thread) may carry `{ rating: 'up' | 'down' }`. The thread keeps one
+  rating (`agentRating`, `ratedBy`, `ratedByName`, `ratedAt`): a later one replaces it, the same one again by the same
+  person changes nothing (no second event), a resolve without one and a reopen keep it, and a rating on a thread
+  already resolved is stored with a `specs.comment.resolved` event. It copies the skills of the answer its
+  `sourceRef.agentChatMessageId` names into `rated_skill_ids`, so the counts outlive the chat. A rating on another
+  thread is 400 `validation_failed` (`details.reason` `not_agent_thread`). The audit event and the activity carry
+  `rating`; nobody is notified of it. `GET /spec-projects/:projectId/skills/ratings?month=YYYY-MM`
+  (`specs.skills.ratings`, `specs.project.manage`, the current UTC month by default) counts them per skill and month
+  for the Skills page: `items` (`skill` null for comments of an answer without a skill or of an agent job; `deleted`
+  for a skill deleted since), most rated first, and `total` counting each thread once.
+- **Orphans.** After every Markdown copy, and after stored updates that changed suggestion marks only (a rejected
+  suggestion's inserted text, which the Markdown never held; GRN-6.2), the `comments.orphaned` handler places the
+  document's open range threads with `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
   `specs_comment_threads_orphaned_total`) and loses it when the text comes back. It stays listed and can be resolved.
 - **Bodies.** Markdown, 1 to 4,000 characters after trimming (400 beyond). A mention is written
   `@[Display Name](user:<uuid>)` (`commentMention`); every mentioned person must be able to read the document (422
@@ -1710,6 +1969,11 @@ Each workspace's runner indexes the default branch of its repositories; platform
   characters) to their prompt (`specs/agent-jobs/code-query.ts` builds the query).
 - `store.ts`: the columns of migration `0047_code_index.sql` on `workspace_repositories`; `keptStatus` keeps no runner
   folder and no path.
+- `status.ts`: `freshIndexRows`, the states as fresh as the runner can say (asked while the workspace runs, 5 seconds,
+  acting for the person; else the kept ones, `cached`), for the status route and the MCP tool `get_code_index_status`
+  (`mcp/tools/get-code-index-status.ts`, BRN-1.1, `specs:read`, every client, Viewers and above): one entry per
+  repository connected to a project, `not_indexed` for one the agent workspace does not check out yet, `ready` when
+  at least one is connected and all are ready, `paused` while `specs.code_index` is off (no runner call).
 
 Kill switch `specs.code_index`; metrics `code_index_refresh_jobs_total{result}`, `code_index_search_total{result}`,
 `code_index_search_seconds`; alert `CodeIndexSearchesFailing` ([runbook](../../docs/runbooks/code-index.md)).
@@ -1824,8 +2088,9 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
 
 - **Layout** (`layout.ts`, pure): a spec's documents of its type's kinds at `<specs_root>/<slug>/<kind>.md`, its
   `workflow.json` (the stored state through `parseWorkflowState`, without `sessionId`, `JSON.stringify(…, null, 2)`
-  and a newline), product and steering documents at `<steering_root>/<name>.md` and system design documents at
-  `<steering_root>/design-<name>.md`, sorted by path. Exports, archives and imports share it, so a download holds what
+  and a newline), product and steering documents at `<steering_root>/<name>.md`, system design documents at
+  `<steering_root>/design-<name>.md`, skills at `.nexgile/skills/<name>/SKILL.md` and features (DOC-1.3) at
+  `.nexgile/features/<name>.md`, sorted by path. Exports, archives and imports share it, so a download holds what
   an export commits. `paths.ts` checks every path before any call to the Git host (422 `path_not_allowed`: nothing
   under `.github/`, no `..`, `.git`, backslash or control character, only `.md` and `workflow.json` in the folders, and
   in a spec's `assets/` folder only `<attachment id>-<name>` with a name of letters, digits, `.`, `_` and `-`).
@@ -1891,8 +2156,8 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   `workflow.json` (`recordImportedApproval`: source `import`, the importing person, completing the phase); an
   existing document with an `import` version, the plan made again against the current text, `applyServerChange`
   (source `import`, SPC-15's `applyMarkdown`) while the revision holds (3 tries, then 409 `stale_revision`), a second
-  `import` version and the sync state; a `workflow.json` adds the approvals it holds; a new steering file goes through
-  `createProjectDoc`. The first file that fails stops the apply (`failed`, `applied` keeps what went through) and
+  `import` version and the sync state; a `workflow.json` adds the approvals it holds; a new steering file, skill or feature goes
+  through `createProjectDoc`. The first file that fails stops the apply (`failed`, `applied` keeps what went through) and
   applying again carries on. GitHub is read with a `repository_read` token. `discardImport` drops a preview.
 - **Webhook follow-up** (`webhook.ts`): the `GitEventBus` subscriber `specs.repo-sync` (worker) reads `pull_request`
   `closed` deliveries of `nexgile/specs/` branches whose number is an export's: merged, each exported file's sync state
@@ -1960,10 +2225,10 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 ## Attachments
 
 `src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17), on test
-cases (TST-1), and the evidence of a test run's executions with its videos (TST-3.2). The bytes are
+cases (TST-1), the evidence of a test run's executions with its videos (TST-3.2), and bugs (TST-5). The bytes are
 PLT-17 objects of the class `spec_attachment` (10 MB, the types below, counted toward the storage quota, kept until
 deleted; up to 100 MB, for a video of a document: EDT-3, below); `spec_attachments` (migrations `0066_specs_attachments.sql`, `0091_spec_attachment_videos.sql`) says what each one belongs to (`target_type`
-`document`, `comment`, `work_item`, `test_case` or `test_execution` (migration `0110_specs_test_runs.sql`), `target_id`, and `document_id` for the first two), its state (`uploading`,
+`document`, `comment`, `work_item`, `test_case`, `test_execution` (migration `0110_specs_test_runs.sql`) or `test_bug` (migration `0122_specs_test_bugs.sql`), `target_id`, and `document_id` for the first two), its state (`uploading`,
 `ready`, `refused` with `refuse_reason` and, for a secret, `refuse_rule`), an image's `width` and `height`, who added it
 and when it was deleted. People read about it in [docs/specs/attachments.md](../../docs/specs/attachments.md).
 
@@ -2220,6 +2485,30 @@ anyone else gets 404, signed out 401.
   targets, WI-3's Context and the chats' prompt documents (`search_knowledge` and `read_knowledge_file` find them), and
   hold no pasted images. Rename sets the document's title (200 characters), a move answers 409 `note_is_document`,
   delete deletes the document (soft; SPC-01's purge). Comment emails link to `/o/<slug>/specs/knowledge/<documentId>`.
+- **Folders** (KB-2, `folders.ts`, migration `0136_knowledge_folders.sql`). `knowledge_folders` holds a place's
+  folders (a project's, or the organisation's own with `project_id` null): `parent_id` (null at the top), `name` (1 to
+  100 characters, unique among its siblings whatever the case), at most 5 levels (`KNOWLEDGE_FOLDER_MAX_DEPTH`) and
+  500 a place (`KNOWLEDGE_FOLDERS_PER_PLACE`); `knowledge_files.folder_id` is the folder a file is in (set null when a
+  folder is deleted). Routes: `GET`/`POST /knowledge-folders` (the organisation's own) and
+  `/spec-projects/:projectId/knowledge-folders` (`specs.knowledge.{org,project}.folders.{list,create}`; a create is
+  201 with `Idempotency-Key`), `PATCH /knowledge-folders/:folderId` `{ name?, parentId? }` (rename or move, with what
+  it holds; `specs.knowledge.folders.update`) and `DELETE /knowledge-folders/:folderId` (204;
+  `specs.knowledge.folders.delete`). Reading needs `knowledge.read`, changing `knowledge.manage`, as for files; the
+  changes have the files' rate limit. A file is filed with `folderId` on the upload, the note or
+  `PATCH /knowledge/:fileId` (null takes it out; a move to another place takes it out unless a folder there is given);
+  `GET …/knowledge?folderId=<id>|none` lists one folder. Refusals: 404 with `details.field` (`parentId`, `folderId`)
+  for a folder not of the place, 409 `name_taken` (`details.field` `name`), 409 `tree_invalid` (`details.reason`
+  `cycle`, or `too_deep` with `max`), 409 `folder_not_empty` (`details.files`, `details.folders`) for a delete, 422
+  `limit_reached` (`knowledge_folders`). Every change takes the organisation's knowledge lock, so two at once cannot
+  make a cycle, a sixth level or a 501st folder. A project folder's change is a `spec_activity` row through
+  `recordSpecsEvent` (object type `knowledge_folder`; a file's `specs.knowledge.file_filed`), so the project's open
+  pages refresh; an organisation folder's is an audit row. Audit: `specs.knowledge.folder_created`,
+  `folder_renamed`, `folder_moved`, `folder_deleted`, `file_filed` (ids only, never a name). The kill switch
+  `specs.knowledge_folders` (default on) answers 403 `feature_disabled` on the four change routes and on filing into a
+  folder; listing and taking a file out still work. Search hits and the MCP tools carry `folderPath` (`folderPaths`, a
+  recursive CTE); `list_knowledge_folders` (`mcp/tools/list-knowledge-folders.ts`) lists a place's folders and files
+  for agents, and the chat's `propose_move` takes `knowledgeFile` or `knowledgeFolder` (applied through `updateFile`
+  and `updateFolder` once a person confirms).
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
@@ -2301,7 +2590,8 @@ and `test_comments` (migration `0096_specs_tests.sql`); the shapes and limits (`
 - `authz.ts`: the resource-only actions `tests.read` (every project role), `tests.comment` (Commenter and up),
   `tests.write` (Editor and up) and `tests.manage` (Admin and Owner), from SPC-01's effective role; the resolvers
   `tests_project`, `test_case` (a deleted case is not found), `test_run` and `test_execution` (TST-3; a deleted run and
-  its executions are not found). Token and OAuth scopes only narrow them.
+  its executions are not found), and `test_bug` (TST-5; a deleted bug is not found). Token and OAuth scopes only narrow
+  them.
 - `store.ts` the queries (the list's filters and grouping, offset cursors, the criteria counts), `service.ts` the
   checks and changes (each writes `test_case_events` and its activity and audit row with `recordSpecsEvent` in the
   same transaction), `routes.ts` the handlers. Search indexes a case's key and title (`specs/search/indexer.ts`,
@@ -2377,12 +2667,76 @@ project, or whose new role may not write tests, stops being the tester of their 
 completed. Each CSV download writes `specs.test_run.exported` (the number of rows). The `specs.tests` kill switch
 covers every route.
 
+**Run with agent** (TST-4.2, [docs/specs/tests.md](../../docs/specs/tests.md#running-cases-with-the-agent)):
+`agent-run.ts` runs a test run's executions one turn each, in order, in the project's agent workspace's browser
+(TST-4.1's runner channel `specs:runTestExecution`), as the person who started it. The table is `test_agent_runs`
+(migration `0132_specs_test_agent_runs.sql`; one queued or running per project, a unique index), and a turn's token is
+HND-06's internal agent token bound to the agent run and the execution (`oauth_tokens.test_agent_run_id` and
+`test_execution_id`, `mcp/test-turn.ts`): it lists `get_test_case`, `record_test_result` and `file_bug` only, and
+records only its own execution, with source `agent`.
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /test-runs/:runId/agent-run` | `specs.testRuns.agentRunGet` (the latest agent run, `mayStart`, `mayStop`) | `tests.read` |
+| `POST /test-runs/:runId/agent-run` `{ environmentUrl, browserEnvironment?, notes?, executionIds? }` | `specs.testRuns.agentRun` (201, `Idempotency-Key`; kill switch `specs.tests_agent`) | `tests.write`; executions given to another tester: the owner or `tests.manage` |
+| `POST /test-runs/:runId/agent-run/stop` | `specs.testRuns.agentRunStop` | `tests.write`, and the starter, the owner or `tests.manage` |
+
+Refusals: 409 `run_not_in_progress`, 422 `invalid_agent_run` (`details.field` and `rule`: the address must be http or
+https on port 80 or 443 with no user name or password; the executions Untested ones of the run the person may
+record), 422 `host_not_allowed` (`details.host`, `details.settingsPath`), 409 `agent_not_ready`, 409 `agent_run_active`.
+The worker's job `tests.agent_run.execution` runs one turn and waits for its result in the process
+(`specs:testExecutionFinished`; the agent run read every 2 s for Stop, the kill switch every 10 s), stores the turn's
+evidence as `test_execution` attachments, records Blocked a turn that ended without a result (time limit, cost limit,
+or none recorded), and enqueues the next; `tests.agent_run.watchdog` ends a turn nobody waits for (`lost`). Limits:
+`SPECS_TEST_AGENT_*` ([docs/cloud/limits.md](../../docs/cloud/limits.md)). Audit: `specs.test_agent_run.started`,
+`.stopped` and `.finished`, with ids, counts and the cost, never the notes or the address.
+
+**Bugs** (TST-5, [docs/specs/tests.md](../../docs/specs/tests.md#bugs)): `bugs.ts` the rules and changes (each writes
+`test_bug_events` and its activity and audit row in the same transaction), `bug-store.ts` the queries and answers.
+The tables are `test_bugs`, `test_bug_work_items` and `test_bug_events` (migration `0122_specs_test_bugs.sql`;
+comments in `test_comments` with target `test_bug`, files as SPC-17 attachments with target `test_bug`). The resolver
+`test_bug` gives the project's actions (a deleted bug is not found).
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/test-bugs?q&status&assignee&reporter&run&execution&case&limit&cursor` | `specs.testBugs.list` | `tests.read` |
+| `POST /spec-projects/:projectId/test-bugs` `{ description, title?, assigneeId?, runId?, executionId? }` | `specs.testBugs.create` (201, `Idempotency-Key`) | `tests.write` |
+| `GET /test-bugs/:bugId` | `specs.testBugs.get` (with `allowed` and `mayCreateWorkItem`) | `tests.read` |
+| `PATCH /test-bugs/:bugId` `{ version, title?, description?, status?, declinedReason?, assigneeId? }` | `specs.testBugs.update` | `tests.write` |
+| `DELETE /test-bugs/:bugId` | `specs.testBugs.delete` (session only) | `tests.manage` |
+| `POST /test-bugs/:bugId/work-items` `{ workItem }` or `{ create: true }` | `specs.testBugs.linkWorkItem` (201) | `tests.write`; `create` also `specs.workItem.write` (`mayWriteWorkItems`) |
+| `DELETE /test-bugs/:bugId/work-items/:workItemId` | `specs.testBugs.unlinkWorkItem` | `tests.write` |
+| `GET /test-bugs/:bugId/history` | `specs.testBugs.history` | `tests.read` |
+| `GET /test-bugs/:bugId/comments` | `specs.testBugs.comments` | `tests.read` |
+| `POST /test-bugs/:bugId/comments` | `specs.testBugs.comment` (201, `Idempotency-Key`) | `tests.comment` |
+| `GET /test-bugs/:bugId/attachments` | `specs.testBugs.attachments` | `tests.read` |
+
+**Report & file bug** is `fileBug` on `specs.testExecutions.update` (`recordResult`): the result and the bug in one
+transaction, the answer's `filedBug` naming the bug. Limits (`TEST_BUG_LIMITS`): 20,000 live bugs a project
+(`bugs_per_project`), descriptions of 1 to 20,000 characters, titles of 300 on one line, decline reasons of 2,000, 20
+work items a bug (`work_items_per_bug`), 20 files, the execution's 10 evidence files linked; 422 `invalid_test_bug`
+names the field and the rule. Notification (PLT-12): `specs.test_bug.assigned` to a new assignee other than the one
+acting. Audit and activity verbs: `specs.test_bug.created`, `.updated`, `.resolved`, `.deleted`, `.commented`.
+
+Resolution: `startTestBugs` (main.ts) subscribes `tests.bug-resolution` to the project activity (`onSpecsActivity`, job
+`specs.activity.tests.bug_resolution`, run by the worker). On a work item's status change, deletion or a link removed,
+`settleBugsOfItem` resolves each Unresolved or Planned bug whose live linked items (not canceled, not deleted) are all
+Done, with source `automation` and a comment that a retest is needed; a Declined bug is never changed. It skips an
+organisation while `specs.tests` is off for it.
+
+The agent files bugs with the MCP tool `file_bug` (`mcp/tools/file-bug.ts`): agent-only (the Ask the agent turn's
+token with `specs:write`), `checkTurnWrite` (the chat's project, the answer streaming, `specs.agent_writes`), the
+person's `tests.write`, source `agent` with reference `agent-chat:<chat>:<answer>`, 10 an answer
+(`TEST_BUG_LIMITS.agentBugsPerTurn`). The `specs.tests` kill switch covers every bug route, `file_bug` and the
+resolution.
+
 ## Automations
 
 `src/automations/` is a spec project's cloud automations (SAG-04): a trigger (a schedule, a time, a push, a project
 event), one action (an agent job, a cloud task, a signed webhook or, AUTO-1, the project agent with a prompt), the member it runs as and the restrictions they
 agreed to. The tables are `automations`, `automation_runs` and `automation_debounce`, and two columns of
-`organizations` (migration `0074_automations.sql`); the shapes are in `packages/platform-client/src/automations.ts`.
+`organizations` (migration `0074_automations.sql`), and `automation_case_debounce` (TST-6, migration
+`0129_automation_tests_triggers.sql`); the shapes are in `packages/platform-client/src/automations.ts`.
 
 - `rules.ts` is what needs no database: `effectivePermissions` (the run-as person's project role now, narrowed by the
   restrictions they agreed to: an agent job needs `specs.document.suggest`, a cloud task and a webhook Editor and above,
@@ -2406,6 +2760,8 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `DELETE /automations/:automationId` | `specs.automations.delete` | `automations.manage` |
 | `POST /automations/:automationId/enable`, `/disable` | `specs.automations.enable`, `.disable` | `automations.manage` |
 | `POST /automations/:automationId/run-now` | `specs.automations.runNow` (202, `Idempotency-Key`) | `automations.manage` |
+| `GET /automations/:automationId/test-records?triggerIndex&q` | `specs.automations.testRecords` | `automations.manage` |
+| `POST /automations/:automationId/test` `{ triggerIndex, recordId }` | `specs.automations.test` (202, `Idempotency-Key`) | `automations.manage` |
 | `POST /automations/:automationId/run-as/accept` | `specs.automations.acceptRunAs` | the member asked to press Take over |
 | `GET /automations/:automationId/runs?cursor&status` | `specs.automations.runs` | `automations.read` |
 | `GET /automation-runs/:runId` | `specs.automations.run` (with `pendingCalls` and `canDecide`) | `automations.read` |
@@ -2418,9 +2774,9 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Rate limits per
-person: create, edit, delete, on and off, Take over, approve and reject 60 an hour; Run now 30 an hour; Pause all and
-Resume 10 a minute; reads 120 a minute; Add and the update count as edits. OPS-16's `specs.automations` off is 403
-`feature_disabled` on create, Add, turn on and Run now.
+person: create, edit, delete, on and off, Take over, approve and reject 60 an hour; Run now and Test 30 an hour; Pause all and
+Resume 10 a minute; reads (the Test records too) 120 a minute; Add and the update count as edits. OPS-16's `specs.automations` off is 403
+`feature_disabled` on create, Add, turn on, Run now and Test.
 
 **Recommended automations** (AUTO-2.1, `recommended.ts`, `recommended-catalogue.ts`, migration `0114`): the catalogue
 of ready `agent_prompt` automations ships in code (`packages/spec-model/src/automations/recommended.ts`; each entry an
@@ -2435,7 +2791,41 @@ automation answer has `recommended` (`entryId`, `version`, `latestVersion`, `upd
 version the person confirmed and replaces the action with the entry's through `updateAutomation` (its checks: an Allow
 the run-as person may not use is 422), keeping the name, trigger, restrictions, run-as person and whether it is on;
 409 `conflict` with `details.reason` `not_recommended`, `not_offered`, `up_to_date` or `version_changed` (with
-`latestVersion`). Audit: `automations.recommended_updated` (the entry and both versions).
+`latestVersion`). Audit: `automations.recommended_updated` (the entry and both versions). In development only
+(`NEXGILE_ENV=development`; AUTO-2.2, `dev-recommended.ts`), the catalogue also holds the entries of the JSON files in
+`infra/.data/dev-recommended-automations/` (one entry a file, at most 20, read again when they change), for the browser
+test and for trying an entry before its story ships it; a file that does not parse or that the catalogue's checks
+refuse is left out with the warning `automations.dev_recommended_skipped` (the file and why). Staging and production
+never read the folder.
+
+**Several triggers and Test** (AUTO-3, `test-runs.ts`, migration `0133`): `automations.triggers` (jsonb, one to five
+triggers, no two the same: `AutomationTriggers`) holds every trigger and `trigger` the first, written together; a row
+whose `triggers` is null or whose first entry is not `trigger` (written before AUTO-3, or by an older server during a
+deploy) reads `[trigger]` (`AUTOMATION_TRIGGERS_SQL`). Create takes `trigger` or `triggers` (exactly one), an edit
+either (not both); each trigger is checked at its own path (`body.triggers.<i>.repositoryId`, a duplicate at
+`body.triggers.<i>`). The audit row of a create lists every trigger's type when there are several. Matching tries
+each trigger of the event's type; one event starts one run (the job keys are unchanged), whose summary names the first
+trigger that matched (`triggerIndex`, only with several). An edit waits the shortest quiet period among the edit
+triggers it matches; a quiet period ends without a run when the automation's `document_created` run of that document
+(or of its spec), or its `test_case_created` run of that case, began after the last edit. A push matches each push trigger of its repository (its job carries
+`triggerIndex` and `repositoryId`); `linkedFilesOnly` skips it only when every matched trigger has it. Times:
+`next_run_at` is the soonest trigger's next time, and its job runs the first trigger due then (once).
+Test: `testRecords` lists the project's records the trigger at `triggerIndex` fires for, newest first, at most 50, `q`
+an ILIKE of the label with its wildcards escaped (documents of its kinds in live specs; work items of its spec and
+labels; feedback of its theme; knowledge files not deleted; pushes of its repository from the summaries of earlier
+non-test `code_push` runs of the organisation, each commit once; TST-6's live test cases, completed test runs with
+their result counts, and live bugs). `test` checks the record against the trigger's
+filters (another project's, a deleted one, a malformed id or none: 404; one the filters leave out or a test run not
+ended, a record for a schedule or once,
+or none for the others: 400 `body.recordId`; no such trigger: 400 `body.triggerIndex`), then `startRun` as Run now
+with the record in the summary as the trigger would put it plus `test: true` and `requestedBy`; `automation_runs.test`
+marks it. A test run neither counts towards nor is stopped by `maxRunsPerDay` (`countAutomationRunsSince` leaves tests
+out); every other skip applies. What it writes is marked: `sourceRef.testRun` on suggestions and comments (MCP
+`changeActorOf`, an agent job through `automationNameOf`), `X-Nexgile-Test-Run: true` on a webhook (a reserved
+header), a line in the agent's first message. Audit: `automations.run_requested` with `test`, `trigger` and
+`trigger_index`. The project home's **Needs attention** lists pending calls (`needsAttention.automationCalls`,
+`automationCallsFor` in `src/specs/project-home.ts`) of the project's automations: every one for project Admins and
+Owners, the runs they run as for anyone else.
 
 - **Run-as.** The creator runs a new automation. Naming another member asks them (`automations.run_as_requested`
   notice); runs keep using the previous person until they press Take over. An edit that widens a risky restriction
@@ -2458,10 +2848,15 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
     records specs activity) enqueues `automations.event` for each automation that is on and whose filters match:
     document created (a new spec's starter documents, a project or design document; `kinds`), work item created
     (`specId`, `labels` without case), status changed (`from` and `to`), a knowledge file's first version, a feedback
-    item (`themeId`).
+    item (`themeId`). TST-6, a project's Tests, with no filters: a test case created, a test run completed, a bug
+    reported (`specs.test_bug.created`, also one filed with a result). The run's summary names the case (`caseId`,
+    `case`, `caseNumber`), the run (`testRunId` and its result counts) or the bug (`bugId`, `bug`, `bugNumber`, and
+    `testRunId`, `executionId`, `caseId` where it was found), never a title.
   - Document edited: each saved revision notes the edit in `automation_debounce` and enqueues `automations.debounce` at
     the end of the quiet period rounded up to the minute. It runs when the last edit is `quietMinutes` old and the last
-    run for that document an hour ago or more; inside that hour one job waits for the hour's end.
+    run for that document an hour ago or more; inside that hour one job waits for the hour's end. TST-6's test case
+    edited works the same way per case, in `automation_case_debounce` (job payload `{ automationId, caseId }`); a case
+    deleted meanwhile starts nothing.
   - Code push: the Git event bus subscriber `automations.code_push` (worker, where `github.webhook` runs) enqueues
     `automations.push` for each automation of the repository whose project still has it connected and whose branch
     globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). A tag, a deleted
@@ -2507,6 +2902,9 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
     person's turns per day do not count it. The run's `thread_ref` is `{ agentChatId, agentChatMessageId }` and its
     `effective_permissions` carry `mayRunAgentPrompt` (any project role) and `agentTools`: each tool of the project
     agent with its setting (reads `allow` and writes `confirm` by default), a write the role does not allow `deny`.
+    The web app's editor lists the tools from platform-client's `AGENT_PROMPT_READ_TOOL_NAMES` and
+    `AGENT_PROMPT_WRITE_TOOL_NAMES` (AUTO-1.3), which `agent-prompt.test.ts` keeps equal to `AGENT_PROMPT_READ_TOOLS`
+    and `AGENT_PROMPT_WRITE_TOOLS`: a tool added to the agent needs its name there too.
     Saving a write as `allow` for a run-as person (or a member asked to take over) whose role does not allow it is 422
     `invalid_action` (`reason: run_as_not_allowed`, the tool and the person); an unknown tool is 400. The Specs MCP
     server reads the run with the turn's token (`mcp/store.ts`): the turn acts with source `automation`
@@ -2541,7 +2939,7 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
 - **Pause all** stops every automation of the organisation and cancels its queued and running runs (`org_paused`),
   and stops their agent jobs and cloud runs within a minute; Resume undoes it. Deleting an automation does the same
   for its runs.
-- **Settings.** `AUTOMATIONS_DISABLED` (default `false`: `true` refuses create, turn on and Run now with 403
+- **Settings.** `AUTOMATIONS_DISABLED` (default `false`: `true` refuses create, turn on, Run now and Test with 403
   `feature_disabled` and skips every run), `AUTOMATION_ORG_RUNS_PER_HOUR` (default 120), `AUTOMATION_PROJECT_MAX`
   (default 100 automations per project; the next is 422 `limit_reached`).
 - **Retention.** Runs are kept 90 days: the daily `automations.retention` job deletes older ones, never one still

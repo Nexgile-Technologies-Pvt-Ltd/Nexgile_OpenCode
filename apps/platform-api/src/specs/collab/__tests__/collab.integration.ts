@@ -18,6 +18,7 @@ import type { SpecsCollabConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
+import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
 import { compactDocument, loadDocument, readStoredAfter, storeUpdates } from '../persistence.ts'
@@ -996,6 +997,23 @@ describe('the project event stream (M3)', () => {
     expect(r.events.map((e) => e.id)).toEqual(visible)
     expect(r.events.some((e) => e.objectType === 'spec')).toBe(true)
     await r.close()
+  })
+
+  test('DOC-2.2: the delete of a project document (a feature) still reaches the project\'s streams; its other rows stay left out', async () => {
+    const before = await newestActivity()
+    const feature = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, ownerActor, projectId, { kind: 'feature', name: `gone-${Date.now().toString(36)}`, title: 'Gone soon' }), { userId: P.owner.userId })
+    await w.t.db.withOrg(A, (tx) => deleteProjectDoc(tx, sctx, ownerActor, feature.id), { userId: P.owner.userId })
+    const rows = (await activityAfter(before)).filter((r) => r.documentId === feature.id)
+    expect(rows.length).toBeGreaterThanOrEqual(2)
+    const r = await openEvents(P.viewer, { lastEventId: before })
+    await until(() => r.events.some((e) => e.documentId === feature.id), 'the delete', 3000)
+    await tick(100)
+    // the create is of a document that can no longer be read: left out; the delete is said, without the document
+    expect(r.events.filter((e) => e.documentId === feature.id).map((e) => e.verb)).toEqual(['specs.project_document.deleted'])
+    expect(r.text.includes('Gone soon')).toBe(false)
+    await r.close()
+    // another organisation still cannot open the stream
+    expect((await w.call(P.outsider, 'GET', eventsPath())).status).toBe(404)
   })
 
   test('the 6th stream of a person and project answers 429; signed out 401; another organisation 404; not in the project 404', async () => {

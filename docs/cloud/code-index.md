@@ -48,6 +48,11 @@ sentence, never a path), `indexedAt` and `updatedAt`. While the workspace runs i
 otherwise, or when the runner does not answer, it answers what it kept with `cached: true`. At most 60 a minute per
 person.
 
+The agent reads the same states for a project through the Specs MCP tool `get_code_index_status` (BRN-1.1,
+[mcp.md](../specs/mcp.md#get_code_index_status)): one entry per repository connected to the project, `not_indexed` for
+one the project's agent workspace does not check out yet, and `ready` when at least one is connected and every one is
+indexed. Reverse engineering ([reverse-engineering.md](../specs/reverse-engineering.md)) reads it before it starts.
+
 In the web app, **Settings > Workspaces** has a **Code index** button on each workspace that checks out a repository,
 for everyone who sees the workspace there (specs agent workspaces included). Its dialog has one line per repository,
 in a polite live region, read again every 10 seconds while something changes and every 30 seconds otherwise:

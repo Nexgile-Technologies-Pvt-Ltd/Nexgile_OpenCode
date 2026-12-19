@@ -23,6 +23,7 @@ import { COMMENT_FILTERS, commentAuthor, commentErrorKey, FILTER_KEYS, inDocumen
 import { NewCommentPopover } from './NewCommentPopover'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
 import { ThreadView, type ThreadViewProps } from './ThreadView'
+import { commentRead } from './read-event'
 
 /** A body as one line of plain text (mentions as names, no Markdown), for the list. */
 export function plainSnippet(body: string, max = 140): string {
@@ -195,7 +196,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   useEffect(() => {
     if (!selected?.unread) return
     store.upsert({ ...selected, unread: false })
-    void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).catch(() => undefined)
+    void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).then(commentRead, () => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
   }, [selected?.id, selected?.unread])
 
@@ -265,7 +266,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
             const comment = await client.call('specs.comments.delete', { params: { ...params, commentId } })
             store.upsert(withComment(store.get(selected.id) ?? selected, comment))
           }),
-        onResolve: () => void run(async () => store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId: selected.id } }))),
+        onResolve: (rating) => void run(async () => store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId: selected.id }, ...(rating ? { body: { rating } } : {}) }))),
         onReopen: () => void run(async () => store.upsert(await client.call('specs.comments.reopen', { params: { ...params, threadId: selected.id } }))),
         onCopyLink: () => {
           const link = threadLink(window.location, ctx.kind, selected.id)

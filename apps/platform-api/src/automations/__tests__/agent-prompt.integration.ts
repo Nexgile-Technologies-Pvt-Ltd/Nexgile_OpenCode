@@ -31,7 +31,9 @@
  * commenters are refused, and see no arguments; a second decision answers 409; once no call waits the run's chat goes
  * on with the outcomes, within what is left of the cost limit, after the person's own answer if one streams; the run
  * ends with its last answer and the sum of the costs; a call past its 7 days answers 409 and expires the run
- * (`approval_expired`); a deleted chat, Pause all and the 20-call limit.
+ * (`approval_expired`); a deleted chat, Pause all and the 20-call limit. SSK-2.2: a suggestion is kept for a person only
+ * once the agent read the team's writing rules in its answer (`rules_not_read` before, nothing kept); the approved call
+ * is made as it was approved, though the rules were edited since.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -50,7 +52,7 @@ import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type
 import { agentChatEnvOf, configureAgentChat } from '../../specs/agent-chat/env.ts'
 import type { AgentChatEnv } from '../../specs/agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle } from '../../specs/agent-chat/turns.ts'
-import { startCollab, type CollabService } from '../../specs/collab/index.ts'
+import { applyServerChange, startCollab, type CollabService } from '../../specs/collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { createWorkItem } from '../../specs/work-items/service.ts'
 import { automationActionsOf } from '../actions/env.ts'
@@ -88,11 +90,11 @@ let chatEnv: AgentChatEnv
 let stopTriggers: () => void = () => undefined
 /** SPC-02's co-editing service: a comment on a passage finds it in the live document. */
 let collab: CollabService | null = null
-const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'commenter', Person>
+const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'commenter' | 'outsider', Person>
 const log = createCapturingLogger({ env: 'test', version: 'test' })
 const ACTIVITY_JOB = specsActivityJobKind('automations')
 const flags = { chat: true, mcp: true, writes: true }
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 let keys = 0
 
 /** What the fake runner got: each turn's request, and a way to push its events. */
@@ -111,6 +113,7 @@ beforeAll(async () => {
   P.admin = c.members.A.admin
   P.editor = c.members.A.editor
   P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
   P.commenter = await w.signIn(`agp-commenter-${Date.now().toString(36)}@a.test`)
   await w.t.admin`insert into memberships (org_id, user_id, role) values (${A}, ${P.commenter.userId}, 'editor')`
   await w.t.admin`update users set display_name = 'Vera Viewer' where id = ${P.viewer.userId}`
@@ -916,8 +919,21 @@ const runPage = (runId: string, who: Person = P.editor) => w.call(who, 'GET', `$
 const approve = (runId: string, callId: string, who: Person = P.editor) => w.call(who, 'POST', `${org()}/automation-runs/${runId}/pending-calls/${callId}/approve`, {})
 const reject = (runId: string, callId: string, who: Person = P.editor, body: Record<string, unknown> = {}) => w.call(who, 'POST', `${org()}/automation-runs/${runId}/pending-calls/${callId}/reject`, body)
 
+/**
+ * SSK-2.2: as an agent that read its project's skills in this answer (the writing rules a suggestion waits for, tested in
+ * the first test of pending calls and in test/skill-rules.integration.ts).
+ */
+async function readRules(messageId: string): Promise<void> {
+  await w.t.admin`
+    update spec_agent_chat_messages m set skill_reads = (
+      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d join spec_agent_chats c on c.project_id = d.project_id
+      where c.id = m.chat_id and d.kind = 'skill' and d.deleted_at is null)
+    where m.id = ${messageId}`
+}
+
 /** The agent's calls of Confirm tools, then its answer ends: the run waits. */
 async function waiting(run: StartedRun, calls: Array<[string, Record<string, unknown>]>, costUsd = 0.01): Promise<string[]> {
+  await readRules(run.messageId)
   const ids = await asAgent(run.turn, async (c) => {
     const out: string[] = []
     for (const [name, args] of calls) {
@@ -959,6 +975,11 @@ describe('pending calls (AUTO-1.2)', () => {
     expect(question!.text).toMatch(/wait for a person's approval in this automation: call them as usual[^\n]*suggest_spec_change/)
 
     const callId = await asAgent(run.turn, async (c) => {
+      // SSK-2.2: a call is kept for a person only once the agent read the team's design rules in this answer
+      const unread = await tool(c, 'suggest_spec_change', { ...suggestion(p), requestId: 'agent-request-0000' })
+      expect([codeOf(unread), unread.structuredContent.details?.skills?.map((k: { name: string }) => k.name)]).toEqual(['rules_not_read', ['design-writing-rules']])
+      expect(await callsOf(run.runId)).toEqual([])
+      expect(codeOf(await tool(c, 'read_skill', { project: p.key, skill: 'design-writing-rules' }))).toBeNull()
       const held = await tool(c, 'suggest_spec_change', { ...suggestion(p), requestId: 'agent-request-0001' })
       expect(codeOf(held)).toBe('needs_person')
       const id = held.structuredContent.details.pendingCallId as string
@@ -1002,6 +1023,12 @@ describe('pending calls (AUTO-1.2)', () => {
     }
     expect((await approve(run.runId, Bun.randomUUIDv7())).status).toBe(404)
 
+    // the team edits its design rules meanwhile: the person approves the change as it is, which the rules do not hold
+    const rulesId = ((await w.t.admin`select id from spec_documents where project_id = ${p.id} and skill_source = 'writing-rules/design'`) as Array<{ id: string }>)[0]!.id
+    const revision = async () => Number(((await w.t.admin`select revision::text as r from spec_documents where id = ${rulesId}`) as Array<{ r: string }>)[0]!.r)
+    const before = await revision()
+    await applyServerChange(A, rulesId, { kind: 'api', actorUserId: P.owner.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${adapter.toMarkdown(doc, kind).trimEnd()}\n\nName every timer.\n`, kind, 'server'))
+    await until(revision, (r) => r > before, 10_000, 'the edited rules')
     // the run-as person approves: the suggestion is made as the automation's, on the turn that asked
     const ok = await approve(run.runId, callId)
     expect(ok.status).toBe(200)
@@ -1213,6 +1240,7 @@ describe('pending calls (AUTO-1.2)', () => {
     const p = await project()
     const a = await automation(p.id, { name: 'Many suggestions', action: agentPrompt() })
     const run = await started((await runNow(a.id)).id)
+    await readRules(run.messageId)
     await asAgent(run.turn, async (c) => {
       for (let i = 0; i < 20; i++) expect(codeOf(await tool(c, 'suggest_spec_change', suggestion(p, `${i + 16} idle minutes`)))).toBe('needs_person')
       const over = await tool(c, 'suggest_spec_change', suggestion(p, '99 idle minutes'))
@@ -1267,5 +1295,103 @@ describe('loop guard', () => {
     )
     await deliver()
     expect((await runsOf(second.id)).map((r) => [r.status, r.skippedReason, r.chainDepth])).toEqual([['skipped', 'loop_guard', 3]])
+  })
+})
+
+// ── Test (AUTO-3) ───────────────────────────────────────────────────────────
+
+const summaryOf = async (runId: string) => ((await w.t.admin`select trigger_summary as s, test, requested_by::text as "requestedBy" from automation_runs where id = ${runId}`) as Array<Record<string, any>>)[0]!
+const home = (projectId: string, who: Person) => w.call(who, 'GET', `${org()}/spec-projects/${projectId}/home`)
+
+describe('Test (AUTO-3)', () => {
+  test('a Test on a picked design runs the agent on it, marked a Test run: its first message says so, its comment and its approved suggestion say "Test run"; the waiting call is under Needs attention for the run-as person and project Admins and Owners only', async () => {
+    const p = await project()
+    await deliver()
+    const a = await automation(p.id, {
+      name: 'Design review',
+      trigger: { type: 'document_edited', kinds: ['design'], quietMinutes: 5 },
+      action: agentPrompt({ comment_on_document: 'allow', suggest_spec_change: 'confirm' }),
+    })
+    // the records the trigger fires for: the design (its kind), not the requirements; a viewer may not list them
+    const records = await w.call(P.editor, 'GET', `${org()}/automations/${a.id}/test-records?triggerIndex=0`)
+    expect([records.status, records.body.type, records.body.items.map((r: { id: string }) => r.id)]).toEqual([200, 'document', [p.designId]])
+    expect(records.body.items[0]).toMatchObject({ kind: 'design', context: expect.stringContaining('Sign-in') })
+    expect((await w.call(P.viewer, 'GET', `${org()}/automations/${a.id}/test-records?triggerIndex=0`)).status).toBe(403)
+    // the requirements are the project's, but the trigger does not fire for them
+    const left = await w.call(P.editor, 'POST', `${org()}/automations/${a.id}/test`, { triggerIndex: 0, recordId: p.requirementsId })
+    expect([left.status, left.body.error?.details?.[0]?.path]).toEqual([400, 'body.recordId'])
+    expect((await w.call(P.viewer, 'POST', `${org()}/automations/${a.id}/test`, { triggerIndex: 0, recordId: p.designId })).status).toBe(403)
+
+    const res = await w.call(P.editor, 'POST', `${org()}/automations/${a.id}/test`, { triggerIndex: 0, recordId: p.designId })
+    expect([res.status, res.body.run.status, res.body.run.test]).toEqual([202, 'queued', true])
+    expect(await summaryOf(res.body.run.id)).toEqual({
+      s: { type: 'document_edited', triggerIndex: 0, test: true, objectType: 'spec_document', objectId: p.designId, documentId: p.designId },
+      test: true,
+      requestedBy: P.editor.userId,
+    })
+    const audits = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'automations.run_requested' and target_id = ${res.body.run.id}`) as Array<{ details: Record<string, unknown> }>
+    expect(audits.map((x) => x.details)).toEqual([{ project_id: p.id, automation_id: a.id, status: 'queued', skipped_reason: null, test: true, trigger: 'document_edited', trigger_index: 0 }])
+
+    const run = await started(res.body.run.id)
+    expect((await chatRow(run.chatId)).context).toEqual({ kind: 'document', documentId: p.designId })
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toContain('This is a Test run: a person started it on this record to try the automation.')
+    expect(question!.text).toContain(`documentId: ${p.designId}`)
+    // the run page and the runs list say Test
+    expect((await runPage(run.runId)).body.run.test).toBe(true)
+    const listed = await w.call(P.editor, 'GET', `${org()}/automations/${a.id}/runs`)
+    expect(listed.body.items.find((r: { id: string }) => r.id === run.runId)?.test).toBe(true)
+
+    await asAgent(run.turn, async (c) => {
+      expect(codeOf(await tool(c, 'comment_on_document', { document: p.designId, quote: { exact: 'then the account waits an hour' }, body: 'How long is the wait shown?' }))).toBeNull()
+    })
+    expect((await commentsOf(p.designId)).map((x) => x.ref)).toEqual([
+      { automationId: a.id, automationName: 'Design review', runId: run.runId, agentChatId: run.chatId, agentChatMessageId: run.messageId, testRun: true },
+    ])
+    const [callId] = await waiting(run, [['suggest_spec_change', suggestion(p)]])
+
+    // Needs attention: the run-as person (the editor), the admin and the owner see the waiting call; the viewer and the commenter do not
+    for (const who of [P.editor, P.admin, P.owner]) {
+      const h = await home(p.id, who)
+      expect([h.status, h.body.needsAttention.automationCalls.count]).toEqual([200, 1])
+      expect(h.body.needsAttention.automationCalls.items[0]).toMatchObject({ callId, runId: run.runId, automationId: a.id, automationName: 'Design review', tool: 'suggest_spec_change', test: true })
+    }
+    for (const who of [P.viewer, P.commenter]) expect((await home(p.id, who)).body.needsAttention.automationCalls).toEqual({ count: 0, items: [] })
+
+    // approved, the suggestion is the automation's and says Test run; nothing waits any more
+    expect((await approve(run.runId, callId!)).status).toBe(200)
+    expect((await suggestionsOf(p.designId)).map((x) => x.ref)).toEqual([
+      { automationId: a.id, automationName: 'Design review', runId: run.runId, agentChatId: run.chatId, agentChatMessageId: run.messageId, testRun: true },
+    ])
+    expect((await home(p.id, P.editor)).body.needsAttention.automationCalls).toEqual({ count: 0, items: [] })
+  })
+
+  test("a Test neither counts towards nor is stopped by the daily limit; it runs while the automation is off, not while the organisation's automations are paused; another organisation's person finds nothing", async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Once a day', trigger: { type: 'work_item_created' }, action: agentPrompt(), restrictions: { maxRunsPerDay: 1 } })
+    const test = (body: Record<string, unknown> = { triggerIndex: 0, recordId: p.itemId }, who: Person = P.editor) => w.call(who, 'POST', `${org()}/automations/${a.id}/test`, body)
+    expect((await test()).body.run.status).toBe('queued')
+    expect((await runNow(a.id)).status).toBe('queued')
+    const second = await test()
+    expect([second.status, second.body.run.status, second.body.run.skippedReason]).toEqual([202, 'queued', null])
+    expect([(await runNow(a.id)).skippedReason]).toEqual(['daily_limit'])
+    expect((await runsOf(a.id)).map((r) => [r.status, r.skippedReason])).toEqual([
+      ['queued', null],
+      ['queued', null],
+      ['queued', null],
+      ['skipped', 'daily_limit'],
+    ])
+
+    // off: a Test still runs (as Run now does)
+    expect((await w.call(P.editor, 'POST', `${org()}/automations/${a.id}/disable`, {})).status).toBe(200)
+    expect((await test()).body.run.status).toBe('queued')
+    // Pause all of the organisation: skipped org_paused
+    expect((await w.call(P.owner, 'POST', `${org()}/automations/pause`, {})).status).toBe(200)
+    expect((await test()).body.run.skippedReason).toBe('org_paused')
+    expect((await w.call(P.owner, 'POST', `${org()}/automations/resume`, {})).status).toBe(200)
+    // another organisation's owner: 404, nothing started
+    const before = (await runsOf(a.id)).length
+    expect((await test(undefined, P.outsider)).status).toBe(404)
+    expect((await runsOf(a.id)).length).toBe(before)
   })
 })

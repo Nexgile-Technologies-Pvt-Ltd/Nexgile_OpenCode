@@ -39,11 +39,13 @@ describe('the registry', () => {
     // not); HND-02: so is Run in cloud (reading and stopping runs are not); SPC-17: an attachment upload is behind
     // OPS-16's cloud.uploads (reading attachments is not); SAG-02: adding knowledge files is behind specs.knowledge; SPC-09:
     // checking links and searching repository paths are behind specs.repo_sync
-    const own: Record<string, string> = {
+    const own: Record<string, string | string[]> = {
       'specs.agentJobs.create': 'specs.agent_drafting',
       // SAG-09: starting an Ask the agent chat and sending a message (reading, applying and deleting are not)
       'specs.agentChats.create': 'specs.agent_chat',
       'specs.agentChats.send': 'specs.agent_chat',
+      // AGT-7: the list of models a chat may name (a chat's model is refused in the route; turns use the default)
+      'specs.agentModels.list': 'specs.agent_chat_models',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',
@@ -61,6 +63,11 @@ describe('the registry', () => {
       'specs.knowledge.preview': 'specs.knowledge_previews',
       // KB-3: making a note's document on its first open (a note that has one opens through its document's routes)
       'specs.knowledge.document': 'specs.knowledge_documents',
+      // KB-2: making, renaming, moving and deleting a knowledge folder (filing a file is checked in the handlers)
+      'specs.knowledge.org.folders.create': 'specs.knowledge_folders',
+      'specs.knowledge.project.folders.create': 'specs.knowledge_folders',
+      'specs.knowledge.folders.update': 'specs.knowledge_folders',
+      'specs.knowledge.folders.delete': 'specs.knowledge_folders',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
@@ -71,6 +78,8 @@ describe('the registry', () => {
       'specs.automations.create': 'specs.automations',
       'specs.automations.enable': 'specs.automations',
       'specs.automations.runNow': 'specs.automations',
+      // AUTO-3: Test on a real record, as Run now (its list of records reads only)
+      'specs.automations.test': 'specs.automations',
       // SPC-09: "Check again" and the path picker read GitHub, behind the same switch as SPC-13's exports
       'specs.designDocs.check': 'specs.repo_sync',
       'specs.designDocs.paths': 'specs.repo_sync',
@@ -99,11 +108,27 @@ describe('the registry', () => {
       'specs.testRuns.executions': 'specs.tests',
       'specs.testRuns.assign': 'specs.tests',
       'specs.testRuns.export': 'specs.tests',
+      // TST-4.2: Run with agent's start also needs its own kill switch; reading it and Stop do not
+      'specs.testRuns.agentRunGet': 'specs.tests',
+      'specs.testRuns.agentRun': ['specs.tests', 'specs.tests_agent'],
+      'specs.testRuns.agentRunStop': 'specs.tests',
       'specs.testExecutions.attachments': 'specs.tests',
       'specs.testExecutions.get': 'specs.tests',
       'specs.testExecutions.update': 'specs.tests',
+      // TST-5: and every bug route
+      'specs.testBugs.list': 'specs.tests',
+      'specs.testBugs.create': 'specs.tests',
+      'specs.testBugs.get': 'specs.tests',
+      'specs.testBugs.update': 'specs.tests',
+      'specs.testBugs.delete': 'specs.tests',
+      'specs.testBugs.linkWorkItem': 'specs.tests',
+      'specs.testBugs.unlinkWorkItem': 'specs.tests',
+      'specs.testBugs.history': 'specs.tests',
+      'specs.testBugs.comments': 'specs.tests',
+      'specs.testBugs.comment': 'specs.tests',
+      'specs.testBugs.attachments': 'specs.tests',
     }
-    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
+    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])

@@ -12,7 +12,10 @@
  * named after its folder (titled by its first heading); the folder's other files are left alone, a folder name the
  * document name rule refuses is `invalid_name`, a file over 256 KB `too_large`, and a new skill whose name a skill
  * deleted in the last 30 days still holds `name_reserved` (applying it would fail on the name and stop the import
- * there). The sync state keeps the kind of a file whose front matter the desktop rewrote without `kind` (the plan
+ * there). Each `.nexgile/features/<name>.md` (DOC-1.3) goes the same way to a feature document: the feature whose sync
+ * state is at its path, else the feature of that name, else a new feature named after the file and titled by its first
+ * heading (`invalid_name`, `too_large` over 256 KB and `name_reserved` as for a skill; a file in a folder under it is left
+ * alone until DOC-2's tree). The sync state keeps the kind of a file whose front matter the desktop rewrote without `kind` (the plan
  * notes `kind_from_export`). Before any blob is read, the listing is checked: a file
  * over 512 KB is `refused: too_large` and never read, a folder or file name the layout does not allow `invalid_name`,
  * a symlink or submodule `not_a_file`, any other file of a spec folder `unknown_file`; more than 2,000 files, 200
@@ -64,7 +67,8 @@ import {
 } from '@nexgile/platform-client'
 import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
-import { designFrontMatterOf, starterProjectDoc } from '@nexgile/spec-model/project-docs'
+import { FEATURES_ROOT, featureTitleOf } from '@nexgile/spec-model/features'
+import { designFrontMatterOf, MAX_PROJECT_DOC_BYTES, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { MAX_SKILL_BYTES, SKILL_FILE, SKILLS_ROOT, skillTitleOf } from '@nexgile/spec-model/skills'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -153,6 +157,8 @@ export interface Listing {
   steering: Map<string, ListedFile>
   /** Skills by name (SSK-1): each `.nexgile/skills/<name>/SKILL.md`. */
   skills: Map<string, ListedFile>
+  /** Features by name (DOC-1.3): each `.nexgile/features/<name>.md`. */
+  features: Map<string, ListedFile>
   /** The files of each spec folder's `assets/` (SPC-17), by slug and file name: read only when a document links to one. */
   assets: Map<string, Map<string, ListedFile>>
   /** Files refused before anything was read. */
@@ -182,7 +188,7 @@ const blobShaOf = (e: GitTreeEntry) => (e.type === 'blob' && SHA.test(e.sha) ? e
  */
 export function listRepository(entries: readonly GitTreeEntry[], roots: { specsRoot: string; steeringRoot: string }, paths?: readonly string[]): Listing {
   const wanted = (path: string) => !paths || paths.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
-  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), assets: new Map(), refused: [] }
+  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), features: new Map(), assets: new Map(), refused: [] }
   const badFolders = new Set<string>()
   let files = 0
   let bytes = 0
@@ -211,6 +217,19 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
       }
       const f = { path: entry.path, entry }
       if (take(f)) out.skills.set(rest[0]!, f)
+      continue
+    }
+    // a feature (DOC-1.3): <features root>/<name>.md; a folder under it (DOC-2's tree) or another file is left alone
+    if (entry.path.startsWith(`${FEATURES_ROOT}/`) && !entry.path.startsWith(`${roots.specsRoot}/`)) {
+      const rest = entry.path.slice(FEATURES_ROOT.length + 1)
+      if (rest.includes('/') || !rest.endsWith('.md') || !wanted(entry.path)) continue
+      const name = rest.slice(0, -3)
+      if (!PROJECT_DOC_NAME_PATTERN.test(name)) {
+        out.refused.push(refusedFile(entry.path, 'invalid_name', { kind: 'feature' }))
+        continue
+      }
+      const f = { path: entry.path, entry }
+      if (take(f)) out.features.set(name, f)
       continue
     }
     if (entry.path.startsWith(`${roots.specsRoot}/`)) {
@@ -271,7 +290,7 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
 
 /** Each listed file's text, by path; null for one that is not UTF-8. */
 async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>, listing: Listing): Promise<Map<string, string | null>> {
-  const all = [...[...listing.specs.values()].flatMap((m) => [...m.values()]), ...listing.steering.values(), ...listing.skills.values()]
+  const all = [...[...listing.specs.values()].flatMap((m) => [...m.values()]), ...listing.steering.values(), ...listing.skills.values(), ...listing.features.values()]
   const out = new Map<string, string | null>()
   let bytes = 0
   const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -388,6 +407,8 @@ export interface PlanTargets {
   repositoryId?: string
   /** SSK-1: names the project's deleted skills hold until they are purged; a new skill of such a name is refused. */
   reservedSkillNames?: ReadonlySet<string>
+  /** DOC-1.3: the same for features. */
+  reservedFeatureNames?: ReadonlySet<string>
 }
 
 /** The parsed `workflow.json` of a spec folder: undefined without one, null when it does not parse. */
@@ -426,6 +447,12 @@ export function steeringTarget(path: string, name: string, targets: Pick<PlanTar
 /** Where a skill's `SKILL.md` goes (SSK-1): the skill whose sync state is at its path, else the skill of its folder's name. */
 export function skillTarget(path: string, name: string, targets: Pick<PlanTargets, 'projectDocs' | 'states'>): ImportTargetDocument | null {
   const docs = targets.projectDocs.filter((d) => d.kind === 'skill')
+  return docs.find((d) => targets.states.get(d.id)?.path === path) ?? docs.find((d) => d.name === name) ?? null
+}
+
+/** Where a feature's file goes (DOC-1.3): the feature whose sync state is at its path, else the feature of its name. */
+export function featureTarget(path: string, name: string, targets: Pick<PlanTargets, 'projectDocs' | 'states'>): ImportTargetDocument | null {
+  const docs = targets.projectDocs.filter((d) => d.kind === 'feature')
   return docs.find((d) => targets.states.get(d.id)?.path === path) ?? docs.find((d) => d.name === name) ?? null
 }
 
@@ -538,6 +565,29 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
       continue
     }
     out.push(planDocument(f.path, null, 'skill', doc, text, blobSha, targets.states))
+  }
+  for (const [name, f] of listing.features) {
+    const blobSha = blobShaOf(f.entry)
+    const text = texts.get(f.path)
+    if (text === null || text === undefined) {
+      out.push(refusedFile(f.path, 'invalid_text', { kind: 'feature', blobSha }))
+      continue
+    }
+    // a feature holds at most 256 KB, as every project document (the listing refused only what is over 512 KB)
+    if (new TextEncoder().encode(text).byteLength > MAX_PROJECT_DOC_BYTES) {
+      out.push(refusedFile(f.path, 'too_large', { kind: 'feature', blobSha }))
+      continue
+    }
+    const doc = featureTarget(f.path, name, targets)
+    if (!doc && targets.reservedFeatureNames?.has(name)) {
+      out.push(refusedFile(f.path, 'name_reserved', { kind: 'feature', blobSha }))
+      continue
+    }
+    if (!doc) {
+      out.push({ ...refusedFile(f.path, 'invalid_text'), status: 'new', reason: null, kind: 'feature', blobSha })
+      continue
+    }
+    out.push(planDocument(f.path, null, 'feature', doc, text, blobSha, targets.states))
   }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
@@ -950,6 +1000,27 @@ async function applyNewSkill(c: ApplyContext, f: SpecImportFile): Promise<void> 
   )
 }
 
+/** A feature the project does not have (DOC-1.3): SPC-08's feature document named after its file and titled by its heading, then the repository's text. */
+async function applyNewFeature(c: ApplyContext, f: SpecImportFile): Promise<void> {
+  const { env, row, actor } = c
+  const name = f.path.slice(FEATURES_ROOT.length + 1, -'.md'.length)
+  const text = c.texts.get(f.path)!
+  const input: CreateProjectDocInput = { kind: 'feature', name, title: featureTitleOf(text, name) }
+  const doc = await env.db.withOrg(row.orgId, (tx) => createProjectDoc(tx, env.specs, actor, row.projectId, input), { userId: actor.userId, name: 'specs.repo_sync.import.new_feature' })
+  await applyText(row.orgId, row.id, doc.id, text, actor, null)
+  await env.db.withOrg(
+    row.orgId,
+    async (tx) => {
+      const v = await writeDocumentVersion(tx, doc.id, { kind: 'import', createdBy: actor.userId }, versionCtx(env))
+      if (v.materialized) c.after.push(v.materialized)
+      await putSyncState(tx, c.repo.id, { documentId: doc.id, path: f.path, baseMarkdown: text, baseBlobSha: f.blobSha!, baseCommitSha: row.commitSha! })
+      c.applied.push(f.path)
+      await updateImport(tx, row.id, { applied: c.applied })
+    },
+    { userId: actor.userId, name: 'specs.repo_sync.import.new_feature_applied' },
+  )
+}
+
 /** Marks the import `failed` with the refusal and records `specs.repo.import_failed`. */
 async function failImport(c: ApplyContext, err: ApiError): Promise<void> {
   const details: Record<string, unknown> = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? { ...(err.details as Record<string, unknown>) } : {}
@@ -1044,7 +1115,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
             await applyNewSpec(c, f.spec, files)
           } else if (f.spec !== null && f.status === 'new') continue // applied with its spec
           else if (f.kind === 'workflow') await applyWorkflow(c, f)
-          else if (f.status === 'new') await (f.kind === 'skill' ? applyNewSkill(c, f) : applyNewSteering(c, f))
+          else if (f.status === 'new') await (f.kind === 'skill' ? applyNewSkill(c, f) : f.kind === 'feature' ? applyNewFeature(c, f) : applyNewSteering(c, f))
           else await applyDocument(c, f)
           for (const m of c.after.splice(0)) await runMaterializedHandlers(m, env.logger)
         }

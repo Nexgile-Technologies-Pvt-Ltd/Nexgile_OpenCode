@@ -125,6 +125,13 @@ open page at the runner's next heartbeat, as the connections do. The web host of
 answers `managedSettings:get`; its OpenTelemetry section shows while the runner offers it, and the desktop's audit
 record export does not (the organisation's audit log replaces it).
 
+### In Specs' Ask the agent
+
+A chat of Ask the agent answers on the default connection unless its person chose one of the models the shared
+connections offer the project's agent, within Allowed models (AGT-7,
+[Choosing the model](../specs/ask-the-agent.md#choosing-the-model)). A change of the connections or of Allowed models
+applies at the chats' next answers: a chat whose model is no longer offered answers on the default and says so.
+
 ## When a shared connection fails
 
 A chat on a shared connection can fail because of the connection: the provider refuses the key, the account has a

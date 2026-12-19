@@ -12,23 +12,28 @@
  *   spec (its first document) or the project document with its starter text, then the agent's Markdown becomes one
  *   whole-block suggestion per top-level section at the document's end, source `agent` with the chat and answer as
  *   reference, so it is reviewed like any agent text; a knowledge note is created with the text as it is. A `rename`
- *   sets the title; a `move` sets a work item's parent; a `delete` deletes a spec or a project document (restorable 30
- *   days), a work item, or a comment the person's agent made. `move` and `delete` need `confirm: true`
- *   (service.ts, 409 `confirmation_required`).
+ *   sets the title; a `move` sets a work item's parent, or a feature document's place in the feature tree (DOC-2.1);
+ *   a `delete` deletes a spec or a project document (restorable 30 days), a work item, or a comment the person's agent
+ *   made. KB-2: a `move` also files a knowledge file or folder of the project in a knowledge folder (or takes it out of
+ *   every folder), with `knowledge.manage` and while `specs.knowledge_folders` is on. `move` and `delete` need `confirm: true` (service.ts, 409 `confirmation_required`). TST-2's `test_cases` makes Draft test cases (`createProposedTestCases`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { ApiError } from '../../http/errors.ts'
-import { createNote, type KnowledgeContext } from '../../knowledge/files.ts'
+import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
+import { updateFolder } from '../../knowledge/folders.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsAction, SpecsActor, SpecsCheck, SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
+import { moveFeature } from '../feature-tree.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { createTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
+import { criteriaTextOf } from '../../testing/store.ts'
 import { findItem, keyOf } from '../work-items/records.ts'
 import { deleteWorkItem, updateWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { readMessage } from './store.ts'
@@ -37,6 +42,7 @@ import { readMessage } from './store.ts'
 export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extends AgentChatProposal ? Omit<P, 'id' | 'applied'> : never) : never
 
 export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
+export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' }>
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
 
 /**
@@ -65,7 +71,13 @@ const cutLabel = (text: string): string => {
 }
 
 /** How a tool names a target: a spec by slug or id, a project document or a comment by id, a work item by key or id. */
-export type TargetRef = { type: 'spec'; ref: string } | { type: 'document'; id: string } | { type: 'work_item'; ref: string } | { type: 'comment'; id: string }
+export type TargetRef =
+  | { type: 'spec'; ref: string }
+  | { type: 'document'; id: string }
+  | { type: 'work_item'; ref: string }
+  | { type: 'comment'; id: string }
+  | { type: 'knowledge_file'; id: string }
+  | { type: 'knowledge_folder'; id: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -121,19 +133,46 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
       if (!row || row.projectId !== projectId) return null
       return { type: 'comment', id: row.id, label: cutLabel(row.body) || '…' }
     }
+    case 'knowledge_file': {
+      // KB-2: a live knowledge file or note of the project (not the organisation's own)
+      if (!UUID.test(ref.id)) return null
+      const rows = await tx.named('specs.agent_chat.target_knowledge_file')<{ id: string; name: string }>`
+        select id, name from knowledge_files where org_id = ${tx.orgId} and id = ${ref.id} and project_id = ${projectId} and status <> 'deleted'`
+      return rows[0] ? { type: 'knowledge_file', id: rows[0].id, label: cutLabel(rows[0].name) } : null
+    }
+    case 'knowledge_folder': {
+      if (!UUID.test(ref.id)) return null
+      const rows = await tx.named('specs.agent_chat.target_knowledge_folder')<{ id: string; name: string }>`
+        select id, name from knowledge_folders where org_id = ${tx.orgId} and id = ${ref.id} and project_id = ${projectId}`
+      return rows[0] ? { type: 'knowledge_folder', id: rows[0].id, label: cutLabel(rows[0].name) } : null
+    }
   }
+}
+
+/** KB-2: a knowledge file or folder, which a proposal only moves (with `knowledge.manage`, not a Specs right). */
+export const isKnowledgeTarget = (target: Pick<AgentChatTarget, 'type'>): target is AgentChatTarget & { type: 'knowledge_file' | 'knowledge_folder' } =>
+  target.type === 'knowledge_file' || target.type === 'knowledge_folder'
+
+/** DOC-2.1: true for a live feature document (the only document a move takes). */
+export async function isFeatureDocument(tx: OrgTx, id: string): Promise<boolean> {
+  const rows = await tx.named('specs.agent_chat.target_feature')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and id = ${id} and kind = 'feature' and spec_id is null and deleted_at is null`
+  return rows.length > 0
 }
 
 /** The right a proposal's change needs, and on what: what its route checks. */
 export function rightOf(kind: 'rename' | 'move' | 'delete', target: Pick<AgentChatTarget, 'type' | 'id'>, projectId: string): { action: SpecsAction; on: SpecsTarget } | null {
   const t: AgentChatTargetType = target.type
+  // KB-2: knowledge is moved with knowledge.manage (`applyKnowledgeMove`), never renamed or deleted from a chat
+  if (t === 'knowledge_file' || t === 'knowledge_folder') return null
   if (kind === 'rename') {
     if (t === 'spec') return { action: 'document.edit', on: { projectId, specId: target.id } }
     if (t === 'document') return { action: 'document.edit', on: { projectId, documentId: target.id } }
     if (t === 'work_item') return { action: 'workItem.write', on: { projectId } }
     return null
   }
-  if (kind === 'move') return t === 'work_item' ? { action: 'workItem.write', on: { projectId } } : null
+  // DOC-2.1: a feature document moves in the feature tree (the route's right); applying refuses any other document
+  if (kind === 'move') return t === 'work_item' ? { action: 'workItem.write', on: { projectId } } : t === 'document' ? { action: 'document.edit', on: { projectId, documentId: target.id } } : null
   if (t === 'spec') return { action: 'spec.delete', on: { projectId, specId: target.id } }
   if (t === 'document') return { action: 'spec.delete', on: { projectId, documentId: target.id } }
   if (t === 'work_item') return { action: 'workItem.delete', on: { projectId } }
@@ -163,7 +202,13 @@ export interface ProposalServices {
   workItems: WorkItemsContext
   suggestions: SuggestionsEnv
   comments?: CommentsEnv
-  knowledge?: { objects: ObjectsService; context: KnowledgeContext; enabled: (ctx: { orgId: string; userId: string }) => boolean }
+  knowledge?: {
+    objects: ObjectsService
+    context: KnowledgeContext
+    enabled: (ctx: { orgId: string; userId: string }) => boolean
+    /** KB-2: the kill switch `specs.knowledge_folders`. */
+    foldersEnabled: (ctx: { orgId: string; userId: string }) => boolean
+  }
 }
 
 /** The first document of a new spec, where the agent's text goes: the bug report, the design of design-first, else the requirements. */
@@ -241,6 +286,7 @@ export async function suggestSections(
  * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction).
  */
 export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
+  if (isKnowledgeTarget(proposal.target)) return applyKnowledgeMove(tx, s, person, projectId, proposal)
   const right = rightOf(proposal.kind, proposal.target, projectId)
   if (!right) throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
   await s.checkSpecs(tx, person, right.action, right.on)
@@ -251,6 +297,12 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
     else await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { title: proposal.title })
     return
   }
+  if (proposal.kind === 'move' && target.type === 'document') {
+    if (!(await isFeatureDocument(tx, target.id))) throw new ApiError('conflict', 'Only a feature document moves.', { details: { reason: 'unsupported_target' } })
+    const body = { parentId: proposal.to?.id ?? null, ...(proposal.before ? { before: proposal.before.id } : {}), ...(proposal.after ? { after: proposal.after.id } : {}) }
+    await moveFeature(tx, s.specs, person, target.id, body)
+    return
+  }
   if (proposal.kind === 'move') {
     const parent = proposal.to ? await liveItem(tx, proposal.to.id, projectId) : null
     await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { parent })
@@ -259,6 +311,70 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
   if (target.type === 'spec') await deleteSpec(tx, s.specs, person, target.id)
   else if (target.type === 'document') await deleteProjectDoc(tx, s.specs, person, target.id)
   else if (target.type === 'work_item') await deleteWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId))
+}
+
+/**
+ * KB-2: a knowledge file or folder of the project into a knowledge folder of the project (or out of every folder), as
+ * the person with `knowledge.manage` there, through the routes' own services (the lock, the checks and the activity
+ * event). 403 while `specs.knowledge_folders` is off; 404 when the file, the folder or where it goes is gone; 409
+ * `tree_invalid` for a folder that would go into itself or past five levels.
+ */
+async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
+  const named = proposal.target
+  if (proposal.kind !== 'move' || !isKnowledgeTarget(named) || (proposal.to && proposal.to.type !== 'knowledge_folder')) {
+    throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
+  }
+  if (!s.knowledge) throw new ApiError('unavailable', 'Knowledge files are not available here.')
+  if (!s.knowledge.foldersEnabled({ orgId: tx.orgId, userId: person.userId })) {
+    throw new ApiError('feature_disabled', 'Knowledge folders are turned off for now.', { details: { flag: 'specs.knowledge_folders' } })
+  }
+  if (!(await mayManageKnowledge(tx, person.userId, projectId))) throw new ApiError('forbidden', 'Your role does not allow moving knowledge files in this project.')
+  const target = await findProposalTarget(tx, projectId, person.userId, { type: named.type, id: named.id })
+  if (!target) throw new ApiError('not_found', 'The knowledge file or folder this proposal names is gone.')
+  const folderId = proposal.to?.id ?? null
+  const actor = { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }
+  if (target.type === 'knowledge_file') await updateFile(tx, s.knowledge.context, actor, target.id, { folderId })
+  else await updateFolder(tx, s.knowledge.context, actor, target.id, { parentId: folderId })
+}
+
+/**
+ * TST-2: a `test_cases` proposal's cases, made by TST-1's `createTestCase` in the caller's transaction (with the
+ * proposal's mark, so all or none): always Draft, with the actor's source (`agent`, the chat as reference) and the
+ * person as creator, linked to their criteria of the proposal's spec by its slug now. 404 when the spec is gone; 422
+ * `invalid_test_case` (rule `not_a_criterion`) when one of the criteria is no longer in it; TST-1's own refusals as they
+ * are (422 `limit_reached` past 5,000 cases a project). All or none: the caller's transaction.
+ */
+export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
+  let slug: string | null = null
+  if (proposal.specId) {
+    const spec = await getSpecRow(tx, proposal.specId)
+    if (!spec || spec.projectId !== projectId || spec.deletedAt) throw new ApiError('not_found', 'The spec this proposal names is gone.')
+    slug = spec.slug
+    // a criterion taken out of the requirements since the agent proposed: draft again rather than link to nothing
+    const known = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+    for (const [i, c] of proposal.cases.entries()) {
+      const gone = c.criteria.find((id) => !known.has(id))
+      if (gone !== undefined) {
+        throw new ApiError('invalid_test_case', `Criterion ${gone} is no longer in the spec: nothing was created. Ask the agent to draft the cases again.`, {
+          details: { field: `cases.${i}.criteria`, rule: 'not_a_criterion', criterionId: gone },
+        })
+      }
+    }
+  }
+  const specSlug = slug
+  const made: NonNullable<AgentChatApplied['testCases']> = []
+  for (const c of proposal.cases) {
+    const row = await createTestCase(tx, env, actor, projectId, {
+      title: c.title,
+      ...(c.description ? { description: c.description } : {}),
+      ...(c.preconditions ? { preconditions: c.preconditions } : {}),
+      steps: c.steps,
+      status: 'draft',
+      ...(specSlug && c.criteria.length > 0 ? { criteria: c.criteria.map((id) => criterionRef(specSlug, id)) } : {}),
+    })
+    made.push({ id: row.id, number: row.number })
+  }
+  return made
 }
 
 /** A work item of the project by id, or 404. */

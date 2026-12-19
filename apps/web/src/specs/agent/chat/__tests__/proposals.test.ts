@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChatProposal, AgentChatTarget } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { appliedLine, applyLabel, confirmCopy, createdHref, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal } from '../proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, mayApply, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal } from '../proposals'
 
 const AT = '2026-12-19T10:00:00.000Z'
 const ID = '01a2273d-97a2-7000-9e62-0000000000e1'
@@ -79,6 +79,61 @@ describe('where a created document opens', () => {
   })
 })
 
+describe('TST-2.1: a set of Draft test cases', () => {
+  type TestCases = Extract<AgentChatProposal, { kind: 'test_cases' }>
+  const step = { action: 'Enter a wrong password', expected: 'The sign-in is refused' }
+  const cases = (over: Partial<TestCases> = {}): TestCases => ({
+    id: 'p6',
+    kind: 'test_cases',
+    summary: 'Cases for sign-in',
+    specId: ID,
+    specTitle: 'Sign-in',
+    cases: [
+      { title: 'Lock after five tries', steps: [step], criteria: ['1.1'] },
+      { title: 'Unlock after an hour', steps: [step, step], criteria: [] },
+    ],
+    applied: null,
+    ...over,
+  })
+
+  test('it names how many cases and for which spec, with Create drafts; it is pressed without a confirmation', () => {
+    expect(proposalLine(cases(), en)).toBe('2 test cases for Sign-in')
+    expect(proposalLine(cases({ cases: [{ title: 'One', steps: [step], criteria: [] }] }), en)).toBe('1 test case for Sign-in')
+    // pasted cases name no spec
+    expect(proposalLine(cases({ specId: null, specTitle: null }), en)).toBe('2 test cases')
+    expect(applyLabel(cases(), en)).toBe('Create drafts')
+    expect(needsConfirm(cases())).toBe(false)
+    let applied = 0
+    pressProposal(cases(), () => applied++, () => {
+      throw new Error('asked')
+    })
+    expect(applied).toBe(1)
+  })
+
+  test('only a person who may create test cases sees Create drafts; every other kind is unchanged', () => {
+    expect(mayApply(cases(), true)).toBe(true)
+    expect(mayApply(cases(), false)).toBe(false)
+    // not known yet: hidden until the rights are read, never shown and then refused
+    expect(mayApply(cases(), null)).toBe(false)
+    expect(mayApply(cases(), undefined)).toBe(false)
+    expect(mayApply(document(), false)).toBe(true)
+    expect(mayApply(document(), null)).toBe(true)
+  })
+
+  test('once made: the keys of the cases, and where they open (one case at its page, several in the Draft list)', () => {
+    const one = { at: AT, testCases: [{ id: ID, number: 12 }] }
+    const two = { at: AT, testCases: [{ id: ID, number: 12 }, { id: ID, number: 13 }] }
+    expect(appliedLine(cases(), two, en)).toBe('Created Draft test cases TC-12, TC-13.')
+    expect(appliedLine(cases(), one, en)).toBe('Created Draft test cases TC-12.')
+    expect(createdHref(cases({ applied: one }), place)).toBe('/o/acme/specs/AGT/tests/cases/12')
+    expect(createdHref(cases({ applied: two }), place)).toBe('/o/acme/specs/AGT/tests?status=draft')
+    expect(createdHref(cases(), place)).toBeNull()
+    expect(createdHref(cases({ applied: two }), null)).toBeNull()
+    // an applied record without its cases (never written so, but read defensively) links nowhere
+    expect(createdHref(cases({ applied: { at: AT } }), place)).toBeNull()
+  })
+})
+
 describe('the confirmation', () => {
   test('a delete is red and says what follows for each kind of item; a move says where to', () => {
     const del = (target: AgentChatTarget) => confirmCopy({ id: 'p1', kind: 'delete', summary: 's', target, applied: null } as ConfirmedProposal, en)
@@ -95,5 +150,15 @@ describe('the confirmation', () => {
     const move = confirmCopy({ id: 'p2', kind: 'move', summary: 's', target: item, to: parent, applied: null } as ConfirmedProposal, en)
     expect(move).toEqual({ title: 'Move “AGT-7 Lock after five tries”?', description: 'It goes under AGT-2 Sign-in.', confirm: 'Move', busy: 'Moving…', danger: false })
     expect(confirmCopy({ id: 'p3', kind: 'move', summary: 's', target: item, to: null, applied: null } as ConfirmedProposal, en).description).toBe('It goes to the top level.')
+    // DOC-2.1: a feature before or after one of the features there
+    const feature = (label: string) => ({ type: 'document' as const, id: ID, label })
+    const nested = { id: 'p4', kind: 'move', summary: 's', target: feature('Saved cards'), to: feature('Checkout'), before: feature('Payments'), applied: null } as ConfirmedProposal
+    expect(proposalLine(nested, en)).toBe('Move Saved cards under Checkout, just before Payments')
+    expect(confirmCopy(nested, en).description).toBe('It goes under Checkout. It goes just before Payments.')
+    const top = { id: 'p5', kind: 'move', summary: 's', target: feature('Search'), to: null, after: feature('Checkout'), applied: null } as ConfirmedProposal
+    expect(proposalLine(top, en)).toBe('Move Search to the top level, just after Checkout')
+    expect(confirmCopy(top, en).description).toBe('It goes to the top level. It goes just after Checkout.')
+    expect(proposalLine({ ...nested, before: undefined, after: feature('Payments') } as ConfirmedProposal, en)).toBe('Move Saved cards under Checkout, just after Payments')
+    expect(proposalLine({ ...top, after: undefined, before: feature('Checkout') } as ConfirmedProposal, en)).toBe('Move Search to the top level, just before Checkout')
   })
 })

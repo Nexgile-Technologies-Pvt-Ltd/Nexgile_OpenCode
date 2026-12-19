@@ -107,6 +107,11 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - **Caps too low**: raise `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS` or
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (environment variables of platform-api, and of the extract service in `service`
   mode; [limits.md](../cloud/limits.md)) and restart; then Retry the files.
+- **Folders misbehave** (KB-2: a folder change is slow, or folders end up in a wrong shape): turn
+  `specs.knowledge_folders` off (`bun run admin flags kill specs.knowledge_folders …`,
+  [kill-switches.md](kill-switches.md#specsknowledge_folders)). Folders keep showing and files can still be taken out
+  of them; nothing else about the files changes. A folder that will not delete holds files or folders (409
+  `folder_not_empty` with their counts): the person moves them out first.
 - **Knowledge misbehaves everywhere** (wrong files in search, a converter that endangers the service): turn the kill
   switch off, `bun run admin flags kill specs.knowledge …`. Uploads, notes and Retry answer 403 `feature_disabled`, and
   files waiting for conversion stay Processing (the job looks again every 10 minutes). Reading, search, download and

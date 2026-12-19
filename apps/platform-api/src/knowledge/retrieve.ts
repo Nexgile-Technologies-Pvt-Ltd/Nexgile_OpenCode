@@ -12,6 +12,7 @@
  *   ranked by `ts_rank_cd`, at most 2 hits per file, linked files (`preferFileIds`) first. A person's query needs
  *   every word (web search syntax: quotes, `or`, `-`); the agent's (`match: 'any'`, a spec's name, titles and text)
  *   needs one of its words, since a passage rarely holds them all, and the rank puts the closest first.
+ * - KB-2: each hit gives its file's folder path (`folderPath`, the folders' names from the top; empty for none).
  * - Each snippet is at most `maxChars / limit` characters and passes `redactSecretsInText` before it leaves, a second
  *   guard after the ingest's secret check.
  *
@@ -23,6 +24,7 @@ import type { KnowledgeHit } from '@nexgile/platform-client'
 import { textArray } from '../modules/oauth/clients.ts'
 import type { Histogram } from '../observability/metrics.ts'
 import { knowledgeReadScopes } from './authz.ts'
+import { fileFolderPaths } from './folders.ts'
 
 export type { KnowledgeHit }
 
@@ -106,11 +108,14 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
             ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}
           ) k`
         const each = Math.max(1, Math.floor(maxChars / limit))
+        // KB-2: where each file is filed (the names of its folders from the top)
+        const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
         return rows.map((r) => ({
           fileId: r.fileId,
           name: r.name,
           version: r.version,
           projectId: r.projectId,
+          folderPath: folders.get(r.fileId) ?? [],
           headingPath: r.headingPath,
           snippet: redactSecretsInText(cutSnippet(r.text, each)),
           score: Number(r.score),

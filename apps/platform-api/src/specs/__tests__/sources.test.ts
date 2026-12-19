@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_HOME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -77,6 +77,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_AGENT_CHAT_ROUTES),
       ...Object.keys(SPECS_TEMPLATE_ROUTES),
       ...Object.keys(SPECS_SHARE_ROUTES),
+      ...Object.keys(SPECS_HOME_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
@@ -107,15 +108,24 @@ describe('the specs module sources', () => {
         'specs.agentChats.delete specs.project.view spec_agent_chat',
         'specs.agentChats.deleteAttachment specs.project.view spec_agent_chat',
         'specs.agentChats.events specs.project.view spec_agent_chat',
+        'specs.agentChats.export specs.project.view spec_agent_chat',
         'specs.agentChats.get specs.project.view spec_agent_chat',
+        'specs.agentChats.itemShare specs.project.view spec_work_item',
+        'specs.agentChats.itemShares specs.project.view spec_work_item',
         'specs.agentChats.list specs.project.view spec_project',
+        'specs.agentChats.read specs.project.view spec_agent_chat',
         'specs.agentChats.readAttachment specs.project.view spec_agent_chat',
         'specs.agentChats.send specs.project.view spec_agent_chat',
+        'specs.agentChats.share specs.project.view spec_agent_chat',
+        'specs.agentChats.shares specs.project.view spec_agent_chat',
+        'specs.agentChats.unshare specs.project.view spec_work_item',
+        'specs.agentChats.update specs.project.view spec_agent_chat',
         'specs.agentJobs.cancel specs.project.view spec_agent_job',
         'specs.agentJobs.create specs.document.edit|specs.document.suggest|specs.workItem.write spec_project',
         'specs.agentJobs.get specs.project.view spec_agent_job',
         'specs.agentJobs.list specs.project.view spec_project',
         'specs.agentJobs.readiness specs.project.view spec_project',
+        'specs.agentModels.list specs.project.view spec_project',
         'specs.approvals.get specs.document.read spec',
         'specs.approvals.updatePolicy specs.document.read spec',
         'specs.archives.project specs.document.read spec_project',
@@ -147,8 +157,11 @@ describe('the specs module sources', () => {
         'specs.events.stream specs.document.read spec_project_events',
         'specs.exports.create specs.repo.export spec_project',
         'specs.features.changes specs.document.read spec_document',
+        'specs.features.connected specs.document.read spec_document',
+        'specs.features.move specs.document.edit spec_document',
         'specs.features.ofSpec specs.document.read spec',
         'specs.features.setForSpec specs.document.edit spec',
+        'specs.features.tree specs.document.read spec_project',
         'specs.exports.get specs.project.view spec_export',
         'specs.imports.apply specs.repo.import spec_import',
         'specs.imports.create specs.repo.import spec_project',
@@ -170,6 +183,7 @@ describe('the specs module sources', () => {
         'specs.projects.delete specs.project.delete spec_project',
         'specs.projects.get specs.project.view spec_project',
         'specs.projects.getByKey specs.project.view spec_project_key',
+        'specs.projects.home specs.project.view spec_project',
         'specs.projects.list org.read -',
         'specs.projects.listArchived org.read -',
         'specs.projects.copy specs.project.view spec_project',
@@ -204,6 +218,8 @@ describe('the specs module sources', () => {
         'specs.skills.delete specs.document.edit spec_document',
         'specs.skills.keepBuiltin specs.document.edit spec_document',
         'specs.skills.list specs.document.read spec_project',
+        // EDT-8: the ratings per skill are an Admin's
+        'specs.skills.ratings specs.project.manage spec_project',
         'specs.skills.updateBuiltin specs.document.edit spec_document',
         'specs.repoStatus.get specs.document.read spec',
         'specs.repositories.connect specs.repositories.manage spec_project',
@@ -231,6 +247,7 @@ describe('the specs module sources', () => {
         'specs.suggestions.decide specs.suggestion.decide spec_document',
         'specs.suggestions.get specs.document.read spec_suggestion',
         'specs.suggestions.list specs.document.read spec_document_shared',
+        'specs.suggestions.pendingDocuments specs.project.view spec_project',
         'specs.suggestions.register specs.document.edit spec_document',
         'specs.suggestions.reject specs.suggestion.decide spec_suggestion',
         'specs.suggestions.withdraw specs.document.suggest spec_suggestion',

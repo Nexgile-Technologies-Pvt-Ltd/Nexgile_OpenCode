@@ -372,6 +372,8 @@ test.describe('the agent drawer', () => {
 
     // 1024 px: over the page's right side, under the header; the page keeps its width
     await page.setViewportSize({ width: 1024, height: 800 })
+    // the page is laid out again for the new width a moment after the resize
+    await expect.poll(async () => (await box(page.locator('[data-project-page]'))).width).toBeGreaterThan(360)
     const pageWidth = (await box(page.locator('[data-project-page]'))).width
     await toggle(page).click()
     const over = await box(drawer(page))

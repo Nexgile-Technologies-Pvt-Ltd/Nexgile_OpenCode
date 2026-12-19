@@ -3,8 +3,9 @@
  * (which checks every create and edit with them) and the web app's editor. The routes are in
  * schemas/specs-automations.ts.
  *
- * An automation belongs to one spec project. It has one trigger, one action, a run-as person (a member who agreed to
- * it, whose rights are checked at every run) and restrictions that only narrow what that person may do. What an
+ * An automation belongs to one spec project. It has one to five triggers (AUTO-3: any mix of the types; an event that
+ * matches several starts one run), one action, a run-as person (a member who agreed to it, whose rights are checked at
+ * every run) and restrictions that only narrow what that person may do. What an
  * automation may never do, whatever its settings: merge a pull request, approve a phase, accept its own suggestions,
  * or act beyond its run-as person's rights.
  *
@@ -26,8 +27,18 @@ export const AUTOMATION_TRIGGER_TYPES = [
   'work_item_status',
   'knowledge_file_added',
   'feedback_created',
+  'test_case_created',
+  'test_case_edited',
+  'test_run_completed',
+  'bug_reported',
 ] as const
 export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number]
+
+/**
+ * TST-6: the triggers of a project's Tests (TST-1's cases, TST-3's runs, TST-5's bugs), which the editor lists in a
+ * group of their own: a case made, a case edited (after a quiet period, as a document edit), a run ended, a bug filed.
+ */
+export const AUTOMATION_TESTS_TRIGGER_TYPES = ['test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const satisfies readonly AutomationTriggerType[]
 
 export const AUTOMATION_ACTION_TYPES = ['agent_job', 'cloud_task', 'webhook', 'agent_prompt'] as const
 export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number]
@@ -145,6 +156,8 @@ export const AUTOMATION_LIMITS = {
   defaultQuietMinutes: 10,
   /** Automations in one project (`AUTOMATION_PROJECT_MAX`; 422 `limit_reached` past it). */
   perProject: 100,
+  /** AUTO-3: the triggers one automation may have (any mix of the types). */
+  triggers: 5,
   /** The deepest chain of automation-made work that still starts a run (the desktop's MAX_AUTOMATION_CHAIN_DEPTH). */
   maxChainDepth: 3,
   /** Refusals in a row that pause an automation (`failing`). */
@@ -184,6 +197,9 @@ export const BranchGlob = z
 
 const DocumentKinds = z.array(z.enum(AUTOMATION_DOCUMENT_KINDS)).min(1).max(AUTOMATION_DOCUMENT_KINDS.length)
 
+/** How long after the last edit an edit trigger runs (a document's, a test case's). */
+const QuietMinutes = z.number().int().min(AUTOMATION_LIMITS.quietMinutesMin).max(AUTOMATION_LIMITS.quietMinutesMax).default(AUTOMATION_LIMITS.defaultQuietMinutes)
+
 export const AutomationTrigger = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('schedule'), cron: CronText, timezone: TimezoneText }),
   z.strictObject({ type: z.literal('once'), runAt: z.iso.datetime({ offset: true }) }),
@@ -203,7 +219,7 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('document_edited'),
     kinds: DocumentKinds.optional(),
-    quietMinutes: z.number().int().min(AUTOMATION_LIMITS.quietMinutesMin).max(AUTOMATION_LIMITS.quietMinutesMax).default(AUTOMATION_LIMITS.defaultQuietMinutes),
+    quietMinutes: QuietMinutes,
   }),
   z.strictObject({
     type: z.literal('work_item_created'),
@@ -217,13 +233,46 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('knowledge_file_added') }),
   z.strictObject({ type: z.literal('feedback_created'), themeId: Uuid.optional() }),
+  // TST-6: no filters; a case's edits wait for a quiet period, as a document's do
+  z.strictObject({ type: z.literal('test_case_created') }),
+  z.strictObject({
+    type: z.literal('test_case_edited'),
+    quietMinutes: QuietMinutes,
+  }),
+  z.strictObject({ type: z.literal('test_run_completed') }),
+  z.strictObject({ type: z.literal('bug_reported') }),
 ])
 export type AutomationTrigger = z.output<typeof AutomationTrigger>
 export type AutomationTriggerInput = z.input<typeof AutomationTrigger>
 
+/** The JSON of a trigger with its keys sorted, to tell two triggers apart whatever their keys' order. */
+function triggerKey(t: AutomationTrigger): string {
+  const sorted = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v
+  return JSON.stringify(sorted(t))
+}
+
+/**
+ * AUTO-3: an automation's triggers, one to `AUTOMATION_LIMITS.triggers`, in the order the person set them; the same
+ * trigger twice is refused. An event that matches several of them starts one run, which records the first
+ * (`triggerSummary.triggerIndex`).
+ */
+export const AutomationTriggers = z
+  .array(AutomationTrigger)
+  .min(1)
+  .max(AUTOMATION_LIMITS.triggers)
+  .superRefine((triggers, ctx) => {
+    const seen = new Set<string>()
+    triggers.forEach((t, i) => {
+      const key = triggerKey(t)
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: [i], message: 'is the same as another trigger of this automation' })
+      seen.add(key)
+    })
+  })
+
 /** An HTTP header name (RFC 9110 token, short); the ones the platform sets itself are refused. */
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/
-export const RESERVED_WEBHOOK_HEADERS = ['host', 'content-length', 'transfer-encoding', 'connection', 'cookie', 'user-agent', 'x-nexgile-automation', 'x-nexgile-run'] as const
+export const RESERVED_WEBHOOK_HEADERS = ['host', 'content-length', 'transfer-encoding', 'connection', 'cookie', 'user-agent', 'x-nexgile-automation', 'x-nexgile-run', 'x-nexgile-test-run'] as const
 
 /** A secret header names an organisation secret of PLT-09 (its name); the value is read when the run sends it. */
 export const SecretRef = z.strictObject({ secretRef: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/, 'is not a secret name') })
@@ -263,6 +312,38 @@ export const WebhookUrl = z
  */
 export const AGENT_PROMPT_TOOL_POLICIES = ['allow', 'confirm', 'deny'] as const
 export type AgentPromptToolPolicy = (typeof AGENT_PROMPT_TOOL_POLICIES)[number]
+
+/**
+ * AUTO-1.3: the project agent's Specs tools an `agent_prompt` policy may name, in the editor's order: its reads (Allow by
+ * default), then its writes (Confirm by default). They are platform-api's `AGENT_PROMPT_READ_TOOLS` and
+ * `AGENT_PROMPT_WRITE_TOOLS` (a unit test there keeps the two equal); the web app shows them without the MCP server.
+ */
+export const AGENT_PROMPT_READ_TOOL_NAMES = [
+  'whoami',
+  'list_projects',
+  'list_work_items',
+  'get_work_item',
+  'list_spec_documents',
+  'read_spec_document',
+  'search_specs',
+  'search_knowledge',
+  'read_knowledge_file',
+  'list_knowledge_folders',
+  'view_knowledge_image',
+  'read_chat_attachment',
+  'list_skills',
+  'read_skill',
+  'read_shared_chats',
+  'list_feedback_themes',
+  'list_document_comments',
+  'list_test_cases',
+  'get_test_case',
+  'get_code_coverage',
+  'get_code_index_status',
+  'get_push_changes',
+  'list_linked_documents',
+] as const
+export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment'] as const
 
 /** The name of a Specs MCP tool (`suggest_spec_change`). */
 export const AgentToolName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'is not a tool name')

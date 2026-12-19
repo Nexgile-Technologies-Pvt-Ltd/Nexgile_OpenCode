@@ -732,3 +732,64 @@ describe('the routes', () => {
     flags.stop?.()
   })
 })
+
+describe('features (DOC-1.3)', () => {
+  test('export writes .nexgile/features/<name>.md as stored; a change in the repository comes back to the same feature; another project imports it as a new feature; a deleted feature keeps its name', async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'feature', name: 'checkout', title: 'Checkout 💳 チェックアウト' }), { userId: P.owner.userId })
+    const stored = await markdownOf(made.id)
+    expect(stored.startsWith('# Checkout 💳 チェックアウト\n')).toBe(true)
+    const path = '.nexgile/features/checkout.md'
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    expect(host.fileAt('main', path)).toBe(stored)
+    expect(host.pathsAt('main').filter((p) => p.startsWith('.nexgile/features/'))).toEqual([path])
+    expect(await syncStateOf(made.id)).toMatchObject({ path, baseMarkdown: stored, baseBlobSha: gitBlobSha(stored) })
+
+    // a change made in the repository comes back to the same document; bad names, big files and deeper folders do not
+    const changed = stored.replace('## Requirements\n', '## Requirements\n\n- A person pays with a saved card.\n')
+    host.push('main', {
+      [path]: changed,
+      '.nexgile/features/Bad_Name.md': '# Bad\n',
+      '.nexgile/features/huge.md': `# Huge\n${'x'.repeat(300 * 1024)}\n`,
+      '.nexgile/features/web/checkout.md': '# Nested, for DOC-2\n',
+    })
+    const back = await preview(m)
+    expect(statusOf(back.files.filter((f) => f.path.startsWith('.nexgile/features/')))).toEqual({
+      'features/Bad_Name.md': 'refused:invalid_name',
+      'features/checkout.md': 'fast_forward',
+      'features/huge.md': 'refused:too_large',
+    })
+    expect(back.files.find((f) => f.path === path)).toMatchObject({ kind: 'feature', documentId: made.id })
+    await apply(back.id)
+    expect(await markdownOf(made.id)).toBe(changed)
+    const features = await w.t.admin`select id, name from spec_documents where project_id = ${m.projectId} and kind = 'feature' and deleted_at is null`
+    expect(features).toEqual([{ id: made.id, name: 'checkout' }])
+
+    // another project connected to the same repository imports it as a new feature, titled by its heading
+    const other = await newProject()
+    const first = await preview(other)
+    expect(first.files.filter((f) => f.path.startsWith('.nexgile/features/') && f.status !== 'refused').map((f) => [f.path, f.status, f.kind])).toEqual([[path, 'new', 'feature']])
+    await apply(first.id)
+    const imported = await w.t.admin`select id, kind, name, title, markdown from spec_documents where project_id = ${other.projectId} and kind = 'feature' and deleted_at is null`
+    expect(imported.map(({ id: _id, ...r }: Record<string, unknown>) => r)).toEqual([{ kind: 'feature', name: 'checkout', title: 'Checkout 💳 チェックアウト', markdown: changed }])
+    // its sync state makes the next preview of the same commit unchanged
+    const again = await preview(other)
+    expect(statusOf(again.files.filter((f) => f.path === path))).toEqual({ 'features/checkout.md': 'unchanged' })
+    await discardImport(importEnv(), A, again.id, { userId: P.owner.userId, source: 'person' })
+
+    // deleted there: for its 30 days the name is reserved, so the preview refuses the file and the rest still applies
+    await w.t.db.withOrg(A, (tx) => deleteProjectDoc(tx, sctx, actor, (imported[0] as { id: string }).id), { userId: P.owner.userId })
+    host.push('main', { '.nexgile/features/search.md': '# Search\n' })
+    const third = await preview(other)
+    expect(statusOf(third.files.filter((f) => f.path.startsWith('.nexgile/features/')))).toEqual({
+      'features/Bad_Name.md': 'refused:invalid_name',
+      'features/checkout.md': 'refused:name_reserved',
+      'features/huge.md': 'refused:too_large',
+      'features/search.md': 'new',
+    })
+    await apply(third.id)
+    const live = await w.t.admin`select name, title from spec_documents where project_id = ${other.projectId} and kind = 'feature' and deleted_at is null`
+    expect(live).toEqual([{ name: 'search', title: 'Search' }])
+  })
+})

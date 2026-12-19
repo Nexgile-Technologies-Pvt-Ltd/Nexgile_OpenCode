@@ -23,6 +23,7 @@ import {
   cloudRunIdOf,
   draftOf,
   fieldOfPath,
+  firedTestsLink,
   firedWords,
   isTurnedOn,
   mayTakeOver,
@@ -48,6 +49,7 @@ const RUN = '00000000-0000-4000-8000-00000000b001'
 const ANN = '00000000-0000-4000-8000-0000000000b1'
 const BOB = '00000000-0000-4000-8000-0000000000b2'
 const REPO = '00000000-0000-4000-8000-0000000000c1'
+const SPEC = '00000000-0000-4000-8000-0000000000d1'
 const SCRIPT = '<script>alert(1)</script>'
 const T0 = '2026-12-03T09:00:00.000Z'
 const NOW = Date.parse('2026-12-04T09:00:00.000Z')
@@ -87,6 +89,7 @@ function automation(overrides: Partial<Automation> = {}): Automation {
 
 function run(overrides: Partial<AutomationRun> = {}): AutomationRun {
   return {
+    test: false,
     id: RUN,
     automationId: AUTOMATION,
     status: 'succeeded',
@@ -151,6 +154,11 @@ describe('a trigger and an action in words', () => {
     expect(words(triggerWords({ type: 'work_item_created', labels: ['bug', 'p1'] }, 'en', tr))).toBe('A work item is created with a label: bug, p1')
     expect(words(triggerWords({ type: 'knowledge_file_added' }, 'en', tr))).toBe('A knowledge file is added')
     expect(words(triggerWords({ type: 'feedback_created' }, 'en', tr))).toBe('Feedback arrives')
+    // TST-6: a project's Tests
+    expect(words(triggerWords({ type: 'test_case_created' }, 'en', tr))).toBe('A test case is created')
+    expect(words(triggerWords({ type: 'test_case_edited', quietMinutes: 15 }, 'en', tr))).toBe('A test case is edited, 15 quiet minutes later')
+    expect(words(triggerWords({ type: 'test_run_completed' }, 'en', tr))).toBe('A test run ends')
+    expect(words(triggerWords({ type: 'bug_reported' }, 'en', tr))).toBe('A bug is reported')
     expect(words(triggerWords({ type: 'once', runAt: '2026-12-24T18:00:00.000Z' }, 'en', tr))).toStartWith('Once, at ')
   })
 
@@ -286,6 +294,49 @@ describe('the draft and the body it sends', () => {
     expect(bodyOf({ ...base, url: 'http://hooks.example.com/x' })).toEqual({ ok: false, fields: ['url'] })
   })
 
+  test("TST-6: the Tests triggers send their type alone, a case edit its quiet minutes; a saved one opens as it is", () => {
+    // a Tests trigger names no spec, so the (default) agent job names its own
+    const base = { ...draftOf(null, ANN, 'UTC'), name: 'On tests', jobSpecId: SPEC, target: 'requirements' }
+    for (const triggerType of ['test_case_created', 'test_run_completed', 'bug_reported'] as const) {
+      const ok = bodyOf({ ...base, triggerType })
+      expect(ok.ok && ok.body.trigger).toEqual({ type: triggerType })
+    }
+    const edited = bodyOf({ ...base, triggerType: 'test_case_edited', quietMinutes: '30' })
+    expect(edited.ok && edited.body.trigger).toEqual({ type: 'test_case_edited', quietMinutes: 30 })
+    expect(bodyOf({ ...base, triggerType: 'test_case_edited', quietMinutes: '4' })).toEqual({ ok: false, fields: ['quietMinutes'] })
+    expect(bodyOf({ ...base, triggerType: 'test_case_edited', quietMinutes: '' })).toEqual({ ok: false, fields: ['quietMinutes'] })
+    const saved = automation({ trigger: { type: 'test_case_edited', quietMinutes: 45 }, action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: SPEC } })
+    const d = draftOf(saved, ANN, 'UTC')
+    expect([d.triggerType, d.quietMinutes, d.jobSpecId, d.target]).toEqual(['test_case_edited', '45', SPEC, 'requirements'])
+    const again = bodyOf(d)
+    expect(again.ok && again.body.trigger).toEqual({ type: 'test_case_edited', quietMinutes: 45 })
+  })
+
+  test('TST-6: an agent job on a Tests trigger names its spec, and a refine its document; the other actions and triggers are as before', () => {
+    const base = { ...draftOf(null, ANN, 'UTC'), name: 'On tests' }
+    for (const triggerType of ['test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const) {
+      // the new draft's refine: neither the spec nor the document
+      expect(bodyOf({ ...base, triggerType })).toEqual({ ok: false, fields: ['jobSpecId', 'target'] })
+      expect(bodyOf({ ...base, triggerType, jobSpecId: SPEC })).toEqual({ ok: false, fields: ['target'] })
+      expect(bodyOf({ ...base, triggerType, target: 'design' })).toEqual({ ok: false, fields: ['jobSpecId'] })
+      const ok = bodyOf({ ...base, triggerType, jobSpecId: SPEC, target: 'design' })
+      expect(ok.ok && ok.body.action).toEqual({ type: 'agent_job', kind: 'refine', target: 'design', specId: SPEC })
+      // the other kinds need the spec only
+      expect(bodyOf({ ...base, triggerType, jobKind: 'analyze_requirements' })).toEqual({ ok: false, fields: ['jobSpecId'] })
+      expect(bodyOf({ ...base, triggerType, jobKind: 'check_against_code', jobSpecId: SPEC }).ok).toBe(true)
+      // a turn of the agent, a cloud task and a webhook need nothing more
+      expect(bodyOf({ ...base, triggerType, actionType: 'agent_prompt', agentInstructions: 'Triage it.' }).ok).toBe(true)
+      expect(bodyOf({ ...base, triggerType, actionType: 'cloud_task', prompt: 'Write the test.' }).ok).toBe(true)
+      expect(bodyOf({ ...base, triggerType, actionType: 'webhook', url: 'https://hooks.example.com/t' }).ok).toBe(true)
+    }
+    // another trigger still takes the trigger's spec and document
+    expect(bodyOf({ ...base, triggerType: 'document_edited' }).ok).toBe(true)
+    // a server's 400 at the spec or the document kind is shown under that field
+    expect(fieldOfPath(['body', 'action', 'specId'])).toBe('jobSpecId')
+    expect(fieldOfPath(['body', 'action', 'documentId'])).toBe('jobSpecId')
+    expect(fieldOfPath(['body', 'action', 'target'])).toBe('target')
+  })
+
   test("SYNC-1.1: a push trigger's linkedFilesOnly survives an edit, and is left out when off", () => {
     const base = { ...draftOf(null, ANN, 'UTC'), name: 'Drift', triggerType: 'code_push' as const, repositoryId: REPO }
     const on = bodyOf({ ...base, linkedFilesOnly: true })
@@ -346,6 +397,29 @@ describe("a run's words", () => {
     expect(fired({ type: 'work_item_status', statusTo: SCRIPT })).toBe(en('specs.automations.triggerType.workItemStatus'))
     expect(fired({ type: 'feedback_created', activityId: 'a1' })).toBe('Feedback arrives')
     expect(fired({ type: SCRIPT })).toBe('Its trigger')
+  })
+
+  test('TST-6: a Tests trigger names its case or bug by key, and a run by its counts; anything odd falls back to the trigger', () => {
+    const fired = (summary: AutomationRun['triggerSummary']) => words(firedWords({ triggerSummary: summary, requestedBy: null }, 'en', tr, 'a deleted account'))
+    expect(fired({ type: 'test_case_created', caseId: RUN, case: 'TC-12', caseNumber: 12 })).toBe('TC-12 was created')
+    expect(fired({ type: 'test_case_edited', caseId: RUN, case: 'TC-12', lastEditAt: T0 })).toStartWith('Edits to TC-12 that stopped at ')
+    expect(fired({ type: 'bug_reported', bugId: RUN, bug: 'BUG-3' })).toBe('BUG-3 was reported')
+    expect(fired({ type: 'test_run_completed', testRunId: RUN, pass: 1200, fail: 3, blocked: 1, skipped: 2, invalid: 0, untested: 4 })).toBe('A test run ended: 1,200 passed, 3 failed, 7 other')
+    // a key that is not one, or markup, is never shown
+    expect(fired({ type: 'test_case_created', case: SCRIPT })).toBe('A test case is created')
+    expect(fired({ type: 'bug_reported', bug: 'BUG-0' })).toBe('A bug is reported')
+    expect(fired({ type: 'test_run_completed', testRunId: RUN, pass: -1, fail: 2 })).toBe('A test run ends')
+    expect(fired({ type: 'test_case_edited', case: 'TC-2' })).toBe('A test case is edited')
+  })
+
+  test('TST-6: the run page links the case, the test run or the bug it names', () => {
+    const link = (summary: AutomationRun['triggerSummary']) => firedTestsLink({ triggerSummary: summary }, ORG_SLUG, 'NEX')
+    expect(link({ type: 'test_case_edited', case: 'TC-12' })).toEqual({ href: '/o/acme-dev/specs/NEX/tests/cases/12', key: 'specs.automations.run.openCase', values: { case: 'TC-12' } })
+    expect(link({ type: 'bug_reported', bug: 'BUG-3' })).toEqual({ href: '/o/acme-dev/specs/NEX/tests/bugs/3', key: 'specs.automations.run.openBug', values: { bug: 'BUG-3' } })
+    expect(link({ type: 'test_run_completed', testRunId: RUN })?.href).toBe(`/o/acme-dev/specs/NEX/tests/runs/${RUN}`)
+    expect(link({ type: 'test_run_completed', testRunId: '../../settings' })).toBeNull()
+    expect(link({ type: 'bug_reported', bug: SCRIPT })).toBeNull()
+    expect(link({ type: 'work_item_created', objectId: RUN })).toBeNull()
   })
 
   test('duration, cost and the cloud run of a cloud task', () => {
@@ -509,10 +583,10 @@ describe('the editor form', () => {
   }
   const ids = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!)
 
-  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'feedback_created'] as const)(
+  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'feedback_created', 'test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const)(
     'every control of a %s trigger has a label',
     (triggerType) => {
-      for (const actionType of ['agent_job', 'cloud_task', 'webhook'] as const) {
+      for (const actionType of ['agent_job', 'agent_prompt', 'cloud_task', 'webhook'] as const) {
         const html = form({ draft: { ...draftOf(null, ANN, 'UTC'), triggerType, actionType, headers: [{ name: 'Authorization', value: 'HOOK_TOKEN', secret: true }] } })
         const labelled = new Set(ids(html, /<label[^>]*for="([^"]+)"/g))
         const controls = ids(html, /<(?:input|select|textarea)[^>]*\sid="([^"]+)"/g)
@@ -538,6 +612,39 @@ describe('the editor form', () => {
     expect(html).toMatch(/<option value="webhook" disabled=""/)
     expect(html).toMatch(/<input type="radio"[^>]*disabled=""[^>]*value="allow-all"/)
     expect(html).not.toMatch(/<input type="radio"[^>]*disabled=""[^>]*value="safe"/)
+  })
+
+  test("TST-6: the Tests triggers are in a group of their own, after the others; a case edit asks for its quiet minutes, in a case's words", () => {
+    const html = form({ draft: { ...draftOf(null, ANN, 'UTC'), triggerType: 'test_case_edited', quietMinutes: '10' } })
+    const group = /<optgroup label="Tests">(.*?)<\/optgroup>/.exec(html)
+    expect(group).not.toBeNull()
+    expect([...group![1]!.matchAll(/value="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'])
+    const before = html.slice(0, html.indexOf('<optgroup'))
+    expect(before).toContain('value="feedback_created"')
+    expect(before).not.toContain('value="bug_reported"')
+    expect(html).toContain('data-automation-field="quietMinutes"')
+    expect(textOf(html)).toContain(en('specs.automations.editor.quietMinutesHintCase'))
+    expect(textOf(html)).not.toContain(en('specs.automations.editor.quietMinutesHint'))
+    expect(form({ draft: { ...draftOf(null, ANN, 'UTC'), triggerType: 'bug_reported' } })).not.toContain('data-automation-field="quietMinutes"')
+  })
+
+  test("TST-6: an agent job on a Tests trigger asks for its spec and document (none is the trigger's); a problem shows under each", () => {
+    const tests = { ...draftOf(null, ANN, 'UTC'), triggerType: 'bug_reported' as const }
+    const html = form({ draft: tests, fields: ['jobSpecId', 'target'] })
+    const text = textOf(html)
+    expect(text).toContain(en('specs.automations.editor.jobSpecChoose'))
+    expect(text).toContain(en('specs.automations.editor.jobSpecHintTests'))
+    expect(text).toContain(en('specs.automations.editor.targetChoose'))
+    expect(text).not.toContain(en('specs.automations.editor.jobSpecTrigger'))
+    expect(text).not.toContain(en('specs.automations.editor.targetTrigger'))
+    expect(html).toMatch(/<select[^>]*aria-invalid="true"[^>]*data-automation-field="jobSpecId"/)
+    expect(html).toMatch(/<select[^>]*aria-invalid="true"[^>]*data-automation-field="target"/)
+    expect(text).toContain(en('specs.automations.editor.invalid').replace('{{field}}', en('specs.automations.editor.jobSpec')))
+    // another trigger keeps "the trigger's" spec and document, with no hint
+    const other = textOf(form({ draft: { ...draftOf(null, ANN, 'UTC'), triggerType: 'document_edited' } }))
+    expect(other).toContain(en('specs.automations.editor.jobSpecTrigger'))
+    expect(other).toContain(en('specs.automations.editor.targetTrigger'))
+    expect(other).not.toContain(en('specs.automations.editor.jobSpecHintTests'))
   })
 
   test('a reader sees the form read-only, with no Save', () => {
@@ -584,6 +691,13 @@ describe('the run detail', () => {
     expect(textOf(hook)).toContain('The endpoint refused the webhook (403).')
     expect(hook).not.toContain('secret-path')
     expect(hook).not.toContain('token=abc')
+  })
+
+  test('TST-6: a bug reported names the bug and links its page', () => {
+    const html = detail(run({ triggerSummary: { type: 'bug_reported', bugId: RUN, bug: 'BUG-3', bugNumber: 3 } }), automation({ trigger: { type: 'bug_reported' } }))
+    expect(textOf(html)).toContain('BUG-3 was reported Open BUG-3')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/tests/bugs/3"')
+    expect(html).toContain('data-run-tests-link=""')
   })
 
   test('a run never checked was allowed nothing; a job that cannot be read is not known', () => {

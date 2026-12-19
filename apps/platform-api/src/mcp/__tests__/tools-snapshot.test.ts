@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
@@ -20,10 +20,10 @@ const REPO = join(import.meta.dir, '../../../../..')
 
 /**
  * The tools as listed; with `turn`, as an Ask the agent turn sees them (AGT-2.2's proposal tools and GRN-2's card too);
- * with `clientId`, as that client sees them (the chat's own client also lists AGT-4.2's `read_chat_attachment` and
- * AGT-3.1's `list_skills` and `read_skill`, and GRN-1.1's workflow tools).
+ * with `clientId`, as that client sees them (the chat's own client also lists AGT-4.2's `read_chat_attachment`,
+ * AGT-3.1's `list_skills` and `read_skill`, GRN-1.1's workflow tools and TST-5's `file_bug`).
  */
-async function listedTools(turn = true, clientId?: string): Promise<Array<Record<string, unknown>>> {
+async function listedTools(turn = true, clientId?: string, testTurn = false): Promise<Array<Record<string, unknown>>> {
   const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
   const ctx: McpToolContext = {
     principal: principal(undefined, clientId),
@@ -35,6 +35,8 @@ async function listedTools(turn = true, clientId?: string): Promise<Array<Record
     signal: new AbortController().signal,
     scope: newCallScope(),
     ...(turn ? { agentTurn: { orgId: 'o', chatId: 'c', messageId: 'm' } } : {}),
+    // TST-4: a test agent turn's token (never with a chat turn)
+    ...(testTurn ? { testTurn: { orgId: 'o', projectId: 'p', agentRunId: 'a', testRunId: 'r', executionId: 'e' } } : {}),
   }
   // GRN-2: the Questions card is listed while its kill switch is on
   registerSpecsMcpTools(server, { app: { flags: { isEnabled: () => true } } } as unknown as McpToolDeps, ctx)
@@ -46,25 +48,33 @@ async function listedTools(turn = true, clientId?: string): Promise<Array<Record
 
 describe('the tools clients see', () => {
   test('tools/list matches the snapshot', async () => {
-    // every tool: as a turn lists them (the proposal tools), and the chat's own client's file tool
-    const all = [...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID))]
+    // every tool: as a turn lists them (the proposal tools), the chat's own client's file tool, and a test agent turn's
+    const all = [...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true))]
     const tools = SPECS_MCP_TOOL_NAMES.flatMap((n) => all.filter((t) => t.name === n).slice(0, 1))
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
   })
 
-  test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'ask_questions'])
+  test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })
 
-  test("AGT-4.2, AGT-3.1 and GRN-1.1: read_chat_attachment, the skill tools and the workflow tools are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state'])
-    for (const name of SPECS_MCP_AGENT_ONLY_TOOLS) {
+  test("AGT-4.2, AGT-3.1, GRN-1.1 and TST-5: read_chat_attachment, the skill tools, the workflow tools and file_bug are listed for the chat's own client alone, with or without a turn", async () => {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result'])
+    for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !SPECS_MCP_TEST_ONLY_TOOLS.includes(n))) {
       expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
       expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
       expect((await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
+    }
+  })
+
+  test("TST-4: a test agent turn's token lists get_test_case, record_test_result and file_bug, and nothing else; no other token lists record_test_result", async () => {
+    expect(SPECS_MCP_TEST_ONLY_TOOLS).toEqual(['record_test_result'])
+    expect((await listedTools(false, SPECS_AGENT_CLIENT_ID, true)).map((t) => t.name)).toEqual(['get_test_case', 'file_bug', 'record_test_result'])
+    for (const [turn, clientId] of [[true, SPECS_AGENT_CLIENT_ID], [false, SPECS_AGENT_CLIENT_ID], [true, undefined], [false, undefined]] as const) {
+      expect((await listedTools(turn, clientId)).map((t) => t.name)).not.toContain('record_test_result')
     }
   })
 

@@ -14,9 +14,14 @@
  * - `cancel()`, `remove(id)` and `apply(messageId, proposalId, confirm?)` are the chat's buttons. Nothing here changes a
  *   document: Suggest this change, Create, Rename, Move and Delete run as the person on the server (a move or a delete
  *   with `confirm` once the person confirmed it in its dialog, AGT-2.2).
+ * - AGT-3.2: `chooseSkill(skill)` sets the skill the next question carries (`skillId`); a sent question clears it, a
+ *   refused one keeps it with the problem (`skill_not_found`: the skill is gone or no longer theirs).
+ * - TST-2: once the open chat shows a `test_cases` proposal, the person's tests rights are read once
+ *   (`specs.testCases.list`'s `allowed`): Create drafts shows only with `tests.write` (`testsWrite`).
  * - GRN-2: `answer(answers)` sends the answers to the Questions card of the chat's last answer, or its skip, as the
  *   person's next message (the server writes its text); a card answered meanwhile (another tab) answers 409
- *   `questions_closed`, and the chat is read again so that the card shows what was sent. The chat list's `needsInput`
+ *   `questions_closed` (or `turn_in_progress` while the turn the answers started still runs), and the chat is read again
+ *   so that the card shows what was sent. The chat list's `needsInput`
  *   follows: on when an answer ends with a card, off once a message follows it.
  * - AGT-4.3: the box's chips go with the next question. `addReferences` adds what the `@` picker or **Add to chat**
  *   names (each once, at most 30, passages at most 64 KB in all; a refusal is a sentence in `notices`). `addFiles`
@@ -27,19 +32,33 @@
  *   question takes the ready ones (`attachmentIds`); it waits while one is still on its way. Removing a chip stops its
  *   upload and deletes its attachment. A chat's files that no question took are read again when it opens (with
  *   `filesOn`), and an upload of another page that never ended shows as interrupted.
+ * - AGT-5: the person's history. The list holds pinned chats first and leaves archived ones out unless
+ *   `setShowArchived(true)`; `loadMore()` reads its next page, and a list read again keeps as many chats as it showed.
+ *   `update(chatId, { title | pinned | archived })` is the chat menu's Rename, Pin and Archive (and their undoing);
+ *   `download(chatId)` saves the chat as Markdown (`specs.agentChats.export`, in the browser's time zone). Each chat
+ *   says whether it is `unread`: the store marks a chat read (`specs.agentChats.read`) when it opens unread, and when
+ *   its answer ends while a view shows it (`attach()`: the drawer or the Agent page is on screen, and the browser tab
+ *   is visible); otherwise the answer leaves it unread. While a view shows the list and another chat's answer is being
+ *   written, the list is read again every 5 seconds, and once more each time the browser tab comes back into view.
+ * - AGT-7: `chooseModel(choice)` is the question box's Model: for the open chat it is a change of the chat
+ *   (`update(chatId, { model })`); before the first question it is kept (`model`) and the chat starts with it, while
+ *   choosing a model is on (`modelsOn`). It stays for the next new chat. Null is the organisation's default.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatMessage, type AgentChatMessageContext, type AgentChatProposal, type PlatformClient } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
 import { flagsStore } from '../../../shell/flags'
+import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
-import { applyProblem, chatProblem, openProblem, sendProblem } from './model'
+import { browserTimeZone, chatFileName } from './history'
+import { applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
 import type { CardAnswers } from './questions'
 import { addReference, ATTACHMENT_MAX_MB, attachmentNameOf, fileRefusal, fileRefusalKey, referenceRefusalKey, type DraftReference, type FileRefusal, type ReferenceRefusal } from './references'
+import type { ChatSkill } from './skill-menu'
 
 export const RECONNECT_MS = 1_000
 export const RECONNECT_MAX_MS = 15_000
@@ -47,6 +66,10 @@ export const RECONNECT_MAX_MS = 15_000
 export const FILE_POLL_MS = 1_000
 export const FILE_POLL_MAX_MS = 5_000
 export const FILE_POLL_GIVE_UP_MS = 10 * 60_000
+/** AGT-5: how often the list is read again while a view shows it and an answer of another chat is being written. */
+export const LIST_POLL_MS = 5_000
+/** The list's first page, and at most what a list read again keeps. */
+const LIST_PAGE = 30
 
 /**
  * AGT-4.3: a file in the box. `waiting` for the files before it, `hashing`, `uploading` (its bytes, `percent`), then
@@ -101,6 +124,8 @@ export interface ChatState {
   busy: boolean
   /** The question box. */
   draft: string
+  /** AGT-3.2: the skill the next question carries (the "/" menu or a suggested skill), until it is sent. */
+  skill: ChatSkill | null
   problem: AgentProblem | null
   /** AGT-4.3: what the next question points the agent at (the `@` picker, Add to chat). */
   references: DraftReference[]
@@ -108,9 +133,25 @@ export interface ChatState {
   files: DraftFile[]
   /** AGT-4.3: why the last pick, drop, paste or Add to chat left something out, a sentence each. */
   notices: AgentProblem[]
+  /**
+   * TST-2: whether the person may create test cases in the project (`tests.write`), which a `test_cases` proposal's
+   * Create drafts needs: read once an open chat shows one; null (or absent) until then.
+   */
+  testsWrite?: boolean | null
+  /** AGT-5: the open chat as last read (an archived one stays here while the list leaves it out). */
+  current?: AgentChat | null
+  /** AGT-5: the list holds archived chats too. */
+  showArchived?: boolean
+  /** AGT-5: the list's next page, when there is one. */
+  nextCursor?: string | null
+  /** AGT-5: the next page is being read. */
+  loadingMore?: boolean
+  /** AGT-7: the model a new chat starts with (null or absent: the organisation's default); an open chat has its own. */
+  model?: AgentChatModelChoice | null
 }
 
-export type ChatClient = Pick<PlatformClient, 'call' | 'events'>
+/** AGT-5: `download` saves the chat as Markdown (absent: Download is not offered). */
+export type ChatClient = Pick<PlatformClient, 'call' | 'events'> & Partial<Pick<PlatformClient, 'download'>>
 
 export interface ChatStoreOptions {
   client: ChatClient
@@ -123,9 +164,15 @@ export interface ChatStoreOptions {
   clearTimer?: (handle: unknown) => void
   /** AGT-4.3: files may be attached (the kill switch's answer): a chat's unsent files are read when it opens. */
   filesOn?: () => boolean
+  /** AGT-7: a model may be chosen (the kill switch's answer; absent: yes): a new chat starts with the one chosen. */
+  modelsOn?: () => boolean
   /** AGT-4.3: the upload's steps (tests). */
   hash?: (file: UploadFile) => Promise<string>
   put?: (url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => Promise<void>
+  /** AGT-5: saves a downloaded chat (tests); a download link by default. */
+  save?: (blob: Blob, fileName: string) => void
+  /** AGT-5: whether the person can see the page now (tests); the browser tab's visibility by default. */
+  visible?: () => boolean
 }
 
 export interface ChatStore {
@@ -134,6 +181,10 @@ export interface ChatStore {
   load(): Promise<void>
   open(chatId: string | null): Promise<void>
   setDraft(text: string): void
+  /** AGT-3.2: the skill the next question carries (null: none). */
+  chooseSkill(skill: ChatSkill | null): void
+  /** AGT-7: the open chat's model, or the one a new chat starts with (null: the default); a refusal's sentence is the caller's. */
+  chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
   send(opts?: SendOptions): Promise<boolean>
   /** GRN-2: the answers to the open Questions card, or its skip. */
   answer(answers: CardAnswers): Promise<boolean>
@@ -149,7 +200,25 @@ export interface ChatStore {
   addFiles(files: readonly PickedFile[], opts?: SendOptions): Promise<void>
   removeFile(key: string): Promise<void>
   dismissNotices(): void
+  /** AGT-5: the list with archived chats too, or without them. */
+  setShowArchived(on: boolean): Promise<void>
+  /** AGT-5: the list's next page. */
+  loadMore(): Promise<void>
+  /** AGT-5: Rename, Pin and Archive (and their undoing); a refusal's sentence is the caller's to show. */
+  update(chatId: string, change: UpdateAgentChatBody): Promise<HistoryOutcome>
+  /** AGT-5: the chat as a Markdown file, saved by the browser; a refusal's sentence is the caller's to show. */
+  download(chatId: string): Promise<HistoryOutcome>
+  /** AGT-5: the person read the chat (its answers so far). */
+  markRead(chatId: string): Promise<void>
+  /** AGT-5: a view shows the store (the drawer, the Agent page); answers that end then are read. Returns its release. */
+  attach(): () => void
   stop(): void
+}
+
+/** AGT-5: what a Rename, Pin, Archive or Download came to: done, or refused with a sentence (null: nothing to say). */
+export interface HistoryOutcome {
+  ok: boolean
+  problem: AgentProblem | null
 }
 
 export interface SendOptions {
@@ -233,7 +302,25 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const newKey = o.newKey ?? createIdempotencyKey
   const listeners = new Set<() => void>()
-  let state: ChatState = { chats: undefined, chatId: null, messages: [], opening: false, busy: false, draft: '', problem: null, references: [], files: [], notices: [] }
+  let state: ChatState = {
+    chats: undefined,
+    chatId: null,
+    messages: [],
+    opening: false,
+    busy: false,
+    draft: '',
+    skill: null,
+    problem: null,
+    references: [],
+    files: [],
+    notices: [],
+    testsWrite: null,
+    current: null,
+    showArchived: false,
+    nextCursor: null,
+    loadingMore: false,
+    model: null,
+  }
   const hash = o.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = o.put ?? ((url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => xhrPut(url, headers, file, options))
   // AGT-4.3: each chat's files in the box (the page may switch chats while one uploads)
@@ -250,10 +337,35 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   let lastEventId: string | null = null
   let retry: unknown = null
   let delay = RECONNECT_MS
+  // AGT-5: the views that show the store now, the list's own reads, and the chats this page marked read
+  let viewers = 0
+  const visible = o.visible ?? (() => typeof document === 'undefined' || document.visibilityState !== 'hidden')
+  const viewing = () => viewers > 0 && visible()
+  let listPoll: unknown = null
+  let listGen = 0
+  let readSeq = 0
+  const readAt = new Map<string, number>()
 
+  // TST-2: the person's tests rights, read once (the test case list's `allowed`). Without `tests.write` the card says
+  // who can create the cases; a failed read (the Tests module switched off, the network) leaves Create drafts hidden
+  // without claiming a missing role
+  let testsRightsAsked = false
+  const askTestsRights = () => {
+    if (testsRightsAsked || stopped || !state.messages.some((m) => m.proposals.some((p) => p.kind === 'test_cases'))) return
+    testsRightsAsked = true
+    void (async () => {
+      try {
+        const page = await o.client.call('specs.testCases.list', { params: { orgId: o.orgId, projectId: o.projectId }, query: { limit: 1, groupBy: 'none' } })
+        if (!stopped) set({ testsWrite: page.allowed.includes('tests.write') })
+      } catch {
+        // stays null: hidden
+      }
+    })()
+  }
   const set = (patch: Partial<ChatState>) => {
     state = { ...state, ...patch }
     for (const listener of [...listeners]) listener()
+    if (patch.messages) askTestsRights()
   }
   const problemOf = (error: unknown, of: (error: unknown) => AgentProblem = chatProblem) => {
     const p = of(error)
@@ -265,10 +377,21 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     set({ messages: at === -1 ? [...state.messages, m] : state.messages.map((x, i) => (i === at ? m : x)) })
   }
   const touchChat = (patch: Partial<AgentChat> & { id: string }) => {
-    if (!state.chats) return
-    const at = state.chats.findIndex((c) => c.id === patch.id)
-    if (at === -1) return
-    set({ chats: state.chats.map((c, i) => (i === at ? { ...c, ...patch } : c)) })
+    const current = state.current?.id === patch.id ? { current: { ...state.current, ...patch } } : {}
+    const at = state.chats ? state.chats.findIndex((c) => c.id === patch.id) : -1
+    if (at === -1 && !current.current) return
+    set({ ...(at !== -1 && state.chats ? { chats: state.chats.map((c, i) => (i === at ? { ...c, ...patch } : c)) } : {}), ...current })
+  }
+
+  /** AGT-5: the person read the chat: marked here at once, and on the server (a failed mark comes back with the list). */
+  const markRead = async (chatId: string) => {
+    readAt.set(chatId, ++readSeq)
+    touchChat({ id: chatId, unread: false })
+    try {
+      await o.client.call('specs.agentChats.read', { params: { orgId: o.orgId, chatId } })
+    } catch {
+      // the next list says it again
+    }
   }
 
   const closeStream = () => {
@@ -307,7 +430,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       replaceMessage(message)
       if (!streamingAnswer(state.messages)) {
         // GRN-2: an answer that ends with a card waits for the person
-        touchChat({ id: chatId, streaming: false, needsInput: message.role === 'agent' && message.status === 'done' && (message.questions?.length ?? 0) > 0 })
+        touchChat({ id: chatId, streaming: false, needsInput: message.role === 'agent' && message.status === 'done' && (message.questions?.length ?? 0) > 0, ...(message.finishedAt ? { updatedAt: message.finishedAt } : {}) })
+        // AGT-5: an answer that ended (not canceled) is read when a view shows it, and unread otherwise
+        if (message.role === 'agent' && message.status !== 'canceled') {
+          if (viewing()) void markRead(chatId)
+          else touchChat({ id: chatId, unread: true })
+        }
         closeStream()
       }
     }
@@ -489,10 +617,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     creating ??= (async () => {
       try {
         const startOn: AgentChatContext | null = opts.context !== undefined ? (opts.context ? chatContextOf(opts.context) : null) : o.documentId ? { kind: 'document', documentId: o.documentId } : null
-        const made = await o.client.call('specs.agentChats.create', { params: scope, body: startOn ? { context: startOn } : {} }, { idempotencyKey: newKey() })
+        // AGT-7: the model chosen before the first question, while choosing one is on
+        const model = state.model && o.modelsOn?.() !== false ? state.model : null
+        const made = await o.client.call('specs.agentChats.create', { params: scope, body: { ...(startOn ? { context: startOn } : {}), ...(model ? { model } : {}) } }, { idempotencyKey: newKey() })
         if (stopped) return null
         generation++
-        set({ chatId: made.chat.id, messages: [], files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)] })
+        set({ chatId: made.chat.id, current: made.chat, messages: [], files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)] })
         return made.chat.id
       } finally {
         creating = null
@@ -506,7 +636,14 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     const known = new Set(state.messages.map((m) => m.id))
     set({ busy: false, messages: [...state.messages, ...[sent.question, sent.answer].filter((m) => !known.has(m.id))] })
     const title = state.chats?.find((c) => c.id === chatId)?.title || titleIfNone
-    touchChat({ id: chatId, title, streaming: sent.answer.status === 'streaming', needsInput: false, messageCount: state.messages.length, updatedAt: sent.answer.createdAt })
+    // AGT-5: a question marks the chat read, and brings an archived one back to the list
+    touchChat({ id: chatId, title, streaming: sent.answer.status === 'streaming', needsInput: false, unread: false, archivedAt: null, messageCount: state.messages.length, updatedAt: sent.answer.createdAt })
+    if (state.chats && !state.chats.some((c) => c.id === chatId) && state.current?.id === chatId) set({ chats: [state.current, ...state.chats] })
+    // an answer that ended at once (no runner) is read like one that ends while streaming (onEvent `done`)
+    if (sent.answer.status !== 'streaming' && sent.answer.status !== 'canceled') {
+      if (viewing()) void markRead(chatId)
+      else touchChat({ id: chatId, unread: true })
+    }
     connect(chatId)
   }
 
@@ -535,15 +672,42 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     }
   }
 
+  /** AGT-5: reads the list again in 5 s while a view shows it and an answer of a chat not open is being written. */
+  const pollList = () => {
+    if (listPoll !== null || stopped || viewers === 0) return
+    if (!(state.chats ?? []).some((c) => c.streaming && c.id !== state.chatId)) return
+    listPoll = setTimer(() => {
+      listPoll = null
+      // a hidden tab reads it when it comes back into view
+      if (!stopped && viewing()) void load()
+    }, LIST_POLL_MS)
+  }
+
   const load = async () => {
+    const gen = ++listGen
+    const startedAt = readSeq
     try {
-      const page = await o.client.call('specs.agentChats.list', { params: scope, query: { limit: 30, ...(o.documentId ? { documentId: o.documentId } : {}) } })
-      if (stopped) return
-      set({ chats: page.items })
+      // a list read again keeps as many chats as it showed (pages read with Show more), up to one page of the route
+      const limit = Math.min(AGENT_CHAT_LIMITS.listMax, Math.max(LIST_PAGE, state.chats?.length ?? 0))
+      const query = { limit, ...(o.documentId ? { documentId: o.documentId } : {}), ...(state.showArchived ? { archived: 'include' as const } : {}) }
+      const page = await o.client.call('specs.agentChats.list', { params: scope, query })
+      if (stopped || gen !== listGen) return
+      // a chat marked read while the list was on its way stays read
+      const items = page.items.map((c) => (c.unread && (readAt.get(c.id) ?? 0) > startedAt ? { ...c, unread: false } : c))
+      const current = state.current ? items.find((c) => c.id === state.current?.id) : undefined
+      set({ chats: items, nextCursor: page.nextCursor, ...(current ? { current } : {}) })
     } catch (error) {
-      if (stopped) return
+      if (stopped || gen !== listGen) return
       set({ chats: state.chats ?? [], problem: problemOf(error) })
     }
+    pollList()
+  }
+
+  const onVisible = () => {
+    if (stopped || !viewing()) return
+    void load()
+    const open = state.chatId ? (state.current ?? state.chats?.find((c) => c.id === state.chatId)) : null
+    if (open?.unread) void markRead(open.id)
   }
 
   const open = async (chatId: string | null) => {
@@ -552,20 +716,47 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     lastEventId = null
     delay = RECONNECT_MS
     if (chatId === null) {
-      set({ chatId: null, messages: [], opening: false, problem: null, files: [], notices: [] })
+      set({ chatId: null, current: null, messages: [], opening: false, problem: null, files: [], notices: [] })
       return
     }
-    set({ chatId, opening: state.chatId !== chatId || state.messages.length === 0, problem: null, ...(state.chatId !== chatId ? { messages: [], files: filesOf(chatId), notices: [] } : {}) })
+    const listed = state.chats?.find((c) => c.id === chatId) ?? (state.current?.id === chatId ? state.current : null)
+    set({ chatId, current: listed, opening: state.chatId !== chatId || state.messages.length === 0, problem: null, ...(state.chatId !== chatId ? { messages: [], files: filesOf(chatId), notices: [] } : {}) })
     void loadFiles(chatId)
     try {
       const detail = await o.client.call('specs.agentChats.get', { params: { orgId: o.orgId, chatId } })
       if (stopped || gen !== generation) return
-      set({ messages: detail.messages, opening: false })
+      set({ messages: detail.messages, opening: false, current: detail.chat })
       touchChat(detail.chat)
+      // AGT-5: opened on screen: its answers are read
+      if (detail.chat.unread && viewing()) void markRead(chatId)
       connect(chatId)
     } catch (error) {
       if (stopped || gen !== generation) return
       set({ opening: false, problem: problemOf(error, openProblem) })
+    }
+  }
+
+  /** AGT-5: Rename, Pin and Archive (and their undoing); AGT-7: the chat's model. */
+  const updateChat = async (chatId: string, change: UpdateAgentChatBody): Promise<HistoryOutcome> => {
+    if (stopped) return { ok: false, problem: null }
+    try {
+      const out = await o.client.call('specs.agentChats.update', { params: { orgId: o.orgId, chatId }, body: change })
+      if (stopped) return { ok: false, problem: null }
+      const chat = out.chat
+      const chats = state.chats ?? []
+      // an archived chat leaves the list while it hides them; the open one stays open
+      const hide = chat.archivedAt !== null && !state.showArchived
+      const listed = chats.some((c) => c.id === chat.id)
+      set({
+        chats: hide ? chats.filter((c) => c.id !== chat.id) : listed ? chats.map((c) => (c.id === chat.id ? chat : c)) : [chat, ...chats],
+        ...(state.chatId === chat.id || state.current?.id === chat.id ? { current: chat } : {}),
+      })
+      return { ok: true, problem: null }
+    } catch (error) {
+      if (stopped) return { ok: false, problem: null }
+      // deleted meanwhile (another tab): it leaves the list
+      if (codeOf(error) === 'not_found' || statusOf(error) === 404) set({ chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
+      return { ok: false, problem: problemOf(error, historyProblem) }
     }
   }
 
@@ -582,6 +773,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ draft: text })
     },
 
+    chooseSkill(skill) {
+      set({ skill, problem: null })
+    },
+
     async send(opts = {}) {
       const text = state.draft
       if (state.busy || stopped || !text.trim() || streamingAnswer(state.messages)) return false
@@ -590,6 +785,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ busy: true, problem: null })
       let chatId = state.chatId
       const refs = state.references
+      const skill = state.skill
       try {
         chatId = await ensureChat(opts)
         if (stopped || !chatId) return false
@@ -599,6 +795,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           ...(opts.context !== undefined ? { context: opts.context } : {}),
           ...(refs.length > 0 ? { references: refs.map((r) => r.ref) } : {}),
           ...(ready.length > 0 ? { attachmentIds: ready.map((f) => f.attachmentId!) } : {}),
+          ...(skill ? { skillId: skill.id } : {}),
         }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
@@ -608,7 +805,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           chatId,
           filesOf(chatId).filter((f) => !taken.has(f.key) && f.status !== 'refused' && f.status !== 'failed'),
         )
-        set({ draft: '', references: state.references.filter((r) => !refs.includes(r)), notices: [] })
+        // AGT-3.2: the skill goes with this question only; one chosen while it was sent stays for the next
+        set({ draft: '', references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(state.skill?.id === skill?.id ? { skill: null } : {}) })
         added(chatId, sent, chatTitleOf(text))
         return true
       } catch (error) {
@@ -635,8 +833,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return false
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
         set({ busy: false, problem: problemOf(error) })
-        // answered or closed meanwhile (another tab, another message): show the chat as it is now
-        if (codeOf(error) === 'questions_closed' && state.chatId === chatId) {
+        // answered or closed meanwhile (another tab, another message), or answered there with its next turn still
+        // running (GRN-3.1's test found that tab's card left open): show the chat as it is now
+        if ((codeOf(error) === 'questions_closed' || codeOf(error) === 'turn_in_progress') && state.chatId === chatId) {
           const problem = state.problem
           await open(chatId)
           if (!stopped && state.chatId === chatId) set({ problem })
@@ -696,7 +895,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         return out.proposal
       } catch (error) {
         if (stopped) return null
-        set({ busy: false, problem: problemOf(error, applyProblem) })
+        // TST-2: a role that lost tests.write meanwhile: Create drafts goes away
+        const lostTests = codeOf(error) === 'forbidden' && state.messages.some((m) => m.id === messageId && m.proposals.some((p) => p.id === proposalId && p.kind === 'test_cases'))
+        set({ busy: false, problem: problemOf(error, applyProblem), ...(lostTests ? { testsWrite: false } : {}) })
         return null
       }
     },
@@ -794,8 +995,85 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (state.notices.length > 0) set({ notices: [] })
     },
 
+    async setShowArchived(on) {
+      if (stopped || (state.showArchived ?? false) === on) return
+      set({ showArchived: on })
+      await load()
+    },
+
+    async loadMore() {
+      const cursor = state.nextCursor
+      if (!cursor || state.loadingMore || stopped) return
+      const gen = listGen
+      set({ loadingMore: true })
+      try {
+        const query = { limit: LIST_PAGE, cursor, ...(o.documentId ? { documentId: o.documentId } : {}), ...(state.showArchived ? { archived: 'include' as const } : {}) }
+        const page = await o.client.call('specs.agentChats.list', { params: scope, query })
+        if (stopped) return
+        if (gen !== listGen) {
+          set({ loadingMore: false })
+          return
+        }
+        const known = new Set((state.chats ?? []).map((c) => c.id))
+        set({ chats: [...(state.chats ?? []), ...page.items.filter((c) => !known.has(c.id))], nextCursor: page.nextCursor, loadingMore: false })
+      } catch (error) {
+        if (stopped) return
+        set({ loadingMore: false, problem: problemOf(error) })
+      }
+    },
+
+    update: updateChat,
+
+    async chooseModel(choice) {
+      if (stopped) return { ok: false, problem: null }
+      const chatId = state.chatId
+      if (chatId === null) {
+        set({ model: choice, problem: null })
+        return { ok: true, problem: null }
+      }
+      return updateChat(chatId, { model: choice })
+    },
+
+    async download(chatId) {
+      if (stopped || !o.client.download) return { ok: false, problem: null }
+      try {
+        const zone = browserTimeZone()
+        const res = await o.client.download('specs.agentChats.export', { params: { orgId: o.orgId, chatId }, query: zone ? { timeZone: zone } : {} })
+        const blob = await res.blob()
+        if (stopped) return { ok: false, problem: null }
+        ;(o.save ?? saveBlobAs)(blob, chatFileName(res.headers.get('content-disposition')))
+        return { ok: true, problem: null }
+      } catch (error) {
+        if (stopped) return { ok: false, problem: null }
+        return { ok: false, problem: problemOf(error, historyProblem) }
+      }
+    },
+
+    markRead,
+
+    attach() {
+      viewers++
+      if (viewers === 1 && typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
+      const open = state.chatId ? (state.current ?? state.chats?.find((c) => c.id === state.chatId)) : null
+      if (open?.unread && viewing()) void markRead(open.id)
+      pollList()
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        viewers = Math.max(0, viewers - 1)
+        if (viewers > 0) return
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+        if (listPoll !== null) clearTimer(listPoll)
+        listPoll = null
+      }
+    },
+
     stop() {
       stopped = true
+      if (listPoll !== null) clearTimer(listPoll)
+      listPoll = null
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
       closeStream()
       for (const a of aborts.values()) a.abort()
       aborts.clear()
@@ -820,6 +1098,8 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       ...(scope.documentId ? { documentId: scope.documentId } : {}),
       // AGT-4.3: a chat's unsent files are read while files may be attached
       filesOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_attachments'),
+      // AGT-7: a new chat starts with the model chosen while choosing one is on
+      modelsOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_models'),
     })
     stores.set(key, store)
     void store.load()

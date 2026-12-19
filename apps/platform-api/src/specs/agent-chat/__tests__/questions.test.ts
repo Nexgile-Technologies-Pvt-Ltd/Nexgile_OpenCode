@@ -3,7 +3,8 @@
  * against it before they are written as their message.
  */
 import { describe, expect, test } from 'bun:test'
-import type { AgentChatAnswers, AgentChatQuestion } from '@nexgile/platform-client'
+import { AgentChatQuestions, type AgentChatAnswers, type AgentChatQuestion } from '@nexgile/platform-client'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../../http/errors.ts'
 import { checkedAnswers, questionsCardOf } from '../questions.ts'
 
@@ -25,6 +26,32 @@ describe('the card ask_questions stores', () => {
         { id: 'q3', kind: 'choice', text: 'How many tries?', options: [{ id: 'a', label: '3' }, { id: 'b', label: '5' }, { id: 'c', label: 'ten 🙂' }], recommended: null, other: false },
       ],
     })
+  })
+
+  test('GRN-3.1: preselect stores the default as preselected, only with a recommendation; the tool refuses it otherwise', () => {
+    const made = questionsCardOf({
+      questions: [
+        { question: 'Can an Owner cancel an invitation?', options: ['Yes', 'No'], recommended: 0, other: true, preselect: true },
+        { question: 'Which subject line?', options: ['You are invited', 'Join us'], recommended: 1, preselect: false },
+      ],
+    })
+    expect(made).toEqual({
+      card: [
+        { id: 'q1', kind: 'choice', text: 'Can an Owner cancel an invitation?', options: [{ id: 'a', label: 'Yes' }, { id: 'b', label: 'No' }], recommended: 'a', other: true, preselected: true },
+        { id: 'q2', kind: 'choice', text: 'Which subject line?', options: [{ id: 'a', label: 'You are invited' }, { id: 'b', label: 'Join us' }], recommended: 'b', other: false },
+      ],
+    })
+    // the stored card passes the client's schema with and without the field (a card stored before GRN-3.1 has none)
+    if ('card' in made) expect(AgentChatQuestions.parse(made.card)).toEqual(made.card)
+    const input = SPECS_MCP_TOOLS.ask_questions.input
+    const issue = (q: Record<string, unknown>) => {
+      const parsed = input.safeParse({ questions: [q] })
+      return parsed.success ? null : parsed.error.issues[0]!.message
+    }
+    expect(issue({ question: 'Cancel?', options: ['Yes', 'No'], preselect: true })).toBe('preselect needs recommended: the option to show chosen')
+    expect(issue({ question: 'Cancel?', preselect: true })).toBe('recommended, other and preselect go with options')
+    expect(issue({ question: 'Cancel?', options: ['Yes', 'No'], recommended: 1, preselect: true })).toBeNull()
+    expect(issue({ question: 'Cancel?', options: ['Yes', 'No'], recommended: 1, preselect: 'yes' })).not.toBeNull()
   })
 
   test('a question or option left empty, or an option repeated (case and spaces aside), is a problem the agent is told', () => {

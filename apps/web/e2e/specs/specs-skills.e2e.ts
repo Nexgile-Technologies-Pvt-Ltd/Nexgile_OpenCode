@@ -29,6 +29,13 @@
  *   Editor deletes it, **Add built-in skill** then offers it and adds it back (as `agent-operating-guide-2` while the
  *   deleted one's name is reserved); a Viewer opens it but has no Delete. The agent running it is tested in
  *   platform-api (test/agent-operating-guide.integration.ts).
+ * - SSK-2.2's skill rules: a new writing-rules copy carries `rules: [<its kind>]`; one made before SSK-2.2 has no line
+ *   and is tied to its own kind all the same (said on the Skills tab, and in the Skill tab "by default"); an Editor opens **Change writing rules** by keyboard, adds Designs and saves
+ *   (`rules: [requirements.write, design.write]`), unties it (`rules: []`), and a Save with nothing changed writes
+ *   nothing; a team skill is not tied until the Editor ties it to Test cases; a `rules` line naming an unknown word
+ *   is said in the Skill tab, the Checks tab and the list, and Save writes the line again without it; a Viewer reads
+ *   the section without the button; axe on the section and the dialog; the list at 320 px. The agent held to the rules
+ *   is tested in platform-api (test/skill-rules.integration.ts, the turns and jobs integration tests).
  */
 import type { Page } from '@playwright/test'
 import type { ProjectDocumentSummary } from '@nexgile/platform-client'
@@ -36,6 +43,7 @@ import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -415,12 +423,12 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const copies = await allSkills(team, project.id)
-  // each at the version this release ships (the requirements rules are at 2 since GRN-9), listed by category
-  // (Knowledge before Requirements), then title
+  // each at the version this release ships (requirements rules at 3, design and work items at 2 since SSK-2.2), by category
+  // (General before Knowledge before Requirements, Tests last), then title
   const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
   expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
-  expect(copies.map((s) => s.source)).toEqual(['builtin/agent-operating-guide', 'writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items'])
-  expect(shipped.get('builtin/agent-operating-guide')).toBe(1)
+  expect(copies.map((s) => s.source)).toEqual(['builtin/plan', 'builtin/agent-operating-guide', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items', 'builtin/draft-test-cases'])
+  expect([shipped.get('builtin/plan'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/draft-test-cases')]).toEqual([1, 1, 1, 1])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -516,4 +524,155 @@ test('CAG-3 Agent operating guide: every new project has it, Built-in, under Kno
   await viewerRow.locator('[data-skill-link]').click()
   await expect(viewer.locator('[data-project-doc="agent-operating-guide-2"]')).toBeVisible()
   await expect(editorContent(viewer)).toContainText('Interview the team', { timeout: 30_000 })
+})
+
+test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor ties and unties one; an unknown word is said and dropped; a Viewer reads it', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Tied rules', key: 'TR' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  // a new project's copies: each writing-rules skill is tied to its own kind without a rules line; Plan, the guide,
+  // Quick requirements Q&A (GRN-3.1) and Draft test cases (TST-2.2), chosen rather than read before every change, to none
+  const copies = await allSkills(team, project.id)
+  expect(copies.map((s) => [s.name, s.rules, s.issues])).toEqual([
+    ['plan', [], []],
+    ['agent-operating-guide', [], []],
+    ['quick-requirements-qa', [], []],
+    ['requirements-writing-rules', ['requirements.write'], []],
+    ['design-writing-rules', ['design.write'], []],
+    ['work-item-writing-rules', ['work_items.write'], []],
+    ['draft-test-cases', [], []],
+  ])
+  const requirementsId = copies.find((s) => s.name === 'requirements-writing-rules')!.id
+  // a new copy carries its line; one made before SSK-2.2 has none and is tied to its own kind all the same
+  const shipped = await storedMarkdown(team, requirementsId)
+  expect(shipped).toMatch(/^rules: \[requirements\.write\]$/m)
+  await seedDocument(team, requirementsId, shipped.replace(/^rules: .*\n/m, ''))
+  expect(readSkillFrontMatter(await storedMarkdown(team, requirementsId)).rules).toBeNull()
+  expect((await allSkills(team, project.id)).find((s) => s.id === requirementsId)).toMatchObject({ rules: ['requirements.write'], issues: [] })
+  const kinds = (...keys: string[]) => keys.map((k) => en(`specs.skills.rules.action.${k}`))
+  const rowRules = (page: Page, name: string) => page.locator(`[data-skill="${name}"] [data-skill-rules]`)
+
+  // the Skills tab says it on each row tied to a kind
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(skillsPage(team, 'TR'))
+  await expect(rowRules(editor, 'requirements-writing-rules')).toHaveText(en('specs.skills.page.rulesFor', { kinds: kinds('requirements')[0]! }))
+  await expect(rowRules(editor, 'work-item-writing-rules')).toHaveText(en('specs.skills.page.rulesFor', { kinds: kinds('workItems')[0]! }))
+  await expect(rowRules(editor, 'agent-operating-guide')).toHaveCount(0)
+
+  // the Skill tab: tied by default; Change writing rules by keyboard, the first box has the focus
+  await openSkill(editor, team, 'TR', 'requirements-writing-rules')
+  await skillTab(editor).click()
+  const section = editor.locator('[data-skill-panel] [data-skill-rules]')
+  await expect(section).toHaveAttribute('data-skill-rules', 'requirements.write')
+  await expect(section).toHaveAttribute('data-skill-rules-default', '')
+  await expect(section.locator('[data-skill-rules-text]')).toHaveText(en('specs.skills.rules.byDefault', { kinds: kinds('requirements')[0]! }))
+  await expectNoSeriousViolations(editor, { include: '[data-skill-panel]' })
+  const change = section.locator('[data-skill-rules-open]')
+  await change.focus()
+  await editor.keyboard.press('Enter')
+  const dialog = editor.locator('[data-settings-dialog="skill-rules"]')
+  await expect(dialog.locator('[data-skill-rule]')).toHaveCount(6)
+  await expect(dialog.locator('[data-skill-rule="requirements.write"]')).toBeFocused()
+  await expect(dialog.locator('[data-skill-rule="requirements.write"]')).toBeChecked()
+  await expect(dialog.locator('[data-skill-rule="design.write"]')).not.toBeChecked()
+  await expectNoSeriousViolations(editor, { include: '[data-settings-dialog="skill-rules"]' })
+  // Escape closes it with nothing written, and the focus goes back to the button
+  await editor.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(change).toBeFocused()
+  // Designs added by keyboard (Tab to the next box, Space), then Save
+  await editor.keyboard.press('Enter')
+  await expect(dialog.locator('[data-skill-rule="requirements.write"]')).toBeFocused()
+  await editor.keyboard.press('Tab')
+  await expect(dialog.locator('[data-skill-rule="design.write"]')).toBeFocused()
+  await editor.keyboard.press('Space')
+  await dialog.locator('[data-skill-rules-save]').click()
+  await expect(dialog).toHaveCount(0)
+  const tied = await untilStored(team, requirementsId, (md) => readSkillFrontMatter(md).rules?.length === 2, 'rules: requirements and design')
+  expect(readSkillFrontMatter(tied).rules).toEqual(['requirements.write', 'design.write'])
+  expect(tied).toMatch(/^rules: \[ ?requirements\.write, design\.write ?\]$/m)
+  await expect(section).toHaveAttribute('data-skill-rules', 'requirements.write design.write')
+  await expect(section).not.toHaveAttribute('data-skill-rules-default', '')
+  await expect(section.locator('[data-skill-rules-text]')).toHaveText(en('specs.skills.rules.tied', { kinds: kinds('requirements', 'design').join(' and ') }))
+  await expect.poll(async () => (await allSkills(team, project.id)).find((s) => s.id === requirementsId)!.rules).toEqual(['requirements.write', 'design.write'])
+
+  // a Save with nothing changed writes nothing
+  const before = await storedMarkdown(team, requirementsId)
+  await change.click()
+  await dialog.locator('[data-skill-rules-save]').click()
+  await expect(dialog).toHaveCount(0)
+  // the text is stored 2 s after the last change: it stays as it was past that
+  await holds(() => storedMarkdown(team, requirementsId), before, 3_000, 'the stored text after a Save with nothing changed')
+
+  // untied: both boxes cleared, `rules: []`; the row says nothing
+  await change.click()
+  await dialog.locator('[data-skill-rule="requirements.write"]').uncheck()
+  await dialog.locator('[data-skill-rule="design.write"]').uncheck()
+  await dialog.locator('[data-skill-rules-save]').click()
+  const untied = await untilStored(team, requirementsId, (md) => readSkillFrontMatter(md).rules?.length === 0, 'rules: []')
+  expect(untied).toMatch(/^rules: \[\]$/m)
+  await expect(section.locator('[data-skill-rules-text]')).toHaveText(en('specs.skills.rules.none'))
+  await expect.poll(async () => (await allSkills(team, project.id)).find((s) => s.id === requirementsId)!.rules).toEqual([])
+  await editor.goto(skillsPage(team, 'TR'))
+  await expect(editor.locator('[data-skill="requirements-writing-rules"]')).toBeVisible()
+  await expect(rowRules(editor, 'requirements-writing-rules')).toHaveCount(0)
+
+  // a team skill is tied to nothing until the Editor ties it to Test cases
+  const made = await newSkill(team, project.id, 'house-terms', 'House terms')
+  await openSkill(editor, team, 'TR', 'house-terms')
+  await skillTab(editor).click()
+  await expect(section.locator('[data-skill-rules-text]')).toHaveText(en('specs.skills.rules.none'))
+  await expect(section).not.toHaveAttribute('data-skill-rules-default', '')
+  await change.click()
+  await expect(dialog.locator('[data-skill-rule]:checked')).toHaveCount(0)
+  await dialog.locator('[data-skill-rule="tests.write"]').check()
+  await dialog.locator('[data-skill-rules-save]').click()
+  await untilStored(team, made.id, (md) => readSkillFrontMatter(md).rules?.[0] === 'tests.write', 'rules: tests')
+  await editor.goto(skillsPage(team, 'TR'))
+  await expect(rowRules(editor, 'house-terms')).toHaveText(en('specs.skills.page.rulesFor', { kinds: kinds('tests')[0]! }))
+
+  // a rules line from a repository with a word the app does not know: said in the Skill tab, the Checks tab and the
+  // list; Save writes the line again without it
+  const odd = await newSkill(team, project.id, 'odd-rules', 'Odd rules')
+  await seedDocument(team, odd.id, '---\nname: odd-rules\ndescription: Use when a term is defined.\ncategory: general\nrules: [design.write, made.up]\n---\n\n# Odd rules\n\nBody.\n')
+  const oddListed = async () => (await skills(team, project.id)).find((s) => s.id === odd.id)!
+  await expect.poll(async () => (await oddListed()).issues).toEqual(['rules_unknown'])
+  expect((await oddListed()).rules).toEqual(['design.write'])
+  await editor.goto(skillsPage(team, 'TR'))
+  const oddIssues = editor.locator('[data-skill="odd-rules"] [data-skill-issues]')
+  await expect(oddIssues).toHaveAttribute('data-skill-issues', 'rules_unknown')
+  await expect(oddIssues).toContainText(en('specs.skills.issues.rulesUnknown'))
+  await openSkill(editor, team, 'TR', 'odd-rules')
+  await editor.locator('[data-side-panel-tab="checks"]').click()
+  await expect(editor.locator('[data-checks-panel] [data-check-code="SKILL_RULES_UNKNOWN"]')).toContainText(en('specs.skills.checks.rulesUnknown'))
+  await skillTab(editor).click()
+  await expect(section.locator('[data-skill-issue="rules_unknown"]')).toHaveText(en('specs.skills.rules.unknown', { values: 'made.up' }))
+  await expectNoSeriousViolations(editor, { include: '[data-skill-panel]' })
+  await change.click()
+  await expect(dialog.locator('[data-skill-rule="design.write"]')).toBeChecked()
+  // Save with the same boxes: the line is written again, without the unknown word
+  await dialog.locator('[data-skill-rules-save]').click()
+  await expect(dialog).toHaveCount(0)
+  const cleaned = await untilStored(team, odd.id, (md) => !md.includes('made.up'), 'the rules without the unknown word')
+  expect(readSkillFrontMatter(cleaned)).toMatchObject({ rules: ['design.write'], description: 'Use when a term is defined.', category: 'general', problem: null })
+  expect(cleaned).toContain('# Odd rules\n\nBody.')
+  await expect(section.locator('[data-skill-issue="rules_unknown"]')).toHaveCount(0)
+  await expect.poll(async () => (await oddListed()).issues).toEqual([])
+
+  // a Viewer reads the section without the button; the list fits 320 px
+  const viewer = team.people[VIEWER]!.page
+  await openSkill(viewer, team, 'TR', 'odd-rules')
+  await skillTab(viewer).click()
+  const theirs = viewer.locator('[data-skill-panel] [data-skill-rules]')
+  await expect(theirs).toHaveAttribute('data-skill-rules', 'design.write')
+  await expect(theirs.locator('[data-skill-rules-text]')).toHaveText(en('specs.skills.rules.tied', { kinds: kinds('design')[0]! }))
+  await expect(theirs.locator('[data-skill-rules-open]')).toHaveCount(0)
+  await viewer.setViewportSize({ width: 320, height: 800 })
+  await viewer.goto(skillsPage(team, 'TR'))
+  await expect(rowRules(viewer, 'house-terms')).toBeVisible()
+  await expect(rowRules(viewer, 'design-writing-rules')).toBeVisible()
+  expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expectNoSeriousViolations(viewer)
 })

@@ -533,6 +533,7 @@ const [
   { engineOrgConnectionSetup, engineOrgConnectionStore },
   { refreshManagedSettings },
   { createRunnerLibrarySkills },
+  { createRunnerWebReader },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -575,6 +576,7 @@ const [
   import('./providers/org-ai-settings-engine.ts'),
   import('@nexgile/shared/managed-settings'),
   import('./library-skills.ts'),
+  import('./web-reader.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -917,6 +919,13 @@ const browserHost = await createHeadlessBrowserHost({
   // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
   ports: portRouter,
 }).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
+// AGT-8: a Specs agent workspace's web reader (`NEXGILE_SPECS_WEB_SEARCH=on`): a Chromium of its own, started on the
+// first page, through the gateway's browse listener; null in any other workspace (specs:agentWebOpen answers no_browser)
+const webReader = await createRunnerWebReader({
+  runnerMode: cfg.mode,
+  browser: cfg.browser,
+  ...(secrets.browseSecret ? { browseSecret: secrets.browseSecret } : {}),
+}).catch((error: unknown) => fail(`the Specs agent's web reader could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
 // RUN-15: the artifact pages (render checks, exports, prints, posters) on a sealed Chromium of their own,
 // started on the first job and closed after a minute without one; the agent's browser never stops them
 const sealedPages = createRunnerSealedPages()
@@ -1153,6 +1162,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sessionManager,
     platform,
     oauthFlowStore,
+    // TST-4: a test execution opens, records and photographs the session's browser on the same host its tools drive
+    browserPaneManager: browserHost.manager,
     // SAG-03: the Skills Library entry is the runner's own (library-skills.ts), never the desktop's cloud account's
     skillsLibrary: 'host',
     ...(github
@@ -1194,6 +1205,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     fileTransfers,
     // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
     codeIndex: codeIndex?.indexes ?? null,
+    webReader,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -1249,6 +1261,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     try {
       // RUN-06: every browser's profile saved and Chromium closed before the chats end
       await browserHost.shutdown()
+      // AGT-8: the web reader's Chromium and proxy
+      await webReader?.close()
       // RUN-15: a check, export or print still running fails, and the sealed Chromium closes
       await sealedPages.close('shutdown')
       // RUN-07: every shell and dev server ends (their clients get terminal:exit) and the pty host exits

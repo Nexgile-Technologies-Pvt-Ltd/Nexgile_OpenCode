@@ -256,8 +256,12 @@ and let DNS and ICMPv6 through whatever they say. So three things hold a runner 
 
 1. **Fly.io's network policy on each app**, enforced outside the Machine, for every Machine of the app
    (`infra/fly/staging/runners/runners-network-policy.json` and `egress-network-policy.json`). A runner's Machine may
-   send TCP to ports 3128 (a gateway) and 8081 (platform-api's internal listener) and receive on 9100 and 9101 (its RPC
-   and health ports). A gateway's Machine may receive on 3128. The provider reads both policies before it makes or
+   send TCP to ports 3128 (a gateway), 3129 (a gateway's `browse` listener, AGT-8) and 8081 (platform-api's internal
+   listener) and receive on 9100 and 9101 (its RPC and health ports). A gateway's Machine may receive on 3128 and 3129.
+   Port 3129 is used by a Specs agent workspace's web search only
+   ([ADR 0017](../adr/0017-specs-agent-web-search.md)): the firewall of point 2 opens it for that runner and its
+   gateway alone, and the gateway listens there only with the workspace's browse secret. A policy without 3129 still
+   passes the check; the agent's web search then answers "I could not search the web just now". The provider reads both policies before it makes or
    starts a sandbox and refuses when one is missing, covers only some Machines, or allows more
    (`checkPolicies`): no policy, no workspace.
 2. **A firewall inside each Machine.** Each Machine starts as root with `infra/runner/security/fly-init.sh`, which

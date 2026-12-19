@@ -7,6 +7,8 @@
  * PATCH  /api/v1/orgs/:orgId                                orgs.update               org.update
  * GET    /api/v1/orgs/:orgId/settings/egress                orgs.egress.get           org.read
  * PUT    /api/v1/orgs/:orgId/settings/egress                orgs.egress.set           org.update
+ * GET    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.get   org.read (AGT-8)
+ * PUT    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.set   org.update (AGT-8)
  * DELETE /api/v1/orgs/:orgId                                orgs.delete               org.delete, recent sign-in
  * POST   /api/v1/orgs/:orgId/transfer                       orgs.transfer             org.transfer, recent sign-in
  * GET    /api/v1/orgs/:orgId/members                        orgs.members.list         member.list
@@ -114,6 +116,8 @@ export function orgHandlers(
   'orgs.update': HandlerDef<Routes['orgs.update']>
   'orgs.egress.get': HandlerDef<Routes['orgs.egress.get']>
   'orgs.egress.set': HandlerDef<Routes['orgs.egress.set']>
+  'orgs.specsWebSearch.get': HandlerDef<Routes['orgs.specsWebSearch.get']>
+  'orgs.specsWebSearch.set': HandlerDef<Routes['orgs.specsWebSearch.set']>
   'orgs.delete': HandlerDef<Routes['orgs.delete']>
   'orgs.transfer': HandlerDef<Routes['orgs.transfer']>
   'orgs.members.list': HandlerDef<Routes['orgs.members.list']>
@@ -235,6 +239,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { allowedHosts: await store.setEgressHosts(orgScope(ctx).tx, actorOf(ctx), body.allowedHosts) }
+      },
+    },
+
+    // AGT-8: whether the Specs agent may search the web (every member reads it; owners and admins change it)
+    'orgs.specsWebSearch.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { enabled: await store.specsWebSearch(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.specsWebSearch.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { enabled: await store.setSpecsWebSearch(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
       },
     },
 

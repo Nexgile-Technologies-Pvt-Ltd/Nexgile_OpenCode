@@ -41,7 +41,15 @@ export function changeActorOf(ctx: McpToolContext): WorkItemActor & SuggestionAc
     return {
       ...ctx.actor,
       meta: ctx.meta,
-      sourceDetails: { automationId: automation.automationId, automationName: automation.name.slice(0, 200), runId: automation.runId, agentChatId: turn.chatId, agentChatMessageId: turn.messageId },
+      sourceDetails: {
+        automationId: automation.automationId,
+        automationName: automation.name.slice(0, 200),
+        runId: automation.runId,
+        agentChatId: turn.chatId,
+        agentChatMessageId: turn.messageId,
+        // AUTO-3: shown "Test run" beside the automation's name
+        ...(automation.test ? { testRun: true } : {}),
+      },
     }
   }
   if (turn) return { ...ctx.actor, meta: ctx.meta, sourceDetails: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId } }

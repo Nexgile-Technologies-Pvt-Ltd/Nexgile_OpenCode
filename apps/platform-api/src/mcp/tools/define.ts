@@ -30,6 +30,7 @@ import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
 import type { McpStore } from '../store.ts'
+import { testTurnKeyOf, type TestTurnRef } from '../test-turn.ts'
 
 /** A call that takes longer answers the tool error `timeout` (step 7). */
 export const TOOL_TIMEOUT_MS = 15_000
@@ -55,6 +56,8 @@ export interface McpToolContext {
   scope: McpCallScope
   /** The Ask the agent turn of a `nexgile-specs-agent` token bound to one (AGT-2, agent-turn.ts); absent otherwise. */
   agentTurn?: AgentTurnRef | null
+  /** TST-4: the test agent turn of a `nexgile-specs-agent` token bound to one (test-turn.ts); absent otherwise. */
+  testTurn?: TestTurnRef | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
   recordCall?: ToolCallRecorder
   /**
@@ -112,23 +115,38 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
  * `requestId`s are its own (`turnCallerKey`): the chat's grant is the person's for every turn, and a model that numbers
  * its requests from 1 again in the next turn must not get the last turn's answer back.
  */
-export function defineSpecsTool<N extends SpecsMcpToolName>(name: N, handler: ToolHandler<N>): SpecsMcpToolModule {
+export function defineSpecsTool<N extends SpecsMcpToolName>(
+  name: N,
+  handler: ToolHandler<N>,
+  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void> } = {},
+): SpecsMcpToolModule {
   return {
     name,
     register(server, deps, ctx) {
       const write = SPECS_MCP_TOOLS[name].access === 'write'
+      const beforeHold = opts.beforeHold
       registerSpecsTool(
         server,
         name,
         (input, call) => {
           const run = () => handler(deps, input as SpecsMcpToolInput<N>, call)
-          return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), call.agentTurn ?? null), name, input as Record<string, unknown>, run) : run()
+          // TST-4: a test agent turn's `requestId`s are its own too
+          const turn = call.agentTurn ?? (call.testTurn ? testTurnKeyOf(call.testTurn) : null)
+          return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), turn), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
+        undefined,
+        beforeHold ? (input, call) => beforeHold(deps, input as SpecsMcpToolInput<N>, call) : undefined,
       )
     },
   }
 }
+
+/**
+ * SSK-2.2: what a tool checks of a call before the call is kept for a person (AUTO-1.2), as its run would check it
+ * before it writes (the team's writing rules read in the turn). A tool error it throws answers the call instead.
+ */
+export type ToolBeforeHold = (input: Record<string, unknown>, call: McpToolContext) => Promise<void>
 
 interface ToolDefinitionLike {
   access: 'read' | 'write'
@@ -137,6 +155,7 @@ interface ToolDefinitionLike {
   input: z.ZodType
   output: z.ZodType
   idempotent?: boolean
+  openWorld?: boolean
 }
 
 /** Register `name` on `server` (listed by `tools/list`) and keep its call for `installToolCalls`. */
@@ -146,8 +165,9 @@ export function registerSpecsTool(
   run: ToolRun,
   ctx: McpToolContext,
   def: ToolDefinitionLike = SPECS_MCP_TOOLS[name as SpecsMcpToolName],
+  beforeHold?: ToolBeforeHold,
 ): void {
-  const call: ToolCall = (args) => runTool(name, def, run, args, ctx)
+  const call: ToolCall = (args) => runTool(name, def, run, args, ctx, TOOL_TIMEOUT_MS, beforeHold)
   server.registerTool(
     name,
     {
@@ -160,7 +180,7 @@ export function registerSpecsTool(
         readOnlyHint: def.access === 'read',
         destructiveHint: false,
         idempotentHint: def.access === 'read' || def.idempotent === true,
-        openWorldHint: false,
+        openWorldHint: def.openWorld === true,
       },
     } as never,
     // Not used: installToolCalls answers `tools/call` through `call`.
@@ -195,6 +215,7 @@ export async function runTool(
   args: unknown,
   ctx: McpToolContext,
   timeoutMs: number = TOOL_TIMEOUT_MS,
+  beforeHold?: ToolBeforeHold,
 ): Promise<CallToolResult> {
   const call: McpToolContext = { ...ctx, scope: newCallScope() }
   const started = performance.now()
@@ -218,6 +239,19 @@ export async function runTool(
   if (turn && automationHoldsCall(turn, name)) {
     call.scope = automationRefusalScope(turn)
     if (!ctx.holdCall) return finish('forbidden', toolError('forbidden', confirmUnavailable(turn, name)))
+    // SSK-2.2: a call that would be refused before it writes (the writing rules not read) is refused before it is kept
+    if (beforeHold) {
+      try {
+        await beforeHold(parsed.data as Record<string, unknown>, call)
+      } catch (err) {
+        const known = toolErrorOf(err)
+        if (known) return finish((known.structuredContent as { code: string }).code, known)
+        const unavailable = isDbUnavailable(err)
+        ctx.log[unavailable ? 'warn' : 'error']('MCP tool failed', { event: 'mcp.tool_failed', tool: name, code: unavailable ? 'unavailable' : 'internal', err })
+        await finish(unavailable ? 'unavailable' : 'internal', null)
+        throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
+      }
+    }
     const held = await ctx.holdCall(name, parsed.data as Record<string, unknown>)
     if (held.kind === 'refused') return finish('forbidden', toolError('forbidden', held.message))
     return finish('needs_person', toolError('needs_person', held.message, { pendingCallId: held.id, expiresAt: held.expiresAt.toISOString() }))

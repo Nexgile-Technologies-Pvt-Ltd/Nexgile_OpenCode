@@ -3,7 +3,7 @@
  * files without `project`), searched as the person with SAG-02's retriever (`route: 'mcp'`): the same permissions as
  * the web app's search, checked before the query. Without `organisation` or `project`, each of the person's
  * organisations is searched and the best hits kept. Nothing is found in an organisation whose kill switch
- * `specs.knowledge` is off.
+ * `specs.knowledge` is off. KB-2: each hit gives its file's folder path (`folderPath`), which the text shows too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { createPgKnowledgeRetriever, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
@@ -52,7 +52,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     kept.length === 0
       ? 'No knowledge file matches. Try other words, or fewer of them.'
       : kept
-          .map((h) => `- **${flat(h.name)}**${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}): ${flat(h.snippet)}`)
+          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}): ${flat(h.snippet)}`)
           .join('\n')
   return { result: { hits: kept }, text }
 })

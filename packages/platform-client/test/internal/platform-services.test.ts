@@ -36,14 +36,26 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent, SAG-07\'s code-index, HND-02\'s handoff and SAG-03\'s skills', () => {
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent (AGT-8\'s web reader too), SAG-07\'s code-index, HND-02\'s handoff and SAG-03\'s skills', () => {
     expect(PLATFORM_SERVICES).toEqual({
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
       'privacy-export': { channels: ['sessions:get', 'sessions:export'], pushes: [] },
       'specs-agent': {
-        channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob', 'specs:agentChatSend', 'specs:agentChatCancel'],
-        pushes: ['specs:agentJobFinished', 'specs:agentChatEvent'],
+        channels: [
+          'workspaces:get',
+          'specs:runAgentJob',
+          'specs:cancelAgentJob',
+          'specs:agentChatSend',
+          'specs:agentChatCancel',
+          'specs:runTestExecution',
+          'specs:cancelTestExecution',
+          'specs:testExecutionEvidence',
+          'specs:releaseTestExecutionEvidence',
+          'specs:closeTestRun',
+          'specs:agentWebOpen',
+        ],
+        pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
       },
       'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
       handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },

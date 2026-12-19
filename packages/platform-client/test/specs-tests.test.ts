@@ -1,4 +1,4 @@
-/** TST-1 and TST-3: the test case and test run schemas, limits and helpers of `schemas/specs-tests.ts`. */
+/** TST-1, TST-3 and TST-5: the test case, test run and bug schemas, limits and helpers of `schemas/specs-tests.ts`. */
 import { describe, expect, test } from 'bun:test'
 import {
   AddTestRunCasesBody,
@@ -6,22 +6,39 @@ import {
   BulkTestCasesBody,
   checkResultComment,
   checkTestCaseFields,
+  checkTestBugFields,
   checkTestRunFields,
+  CreateTestBugBody,
   CreateTestRunBody,
   CreateTestCaseBody,
   CreateTestCommentBody,
   criterionRef,
+  LinkTestBugWorkItemBody,
   parseCriterionRef,
   resultNeedsComment,
   ROUTES,
+  TEST_BUG_KEY_PATTERN,
+  TEST_BUG_LIMITS,
   TEST_CASE_KEY_PATTERN,
   TEST_LIMITS,
   TEST_RESULTS,
   TEST_RUN_LIMITS,
+  TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN,
+  TEST_AGENT_EVIDENCE_NAME_PATTERN,
+  TEST_AGENT_LIMITS,
+  TEST_AGENT_RUN_ERRORS,
+  TEST_AGENT_RUN_STATUSES,
+  StartTestAgentRunBody,
+  TestAgentRun,
+  TestAgentRunAnswer,
+  TestBugListQuery,
+  testBugKey,
+  testBugTitle,
   TestCaseListQuery,
   testCaseKey,
   TestExecutionListQuery,
   TestRunListQuery,
+  UpdateTestBugBody,
   UpdateTestCaseBody,
   UpdateTestExecutionBody,
   UpdateTestRunBody,
@@ -208,10 +225,73 @@ describe('TST-3: test runs', () => {
   })
 })
 
+describe('TST-5: bugs', () => {
+  test('keys and limits', () => {
+    expect(testBugKey(3)).toBe('BUG-3')
+    expect(TEST_BUG_KEY_PATTERN.test('BUG-3')).toBe(true)
+    for (const k of ['BUG-0', 'BUG-03', 'bug-3', 'BUG-1234567890', 'TC-3']) expect(TEST_BUG_KEY_PATTERN.test(k)).toBe(false)
+    expect(TEST_BUG_LIMITS).toMatchObject({ bugsPerProject: 20_000, titleChars: 300, descriptionChars: 20_000, declinedReasonChars: 2000, workItemsPerBug: 20, attachmentsPerBug: 20, evidencePerBug: 10, agentBugsPerTurn: 10 })
+  })
+
+  test("the title shown: its own, else the description's first line without a heading or list marker, one line, 300 characters", () => {
+    expect(testBugTitle({ title: ' Own title ', description: 'x' })).toBe('Own title')
+    expect(testBugTitle({ title: '', description: '\n\n## Checkout\ttotal   is wrong\nmore' })).toBe('Checkout total is wrong')
+    expect(testBugTitle({ title: '   ', description: '- The cart forgets 🐞' })).toBe('The cart forgets 🐞')
+    expect([...testBugTitle({ title: '', description: '🐞'.repeat(400) })]).toHaveLength(300)
+    expect(testBugTitle({ title: '', description: '   ' })).toBe('')
+  })
+
+  test('the fields: a description is required (20,000 code points), a title one line of 300, a reason 2,000', () => {
+    expect(checkTestBugFields({ description: 'x' })).toEqual([])
+    expect(checkTestBugFields({ description: '   ' })[0]).toMatchObject({ field: 'body.description', rule: 'required' })
+    expect(checkTestBugFields({ description: '🐞'.repeat(20_000) })).toEqual([])
+    expect(checkTestBugFields({ description: 'x'.repeat(20_001) })[0]).toMatchObject({ field: 'body.description' })
+    expect(checkTestBugFields({ description: 'x', title: 'two\nlines' })[0]).toMatchObject({ field: 'body.title' })
+    expect(checkTestBugFields({ description: 'x', title: 'x'.repeat(301) })[0]).toMatchObject({ field: 'body.title' })
+    expect(checkTestBugFields({ declinedReason: 'x'.repeat(2001) }, 'body.fileBug')[0]).toMatchObject({ field: 'body.fileBug.declinedReason' })
+  })
+
+  test('the bodies: create needs a description field; update a version and a change; promote names one work item or create', () => {
+    expect(CreateTestBugBody.safeParse({ description: 'x' }).success).toBe(true)
+    expect(CreateTestBugBody.safeParse({}).success).toBe(false)
+    expect(CreateTestBugBody.safeParse({ description: 'x', runId: 'nope' }).success).toBe(false)
+    expect(UpdateTestBugBody.safeParse({ version: 1 }).success).toBe(false)
+    expect(UpdateTestBugBody.safeParse({ version: 1, status: 'declined', declinedReason: 'Works as designed' }).success).toBe(true)
+    expect(UpdateTestBugBody.safeParse({ version: 1, status: 'closed' }).success).toBe(false)
+    expect(LinkTestBugWorkItemBody.safeParse({ workItem: 'NEX-12' }).success).toBe(true)
+    expect(LinkTestBugWorkItemBody.safeParse({ workItem: '01900000-0000-7000-8000-000000000001' }).success).toBe(true)
+    expect(LinkTestBugWorkItemBody.safeParse({ create: true }).success).toBe(true)
+    expect(LinkTestBugWorkItemBody.safeParse({ workItem: 'NEX-12', create: true }).success).toBe(false)
+    expect(LinkTestBugWorkItemBody.safeParse({}).success).toBe(false)
+    expect(LinkTestBugWorkItemBody.safeParse({ create: false }).success).toBe(false)
+    expect(UpdateTestExecutionBody.safeParse({ version: 1, result: 'fail', comment: 'x', fileBug: { description: 'x' } }).success).toBe(true)
+    expect(UpdateTestExecutionBody.safeParse({ version: 1, fileBug: { title: 'x' } }).success).toBe(false)
+  })
+
+  test('the list: filters by status, assignee (an id, me, none), reporter, run; 50 a page', () => {
+    expect(TestBugListQuery.parse({})).toEqual({ limit: 50 })
+    expect(TestBugListQuery.safeParse({ status: 'planned', assignee: 'none', reporter: 'me', q: 'BUG-3' }).success).toBe(true)
+    expect(TestBugListQuery.safeParse({ assignee: 'nobody' }).success).toBe(false)
+    expect(TestBugListQuery.safeParse({ reporter: 'none' }).success).toBe(false)
+    expect(TestBugListQuery.safeParse({ limit: 101 }).success).toBe(false)
+  })
+
+  test('eleven routes: reads take specs:read, writes specs:write, delete a session only; create, promote and comment take an Idempotency-Key', () => {
+    const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testBugs.'))
+    expect(ids.sort()).toEqual(['attachments', 'comment', 'comments', 'create', 'delete', 'get', 'history', 'linkWorkItem', 'list', 'unlinkWorkItem', 'update'].map((x) => `specs.testBugs.${x}`))
+    for (const id of ids) {
+      const r = ROUTES[id as keyof typeof ROUTES] as { method: string; auth: string; scopes?: readonly string[]; idempotency?: string }
+      if (id === 'specs.testBugs.delete') expect(r.auth).toBe('session')
+      else expect(r.scopes).toEqual([r.method === 'GET' ? 'specs:read' : 'specs:write'])
+      expect(r.idempotency === 'supported').toBe(['specs.testBugs.create', 'specs.testBugs.linkWorkItem', 'specs.testBugs.comment'].includes(id))
+    }
+  })
+})
+
 describe('SPECS_TESTS_ROUTES', () => {
   const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.') || id.startsWith('specs.testRuns.') || id.startsWith('specs.testExecutions.'))
 
-  test('twenty-six routes, in ROUTES', () => {
+  test('twenty-nine routes, in ROUTES', () => {
     expect(ids.sort()).toEqual([
       'specs.testCases.attachments',
       'specs.testCases.bulk',
@@ -229,6 +309,9 @@ describe('SPECS_TESTS_ROUTES', () => {
       'specs.testExecutions.get',
       'specs.testExecutions.update',
       'specs.testRuns.addCases',
+      'specs.testRuns.agentRun',
+      'specs.testRuns.agentRunGet',
+      'specs.testRuns.agentRunStop',
       'specs.testRuns.assign',
       'specs.testRuns.create',
       'specs.testRuns.delete',
@@ -248,5 +331,67 @@ describe('SPECS_TESTS_ROUTES', () => {
       if (id === 'specs.testCases.delete' || id === 'specs.testRuns.delete') expect(r.auth).toBe('session')
       else expect(r.scopes).toEqual([r.method === 'GET' ? 'specs:read' : 'specs:write'])
     }
+  })
+})
+
+describe('Run with agent (TST-4)', () => {
+  const ID = '01a2273d-97a2-7000-9e62-918f72541cb1'
+  const agentRun = {
+    id: ID,
+    runId: ID,
+    projectId: ID,
+    status: 'running',
+    startedBy: { id: ID, name: 'Eddie Editor' },
+    environmentUrl: 'https://app.example.test/',
+    browserEnvironment: 'staging',
+    executionIds: [ID],
+    done: 0,
+    currentExecutionId: ID,
+    costUsd: 0.0123,
+    maxCostUsd: 20,
+    errorCode: null,
+    stoppedBy: null,
+    createdAt: '2026-12-19T10:00:00.000Z',
+    startedAt: '2026-12-19T10:00:01.000Z',
+    finishedAt: null,
+  }
+
+  test("the limits are the story's: 10 minutes and 1 USD a turn, 100 executions and 20 USD a run, one at a time", () => {
+    expect(TEST_AGENT_LIMITS).toMatchObject({ executionTimeoutMs: 600_000, executionMaxCostUsd: 1, executionsPerRun: 100, runMaxCostUsd: 20, activePerProject: 1 })
+    expect(TEST_AGENT_RUN_STATUSES).toEqual(['queued', 'running', 'finished', 'stopped', 'failed'])
+    expect(TEST_AGENT_RUN_ERRORS).toContain('feature_disabled')
+    expect(TEST_AGENT_RUN_ERRORS).toContain('run_cost_limit')
+  })
+
+  test('the start body: an address, optional executions (at most 100, no duplicates), an environment name and notes (the route counts their characters)', () => {
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test' }).success).toBe(true)
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', executionIds: [ID], browserEnvironment: 'staging', notes: 'Use the coupon SAVE10 🎟️' }).success).toBe(true)
+    expect(StartTestAgentRunBody.safeParse({}).success).toBe(false)
+    // an empty pick is the route's to refuse (422 invalid_agent_run, none_untested), as is a repeated id here
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', executionIds: [ID, ID] }).success).toBe(false)
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', executionIds: Array.from({ length: 101 }, (_, i) => `01a2273d-97a2-7000-9e62-${String(i).padStart(12, '0')}`) }).success).toBe(false)
+    // notes: 4,000 characters, counted by the route (code points); the schema bounds the bytes it reads
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', notes: 'x'.repeat(16_001) }).success).toBe(false)
+    expect(StartTestAgentRunBody.safeParse({ environmentUrl: 'https://app.example.test', unexpected: true }).success).toBe(false)
+  })
+
+  test('names: environments of browser.json, and the evidence files of a turn', () => {
+    for (const name of ['staging', 'Prod_2', 'a-b']) expect(TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN.test(name)).toBe(true)
+    for (const name of ['', '2fast', 'has space', 'x'.repeat(33), 'ünï']) expect(TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN.test(name)).toBe(false)
+    for (const name of ['recording.webm', 'recording-5.gif', 'final-screenshot.png']) expect(TEST_AGENT_EVIDENCE_NAME_PATTERN.test(name)).toBe(true)
+    for (const name of ['recording.mov', 'final-screenshot.svg', 'x/recording.webm']) expect(TEST_AGENT_EVIDENCE_NAME_PATTERN.test(name)).toBe(false)
+  })
+
+  test('the answer: the latest agent run (or none) and what the caller may do', () => {
+    expect(TestAgentRunAnswer.safeParse({ agentRun, mayStart: false, mayStop: true }).success).toBe(true)
+    expect(TestAgentRunAnswer.safeParse({ agentRun: null, mayStart: true, mayStop: false }).success).toBe(true)
+    expect(TestAgentRun.safeParse({ ...agentRun, status: 'paused' }).success).toBe(false)
+    expect(TestAgentRun.safeParse({ ...agentRun, notes: 'never answered' }).success).toBe(false)
+  })
+
+  test('the three routes: read with specs:read, start (201, idempotent) and stop with specs:write', () => {
+    expect(ROUTES['specs.testRuns.agentRunGet']).toMatchObject({ method: 'GET', path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run' })
+    expect(ROUTES['specs.testRuns.agentRun']).toMatchObject({ method: 'POST', path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run', status: 201, idempotency: 'supported' })
+    expect(ROUTES['specs.testRuns.agentRunStop']).toMatchObject({ method: 'POST', path: '/api/v1/orgs/:orgId/test-runs/:runId/agent-run/stop' })
   })
 })

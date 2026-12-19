@@ -4,6 +4,9 @@
  * error, Cancel only for who may cancel, the instruction box (with the selected passage for Ask agent, its hint linked,
  * the 4,000-character limit), the run's header "Agent run by <name>, <model>" with Accept all and Reject all from this
  * run only for people who may decide, and their confirmation (A19, A21, A22).
+ *
+ * GRN-6.2: Draft's box (its own words, "Use these sources" first), and a finished job that guessed: both counts in
+ * the status line, the sentence on its comments and Open comments.
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentJob } from '@nexgile/platform-client'
@@ -32,6 +35,7 @@ const job = (o: Partial<AgentJob> = {}): AgentJob => ({
   costUsd: null,
   maxCostUsd: 1,
   suggestionCount: 0,
+  guessCount: 0,
   skippedCount: 0,
   errorCode: null,
   errorDetail: null,
@@ -213,5 +217,38 @@ describe('the Agent tab', () => {
     expect(html).not.toContain('<img')
     expect(html).not.toContain('<b>m</b>')
     expect(html).toContain('&lt;img')
+  })
+
+  test("GRN-6.2: Draft's box has its own words, the instruction first, then the sources, then the buttons; Refine keeps its words", () => {
+    const draft = view({ composing: { kind: 'draft', selection: null }, sources: <fieldset data-agent-sources="">picker</fieldset> })
+    expect(element(draft, 'data-agent-instruction=')).toContain('data-agent-instruction="draft"')
+    expect(textOf(draft)).toContain('What should the draft cover?')
+    expect(textOf(draft)).toContain(en('specs.agent.instruction.hintDraft'))
+    expect(textOf(element(draft, 'data-agent-submit'))).toBe('Draft')
+    // the instruction (which takes the focus) comes first, then the picker, then the buttons: Tab goes down the box
+    const order = ['id="spec-agent-instruction-label"', 'data-agent-sources', 'data-agent-submit'].map((a) => draft.indexOf(a))
+    expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]!))).toBe(true)
+    const refine = view({ composing: { kind: 'refine', selection: null } })
+    expect(textOf(element(refine, 'data-agent-submit'))).toBe('Ask the agent')
+    expect(textOf(refine)).toContain('What should the agent change in this document?')
+    expect(refine).not.toContain('data-agent-sources')
+  })
+
+  test('GRN-6.2 AC4: a job that guessed shows both counts, says where its guesses are and opens the Comments tab', () => {
+    const done = job({ status: 'succeeded', model: 'deepseek-chat', suggestionCount: 3, guessCount: 2, finishedAt: '2026-12-02T10:00:47.000Z' })
+    const html = view({ job: done, onOpenComments: noop })
+    expect(textOf(element(html, 'data-agent-status'))).toBe('Draft: Done, 3 suggestions, 2 guesses')
+    expect(element(html, 'data-agent-guesses=')).toContain('data-agent-guesses="2"')
+    expect(textOf(html)).toContain('The agent had to guess in 2 places. A comment on each passage says what it assumed: confirm or correct them.')
+    expect(textOf(element(html, 'data-agent-open-comments'))).toBe('Open comments')
+    const one = view({ job: { ...done, kind: 'refine', suggestionCount: 1, guessCount: 1 }, onOpenComments: noop })
+    expect(textOf(element(one, 'data-agent-status'))).toBe('Refine: Done, 1 suggestion, 1 guess')
+    expect(textOf(one)).toContain('The agent had to guess once.')
+    // no guess: the line of before, and no sentence on comments
+    const none = view({ job: { ...done, guessCount: 0 }, onOpenComments: noop })
+    expect(textOf(element(none, 'data-agent-status'))).toBe('Draft: Done, 3 suggestions')
+    expect(none).not.toContain('data-agent-guesses')
+    // a job not final yet says nothing of guesses
+    expect(view({ job: { ...done, status: 'running', guessCount: 2 } })).not.toContain('data-agent-guesses')
   })
 })

@@ -24,6 +24,10 @@
     "optional": true,
     "counts": false
   },
+  "automation_case_debounce": {
+    "optional": true,
+    "counts": false
+  },
   "automation_debounce": {
     "optional": true,
     "counts": false
@@ -392,6 +396,18 @@
     "optional": true
   },
   "subprocessor_subscribers": {
+    "optional": true
+  },
+  "test_agent_runs": {
+    "optional": true
+  },
+  "test_bug_events": {
+    "optional": true
+  },
+  "test_bug_work_items": {
+    "optional": true
+  },
+  "test_bugs": {
     "optional": true
   },
   "test_case_criteria": {

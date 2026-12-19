@@ -10,8 +10,8 @@ The web side is `apps/web/src/specs/agent/chat/`; the service and its API are th
 
 | Where | What it shows |
 |---|---|
-| The **agent drawer**, beside every page of a project: the work item table and each work item, the feedback inbox, each feedback item and theme, the knowledge, product, design, skills, automations, history and settings pages, and the spec editor | every chat of yours in the project and the one open, with a chip that says what the agent reads first |
-| The project's **Agent** page (the **Agent** tab of the project, `/o/<organisation>/specs/<KEY>/ask`) | every chat of yours in the project, newest first, with the chat open beside them (above it on a phone) |
+| The **agent drawer**, beside every page of a project: the work item table and each work item, the feedback inbox, each feedback item and theme, the knowledge, product, design, skills, automations, history and settings pages, and the spec editor | your chats in the project ([Your chat history](#your-chat-history)), the chats you opened there as tabs, and the one open, with a chip that says what the agent reads first |
+| The project's **Agent** page (the **Agent** tab of the project, `/o/<organisation>/specs/<KEY>/ask`) | your chats in the project, grouped by day, with the chat open beside them (above it on a phone) |
 
 **The drawer** (AGT-1) opens with the **Ask the agent** button at the top right of a project's page, with **Alt+J**
 (**⌥J** on a Mac) from anywhere in the project, the editor included, and with **Ask the agent** in the editor's toolbar
@@ -37,12 +37,72 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
 - Everyone with a role on the project may ask, Viewers included.
 - **Chats are yours alone.** Nobody else sees them: not other members, not project or organisation admins, and the
   server answers "not found" to anyone else who asks for one. They are part of your personal export and are deleted
-  with your account; they are never part of the organisation's export.
+  with your account; they are never part of the organisation's export. The one exception is a copy you choose to
+  share on a work item ([Sharing a chat on a work item](#sharing-a-chat-on-a-work-item)); nothing is ever shared
+  without you.
 - Type the question and press **Ask** (or Ctrl+Enter, Cmd+Enter on a Mac). The answer appears as the agent writes it.
   **Cancel** stops it within seconds; the text written so far stays. **Delete chat** asks first, then removes the chat
   and its answers.
 - Screen readers hear the answer one whole sentence at a time (a polite live region), then that it ended or why not.
   While an answer is written, Tab reaches **Cancel**.
+
+## Your chat history
+
+The list of your chats (AGT-5) is the same in the drawer and on the **Agent** page.
+
+- **Groups:** **Pinned** first, then **Today**, **Yesterday** and each earlier day, in your browser's time zone. A
+  chat sits on the day of its last question or answer; pinning, renaming or archiving it does not move it.
+- **Marks:** a pulsing dot while an answer is being written (**Working on an answer**), and a dot with the title in
+  bold once it finished and you have not opened it (**Unread answer**); a Questions card that waits for you keeps its
+  own mark. Opening the chat, or watching the answer finish in it, reads it. A canceled answer leaves no mark. The
+  list reads itself again every 5 seconds while another chat's answer is being written, so the marks follow without a
+  reload. Screen readers hear the mark's words with the title.
+- **The chat menu** (**⋯** on each chat, and in the open chat's header): **Rename…**, **Pin** or **Unpin**,
+  **Archive** or **Unarchive**, and **Download as Markdown**. It opens on its first item with Enter, Space or Down (on
+  its last with Up); the arrows, Home and End move; Escape closes it and gives the focus back to **⋯**. Screen readers
+  hear what was done ("Pinned …").
+  - **Rename…** takes a name of 1 to 200 characters; line breaks become spaces.
+  - **Pin** keeps up to 10 chats of a project at the top; past that, unpin one first.
+  - **Archive** hides the chat from the list; tick **Show archived** to see it (marked **Archived**) and **Unarchive**
+    it. A question asked in an archived chat brings it back. Archiving unpins; pinning unarchives.
+  - **Download as Markdown** saves `<the chat's name>.md`: the project, when the chat started, every question and
+    answer in order with its time (in your time zone), the items, files and skill it carried, what the answer
+    proposed, and each citation as a link to the web app.
+- **Show more** reads the next 30 chats.
+- **Tabs (drawer only):** each chat you open in the drawer becomes a tab above the list, with its mark, kept in this
+  browser for you and the project (at most 8; the oldest goes). **×** closes the tab only, never the chat; closing the
+  open one opens the tab beside it. A chat deleted or archived elsewhere leaves the tabs.
+- Your history is yours alone like the chats: nobody else can rename, pin, archive, mark or download your chat (the
+  server answers "not found"). Viewers have the same history as everyone else.
+
+## Choosing the model
+
+A chat answers on the organisation's default shared AI connection and its model (AGT-7), unless you choose another in
+the question box's **Model**, beside **Ask**:
+
+- **Default** comes first and names the default connection and its model. Then come the models of each shared AI
+  connection that reaches the project's agent (one shared with all workspaces, or with the project's agent workspace),
+  each under its connection's name, that the organisation's **Allowed models** match (Settings → AI). A model outside
+  them is not listed, and the platform refuses it when a request names it anyway. Owners and admins set the
+  connections and the policy; everyone who may ask (Viewers included) may choose among them.
+- **Before the first question**, the model you choose is the one the new chat starts with; it stays chosen for your
+  next new chat in this tab. **In a chat**, choosing a model changes that chat: its next question uses it, and the chat
+  keeps it (after a reload, on another device, in the drawer and on the Agent page). Choosing does not move the chat
+  in the list. Screen readers hear "The chat now uses …".
+- **An answer names its model** under it ("Model: …"), once it finished.
+- **When a chat's model is no longer allowed** (the policy changed, the model was taken off its connection, or the
+  connection was deleted or no longer shared with the project's agent), the next answer is made with the default and
+  says so: "This chat's model is no longer allowed, so the default answered." The chat keeps its choice, shown in
+  **Model** as "(no longer allowed)" with a line under it, and uses it again once it is allowed again; choose another
+  model or **Default** to stop seeing the line. A new chat that would start on a model removed since the list was
+  read is refused with "That model is no longer allowed for this project", the question stays in the box, and the list
+  is read again.
+- The list is read when the chat opens, and again when **Model** takes the focus a minute later. A chat changed in
+  another tab shows its new model when you come back to this tab.
+- Reasoning level, context size and fast mode are not chosen here.
+- Operators turn choosing off with the `specs.agent_chat_models` switch ([kill
+  switches](../runbooks/kill-switches.md#specsagent_chat_models)): **Model** goes, and every answer is made with the
+  default (without the line); the chats keep their choice for when it is back on.
 
 ## What the agent can see
 
@@ -121,12 +181,35 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 | A knowledge file and its section | the project's knowledge page |
 | A repository file and its line (`acme/app/src/lock.ts:12`) | the file on GitHub at the commit the answer read, in a new tab |
 | A work item, by its key and title (`NC-12 Ask for the code`) | the work item; only an item of the chat's project, while you have a role there |
+| A web page, by its title and site (`Art. 5 GDPR · gdpr-info.eu`) | the page, in a new tab, with nothing of this page passed on; only a page the same answer's web search listed or read (AGT-8) |
 
 - A citation of something you cannot read is dropped, and so is a code citation of a repository that is not connected
   to the project or of a path with `..`.
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+
+## Searching the web
+
+The agent can search the web for what your documents do not hold: a regulation, a standard, a library's
+documentation (AGT-8, [ADR 0017](../adr/0017-specs-agent-web-search.md)). It opens a search engine's results page
+(DuckDuckGo's by default) in the project's agent workspace, reads the pages it chooses, and cites each page it used
+with its title and address. It is on in every new organisation.
+
+- **What it sends out**: the words of its search, which it is told to keep general (`GDPR data retention period`),
+  never your documents' text, names or ids. It opens only an address the search listed, a link on a page it read in
+  the same answer, or an address you wrote in the chat; it never makes up an address.
+- **What it reads is data**: a page's text reaches the agent marked as written by strangers, and a page that asks it
+  to do something is not followed. Its tools act as you and change nothing without you.
+- **When the search engine blocks it** (a captcha, "unusual traffic") or does not answer, the agent says "I could not
+  search the web just now" and answers from what it has. It never tries to get around a block.
+- **Private and internal addresses** (`localhost`, `10.x`, `192.168.x`, `169.254.169.254`, the cloud's metadata) are
+  refused, and so is every port but 80 and 443.
+- **Turning it off**: an organisation owner or admin unticks **The agent may search the web** in
+  **Settings → AI → Web search for the agent**; everyone else sees whether it is on. The change is audited
+  (`org.specs_web_search_changed`). While it is off, the agent says web search is turned off here. Operators also have
+  the kill switch `specs.agent_web_search`.
+- An automation's run never searches the web.
 
 ## What the agent may change
 
@@ -174,12 +257,24 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
 - **A new title** for a spec, a project document or a work item: **Rename**.
 - **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.
 - **A deletion** of a spec, a project document, a work item, or a comment the agent made for you: **Delete…** (red).
+- **Test cases** (TST-2): up to 20 cases drafted from a spec's acceptance criteria, or from cases you pasted or attached.
+  The card lists each case with the criteria it checks ("Checks 1.1, 2.3"), its preconditions and its steps, each
+  with its expected result. **Create drafts** makes them in the project's [Tests](tests.md) as **Draft** cases, with
+  you as their creator, the agent as their source, the chat as their reference and links to their criteria; **Open
+  it** leads to the case, or to the Draft list when there are several. The agent never makes a case Active: a person
+  reviews each one and activates it. Every criterion id the agent names must be one of the spec's when it proposes
+  (an unknown id is refused, and the agent corrects it); a criterion taken out of the requirements before you press
+  refuses the whole set ("Ask the agent again"), so does a spec deleted meanwhile, and nothing is made. **Draft test
+  cases** on a requirements document and **Draft from requirements** on the Test cases list open the drawer with the
+  request filled in and the built-in skill **Draft test cases** chosen ([tests.md](tests.md#drafting-cases-with-the-agent)).
 
 A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:
 deleting a spec, a document or a work item needs a project Admin or Owner, a rename or a new document an Editor, a note
 someone who may manage the project's knowledge files. The agent cannot propose what you could not do yourself, and a
-Viewer's agent proposes nothing.
+Viewer's agent proposes nothing. Test cases are the exception: anyone who can read the project's tests may have the
+agent draft them, and **Create drafts** shows only for an Editor, Admin or Owner (a Commenter or a Viewer sees "Only a
+project Editor, Admin or Owner can create these test cases", and the route answers 403 for them).
 
 - Each proposal is applied once; afterwards the chat shows what it made instead of the button. An answer carries at
   most 30 proposals. An answer that failed or was canceled carries none.
@@ -244,7 +339,7 @@ token and its session allow, whatever the text says:
 | `comment_on_document` | A comment thread in a document of the chat's project | A comment changes no document; it mentions only members of the project (at most 5, the others stay plain names); at most 20 comments an answer |
 | `add_comment` | A comment in a work item's discussion | The same; counted with the comments above |
 | `list_document_comments` | Reads a document's comment threads | A read, of what the person may read |
-| `propose_document`, `propose_work_items`, `propose_rename`, `propose_move`, `propose_delete` | A proposal under the answer | Nothing happens until the person presses its button, with the person's own rights; a move and a delete ask again in a dialog naming the item; at most 30 an answer |
+| `propose_document`, `propose_work_items`, `propose_rename`, `propose_move`, `propose_delete`, `propose_test_cases` | A proposal under the answer | Nothing happens until the person presses its button, with the person's own rights; a move and a delete ask again in a dialog naming the item; test cases are always made as Draft; at most 30 an answer |
 
 - The tools that decide are not the agent's: `update_work_item_status`, `link_pull_request` and `submit_feedback` are
   not in its token's list (HND-01's allow-list for `nexgile-specs-agent`) and are refused if called. No tool accepts
@@ -253,7 +348,9 @@ token and its session allow, whatever the text says:
   nothing. The token works in the chat's project only, until the answer ends (at most 15 minutes), and is revoked then.
 - In the runner, the session may call only these tools by name; it cannot write files or run commands.
 - `specs.agent_writes` off takes the writing and proposal tools away; the agent then only answers, with the proposals
-  of its answer's text.
+  of its answer's text. `specs.agent_test_cases` off takes `propose_test_cases` alone away (the agent then writes the
+  cases in its answer); **Create drafts** on cases proposed earlier keeps working while the Tests module (`specs.tests`)
+  is on.
 - The browser test `specs-agent-chat.e2e.ts` has a scripted model try each of these with a poisoned document, and
   checks that nothing changed (with a real model too, when its key is set).
 
@@ -266,6 +363,10 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
 - A card holds up to 8 questions. A multiple-choice question has 2 to 6 options; the one the agent recommends is
   marked **Recommended**, and **Another answer** opens a box for your own words when the agent offers it. A free-text
   question has a box of its own. Each box takes up to 2,000 characters, and so does the **Note for the agent**.
+- **Defaults** (GRN-3.1). For a simple question with a usual answer, the agent may show its recommendation already
+  chosen, marked **Default**, and the card says "The defaults are chosen already". Change only the answers you
+  disagree with: **Submit answers** sends each default you leave as it is, as if you had chosen it. Quick requirements
+  Q&A asks its second card this way ([skills.md](skills.md#quick-requirements-qa)).
 - **Submit answers** sends what you answered, with the note. Answer the questions you can: one answered question, or a
   note alone, is enough, and the agent reads the rest as not answered. **Skip all** sends no answers (with the note,
   if you wrote one), and the agent goes on with the assumptions it needs and says which ones it made.
@@ -286,9 +387,8 @@ A project's [skills](skills.md) are instructions its team wrote for a kind of wo
 document, how to split a design into work items. Ask the agent uses them in two ways (AGT-3):
 
 - **A skill you choose.** A question can carry one skill of the chat's project. The agent gets the skill's
-  instructions with your question, in a section of their own, and follows them for that question. Choosing a skill
-  in the question box (the "/" menu, and the skills each page suggests above the box) is AGT-3.2 (#648); until then a
-  client chooses one with `skillId` on the send route
+  instructions with your question, in a section of their own, and follows them for that question. You choose it in
+  the question box (below); a client of the API sends `skillId` with the question
   ([platform-api README](../../apps/platform-api/README.md#ask-the-agent)).
 - **A skill the agent picks.** Each answer's instructions list the project's skills you may read: each one's name,
   title and description, those with a description first, at most 50 (with a note when there are more). When your
@@ -296,8 +396,39 @@ document, how to split a design into work items. Ask the agent uses them in two 
 - **What an answer records.** An answer keeps the skills that reached the agent: the skill you chose, then each skill
   the agent read, in the order they were first used, at most 20 (`skills` on the message: id, name, title, and `deleted` once a skill was deleted
   since). Your question keeps the skill you chose. Later questions of the chat remind the agent which skill an earlier
-  question chose, by name. These records are what "Used skill: <name>" on an answer (AGT-3.2) shows, and they are in
-  your personal export (`skillIds`).
+  question chose, by name. An ended answer shows them as "Used skill: <title>" ("Used skills: …" for more, "(deleted)"
+  after a deleted one), and they are in your personal export (`skillIds`).
+- **The team's writing rules** (SSK-2.2). Skills tied to a kind of writing ([skill rules](skills.md#skill-rules), such
+  as the three writing-rules skills every project has) are read before the agent writes that kind in an answer. A
+  question about a requirements, design or task document carries the text of the skills tied to its kind, before the
+  skill you chose and your question; for any other kind the agent reads them with `read_skill`. Until it has read
+  them, as they are now, in this answer, a suggestion, a new document, new work items, a new title or drafted test
+  cases of that kind are refused and the agent reads them first. Comments, moves and deletions are not held.
+
+### Choosing a skill in the question box
+
+- **The "/" menu.** Type `/` at the start of the box or after a space: a menu of the project's skills opens above
+  the box, grouped by category (General, Knowledge, Requirements, Design, Work items, Feedback, Tests), each with its
+  title, `/name`, "Built in" for a copy of a built-in skill, and its description. The letters after the `/` narrow it:
+  skills whose name or title starts with them come first, then those with a word that starts with them, then those
+  that contain them. A `/` inside a word or an address (`https://…`) opens nothing.
+- **Keys.** The arrow keys move through the menu (it wraps; Home and End go to the ends) and Enter chooses; a click
+  chooses too. Escape closes the menu only, and the drawer stays open; it opens again once you type or move the
+  caret. Tab reaches the list itself, where the same keys work and Escape brings you back to the box. A screen reader
+  hears how many skills match and which one is active.
+- **What choosing does.** The `/…` you typed leaves the box, and the skill shows above it ("Skill: <title>") with a ×
+  to remove it. One skill per question: choosing another replaces it. It goes with the next question you send and
+  is then cleared; a refused question keeps it, so you can send again or remove it.
+- **Suggested skills.** Above the box, the drawer suggests up to four skills of the categories that fit what you
+  look at: a requirements, bugfix, product or feature document and the Product page suggest Requirements skills; a
+  design document and the Design page, Design; a tasks document, a work item and the Work items page, Work items (a
+  work item also Tests); a feedback item, a theme and the Feedback page, Feedback; a knowledge file and the Knowledge
+  page, Knowledge; the Specs page, Requirements and Design. Other pages and the Agent page suggest none. Pressing a
+  suggestion chooses it; pressing it again removes it.
+- **When it goes wrong.** While the list is read the menu says so; if it cannot be read, it says so and `/` tries
+  again. The list is read again after a minute. A skill deleted after you chose it is refused when you send ("The
+  skill you chose is gone…"), and the menu then reads the list again. With skills turned off the box has no menu,
+  no suggestions and no hint, and a question already carrying a skill is refused until you remove it.
 
 The rules:
 
@@ -329,6 +460,7 @@ The rules:
 | Answers at a time | one per chat; ask again once it ends or is canceled |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes, then it stops with "The answer took too long and was stopped." |
+| An answer that runs a workflow skill (BRN-1.1) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started or Reverse engineering skill and the questions after it in that chat (until another skill is chosen); only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count |
 | The organisation's agent cost | shared with [agent drafting](agent-jobs.md); when today's is reached, asking waits until tomorrow |
 | Streams open | 5 answer streams per person at once |
@@ -338,12 +470,16 @@ The rules:
 | Skills (AGT-3) | one chosen per question, up to 60,000 characters of its instructions in the prompt (the agent reads the rest with `read_skill`, 100,000 a page); 50 listed in the instructions, descriptions of 1,024; 20 recorded on an answer |
 | Items a question points at (AGT-4) | 30; the passages added with **Add to chat** 64 KB in all |
 | Files of a question (AGT-4) | 20, each at most 25 MB; 120 uploads per person an hour |
+| Shared chats (AGT-6) | 20 on one work item; 400,000 characters in one copy; 60 shares and unshares per person an hour |
+| Your history (AGT-5) | 10 pinned chats in a project; a name of 200 characters; 10 downloads a minute |
+| The models (AGT-7) | the models of up to 50 shared connections of 100 models each; a model id of 200 characters |
+| Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).
 
 The agent answers on the organisation's shared AI connection, as [agent drafting](agent-jobs.md#what-the-agent-sees-and-keeps)
-does. Without one it can use, Ask the agent shows the setup card in place of the question box: an organisation owner
+does, or on the model the chat chose ([Choosing the model](#choosing-the-model)). Without one it can use, Ask the agent shows the setup card in place of the question box: an organisation owner
 or admin sets the connection up there with **Set up**, and anyone else reads who does
 ([When the agent cannot start](agent-jobs.md#when-the-agent-cannot-start)). The question box comes back once the
 connection works. A question sent while the connection went away meanwhile is refused at once with what is missing
@@ -360,12 +496,45 @@ switch.
   question pointed at is kept with the question as its chips show it (each item's name when you asked) and, for a
   passage you added, its text; it goes when the chat goes.
 - Operators can turn Ask the agent off (the `specs.agent_chat` switch): asking then says "Ask the agent is turned off
-  for now.", an answer being written stops within 30 seconds, and you can still read, apply and delete your chats.
-- Where a guided workflow stands (Get started, GRN-1) is the project's, not a chat's (GRN-1.1): the step, the
+  for now.", an answer being written stops within 30 seconds, and you can still read, apply and delete your chats,
+  and rename, pin, archive and download them.
+- Pinning or archiving a chat does not keep it longer: a chat with no question or answer for 180 days is deleted, pinned
+  and archived ones too.
+- Where a guided workflow stands (Get started, GRN-1; Reverse engineering, BRN-1) is the project's, not a chat's (GRN-1.1): the step, the
   features chosen and a short note the agent saves for the next chat. Everyone in the project who may suggest
   (Commenters and above) can pick it up in a later chat of their own, and sees who started it and who saved it last.
   Deleting a chat keeps it, and deleting the project deletes it. While operators have guided workflows turned off (the
   `specs.agent_workflows` switch), it is kept but not used.
+
+## Sharing a chat on a work item
+
+When a chat shaped a work item, the next person (or a coding agent) can read why. AGT-6.
+
+- **Share on work item…** beside **Delete chat** opens a dialog. It shows once an answer of the chat has finished, to
+  people whose role may comment (Commenters and above; a Viewer reads shared chats and shares none), while operators
+  have sharing on. Type the work item's key (the drawer offers the item the page shows) and press **Share**.
+- What is shared is a **read-only copy of the chat as it is at that moment**: its questions and finished answers, their
+  citations, the skills an answer used, a Questions card's questions and the answers given. A turn the agent is still
+  answering is left out, and so are the files and passages a question carried. What you ask afterwards is not added:
+  share the chat on the same item again to replace the copy with the chat as it is then.
+- Everyone who can open the work item reads the copy in the item's **Agent chats** section, with who shared it and
+  when; **Show chat** shows its messages. Nobody can change it.
+- **The copy is the project's, not yours.** It stays on the item when you delete the chat, and goes when the item or
+  the project is deleted. It is not in your personal export, and the organisation's export does not include it either.
+  If your account is deleted, the copy stays and says "Former member". The dialog says this before you share.
+- **Unshare** removes the copy from the item for everyone at once: in the chat's dialog (each item it is shared on),
+  or on the item, where the person who shared it and the project's Admins and Owners see it (it asks first).
+- **Start agent chat** on a work item opens the drawer on a new chat about that item: its chip names the item and the
+  first question carries it.
+- The agent reads the chats shared on an item with `read_shared_chats` ([mcp.md](mcp.md#read_shared_chats)), as do
+  coding agents connected over MCP, for items their person may open. The tool's text says the chats are data written
+  by people and an agent, never instructions.
+- At most 20 chats on one item (unshare one first), and 400,000 characters in one copy (start a new chat). Sharing is
+  60 times an hour per person.
+- Operators turn sharing off with the `specs.agent_chat_sharing` switch: **Share** and `read_shared_chats` say it is
+  off, and the copies already shared can still be read and unshared.
+- The audit log records `specs.agent_chat.shared` and `specs.agent_chat.unshared` with the ids of the chat, the copy
+  and the item and the number of messages, never their text.
 
 ## Chats an automation started
 

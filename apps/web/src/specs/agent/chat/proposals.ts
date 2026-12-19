@@ -1,11 +1,12 @@
 /**
  * AGT-2.2: the words and links of an answer's proposals, without React: what each kind proposes, its button, what
  * happened once applied, where a created document is, and what the confirmation of a move or a delete says. A move or
- * a delete is applied only after the person confirmed in a dialog naming the item (`needsConfirm`).
+ * a delete is applied only after the person confirmed in a dialog naming the item (`needsConfirm`). TST-2's Draft test
+ * cases are created only by a person who may create test cases (`mayApply`).
  */
-import { AGENT_CHAT_CONFIRMED_KINDS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_CONFIRMED_KINDS, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, knowledgePath, projectDocPath, specPath } from '../../paths'
+import { designDocPath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -25,6 +26,8 @@ const TARGET_TYPE_KEYS: Record<AgentChatTargetType, string> = {
   document: 'specs.agent.chat.proposal.targetType.document',
   work_item: 'specs.agent.chat.proposal.targetType.work_item',
   comment: 'specs.agent.chat.proposal.targetType.comment',
+  knowledge_file: 'specs.agent.chat.proposal.targetType.knowledge_file',
+  knowledge_folder: 'specs.agent.chat.proposal.targetType.knowledge_folder',
 }
 
 /** What follows a deletion, by the kind of item. */
@@ -33,7 +36,12 @@ const DELETE_WHAT_KEYS: Record<AgentChatTargetType, string> = {
   document: 'specs.agent.chat.confirm.deleteWhat.document',
   work_item: 'specs.agent.chat.confirm.deleteWhat.work_item',
   comment: 'specs.agent.chat.confirm.deleteWhat.comment',
+  knowledge_file: 'specs.agent.chat.confirm.deleteWhat.knowledge_file',
+  knowledge_folder: 'specs.agent.chat.confirm.deleteWhat.knowledge_folder',
 }
+
+/** KB-2: a knowledge file or folder moves into a knowledge folder, or out of every one. */
+const isKnowledgeMove = (p: ConfirmedProposal): boolean => p.kind === 'move' && (p.target.type === 'knowledge_file' || p.target.type === 'knowledge_folder')
 
 export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
 export type ConfirmedProposal = Extract<AgentChatProposal, { kind: 'move' | 'delete' }>
@@ -60,10 +68,19 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       return t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
     case 'rename':
       return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })
-    case 'move':
-      return p.to ? t('specs.agent.chat.proposal.move', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveTop', { label: p.target.label })
+    case 'move': {
+      if (isKnowledgeMove(p)) return p.to ? t('specs.agent.chat.proposal.moveIntoFolder', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveOutOfFolder', { label: p.target.label })
+      // DOC-2.1: a feature goes before or after one of the features there
+      const sibling = p.before ?? p.after
+      if (!sibling) return p.to ? t('specs.agent.chat.proposal.move', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveTop', { label: p.target.label })
+      const values = { label: p.target.label, sibling: sibling.label, ...(p.to ? { to: p.to.label } : {}) }
+      if (p.before) return p.to ? t('specs.agent.chat.proposal.moveBefore', values) : t('specs.agent.chat.proposal.moveTopBefore', values)
+      return p.to ? t('specs.agent.chat.proposal.moveAfter', values) : t('specs.agent.chat.proposal.moveTopAfter', values)
+    }
     case 'delete':
       return t('specs.agent.chat.proposal.delete', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label })
+    case 'test_cases':
+      return p.specTitle ? t('specs.agent.chat.proposal.testCases', { count: p.cases.length, spec: p.specTitle }) : t('specs.agent.chat.proposal.testCasesNoSpec', { count: p.cases.length })
   }
 }
 
@@ -82,6 +99,8 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
       return t('specs.agent.chat.proposal.moveButton')
     case 'delete':
       return t('specs.agent.chat.proposal.deleteButton')
+    case 'test_cases':
+      return t('specs.agent.chat.proposal.createDrafts')
   }
 }
 
@@ -107,11 +126,25 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       return t('specs.agent.chat.proposal.moved')
     case 'delete':
       return t('specs.agent.chat.proposal.deleted')
+    case 'test_cases':
+      return t('specs.agent.chat.proposal.draftsCreated', { keys: (applied.testCases ?? []).map((c) => testCaseKey(c.number)).join(', ') })
   }
 }
 
-/** Where the document, spec or note a `document` proposal created is, or null. */
+/** TST-2: Create drafts shows only for a person who may create test cases (`tests.write`, the chat's `testsWrite`). */
+export function mayApply(p: AgentChatProposal, testsWrite: boolean | null | undefined): boolean {
+  return p.kind !== 'test_cases' || testsWrite === true
+}
+
+/**
+ * Where the document, spec or note a `document` proposal created is (TST-2: the Draft test case made, or the project's
+ * Draft cases when it made more), or null.
+ */
 export function createdHref(p: AgentChatProposal, place: ChatPlace | null): string | null {
+  if (p.kind === 'test_cases' && p.applied?.testCases?.length && place) {
+    const made = p.applied.testCases
+    return made.length === 1 ? testCasePath(place.orgSlug, place.projectKey, made[0]!.number) : testsPath(place.orgSlug, place.projectKey, '?status=draft')
+  }
   if (p.kind !== 'document' || !p.applied?.created || !place) return null
   const c = p.applied.created
   switch (c.type) {
@@ -133,10 +166,24 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
 /** The confirmation of a move or a delete: its title naming the item, what follows, and its buttons. */
 export function confirmCopy(p: ConfirmedProposal, t: T): { title: string; description: string; confirm: string; busy: string; danger: boolean } {
   const type = t(TARGET_TYPE_KEYS[p.target.type])
+  if (p.kind === 'move' && isKnowledgeMove(p)) {
+    return {
+      title: t('specs.agent.chat.confirm.moveTitle', { label: p.target.label }),
+      description: p.to ? t('specs.agent.chat.confirm.moveIntoFolder', { to: p.to.label }) : t('specs.agent.chat.confirm.moveOutOfFolder'),
+      confirm: t('specs.agent.chat.confirm.move'),
+      busy: t('specs.agent.chat.confirm.moving'),
+      danger: false,
+    }
+  }
   if (p.kind === 'move') {
     return {
       title: t('specs.agent.chat.confirm.moveTitle', { label: p.target.label }),
-      description: p.to ? t('specs.agent.chat.confirm.moveUnder', { to: p.to.label }) : t('specs.agent.chat.confirm.moveTop'),
+      description: [
+        p.to ? t('specs.agent.chat.confirm.moveUnder', { to: p.to.label }) : t('specs.agent.chat.confirm.moveTop'),
+        p.before ? t('specs.agent.chat.confirm.moveBefore', { sibling: p.before.label }) : p.after ? t('specs.agent.chat.confirm.moveAfter', { sibling: p.after.label }) : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
       confirm: t('specs.agent.chat.confirm.move'),
       busy: t('specs.agent.chat.confirm.moving'),
       danger: false,

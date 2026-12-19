@@ -11,7 +11,8 @@
  *    An array body (older clients send batches, which the pinned SDK still accepts) is checked message by message. A
  *    tool the client's allow-list refuses (for its token's scopes) is left to the server, which answers `forbidden`.
  * 3.5 AGT-2: a `tools/call` with an Ask the agent turn's token reads the turn the token was issued for, so its writes
- *    act as the person's chat agent (source `agent`, agent-turn.ts).
+ *    act as the person's chat agent (source `agent`, agent-turn.ts). TST-4: a test agent turn's token reads its agent
+ *    run and execution the same way (test-turn.ts); it has the hourly limits of a turn too.
  * 2.5 The grant's (or token's) hourly limits (limits.ts): 429 with `Retry-After` before any tool runs.
  * 3. An `initialize` keeps its `clientInfo` `{ name, version }` on the grant or token (`last_client_info.mcpClient`);
  *    a `tools/call` reads it back, so the item history and the audit log name the client in a stateless server.
@@ -41,6 +42,7 @@ import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
 import { createMcpMetrics, methodLabelOf } from './metrics.ts'
 import { createSpecsMcpServer } from './server.ts'
 import { dbMcpStore, type McpStore } from './store.ts'
+import { testTurnKeyOf } from './test-turn.ts'
 import type { McpToolDeps } from './tools/define.ts'
 
 /** The scopes a write tool's challenge asks for. */
@@ -139,10 +141,14 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
     // only within a turn: a token of it without one (none is issued; HND-06 refuses it) reads only.
     const agentTurn =
       caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID ? ((await store.agentTurn?.(bearerToken(ctx.headers.get('authorization')) ?? '')) ?? null) : null
+    // TST-4: a test agent turn's token acts as the person through the test agent, for its one execution (test-turn.ts)
+    const testTurn =
+      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn ? ((await store.testTurn?.(bearerToken(ctx.headers.get('authorization')) ?? '')) ?? null) : null
     const principal: McpPrincipal =
-      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && caller.scopes.includes('specs:write')
+      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && !testTurn && caller.scopes.includes('specs:write')
         ? { ...caller, scopes: caller.scopes.filter((s) => s !== 'specs:write') }
         : caller
+    const limitTurn = agentTurn ?? (testTurn ? testTurnKeyOf(testTurn) : null)
     const writes = writeToolsCalled(body, principal.clientId, principal.scopes)
     if (writes.length > 0 && !principal.scopes.includes('specs:write')) {
       ctx.log.info('MCP write tool refused: the token has no specs:write', { event: 'mcp_insufficient_scope', tool: writes[0], ...callerLogFields(principal) })
@@ -156,7 +162,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       throw insufficientScope(deps.config.publicUrl, writes, principal.kind)
     }
     const messages = messagesOf(body)
-    const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKeyOf(principal, agentTurn), chargeOf(body, principal.clientId, principal.scopes, agentTurn), deps.now())
+    const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKeyOf(principal, limitTurn), chargeOf(body, principal.clientId, principal.scopes, limitTurn), deps.now())
     if (over) {
       ctx.log.warn('Rate limit reached', { event: 'rate_limited', route: ctx.route.id, reason: over.limit, retry_after_s: over.retryAfter })
       throw over.error
@@ -175,8 +181,9 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
     }
     const server = createSpecsMcpServer(toolDeps, {
       principal,
-      actor: specsActorOf(principal, client, agentTurn),
+      actor: specsActorOf(principal, client, agentTurn, testTurn),
       agentTurn,
+      testTurn,
       client,
       requestId: ctx.requestId,
       meta,

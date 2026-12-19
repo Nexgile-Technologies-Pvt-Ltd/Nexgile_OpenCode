@@ -77,6 +77,9 @@ import { linkCheckEnv } from './specs/design-docs/routes.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
+import { startTestBugs } from './testing/bugs.ts'
+import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
+import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -465,6 +468,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.agent_chat.turns', () => stopAgentChatTurns())
     const removeChatEgress = registerRunnerEgressHosts('specs_agent', () => agentChatEgressHosts(config.specsAgent.mcpUrl))
     deps.lifecycle.onShutdown('specs.agent_chat.egress_hosts', async () => removeChatEgress())
+    // TST-4.2: Run with agent (started by the API; each execution's turn is run and waited for by the worker)
+    configureTestAgent(testAgentEnvOf({ ...deps, config, tests: () => testsJobEnv(deps) }))
     // HND-02: cloud runs (created by the API, dispatched by the worker, moved by the runner's events)
     configureHandoff(handoffEnvOf(deps))
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
@@ -503,6 +508,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
     deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
+    // TST-5: a work item done, canceled or deleted resolves the bugs planned in it (both roles enqueue the job)
+    const stopTestBugs = startTestBugs(testBugsEnvOf(deps))
+    deps.lifecycle.onShutdown('specs.test_bugs', async () => stopTestBugs())
     // SAG-04 M3: an automation's agent job that ends ends its run at once (the watchdog would within 30 seconds)
     const stopRunWatch = startAutomationRunWatch({ db, logger, env: () => automationsEnvOf(deps) })
     deps.lifecycle.onShutdown('specs.automations.runs', async () => stopRunWatch())
@@ -555,6 +563,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerDriftJobs(registry, () => driftEnv(deps))
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
+    // TST-4.2: tests.agent_run.execution (one execution's turn of Run with agent) and its watchdog
+    registerTestAgentJobs(registry)
     // DOC-1.2: specs.feature_update (one feature's update of one finish of a spec)
     registerFeatureUpdateJobs(registry)
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync

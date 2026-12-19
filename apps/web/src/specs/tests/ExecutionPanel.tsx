@@ -16,10 +16,14 @@
  *   from the API; a viewer sees the same panel without a control.
  * - A change made meanwhile (409 `version_conflict`) reads the execution again and keeps the form; a run that ended
  *   meanwhile (409 `run_completed`) reads it again without the controls.
+ * - Bugs (TST-5.2): **Add result** files a bug with the result in one change (**Report & file bug**: a button for Fail,
+ *   in the menu next to **Save result** for Blocked, Skipped and Invalid). Its description follows the comment until it
+ *   is edited. A recorded execution other than Pass has **Log bug** (also once the run is completed), and the panel lists
+ *   the execution's bugs. Both need `tests.write`.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ATTACHMENT_LIMITS, TEST_RUN_LIMITS, type TestExecution, type TestExecutionAnswer, type TestResult } from '@nexgile/platform-client'
+import { ATTACHMENT_LIMITS, TEST_RUN_LIMITS, type TestBugAnswer, type TestExecution, type TestExecutionAnswer, type TestResult } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -28,9 +32,11 @@ import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { EVIDENCE_ACCEPT, ItemAttachmentsView, useItemAttachments, type ItemAttachmentsState } from '../items/ItemAttachments'
-import { testCasePath } from '../paths'
+import { testBugPath, testCasePath } from '../paths'
+import { BugFields, BugStatusBadge, NewBugDialog, useBugList, type BugValues } from './bug-parts'
+import { bugNumberOf, fileBugFaults, NO_BUG_FILTERS } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
-import { faultOf } from './model'
+import { faultOf, testsRights } from './model'
 import { AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
 import { COMMENTED_RESULTS, RESULT_KEYS, resultFaults } from './runs-model'
 
@@ -42,6 +48,18 @@ export interface Recorded {
   result: TestResult
   nextId: string | null
   testerName: string | null
+  /** The bug filed with it (**Report & file bug**). */
+  bug?: { id: string; key: string } | null
+}
+
+/** A bug filed with a result: its fields, and whether the description was edited (until then it follows the comment). */
+export interface FiledBugDraft extends BugValues {
+  edited: boolean
+}
+
+/** A result's bug draft as the comment changes: the description follows the comment until it is edited. */
+export function followComment(bug: FiledBugDraft | null, comment: string): FiledBugDraft | null {
+  return bug && !bug.edited ? { ...bug, description: comment } : bug
 }
 
 export interface AddResultFormProps {
@@ -51,8 +69,15 @@ export interface AddResultFormProps {
   busy: boolean
   problem: TestsProblem | null
   evidence: Pick<ItemAttachmentsState, 'view' | 'uploading' | 'pick'>
+  /** Whether the person may file a bug with the result (`tests.write`). */
+  canFileBug?: boolean
+  /** The bug filed with the result, when **Report & file bug** was chosen. */
+  bug?: FiledBugDraft | null
+  /** Who a bug may be assigned to (editors and up). */
+  people?: People
   onResult(result: Exclude<TestResult, 'untested'>): void
   onComment(comment: string): void
+  onBug?(bug: FiledBugDraft | null): void
   onSubmit(): void
   onCancel(): void
 }
@@ -68,10 +93,18 @@ export function AddResultForm(props: AddResultFormProps) {
   useEffect(() => {
     commentRef.current?.focus()
   }, [])
-  const faults = [...(touched ? resultFaults(props.result, props.comment) : []), ...(props.problem?.faults ?? [])]
+  const bug = props.result !== 'pass' ? (props.bug ?? null) : null
+  const check = () => [...resultFaults(props.result, props.comment), ...(bug ? fileBugFaults(bug) : [])]
+  const faults = [...(touched ? check() : []), ...(props.problem?.faults ?? [])]
   const commentFault = faultOf(faults, 'comment')
   const waiting = props.evidence.uploading > 0
   const needsComment = props.result !== 'pass'
+  const offerBug = Boolean(props.canFileBug && props.onBug) && props.result !== 'pass' && !bug
+  const menu = useRef<HTMLDetailsElement>(null)
+  const startBug = () => {
+    if (menu.current) menu.current.open = false
+    props.onBug?.({ title: '', description: props.comment, assignee: '', edited: false })
+  }
   const hasFiles = (types: readonly string[] | DOMStringList) => Array.from(types as ArrayLike<string>).includes('Files')
   return (
     <form
@@ -82,7 +115,7 @@ export function AddResultForm(props: AddResultFormProps) {
       onSubmit={(event) => {
         event.preventDefault()
         setTouched(true)
-        if (props.busy || waiting || resultFaults(props.result, props.comment).length > 0) return
+        if (props.busy || waiting || check().length > 0) return
         props.onSubmit()
       }}
       onDragOver={(event) => {
@@ -141,14 +174,42 @@ export function AddResultForm(props: AddResultFormProps) {
       <ItemAttachmentsView {...props.evidence.view} canWrite={!props.busy} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" />
       <p className="text-label-sm text-foreground/70" data-add-result-drop="">{t('specs.tests.execution.dropHint', { max: ATTACHMENT_LIMITS.perTestExecution })}</p>
       {waiting && <p className="text-label-sm" role="status" data-add-result-waiting="">{t('specs.tests.execution.waitForUploads', { count: props.evidence.uploading })}</p>}
-      {(props.problem?.faults ?? []).filter((f) => f.field !== 'comment').map((f) => (
+      {bug && (
+        <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3" data-add-result-bug="">
+          <legend className={`${LABEL} px-1`}>{t('specs.tests.bugs.fileWith')}</legend>
+          <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.fileWithHint')}</p>
+          <BugFields
+            values={bug}
+            faults={faults}
+            busy={props.busy}
+            people={props.people ?? []}
+            prefix="fileBug."
+            onChange={(next) => props.onBug?.({ ...next, edited: bug.edited || next.description !== bug.description })}
+          />
+          <SecondaryButton className="self-start" onClick={() => props.onBug?.(null)} disabled={props.busy} data-add-result-bug-cancel="">{t('specs.tests.bugs.dontFile')}</SecondaryButton>
+        </fieldset>
+      )}
+      {(props.problem?.faults ?? []).filter((f) => f.field !== 'comment' && !(bug && /^fileBug\.(title|description|assigneeId)$/.test(f.field))).map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-add-result-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
       <TestsProblemNotice problem={props.problem && !props.problem.faults ? props.problem : null} />
       <div className="flex flex-wrap gap-2">
-        <PrimaryButton type="submit" disabled={props.busy || waiting} aria-disabled={props.busy || waiting} data-add-result-save="">
-          {props.busy ? t('specs.tests.execution.saving') : t('specs.tests.execution.saveResult')}
+        <PrimaryButton type="submit" disabled={props.busy || waiting} aria-disabled={props.busy || waiting} data-add-result-save={bug ? 'bug' : ''}>
+          {props.busy ? t('specs.tests.execution.saving') : bug ? t('specs.tests.bugs.saveAndFile') : t('specs.tests.execution.saveResult')}
         </PrimaryButton>
+        {offerBug && props.result === 'fail' && (
+          <SecondaryButton onClick={startBug} disabled={props.busy} data-add-result-file-bug="">{t('specs.tests.bugs.reportAndFile')}</SecondaryButton>
+        )}
+        {offerBug && props.result !== 'fail' && (
+          <details ref={menu} className="relative" data-add-result-menu="">
+            <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-md border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.bugs.moreActions')}>
+              <span aria-hidden="true">▾</span>
+            </summary>
+            <div className="absolute left-0 z-20 mt-1 flex min-w-44 flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small">
+              <SecondaryButton className="w-full justify-start" onClick={startBug} disabled={props.busy} data-add-result-file-bug="">{t('specs.tests.bugs.reportAndFile')}</SecondaryButton>
+            </div>
+          </details>
+        )}
         <SecondaryButton onClick={props.onCancel} disabled={props.busy} data-add-result-cancel="">{t('specs.project.cancel')}</SecondaryButton>
       </div>
     </form>
@@ -169,7 +230,11 @@ export interface ExecutionViewProps {
   evidence: ReactNode
   /** The note above the panel ("Saved TC-1: Pass. Next: TC-2"). */
   flash?: ReactNode
+  /** The execution's bugs (TST-5.2). */
+  bugs?: ReactNode
   headingRef?: Ref<HTMLHeadingElement>
+  /** **Log bug** on a recorded execution other than Pass, for people who may write tests. */
+  onLogBug?(): void
   onClose(): void
   onPass(): void
   onOpenForm(result: Exclude<TestResult, 'untested' | 'pass'>): void
@@ -276,6 +341,12 @@ export function ExecutionView(props: ExecutionViewProps) {
         </div>
       )}
       {props.form}
+      {recorded && e.result !== 'pass' && props.onLogBug && !props.form && (
+        <div>
+          <SecondaryButton onClick={props.onLogBug} disabled={props.busy} data-log-bug="">{t('specs.tests.bugs.logBug')}</SecondaryButton>
+        </div>
+      )}
+      {props.bugs}
 
       {e.comment && (
         <section aria-labelledby={`${id}-comment-h`} className="flex flex-col gap-1" data-execution-comment="">
@@ -319,6 +390,31 @@ interface FormState {
   comment: string
   /** Evidence ids added before the form opened (Cancel deletes only the ones added since). */
   before: string[]
+  /** The bug filed with the result (**Report & file bug**), or null. */
+  bug: FiledBugDraft | null
+}
+
+/** The execution's bugs, newest first, each with its key, title and status. */
+export function ExecutionBugs({ orgSlug, projectKey, bugs }: { orgSlug: string; projectKey: string; bugs: readonly { id: string; key: string; number: number; displayTitle: string; status: TestBugAnswer['bug']['status'] }[] }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (bugs.length === 0) return null
+  return (
+    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-1" data-execution-bugs={bugs.length}>
+      <h3 id={`${id}-h`} className="text-label font-semibold">{t('specs.tests.bugs.ofExecution')}</h3>
+      <ul className="flex flex-col gap-1">
+        {bugs.map((b) => (
+          <li key={b.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-execution-bug={b.key}>
+            <ShellLink href={testBugPath(orgSlug, projectKey, b.number)} className="inline-flex min-w-0 flex-wrap gap-x-2 underline-offset-2 hover:underline">
+              <span className="font-mono">{b.key}</span>
+              <span className="min-w-0 break-words" {...nameProps(b.displayTitle || b.key, 200)} />
+            </ShellLink>
+            <BugStatusBadge status={b.status} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
 
 /**
@@ -360,11 +456,15 @@ export function ExecutionPanel({
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const [form, setForm] = useState<FormState | null>(null)
   const [resetting, setResetting] = useState(false)
+  const [logging, setLogging] = useState(false)
+  const [logged, setLogged] = useState<{ key: string } | null>(null)
   const opened = useRef(new Date().toISOString())
   const sending = useRef(false)
   const alive = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)
   const evidence = useItemAttachments({ orgId, projectId, itemId: executionId, itemKey: executionId, client, targetType: 'test_execution' })
+  const canFileBugs = answer ? testsRights(answer.allowed).write : false
+  const bugList = useBugList({ client, orgId, projectId, filters: NO_BUG_FILTERS, scope: { execution: executionId }, enabled: status === 'ready' })
 
   useEffect(() => {
     alive.current = true
@@ -401,7 +501,7 @@ export function ExecutionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const send = async (body: { result?: TestResult; comment?: string; testerId?: string | null }): Promise<boolean> => {
+  const send = async (body: { result?: TestResult; comment?: string; testerId?: string | null; fileBug?: { title?: string; description: string; assigneeId?: string } }): Promise<boolean> => {
     if (!answer || sending.current) return false
     sending.current = true
     setBusy(true)
@@ -416,8 +516,9 @@ export function ExecutionPanel({
       if (!alive.current) return true
       setAnswer(next)
       if (body.result !== undefined && body.result !== 'untested') {
-        onRecorded({ key: e.caseKey, result: body.result, nextId: next.nextUntestedId, testerName: next.execution.tester?.name ?? null })
+        onRecorded({ key: e.caseKey, result: body.result, nextId: next.nextUntestedId, testerName: next.execution.tester?.name ?? null, bug: next.filedBug ?? null })
       } else onChanged()
+      if (next.filedBug) bugList.reload()
       return true
     } catch (error) {
       if (!alive.current) return false
@@ -461,8 +562,11 @@ export function ExecutionPanel({
   }
   const openForm = (result: Exclude<TestResult, 'untested'>) => {
     setProblem(null)
-    setForm({ result, comment: e.comment, before: evidence.added() })
+    setLogged(null)
+    setForm({ result, comment: e.comment, before: evidence.added(), bug: null })
   }
+  const writers = people
+  const loggedNumber = logged ? bugNumberOf(logged.key) : null
 
   return (
     <>
@@ -474,7 +578,20 @@ export function ExecutionPanel({
         now={Date.now()}
         busy={busy}
         problem={problem}
-        flash={flash}
+        flash={
+          logged ? (
+            <Notice tone="info">
+              <span data-execution-bug-filed={logged.key}>
+                {t('specs.tests.bugs.filedNotice', { key: logged.key })}{' '}
+                {loggedNumber && <ShellLink href={testBugPath(orgSlug, projectKey, loggedNumber)} className="underline underline-offset-2">{t('specs.tests.bugs.openBug', { key: logged.key })}</ShellLink>}
+              </span>
+            </Notice>
+          ) : (
+            flash
+          )
+        }
+        bugs={<ExecutionBugs orgSlug={orgSlug} projectKey={projectKey} bugs={bugList.list.items} />}
+        onLogBug={canFileBugs ? () => setLogging(true) : undefined}
         headingRef={heading}
         form={
           form && answer.mayRecord ? (
@@ -485,10 +602,16 @@ export function ExecutionPanel({
               busy={busy}
               problem={problem}
               evidence={evidence}
-              onResult={(result) => setForm((f) => (f ? { ...f, result } : f))}
-              onComment={(comment) => setForm((f) => (f ? { ...f, comment } : f))}
+              canFileBug={canFileBugs}
+              bug={form.bug}
+              people={writers}
+              onResult={(result) => setForm((f) => (f ? { ...f, result, bug: result === 'pass' ? null : f.bug } : f))}
+              onComment={(comment) => setForm((f) => (f ? { ...f, comment, bug: followComment(f.bug, comment) } : f))}
+              onBug={(bug) => setForm((f) => (f ? { ...f, bug } : f))}
               onSubmit={() => {
-                void send({ result: form.result, comment: form.comment.trim() }).then((ok) => {
+                const bug = form.result !== 'pass' ? form.bug : null
+                const fileBug = bug ? { ...(bug.title.trim() ? { title: bug.title.trim() } : {}), description: bug.description.trim(), ...(bug.assignee ? { assigneeId: bug.assignee } : {}) } : undefined
+                void send({ result: form.result, comment: form.comment.trim(), ...(fileBug ? { fileBug } : {}) }).then((ok) => {
                   if (ok && alive.current) setForm(null)
                 })
               }}
@@ -507,6 +630,23 @@ export function ExecutionPanel({
         }}
         onTester={(testerId) => void send({ testerId })}
       />
+      {logging && (
+        <NewBugDialog
+          orgId={orgId}
+          projectId={projectId}
+          client={client}
+          people={writers}
+          where={{ executionId: e.id }}
+          whereLabel={t('specs.tests.bugs.new.fromExecution', { key: e.caseKey, result: t(RESULT_KEYS[e.result]) })}
+          description={e.comment}
+          onClose={() => setLogging(false)}
+          onCreated={(created) => {
+            setLogging(false)
+            setLogged({ key: created.bug.key })
+            bugList.reload()
+          }}
+        />
+      )}
       {resetting && (
         <ConfirmDialog
           name="reset-execution"

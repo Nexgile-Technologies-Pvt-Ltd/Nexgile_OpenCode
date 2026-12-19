@@ -21,11 +21,11 @@ import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { askPath, automationsPath, designPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, skillsPath, specsHomePath, testsPath, workItemsPath } from '../paths'
+import { askPath, automationsPath, designPath, featuresPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, skillsPath, specsHomePath, testsPath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 
-export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'history' | 'settings'
+export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'history' | 'settings'
 
 /** `full`: the page takes the window's width (the board and the roadmap, whose columns and time line need it). */
 export function ProjectFrame({ orgSlug, project, current, title, children, wide = true, full = false }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode; wide?: boolean; full?: boolean }) {
@@ -40,6 +40,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
     ...(testsOn ? [{ id: 'tests' as const, label: t('specs.project.tabs.tests'), href: testsPath(orgSlug, project.key) }] : []),
     { id: 'feedback', label: t('specs.project.tabs.feedback'), href: feedbackPath(orgSlug, project.key) },
     { id: 'product', label: t('specs.project.tabs.product'), href: productPath(orgSlug, project.key) },
+    // DOC-1: the project's living feature documents
+    { id: 'features', label: t('specs.project.tabs.features'), href: featuresPath(orgSlug, project.key) },
     { id: 'design', label: t('specs.project.tabs.design'), href: designPath(orgSlug, project.key) },
     // SSK-1: the project's skills for its agent
     { id: 'skills', label: t('specs.project.tabs.skills'), href: skillsPath(orgSlug, project.key) },
@@ -58,13 +60,15 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
   const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
   const drawer = useAgentDrawer()
   const withDrawer = org !== null && current !== 'ask'
+  // AGT-6: a role that may comment may share a chat on a work item
+  const canShare = project.allowed.includes('document.comment')
   useEffect(() => {
     if (!withDrawer) {
       setAgentProject(null, null)
       return
     }
-    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
-  }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, page, pageLabel])
+    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
+  }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, page, pageLabel])
   useEffect(() => () => setAgentProject(null, null), [])
   return (
     <div className={`mx-auto flex w-full ${full ? 'max-w-none' : wide ? 'max-w-5xl' : 'max-w-3xl'} flex-col gap-4 px-4 py-8 font-sans text-foreground`} data-project-page={project.key}>

@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'set_workflow_state']
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'set_workflow_state', 'file_bug']
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
@@ -45,7 +45,7 @@ describe('writeToolsCalled', () => {
 
   test('every write tool of SPECS_MCP_TOOLS is gated', () => {
     // a proposal tool is the chat's alone (AGT-2.2): another client is never challenged for it, the tool answers forbidden
-    // nor for GRN-1.1's set_workflow_state, the chat's own client's alone (agent-only)
+    // nor for GRN-1.1's set_workflow_state and TST-5's file_bug, the chat's own client's alone (agent-only)
     for (const name of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(name), 'c')).toEqual(SPECS_MCP_CHAT_ONLY_TOOLS.includes(name) || SPECS_MCP_AGENT_ONLY_TOOLS.includes(name) ? [] : [name])
     expect(SPECS_MCP_WRITE_TOOLS).toEqual([
       'update_work_item_status',
@@ -58,7 +58,10 @@ describe('writeToolsCalled', () => {
       'propose_rename',
       'propose_move',
       'propose_delete',
+      'propose_test_cases',
       'set_workflow_state',
+      'file_bug',
+      'record_test_result',
       'submit_feedback',
     ])
   })
@@ -152,6 +155,9 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     // AGT-4.2: the chat's file tool is never another client's either, with or without a turn
     expect((await listed('client-1', undefined, 'read_chat_attachment', false)).forbidden.structuredContent?.code).toBe('forbidden')
     expect((await listed('client-1', undefined, 'read_chat_attachment', true)).forbidden.structuredContent?.code).toBe('forbidden')
+    // TST-5: nor the agent's bug
+    expect((await listed('client-1', undefined, 'file_bug', true)).forbidden.structuredContent?.code).toBe('forbidden')
+    expect((await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'file_bug', true)).forbidden.structuredContent?.code).toBe('forbidden')
     // AGT-2.2: a proposal tool is never another client's: tools/call answers forbidden
     const proposer = await listed('client-1', undefined, 'propose_delete', false)
     expect(proposer.forbidden.structuredContent?.code).toBe('forbidden')

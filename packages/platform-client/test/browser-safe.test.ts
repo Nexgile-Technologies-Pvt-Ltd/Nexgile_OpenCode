@@ -242,6 +242,80 @@
  * SPJ-1: Copy project's two routes and their schemas (the ten parts, the body, the copy record and its counts), which
  * the project home's dialog calls, add 1,256 bytes minified and 237 gzip (359,582 and 85,298 on Linux before them, with
  * AGT-3.1; 360,838 and 85,535 with them), past 352 KB by 390 bytes. The budgets are now 354 KB and 84 KB.
+ * TST-2.1 (2026-12-19): the `test_cases` proposal of an Ask the agent answer (its cases with their steps and criteria,
+ * `testCases` on an applied proposal, the `specs.agent_test_cases` flag), which the chat's Create drafts card shows,
+ * add 870 bytes minified and 344 gzip (measured on AGT-3.1's 359,582 and 85,298), within the budgets above.
+ *
+ * ACC-3.1 (2026-12-19): the project home's route and its answer (five needs-attention lists, the six prompt ids), which
+ * the project home page calls, add 1,823 bytes minified and 485 gzip (362,218 and 86,012 on Linux before them, with
+ * SPJ-1 and TST-2.1; 364,041 and 86,497 with them), past 354 KB by 1,545 bytes and 84 KB by 481. The budgets are now
+ * 356 KB and 85 KB.
+ *
+ * AUTO-1.3 (2026-12-19): the tools an `agent_prompt` action may name (`AGENT_PROMPT_READ_TOOL_NAMES` and
+ * `AGENT_PROMPT_WRITE_TOOL_NAMES`), which the automation editor's Tools table lists, add 515 bytes minified and 174
+ * gzip (364,041 and 86,497 on Linux before them, with ACC-3.1; 364,556 and 86,671 with them), past 356 KB by 12 bytes.
+ * The budgets are now 358 KB and 85 KB.
+ *
+ * SSK-2.2 (2026-12-19): a skill's `rules` on the Skills list (the six kinds of writing it may be tied to), the
+ * `rules_unknown` issue, the `rules_not_read` tool error and the `specs.skill_rules` flag, which the Skills tab and a
+ * skill's Writing rules section use, add 245 bytes minified and 99 gzip (372,647 and 87,935 on Linux before them, with
+ * EDT-8; 372,892 and 88,034 with them), past 364 KB by 156 bytes. The minified budget is now 366 KB.
+ *
+ * DOC-2.1 (2026-12-19): the feature tree's schemas and routes (`FeatureTree`, `MoveFeatureBody`, `FeaturePlace`,
+ * `specs.features.tree` and `specs.features.move`), the `tree_invalid` error, and `propose_move` of a feature document
+ * (`feature`, `before`, `after`), which the Features page and the chat's proposal card use, add 1,567 bytes minified
+ * and 363 gzip (372,892 and 88,034 on Linux before them, with SSK-2.2; 374,459 and 88,397 with them), past 86 KB by
+ * 333 bytes. The gzip budget is now 87 KB.
+ *
+ * ACC-4 (2026-12-19): the project home's getting-started checklist (`PROJECT_CHECKLIST_STEPS` and the home's
+ * `checklist`), which the home's checklist block reads, add 242 bytes minified and 103 gzip (374,459 and 88,397 on
+ * Linux before them, with DOC-2.1; 374,701 and 88,500 with them). `main` with TST-5.2 and EDT-2 measured 375,421 and
+ * 88,546 without them, past 366 KB by 637 bytes already; 375,663 and 88,657 with them. The minified budget is now
+ * 368 KB.
+ *
+ * AGT-6 (2026-12-19): the five routes of chats shared on work items and their schemas (the copy of a chat's messages,
+ * its summary, the share body), the `specs.agent_chat_sharing` flag and `read_shared_chats`'s input and output, which
+ * the chat's Share dialog and the item's Agent chats section call, add 2,444 bytes minified and 411 gzip (375,663 and
+ * 88,657 on Linux before them, with ACC-4; 378,107 and 89,068 with them), past 368 KB by 1,275 bytes. The minified
+ * budget is now 370 KB.
+ *
+ * AGT-5 (2026-12-19): a person's chat history (the chat's `unread`, `pinnedAt` and `archivedAt`, the list's `archived`,
+ * `UpdateAgentChatBody`, and the update, read and export routes), which the agent drawer's list, tabs and chat menu
+ * use, add 1,460 bytes minified and 289 gzip (378,107 and 89,068 on Linux before them, with AGT-6; 379,567 and 89,357
+ * with them), past 370 KB by 687 bytes and 87 KB gzip by 269. The budget is now 372 KB minified and 88 KB gzip.
+ * DOC-6 (2026-12-19): a feature's Connected tab (`FeatureConnected`, `FEATURE_CONNECTED_MAX`, the two enums and the
+ * `specs.features.connected` route), which the tab and its graph read, add 2,193 bytes minified and 202 gzip: 382,185
+ * and 89,667 on Linux with them (after AGT-5, TST-4.1 and AGT-1), past 372 KB by 1,257 bytes. The budget is now 374 KB
+ * minified; 88 KB gzip holds.
+ * TST-4.2 (2026-12-19): Run with agent's three routes and schemas (the start body, the agent run and its answer, the
+ * limits, statuses and error codes), its three error codes, the `specs.tests_agent` flag and `record_test_result`'s
+ * input and output, which TST-4.3's Run with agent dialog and progress read, add 2,473 bytes minified and 627 gzip
+ * (382,209 and 89,677 on Linux before them, after DOC-6, BRN-1.1 and SSK-3.3; 384,682 and 90,304 with them), past
+ * 374 KB by 1,706 bytes and 88 KB gzip by 192. The budget is now 376 KB minified and 89 KB gzip.
+ *
+ * AUTO-3 (2026-12-19): an automation's one to five triggers (`AutomationTriggers`, `triggers` on the automation and
+ * its create and edit bodies), Test (`testRecordTypeOf` with TST-6's Tests records, the test record shapes and the two
+ * routes), a run's `test`, a suggestion's `testRun` and the project home's `automationCalls`, which the automation
+ * editor, its Test section and the home's Needs attention use, add 2,758 bytes minified and 746 gzip (384,682 and
+ * 90,304 on Linux before them, with TST-4.2; 387,440 and 91,050 with them), past 376 KB by 2,416 bytes. The budget is
+ * now 379 KB minified; 89 KB gzip holds.
+ * AGT-7 (2026-12-19): the model of a chat (`AgentChatModelChoice` on a chat, its create and update bodies, an answer's
+ * `modelFallback`, `AgentModels` and the `specs.agentModels.list` route, the `specs.agent_chat_models` flag), which the
+ * question box's Model reads, add 697 bytes minified and 96 gzip (387,440 and 91,050 on Linux before them, with
+ * AUTO-3; 388,137 and 91,146 with them), past 379 KB by 41 bytes and 89 KB gzip by 10. The budget is now 380 KB
+ * minified and 90 KB gzip.
+ *
+ * AGT-8 (2026-12-19): web search (the organisation's `specs.agent_web_search` setting route and its body, the
+ * `specs.agent_web_search` flag, the `web` citation kind, and the `search_web` and `read_web_page` MCP tools), which
+ * the AI settings page and the answer's web chips use, add 578 bytes minified and 101 gzip (388,137 and 91,146 on
+ * Linux before them, with AGT-7; 388,715 and 91,247 with them). They fit in 380 KB and 90 KB, so the budget stays.
+ *
+ * KB-2 (2026-12-19): knowledge folders (`KnowledgeFolder` and its bodies, the six folder routes, the files' `folderId`
+ * and the hits' `folderPath`, the `specs.knowledge_folders` flag, `folder_not_empty`, the knowledge targets of the
+ * chat's proposals and `list_knowledge_folders`'s input and output), which the Knowledge page's folders and the chat's
+ * move proposals read, add 2,871 bytes minified and 447 gzip (measured on AGT-7: 388,137 and 91,146 before them,
+ * 391,008 and 91,593 with them): 391,623 and 91,722 on Linux with them after AGT-8 and GRN-3.1, past 380 KB by 2,503
+ * bytes. The budget is now 383 KB minified; 90 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -257,7 +331,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 354 * 1024, gzipBytes: 84 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 383 * 1024, gzipBytes: 90 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

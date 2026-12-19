@@ -1,0 +1,189 @@
+/**
+ * The project home (ACC-3 step 1): what waits for the person who opened a project, and the prompts the project's state
+ * suggests to start work with the agent.
+ *
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/home    specs.projects.home    specs.project.view (session)
+ *
+ * `needsAttention` holds one list per kind, each its count and its first {@link PROJECT_HOME_LIMITS.items} entries,
+ * with what the web needs for a link. Every list is read with the person's rights on the project:
+ * - `approvals`: open review requests of a phase (SPC-07) that ask this person, who may still approve it and has not;
+ * - `suggestions`: documents with pending suggestions of other people (SPC-04), for people who may decide them;
+ * - `comments`: documents with comment threads this person started, wrote in or was mentioned in that someone else
+ *   wrote in since they last opened them (SPC-05's unread mark);
+ * - `statusProposals`: open proposals of **Check against code** (SAG-08), for people who may change work items;
+ * - `blockedItems`: work items assigned to this person whose status is Blocked (SPC-10);
+ * - `automationCalls` (AUTO-3): calls of the project's automations that wait for a person (a tool set to Confirm,
+ *   AUTO-1.2), for the people who may decide them: the run's run-as person, and the project's Admins and Owners.
+ *
+ * `prompts` are the ids of {@link PROJECT_HOME_PROMPTS} that apply to the project now and that the person's role may
+ * act on, in that order; the web turns each into a chip that fills the agent's question box (nothing runs until the
+ * person sends it). Another organisation's project, or one the person cannot view, answers 404.
+ *
+ * `checklist` (ACC-4) holds the five steps of {@link PROJECT_CHECKLIST_STEPS}, in that order, each done or not from the
+ * project's state now; it is empty for people who may not create specs (viewers), who cannot act on it.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { SpecDocumentKindSchema } from './specs.ts'
+import { SpecPhaseSchema } from './specs-approvals.ts'
+
+export const PROJECT_HOME_LIMITS = {
+  /** Entries of each needs-attention list (the count says how many there are). */
+  items: 10,
+  /** Prompt chips at most. */
+  prompts: 6,
+  /** The newest specs whose traceability `uncovered_criteria` reads (each is a checks run, cached per revision). */
+  traceSpecs: 5,
+  /** The newest specs with approved requirements whose design `requirements_without_design` reads. */
+  designSpecs: 20,
+  /** The newest specs whose requirements (or bug report) the checklist's `first_feature` reads. */
+  featureSpecs: 20,
+} as const
+
+/**
+ * The prompt chips, in the order they show:
+ * - `write_product_overview`: none of the project's product or steering documents holds text of its own yet (a new
+ *   project, or only the starter documents with their headings and hints);
+ * - `first_spec`: the project has no spec;
+ * - `connect_repository`: no repository is connected (only for people who may connect one);
+ * - `items_without_phase`: the project has phases and open work items in none of them;
+ * - `requirements_without_design`: a spec whose requirements (or bug report) are approved has a design document with no
+ *   text of its own;
+ * - `uncovered_criteria`: one of the newest specs with tasks has acceptance criteria no task names (SPC-08's
+ *   traceability).
+ * The first, fourth, fifth and sixth need the rights to change what they are about (editors and up); `first_spec`
+ * needs `spec.create`.
+ */
+export const PROJECT_HOME_PROMPTS = ['write_product_overview', 'first_spec', 'connect_repository', 'items_without_phase', 'requirements_without_design', 'uncovered_criteria'] as const
+export type ProjectHomePrompt = (typeof PROJECT_HOME_PROMPTS)[number]
+export const ProjectHomePromptSchema = z.enum(PROJECT_HOME_PROMPTS)
+
+/** A document of an entry, with what its link needs (the same fields as an Ask the agent change's document). */
+const HomeDocumentFields = {
+  documentId: Id,
+  /** The spec, its slug and name; null for a project document (product, steering, system design, feature, skill). */
+  specId: Id.nullable(),
+  specSlug: z.string().max(200).nullable(),
+  specName: z.string().max(200).nullable(),
+  kind: SpecDocumentKindSchema,
+  /** A project document's name (its file); null for a spec's document. */
+  name: z.string().max(64).nullable(),
+  title: z.string().max(200),
+}
+
+export const ProjectHomeApproval = z.strictObject({
+  requestId: Id,
+  specId: Id,
+  specSlug: z.string().max(200),
+  specName: z.string().max(200),
+  phase: SpecPhaseSchema,
+  /** The phase's document (the link opens it). */
+  documentId: Id,
+  requestedAt: Timestamp,
+  /** Who asked; null when their account is gone. */
+  requestedByName: z.string().max(200).nullable(),
+})
+export type ProjectHomeApproval = z.infer<typeof ProjectHomeApproval>
+
+export const ProjectHomeSuggestions = z.strictObject({
+  ...HomeDocumentFields,
+  /** Pending suggestions of other people in the document. */
+  pending: z.number().int().min(1),
+  /** When the newest of them was made. */
+  latestAt: Timestamp,
+})
+export type ProjectHomeSuggestions = z.infer<typeof ProjectHomeSuggestions>
+
+export const ProjectHomeComments = z.strictObject({
+  ...HomeDocumentFields,
+  /** Threads of the person's with comments they have not seen. */
+  threads: z.number().int().min(1),
+  /** The thread with the newest unseen comment (the link opens it). */
+  threadId: Id,
+  latestAt: Timestamp,
+})
+export type ProjectHomeComments = z.infer<typeof ProjectHomeComments>
+
+export const ProjectHomeStatusProposal = z.strictObject({
+  proposalId: Id,
+  jobId: Id,
+  workItemId: Id,
+  /** The work item's key, such as `NEX-12`. */
+  key: z.string().max(40),
+  title: z.string().max(300),
+  /** `done`: the check found it done; `partial`: partly done (shown, never accepted). */
+  verdict: z.enum(['done', 'partial']),
+  createdAt: Timestamp,
+})
+export type ProjectHomeStatusProposal = z.infer<typeof ProjectHomeStatusProposal>
+
+/** AUTO-3: an automation's call that waits for this person's approval (the link opens its run). */
+export const ProjectHomeAutomationCall = z.strictObject({
+  callId: Id,
+  runId: Id,
+  automationId: Id,
+  automationName: z.string().max(200),
+  /** The Specs tool it waits to call (`suggest_spec_change`). */
+  tool: z.string().max(64),
+  /** The run is a Test run. */
+  test: z.boolean(),
+  createdAt: Timestamp,
+  /** When it stops waiting (`AUTOMATION_LIMITS.pendingCallDays` after it was made). */
+  expiresAt: Timestamp,
+})
+export type ProjectHomeAutomationCall = z.infer<typeof ProjectHomeAutomationCall>
+
+export const ProjectHomeBlockedItem = z.strictObject({
+  workItemId: Id,
+  key: z.string().max(40),
+  title: z.string().max(300),
+  /** Why it is blocked, as written (at most 2,000 characters). */
+  blockedReason: z.string().max(2000),
+  updatedAt: Timestamp,
+})
+export type ProjectHomeBlockedItem = z.infer<typeof ProjectHomeBlockedItem>
+
+/**
+ * ACC-4's getting-started steps, in the order they show:
+ * - `knowledge`: a knowledge file or note of the project is in (processing or ready);
+ * - `repository`: a repository is connected;
+ * - `first_feature`: a spec's requirements (or bug report) hold text of their own with no template placeholder left,
+ *   or are approved, or GRN-1's Get started workflow finished;
+ * - `work_items`: the project has a work item;
+ * - `coding_agent`: a coding agent's call of a Specs MCP tool on the project succeeded.
+ */
+export const PROJECT_CHECKLIST_STEPS = ['knowledge', 'repository', 'first_feature', 'work_items', 'coding_agent'] as const
+export type ProjectChecklistStep = (typeof PROJECT_CHECKLIST_STEPS)[number]
+
+export const ProjectChecklistItem = z.strictObject({ step: z.enum(PROJECT_CHECKLIST_STEPS), done: z.boolean() })
+export type ProjectChecklistItem = z.infer<typeof ProjectChecklistItem>
+
+const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
+
+export const ProjectHome = z.strictObject({
+  needsAttention: z.strictObject({
+    approvals: list(ProjectHomeApproval),
+    suggestions: list(ProjectHomeSuggestions),
+    comments: list(ProjectHomeComments),
+    statusProposals: list(ProjectHomeStatusProposal),
+    blockedItems: list(ProjectHomeBlockedItem),
+    automationCalls: list(ProjectHomeAutomationCall),
+  }),
+  prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
+  checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),
+})
+export type ProjectHome = z.infer<typeof ProjectHome>
+export type ProjectHomeKind = keyof ProjectHome['needsAttention']
+
+export const SPECS_HOME_ROUTES = {
+  'specs.projects.home': defineRoute({
+    id: 'specs.projects.home',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/home',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    response: ProjectHome,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

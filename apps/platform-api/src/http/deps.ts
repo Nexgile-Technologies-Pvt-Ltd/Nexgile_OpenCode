@@ -51,6 +51,7 @@ import { cookieNames } from '../modules/identity/cookie.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
 
 export interface AppDeps {
@@ -167,7 +168,8 @@ export interface AppDeps {
   legal: LegalGate
   /**
    * AUTO-2: the Recommended automations the API offers (the entries the app ships, and which of their skills ship);
-   * integration tests pass a catalogue of fixture entries.
+   * integration tests pass a catalogue of fixture entries. In development (AUTO-2.2) the entries of the JSON files in
+   * `infra/.data/dev-recommended-automations/` are offered too (automations/dev-recommended.ts).
    */
   recommendedAutomations: RecommendedCatalogue
 }
@@ -334,7 +336,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     billing,
     gitTokens,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
-    recommendedAutomations: overrides.recommendedAutomations ?? SHIPPED_CATALOGUE,
+    // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
+    recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),
     oauth,
     legal: overrides.legal ?? createLegalGate({ db, now }),
   }

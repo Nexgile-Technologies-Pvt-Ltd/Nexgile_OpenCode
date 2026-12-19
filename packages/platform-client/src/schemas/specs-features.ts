@@ -5,6 +5,9 @@
  * GET  /api/v1/orgs/:orgId/specs/:specId/features             specs.features.ofSpec      specs.document.read
  * PUT  /api/v1/orgs/:orgId/specs/:specId/features             specs.features.setForSpec  specs.document.edit (Editors and above)
  * GET  /api/v1/orgs/:orgId/documents/:documentId/changes      specs.features.changes     specs.document.read
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/features/tree  specs.features.tree  specs.document.read
+ * GET  /api/v1/orgs/:orgId/documents/:documentId/connected    specs.features.connected   specs.document.read
+ * PATCH /api/v1/orgs/:orgId/documents/:documentId/position     specs.features.move        specs.document.edit (Editors and above)
  *
  * PUT replaces the spec's features with the documents it names (at most {@link SPEC_FEATURE_LIMITS.perSpec}; the same
  * id twice counts once): each one a live feature document of the spec's project, else 404. New spec
@@ -16,11 +19,34 @@
  * DOC-1.2: when a spec is finished, the agent suggests the edits that bring each feature it changes up to date (an
  * agent job of kind `feature_update`, once per finish; a person can also start one, `specs.agentJobs.create`). Each
  * change says when the spec was finished and what that finish did to the feature (`update`).
+ *
+ * DOC-2.1: the features form a tree. A feature sits under another feature of its project (`parentId`, at most
+ * {@link FEATURE_TREE_MAX_DEPTH} levels) at an order key among its siblings (`position`, `@nexgile/spec-model/order-key`).
+ * The tree answers every live feature in its order (depth first, siblings by position), each with its level, the
+ * person's unread comment threads on it, and the live specs linked to it (open ones first). A move names the new
+ * parent (null: the top) and the sibling to go before or after (neither: last); it answers 409 `tree_invalid` with
+ * `details.reason` `cycle` (under itself or one of its own sub-features), `too_deep` (past
+ * {@link FEATURE_TREE_MAX_DEPTH} levels, `details.max`) or `not_sibling` (`before`/`after` is not a feature under that
+ * parent). A deleted feature's sub-features move up to its parent.
+ *
+ * DOC-6: what is connected to a feature, in groups: the specs that change it (open ones first), their design
+ * documents, the system design documents it links to or that link to it, its specs' work items with their status, its
+ * own code links with their status, the test cases that check its specs' criteria (TST-1), and the feedback themes it
+ * mentions or that are linked to its specs or their work items. Only what the person may read is in it: the test
+ * cases need `tests.read` and the Tests module on (`testCases: null` otherwise), the themes `feedback.read`
+ * (`themes: null`); a person with only a share of the feature gets 404, as for its links. Each group holds at most
+ * {@link FEATURE_CONNECTED_MAX} rows; `counts` has the whole numbers. 409 `conflict` (`not_feature`) for a document
+ * that is not a feature.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SpecTypeSchema, SpecWorkflow } from './specs.ts'
+import { DOCUMENT_LINK_STATUSES, DESIGN_DOC_LIMITS } from './specs-design-docs.ts'
+import { DESIGN_EXPORT_PATH_CHARS } from './specs-project-docs.ts'
+import { THEME_STATUSES } from './specs-feedback.ts'
+import { TEST_CASE_STATUSES } from './specs-tests.ts'
+import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
 /** The features of one spec, and a project's feature documents (`@nexgile/spec-model/features`; a test keeps them equal). */
 export const SPEC_FEATURE_LIMITS = { perSpec: 20, perProject: 200 } as const
@@ -108,7 +134,153 @@ export type FeatureChangeState = z.infer<typeof FeatureChangeStateSchema>
 export type FeatureUpdate = z.infer<typeof FeatureUpdate>
 export type FeatureUpdateState = z.infer<typeof FeatureUpdateStateSchema>
 
+/** DOC-2.1: the deepest a feature sits (a top-level feature is level 1). */
+export const FEATURE_TREE_MAX_DEPTH = 5
+/** DOC-2.1: most specs the tree lists under one feature (open ones first); `specCount` says how many there are. */
+export const FEATURE_TREE_SPECS_MAX = 50
+
+export const FEATURE_TREE_INVALID_REASONS = ['cycle', 'too_deep', 'not_sibling'] as const
+export type FeatureTreeInvalidReason = (typeof FEATURE_TREE_INVALID_REASONS)[number]
+
+/** A live spec linked to a feature, as the tree lists it. */
+export const FeatureTreeSpec = z.strictObject({
+  id: Id,
+  slug: z.string().max(64),
+  title: z.string().max(200),
+  type: SpecTypeSchema,
+  state: FeatureChangeStateSchema,
+  finishedAt: Timestamp.nullable(),
+  updatedAt: Timestamp,
+  /** Open comment threads on the spec's documents where someone else wrote since the person last opened them. */
+  unreadThreads: z.number().int().min(0),
+})
+
+export const FeatureTreeNode = z.strictObject({
+  id: Id,
+  name: z.string().max(64),
+  title: z.string().max(200),
+  /** The feature it sits under; null at the top (also for one whose parent is not live). */
+  parentId: Id.nullable(),
+  /** Its order key among its siblings. */
+  position: z.string().max(64),
+  /** 1 at the top, at most {@link FEATURE_TREE_MAX_DEPTH}. */
+  level: z.number().int().min(1).max(FEATURE_TREE_MAX_DEPTH),
+  updatedAt: Timestamp,
+  /** Open comment threads on the feature where someone else wrote since the person last opened them. */
+  unreadThreads: z.number().int().min(0),
+  /** The live specs linked to it: open ones first, then by title; at most {@link FEATURE_TREE_SPECS_MAX}. */
+  specs: z.array(FeatureTreeSpec).max(FEATURE_TREE_SPECS_MAX),
+  specCount: z.number().int().min(0),
+})
+
+export const FeatureTree = z.strictObject({
+  /** Every live feature of the project, depth first, siblings by position. */
+  items: z.array(FeatureTreeNode).max(SPEC_FEATURE_LIMITS.perProject * 2),
+})
+
+/** Where a feature goes: under `parentId` (null: the top), before or after a sibling there (neither: last). */
+export const MoveFeatureBody = z
+  .strictObject({
+    parentId: Id.nullable(),
+    before: Id.optional(),
+    after: Id.optional(),
+  })
+  .refine((b) => b.before === undefined || b.after === undefined, { message: 'give at most one of before and after' })
+
+/** A feature's place after a move. */
+export const FeaturePlace = z.strictObject({
+  id: Id,
+  parentId: Id.nullable(),
+  position: z.string().max(64),
+  level: z.number().int().min(1).max(FEATURE_TREE_MAX_DEPTH),
+})
+
+export type FeatureTreeSpec = z.infer<typeof FeatureTreeSpec>
+export type FeatureTreeNode = z.infer<typeof FeatureTreeNode>
+export type FeatureTree = z.infer<typeof FeatureTree>
+export type MoveFeatureBody = z.infer<typeof MoveFeatureBody>
+export type FeaturePlace = z.infer<typeof FeaturePlace>
+
+/** DOC-6: most rows of each group of a feature's Connected tab (`counts` says how many there are). */
+export const FEATURE_CONNECTED_MAX = { specs: 100, designs: 100, systemDesigns: 100, workItems: 500, codeLinks: 200, testCases: 200, themes: 100 } as const
+
+/** How a system design document is connected to the feature: the feature links to it, it links to the feature, or both. */
+export const CONNECTED_DIRECTIONS = ['to', 'from', 'both'] as const
+/** How a feedback theme is connected: the feature's text mentions it, or it is linked to one of its specs or their work items. */
+export const CONNECTED_THEME_VIA = ['mention', 'spec', 'work_item'] as const
+
+export const FeatureConnected = z.strictObject({
+  feature: z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(200) }),
+  /** The live specs that change it: open ones first, then by title. */
+  specs: z
+    .array(
+      z.strictObject({
+        id: Id,
+        slug: z.string().max(64),
+        title: z.string().max(200),
+        type: SpecTypeSchema,
+        state: FeatureChangeStateSchema,
+        finishedAt: Timestamp.nullable(),
+        workItems: z.strictObject({ total: z.number().int().min(0), done: z.number().int().min(0), canceled: z.number().int().min(0) }),
+      }),
+    )
+    .max(FEATURE_CONNECTED_MAX.specs),
+  /** Those specs' design documents, in the order of the specs. */
+  designs: z.array(z.strictObject({ documentId: Id, specId: Id, specSlug: z.string().max(64), specTitle: z.string().max(200), title: z.string().max(200) })).max(FEATURE_CONNECTED_MAX.designs),
+  /** The project's system design documents the feature links to or that link to it, by title. */
+  systemDesigns: z.array(z.strictObject({ documentId: Id, name: z.string().max(64), title: z.string().max(200), direction: z.enum(CONNECTED_DIRECTIONS) })).max(FEATURE_CONNECTED_MAX.systemDesigns),
+  /** The live work items of its specs, by spec (as `specs`) and number. */
+  workItems: z
+    .array(
+      z.strictObject({
+        id: Id,
+        key: z.string().max(16),
+        title: z.string().max(1200),
+        /** The status's category; `statusName` is the project's own name for it (null: the built-in one). */
+        status: z.enum(WORK_ITEM_STATUSES),
+        statusName: z.string().max(40).nullable(),
+        specId: Id,
+      }),
+    )
+    .max(FEATURE_CONNECTED_MAX.workItems),
+  /** The feature's own links into the code, in the order of its text, with the status of their last check. */
+  codeLinks: z
+    .array(
+      z.strictObject({
+        id: Id,
+        href: z.string().min(1).max(DESIGN_DOC_LIMITS.hrefChars),
+        targetPath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
+        lineFrom: z.number().int().min(1).nullable(),
+        lineTo: z.number().int().min(1).nullable(),
+        status: z.enum(DOCUMENT_LINK_STATUSES),
+      }),
+    )
+    .max(FEATURE_CONNECTED_MAX.codeLinks),
+  /** The live test cases linked to its specs' criteria, by number; null when the person may not read tests here or Tests are off. */
+  testCases: z
+    .array(z.strictObject({ id: Id, number: z.number().int().min(1), title: z.string().max(1200), status: z.enum(TEST_CASE_STATUSES), criteria: z.array(z.string().max(32)).max(50) }))
+    .max(FEATURE_CONNECTED_MAX.testCases)
+    .nullable(),
+  /** The feedback themes it mentions or that are linked to its specs or their work items, by number; null without `feedback.read`. */
+  themes: z
+    .array(z.strictObject({ id: Id, number: z.number().int().min(1), title: z.string().max(200), status: z.enum(THEME_STATUSES), via: z.array(z.enum(CONNECTED_THEME_VIA)).min(1).max(3) }))
+    .max(FEATURE_CONNECTED_MAX.themes)
+    .nullable(),
+  /** How many there are of each (a group past its most lists the first ones). */
+  counts: z.strictObject({
+    specs: z.number().int().min(0),
+    designs: z.number().int().min(0),
+    systemDesigns: z.number().int().min(0),
+    workItems: z.number().int().min(0),
+    codeLinks: z.number().int().min(0),
+    testCases: z.number().int().min(0).nullable(),
+    themes: z.number().int().min(0).nullable(),
+  }),
+})
+export type FeatureConnected = z.infer<typeof FeatureConnected>
+
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 
 export const SPECS_FEATURE_ROUTES = {
@@ -137,6 +309,34 @@ export const SPECS_FEATURE_ROUTES = {
     path: '/api/v1/orgs/:orgId/documents/:documentId/changes',
     params: DocumentParams,
     response: FeatureChangeList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.features.tree': defineRoute({
+    id: 'specs.features.tree',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/features/tree',
+    params: ProjectParams,
+    response: FeatureTree,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.features.connected': defineRoute({
+    id: 'specs.features.connected',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/connected',
+    params: DocumentParams,
+    response: FeatureConnected,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.features.move': defineRoute({
+    id: 'specs.features.move',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/position',
+    params: DocumentParams,
+    body: MoveFeatureBody,
+    response: FeaturePlace,
     auth: 'session',
     scope: 'org',
   }),

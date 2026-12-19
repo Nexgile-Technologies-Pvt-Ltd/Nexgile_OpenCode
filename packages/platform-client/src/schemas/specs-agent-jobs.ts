@@ -104,6 +104,8 @@ export const AGENT_JOB_LIMITS = {
   sourcePassageBytes: SUGGESTION_LIMITS.textBytes,
   /** GRN-6.1: characters of a source's name as the job's answer gives it (a document's title, › and its heading). */
   sourceLabelChars: 700,
+  /** GRN-6.2: the guesses one Draft or Refine leaves as comments (`SPEC_AGENT_GUESSES_MAX`). */
+  guessesMax: 10,
 } as const
 
 /**
@@ -240,6 +242,8 @@ export const AgentJob = z.strictObject({
   suggestionCount: z.number().int().min(0),
   /** Changes not suggested: the text changed while the agent worked, outside the selection, or not placeable. */
   skippedCount: z.number().int().min(0),
+  /** GRN-6.2: the comment threads a draft or refine left on passages where the agent had to guess. */
+  guessCount: z.number().int().min(0),
   /** One of `AGENT_JOB_ERRORS` for `failed`, `canceled` and `refused`. */
   errorCode: z.string().max(40).nullable(),
   /** A short code (a limit key, the runner's or provider's code); never text from the model or a document. */

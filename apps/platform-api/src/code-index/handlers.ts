@@ -10,8 +10,9 @@
  *
  * The status: while the workspace runs, platform-api asks the runner (`codebaseIndex:status`, acting for the caller,
  * `wake: false`, 5 s), keeps each repository's answer on its row, and answers it; otherwise, or when the runner does
- * not answer in time, it answers what it kept with `cached: true`. Rows are read in a short transaction of their own,
- * never held open while the runner is asked. Limit 60 a minute per person; not audited (a read).
+ * not answer in time, it answers what it kept with `cached: true` (status.ts, shared with BRN-1.1's MCP tool
+ * `get_code_index_status`). Rows are read in a short transaction of their own, never held open while the runner is
+ * asked. Limit 60 a minute per person; not audited (a read).
  *
  * A rebuild: 409 `workspace_not_running` unless the workspace runs, 404 for a repository the workspace does not
  * check out, else the audit row `code_index.rebuild_requested` and a `code_index.refresh` job with `full: true` in
@@ -21,8 +22,6 @@
 import type { ROUTES } from '@nexgile/platform-client'
 import type { CodeIndexRepository } from '@nexgile/platform-client'
 import { createJobQueue } from '@nexgile/db'
-import type { CodeIndexRepoStatus } from '@nexgile/shared/protocol'
-import { RunnerCallError } from '../modules/runners/call-runner.ts'
 import { allowed } from '../modules/runners/handlers.ts'
 import { workspaceView } from '../modules/runners/store.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
@@ -31,9 +30,10 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { WithStatus } from '../http/bind-routes.ts'
-import { callCodeIndex, codeIndexEnvOf, STATUS_TIMEOUT_MS } from './env.ts'
+import { codeIndexEnvOf } from './env.ts'
 import { REFRESH_JOB, REFRESH_MAX_ATTEMPTS } from './push-events.ts'
-import { indexRows, keepStatus, keptStatus, type IndexRow } from './store.ts'
+import { freshIndexRows } from './status.ts'
+import { indexRows, type IndexRow } from './store.ts'
 
 type Routes = typeof ROUTES
 
@@ -96,32 +96,8 @@ export function codeIndexHandlers(deps: AppDeps): {
           { userId, name: 'code_index.status_read' },
         )
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        if (!seen.running || seen.rows.length === 0) return { repositories: seen.rows.map(repositoryJson), cached: seen.running ? false : true }
-        let statuses: CodeIndexRepoStatus[]
-        try {
-          const answer = await callCodeIndex<CodeIndexRepoStatus[]>(codeIndexEnvOf(deps), { orgId: params.orgId, workspaceId: params.workspaceId }, 'codebaseIndex:status', [], {
-            timeoutMs: STATUS_TIMEOUT_MS,
-            actingFor: { userId },
-          })
-          statuses = Array.isArray(answer) ? answer : []
-        } catch (err) {
-          if (!(err instanceof RunnerCallError)) throw err
-          ctx.log.info('The runner did not answer the code index status: the kept one is answered', { event: 'code_index.status_cached', reason: err.reason })
-          return { repositories: seen.rows.map(repositoryJson), cached: true }
-        }
-        const at = new Date(deps.now())
-        const rows = await deps.db.withOrg(
-          params.orgId,
-          async (tx) => {
-            for (const row of seen.rows) {
-              const s = statuses.find((x) => typeof x?.repository === 'string' && x.repository.toLowerCase() === row.fullName.toLowerCase())
-              if (s) await keepStatus(tx, params.workspaceId, row.repositoryId, keptStatus(s), at, { clearPending: false })
-            }
-            return (await indexRows(tx, params.workspaceId)).filter((r) => !r.removed)
-          },
-          { userId, name: 'code_index.status_keep' },
-        )
-        return { repositories: rows.map(repositoryJson), cached: false }
+        const fresh = await freshIndexRows(codeIndexEnvOf(deps), ctx.log, { orgId: params.orgId, workspaceId: params.workspaceId, userId }, seen)
+        return { repositories: fresh.rows.map(repositoryJson), cached: fresh.cached }
       },
     },
 

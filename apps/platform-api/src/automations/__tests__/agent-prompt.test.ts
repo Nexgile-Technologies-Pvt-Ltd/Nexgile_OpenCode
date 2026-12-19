@@ -1,10 +1,10 @@
 /**
  * AUTO-1.1 without a database (agent-prompt.ts, and the `agent_prompt` parts of rules.ts and the action's schema): the
  * tools a policy may name and their defaults, the tools a run uses for each role, the writes a role may not set to
- * Allow, the run's first message, and how a run ends with its answer.
+ * Allow, the run's first message, and how a run ends with its answer. AUTO-1.3: the web app's copy of the tool names.
  */
 import { describe, expect, test } from 'bun:test'
-import { AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
+import { AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
 import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../mcp/client-tools.ts'
 import { agentTurnEnd, triggerContextOf, triggerDocumentOf } from '../actions/run.ts'
 import {
@@ -48,10 +48,18 @@ describe('the tools of an agent_prompt action', () => {
     }
   })
 
-  test("the chat's proposal tools (AGT-2.2) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
-    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete'] as const
-    expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'set_workflow_state'])
-    for (const t of proposals) expect(AGENT_PROMPT_TOOLS).not.toContain(t)
+  test("AUTO-1.3: the web app's lists (platform-client) are these, in the same order", () => {
+    expect<string[]>([...AGENT_PROMPT_READ_TOOL_NAMES]).toEqual([...AGENT_PROMPT_READ_TOOLS])
+    expect<string[]>([...AGENT_PROMPT_WRITE_TOOL_NAMES]).toEqual([...AGENT_PROMPT_WRITE_TOOLS])
+  })
+
+  test("the chat's proposal tools (AGT-2.2, TST-2) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
+    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases'] as const
+    // GRN-1.1's workflow progress and TST-5's file_bug (the test agent's, in a person's chat) are not an automation's either
+    expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'set_workflow_state', 'file_bug'])
+    for (const t of [...proposals, 'file_bug']) expect(AGENT_PROMPT_TOOLS).not.toContain(t)
+    expect(unknownAgentTools({ file_bug: 'allow' })).toEqual(['file_bug'])
+    for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'file_bug')).toBe(false)
     // a policy that names one is refused at save as an unknown tool, and a run never gets one
     expect(unknownAgentTools({ propose_document: 'allow', propose_delete: 'deny', add_comment: 'allow' })).toEqual(['propose_document', 'propose_delete'])
     for (const role of [...SPECS_ROLES, null]) for (const t of proposals) expect(Object.hasOwn(effectiveAgentTools(action(), role), t)).toBe(false)
@@ -153,6 +161,31 @@ describe('the first message of a run', () => {
     triggerSummary: {} as Record<string, string | number | boolean | null>,
     tools: effectiveAgentTools(action({ comment_on_document: 'allow', add_comment: 'deny' }), 'editor'),
   }
+
+  test("TST-6: a Tests trigger names the case, run, bug and execution by id and key, and a run's counts", () => {
+    const bug = agentPromptMessage({
+      ...base,
+      triggerSummary: {
+        type: 'bug_reported',
+        objectType: 'test_bug',
+        objectId: '0190a1b2-0000-7000-8000-0000000000b1',
+        bugId: '0190a1b2-0000-7000-8000-0000000000b1',
+        bug: 'BUG-3',
+        bugNumber: 3,
+        testRunId: '0190a1b2-0000-7000-8000-0000000000a1',
+        executionId: '0190a1b2-0000-7000-8000-0000000000e1',
+        caseId: '0190a1b2-0000-7000-8000-0000000000c1',
+        runId: '0190a1b2-0000-7000-8000-0000000000ff',
+      },
+    })
+    expect(bug).toContain(
+      'What started this run: type: bug_reported, objectType: test_bug, objectId: 0190a1b2-0000-7000-8000-0000000000b1, caseId: 0190a1b2-0000-7000-8000-0000000000c1, testRunId: 0190a1b2-0000-7000-8000-0000000000a1, executionId: 0190a1b2-0000-7000-8000-0000000000e1, bugId: 0190a1b2-0000-7000-8000-0000000000b1, bug: BUG-3.',
+    )
+    const run = agentPromptMessage({ ...base, triggerSummary: { type: 'test_run_completed', testRunId: '0190a1b2-0000-7000-8000-0000000000a1', pass: 7, fail: 2, blocked: 0, skipped: 0, invalid: 0, untested: 1 } })
+    expect(run).toContain('What started this run: type: test_run_completed, testRunId: 0190a1b2-0000-7000-8000-0000000000a1, pass: 7, fail: 2, blocked: 0, skipped: 0, invalid: 0, untested: 1.')
+    const edited = agentPromptMessage({ ...base, triggerSummary: { type: 'test_case_edited', caseId: '0190a1b2-0000-7000-8000-0000000000c1', case: 'TC-12', caseNumber: 12, lastEditAt: '2026-12-19T10:00:00.000Z' } })
+    expect(edited).toContain('What started this run: type: test_case_edited, caseId: 0190a1b2-0000-7000-8000-0000000000c1, case: TC-12.')
+  })
 
   test('what the automation is, the instructions, what fired it (ids and codes only), the tools it may not call and that wait for a person', () => {
     const text = agentPromptMessage({

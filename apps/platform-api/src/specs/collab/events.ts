@@ -15,7 +15,8 @@
  *   person cannot see (the route's `specs.document.read`, which every role that views a project has). KB-3: the
  *   organisation's knowledge project streams too, to every member (they all read its notes).
  * - Each read checks the person's access again: a stream whose person lost the project ends, and events of documents
- *   they cannot read (a deleted spec's) are left out.
+ *   they cannot read (a deleted spec's) are left out, apart from the delete of a project's own document (a feature,
+ *   product or design document), which everyone who reads the project could read (DOC-2.2: open trees drop it).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
@@ -25,6 +26,8 @@ import { SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
 
 export const EVENTS_POLL_MS = 5000
+/** The activity verbs of a project document's delete, which pass although the document can no longer be read. */
+const PROJECT_DOCUMENT_DELETES: ReadonlySet<string> = new Set(['specs.project_document.deleted', 'specs.design_document.deleted'])
 export const EVENTS_HEARTBEAT_MS = 25_000
 const BATCH = 200
 const utf8 = new TextEncoder()
@@ -265,7 +268,18 @@ export class ProjectEventStreams {
         for (const r of rows) {
           if (r.documentId && !readable.has(r.documentId)) readable.set(r.documentId, (await documentAccess(tx, { userId: stream.userId }, r.documentId)) !== 'none')
         }
-        return { rows, readable }
+        // DOC-2.2: the delete of a project's own document (a feature, product or design document, read by everyone
+        // who reads the project) still reaches its pages, so an open feature tree drops it at once; that document's
+        // other rows stay left out
+        const deletes = new Set<string>()
+        for (const r of rows) {
+          if (!r.documentId || readable.get(r.documentId) || !PROJECT_DOCUMENT_DELETES.has(r.verb)) continue
+          const [gone] = await tx.named('specs.events.project_document_deleted')<{ id: string }>`
+            select id from spec_documents
+            where org_id = ${tx.orgId} and id = ${r.documentId} and project_id = ${stream.projectId} and spec_id is null and deleted_at is not null`
+          if (gone) deletes.add(r.id)
+        }
+        return { rows, readable, deletes }
       },
       { name: 'specs.events.read' },
     )
@@ -277,7 +291,7 @@ export class ProjectEventStreams {
     }
     for (const r of out.rows) {
       stream.last = BigInt(r.id)
-      if (r.documentId && !out.readable.get(r.documentId)) continue
+      if (r.documentId && !out.readable.get(r.documentId) && !out.deletes.has(r.id)) continue
       stream.send(sseMessage(toProjectEvent(r)))
     }
     return out.rows.length === BATCH

@@ -223,6 +223,10 @@ describe('the import plan', () => {
     expect(text).toContain('Not imported (a skill deleted here in the last 30 days still holds this name)')
     expect(text).toContain('Not imported (larger than 512 KB)')
     expect(refusalKey(file())).toBeNull()
+    // DOC-1.3: a feature's own limit and name
+    expect(en(refusalKey(file({ status: 'refused', reason: 'too_large', kind: 'feature' }))!)).toBe('larger than 256 KB, the most a feature can hold')
+    expect(en(refusalKey(file({ status: 'refused', reason: 'name_reserved', kind: 'feature' }))!)).toBe('a feature deleted here in the last 30 days still holds this name')
+    expect(en(refusalKey(file({ status: 'refused', reason: 'invalid_name', kind: 'feature' }))!)).toBe('a name the layout does not allow')
     for (const reason of SPEC_IMPORT_REFUSALS) expect(en(refusalKey(file({ status: 'refused', reason }))!)).not.toBe(refusalKey(file({ status: 'refused', reason })))
   })
 })

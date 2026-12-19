@@ -11,19 +11,28 @@
  * as the desktop reads it), other keys and comments removed. The editor never lets the front matter be typed into, so
  * this is how such a skill is fixed in the browser. In Suggesting the fields are read only, and so they are for anyone
  * who may not edit the document.
+ *
+ * SSK-2.2: **Writing rules** says which kinds of writing the skill is tied to (its `rules` line; a writing-rules skill
+ * without one is tied to its own kind, which the Skills list says), and **Change writing rules** opens a dialog with a
+ * checkbox for each kind, whose Save writes the `rules` line (`setSkillFrontMatterRules`, `rules: []` for none). Before
+ * the Specs agent writes a kind in an answer or a job, it reads every skill tied to it as it is now. Replace with new
+ * front matter keeps the rules that could be read.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { frontMatterOfDoc } from '@nexgile/spec-editor'
-import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, setSkillFrontMatterFields, setSkillFrontMatterName, SKILL_CATEGORIES, skillFrontMatterText, SkillFrontMatterInvalid, skillIssues, type SkillCategory } from '@nexgile/spec-model/skills'
-import { formatNumber } from '../../format'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { SKILL_RULE_ACTIONS, type SkillRuleActionName } from '@nexgile/platform-client'
+import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, setSkillFrontMatterFields, setSkillFrontMatterName, setSkillFrontMatterRules, SKILL_CATEGORIES, skillFrontMatterText, SkillFrontMatterInvalid, skillIssues, type SkillCategory } from '@nexgile/spec-model/skills'
+import { formatList, formatNumber } from '../../format'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { writeFrontMatterText } from '../product-docs/front-matter-guard'
 import { ACCESS_KEYS, panelAccess } from '../product-docs/panel-model'
-import { SKILL_CATEGORY_KEYS } from './skills-model'
+import { rulesInOrder, rulesToWrite, SKILL_CATEGORY_KEYS, SKILL_RULE_KEYS } from './skills-model'
 
 /** The document's front matter text, read again after every change of the document (only the first node is read). */
 function useFrontMatterText(editor: Editor | null): string | null {
@@ -42,6 +51,30 @@ function useFrontMatterText(editor: Editor | null): string | null {
   return raw
 }
 
+/**
+ * SSK-2.2: what a skill without a `rules` line is tied to, as the Skills list says (a writing-rules skill: its own
+ * kind; any other: none). Read only while `wanted`; none on a document shared with the person, or when the list fails.
+ */
+function useDefaultRules(ctx: Pick<SpecDocumentContext, 'orgId' | 'projectId' | 'documentId' | 'shared'>, wanted: boolean): readonly SkillRuleActionName[] {
+  const [rules, setRules] = useState<readonly SkillRuleActionName[]>([])
+  const { orgId, projectId, documentId, shared } = ctx
+  useEffect(() => {
+    setRules([])
+    if (!wanted || shared) return
+    let live = true
+    platform
+      .call('specs.skills.list', { params: { orgId, projectId } })
+      .then((list) => {
+        if (live) setRules(list.items.find((skill) => skill.id === documentId)?.rules ?? [])
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [wanted, shared, orgId, projectId, documentId])
+  return rules
+}
+
 const FIELD = 'w-full rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 
 export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
@@ -56,6 +89,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
   const [description, setDescription] = useState(fm.description ?? '')
   const typing = useRef(false)
   const [failure, setFailure] = useState<string | null>(null)
+  const [rulesOpen, setRulesOpen] = useState(false)
 
   // someone else's change (or an undo) shows at once, unless the person is typing the description
   useEffect(() => {
@@ -66,28 +100,49 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
   const editable = fm.problem === null
   const canEdit = access === 'edit' && editor !== null && editable
 
+  // whether the change was written (a failure is said in the panel, and in the Writing rules dialog while it is open)
   const write = useCallback(
-    (next: { description: string; category: SkillCategory } | { name: string } | { replace: { name: string; description: string; category: SkillCategory } }) => {
-      if (!editor || editor.isDestroyed) return
+    (
+      next:
+        | { description: string; category: SkillCategory }
+        | { name: string }
+        | { rules: SkillRuleActionName[] }
+        | { replace: { name: string; description: string; category: SkillCategory; rules: readonly SkillRuleActionName[] | null } },
+    ): boolean => {
+      if (!editor || editor.isDestroyed) return false
       if (!editor.isEditable) {
         setFailure('specs.productDocs.frontMatter.notReady')
-        return
+        return false
       }
       try {
         const raw = frontMatterOfDoc(editor.state.doc)
-        writeFrontMatterText(editor, 'replace' in next ? skillFrontMatterText(next.replace) : 'name' in next ? setSkillFrontMatterName(raw, next.name) : setSkillFrontMatterFields(raw, next))
+        writeFrontMatterText(
+          editor,
+          'replace' in next
+            ? skillFrontMatterText(next.replace)
+            : 'name' in next
+              ? setSkillFrontMatterName(raw, next.name)
+              : 'rules' in next
+                ? setSkillFrontMatterRules(raw, next.rules)
+                : setSkillFrontMatterFields(raw, next),
+        )
         setFailure(null)
+        return true
       } catch (error) {
         if (error instanceof SkillFrontMatterInvalid) {
           setFailure('specs.skills.panel.notEditable')
-          return
+          return false
         }
         reportEditorProblem(error, 'panel', 'skill')
         setFailure('specs.productDocs.frontMatter.failed')
+        return false
       }
     },
     [editor],
   )
+  const defaults = useDefaultRules(ctx, editable && fm.rules === null)
+  const rules: readonly SkillRuleActionName[] = fm.rules ?? defaults
+  const byDefault = fm.rules === null && defaults.length > 0
 
   const chars = [...description].length
   const descriptionError = issues.includes('description_required') ? t('specs.skills.checks.descriptionRequired') : issues.includes('description_too_long') ? t('specs.skills.checks.descriptionTooLong', { max: formatNumber(MAX_SKILL_DESCRIPTION_CHARS, { locale }) }) : null
@@ -104,7 +159,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
               <p className="text-foreground/70">{t('specs.skills.panel.replaceHint')}</p>
               <SecondaryButton
                 className="self-start"
-                onClick={() => write({ replace: { name: (ctx.name ?? fm.name)!, description: fm.description ?? '', category: fm.category } })}
+                onClick={() => write({ replace: { name: (ctx.name ?? fm.name)!, description: fm.description ?? '', category: fm.category, rules: fm.rules } })}
                 data-skill-replace=""
               >
                 {t('specs.skills.panel.replace')}
@@ -180,6 +235,89 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
           {descriptionError && <p id={`${id}-description-error`} className="text-destructive" data-skill-issue={issues.find(i => i.startsWith('description'))}>{descriptionError}</p>}
         </div>
       </fieldset>
+      <section aria-labelledby={`${id}-rules`} className="flex flex-col gap-1" data-skill-rules={rules.join(' ')} data-skill-rules-default={byDefault ? '' : undefined}>
+        <h3 id={`${id}-rules`} className="font-medium">{t('specs.skills.rules.title')}</h3>
+        <p className="text-foreground/60">{t('specs.skills.rules.hint')}</p>
+        <p data-skill-rules-text="">
+          {rules.length === 0
+            ? t('specs.skills.rules.none')
+            : t(byDefault ? 'specs.skills.rules.byDefault' : 'specs.skills.rules.tied', { kinds: formatList(rules.map(action => t(SKILL_RULE_KEYS[action].label)), { locale }) })}
+        </p>
+        {(fm.unknownRules?.length ?? 0) > 0 && (
+          <p className="text-destructive" data-skill-issue="rules_unknown">{t('specs.skills.rules.unknown', { values: formatList(fm.unknownRules ?? [], { locale }) })}</p>
+        )}
+        {canEdit && (
+          <SecondaryButton className="self-start" onClick={() => setRulesOpen(true)} data-skill-rules-open="">
+            {t('specs.skills.rules.change')}
+          </SecondaryButton>
+        )}
+      </section>
+      {rulesOpen && canEdit && (
+        <SkillRulesDialog
+          current={rules}
+          failure={failure}
+          onClose={() => setRulesOpen(false)}
+          onSave={next => {
+            if (!rulesToWrite(next, rules, fm.unknownRules) || write({ rules: next })) setRulesOpen(false)
+          }}
+        />
+      )}
     </section>
+  )
+}
+
+/** SSK-2.2: the Writing rules dialog: a checkbox for each kind of writing; Save writes the chosen ones (none: `rules: []`). */
+function SkillRulesDialog({ current, failure, onClose, onSave }: { current: readonly SkillRuleActionName[]; failure: string | null; onClose(): void; onSave(rules: SkillRuleActionName[]): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [chosen, setChosen] = useState<ReadonlySet<SkillRuleActionName>>(() => new Set(current))
+  const toggle = (action: SkillRuleActionName, on: boolean) =>
+    setChosen(before => {
+      const next = new Set(before)
+      if (on) next.add(action)
+      else next.delete(action)
+      return next
+    })
+  return (
+    <SettingsDialog
+      name="skill-rules"
+      title={t('specs.skills.rules.dialogTitle')}
+      description={t('specs.skills.rules.dialogIntro')}
+      onClose={onClose}
+      onSubmit={() => onSave(rulesInOrder(chosen))}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" data-skill-rules-save="">{t('specs.skills.rules.save')}</PrimaryButton>
+        </>
+      }
+    >
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-label-sm font-medium">{t('specs.skills.rules.legend')}</legend>
+        {SKILL_RULE_ACTIONS.map((action, i) => (
+          <div key={action} className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              id={`${id}-${action}`}
+              className="mt-1"
+              autoFocus={i === 0}
+              checked={chosen.has(action)}
+              aria-describedby={`${id}-${action}-hint`}
+              onChange={event => toggle(action, event.target.checked)}
+              data-skill-rule={action}
+            />
+            <div className="flex flex-col">
+              <label htmlFor={`${id}-${action}`} className="text-label-sm">{t(SKILL_RULE_KEYS[action].label)}</label>
+              <span id={`${id}-${action}-hint`} className="text-label-sm text-foreground/60">{t(SKILL_RULE_KEYS[action].hint)}</span>
+            </div>
+          </div>
+        ))}
+      </fieldset>
+      {failure && (
+        <div data-skill-rules-failure={failure}>
+          <Notice>{t(failure)}</Notice>
+        </div>
+      )}
+    </SettingsDialog>
   )
 }

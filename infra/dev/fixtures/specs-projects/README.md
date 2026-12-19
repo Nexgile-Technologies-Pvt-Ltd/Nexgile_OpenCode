@@ -1,0 +1,38 @@
+# Fixture Specs projects (SSK-3.2)
+
+Four small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
+`apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
+They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those.
+
+- `greenfield-pantry/`: **Pantry planner** (`PAN`), a product idea with no code: its product document and three
+  knowledge notes (interviews, competitors, open questions). No spec yet.
+- `brownfield-hello/`: **Hello world** (`NEX`), the fake GitHub's `hello-world` repository connected: product and
+  steering documents (`tech` says the tests run with `bun test`), the spec `greeting` with its requirements, design and
+  tasks, and a knowledge note on releases.
+- `greenfield-lockout/`: **Sign-in** (`NEX`, no repository), for **Draft test cases** (TST-2.2): the spec
+  `lockout`, whose requirements hold five criteria (one not testable as written) and a paragraph that tries to
+  instruct the agent, and one Active test case, `TC-1`, that checks `lockout:2.1`.
+- `greenfield-invites/`: **Team workspace** (`INV`, no repository), for **Quick requirements Q&A** (GRN-3.1): its
+  product document (Admins run membership; access is personal; links expire within a week) and the spec
+  `invitations`, whose requirements leave three decisions open: how long an invitation link stays valid (an open
+  question in the introduction), what happens when the teammate signs in with another address (criterion 2.3 says
+  "to decide"), and who may invite (asked only in a teammate's comment on criterion 1.1).
+
+## Layout
+
+- `project.json`: `name`, `key`, `description`, `kind` (`greenfield` or `brownfield`) and, for a brownfield project,
+  `repository` (a folder of `infra/dev/fixtures/` the fake GitHub serves).
+- `product/<name>.md` and `steering/<name>.md`: the project's product and steering documents; the title is the first
+  `# ` heading.
+- `specs/<slug>/spec.json` (`name`, `type`: `feature` or `bugfix`) and its `requirements.md`, `design.md`, `tasks.md`
+  (or `bugfix.md`).
+- `knowledge/<name>.md`: a knowledge note; its name is the file's name without `.md`.
+- `specs/<slug>/comments.json`: open comment threads on the spec's documents, each with `document` (its kind),
+  `author` (a name), `body` and, for a comment on a passage, `quote` (text found once in that document).
+- `tests/cases.json`: test cases, each with `key` (`TC-1`), `title`, `status` (`draft`, `active` or `deprecated`),
+  `criteria` (`<spec slug>:<criterion id>`) and `steps` (`action` and `expected`).
+
+Every new project also has the shipped built-in skills (SSK-3's catalogue and SSK-2's writing rules): the harness adds
+them as the project's copies, so a fixture never lists them. Keep the text short and plain: each skill's rubric
+(`packages/spec-model/src/skills/rubrics/`) names what it expects from these projects.

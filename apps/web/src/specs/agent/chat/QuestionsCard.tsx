@@ -2,7 +2,9 @@
  * GRN-2's Questions card under an answer of Ask the agent: the agent asked the person for decisions (`ask_questions`)
  * and ended its turn. While the card is the chat's last message it takes answers: a group of radio buttons per
  * multiple-choice question (the option the agent recommends is marked, in words too), a box for another answer when
- * the question offers one, a box per free-text question, a note, **Submit answers** and **Skip all**. Once answered it
+ * the question offers one, a box per free-text question, a note, **Submit answers** and **Skip all**. GRN-3.1: a
+ * question the agent asked with `preselect` opens with its recommended option chosen and marked **Default** (the
+ * card then says the defaults are chosen), so Submit keeps every default the person leaves as it is. Once answered it
  * shows the answers read-only; a card a later message closed shows its questions, unanswered.
  *
  * Every control has its label (a question's legend names its group), so the card works by keyboard and with a screen
@@ -13,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
-import { answeredLine, checkDraft, emptyDraft, OTHER, pickOf, skippedAnswers, submittedAnswers, type CardAnswers, type CardDraft, type CardStanding, type QuestionPick } from './questions'
+import { answeredLine, checkDraft, initialDraft, isPreselected, OTHER, pickOf, skippedAnswers, submittedAnswers, type CardAnswers, type CardDraft, type CardStanding, type QuestionPick } from './questions'
 
 export interface QuestionsCardProps {
   message: AgentChatMessage
@@ -25,7 +27,10 @@ export interface QuestionsCardProps {
   onAnswer(answers: CardAnswers): void
 }
 
-const BOX = 'min-h-12 w-full rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+const BOX_BASE = 'min-h-12 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+const BOX = `${BOX_BASE} w-full`
+/** The box for another answer, indented under its options: the card's width less the indent (GRN-3.1's hand test found `w-full` with the indent overflowing the card). */
+const OTHER_BOX = `${BOX_BASE} ml-6 w-[calc(100%-1.5rem)]`
 const RECOMMENDED = 'ml-1.5 inline-flex shrink-0 items-center rounded-full border border-info px-1.5 text-label-xs text-info'
 
 export function QuestionsCard(props: QuestionsCardProps) {
@@ -60,7 +65,7 @@ const numbered = (i: number, q: AgentChatQuestion) => `${i + 1}. ${q.text}`
 
 function OpenCard({ questions, busy, locale, onAnswer, message, ids }: QuestionsCardProps & { ids: { id: string } }) {
   const { t } = useTranslation()
-  const [draft, setDraft] = useState<CardDraft>(emptyDraft)
+  const [draft, setDraft] = useState<CardDraft>(() => initialDraft(questions))
   const check = checkDraft(questions, draft)
   const setPick = (questionId: string, patch: Partial<QuestionPick>) =>
     setDraft((d) => ({ ...d, picks: { ...d.picks, [questionId]: { ...pickOf(d, questionId), ...patch } } }))
@@ -76,6 +81,11 @@ function OpenCard({ questions, busy, locale, onAnswer, message, ids }: Questions
       <p className="text-label-sm text-foreground/70">
         {t('specs.agent.chat.questions.intro')}
       </p>
+      {questions.some(isPreselected) && (
+        <p className="text-label-sm text-foreground/70" data-questions-defaults="">
+          {t('specs.agent.chat.questions.defaultsChosen')}
+        </p>
+      )}
       {questions.map((q, i) => {
         const pick = pickOf(draft, q.id)
         const tooLong = check.tooLong.has(q.id)
@@ -116,8 +126,8 @@ function OpenCard({ questions, busy, locale, onAnswer, message, ids }: Questions
                   {o.label}
                   {q.recommended === o.id && ' '}
                   {q.recommended === o.id && (
-                    <span className={RECOMMENDED} data-question-recommended={`${q.id}:${o.id}`}>
-                      {t('specs.agent.chat.questions.recommended')}
+                    <span className={RECOMMENDED} data-question-recommended={`${q.id}:${o.id}`} data-question-default={isPreselected(q) ? `${q.id}:${o.id}` : undefined}>
+                      {isPreselected(q) ? t('specs.agent.chat.questions.default') : t('specs.agent.chat.questions.recommended')}
                     </span>
                   )}
                 </span>
@@ -139,7 +149,7 @@ function OpenCard({ questions, busy, locale, onAnswer, message, ids }: Questions
                       aria-label={t('specs.agent.chat.questions.otherLabel', { number: i + 1 })}
                       aria-invalid={tooLong || undefined}
                       aria-describedby={tooLong ? `${qid}-error` : undefined}
-                      className={`${BOX} ml-6 w-auto ${tooLong ? 'border-destructive' : 'border-border'}`}
+                      className={`${OTHER_BOX} ${tooLong ? 'border-destructive' : 'border-border'}`}
                       data-question-other-text={q.id}
                     />
                     {tooLongNote}
@@ -208,7 +218,7 @@ function AnsweredCard({ questions, answers }: { questions: readonly AgentChatQue
                   <>
                     {t('specs.agent.chat.questions.yourAnswer', { answer: line.label })}
                     {line.recommended && ' '}
-                    {line.recommended && <span className={RECOMMENDED}>{t('specs.agent.chat.questions.recommended')}</span>}
+                    {line.recommended && <span className={RECOMMENDED}>{line.preselected ? t('specs.agent.chat.questions.default') : t('specs.agent.chat.questions.recommended')}</span>}
                   </>
                 ) : line.kind === 'other' ? (
                   t('specs.agent.chat.questions.yourOtherAnswer', { answer: line.text })
@@ -248,7 +258,7 @@ function ClosedCard({ questions }: { questions: readonly AgentChatQuestion[] }) 
                   <li key={o.id} className="break-words">
                     {o.label}
                     {q.recommended === o.id && ' '}
-                    {q.recommended === o.id && <span className={RECOMMENDED}>{t('specs.agent.chat.questions.recommended')}</span>}
+                    {q.recommended === o.id && <span className={RECOMMENDED}>{isPreselected(q) ? t('specs.agent.chat.questions.default') : t('specs.agent.chat.questions.recommended')}</span>}
                   </li>
                 ))}
               </ul>

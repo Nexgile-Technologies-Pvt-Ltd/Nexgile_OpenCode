@@ -8,15 +8,17 @@
  * GET    /api/v1/orgs/:orgId/attachments/:attachmentId/html         specs.attachments.html          an HTML prototype's text, for the isolated frame (EDT-3)
  * DELETE /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.delete        the uploader within 24 hours, or the target's moderators (204)
  * GET    /api/v1/orgs/:orgId/work-items/:key/attachments            specs.attachments.listForItem   specs.project.view
- * A test case's list is `specs.testCases.attachments`, an execution's `specs.testExecutions.attachments` (specs-tests.ts).
+ * A test case's list is `specs.testCases.attachments`, an execution's `specs.testExecutions.attachments`, a bug's
+ * `specs.testBugs.attachments` (specs-tests.ts).
  *
  * Rights by target: a document needs `specs.document.edit` or `specs.document.suggest` (a suggestion may add an image),
  * a comment `specs.document.comment` on its document and must be the uploader's own, a work item
  * `specs.workItem.write`, a test case `tests.write` (and 403 `feature_disabled` while `specs.tests` is off). An
  * execution of a test run (TST-3.2) needs `tests.write` and the right to record on it (its tester, nobody's, or the
- * run's owner or `tests.manage`), and its run must not be Completed (409 `run_completed`, for a delete too). Reading
- * needs `specs.document.read` (document and comment targets), `specs.project.view` (work items) or `tests.read` (test
- * cases and executions). Anyone else, and anyone outside the organisation, gets 404.
+ * run's owner or `tests.manage`), and its run must not be Completed (409 `run_completed`, for a delete too). A bug
+ * (TST-5) needs `tests.write`, and takes a work item's types (20 files). Reading needs `specs.document.read` (document
+ * and comment targets), `specs.project.view` (work items) or `tests.read` (test cases, executions and bugs). Anyone
+ * else, and anyone outside the organisation, gets 404.
  *
  * An upload: the create route checks the right and the limits and answers PLT-17's signed `PUT`; the browser uploads
  * the bytes, calls `objects.complete`, then polls `specs.attachments.info` (every second, at most
@@ -63,6 +65,8 @@ export const ATTACHMENT_LIMITS = {
   perTestCase: 20,
   /** TST-3.2: evidence files (and videos) of one execution of a test run. */
   perTestExecution: 10,
+  /** TST-5: files of one bug (a work item's types). */
+  perTestBug: 20,
   perComment: 5,
   imagesPerDocument: 200,
   /** Uploads one person may start in an hour (429 `rate_limited` beyond). */
@@ -95,7 +99,7 @@ export const ATTACHMENT_STORED_TYPES = [...ATTACHMENT_CONTENT_TYPES, ...ATTACHME
 /** TST-3.2: what an execution of a test run takes as evidence: a work item's types and videos. */
 export const ATTACHMENT_EVIDENCE_TYPES = [...ATTACHMENT_CONTENT_TYPES, ...ATTACHMENT_VIDEO_TYPES] as const
 
-export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item', 'test_case', 'test_execution'] as const
+export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item', 'test_case', 'test_execution', 'test_bug'] as const
 export type AttachmentTargetType = (typeof ATTACHMENT_TARGET_TYPES)[number]
 
 /** `uploading` until the inspection has read the bytes; `ready`; `refused` (its file deleted). */

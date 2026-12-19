@@ -2,31 +2,62 @@
  * The queries of SAG-04's triggers (step 4), in a transaction of the organisation: which automations an event may
  * start, the facts their filters read (a document's kind, a work item's spec and labels, a feedback item's theme, a
  * repository's default branch), the activity row of an event job, and the quiet period of document edits
- * (`automation_debounce`).
+ * (`automation_debounce`) and, TST-6, of test case edits (`automation_case_debounce`).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AutomationTriggerType } from '@nexgile/platform-client'
 import type { SpecsEventSource } from '../../specs/activity.ts'
-import { AUTOMATION_COLUMNS, type AutomationRow } from '../store.ts'
+import { AUTOMATION_COLUMNS, AUTOMATION_TRIGGERS_SQL, type AutomationRow } from '../store.ts'
 
-/** The project's automations that are on, not paused, with one of these trigger types; oldest first. */
+/** The project's automations that are on, not paused, with a trigger of one of these types (AUTO-3: any of its triggers); oldest first. */
 export async function automationsForEvent(tx: OrgTx, projectId: string, types: readonly AutomationTriggerType[]): Promise<AutomationRow[]> {
   return tx.named('automations.for_event')<AutomationRow>`
     select ${AUTOMATION_COLUMNS(tx)} from automations
     where org_id = ${tx.orgId} and project_id = ${projectId} and enabled and paused_reason is null
-      and trigger->>'type' = any(${`{${types.join(',')}}`}::text[])
+      and exists (select 1 from jsonb_array_elements(${AUTOMATION_TRIGGERS_SQL(tx)}) t where t->>'type' = any(${`{${types.join(',')}}`}::text[]))
     order by created_at, id`
 }
 
 /**
- * The organisation's code-push automations of a repository that are on and not paused, whose project still has the
- * repository connected; oldest first.
+ * AUTO-3: when the automation's run for the creation of a document (or, TST-6, a test case) began, if it began at
+ * `since` or later; null when there is none. That run's event names the document or case, or (a new spec's starter
+ * documents) the document's spec, when one of the automation's `document_created` triggers takes the document's kind.
+ */
+export async function creationRunSince(tx: OrgTx, automation: Pick<AutomationRow, 'id' | 'triggers'>, subject: DebounceSubject, since: Date): Promise<Date | null> {
+  if (subject.kind === 'test_case') {
+    const rows = await tx.named('automations.case_creation_run_since')<{ at: Date }>`
+      select r.created_at as at from automation_runs r
+      where r.org_id = ${tx.orgId} and r.automation_id = ${automation.id} and r.created_at >= ${since} and not r.test
+        and r.trigger_summary->>'type' = 'test_case_created' and r.trigger_summary->>'objectId' = ${subject.id}
+      order by r.created_at
+      limit 1`
+    return rows[0]?.at ?? null
+  }
+  const rows = await tx.named('automations.creation_run_since')<{ at: Date; viaSpec: boolean; kind: string }>`
+    select r.created_at as at, r.trigger_summary->>'objectId' <> d.id::text as "viaSpec", d.kind
+    from automation_runs r
+    join spec_documents d on d.org_id = r.org_id and d.id = ${subject.id}::uuid
+    where r.org_id = ${tx.orgId} and r.automation_id = ${automation.id} and r.created_at >= ${since} and not r.test
+      and r.trigger_summary->>'type' = 'document_created'
+      and (r.trigger_summary->>'objectId' = d.id::text or (r.trigger_summary->>'objectType' = 'spec' and r.trigger_summary->>'objectId' = d.spec_id::text))
+    order by r.created_at
+    limit 10`
+  const kindCovered = (kind: string) => automation.triggers.some((t) => t.type === 'document_created' && (!t.kinds || (t.kinds as readonly string[]).includes(kind)))
+  return rows.find((r) => !r.viaSpec || kindCovered(r.kind))?.at ?? null
+}
+
+/**
+ * The organisation's automations with a code-push trigger of a repository (AUTO-3: any of its triggers) that are on and
+ * not paused, whose project still has the repository connected; oldest first.
  */
 export async function automationsForPush(tx: OrgTx, repositoryId: string): Promise<AutomationRow[]> {
   return tx.named('automations.for_push')<AutomationRow>`
     select ${AUTOMATION_COLUMNS(tx)} from automations a
     where a.org_id = ${tx.orgId} and a.enabled and a.paused_reason is null
-      and a.trigger->>'type' = 'code_push' and a.trigger->>'repositoryId' = ${repositoryId}
+      and exists (
+        select 1 from jsonb_array_elements(${AUTOMATION_TRIGGERS_SQL(tx)}) t
+        where t->>'type' = 'code_push' and t->>'repositoryId' = ${repositoryId}
+      )
       and exists (
         select 1 from spec_project_repositories r
         where r.org_id = a.org_id and r.project_id = a.project_id and r.git_repository_id = ${repositoryId}
@@ -106,14 +137,29 @@ export async function readEventActivity(tx: OrgTx, activityId: string): Promise<
 }
 
 /**
- * Notes an edit of a document for an automation's quiet period: a later edit time only moves it forward, and the
- * deepest automation chain among the edits since the last run is kept, so the run the quiet period starts still meets
- * the loop guard.
+ * What a quiet period is about: a document's edits (`document_edited`, `automation_debounce`) or, TST-6, a test case's
+ * (`test_case_edited`, `automation_case_debounce`). The two tables have the same columns but the one they name.
  */
-export async function noteEdit(tx: OrgTx, automationId: string, documentId: string, at: Date, chainDepth: number): Promise<void> {
+export type DebounceSubject = { kind: 'document'; id: string } | { kind: 'test_case'; id: string }
+
+/**
+ * Notes an edit of a document or a test case for an automation's quiet period: a later edit time only moves it
+ * forward, and the deepest automation chain among the edits since the last run is kept, so the run the quiet period
+ * starts still meets the loop guard.
+ */
+export async function noteEdit(tx: OrgTx, automationId: string, subject: DebounceSubject, at: Date, chainDepth: number): Promise<void> {
+  if (subject.kind === 'test_case') {
+    await tx.named('automations.case_debounce_note')`
+      insert into automation_case_debounce (org_id, automation_id, case_id, last_edit_at, chain_depth)
+      values (${tx.orgId}, ${automationId}, ${subject.id}, ${at}, ${chainDepth})
+      on conflict (automation_id, case_id) do update set
+        last_edit_at = greatest(automation_case_debounce.last_edit_at, excluded.last_edit_at),
+        chain_depth = greatest(automation_case_debounce.chain_depth, excluded.chain_depth)`
+    return
+  }
   await tx.named('automations.debounce_note')`
     insert into automation_debounce (org_id, automation_id, document_id, last_edit_at, chain_depth)
-    values (${tx.orgId}, ${automationId}, ${documentId}, ${at}, ${chainDepth})
+    values (${tx.orgId}, ${automationId}, ${subject.id}, ${at}, ${chainDepth})
     on conflict (automation_id, document_id) do update set
       last_edit_at = greatest(automation_debounce.last_edit_at, excluded.last_edit_at),
       chain_depth = greatest(automation_debounce.chain_depth, excluded.chain_depth)`
@@ -125,16 +171,34 @@ export interface DebounceRow {
   chainDepth: number
 }
 
-export async function readDebounce(tx: OrgTx, automationId: string, documentId: string): Promise<DebounceRow | null> {
-  const rows = await tx.named('automations.debounce_get')<DebounceRow>`
-    select last_edit_at as "lastEditAt", last_run_at as "lastRunAt", chain_depth as "chainDepth" from automation_debounce
-    where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${documentId} for update`
+export async function readDebounce(tx: OrgTx, automationId: string, subject: DebounceSubject): Promise<DebounceRow | null> {
+  const rows =
+    subject.kind === 'test_case'
+      ? await tx.named('automations.case_debounce_get')<DebounceRow>`
+          select last_edit_at as "lastEditAt", last_run_at as "lastRunAt", chain_depth as "chainDepth" from automation_case_debounce
+          where org_id = ${tx.orgId} and automation_id = ${automationId} and case_id = ${subject.id} for update`
+      : await tx.named('automations.debounce_get')<DebounceRow>`
+          select last_edit_at as "lastEditAt", last_run_at as "lastRunAt", chain_depth as "chainDepth" from automation_debounce
+          where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${subject.id} for update`
   return rows[0] ?? null
 }
 
 /** The quiet period ended in a run: the chain depth of the next edits starts again from 0. */
-export async function markDebounceRun(tx: OrgTx, automationId: string, documentId: string, at: Date): Promise<void> {
+export async function markDebounceRun(tx: OrgTx, automationId: string, subject: DebounceSubject, at: Date): Promise<void> {
+  if (subject.kind === 'test_case') {
+    await tx.named('automations.case_debounce_ran')`
+      update automation_case_debounce set last_run_at = ${at}, chain_depth = 0
+      where org_id = ${tx.orgId} and automation_id = ${automationId} and case_id = ${subject.id}`
+    return
+  }
   await tx.named('automations.debounce_ran')`
     update automation_debounce set last_run_at = ${at}, chain_depth = 0
-    where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${documentId}`
+    where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${subject.id}`
+}
+
+/** TST-6: a test case's number, and whether it is deleted (null when it is gone for good). */
+export async function testCaseFacts(tx: OrgTx, caseId: string): Promise<{ number: number; deleted: boolean } | null> {
+  const rows = await tx.named('automations.test_case')<{ number: number; deleted: boolean }>`
+    select number, deleted_at is not null as deleted from test_cases where org_id = ${tx.orgId} and id = ${caseId}`
+  return rows[0] ?? null
 }

@@ -7,10 +7,13 @@
  *
  * Bodies are drawn by `CommentMarkdown` (no raw HTML, links only to safe targets, no images). A comment's attachments
  * (SPC-17) show under it as thumbnails and file links, and the reply box has **Attach** (`CommentAttachments.tsx`).
+ *
+ * EDT-8: a thread an agent started (`byAgent`) is resolved with a rating: **Useful**, **Not useful** or **Skip**; once
+ * resolved it says "Rated useful by …" (the rating stays when it is reopened).
  */
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { COMMENT_LIMITS, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
+import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
@@ -41,7 +44,8 @@ export interface ThreadViewProps {
   onReply(body: string, reopen: boolean, files: File[]): Promise<boolean>
   onEdit(commentId: string, body: string): Promise<boolean>
   onDelete(commentId: string): void
-  onResolve(): void
+  /** EDT-8: with a rating on a thread an agent started; without one, Skip (or a person's thread). */
+  onResolve(rating?: CommentAgentRating): void
   onReopen(): void
   onCopyLink(): void
   onShow(): void
@@ -124,6 +128,33 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
   )
 }
 
+/** EDT-8: the words of each rating (the button, its accessible name, and the line on a resolved thread). */
+const RATING_KEYS = {
+  up: { button: 'specs.comments.thread.rate.up', label: 'specs.comments.thread.rate.upLabel', rated: 'specs.comments.thread.rated.up', mark: '👍' },
+  down: { button: 'specs.comments.thread.rate.down', label: 'specs.comments.thread.rate.downLabel', rated: 'specs.comments.thread.rated.down', mark: '👎' },
+} as const satisfies Record<CommentAgentRating, unknown>
+
+/** EDT-8: Resolve on a thread an agent started: was its comment useful? Each choice resolves it. */
+function RateAndResolve({ busy, onResolve }: { busy: boolean; onResolve(rating?: CommentAgentRating): void }) {
+  const { t } = useTranslation()
+  const labelId = useId()
+  return (
+    <div role="group" aria-labelledby={labelId} className="flex flex-wrap items-center gap-1.5" data-comment-rate="">
+      <span id={labelId} className="text-label-sm text-foreground/80">
+        {t('specs.comments.thread.rate.question')}
+      </span>
+      {(['up', 'down'] as const).map((rating) => (
+        <SecondaryButton key={rating} className="h-7 gap-1 px-2 text-label-sm" disabled={busy} onClick={() => onResolve(rating)} aria-label={t(RATING_KEYS[rating].label)} data-comment-resolve-rating={rating}>
+          <span aria-hidden="true">{RATING_KEYS[rating].mark}</span> {t(RATING_KEYS[rating].button)}
+        </SecondaryButton>
+      ))}
+      <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={() => onResolve()} aria-label={t('specs.comments.thread.rate.skipLabel')} data-comment-resolve="">
+        {t('specs.comments.thread.rate.skip')}
+      </SecondaryButton>
+    </div>
+  )
+}
+
 export function ThreadView(props: ThreadViewProps) {
   const { t } = useTranslation()
   const { thread } = props
@@ -134,6 +165,25 @@ export function ThreadView(props: ThreadViewProps) {
   const canStatus = props.canComment && (thread.createdBy === props.userId || props.canModerate)
   const quote = thread.anchor.type === 'range' ? thread.anchor.quote.exact : null
   const headingId = `spec-comment-thread-${thread.id}`
+  // EDT-8: on a thread the agent started, Useful, Not useful, Skip and Reopen replace the buttons they are on, so the
+  // keyboard would land on the page; it moves to the first button of what replaced them (Reopen, or Useful)
+  const statusRow = useRef<HTMLDivElement>(null)
+  const focusFrom = useRef<CommentThreadStatus | null>(null)
+  useEffect(() => {
+    const from = focusFrom.current
+    if (from === null || props.busy) return
+    focusFrom.current = null
+    const row = statusRow.current
+    if (from !== thread.status && row && !row.contains(document.activeElement)) row.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  }, [thread.status, props.busy])
+  const resolve = (rating?: CommentAgentRating) => {
+    focusFrom.current = thread.status
+    props.onResolve(rating)
+  }
+  const reopenThread = () => {
+    focusFrom.current = thread.status
+    props.onReopen()
+  }
   return (
     <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-labelledby={headingId} data-comment-thread-view={thread.id} data-comment-status={thread.status} data-comment-orphaned={thread.orphanedAt ? '' : undefined}>
       <div className="flex items-start justify-between gap-2">
@@ -160,6 +210,11 @@ export function ThreadView(props: ThreadViewProps) {
       {resolved && (
         <p className="text-label-sm text-foreground/80" data-comment-resolved-by="">
           {t('specs.comments.thread.resolvedBy', { name: thread.resolvedByName ?? t('specs.comments.deletedUser') })} {thread.resolvedAt && <When at={thread.resolvedAt} now={props.now} />}
+        </p>
+      )}
+      {thread.agentRating && (
+        <p className="text-label-sm text-foreground/80" data-comment-rating={thread.agentRating}>
+          <span aria-hidden="true">{RATING_KEYS[thread.agentRating].mark}</span> {t(RATING_KEYS[thread.agentRating].rated, { name: thread.ratedByName ?? t('specs.comments.deletedUser') })}
         </p>
       )}
       {props.error !== null && (
@@ -204,14 +259,16 @@ export function ThreadView(props: ThreadViewProps) {
           )}
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5">
+      <div ref={statusRow} className="flex flex-wrap gap-1.5">
         {canStatus &&
           (resolved ? (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={props.onReopen} data-comment-reopen="">
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={reopenThread} data-comment-reopen="">
               {t('specs.comments.thread.reopen')}
             </SecondaryButton>
+          ) : thread.byAgent ? (
+            <RateAndResolve busy={props.busy} onResolve={resolve} />
           ) : (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={props.onResolve} data-comment-resolve="">
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => resolve()} data-comment-resolve="">
               {t('specs.comments.thread.resolve')}
             </SecondaryButton>
           ))}

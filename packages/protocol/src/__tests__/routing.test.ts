@@ -108,6 +108,45 @@ describe('Ask the agent channels (SAG-09)', () => {
   })
 })
 
+describe('test agent channels (TST-4)', () => {
+  // platform-api reaches these on the project's agent runner through PLT-15's callRunner and subscribeRunner
+  const channels = [
+    RPC_CHANNELS.specs.RUN_TEST_EXECUTION,
+    RPC_CHANNELS.specs.CANCEL_TEST_EXECUTION,
+    RPC_CHANNELS.specs.TEST_EXECUTION_FINISHED,
+    RPC_CHANNELS.specs.TEST_EXECUTION_EVIDENCE,
+    RPC_CHANNELS.specs.RELEASE_TEST_EXECUTION_EVIDENCE,
+    RPC_CHANNELS.specs.CLOSE_TEST_RUN,
+  ]
+
+  test('the six channels have the names platform-api calls', () => {
+    expect(channels).toEqual([
+      'specs:runTestExecution',
+      'specs:cancelTestExecution',
+      'specs:testExecutionFinished',
+      'specs:testExecutionEvidence',
+      'specs:releaseTestExecutionEvidence',
+      'specs:closeTestRun',
+    ])
+  })
+
+  test('each is remote-eligible and not local-only', () => {
+    for (const ch of channels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+    }
+  })
+})
+
+describe('the Specs agent web channel (AGT-8)', () => {
+  // platform-api's search_web and read_web_page reach it on the project's agent runner through PLT-15's callRunner
+  test('it has the name platform-api calls, is remote-eligible and not local-only', () => {
+    expect(RPC_CHANNELS.specs.AGENT_WEB_OPEN).toBe('specs:agentWebOpen')
+    expect(isRemoteEligible(RPC_CHANNELS.specs.AGENT_WEB_OPEN)).toBe(true)
+    expect(isLocalOnly(RPC_CHANNELS.specs.AGENT_WEB_OPEN)).toBe(false)
+  })
+})
+
 describe('hosted code index channels (SAG-07)', () => {
   // platform-api's code-index service reaches these on the workspace's runner through PLT-15's callRunner
   const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH]

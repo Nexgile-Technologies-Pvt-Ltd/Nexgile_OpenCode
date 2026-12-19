@@ -31,6 +31,9 @@ import {
   IDLE_STOP_MINUTES_DEFAULT,
   IDLE_STOP_MINUTES_MAX,
   IDLE_STOP_MINUTES_MIN,
+  KNOWLEDGE_FOLDER_MAX_DEPTH,
+  KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
+  KNOWLEDGE_FOLDERS_PER_PLACE,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
   SUGGESTION_LIMITS,
@@ -43,6 +46,9 @@ import {
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPECS_SEARCH_LIMITS,
+  TEST_AGENT_EVIDENCE_PER_TURN,
+  TEST_AGENT_LIMITS,
+  TEST_BUG_LIMITS,
   TEST_LIMITS,
   TEST_RUN_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
@@ -53,6 +59,7 @@ import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-m
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
+import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -126,6 +133,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['legal.*', 'OPS-14'],
   ['orgs.*', 'PLT-04'],
   ['orgs.egress.*', 'RUN-09'],
+  ['orgs.specsWebSearch.*', 'AGT-8'],
   ['orgs.apiTokens.*', 'PLT-14'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
@@ -144,6 +152,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.collab.*', 'SPC-02'],
   ['specs.events.*', 'SPC-02'],
   ['specs.suggestions.*', 'SPC-04'],
+  ['specs.suggestions.pendingDocuments', 'EDT-2'],
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.designDocs.coverage', 'BRN-2'],
   ['specs.agentJobs.*', 'SAG-01'],
@@ -151,6 +160,15 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentChats.*', 'SAG-09'],
   ['specs.agentChats.changes', 'EDT-1'],
   ['specs.agentChats.decideChanges', 'EDT-1'],
+  ['specs.agentChats.shares', 'AGT-6'],
+  ['specs.agentChats.share', 'AGT-6'],
+  ['specs.agentChats.itemShares', 'AGT-6'],
+  ['specs.agentChats.itemShare', 'AGT-6'],
+  ['specs.agentChats.unshare', 'AGT-6'],
+  ['specs.agentChats.update', 'AGT-5'],
+  ['specs.agentChats.read', 'AGT-5'],
+  ['specs.agentChats.export', 'AGT-5'],
+  ['specs.agentModels.list', 'AGT-7'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -187,8 +205,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.skills.addBuiltin', 'SSK-3.1'],
   ['specs.skills.updateBuiltin', 'SSK-3.1'],
   ['specs.skills.keepBuiltin', 'SSK-3.1'],
+  ['specs.skills.ratings', 'EDT-8'],
   ['specs.projects.copy', 'SPJ-1'],
   ['specs.projects.copyRecord', 'SPJ-1'],
+  ['specs.projects.home', 'ACC-3'],
   ['specs.feedback.*', 'SAG-05'],
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
@@ -196,11 +216,18 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.features.*', 'DOC-1'],
+  ['specs.features.tree', 'DOC-2'],
+  ['specs.features.connected', 'DOC-6'],
+  ['specs.features.move', 'DOC-2'],
   ['specs.orgTemplates.*', 'DOC-5'],
   ['specs.testCases.*', 'TST-1'],
   ['specs.testCases.executions', 'TST-3'],
   ['specs.testRuns.*', 'TST-3'],
+  ['specs.testRuns.agentRunGet', 'TST-4'],
+  ['specs.testRuns.agentRun', 'TST-4'],
+  ['specs.testRuns.agentRunStop', 'TST-4'],
   ['specs.testExecutions.*', 'TST-3'],
+  ['specs.testBugs.*', 'TST-5'],
   ['skills.library.*', 'SAG-03'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
@@ -697,6 +724,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...automationRows(c),
       ...testCaseRows(),
       ...testRunRows(),
+      ...testAgentRows(c),
+      ...testBugRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
         key: 'request',
@@ -892,6 +921,9 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+    { what: 'Knowledge folders (KB-2)', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_FOLDERS_PER_PLACE), window: '—', over: reachedAt('knowledge_folders'), owner: 'KB-2' },
+    { what: 'Levels of knowledge folders, the top one included', key: 'folder', limit: num(KNOWLEDGE_FOLDER_MAX_DEPTH), window: '—', over: '409 `tree_invalid` (`details.reason`: `too_deep`)', owner: 'KB-2' },
+    { what: "A knowledge folder's name", key: 'folder', limit: `${num(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'KB-2' },
   ]
 }
 
@@ -1003,6 +1035,74 @@ function testRunRows(): Limit[] {
   ]
 }
 
+/** TST-4's Run with agent: one turn per execution, the agent runs of a project, and what one agent run takes. */
+function testAgentRows(c: PlatformConfig): Limit[] {
+  const a = c.specsTestAgent
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  return [
+    {
+      what: "One execution's turn of Run with agent",
+      key: 'execution',
+      limit: withVariable(duration(a.executionTimeoutMs / 1000), 'SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS'),
+      window: '—',
+      over: 'the runner stops the turn; an execution with no result is recorded Blocked ("stopped at the time limit") and the agent run goes on',
+      owner: 'TST-4',
+      variables: ['SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS'],
+    },
+    {
+      what: "One execution's model cost in Run with agent (at most what the agent run has left)",
+      key: 'execution',
+      limit: withVariable(usd(a.executionMaxCostUsd), 'SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD'),
+      window: '—',
+      over: 'the runner stops the turn; an execution with no result is recorded Blocked ("cost limit") and the agent run goes on',
+      owner: 'TST-4',
+      variables: ['SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD'],
+    },
+    {
+      what: 'Executions one agent run takes',
+      key: 'agent run',
+      limit: withVariable(num(Math.min(a.runMaxExecutions, TEST_AGENT_LIMITS.executionsPerRun)), 'SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS'),
+      window: '—',
+      over: '422 `invalid_agent_run` (`details.rule`: `max_items`)',
+      owner: 'TST-4',
+      variables: ['SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS'],
+    },
+    {
+      what: "One agent run's model cost",
+      key: 'agent run',
+      limit: withVariable(usd(a.runMaxCostUsd), 'SPECS_TEST_AGENT_RUN_MAX_COST_USD'),
+      window: '—',
+      over: 'no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested',
+      owner: 'TST-4',
+      variables: ['SPECS_TEST_AGENT_RUN_MAX_COST_USD'],
+    },
+    { what: 'Agent runs queued or running', key: 'spec project', limit: '1', window: 'at once', over: '409 `agent_run_active` (`details.agentRunId`, `details.runId`)', owner: 'TST-4' },
+    { what: 'Setup notes of an agent run', key: 'agent run', limit: `${num(TEST_AGENT_LIMITS.notesChars)} characters`, window: '—', over: '422 `invalid_agent_run` (`details.field`: `notes`)', owner: 'TST-4' },
+    { what: "Evidence files one turn's `record_test_result` names", key: 'turn', limit: num(TEST_AGENT_EVIDENCE_PER_TURN), window: '—', over: 'the call is refused as invalid input; nothing is recorded', owner: 'TST-4' },
+  ]
+}
+
+/** TST-5's bugs: how many a project holds, the fields of one bug, its work items and files, and the agent's bugs. */
+function testBugRows(): Limit[] {
+  const b = TEST_BUG_LIMITS
+  const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  return [
+    { what: 'Bugs (not deleted)', key: 'spec project', limit: num(b.bugsPerProject), window: '—', over: reached('bugs_per_project'), owner: 'TST-5' },
+    {
+      what: "A bug's title, description and decline reason",
+      key: 'bug',
+      limit: `${num(b.titleChars)}, ${num(b.descriptionChars)} and ${num(b.declinedReasonChars)} characters`,
+      window: '—',
+      over: '422 `invalid_test_bug` naming the field; nothing is stored',
+      owner: 'TST-5',
+    },
+    { what: 'Work items a bug is planned in', key: 'bug', limit: num(b.workItemsPerBug), window: '—', over: reached('work_items_per_bug'), owner: 'TST-5' },
+    { what: 'Files attached to a bug', key: 'bug', limit: num(b.attachmentsPerBug), window: '—', over: reached('attachments_per_test_bug'), owner: 'TST-5' },
+    { what: 'Comments on a bug', key: 'bug', limit: num(b.commentsPerBug), window: '—', over: reached('comments_per_bug'), owner: 'TST-5' },
+    { what: "Bugs the agent files in one Ask the agent answer (`file_bug`)", key: 'answer', limit: num(b.agentBugsPerTurn), window: '—', over: 'tool error `limit_reached` (`details.limit`: `bugs_per_turn`)', owner: 'TST-5' },
+  ]
+}
+
 /** SAG-04's automations: how many a project has, what one may ask for, and the runs of an automation and of an organisation. */
 function automationRows(c: PlatformConfig): Limit[] {
   const a = c.automations
@@ -1056,9 +1156,14 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Sources a Draft or Refine names ("Use these sources")', key: 'job', limit: num(AGENT_JOB_LIMITS.sourcesMax), window: '—', over: '400 `validation_failed`', owner: 'GRN-6' },
     { what: 'Passages among the sources of a Draft or Refine, in all', key: 'job', limit: `${num(AGENT_JOB_LIMITS.sourcePassageBytes)} bytes`, window: '—', over: '400 `validation_failed`', owner: 'GRN-6' },
     { what: "Text of a job's sources in the agent's prompt, in all", key: 'job', limit: `${num(JOB_SOURCE_PROMPT_CHARS)} characters`, window: '—', over: 'the longest are cut; with the Specs tools the agent reads the rest', owner: 'GRN-6' },
+    // GRN-6.2: where a Draft or Refine had to guess, a comment on the passage
+    { what: 'Guesses of one Draft or Refine that become comments', key: 'job', limit: num(AGENT_JOB_LIMITS.guessesMax), window: '—', over: 'the rest are left out; one that quotes no passage of the document, or holds a secret, is left out', owner: 'GRN-6' },
     // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
     { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },
     { what: 'An Ask the agent answer', key: 'answer', limit: withVariable(duration(a.chatTimeoutMs / 1000), 'SPECS_AGENT_CHAT_TIMEOUT_MS'), window: '—', over: 'the answer ends `failed` / `timeout`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TIMEOUT_MS'] },
+    // BRN-1.1: a turn that runs a workflow skill (Get started, Reverse engineering) has caps of its own
+    { what: "An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering): its model cost, reserved the same way", key: 'answer', limit: withVariable(usd(a.chatWorkflowMaxCostUsd), 'SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'), window: '—', over: "the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'] },
+    { what: 'An Ask the agent answer that runs a workflow skill', key: 'answer', limit: withVariable(duration(Math.max(a.chatWorkflowTimeoutMs, a.chatTimeoutMs) / 1000), 'SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'), window: '—', over: "the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'] },
     { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },
     { what: 'Ask the agent answers streaming', key: 'chat', limit: '1', window: 'at once', over: '409 `turn_in_progress`', owner: 'SAG-09' },
     { what: 'Ask the agent answer streams open', key: 'person, per instance', limit: num(CHAT_STREAMS_PER_PERSON), window: 'at once', over: '429 `rate_limited` (`details.limit`: `agent_chat_streams`)', owner: 'SAG-09' },
@@ -1077,6 +1182,12 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: "Skills the Ask the agent's instructions list (name and description)", key: 'turn', limit: num(AGENT_CHAT_PROMPT_SKILLS), window: '—', over: 'the rest are counted; the agent lists them with `list_skills`', owner: 'AGT-3' },
     { what: "Text of the skill a question chose, in the agent's prompt", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SKILL_CHARS)} characters`, window: '—', over: 'the rest is cut; the agent reads it with `read_skill`', owner: 'AGT-3' },
     { what: 'Skills an Ask the agent answer records (the chosen one and each one `read_skill` read)', key: 'answer', limit: num(AGENT_CHAT_LIMITS.skillsPerMessage), window: '—', over: 'the next ones are read but not recorded', owner: 'AGT-3' },
+    // AGT-6: chats shared on work items
+    { what: 'Ask the agent chats shared on one work item', key: 'work item', limit: num(AGENT_CHAT_LIMITS.sharedChatsPerItem), window: 'at once', over: '422 `limit_reached` (`details.limit`: `shared_chats_per_item`): unshare one first', owner: 'AGT-6' },
+    { what: 'Text of the copy of a chat shared on a work item', key: 'shared chat', limit: `${num(AGENT_CHAT_LIMITS.sharedChatChars)} characters`, window: '—', over: '422 `limit_reached` (`details.limit`: `shared_chat_chars`): start a new chat', owner: 'AGT-6' },
+    // AGT-5: a person's chat history
+    { what: 'Ask the agent chats a person pins in a project', key: 'person and project', limit: num(AGENT_CHAT_LIMITS.pinnedChats), window: 'at once', over: '422 `limit_reached` (`details.limit`: `pinned_chats`): unpin one first', owner: 'AGT-5' },
+    { what: 'The title of an Ask the agent chat (Rename)', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.titleChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'AGT-5' },
     { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
     // AGT-2.3: what one answer's turn writes through the Specs tools
     { what: 'Suggestions an Ask the agent answer makes through its tools', key: 'answer', limit: withVariable(num(a.chatSuggestionsPerTurn), 'SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'] },
@@ -1084,6 +1195,11 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Comments (on documents and work items) an Ask the agent answer writes', key: 'answer', limit: withVariable(num(a.chatCommentsPerTurn), 'SPECS_AGENT_CHAT_COMMENTS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`comments_per_turn`)', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_COMMENTS_PER_TURN'] },
     { what: 'Proposals an Ask the agent answer carries (its tools and its text together)', key: 'answer', limit: num(AGENT_CHAT_LIMITS.proposalsPerMessage), window: '—', over: 'a proposal tool answers `limit_reached`; more in the text are dropped', owner: 'AGT-2' },
     { what: "People the Ask the agent's comment mentions (members of the project only)", key: 'comment', limit: num(AGENT_CHAT_LIMITS.mentionsPerComment), window: '—', over: 'the other mentions are left as plain names (`droppedMentions`); nothing is refused', owner: 'AGT-2' },
+    // AGT-8: the web of one answer (search_web, read_web_page)
+    { what: 'Web searches an Ask the agent answer makes', key: 'answer', limit: num(SPEC_AGENT_WEB_SEARCHES_PER_TURN), window: '—', over: 'search_web answers `limit_reached`; the agent says what it could not look up', owner: 'AGT-8' },
+    { what: 'Web pages an Ask the agent answer reads', key: 'answer', limit: num(SPEC_AGENT_WEB_PAGES_PER_TURN), window: '—', over: 'read_web_page answers `limit_reached`', owner: 'AGT-8' },
+    { what: 'Text of one web page the agent reads', key: 'page', limit: `${num(SPEC_AGENT_WEB_TEXT_MAX)} characters`, window: '—', over: 'the rest is cut (`truncated`)', owner: 'AGT-8' },
+    { what: 'Opening one web page (the agent workspace\'s browser)', key: 'page', limit: `${num(SPEC_AGENT_WEB_OPEN_TIMEOUT_MS / 1000)} s`, window: '—', over: 'the page counts as not read (`failed`); a search says "I could not search the web just now"', owner: 'AGT-8' },
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
     { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },

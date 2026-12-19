@@ -17,12 +17,14 @@
 import type { OrgTx, SpecRow } from '@nexgile/db'
 import type { FeatureChange, FeatureUpdate, SPECS_FEATURE_ROUTES, SpecFeature } from '@nexgile/platform-client'
 import { MAX_FEATURES_PER_SPEC, specFinished, type FinishItemStatus } from '@nexgile/spec-model/features'
-import { orgScope } from '../authz/authorize.ts'
+import { memberIdOf, orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
-import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
+import { featureConnected } from './feature-connected.ts'
+import { featureTree, moveFeature } from './feature-tree.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 const featureNotFound = () => new ApiError('not_found', 'A feature document was not found in this project.')
@@ -223,6 +225,44 @@ export function featureHandlers(deps: AppDeps): Handlers<R> {
         const { projectId, items } = await featureChanges(orgScope(ctx).tx, params.documentId)
         traceProject(ctx, projectId)
         return { items }
+      },
+    },
+
+    // DOC-2.1: the feature tree (feature-tree.ts)
+    'specs.features.tree': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        return { items: await featureTree(tx, params.projectId, actorOf(ctx).userId) }
+      },
+    },
+
+    // DOC-6: what is connected to a feature (feature-connected.ts); the test cases and themes by their own rights
+    'specs.features.connected': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const userId = memberIdOf(ctx.principal)
+        if (!userId) throw new ApiError('not_found')
+        const testsOn = deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId })
+        const { projectId, connected } = await featureConnected(orgScope(ctx).tx, params.documentId, { userId, principal: ctx.principal, testsOn })
+        traceProject(ctx, projectId)
+        return connected
+      },
+    },
+
+    'specs.features.move': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, place } = await moveFeature(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.documentId, body)
+        traceProject(ctx, projectId)
+        return place
       },
     },
   }

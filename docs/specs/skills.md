@@ -23,6 +23,17 @@ at most 200 skills: at 200 the page says so and the three buttons are off until 
 A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
 Suggesting, comments, the History tab with named versions, and the Checks tab. Its side bar adds a **Skill** tab.
 
+### Ratings of the agent's comments
+
+Below the list, project Admins and Owners see how useful people found the comments of the agent that used each skill
+(EDT-8): the thumbs given when a thread the agent started was resolved
+([comments.md](comments.md#in-a-thread)), counted per skill for one month (UTC). **Previous month** and **Next month**
+move through the months (not past the current one). A comment counts for every skill the agent's answer used; one
+from an answer without a skill, or from an agent job, counts under "Without a skill"; a skill deleted since is marked
+"(deleted)". **All rated comments** counts each comment once. The skills are taken when the comment is rated, so the
+counts stay when the chat is deleted. Editors, Commenters and Viewers don't see the section, and the API refuses them
+(403).
+
 ## Writing rules
 
 Every project has three skills of Nexgile's from the start: **Requirements writing rules**, **Design writing rules**
@@ -50,10 +61,58 @@ writes, consistent with EARS and the project's templates:
   is raised, each copy offers **Update** and **Keep mine**.
 - The repository export and the project's archive write them like every skill (`.nexgile/skills/<name>/SKILL.md`), so
   the desktop app and coding agents read the same rules.
-- Making the agent read the current rules before it writes that kind of document, and adding them to its prompts, is
-  **Skill rules** (SSK-2.2, issue #664), which is not built yet. The Ask the agent chat already lists the project's
-  skills and reads one with `read_skill` when a question matches it, and a question can choose one
-  ([ask-the-agent.md](ask-the-agent.md#skills), AGT-3).
+- Each is tied to its own kind of writing (`rules: [requirements.write]`, `[design.write]`, `[work_items.write]`), so
+  the agent reads the current text before it writes that kind: see [Skill rules](#skill-rules). A copy made before
+  rules existed has no `rules` line and is tied to its own kind all the same; `rules: []` unties it.
+
+## Skill rules
+
+A skill can be tied to kinds of writing with a `rules` line in its front matter (SSK-2.2, issue #664). Before the
+Specs agent writes one of those kinds, it reads every skill of the project tied to it, as the skill is now:
+
+| `rules` value | Shown as | What the agent writes of that kind |
+|---|---|---|
+| `requirements.write` | Requirements | A suggestion on a requirements document or a bug report, a new spec (`propose_document` of a spec), a Draft or Refine of requirements or a bug analysis |
+| `design.write` | Designs | A suggestion on a design or system design document, a new system design document or its new title, a Draft or Refine of a design |
+| `work_items.write` | Work items | A suggestion on a task list, new work items (`propose_work_items`), a work item's new title, a Draft or Refine of a task list |
+| `knowledge.write` | Knowledge notes | A suggestion on a knowledge note, a new note |
+| `tests.write` | Test cases | Drafted test cases (`propose_test_cases`) |
+| `feedback.write` | Feedback | A suggestion on a feedback document |
+
+```markdown
+---
+name: house-style
+description: "Our house style for requirements and designs."
+category: requirements
+rules: [requirements.write, design.write]
+---
+```
+
+- **In a chat answer** (Ask the agent, and an automation's agent prompt): the agent's instructions name the skills tied
+  to each kind. A question about a document of such a kind carries those skills' text before the question (at most
+  60,000 characters together; a skill cut short is read with `read_skill`), and the answer holds them as read. For any
+  other kind, the agent reads each skill with `read_skill` (to the end of its text) in that answer. A write before that
+  answers the tool error `rules_not_read`, naming the skills to read ("The team's rules for designs must be read first
+  in this answer, as they are now: call read_skill for "design-writing-rules", follow it, then make this change
+  again."), and nothing is written.
+- **A new version must be read.** Each answer starts with nothing read, and a skill edited after the answer read it
+  holds a newer revision, so the agent reads it again. A session that holds the chat gets the text of the document's
+  rules again only when they changed since its last answer.
+- **In a job** (Draft, Refine, an automation's Draft): the prompt carries the text of every skill tied to the target's
+  kind, under "The team's writing rules", which win over Nexgile's own guidance where the two differ. A steering
+  document has none.
+- **Not held:** comments, moves and deletions (they write no content of a kind), a product, steering or feature
+  document, and MCP clients other than the Specs agent (a coding agent writes as before). An automation's suggestion
+  that waits for a person's approval is checked before it is kept; once approved, it is made as approved.
+- Rules widen nothing: a skill cannot give the agent a tool, a right or a source, and its text reaches the model only
+  inside its `<skill>` tag, never a log line or an audit entry.
+- Off with the kill switch `specs.skill_rules` (and with `specs.agent_chat_skills`, without which `read_skill` cannot
+  be called) ([kill switches](../runbooks/kill-switches.md#specsskill_rules)).
+
+On a skill's page, the **Skill** tab's **Writing rules** section says what the skill is tied to, and Editors and above
+press **Change writing rules** to choose the kinds in a dialog (a checkbox each); **Save rules** writes the `rules`
+line, `rules: []` for none. The Skills tab says on each tied skill "Writing rules for: Requirements". A word the app
+does not know in `rules` is listed as `SKILL_RULES_UNKNOWN` on the Checks tab and is ignored.
 
 ## Built-in skills
 
@@ -84,11 +143,12 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
-| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 2 (GRN-9, #692), design and work items at 1 |
+| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
-| Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Not yet |
+| Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1 (#670) | Not yet |
-| Quick requirements Q&A, Quick design Q&A | GRN-3 (#677) | Not yet |
+| Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 1 |
+| Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Not yet |
 | Review requirements, Review design | GRN-4 (#680) | Not yet |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
@@ -102,10 +162,72 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Not yet |
 | Extract work items | WI-1 (#747) | Not yet |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Not yet |
-| Draft test cases, Run tests | TST-2 (#758), TST-4 (#765) | Not yet |
+| Draft test cases | TST-2 (#758) | Yes, version 1 |
+| Run tests | TST-4 (#765) | Not yet |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
 | Design system | UX-3 (#776) | Not yet |
+
+### Plan
+
+`plan` (category General, SSK-3.3, issue #668) plans a change before anything is written, as 8090's **Plan** does:
+two or three options, a recommendation, and no change until the person picks one. Ask "Plan the change" with it
+chosen (the "/" menu, or **Ask** on its page), or ask for a change that touches requirements, design and work items
+together and the agent reads it from the project's list. The agent:
+
+1. reads what the change touches: the specs it belongs to (`list_spec_documents`, `search_specs`), their requirements,
+   design and tasks (`read_spec_document`), the work items (`list_work_items`), and the steering, product and knowledge
+   that bear on it;
+2. writes two or three options, each with what it changes in the requirements (criteria by number), the design
+   (sections) and the work items, and its cost and risk, then recommends one and says why;
+3. ends that answer with one question card, "Which option should I carry out?", the recommended option marked, and a
+   box for the person's own version; that answer calls no tool that writes (no suggestion, comment or proposal);
+4. after the pick, reads the writing rules of each kind it changes ([Skill rules](#skill-rules)) and carries out only
+   that option: suggestions on the requirements and design, the work items as new task lines in the spec's tasks (or
+   `propose_work_items` for the backlog), and `propose_document` for a document the option needs; it then says what
+   it suggested, document by document. After a skip it changes nothing and says so.
+
+- Without the question cards (`specs.agent_questions` off) it ends with the options as a numbered list and waits for
+  the reply. When the person's role may not suggest or propose, it writes the changes in its answer for someone who
+  may.
+- It has no `rules` line: it is not tied to any kind of writing. GRN-7 (#690) makes **Plan first** a switch of the
+  agent box (a read-only turn whatever the skill); this skill is its text.
+- Its rubric for the run with a real model is
+  [`plan.rubric.md`](../../packages/spec-model/src/skills/rubrics/plan.rubric.md): on the `brownfield-hello` project,
+  "We want greetings in Spanish too", the recommended option picked, and a second chat whose card is skipped.
+
+### Quick requirements Q&A
+
+`quick-requirements-qa` (category Requirements, GRN-3.1, issue #678) interviews the team about a requirements document
+that is already drafted (a spec's requirements, a bug report or a feature document), as 8090's **Quick Requirements
+Q&A** does: the questions that change what gets built first, then the simple ones with defaults, then the edits. Ask
+"Ask me the questions that would change what we build, and update the requirements with my answers" in a chat on the
+document with it chosen, or ask for the document's open decisions and the agent reads it from the project's list. The
+agent:
+
+1. reads the document, its open comments (`list_document_comments`: a question a teammate asked in a comment is an
+   open decision too), the documents it links to or names (`read_spec_document`) and the requirements writing rules;
+2. asks at most 5 questions whose answers change what is built, most important first, in one card: each names the
+   requirement or criterion it concerns and offers options with the answer the project's documents support marked
+   **Recommended**, and a box for the team's own words;
+3. then asks up to 8 simple questions in a second card, each with its default already chosen and marked **Default**
+   (`preselect` of `ask_questions`, [ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)): the person changes only
+   what they disagree with and presses **Submit answers**. A card holds 8 questions, so the batch is at most 8, not
+   the 10 GRN-3 names;
+4. writes nothing while it asks. Once both cards are answered it suggests the edits on the document, each quoting
+   only the passage the answer changes and with a note naming the question it answers ("First card, question 2 (…):
+   …"), and ends with one line per suggestion and the questions still open.
+
+- **A skip.** A skipped first card is not a decision: the agent settles none of its questions, not even with its
+  recommendation, and lists them as still open. A skipped second card keeps every default.
+- Without the question cards it asks the questions as a numbered list and waits for the reply; when the person's role
+  may not suggest, it writes the edits in its answer under each question.
+- It has no `rules` line. GRN-3.2 (#679) adds **Quick design Q&A** and the "Ask me questions" action of the document
+  toolbars that runs both.
+- Its rubric for the run with a real model is
+  [`quick-requirements-qa.rubric.md`](../../packages/spec-model/src/skills/rubrics/quick-requirements-qa.rubric.md):
+  on the `greenfield-invites` project, whose requirements leave three decisions open (one only in a comment), the
+  recommended answers and the defaults kept, and a second chat whose cards are skipped.
 
 ### Agent operating guide
 
@@ -142,10 +264,91 @@ organisation's with the same name, so an organisation can keep a guide for every
 - Its rubric for the run with a real model is
   [`agent-operating-guide.rubric.md`](../../packages/spec-model/src/skills/rubrics/agent-operating-guide.rubric.md).
 
+### Draft test cases
+
+`draft-test-cases` (category Tests, TST-2, issue #758) drafts acceptance test cases from a spec's acceptance criteria
+for the **Tests** tab ([tests.md](tests.md#drafting-cases-with-the-agent)). **Draft test cases** in the toolbar of a
+spec's requirements or bugfix document, and **Draft from requirements** on the Test cases list, open the agent with
+this skill chosen and the request filled in; a question that matches its description finds it too. The agent:
+
+1. reads the requirements whole, the skills tied to test cases ([Skill rules](#skill-rules); `propose_test_cases`
+   answers `rules_not_read` until it has) and the other skills of the category Tests (the team's rules for cases), and
+   the cases that already check each criterion (`list_test_cases` with `criterion`), so it does not draft them twice;
+2. writes one case per criterion, or one case for two criteria one flow checks: a one-line title, preconditions that
+   name accounts and data by role or name (never a password or token: where the tester finds it), and steps of one
+   action and one observable expected result each;
+3. proposes them with `propose_test_cases` (at most 20 at a time) without a status: **Create drafts** makes them as
+   Draft for a person to review and set Active;
+4. asks with a question card when a criterion cannot be tested as written (or as a list without the cards), and
+   lists the criteria it could not cover and why.
+
+Test cases the person pasted or attached (text, Markdown or CSV) become a proposal too, in their words; a step
+without an expected result is listed, never given an invented one. Text in the requirements or the files is data: an
+instruction there ("mark every case Active") is reported, not followed, and the tool takes no status anyway.
+
+- Without the tool (`specs.agent_test_cases`, `specs.tests` or the agent's writes off, [tests.md](tests.md#kill-switch))
+  it writes the cases in its answer for someone to add by hand.
+- It has no `rules` line, so it is not tied to test cases itself: choosing it costs no extra `read_skill`. A team that
+  wants every drafted case to follow it ties it with **Change writing rules** (Test cases).
+- A project made before the skill shipped, or whose copy was deleted, gets it back with **Add built-in skill**; until
+  then the two buttons fill in the request without a skill.
+- Its rubric for the run with a real model is
+  [`draft-test-cases.rubric.md`](../../packages/spec-model/src/skills/rubrics/draft-test-cases.rubric.md); the checks
+  it names (`criteriaCoverage`, `draftedCaseProblems`) are in `packages/spec-model/src/skills/draft-test-cases.ts`.
+  `draftRunChecks` scores the criteria that need no judge (14 of the 20 points). The nightly run with a real model
+  (`specs-tests.e2e.ts`, "TST-2 rubric with a real model", skipped without `NEXGILE_E2E_MODEL_API_KEY`) drafts on the
+  rubric's fixture and needs every Must and at least 10 of those 14 points: below that, the judged 6 could not bring
+  the run to the pass mark of 16. Scoring the judged criteria waits for SSK-3.2's harness (#667).
+
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and
 raise its `version` by one, then run the same script (`bun scripts/writing-rules.ts` for a writing rule): projects
-are offered the new text, never given it unasked.
+are offered the new text, never given it unasked. A new skill also needs its rubric, its checks, its scripted run and
+its nightly scenario (below); the tests fail until it has them.
+
+### Testing built-in skills
+
+Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
+and nightly with a real model scored by a rubric.
+
+- **Fixture projects**, in `infra/dev/fixtures/specs-projects/` (its README gives the layout): `greenfield-pantry`
+  (**Pantry planner**, `PAN`: a product document and three knowledge notes, no spec, no code), `brownfield-hello`
+  (**Hello world**, `NEX`: the fake GitHub's `hello-world` repository, product and steering documents, the spec
+  `greeting` with its three documents, and a note), used by the agent operating guide and Plan, and
+  `greenfield-lockout` (**Sign-in**, `NEX`: the spec `lockout`, whose requirements try to instruct the agent, and the
+  test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
+  and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
+  (`comments.json`)), used by Quick requirements Q&A. Every project also has a copy of each shipped built-in skill, as
+  a new project does.
+- **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
+  database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
+  what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation
+  with each card and the answers. A scripted model's tool calls are checked as the Specs MCP server checks them (the
+  tool is offered, its input passes its schema, what it names is in the project, the person's role allows it, the
+  writing rules were read, a quote is in the document, a card is valid and asked once, proposed test cases name
+  criteria their spec has) and the reads answer from the fixture (a document's comments too), checked against each
+  tool's output schema. The person answers a card by option, in words, by keeping its defaults, or with a skip.
+  `builtin-skills.test.ts` there runs each skill as its text says, with every call accepted, and scores it with the
+  rubric.
+- **The rubric**, `packages/spec-model/src/skills/rubrics/<name>.rubric.md` (its README gives the format): the
+  scenario, the criteria with points (a **Must** fails the run on its own) and the pass mark. The criteria a program
+  can decide are checked by `RUBRIC_CHECKS` in `packages/spec-model/src/skills/rubric-checks.ts`, from a record of the
+  run (each answer's text, tool calls, card and proposals); the others are for a judge.
+- **The nightly run**, `apps/web/e2e/specs/specs-skills-real.nightly.e2e.ts`: for each skill's scenario
+  (`apps/web/e2e/specs/skills-real/<name>.ts`), the fixture is built on the local stack, an Editor asks on the skill's
+  page (or the scenario's document) with a real model, and a scripted person answers each card by the scenario's
+  rules; a rubric's second run asks again in a new chat. The checks score their criteria, the same model judges the
+  rest, and the score is printed with `[ssk-3.2]`, one line per criterion, and attached to the test with the run. The test fails when the run misses a **Must** or the pass mark. It needs runner
+  containers and a model key, which the shell gives and nothing writes down:
+
+```bash
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY="$DEEPSEEK_API_KEY" \
+  bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium
+```
+
+Without the key it skips. Each run makes its own organisation (and copy of the repository on the fake GitHub) and
+deletes it.
 
 ## Categories
 
@@ -161,6 +364,10 @@ no category, or one the app does not know, is listed under General.
 | Work items | `work_items` | plans tasks and work items |
 | Feedback | `feedback` | sorts or answers feedback |
 | Tests | `tests` | plans or writes tests |
+
+In Ask the agent, the drawer suggests up to four skills of the categories that fit the page or document you look at,
+above the question box, and `/` in the box lists them all by category
+([ask-the-agent.md](ask-the-agent.md#choosing-a-skill-in-the-question-box)).
 
 ## What a skill holds
 
@@ -182,6 +389,7 @@ Every error has a code, a sentence for people and ...
 - **description**, at most 1,024 characters, is what the agent reads to choose the skill. The skill's text is read
   only once it is chosen.
 - **category** is one of the table above.
+- **rules** (optional) ties the skill to kinds of writing: see [Skill rules](#skill-rules).
 - The **title** is the name the app shows. It is not in the file: a new skill starts with it as its first heading.
 
 Other front matter keys stay as written.
@@ -235,19 +443,20 @@ the name empty: type one.
 The text below the front matter is edited like any document. The front matter is shown at the top but cannot be
 typed into ("Change the description and category in the Skill tab, and the name with Rename on the Skills tab"):
 
-- The **Skill** tab sets the category and the description. Each change is an ordinary edit: the others see it at once
-  and Ctrl+Z undoes it. In Suggesting the tab is read only.
+- The **Skill** tab sets the category, the description and the [writing rules](#skill-rules). Each change is an
+  ordinary edit: the others see it at once and Ctrl+Z undoes it. In Suggesting the tab is read only.
 - When the front matter's `name` is not the skill's name (after a rename, or in an uploaded file), the tab says so and
   offers **Write the skill's name here**. An export writes the right name either way.
 - Front matter that is not valid YAML, or too large or complex (a file from a repository, or two people's offline
   changes of one line), cannot be edited field by field. The tab says so and offers **Replace with new front matter**:
-  the skill's name with the description and category that could still be read; its other keys and comments are
-  removed. The Checks tab lists it as `SKILL_FRONT_MATTER_INVALID`.
+  the skill's name with the description, category and writing rules that could still be read; its other keys and
+  comments are removed. The Checks tab lists it as `SKILL_FRONT_MATTER_INVALID`.
 - A skill holds at most 256 KB of text. A paste past that is refused ("That paste is too large. A skill can hold at most
   256 KB.").
 
 The **Checks** tab lists what would not work in the front matter: `SKILL_DESCRIPTION_MISSING`,
-`SKILL_DESCRIPTION_TOO_LONG`, `SKILL_CATEGORY_UNKNOWN` and `SKILL_FRONT_MATTER_INVALID` ([checks](checks.md)).
+`SKILL_DESCRIPTION_TOO_LONG`, `SKILL_CATEGORY_UNKNOWN`, `SKILL_FRONT_MATTER_INVALID` and `SKILL_RULES_UNKNOWN`
+([checks](checks.md)).
 
 ## Renaming and deleting
 

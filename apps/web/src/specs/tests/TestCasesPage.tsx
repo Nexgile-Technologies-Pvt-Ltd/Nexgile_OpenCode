@@ -21,6 +21,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -30,6 +31,8 @@ import { testCasePath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
+import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
+import { criteriaReference, draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
 import { CaseStatusBadge, FIELD, LabelChips, TestsNav, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
@@ -89,6 +92,9 @@ export interface TestCasesViewProps {
   onBulk(change: CasesBulkChange): void
   onDelete(): void
   onNewCase(): void
+  /** TST-2.2: **Draft from requirements** shows (the person may write cases, and drafting with the agent is on). */
+  draftShown?: boolean
+  onDraft?(): void
 }
 
 /** A group's key for folding (`none` for no value). */
@@ -305,7 +311,12 @@ export function TestCasesView(props: TestCasesViewProps) {
     <div className="flex flex-col gap-4" data-tests-list="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />
-        {rights.write && <PrimaryButton onClick={props.onNewCase} data-new-case-open="">{t('specs.tests.new.open')}</PrimaryButton>}
+        {rights.write && (
+          <div className="flex flex-wrap gap-2">
+            {props.draftShown && <SecondaryButton onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
+            <PrimaryButton onClick={props.onNewCase} data-new-case-open="">{t('specs.tests.new.open')}</PrimaryButton>
+          </div>
+        )}
       </div>
       {props.created && (
         <Notice tone="info">
@@ -416,6 +427,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [bulkProblem, setBulkProblem] = useState<TestsProblem | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [drafting, setDrafting] = useState(false)
   const [created, setCreated] = useState<{ key: string; number: number } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const labels = useRef(new Map<string, string>())
@@ -427,6 +439,16 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   // the list's answer says what the person may do (nothing to change before it, or when it failed)
   const rights = testsRights(list.allowed)
+  // TST-2.2: Draft from requirements, while Ask the agent, its writes, the Tests tab and drafting test cases are on
+  const draftOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId)].every(Boolean)
+  const draftButton = useRef<HTMLElement | null>(null)
+
+  function draftFrom(spec: DraftableSpec) {
+    setDrafting(false)
+    const request = t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug })
+    // after the dialog has given the focus back, so that closing the drawer returns it to the button
+    setTimeout(() => void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request, reference: criteriaReference(spec, spec.document), from: draftButton.current }), 0)
+  }
 
   const remember = (items: readonly TestCaseSummary[]) => {
     for (const c of items) for (const l of c.labels) labels.current.set(l.id, l.name)
@@ -555,7 +577,13 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
           setCreated(null)
           setCreating(true)
         }}
+        draftShown={rights.write && draftOn}
+        onDraft={() => {
+          draftButton.current = document.activeElement as HTMLElement | null
+          setDrafting(true)
+        }}
       />
+      {drafting && <DraftFromRequirementsDialog orgId={org.orgId} projectId={project.id} client={client} onClose={() => setDrafting(false)} onPick={draftFrom} />}
       {creating && (
         <NewTestCaseDialog
           orgId={org.orgId}

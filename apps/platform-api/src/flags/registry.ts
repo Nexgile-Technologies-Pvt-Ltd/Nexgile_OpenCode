@@ -236,6 +236,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/index.ts (tools/list, and a call of an unlisted tool) and mcp/tools/workflow-state.ts (each call)',
   },
   {
+    key: 'specs.agent_test_cases',
+    description:
+      "Draft test cases from Ask the agent (TST-2): while off, a chat turn is not offered the Specs tool propose_test_cases (not listed; a call answers feature_disabled), and the agent puts the cases in its answer's text instead. Proposals already made can still be created with Create drafts, while Tests (specs.tests) is on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/turns.ts (the prompt), mcp/tools/index.ts (tools/list, and a call of an unlisted tool) and mcp/tools/propose.ts (each call)',
+  },
+  {
     key: 'specs.agent_chat_attachments',
     description:
       "Files attached to Ask the agent questions (AGT-4.2): while off, a new upload and a question that sends files answer 403 feature_disabled, a turn that starts leaves the files of its question out of the prompt, and the agent's read_chat_attachment finds nothing. Files already attached can still be listed, opened and deleted; the chat itself keeps working.",
@@ -257,6 +267,47 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/service.ts (the send path), specs/agent-chat/turns.ts (the prompt of a turn that starts), mcp/tools/list-skills.ts and mcp/tools/read-skill.ts',
   },
   {
+    key: 'specs.skill_rules',
+    description:
+      "Skill rules (SSK-2.2): while off, the Specs agent's writes in a chat turn are not refused with rules_not_read, a turn's prompt neither lists the rules nor carries the writing rules of the document it is about, and Draft and Refine jobs leave the team's writing rules out of their prompt. Skills, their rules in the front matter and the Rules dialog keep working; the agent still reads skills when it chooses to. Also off in effect while specs.agent_chat_skills is off for chats (the agent could not read a skill then).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/turn-rules.ts (the refusal in suggest_spec_change and the propose_ tools), specs/agent-chat/turns.ts (the prompt of a turn that starts), specs/agent-jobs/dispatcher.ts (the prompt of a Draft or Refine job)',
+  },
+  {
+    key: 'specs.agent_chat_sharing',
+    description:
+      "Chats shared on work items (AGT-6): while off, Share on a work item answers 403 feature_disabled and the agent's read_shared_chats answers feature_disabled. The chats already shared stay on their items, where people read them and their owners unshare them.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/shares.ts (shareChat) and mcp/tools/read-shared-chats.ts',
+  },
+  {
+    key: 'specs.agent_chat_models',
+    description:
+      "Choosing the model of an Ask the agent chat (AGT-7): while off, the list of models answers 403 feature_disabled and so does starting or changing a chat with a model; every turn answers on the organisation's default connection, whatever its chat names. The choice stays on the chat and is used again once the switch is back on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: { routes: ['specs.agentModels.list'] },
+    enforcedIn: 'specs/agent-chat/models.ts (the list, a chat\'s model, and the turn in turns.ts)',
+  },
+  {
+    key: 'specs.agent_web_search',
+    description:
+      "Web search of the Ask the agent chat (AGT-8, ADR 0017): while off, search_web and read_web_page are not listed and answer feature_disabled, and a turn's prompt tells the agent web search is turned off here, so it says it cannot search. Organisation owners and admins also turn it off for their organisation (settings/specs-web-search).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/web.ts (search_web, read_web_page), mcp/tools/index.ts (their listing) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',
@@ -274,7 +325,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.automations.create', 'specs.automations.enable', 'specs.automations.runNow'] },
+    gates: { routes: ['specs.automations.create', 'specs.automations.enable', 'specs.automations.runNow', 'specs.automations.test'] },
     enforcedIn: 'automations/ (every run checks isEnabled before it starts and is skipped `feature_disabled`; the runs still going are cancelled)',
   },
   {
@@ -362,6 +413,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of specs.knowledge.document, and knowledge/files.ts createNote (each New note, per organisation and person)',
   },
   {
+    key: 'specs.knowledge_folders',
+    description:
+      "Knowledge folders (KB-2): while off, making, renaming, moving and deleting a folder answer 403 feature_disabled, as do filing a file in a folder (an upload's, a note's or a move's folderId) and the agents' proposals to move knowledge (propose_move answers feature_disabled; applying one answers 403). The folders, the files in them and their folder paths keep showing, and a file can still be taken out of its folder.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: { routes: ['specs.knowledge.org.folders.create', 'specs.knowledge.project.folders.create', 'specs.knowledge.folders.update', 'specs.knowledge.folders.delete'] },
+    enforcedIn: 'the route gate of the four folder changes, knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
+  },
+  {
     key: 'specs.agent_job_tools',
     description:
       "Specs read tools in agent jobs (KB-1.2): while off, Draft and Refine jobs run without the Specs MCP tools, with only the five knowledge passages and the documents in their prompt (as before KB-1.2). specs.mcp off does the same; a job that already runs keeps its tools until it ends (its token lives at most 15 minutes).",
@@ -390,6 +452,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'specs/feature-updates.ts (the specs.feature_update job, before it makes the agent job, per organisation)',
+  },
+  {
+    key: 'specs.agent_job_guesses',
+    description:
+      'Guess comments of Draft and Refine (GRN-6.2): while on, the prompt asks the agent to report where it had to guess, and each guess becomes a comment thread on its passage, by the agent for the person who asked. While off, the prompt asks for none and an answer\'s guesses are dropped (a job that ends while it is off writes no comment). Suggestions are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-jobs/dispatcher.ts (each dispatch: the prompt) and specs/agent-jobs/document-kinds.ts onResult (each answer: the comments), per organisation and the person who asked',
   },
   {
     key: 'specs.drift_checks',
@@ -425,7 +497,7 @@ export const FLAGS = [
   {
     key: 'specs.tests',
     description:
-      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case and test run route answers 403 feature_disabled, the MCP tools list_test_cases and get_test_case refuse with feature_disabled, and files cannot be attached to a test case or to an execution of a run. Test cases, runs, results and their evidence stay in the database and come back as they were when it is on again.",
+      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case, test run and bug route answers 403 feature_disabled, the MCP tools list_test_cases, get_test_case and file_bug refuse with feature_disabled, files cannot be attached to a test case, an execution of a run or a bug, and a work item done while it is off does not resolve its bugs. Test cases, runs, results, bugs and their evidence stay in the database and come back as they were when it is on again.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -459,9 +531,36 @@ export const FLAGS = [
         'specs.testExecutions.attachments',
         'specs.testExecutions.get',
         'specs.testExecutions.update',
+        // TST-4: the test agent
+        'specs.testRuns.agentRunGet',
+        'specs.testRuns.agentRun',
+        'specs.testRuns.agentRunStop',
+        // TST-5: bugs
+        'specs.testBugs.list',
+        'specs.testBugs.create',
+        'specs.testBugs.get',
+        'specs.testBugs.update',
+        'specs.testBugs.delete',
+        'specs.testBugs.linkWorkItem',
+        'specs.testBugs.unlinkWorkItem',
+        'specs.testBugs.history',
+        'specs.testBugs.comments',
+        'specs.testBugs.comment',
+        'specs.testBugs.attachments',
       ],
     },
-    enforcedIn: 'mcp/tools/list-test-cases.ts and get-test-case.ts (feature_disabled), specs/attachments.ts (an upload to a test case answers 403 feature_disabled) and the web app (the Tests tab)',
+    enforcedIn: 'mcp/tools/list-test-cases.ts, get-test-case.ts and file-bug.ts (feature_disabled), specs/attachments.ts (an upload to a test case, an execution or a bug answers 403 feature_disabled), testing/bugs.ts (the resolution job skips while off) and the web app (the Tests tab)',
+  },
+  {
+    key: 'specs.tests_agent',
+    description:
+      "Run with agent on a test run (TST-4): while off, starting an agent run answers 403 feature_disabled (the web app hides the button), an agent run that runs stops before its next execution and its current turn within 10 seconds (the run ends stopped / feature_disabled, the rest stays Untested), and record_test_result refuses with forbidden. Results the agent recorded and their evidence stay; Tests (specs.tests) keeps working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: { routes: ['specs.testRuns.agentRun'] },
+    enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn) and the web app (Run with agent)',
   },
   {
     key: 'cloud.uploads',

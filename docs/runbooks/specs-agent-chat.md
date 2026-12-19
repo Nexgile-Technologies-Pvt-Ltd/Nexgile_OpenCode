@@ -39,7 +39,12 @@ An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or
 - `lost`: the instance that held the answer went away. An instance that shuts down ends the answers it holds
   itself; one that crashed leaves them to the PLT-02 job `agent_chat.watchdog`, two minutes after their timeout.
 - `cost_limit`: one answer reached `SPECS_AGENT_CHAT_MAX_COST_USD` (0.50 USD); `timeout`: it ran past
-  `SPECS_AGENT_CHAT_TIMEOUT_MS` (3 minutes). These two are counted as their own outcomes, not as failures.
+  `SPECS_AGENT_CHAT_TIMEOUT_MS` (3 minutes). These two are counted as their own outcomes, not as failures. An answer
+  that runs a workflow skill (Get started, Reverse engineering) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD` (5 USD)
+  and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` (15 minutes) instead (BRN-1.1): the log line
+  `specs.agent_chat.turn_started` has `max_cost_usd` and `workflow_caps` (the workflow, `none`, or `daily_cost` when
+  the day's agent cost had no room for the workflow's cap, so the answer had the turn's own). The workflow's saved
+  state keeps its last finished step, so the next chat carries on from there.
 
 - **`SpecsAgentChatTurnsFailing`**: more than 20% of the answers that ended in the last 30 minutes (at least 10)
   ended `failed`. People see "The agent could not answer" under their question. Their documents are unchanged.
@@ -64,7 +69,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   and `histogram_quantile(0.95, sum by (le) (rate(specs_agent_chat_turn_seconds_bucket[30m])))`.
 - Cost: `histogram_quantile(0.95, sum by (le) (rate(specs_agent_chat_cost_usd_bucket[1h])))`.
 - Refusals at a limit: `sum by (limit) (increase(specs_agent_limit_refusals_total{limit=~"chat_.*"}[1h]))`
-  (`chat_turns_daily`, `chat_daily_cost`).
+  (`chat_turns_daily`, `chat_daily_cost`). Writes refused until the team's writing rules are read (SSK-2.2):
+  `sum(increase(specs_agent_limit_refusals_total{limit="rules_not_read"}[1h]))`.
 - Open answer streams: `sum(specs_agent_chat_sse_connections)`.
 - Proposals applied: `sum by (kind) (increase(specs_agent_chat_proposals_applied_total[1d]))`.
 - Logs (platform-api): Loki `{service_name="nexgile-platform-api"} | event =~ "specs.agent_chat.*"`. Lines carry
@@ -156,6 +162,72 @@ records the skills that reached the agent in `spec_agent_chat_messages.skill_ids
 - **Which answers used a skill** (for the person who asks, as the organisation):
   `select id, skill_ids from spec_agent_chat_messages where chat_id = '<chat>' and cardinality(skill_ids) > 0;`.
   Never select `text` for this.
+
+### Skill rules
+
+A skill tied to kinds of writing (`rules: [design.write]`, SSK-2.2, [skills.md](../specs/skills.md#skill-rules)) must
+be read, as it is now, before the agent of an answer writes that kind: a suggestion, a new document or work item, a
+new title, drafted test cases. A question about a document carries the rules of its kind; for the others the agent
+calls `read_skill`. What an answer read is `spec_agent_chat_messages.skill_reads` (`{ "<skill id>": <revision> }`).
+
+- **`rules_not_read` refusals** (`specs_agent_limit_refusals_total{limit="rules_not_read"}`, and
+  `mcp_tool_calls_total{tool="suggest_spec_change",outcome="denied"}`): expected now and then; the agent reads the skills
+  the refusal names and makes the change again. A burst with no recovery means the agent does not call `read_skill`
+  (check that `specs.agent_chat_skills` is on: without it `read_skill` answers `feature_disabled`, and rules are not
+  enforced) or reads only part of a long skill (a skill counts as read at its last page).
+- **What an answer read** (as the organisation): `select id, skill_reads from spec_agent_chat_messages where chat_id =
+  '<chat>' and skill_reads is not null;`. Compare with `select id, revision from spec_documents where id = '<skill>'`:
+  a revision above the one read means the skill was edited since, and the next write waits for a new read.
+- **Prompts too large or costly**: a question about a document carries up to 60,000 characters of its rules in every
+  message of the turn (a session that holds the chat gets them again only when they changed). Ask the team to shorten
+  long rules, or untie a skill with `rules: []`.
+- **Turn it off** for an organisation with [`specs.skill_rules`](kill-switches.md#specsskill_rules): writes stop
+  waiting and prompts leave the rules out; the skills themselves keep working.
+
+### Shared chats
+
+- **A copy should not be on an item** (shared by mistake, or it holds what the item's readers should not read): the
+  person who shared it, or an Admin or Owner of the project, presses **Unshare** on the item; that deletes the copy at
+  once. Operators can also delete the row, as the organisation:
+  `delete from spec_work_item_shared_chats where id = '<share id>';` (the audit row `specs.agent_chat.shared` names the
+  share, the chat and the item). Never select `messages` or `title` to find it: use the ids of the audit rows.
+- **Too many shares, or the tool's text too large**: turn sharing off for the organisation
+  ([`specs.agent_chat_sharing`](kill-switches.md#specsagent_chat_sharing)); the copies stay readable and can be
+  unshared. `mcp_tool_calls_total{tool="read_shared_chats",outcome}` counts the tool's calls; `denied` (an item the
+  person cannot open, or another project than the chat's) is expected.
+
+### The model of a chat
+
+A chat may name a model of a shared AI connection (AGT-7): `spec_agent_chats.model_connection` and `model_id`, null
+for the default. Each turn checks it again: a model still offered goes to the runner as `llmConnection` `org-<slug>`
+and `model`; one no longer offered (the AI policy's Allowed models, the connection's models, its workspace scope, or
+the connection deleted) answers on the default and marks the answer `model_fallback`.
+
+- **Answers keep falling back**: an owner or admin checks Settings → AI (the connection's models and scope, Allowed
+  models). Count them, as the organisation:
+  `select count(*) from spec_agent_chat_messages where model_fallback and created_at > now() - interval '1 day';`.
+- **A chosen model fails** (its connection's key, its provider): the answers fail as any turn on that connection
+  would. The person chooses **Default**; for many people at once, turn choosing off for the organisation
+  ([`specs.agent_chat_models`](kill-switches.md#specsagent_chat_models)) and every turn uses the default.
+- The runner keeps a chat's session only while its connection and model stay the same: a change of model starts a new
+  session with the conversation so far.
+
+### Web search
+
+- **Every search says "I could not search the web just now"**: the search engine blocks the agent workspaces' address
+  (a captcha), or the runners cannot reach it. `runner.web_read` lines in a runner's log say which (`outcome`,
+  `reason`, `status`, the host only); `mcp_tool_calls_total{tool="search_web",outcome}` counts the calls. The agent
+  never gets around a block, by design ([ADR 0017](../adr/0017-specs-agent-web-search.md)). Point
+  `SPECS_WEB_SEARCH_URL` at another results page (`{query}` in its query string, https) and restart platform-api, or
+  turn web search off ([`specs.agent_web_search`](kill-switches.md#specsagent_web_search)).
+- **`runner.web_reader` says `no_gateway` or `no_secret`**: the agent workspace's runner started without the gateway's
+  `browse` listener (an egress gateway module older than AGT-8, or `NEXGILE_EGRESS_BROWSE_SECRET` missing): its web
+  tools answer as not read. On Fly.io the network policies must allow port 3129 between runners and the gateway
+  ([fly.md](../cloud/fly.md)).
+- **An answer built on a page that steered the agent**: the page's text reached the model only inside its
+  `<untrusted_web_page>` tag, and the agent's tools act as the person, suggestions only. Turn web search off for the
+  organisation (owners and admins: **Settings → AI**), or for everyone with the kill switch, and keep the chat's id
+  for the report; never select the answer's text to find it.
 
 ### Answers without the Specs tools
 

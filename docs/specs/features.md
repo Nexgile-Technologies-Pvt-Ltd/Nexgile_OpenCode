@@ -1,0 +1,232 @@
+# Features
+
+A spec is a **change**: it says what to build or fix, it is approved, its work items are done, and then it is
+finished. A **feature document** is the **current truth**: what one feature of the product does today, written so
+that someone who was not in the room could build the feature from that document alone. A project keeps both. Each spec
+names the features it changes, and when the spec is finished the agent suggests the edits that bring each of those
+features up to date. Nothing changes in a feature until a person accepts the suggestions, so the features stay what
+the team agreed, and the specs stay the record of how they got there.
+
+The web side is `apps/web/src/specs/features/`; the API is the "Feature documents" section of
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#feature-documents) (DOC-1, issues #693 to #696).
+
+## The Features tab
+
+A project's **Features** tab (`/o/<org>/specs/<KEY>/features`) shows its feature documents as a tree (see
+[The feature tree](#the-feature-tree)), each with the file it becomes in a repository (`.nexgile/features/<name>.md`)
+and when it last changed. Everyone in the project sees it. People who may create specs (Editors and above) see **New
+feature**, and **Rename** and the move buttons in the bar above the tree; Admins and Owners also see **Delete**. These
+act on the selected feature: the one you last clicked or reached with the arrow keys. A project holds at most 200
+features: at 200 the page says so and New feature is off until one is deleted. The tree follows changes made by
+others (another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a
+second or two.
+
+**New feature** asks for a title and a name. The name follows the title (lower-case letters, digits and dashes) until
+you change it, and the dialog shows the file it becomes. A title in a script without Latin letters, such as "支払い",
+gives no name: type one. A name another feature of the project has, or had until it was deleted in the last 30 days,
+is refused under the name. Create opens the new feature in the editor. A double click creates one feature.
+
+A new feature starts with five sections, each with a line of guidance in italics to replace:
+
+| Section | What goes in it |
+|---|---|
+| Overview | What the feature is for, who uses it and where it starts |
+| Terminology | The words the feature uses, and what each one means here |
+| Requirements | What the feature does today, one requirement a line |
+| Behaviour and rules | How it behaves in each case: limits, errors, who may do what, and what happens at the edges |
+| Out of scope | What it does not do, so nobody assumes it |
+
+## A feature's page
+
+A feature's page (`/o/<org>/specs/<KEY>/features/<name>`) is the editor every project document has: editing together,
+Suggesting, comments, the History tab with named versions, and the Checks tab. Its side bar adds a **Changes** tab,
+which lists the specs that change the feature, newest link first. Each one shows:
+
+- the spec's title, linked to the spec, and its type;
+- where it stands: **Open** with how many of its work items are still to do, or **Finished on** its date;
+- what its latest finish did to the feature: queued, the agent at work, **The agent suggested 3 changes: see the
+  Suggestions tab**, **The agent found nothing in this feature to change**, or **Not updated automatically** with the
+  reason (the table below).
+
+The tab reads the list again when something in the project changes, and every 15 seconds while an update is queued or
+running. Viewers and Commenters see the tab as everyone else does; it changes nothing.
+
+## Everything connected to a feature
+
+A feature's page has a **Connected** tab beside Changes: one place for what is spread over other pages. It lists, in
+groups:
+
+- **Specs** linked to the feature, open ones first, each with its type and how many of its work items are done;
+- **Designs**: those specs' design documents;
+- **System design documents** the feature links to in its text, or that link to the feature's page (an address such
+  as `https://…/o/<org>/specs/<KEY>/features/checkout`), each saying which way;
+- **Work items** of those specs, each with its status (the project's own status name when it has one);
+- **Code links** in the feature's text, with the status of their last check (**Found on the default branch**,
+  **Not found on the default branch**, **Outside the repository** or **Not checked yet**);
+- **Test cases** that cover a criterion of those specs;
+- **Feedback themes** the feature mentions, or that are linked to one of its specs or their work items.
+
+Each row opens its item. Only the groups with something in them are shown; a group longer than the tab lists says
+**Showing 200 of 205.** The tab reads everything again when something in the project changes.
+
+What a person may not read is left out: test cases while the organisation's Tests module is turned off, and nothing at
+all for someone who has only a share of the feature (the tab is not offered on a shared feature: everything it lists
+is the project's).
+
+**Show as a graph** opens the same items as a drawing (a Mermaid flowchart): the feature in the middle, its specs with
+their designs and work items, arrows the way the links go, and dotted lines to code, test cases and feedback. Each
+group shows at most 12 items and then how many more. The list stays on the page, so the drawing is never the only way
+to an item. Escape or **Close** closes it.
+
+## Linking a spec to its features
+
+- **New spec** lists the project's features under **Features** once the project has one. Tick the ones the spec
+  changes.
+- A spec's header has a **Features** field: the features it changes, each linked to its page, or "None". People who
+  may edit the spec's documents (Editors and above) see **Edit**, which opens the same list and saves the whole set.
+  When two people change it at the same moment, one of the two sets is kept.
+
+A spec changes at most 20 features; past 20 the other boxes are off. A feature that is deleted drops out of every
+spec's list; the specs themselves are kept.
+
+## When a spec is finished
+
+A spec is **finished** when every phase of its flow is approved and every one of its work items is Done or Canceled,
+with one Done at least. A Quick spec has no phases, so its work items decide. When a spec turns finished, the agent
+runs once for each feature it changes: it reads the feature and the spec's documents (its requirements or bug analysis,
+then its design) and answers with the feature brought up to date. The answer becomes **suggestions** on the feature,
+from the agent and labelled with the run, which a person accepts or rejects in the Suggestions tab like any other. A
+feature the spec did not change gets no suggestion.
+
+- The agent writes the feature as it works now, in the present tense, and keeps everything the spec did not touch. A
+  requirement the spec removes is not just dropped: a line in italics says why.
+- A bugfix spec changes the feature only where its expected behaviour changes. A fix that restores what the feature
+  already describes changes nothing.
+- It runs once per finish. Reopen a phase or a work item and finish the spec again, and it runs again; finishing it
+  the same way twice does not.
+- The update runs as the person whose change finished the spec (else the spec's author), on the organisation's shared
+  AI connection, and counts toward the organisation's daily agent cost and job limits. More in
+  [agent-jobs.md](agent-jobs.md#feature-updates-when-a-spec-is-finished).
+
+### Not updated automatically
+
+When the agent did not update a feature, the Changes tab says **Not updated automatically** and why. The finish is
+still recorded, so the spec shows as finished with its date either way.
+
+| What the Changes tab says | Why | What to do |
+|---|---|---|
+| Automatic feature updates are turned off. | The `specs.feature_updates` switch is off. | Update the feature by hand. |
+| Agent suggestions are turned off for this organisation. | The `specs.agent_drafting` switch is off. | Update the feature by hand. |
+| The agent had no AI connection it could use, and the other messages of an agent job | The agent job was refused or failed ([when the agent cannot start](agent-jobs.md#when-the-agent-cannot-start)). | Fix the cause (an owner or admin sets up the organisation's AI connection), then update by hand or ask the agent. |
+| The organisation's agent cost limit was reached. | Its daily agent cost limit. | Wait for the next day, or update by hand. |
+| The organisation's limit of agent jobs was reached. | Its limit of agent jobs. | Wait until the limit resets, or update by hand. |
+| The person the update ran as may no longer edit this feature. | Their role changed or they left. | Update by hand. |
+| The feature is approved: reopen it to let the agent suggest changes. | An approved document takes no suggestions. | Reopen it, then update by hand. |
+| The feature is too large for the agent to read. | Past the agent's limit for one document. | Split the feature, or update by hand. |
+| The spec was reopened before the update ran. | A phase or a work item was reopened. | Finish the spec again: that runs a new update. |
+| The spec was deleted before the update ran. | | Nothing, or restore the spec and finish it again. |
+| The feature was deleted before the update ran. | | Nothing, or restore the feature. |
+| The feature or the spec changed before the update ran. | The link between them was gone when the agent job was made. | Nothing, or link the spec again and update by hand. |
+| Another agent job on this feature was still running after ten minutes. | The update waited two minutes at a time, six times. | Update by hand once that job ends. |
+| Nobody could be named to run the update. | The person and the spec's author have both left. | Update by hand. |
+| The agent job could not start. | Anything else. | Update by hand. |
+
+## In a repository
+
+The repository export ([repository.md](repository.md)) writes each feature to `.nexgile/features/<name>.md`, the
+document's text byte for byte, whatever the repository's specs and steering folders are. The export includes them
+with the product, steering and design documents and the skills.
+
+The import reads them back. Each `.nexgile/features/<name>.md` goes to the feature last synced from that path, else to
+the feature of that name, and is planned like any document (unchanged, the repository's side, merged, or a conflict to
+resolve). A file with no feature of its name becomes a new feature, titled by its first `# ` heading (its name when it
+has none). Files in a folder under `.nexgile/features/`, and files that are not `.md`, are left alone. A file name the
+name rule refuses is `invalid_name`, a file over 256 KB is `too_large`, and a new feature whose name a feature deleted
+in the last 30 days still holds is `name_reserved`.
+
+Once a feature has been exported, its name is its file name in the repository: Rename then changes its title only, and
+a new name is refused.
+
+## The feature tree
+
+Features can sit under other features: "Saved cards" under "Checkout", "Card token" under "Saved cards", and so on,
+five levels at most. Each feature keeps its place among the features beside it, for everyone in the project, until
+someone moves it.
+
+- A new feature goes last at the top level.
+- A feature cannot go under itself or under one of its own sub-features, and a move that would take it or its
+  sub-features past five levels is refused. The answer says why: "The feature cannot go there."
+- When a feature is deleted, its sub-features move up to where it was: under its parent (or at the top level), in
+  its place among the features there, in their order.
+- Moving a feature changes neither its text nor when it was last edited.
+- Under each feature are the specs that change it, open ones first, and each feature and spec says how many comment
+  threads hold a comment you have not read yet. A thread counts until you open it, and again when someone else
+  answers.
+- The agent can propose a move in the chat ("put Saved cards under Checkout"). Nothing moves until you confirm it, and
+  it is refused if the tree changed since in a way that no longer allows it.
+- **Copy project** keeps the tree of the features it copies.
+
+The features a project had before the tree came were put in the order of their titles.
+
+### On the page
+
+The Features tab and the left side of a feature's or a spec's page show the same tree (DOC-2.2):
+
+- **Views.** **Tree** shows the features under their parents. **A-Z** lists every feature at one level by title, and
+  **Recently edited** lists them with the last edited first. Each feature keeps its specs under it in every view.
+- **Filter by title** narrows all three views to the features whose title holds the text, in any case and in any
+  script ("ｗａｌｌｅｔ" finds "Wallet"). In Tree, the features above a match stay so that you can see where it is.
+  The view and the filter are kept in the page's address, so a reload, Back or a shared link keeps them.
+- **Unread comments.** A feature or spec with a comment thread you have not read shows a dot with the number of such
+  threads. It is yours alone: the others see their own. Opening the thread clears it.
+- **Moving a feature** (Editors and above, in the Tree view):
+  - drag the feature onto another one: onto its middle to put it under it, onto its top or bottom edge to put it
+    before or after it;
+  - or select it and press **Alt** with an arrow: Up and Down move it before or after the feature beside it, Right
+    puts it last under the feature above it, Left takes it out to just after its parent;
+  - or use the **Up**, **Down**, **In** and **Out** buttons above the tree, which do the same.
+  With a filter on, Up and Down pass over the features the filter hides. Each move shows at once and says where the
+  feature went ("Saved cards moved under Checkout: level 2, 1 of 1."). A move that cannot be made says why under the
+  view and filter, for example "A feature cannot go under itself or one of its own sub-features." If the server
+  refuses a move (someone else changed the tree meanwhile), the feature goes back and the sentence says so.
+- **Keys.** The tree is one stop of the Tab key. Up and Down go through the rows, Home and End to the first and last,
+  Right opens a closed feature and then goes to its first row, Left closes an open one and then goes to its parent,
+  and Enter opens the feature or spec. A screen reader announces each row's level and position ("level 2, 1 of 3").
+- **Beside a feature or a spec.** From 1280 pixels wide, the tree stands on the left of a feature's page and of a
+  spec's page, with that feature or spec marked. Narrower, it is a **Features** section above the page, closed until
+  you open it. A project without features shows neither.
+
+## Renaming and deleting
+
+**Rename** changes the title, and the name while the feature has never been exported. **Delete** (Admins and Owners)
+asks first. The specs that changed the feature are kept, the feature drops out of their lists, and its name stays
+reserved for 30 days.
+
+## Who can do what
+
+| | Owner, Admin | Editor | Commenter | Viewer |
+|---|---|---|---|---|
+| See the Features tab, a feature and its Changes and Connected tabs | yes | yes | yes | yes |
+| Comment and suggest on a feature | yes | yes | yes | |
+| Edit a feature, accept its suggestions | yes | yes | | |
+| New feature; link a spec to features (New spec, Edit in the header) | yes | yes | | |
+| Rename a feature; move it in the feature tree | yes | yes | | |
+| Delete a feature | yes | | | |
+
+The server checks each of these; the page only hides what a person may not do. Another organisation's people never see
+the project's features.
+
+## Limits
+
+| What | Limit |
+|---|---|
+| Features in a project | 200 |
+| Features a spec changes | 20 |
+| A feature's text | 256 KB |
+| A name | 64 characters: lower-case letters, digits and dashes, starting with a letter or digit |
+| A title | 200 characters |
+| Levels of the feature tree | 5 |
+| Specs listed under a feature in the tree | 50 (with the whole number) |
+| Specs listed in a feature's Changes tab | 1,000 |
+| Rows of each group of the Connected tab | 100 specs, designs and system design documents; 500 work items; 200 code links and test cases; 100 themes (each with the whole number) |
+| Items of each group in the Connected graph | 12 (then how many more) |

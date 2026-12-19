@@ -20,10 +20,23 @@
  * **Add to chat** (`add-to-chat.ts`), and files (**Attach files**, dropped anywhere on the chat, or pasted), each with
  * its progress and ×. What the box refuses it says in a sentence (`aria-live`). A sent question shows its chips, each
  * opening its item (a file: its download).
+ * AGT-3.2: skills (`SkillPicker.tsx`): "/" in the question box opens the project's skills, the page's suggested skills
+ * stand above it, the chosen one goes with the next question, and a question and an answer name their skills ("Used
+ * skill: …"). Hidden while `specs.agent_chat_skills` is off.
+ * AGT-6: **Share on work item…** beside Delete (`ShareChatDialog.tsx`): a read-only copy of the chat on a work item, for
+ * everyone who can open it; only by the chat's owner, once an answer is finished, while `specs.agent_chat_sharing` is on
+ * and the person's role may comment.
+ * AGT-5: the list is the person's history (`ChatHistory.tsx`): Pinned, Today, Yesterday and earlier days, each chat
+ * with its mark (working, needs your input, unread) and its menu (Rename…, Pin, Archive, Download), **Show archived**
+ * and **Show more**; the open chat's header has the same menu, and says when the chat is archived.
+ * AGT-7: **Model** beside the question box's buttons (`ModelPicker.tsx`): the open chat's model, or the one a new chat
+ * starts with, among the models the organisation's shared connections offer the project's agent (Default first). An
+ * answer names the model it was made with, and says when the chat's model was no longer allowed and the default
+ * answered. Hidden while `specs.agent_chat_models` is off.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal, type MentionTargetKind, type PlatformClient } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
@@ -31,6 +44,7 @@ import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
+import { automationRunPath } from '../../paths'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import type { SpecDocumentContext } from '../../editor/registries'
@@ -39,16 +53,23 @@ import { AnswerMarkdown } from './AnswerMarkdown'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
-import { NOT_READY_PROBLEMS } from '../model'
+import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { answerProblemKey, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
-import { appliedLine, applyLabel, confirmCopy, createdHref, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, mayApply, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, streamingAnswer, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
+import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
+import { QuestionBox, type SkillOffer } from './SkillPicker'
+import { skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
+import { canShareChat } from './share'
+import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
+import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
+import { ModelPicker } from './ModelPicker'
 
 export const CHAT_PANEL_ID = 'agent-chat'
 
@@ -97,6 +118,35 @@ export interface AskAgentViewProps {
   /** AGT-4.3: the kill switches' answers; off, the box offers no `@` or no files. */
   referencesOn?: boolean
   filesOn?: boolean
+  /** AGT-3.2: the project's skills for the "/" menu and the page's suggestions; absent while skills are off. */
+  skills?: SkillOffer | null
+  onChooseSkill?(skill: ChatSkill | null): void
+  /** AGT-6: opens the Share dialog of the open chat; absent where the person may not share (or sharing is off). */
+  onShare?(): void
+  /** AGT-5: the chat menu's Rename…, Pin, Archive and Download (absent: no menu). */
+  onChatAction?(chat: AgentChat, action: ChatAction): void
+  /** AGT-5: Download is offered (the client can download). */
+  canDownload?: boolean
+  /** AGT-5: items a later story adds to the chat menu (AGT-6's Share). */
+  chatMenuItems?(chat: AgentChat): readonly ChatMenuItem[]
+  onShowArchived?(on: boolean): void
+  onLoadMore?(): void
+  /** AGT-5: the drawer's tabs, above the list. */
+  tabs?: ReactNode
+  /** AGT-7: the Model picker's list and what it shows; absent while choosing a model is off. */
+  models?: ModelOffer | null
+  onChooseModel?(choice: AgentChatModelChoice | null): void
+}
+
+/** AGT-7: what the Model picker needs. */
+export interface ModelOffer {
+  state: ModelsState
+  /** The open chat's model (or the one a new chat starts with) as shown, a change on its way included. */
+  value: AgentChatModelChoice | null
+  /** A change of model is on its way. */
+  changing: boolean
+  /** Reads the list again (after a minute, or at once with `force`). */
+  load(opts?: { force?: boolean }): void
 }
 
 /** AGT-4.3: a file's chip in the box: its name, size and state (with its progress while it uploads), and ×. */
@@ -216,44 +266,62 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: AskAg
   )
 }
 
-function ChatList({ chats, open, onOpen, tall = false }: { chats: AgentChat[] | undefined; open: string | null; onOpen(id: string | null): void; tall?: boolean }) {
+/** AGT-5: the person's chats, grouped by day, with their marks and menus (`ChatHistory.tsx`). */
+function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: boolean }) {
+  const { state } = props
+  return (
+    <ChatHistoryList
+      chats={state.chats}
+      open={state.chatId}
+      locale={props.locale}
+      showArchived={state.showArchived ?? false}
+      nextCursor={state.nextCursor ?? null}
+      loadingMore={state.loadingMore ?? false}
+      canDownload={props.canDownload ?? false}
+      onOpen={props.onOpen}
+      {...(props.onShowArchived ? { onShowArchived: props.onShowArchived } : {})}
+      {...(props.onLoadMore ? { onLoadMore: props.onLoadMore } : {})}
+      {...(props.onChatAction ? { onAction: props.onChatAction } : {})}
+      {...(props.chatMenuItems ? { extraItems: props.chatMenuItems } : {})}
+      tall={tall}
+    />
+  )
+}
+
+/** TST-2: the Draft test cases a proposal holds: each title, the criteria it checks, and its preconditions and steps. */
+function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'test_cases' }> }) {
   const { t } = useTranslation()
   return (
-    <nav aria-label={t('specs.agent.chat.chats')} className="flex flex-col gap-1" data-chat-list="">
-      <SecondaryButton className="h-7 self-start px-2 text-label-sm" onClick={() => onOpen(null)} aria-pressed={open === null} data-chat-new="">
-        {t('specs.agent.chat.newChat')}
-      </SecondaryButton>
-      {chats === undefined ? (
-        <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.loading')}</p>
-      ) : chats.length === 0 ? (
-        <p className="text-label-sm text-foreground/60" data-chat-none="">
-          {t('specs.agent.chat.noChats')}
-        </p>
-      ) : (
-        <ul className={`flex flex-col overflow-y-auto ${tall ? 'max-h-40 md:max-h-[60vh]' : 'max-h-40'}`}>
-          {chats.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(c.id)}
-                aria-current={c.id === open ? 'true' : undefined}
-                title={c.title || undefined}
-                className={`flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-left text-label-sm hover:bg-foreground/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${c.id === open ? 'bg-foreground/[0.07] font-medium' : ''}`}
-                data-chat-item={c.id}
-              >
-                {c.needsInput && (
-                  <span className="flex shrink-0 items-center" data-chat-needs-input="">
-                    <span aria-hidden="true" className="size-2 rounded-full bg-info" />
-                    <span className="sr-only">{t('specs.agent.chat.needsInput')}</span>
-                  </span>
-                )}
-                <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </nav>
+    <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-cases="">
+      {proposal.cases.map((c, i) => (
+        <li key={i} className="min-w-0" data-proposal-case={i}>
+          <details>
+            <summary className="cursor-pointer break-words">
+              <span className="font-medium">{c.title}</span>{' '}
+              <span className="text-foreground/70" data-proposal-case-criteria="">
+                {c.criteria.length > 0 ? t('specs.agent.chat.proposal.testCaseCriteria', { ids: c.criteria.join(', ') }) : t('specs.agent.chat.proposal.testCaseNoCriteria')}
+              </span>
+            </summary>
+            {c.description && <p className="mt-1 whitespace-pre-wrap break-words">{c.description}</p>}
+            {c.preconditions && (
+              <div className="mt-1">
+                <p className="text-foreground/70">{t('specs.agent.chat.proposal.testCasePreconditions')}</p>
+                <p className="whitespace-pre-wrap break-words">{c.preconditions}</p>
+              </div>
+            )}
+            <ol className="mt-1 flex flex-col gap-0.5 pl-4" style={{ listStyleType: 'decimal' }} aria-label={t('specs.agent.chat.proposal.testCaseSteps', { count: c.steps.length })}>
+              {c.steps.map((step, j) => (
+                <li key={j} className="break-words" data-proposal-step={j}>
+                  <span className="whitespace-pre-wrap">{step.action}</span>
+                  <br />
+                  <span className="whitespace-pre-wrap text-foreground/70">{t('specs.agent.chat.proposal.testCaseExpected', { text: step.expected })}</span>
+                </li>
+              ))}
+            </ol>
+          </details>
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -262,6 +330,7 @@ function ProposalCard({
   proposal,
   busy,
   place,
+  testsWrite,
   onApply,
   onAskConfirm,
   onFollow,
@@ -270,6 +339,8 @@ function ProposalCard({
   proposal: AgentChatProposal
   busy: boolean
   place: ChatPlace | null
+  /** TST-2: the person may create test cases (Create drafts). */
+  testsWrite?: boolean | null | undefined
   onApply(messageId: string, proposalId: string): void
   onAskConfirm?: AskAgentViewProps['onAskConfirm']
   onFollow?(): void
@@ -296,6 +367,12 @@ function ProposalCard({
           ))}
         </ul>
       )}
+      {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
+      {proposal.kind === 'test_cases' && !applied && (
+        <p className="text-label-sm text-foreground/70" data-proposal-note="">
+          {t(testsWrite === false ? 'specs.agent.chat.proposal.testCasesNotAllowed' : 'specs.agent.chat.proposal.testCasesNote')}
+        </p>
+      )}
       {proposal.kind === 'document' && proposal.markdown.trim() !== '' && !applied && (
         <details className="text-label-sm" data-proposal-text="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
@@ -315,11 +392,11 @@ function ProposalCard({
             </>
           )}
         </p>
-      ) : (
+      ) : mayApply(proposal, testsWrite) ? (
         <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status !== 'done'} onClick={press} data-proposal-apply={proposal.id}>
           {applyLabel(proposal, t)}
         </Button>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -388,6 +465,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
                 : t('specs.agent.chat.questions.sentNote')}
         </p>
         <SentChips message={message} props={props} />
+        {message.skills && message.skills.length > 0 && (
+          <p className="text-label-sm text-foreground/70" data-chat-message-skill="">
+            {t('specs.agent.chat.skills.chosen')} {skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ')}
+          </p>
+        )}
       </li>
     )
   }
@@ -414,9 +496,34 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(note)}
         </p>
       )}
+      {!streaming && message.modelFallback && (
+        <p className="text-label-sm text-foreground/70" data-answer-model-fallback="">
+          {t('specs.agent.chat.model.fallback')}
+        </p>
+      )}
+      {!streaming && message.model && (
+        <p className="text-label-sm text-foreground/60" data-answer-model="">
+          {t('specs.agent.chat.model.answeredWith', { model: message.model })}
+        </p>
+      )}
+      {!streaming && message.skills && message.skills.length > 0 && (
+        <p className="text-label-sm text-foreground/70" data-answer-skills="">
+          {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
+        </p>
+      )}
       {!streaming && <AnswerChanges message={message} place={props.place} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />}
       {message.proposals.map((p) => (
-        <ProposalCard key={p.id} message={message} proposal={p} busy={props.state.busy} place={props.place} onApply={props.onApply} onAskConfirm={props.onAskConfirm} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />
+        <ProposalCard
+          key={p.id}
+          message={message}
+          proposal={p}
+          busy={props.state.busy}
+          place={props.place}
+          testsWrite={props.state.testsWrite}
+          onApply={props.onApply}
+          onAskConfirm={props.onAskConfirm}
+          {...(props.onFollow ? { onFollow: props.onFollow } : {})}
+        />
       ))}
       {message.questions && message.questions.length > 0 && !streaming && (
         <QuestionsCard
@@ -478,11 +585,11 @@ export function AskAgentView(props: AskAgentViewProps) {
       if (files.length > 0) props.onAddFiles?.(files)
     },
   }
-  const submit = (e: FormEvent) => {
+  const submit = (e: SyntheticEvent) => {
     e.preventDefault()
     if (canSend) props.onSend()
   }
-  const open = state.chats?.find((c) => c.id === state.chatId) ?? null
+  const open = (state.current?.id === state.chatId ? state.current : null) ?? state.chats?.find((c) => c.id === state.chatId) ?? null
   // the drawer and a page may both show the view: ids of their own
   const id = useId()
   const headingId = `${id}-heading`
@@ -499,7 +606,7 @@ export function AskAgentView(props: AskAgentViewProps) {
       {split ? (
         <div className="flex min-w-0 flex-col gap-3 md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:items-start md:gap-6" data-chat-split="">
           <div className="min-w-0 md:sticky md:top-0">
-            <ChatList chats={state.chats} open={state.chatId} onOpen={props.onOpen} tall />
+            <ChatList props={props} tall />
           </div>
           <div className="flex min-w-0 flex-col gap-2" data-chat-column="">
             {chat}
@@ -507,7 +614,8 @@ export function AskAgentView(props: AskAgentViewProps) {
         </div>
       ) : (
         <>
-          <ChatList chats={state.chats} open={state.chatId} onOpen={props.onOpen} />
+          {props.tabs}
+          <ChatList props={props} />
           {chat}
         </>
       )}
@@ -526,7 +634,7 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
   waiting: boolean
   gone: boolean
   dropping: boolean
-  submit(e: FormEvent): void
+  submit(e: SyntheticEvent): void
   ids: { questionId: string; hintId: string }
 }) {
   const { t } = useTranslation()
@@ -552,6 +660,8 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
     e.preventDefault()
     props.onAddFiles?.(files)
   }
+  const onChooseSkill = props.onChooseSkill
+  const offer: SkillOffer | null = onChooseSkill ? (props.skills ?? null) : null
   return (
     <>
       {props.setup}
@@ -570,6 +680,12 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
           <span className="min-w-0 flex-1 truncate text-label-sm font-medium" data-chat-title="">
             {open?.title || t('specs.agent.chat.untitled')}
           </span>
+          {open?.archivedAt && (
+            <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/60" data-chat-title-archived="">
+              {t('specs.agent.chat.history.archived')}
+            </span>
+          )}
+          {open && props.onChatAction && <ChatMenu chat={open} canDownload={props.canDownload ?? false} onAction={props.onChatAction} extraItems={props.chatMenuItems?.(open) ?? []} place="header" />}
           {props.confirmingDelete === state.chatId ? (
             <span className="flex items-center gap-1.5" data-chat-delete-confirm="">
               <span className="text-label-sm">{t('specs.agent.chat.deleteConfirm')}</span>
@@ -581,11 +697,29 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
               </SecondaryButton>
             </span>
           ) : (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={() => props.onAskDelete(state.chatId)} data-chat-delete="">
-              {t('specs.agent.chat.delete')}
-            </SecondaryButton>
+            <>
+              {props.onShare && canShareChat(state.messages) && (
+                <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" disabled={state.busy} onClick={props.onShare} data-chat-share="">
+                  {t('specs.agent.chat.share.open')}
+                </SecondaryButton>
+              )}
+              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={() => props.onAskDelete(state.chatId)} data-chat-delete="">
+                {t('specs.agent.chat.delete')}
+              </SecondaryButton>
+            </>
           )}
         </div>
+      )}
+      {/* AUTO-1.3: a chat an automation's run started (as this person), with its run */}
+      {state.chatId !== null && open?.automation && (
+        <p className="flex flex-wrap items-center gap-x-2 text-label-sm text-foreground/70" data-chat-automation={open.automation.id}>
+          <span>{t('specs.agent.chat.fromAutomation', { name: open.automation.name })}</span>
+          {open.automation.runId && props.place && (
+            <ShellLink href={automationRunPath(props.place.orgSlug, props.place.projectKey, open.automation.runId)} className="underline underline-offset-2" data-chat-automation-run="">
+              {t('specs.agent.chat.openRun')}
+            </ShellLink>
+          )}
+        </p>
       )}
       {state.opening ? (
         <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.loading')}</p>
@@ -620,21 +754,19 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
             {t('specs.agent.chat.questionLabel')}
           </label>
           <BoxChips state={state} locale={props.locale} {...(props.onRemoveReference ? { onRemoveReference: props.onRemoveReference } : {})} {...(props.onRemoveFile ? { onRemoveFile: props.onRemoveFile } : {})} />
-          <textarea
-            ref={props.questionRef}
+          <QuestionBox
             id={questionId}
-            rows={3}
+            hintId={hintId}
             value={state.draft}
-            onChange={(e) => onQuestion(e.target.value, e.target.selectionStart)}
+            onDraft={onQuestion}
             onPaste={onPaste}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e)
-            }}
+            onSubmit={submit}
             placeholder={t(refsOn ? 'specs.agent.chat.questionPlaceholderRefs' : 'specs.agent.chat.questionPlaceholder')}
-            aria-describedby={hintId}
-            aria-invalid={tooLong ? true : undefined}
-            className={`min-h-16 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
-            data-chat-question=""
+            tooLong={tooLong}
+            offer={offer}
+            chosen={state.skill}
+            {...(onChooseSkill ? { onChoose: onChooseSkill } : {})}
+            {...(props.questionRef ? { questionRef: props.questionRef } : {})}
           />
           <div className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-live="polite" data-chat-notices="">
             {state.notices.map((n, i) => (
@@ -647,8 +779,9 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
             {t(tooLong ? 'specs.agent.chat.tooLong' : 'specs.agent.chat.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
             {waiting && <> {t('specs.agent.chat.files.wait')}</>}
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
+            {offer && !tooLong && <span data-chat-skill-hint="">{` ${t('specs.agent.chat.skills.hint')}`}</span>}
           </p>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-start gap-1.5">
             <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} data-chat-send="">
               {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
             </PrimaryButton>
@@ -679,6 +812,17 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
                 />
               </>
             )}
+            {props.models && props.onChooseModel && (
+              <div className="ml-auto min-w-0 max-w-full">
+                <ModelPicker
+                  state={props.models.state}
+                  value={props.models.value}
+                  disabled={state.busy || state.opening || props.models.changing}
+                  onChange={props.onChooseModel}
+                  onFocus={() => props.models?.load()}
+                />
+              </div>
+            )}
           </div>
         </form>
       )}
@@ -706,6 +850,54 @@ export interface AskAgentProps {
   changes?: AgentChangesSource
   /** AGT-4.3: where the `@` picker searches and whose members it offers; without it, no `@` and no files. */
   pick?: PickSource
+  /** AGT-3.2: where the project's skills are read, and the categories the page suggests. */
+  skills?: AgentSkillsSource
+  /** AGT-6: where the open chat is shared on work items; without it, no Share. */
+  share?: ShareSource
+  /** AGT-5: the drawer's tabs, above the list. */
+  tabs?: ReactNode
+  /** AGT-5: Download is offered (the client can download). */
+  canDownload?: boolean
+  /** AGT-5: items a later story adds to the chat menu (AGT-6's Share). */
+  chatMenuItems?(chat: AgentChat): readonly ChatMenuItem[]
+  /** AGT-7: where the models a chat may name are read; without it, no Model picker. */
+  models?: AgentModelsSource
+}
+
+/** AGT-7: the project whose agent's models the Model picker offers. */
+export interface AgentModelsSource {
+  client: ModelsClient
+  orgId: string
+  projectId: string
+}
+
+/** AGT-7: the project's models while `specs.agent_chat_models` is on (null otherwise), read once the view shows. */
+function useModelsList(s: AgentModelsSource | undefined): { state: ModelsState; load(opts?: { force?: boolean }): void } | null {
+  const on = useFlag('specs.agent_chat_models', s?.orgId ?? null)
+  const client = s?.client
+  const orgId = s?.orgId
+  const projectId = s?.projectId
+  const source = useMemo(() => (client && orgId && projectId && on ? modelsSourceFor(client, orgId, projectId) : null), [client, orgId, projectId, on])
+  const state = useModels(source)
+  useEffect(() => void source?.load(), [source])
+  const load = useCallback((opts?: { force?: boolean }) => void source?.load(opts), [source])
+  return useMemo(() => (source ? { state, load } : null), [source, state, load])
+}
+
+/** AGT-5: what Pin, Archive and their undoing change, as the menu's buttons send it. */
+export const CHAT_ACTION_CHANGES = {
+  pin: { pinned: true },
+  unpin: { pinned: false },
+  archive: { archived: true },
+  unarchive: { archived: false },
+} as const satisfies Partial<Record<ChatAction, { pinned?: boolean; archived?: boolean }>>
+
+/** AGT-5: the sentence a screen reader hears once a menu action is done. */
+const ACTION_SAID: Record<keyof typeof CHAT_ACTION_CHANGES, string> = {
+  pin: 'specs.agent.chat.history.said.pinned',
+  unpin: 'specs.agent.chat.history.said.unpinned',
+  archive: 'specs.agent.chat.history.said.archived',
+  unarchive: 'specs.agent.chat.history.said.unarchived',
 }
 
 export interface PickSource {
@@ -745,6 +937,28 @@ function usePeople(pick: PickSource | undefined, wanted: boolean): MentionPerson
   return people
 }
 
+export interface AgentSkillsSource {
+  client: SkillsClient
+  orgId: string
+  projectId: string
+  categories?: readonly SkillCategoryName[]
+}
+
+const NO_CATEGORIES: readonly SkillCategoryName[] = []
+
+/** AGT-3.2: the project's skills while `specs.agent_chat_skills` is on (null otherwise). */
+function useSkillOffer(s: AgentSkillsSource | undefined): AskAgentViewProps['skills'] {
+  const on = useFlag('specs.agent_chat_skills', s?.orgId ?? null)
+  const client = s?.client
+  const orgId = s?.orgId
+  const projectId = s?.projectId
+  const source = useMemo(() => (client && orgId && projectId && on ? skillsSourceFor(client, orgId, projectId) : null), [client, orgId, projectId, on])
+  const state = useSkills(source)
+  const categories = s?.categories ?? NO_CATEGORIES
+  const load = useCallback((opts?: { force?: boolean }) => void source?.load(opts), [source])
+  return useMemo(() => (source ? { state, categories, load } : null), [source, state, categories, load])
+}
+
 export interface AgentChangesSource {
   client: ChangesClient
   orgId: string
@@ -771,12 +985,62 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
+  // AGT-5: answers that end while this view shows the chat are read
+  useEffect(() => store.attach(), [store])
+  const [renaming, setRenaming] = useState<AgentChat | null>(null)
+  const [said, setSaid] = useState('')
+  // the sentence of a menu action that was refused or failed: the next action takes it away (it would read as its own)
+  const actionProblem = useRef<AgentProblem | null>(null)
+  const showActionProblem = useCallback(
+    (problem: AgentProblem) => {
+      actionProblem.current = problem
+      store.showProblem(problem)
+    },
+    [store],
+  )
+  const clearActionProblem = useCallback(() => {
+    if (actionProblem.current !== null && store.snapshot().problem === actionProblem.current) store.showProblem(null)
+    actionProblem.current = null
+  }, [store])
+  const onChatAction = useCallback(
+    (chat: AgentChat, action: ChatAction) => {
+      const title = chat.title || t('specs.agent.chat.untitled')
+      clearActionProblem()
+      if (action === 'rename') {
+        setRenaming(chat)
+        return
+      }
+      setSaid('')
+      if (action === 'download') {
+        void store.download(chat.id).then((out) => {
+          if (out.ok) setSaid(t('specs.agent.chat.history.said.downloaded', { title }))
+          else if (out.problem) showActionProblem(out.problem)
+        })
+        return
+      }
+      // the row of a chat archived out of the list goes away with its menu button: the focus goes to New chat
+      const view = document.activeElement instanceof Element ? document.activeElement.closest('[data-agent-chat]') : null
+      void store.update(chat.id, CHAT_ACTION_CHANGES[action]).then((out) => {
+        if (!out.ok) {
+          if (out.problem) showActionProblem(out.problem)
+          return
+        }
+        setSaid(t(ACTION_SAID[action], { title }))
+        const now = document.activeElement
+        if (view?.isConnected && (now === null || now === document.body || !now.isConnected)) view.querySelector<HTMLElement>('[data-chat-new]')?.focus()
+      })
+    },
+    [store, t, clearActionProblem, showActionProblem],
+  )
   // AGT-4.3: the picker, the files and the box's own hold of the question (the focus goes back to it)
   const referencesOn = useFlag('specs.agent_chat_references', pick?.orgId ?? null) && !!pick
   const filesOn = useFlag('specs.agent_chat_attachments', pick?.orgId ?? null) && !!pick
+  // AGT-6: Share, for a person whose role may comment, while sharing is on
+  const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
+  const [sharing, setSharing] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ at: number | null } | null>(null)
   const people = usePeople(pick, picking !== null)
   const question = useRef<HTMLTextAreaElement | null>(null)
@@ -801,6 +1065,43 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       if (caret !== null) el.setSelectionRange(caret, caret)
     }, 0)
   }
+  const offer = useSkillOffer(skills)
+  // a send refused because its skill is gone: the menu reads the list again at once instead of after a minute
+  const skillGone = state.problem?.key === 'specs.agent.chat.errors.skillGone'
+  const loadSkills = offer?.load
+  useEffect(() => {
+    if (skillGone) loadSkills?.({ force: true })
+  }, [skillGone, loadSkills])
+  // AGT-7: the Model picker: the open chat's model (or the next new chat's), a change on its way shown at once
+  const modelsList = useModelsList(models)
+  const [modelChange, setModelChange] = useState<{ chatId: string | null; choice: AgentChatModelChoice | null } | null>(null)
+  const openChat = state.chatId === null ? null : ((state.current?.id === state.chatId ? state.current : null) ?? state.chats?.find((c) => c.id === state.chatId) ?? null)
+  const chatModel = state.chatId === null ? (state.model ?? null) : (openChat?.model ?? null)
+  const modelChanging = modelChange !== null && modelChange.chatId === state.chatId
+  const modelOffer: ModelOffer | null = modelsList ? { state: modelsList.state, value: modelChanging ? modelChange.choice : chatModel, changing: modelChanging, load: modelsList.load } : null
+  const loadModels = modelsList?.load
+  const onChooseModel = useCallback(
+    (choice: AgentChatModelChoice | null) => {
+      clearActionProblem()
+      setSaid('')
+      const chatId = store.snapshot().chatId
+      setModelChange({ chatId, choice })
+      void store.chooseModel(choice).then((out) => {
+        setModelChange((now) => (now?.chatId === chatId && now.choice === choice ? null : now))
+        if (out.ok) {
+          setSaid(choice ? t('specs.agent.chat.model.said', { model: choice.model }) : t('specs.agent.chat.model.saidDefault'))
+          return
+        }
+        if (out.problem) showActionProblem(out.problem)
+      })
+    },
+    [store, t, clearActionProblem, showActionProblem],
+  )
+  // a model refused (no longer allowed, when chosen or when a new chat started with it): the list is read again at once
+  const modelRefused = state.problem?.key === 'specs.agent.chat.model.notAllowed'
+  useEffect(() => {
+    if (modelRefused) loadModels?.({ force: true })
+  }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
@@ -839,6 +1140,36 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           onClose={() => closePicker(false)}
         />
       )}
+      {sharing !== null && share && (
+        <ShareChatDialog
+          source={share}
+          chatId={sharing}
+          place={place}
+          now={Date.now()}
+          locale={i18n.language}
+          onClose={() => setSharing(null)}
+          {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
+        />
+      )}
+      {renaming && (
+        <RenameChatDialog
+          chat={renaming}
+          locale={i18n.language}
+          onClose={() => setRenaming(null)}
+          onSave={async (title) => {
+            const out = await store.update(renaming.id, { title })
+            if (out.ok) {
+              setRenaming(null)
+              setSaid(t('specs.agent.chat.history.said.renamed', { title: title.trim() }))
+              return null
+            }
+            return out.problem ?? { key: 'specs.agent.errors.unexpected' }
+          }}
+        />
+      )}
+      <p className="sr-only" role="status" data-chat-history-said="">
+        {said}
+      </p>
       {confirming && copy && (
         <ConfirmDialog
           name="agent-chat-proposal"
@@ -887,6 +1218,17 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onRemoveReference={store.removeReference}
         onAddFiles={(files) => void store.addFiles(files, sendOptions?.())}
         onRemoveFile={(key) => void store.removeFile(key)}
+        skills={offer}
+        onChooseSkill={store.chooseSkill}
+        {...(sharingOn ? { onShare: () => state.chatId && setSharing(state.chatId) } : {})}
+        onChatAction={onChatAction}
+        canDownload={canDownload ?? false}
+        {...(chatMenuItems ? { chatMenuItems } : {})}
+        onShowArchived={(on) => void store.setShowArchived(on)}
+        onLoadMore={() => void store.loadMore()}
+        {...(tabs ? { tabs } : {})}
+        models={modelOffer}
+        onChooseModel={onChooseModel}
       />
     </>
   )

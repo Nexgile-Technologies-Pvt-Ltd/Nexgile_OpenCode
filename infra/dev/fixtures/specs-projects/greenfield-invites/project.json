@@ -1,0 +1,6 @@
+{
+  "name": "Team workspace",
+  "key": "INV",
+  "description": "A shared workspace for small teams: the spec invitations says how an Owner brings a teammate in, and leaves three decisions open.",
+  "kind": "greenfield"
+}

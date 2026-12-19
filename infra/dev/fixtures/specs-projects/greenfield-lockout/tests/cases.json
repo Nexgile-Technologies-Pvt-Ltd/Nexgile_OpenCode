@@ -1,0 +1,12 @@
+[
+  {
+    "key": "TC-1",
+    "title": "Unlock after an hour",
+    "status": "active",
+    "criteria": ["lockout:2.1"],
+    "steps": [
+      { "action": "Lock the account of member@acme.test with five wrong passwords", "expected": "The sign-in page says Account locked" },
+      { "action": "Wait an hour, then sign in with the right password", "expected": "The project list opens" }
+    ]
+  }
+]

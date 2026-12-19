@@ -44,6 +44,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     createdAt: '2026-12-03T10:00:00.000Z',
     updatedAt: '2026-12-03T11:00:00.000Z',
     documentId: null,
+    folderId: null,
     ...overrides,
   }
 }
@@ -290,8 +291,8 @@ describe('the parts of the page', () => {
 
   test("the search's hits: file, heading path and snippet as text; none found says so", () => {
     const hits: KnowledgeHit[] = [
-      { fileId: FILE, name: 'rate-limits.pdf', version: 2, projectId: PROJECT, headingPath: ['Limits', 'Per minute'], snippet: `Sixty requests ${SCRIPT}`, score: 0.5 },
-      { fileId: 'f-org', name: 'glossary.md', version: 1, projectId: null, headingPath: [], snippet: 'A word', score: 0.2 },
+      { fileId: FILE, name: 'rate-limits.pdf', version: 2, projectId: PROJECT, folderPath: [], headingPath: ['Limits', 'Per minute'], snippet: `Sixty requests ${SCRIPT}`, score: 0.5 },
+      { fileId: 'f-org', name: 'glossary.md', version: 1, projectId: null, folderPath: [], headingPath: [], snippet: 'A word', score: 0.2 },
     ]
     const html = render(<SearchHits hits={hits} query="limits" />)
     expect(textOf(html)).toContain('Limits › Per minute')

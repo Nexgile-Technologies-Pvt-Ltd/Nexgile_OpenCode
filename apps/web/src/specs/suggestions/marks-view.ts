@@ -34,6 +34,10 @@ export function suggestionAuthorLabel(record: Pick<Suggestion, 'source' | 'sourc
     case 'automation':
       // SAG-06: "the drift check on #12"
       if (record.sourceRef.driftCheckId && record.sourceRef.prNumber) return t('specs.suggestions.source.driftCheck', { number: record.sourceRef.prNumber })
+      // AUTO-3: a Test run's suggestion says so
+      if (record.sourceRef.testRun === true) {
+        return record.sourceRef.automationName ? t('specs.suggestions.source.automationNamedTest', { name: record.sourceRef.automationName }) : t('specs.suggestions.source.automationTest')
+      }
       return record.sourceRef.automationName ? t('specs.suggestions.source.automationNamed', { name: record.sourceRef.automationName }) : t('specs.suggestions.source.automation')
     case 'mcp':
       return record.sourceRef.clientName ? t('specs.suggestions.source.mcpNamed', { name: record.sourceRef.clientName }) : t('specs.suggestions.source.mcp')

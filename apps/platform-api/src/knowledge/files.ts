@@ -61,6 +61,8 @@ export interface FileRow {
   sizeBytes: number
   /** KB-3: the note's document in the Specs editor. */
   documentId: string | null
+  /** KB-2: the folder it is in. */
+  folderId: string | null
 }
 
 const iso = (d: Date) => d.toISOString()
@@ -90,6 +92,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
     documentId: r.documentId,
+    folderId: r.folderId,
   }
 }
 
@@ -103,7 +106,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
-      f.document_id as "documentId"
+      f.document_id as "documentId", f.folder_id as "folderId"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted'`
   return found[0] ?? null
@@ -115,9 +118,19 @@ async function requireFile(tx: OrgTx, fileId: string, opts: { lock?: boolean } =
   return row
 }
 
-/** Serialises the changes that add files or bytes in the organisation (released at commit). */
-async function lockKnowledge(tx: OrgTx): Promise<void> {
+/** Serialises the changes that add files or bytes, and KB-2's folder changes and filing, in the organisation (released at commit). */
+export async function lockKnowledge(tx: OrgTx): Promise<void> {
   await tx.named('knowledge.lock')`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${tx.orgId}`}, 0))`
+}
+
+/**
+ * The folder `folderId` of the place (`projectId`, null for the organisation's own files), locked against a delete
+ * until the transaction ends, or 404: where a new file, a note or a moved file goes (files.ts).
+ */
+export async function requirePlaceFolder(tx: OrgTx, projectId: string | null, folderId: string): Promise<void> {
+  const rows = await tx.named('knowledge.folders.place')`
+    select 1 from knowledge_folders where id = ${folderId} and org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid for share`
+  if (rows.length === 0) throw new ApiError('not_found', 'The folder is not one of the knowledge folders here.', { details: { field: 'folderId' } })
 }
 
 async function usageOf(tx: OrgTx, projectId: string | null): Promise<{ files: number; orgBytes: number }> {
@@ -153,7 +166,7 @@ async function liveByName(tx: OrgTx, projectId: string | null, name: string): Pr
 }
 
 /** The file row of a new version: a new file, or the next version of the live one with that name (409 `name_taken` across kinds). */
-async function nextVersion(tx: OrgTx, actor: KnowledgeActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: NameRow | null, description: string | null = null): Promise<{ fileId: string; version: number; created: boolean }> {
+async function nextVersion(tx: OrgTx, actor: KnowledgeActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: NameRow | null, description: string | null = null, folderId: string | null = null): Promise<{ fileId: string; version: number; created: boolean }> {
   if (existing && existing.kind !== kind) throw new ApiError('name_taken', 'A file and a note cannot share a name.')
   if (existing) {
     const version = existing.currentVersion + 1
@@ -166,8 +179,8 @@ async function nextVersion(tx: OrgTx, actor: KnowledgeActor, projectId: string |
   }
   const fileId = Bun.randomUUIDv7()
   await tx.named('knowledge.files.insert')`
-    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, description)
-    values (${fileId}, ${tx.orgId}, ${projectId}::uuid, ${name}, ${kind}, 1, 'uploading', ${actor.userId}, ${description}::text)`
+    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, description, folder_id)
+    values (${fileId}, ${tx.orgId}, ${projectId}::uuid, ${name}, ${kind}, 1, 'uploading', ${actor.userId}, ${description}::text, ${folderId}::uuid)`
   return { fileId, version: 1, created: true }
 }
 
@@ -220,7 +233,7 @@ export interface UploadResult {
  * transaction. The browser sends the bytes to each signed URL and completes the object; PLT-17's `storage.verify`
  * then moves the file to `processing` (the class's `onReady`).
  */
-export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<ObjectsService, 'createUpload'>, actor: KnowledgeActor, projectId: string | null, files: KnowledgeUploadBody['files']): Promise<UploadResult> {
+export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<ObjectsService, 'createUpload'>, actor: KnowledgeActor, projectId: string | null, files: KnowledgeUploadBody['files'], folderId: string | null = null): Promise<UploadResult> {
   const seen = new Set<string>()
   files.forEach((f, i) => {
     if (seen.has(f.name)) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.files.${i}.name`, message: 'names must differ within one request' }] })
@@ -231,6 +244,8 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
     if (image && f.sizeBytes > IMAGE_MAX_BYTES) throw new ApiError('payload_too_large', `An image may be at most ${IMAGE_MAX_BYTES} bytes.`, { details: { maxBytes: IMAGE_MAX_BYTES } })
   })
   await lockKnowledge(tx)
+  // KB-2: new files go in the folder (of this place); a new version keeps its file's
+  if (folderId !== null) await requirePlaceFolder(tx, projectId, folderId)
   const existing = new Map<string, NameRow | null>()
   for (const f of files) existing.set(f.name, await liveByName(tx, projectId, f.name))
   checkLimits(ctx, await usageOf(tx, projectId), {
@@ -239,7 +254,7 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
   })
   const out: UploadResult = { files: [], uploads: [] }
   for (const f of files) {
-    const { fileId, version } = await nextVersion(tx, actor, projectId, f.name, 'file', existing.get(f.name) ?? null, f.description ?? null)
+    const { fileId, version } = await nextVersion(tx, actor, projectId, f.name, 'file', existing.get(f.name) ?? null, f.description ?? null, folderId)
     // PLT-17 refuses another type (415), a size above KNOWLEDGE_FILE_MAX_BYTES (413) or past the quota (402).
     const { object, upload } = await objects.createUpload(tx, {
       orgId: tx.orgId,
@@ -275,7 +290,7 @@ export async function createNote(
   ctx: KnowledgeContext,
   objects: Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload'>,
   actor: KnowledgeActor,
-  input: { orgId: string; projectId: string | null; name: string; markdown: string; documents?: boolean; now?: () => Date },
+  input: { orgId: string; projectId: string | null; name: string; markdown: string; documents?: boolean; now?: () => Date; folderId?: string | null },
   /** AGT-2.2: refuse a name a live file or note has (409 `name_taken`) instead of writing its next version. */
   opts: { onlyNew?: boolean } = {},
 ): Promise<KnowledgeFile> {
@@ -291,12 +306,14 @@ export async function createNote(
       { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId) },
       async (tx, object) => {
         await lockKnowledge(tx)
+        // KB-2: a new note goes in the folder (of this place); a new version keeps its file's
+        if (input.folderId) await requirePlaceFolder(tx, input.projectId, input.folderId)
         const existing = await liveByName(tx, input.projectId, input.name)
         if (existing && opts.onlyNew) throw new ApiError('name_taken', 'A knowledge file or note of this name exists.')
         // KB-3: a note written in the editor is not written again: it is opened
         if (existing?.documentId) throw new ApiError('name_taken', 'A note of this name is written in the editor: open it there.', { details: { fileId: existing.id } })
         checkLimits(ctx, await usageOf(tx, input.projectId), { newFiles: existing ? 0 : 1, addBytes: bytes.byteLength })
-        const { fileId, version } = await nextVersion(tx, actor, input.projectId, input.name, 'note', existing)
+        const { fileId, version } = await nextVersion(tx, actor, input.projectId, input.name, 'note', existing, null, input.folderId ?? null)
         await tx.named('knowledge.notes.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.id} and org_id = ${tx.orgId}`
         await insertVersion(tx, { fileId, version, objectId: object.id, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256, uploadedBy: actor.userId })
         // The object is ready already (the server wrote it), so the file goes straight to the ingest job.
@@ -346,17 +363,22 @@ function decodeCursor(cursor: string | undefined): { name: string; id: string } 
 
 const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
-/** A page of the live files of a project (or of the organisation's own files), by name. */
-export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
+/**
+ * A page of the live files of a project (or of the organisation's own files), by name. KB-2: `folderId` keeps the
+ * files of one folder (not of the folders inside it), `none` the files in no folder.
+ */
+export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
   const after = decodeCursor(q.cursor)
+  const folder = q.folderId ?? null
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
-      f.document_id as "documentId"
+      f.document_id as "documentId", f.folder_id as "folderId"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted'
       and (${q.query ?? null}::text is null or f.name ilike ${likePattern(q.query ?? '')})
+      and (${folder}::text is null or (${folder}::text = 'none' and f.folder_id is null) or f.folder_id::text = ${folder}::text)
       and (${after?.name ?? null}::text is null or (f.name, f.id) > (${after?.name ?? ''}, ${after?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid))
     order by f.name, f.id
     limit ${q.limit + 1}`
@@ -406,35 +428,42 @@ export async function previewObject(tx: OrgTx, fileId: string, version: number):
  * renamed or described goes back to `processing` and the ingest job indexes its current version again (its chunks
  * stay searchable until then); an image still uploading or processing gets the new text when its job finishes (the
  * job reads both in its last transaction), and a failed one keeps its state (Retry converts it with them).
+ *
+ * KB-2: `folderId` files it in a folder of the place it is in (or goes to), or takes it out of its folder (null); a
+ * move to another place without one takes it out. Filing is SPC-01's activity event for a project's file
+ * (`specs.knowledge.file_filed`), so the project's open Knowledge pages follow at once.
  */
 export async function updateFile(
   tx: OrgTx,
   ctx: KnowledgeContext,
   actor: KnowledgeActor,
   fileId: string,
-  body: { name?: string; projectId?: string | null; description?: string | null },
+  body: { name?: string; projectId?: string | null; description?: string | null; folderId?: string | null },
 ): Promise<KnowledgeFile> {
   const file = await requireFile(tx, fileId, { lock: true })
   const name = body.name ?? file.name
   const projectId = body.projectId === undefined ? file.projectId : body.projectId
   const description = body.description === undefined ? file.description : body.description
   const moved = projectId !== file.projectId
+  // KB-2: a file moved to another place leaves its folder, unless it names one there
+  const folderId = body.folderId !== undefined ? body.folderId : moved ? null : file.folderId
   const renamed = name !== file.name
   const described = description !== file.description
+  const filed = folderId !== file.folderId
   if (body.description !== undefined && !isKnowledgeImageType(file.contentType)) {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.description', message: 'only an image takes a description' }] })
   }
-  if (!moved && !renamed && !described) return fileJson(file)
+  if (!moved && !renamed && !described && !filed) return fileJson(file)
   // KB-3: a note's document lives in its project, with its comments and versions: it does not move
   if (moved && file.documentId) throw new ApiError('conflict', 'A note written in the editor stays where it is: copy its text into a new note there.', { details: { reason: 'note_is_document' } })
-  if (moved) {
-    await lockKnowledge(tx)
-    checkLimits(ctx, await usageOf(tx, projectId), { newFiles: 1, addBytes: 0 })
-  }
+  if (moved || filed) await lockKnowledge(tx)
+  if (moved) checkLimits(ctx, await usageOf(tx, projectId), { newFiles: 1, addBytes: 0 })
+  if (filed && folderId !== null) await requirePlaceFolder(tx, projectId, folderId)
   const other = await liveByName(tx, projectId, name)
   if (other && other.id !== fileId) throw new ApiError('name_taken', 'Another file there has this name.')
   await tx.named('knowledge.files.update')`
-    update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, folder_id = ${folderId}::uuid, updated_at = now()
+    where id = ${fileId} and org_id = ${tx.orgId}`
   if (moved) await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
   // KB-3: the document's title is the note's name
   if (renamed && file.documentId) {
@@ -449,7 +478,7 @@ export async function updateFile(
     // a suffix of its own: each change is converted, even two in one millisecond
     await enqueueIngest(tx, { orgId: tx.orgId, fileId, version: file.currentVersion, suffix: `text-${Bun.randomUUIDv7()}` })
   }
-  const audit = (action: 'specs.knowledge.file_renamed' | 'specs.knowledge.file_moved' | 'specs.knowledge.file_described', details: Record<string, unknown>) =>
+  const audit = (action: 'specs.knowledge.file_renamed' | 'specs.knowledge.file_moved' | 'specs.knowledge.file_described' | 'specs.knowledge.file_filed', details: Record<string, unknown>) =>
     ctx.audit.record(
       {
         action,
@@ -467,6 +496,22 @@ export async function updateFile(
   if (renamed) await audit('specs.knowledge.file_renamed', { project_id: projectId })
   if (moved) await audit('specs.knowledge.file_moved', { from_project_id: file.projectId, to_project_id: projectId })
   if (described) await audit('specs.knowledge.file_described', { project_id: projectId, described: description !== null })
+  if (filed) {
+    const data = { project_id: projectId, from_folder_id: file.folderId, to_folder_id: folderId }
+    if (projectId) {
+      await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
+        projectId,
+        verb: 'specs.knowledge.file_filed',
+        objectType: 'knowledge_file',
+        objectId: fileId,
+        ...eventActor({ userId: actor.userId, source: 'person' }),
+        data,
+        meta: actor.meta,
+      })
+    } else {
+      await audit('specs.knowledge.file_filed', data)
+    }
+  }
   return fileJson(await requireFile(tx, fileId))
 }
 
@@ -478,7 +523,7 @@ export async function updateFile(
 export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId: string | null; versions: number }> {
   const file = await requireFile(tx, fileId, { lock: true })
   await tx.named('knowledge.files.delete')`
-    update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)

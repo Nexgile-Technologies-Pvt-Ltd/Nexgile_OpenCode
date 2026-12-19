@@ -526,6 +526,78 @@ The base tables:
   workflow)`, its `state` a JSON object of at most 16 KB (checked), with who started it and who last saved it and
   when. A composite foreign key takes a run away with its project; `started_by` and `updated_by` are set to null when
   the person is deleted. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
+- `0121_agent_job_guesses.sql` (GRN-6.2) adds `agent_jobs.guess_count` (`integer not null default 0`, 0 to 10): how
+  many comment threads a draft or refine left where it had to guess. Expand only.
+- `0122_specs_test_bugs.sql` (TST-5) adds three tables on the tenant convention for bugs
+  ([docs/specs/tests.md](../specs/tests.md#bugs)): `test_bugs` (`BUG-<n>` per project, numbered by `test_counters`
+  kind `bug`: a title of at most 300 characters, a Markdown description of 1 to 20,000, status `unresolved`,
+  `planned`, `declined` (with a reason of at most 2,000 characters) or `resolved` with a check tying `resolved_at` to
+  it, an assignee and a reporter, the run, execution and case it was filed from (each set null when that row goes),
+  the execution's evidence files it links, `version` for 409 `version_conflict`, soft-deleted with `deleted_at`),
+  `test_bug_work_items` (the work items a bug is planned in, linked or created from it; no foreign key to
+  `work_items`, so a deleted item stays named as a deleted link) and `test_bug_events` (a bug's history). It lets
+  `test_comments` hold the target `test_bug` and `spec_attachments` the target `test_bug` (files, no document).
+  Everything goes with its project and organisation; a person's ids become null when the person is deleted. Expand
+  only.
+- `0123_comment_agent_ratings.sql` (EDT-8) adds to `spec_comment_threads` the thumbs given when a thread an agent
+  started is resolved: `agent_rating` (`up` or `down`, null when nobody rated it), `rated_by` (set to null when the
+  person is deleted), `rated_at` and `rated_skill_ids` (`uuid[] not null default '{}'`, at most 20: the skills of the
+  agent's answer, copied when it is rated so the counts per skill outlive the chat). One check, added `not valid` and
+  then validated, keeps a rating and its time together. Expand only.
+- `0124_agent_chat_skill_reads.sql` (SSK-2.2) adds `spec_agent_chat_messages.skill_reads` (nullable `jsonb`): on an
+  Ask the agent answer, the revision of each skill its turn read (`{ "<skill id>": <revision> }`, ids and revisions
+  only, at most 32,000 characters, checked), which the turn's writes of a kind with skill rules wait for. The check is
+  added `not valid` and validated afterwards. Expand only.
+- `0125_specs_feature_tree.sql` (DOC-2.1) adds the feature tree to `spec_documents`: `parent_id` (a feature of the
+  same organisation, by the composite foreign key `(org_id, parent_id)`, `on delete set null (parent_id)` so a purged
+  parent leaves its children at the top; the API keeps it within the project and refuses cycles and more than five
+  levels) and `position` (`text collate "C"`, an order key of `@nexgile/spec-model/order-key`). Checks: only a feature
+  document (`kind = 'feature'`, no spec) has a parent, never itself; only a feature has a position, at most 64
+  characters of `0-9a-z` not ending in `0`. The foreign key and checks are added `not valid` and validated. Existing
+  features get keys in the order of their titles, three characters at most. Expand only.
+- `0126_specs_feature_tree_index.sql` (DOC-2.1, no transaction) builds `spec_documents_parent_idx` on `(org_id,
+  parent_id) where parent_id is not null` concurrently: a feature's children, for the foreign key and for moving a
+  deleted feature's children up. Expand only.
+- `0128_work_item_shared_chats.sql` (AGT-6) adds `spec_work_item_shared_chats`: an Ask the agent chat shared on a
+  work item by its owner, as a read-only copy taken when shared (`messages`, a JSON array of at most 200 messages:
+  each one's role, text, status, citations, skill titles, a Questions card's questions and the answers given;
+  `message_count`, `text_chars` of at most 400,000, the chat's `title`). One row per item and chat (sharing again
+  replaces it). `chat_id` has no foreign key, so the copy stays when the chat is deleted; it goes with the item and
+  the project; `shared_by` is set to null when the person is deleted. RLS with `org_isolation`, `platform_roles` and
+  `backup_read`. Expand only.
+- `0129_automation_tests_triggers.sql` (TST-6) lets an automation's trigger be one of a project's Tests
+  (`test_case_created`, `test_case_edited`, `test_run_completed`, `bug_reported`: the check on `automations.trigger`)
+  and adds `automation_case_debounce` on the tenant convention: a test-case-edited trigger's quiet period, per
+  automation and test case (when the case was last edited and last ran the automation, and the automation chain depth
+  of those edits), as `automation_debounce` is for documents. It goes with its automation and its case. Expand only.
+- `0131_workflow_reverse_engineering.sql` (BRN-1.1) lets `spec_workflow_runs.workflow` be `reverse_engineering`
+  (BRN-1's Reverse engineering) as well as `get_started`: the check is dropped and added again `not valid`, then
+  validated. The state's shape is checked by platform-api, per workflow. Expand only.
+- `0132_specs_test_agent_runs.sql` (TST-4.2) adds `test_agent_runs` on the tenant convention: one row per **Run with
+  agent** of a test run ([docs/specs/tests.md](../specs/tests.md#running-cases-with-the-agent)): the executions the test
+  agent runs one turn each and in order (1 to 100), its progress (`position`, the current execution and what its turn
+  recorded), where it tests, the browser environment whose test accounts it may use, the person's setup notes, its
+  cost and cap, and why it stopped. At most one `queued` or `running` row per project (a partial unique index). It
+  goes with its test run and project; `started_by` and `stopped_by` are set to null when the person is deleted. It also
+  adds `test_agent_org_id`, `test_agent_run_id` and `test_agent_execution_id` to `oauth_tokens` (set together or not at
+  all, never with a chat turn): a test agent turn's token knows its execution, as an Ask the agent turn's knows its
+  answer (0087). Expand only.
+- `0135_agent_chat_web_reads.sql` (AGT-8) adds `spec_agent_chat_messages.web_reads` (nullable `jsonb`): on an Ask the
+  agent answer, what its turn found on the web: how many searches and page reads it made (counted before each runner
+  call, for the limits of 8 and 20), the addresses and titles of the results listed and pages read (at most 100: the
+  answer's `[web:…]` citations are kept only for them), and 12-character hashes of the links on the pages it read (at
+  most 2,000: with those addresses and the ones the person wrote, the only addresses `read_web_page` opens). Never a
+  page's text or a query; at most 400,000 characters, checked. The check is added `not valid` and validated
+  afterwards. Expand only.
+- `0136_knowledge_folders.sql` (KB-2) adds `knowledge_folders` on the tenant convention (primary key `(org_id, id)`):
+  a folder of a project's knowledge files (`project_id`, cascading with the project) or of the organisation's own
+  (`project_id` null), its `parent_id` (null at the top; a foreign key on `(org_id, parent_id)` and a check that it is
+  not the folder itself), `name` (1 to 100 characters, unique among its siblings whatever the case: a unique index on
+  `(org_id, project_id, parent_id, lower(name))` with `nulls not distinct`), `created_by` (set null with the person)
+  and its times. RLS with `org_isolation`, `platform_roles` and `backup_read`. `knowledge_files.folder_id` names the
+  folder a file is in, with a foreign key added `not valid` and then validated (`on delete set null (folder_id)`) and
+  an index. Depth (5), the count of a place (500) and cycles are checked by platform-api under the organisation's
+  knowledge lock. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

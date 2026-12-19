@@ -139,12 +139,22 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
+    // KB-2: 500 folders a place
+    if (limit === 'knowledge_folders') return { key: 'specs.knowledge.folders.errors.limitReached' }
     return { key: limit === 'knowledge_org_bytes' ? 'specs.knowledge.errors.orgBytesReached' : 'specs.knowledge.errors.limitReached' }
   }
   if (code === 'payload_too_large') return { key: detailNumber(error, 'maxBytes') === KNOWLEDGE_IMAGE_MAX_BYTES ? 'specs.knowledge.errors.imageTooLarge' : 'specs.knowledge.errors.tooLarge' }
   if (code === 'unsupported_media_type') return { key: 'specs.knowledge.errors.unsupportedType' }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
-  if (code === 'feature_disabled') return { key: detailString(error, 'flag') === 'specs.knowledge_documents' ? 'specs.knowledge.errors.documentsDisabled' : 'specs.knowledge.errors.disabled' }
+  if (code === 'feature_disabled') {
+    const flag = detailString(error, 'flag')
+    if (flag === 'specs.knowledge_folders') return { key: 'specs.knowledge.folders.errors.disabled' }
+    return { key: flag === 'specs.knowledge_documents' ? 'specs.knowledge.errors.documentsDisabled' : 'specs.knowledge.errors.disabled' }
+  }
+  // KB-2: folders
+  if (code === 'folder_not_empty') return { key: 'specs.knowledge.folders.errors.notEmpty' }
+  if (code === 'tree_invalid') return { key: detailString(error, 'reason') === 'cycle' ? 'specs.knowledge.folders.errors.cycle' : 'specs.knowledge.folders.errors.tooDeep' }
+  if (code === 'name_taken' && detailString(error, 'field') === 'name') return { key: 'specs.knowledge.folders.errors.nameTaken' }
   // KB-3: notes written in the editor
   if (code === 'name_taken' && detailString(error, 'fileId')) return { key: 'specs.knowledge.errors.noteInEditor' }
   if (code === 'conflict') {

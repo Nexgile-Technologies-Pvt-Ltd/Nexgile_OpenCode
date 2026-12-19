@@ -102,6 +102,63 @@ admins also see a link to invite someone new to the organisation.
   organisation viewers are at most Viewer.
 - Only an owner can make someone an owner or change an owner's role.
 
+## The project's home
+
+A project opens on its home (ACC-3). Above the project's specs and its recent activity it shows five things.
+
+- **Get started** (ACC-4). A checklist of the five steps that set a project up, in the order that works best. It shows
+  to editors and above while one of its steps is open; viewers and commenters do not see it. Each step is checked from
+  the project's state, for everyone at once, so a step done by a colleague (or by the agent) is checked for you too.
+
+  | Step | Checked when | Its link |
+  | --- | --- | --- |
+  | **Add knowledge** | The project has a knowledge file or note that is processing or ready ([knowledge](knowledge.md)). A file still uploading, one that failed or was refused, and the organisation's own files do not count. | **Open Knowledge** |
+  | **Connect a repository** | A repository is connected. | **Open the Repositories settings** (owners and admins; others read that a project admin connects one) |
+  | **Write the first feature** | Among the 20 newest specs, one has requirements (or a bug report) with no template placeholder such as `<trigger>` left and a line of its own beyond the starter text; or a spec's requirements (or bug report) are approved; or the agent's **Get started** workflow finished. | **Start a spec**, which opens **New spec** |
+  | **Create work items** | The project has a work item. | **Open Work items** |
+  | **Connect a coding agent** | A coding agent's call of a Specs tool on this project succeeded ([connect a coding agent](connect-coding-agents.md)). A refused or failed call does not count. | **Set up the connection**, which opens **Connect a coding agent** |
+
+  A step that stops being true opens again: a deleted spec or work item, or a repository disconnected. The heading
+  collapses and opens the steps. **Hide checklist** hides it for you, in this project, in this browser: your
+  colleagues still see it. **Show checklist**, in its place, brings it back. Once every step is done, the checklist
+  no longer shows.
+- **Ask the agent.** Type a question about the project and press Enter. A new chat with the project's agent starts with
+  your question, and the agent panel opens on it. Shift+Enter starts a new line. The question is not sent at once in
+  two cases: the panel already holds items or a skill for the next question, or the question is longer than 4,000
+  characters. Then the panel opens with the question in its box, so you see what would go with it, and you send it from
+  there. The agent needs an AI connection of the organisation's ([Set up the agent](#set-up-the-agent)).
+- **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
+  right to act on it.
+
+  | Button | Shows when | For |
+  | --- | --- | --- |
+  | **Write the product overview** | No product or steering document has text of its own yet: each still holds only its starter text. | Editors and above |
+  | **Write the first spec** | The project has no spec. | Editors and above |
+  | **Connect a repository** | No repository is connected. It opens **Settings**, **Repositories**. | Owners and admins |
+  | **Plan the work items with no phase** | The project has phases, and an open work item has none. | Editors and above |
+  | **Design the approved requirements** | Among the 20 newest specs, one has its requirements (or bugfix) approved and a design that is still starter text. | Editors and above |
+  | **Cover the open acceptance criteria** | Among the 5 newest specs with tasks, one has an acceptance criterion that no task covers ([checks](checks.md)). | Editors and above |
+
+  A button other than **Connect a repository** opens the agent panel with a new chat and a prompt in its box. Nothing
+  is sent until you send it, so you can change the prompt first.
+- **Needs attention.** What waits for you in this project. It shows at most ten entries per kind, and says how many
+  there are in all.
+
+  | Kind | What it lists |
+  | --- | --- |
+  | Approvals asked of you | Phases that someone asked you to review ([approvals](approvals.md)). You must still be able to approve them, the phase must still be the spec's current one, and you have not approved yet. An entry leaves when you approve, or when the phase is approved or reopened. |
+  | Suggestions to decide | Documents with suggestions by other people that you may accept or reject ([suggestions](suggestions.md)). This shows for editors and above. |
+  | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)). The link opens the newest such thread. |
+  | Status proposals to review | Open proposals of **Check against code** ([agent jobs](agent-jobs.md)). The link opens the work items, where you accept or reject them. This shows for editors and above. |
+  | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |
+  | Automation calls waiting for approval | Calls of **Run the agent with a prompt** automations that wait for a person ([automations](automations.md#calls-waiting-on-the-projects-home)), with the automation's name, the tool and "Test run" for a test's. The link opens the run, where you approve or reject. The person the automation runs as sees their runs' calls; Admins and Owners see every one. |
+
+- **Continue where you left off.** The last five documents and work items you opened in this project, newest first.
+  This list is kept in your browser only, never on the server: another browser or computer starts with an empty one. A
+  thing whose page answers that it no longer exists leaves the list.
+
+The home is read again when something changes in the project, when you come back to the tab, and every minute.
+
 ## Connect a repository
 
 Specs can be exported to and imported from a GitHub repository. Open **Settings**, **Repositories** (owners and

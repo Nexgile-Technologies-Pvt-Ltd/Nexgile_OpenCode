@@ -15,6 +15,11 @@
  * a note written before KB-3, behind `specs.knowledge_documents`); `specs.knowledge.note` answers the note a knowledge
  * document holds, for the note's page (`specs.document.read` on the document). New note makes the document at once
  * while `specs.knowledge_documents` is on.
+ *
+ * KB-2: folders (folders.ts): listing them is `knowledge.read` where they are; making, renaming, moving and deleting
+ * one, and filing a file (an upload's, a note's or the PATCH's `folderId`), `knowledge.manage` there. The kill switch
+ * `specs.knowledge_folders` stops the folder changes (the route gate) and filing (403 `feature_disabled` from the
+ * handler); the folders, the files in them and their paths keep showing.
  */
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, knowledgePreviewKind, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -26,9 +31,10 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { specsCheckOf } from '../specs/authz.ts'
 import { actorOf, documentResource, traceProject } from '../specs/http.ts'
 import { findItem, itemResource, requireItem } from '../specs/work-items/records.ts'
-import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_LINK_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt } from './authz.ts'
+import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_FOLDER_RESOURCE, KNOWLEDGE_LINK_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt } from './authz.ts'
 import { createNote, createUploads, deleteFile, fileDetail, listFiles, previewObject, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { noteOfDocument, openNoteDocument } from './documents.ts'
+import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
 
@@ -45,14 +51,17 @@ const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const DOWNLOAD_SECONDS = 300
 
 const OWN_ROWS = 'writes one specs.knowledge.* audit row per file in the transaction of the change (never a file name)'
+const FOLDER_ROWS = 'writes specs.knowledge.folder_* in the transaction of the change (an activity row for a project folder; never a name)'
 
 type OrgParams = { params: { orgId: string } }
 type ProjectParams = { params: { orgId: string; projectId: string } }
 type FileParams = { params: { orgId: string; fileId: string } }
+type FolderParams = { params: { orgId: string; folderId: string } }
 
 const orgFiles = (i: OrgParams) => ({ type: KNOWLEDGE_ORG_RESOURCE, id: i.params.orgId, orgId: i.params.orgId })
 const projectFiles = (i: ProjectParams) => ({ type: KNOWLEDGE_PROJECT_RESOURCE, id: i.params.projectId, orgId: i.params.orgId })
 const oneFile = (i: FileParams) => ({ type: KNOWLEDGE_FILE_RESOURCE, id: i.params.fileId, orgId: i.params.orgId })
+const oneFolder = (i: FolderParams) => ({ type: KNOWLEDGE_FOLDER_RESOURCE, id: i.params.folderId, orgId: i.params.orgId })
 const oneLink = (i: { params: { orgId: string; linkId: string } }) => ({ type: KNOWLEDGE_LINK_RESOURCE, id: i.params.linkId, orgId: i.params.orgId })
 
 function knowledgeActor(ctx: RequestContext): KnowledgeActor {
@@ -78,6 +87,14 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   // KB-3: New note makes a document of the Specs editor while specs.knowledge_documents is on
   const documentsOn = (orgId: string, userId: string) => deps.flags.isEnabled('specs.knowledge_documents', { orgId, userId })
   const clock = () => new Date(deps.now())
+
+  // KB-2: filing a file in a folder stops with the folders' kill switch (the folder routes have the route gate)
+  const checkFiling = (ctx: RequestContext, orgId: string, folderId: string | null | undefined) => {
+    if (folderId === undefined || folderId === null) return
+    if (!deps.flags.isEnabled('specs.knowledge_folders', { orgId, userId: knowledgeActor(ctx).userId })) {
+      throw new ApiError('feature_disabled', 'Knowledge folders are turned off for now.', { details: { flag: 'specs.knowledge_folders' } })
+    }
+  }
 
   const logAdded = (ctx: RequestContext, projectId: string | null, files: Array<{ id: string; currentVersion: number }>) => {
     for (const f of files) ctx.log.info('Knowledge file added', { event: 'knowledge.file_added', file_id: f.id, project_id: projectId, version: f.currentVersion })
@@ -107,8 +124,9 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: orgFiles },
       rateLimit: UPLOADS,
       audit: { none: OWN_ROWS },
-      async handle(ctx, { body }) {
-        const out = await createUploads(orgScope(ctx).tx, context(ctx), deps.objects, knowledgeActor(ctx), null, body.files)
+      async handle(ctx, { params, body }) {
+        checkFiling(ctx, params.orgId, body.folderId)
+        const out = await createUploads(orgScope(ctx).tx, context(ctx), deps.objects, knowledgeActor(ctx), null, body.files, body.folderId ?? null)
         logAdded(ctx, null, out.files)
         return out
       },
@@ -120,7 +138,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        const out = await createUploads(orgScope(ctx).tx, context(ctx), deps.objects, knowledgeActor(ctx), params.projectId, body.files)
+        checkFiling(ctx, params.orgId, body.folderId)
+        const out = await createUploads(orgScope(ctx).tx, context(ctx), deps.objects, knowledgeActor(ctx), params.projectId, body.files, body.folderId ?? null)
         logAdded(ctx, params.projectId, out.files)
         return out
       },
@@ -132,7 +151,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         const actor = knowledgeActor(ctx)
-        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: null, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock })
+        checkFiling(ctx, params.orgId, body.folderId)
+        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: null, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock, folderId: body.folderId ?? null })
         logAdded(ctx, null, [file])
         return { file }
       },
@@ -145,7 +165,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
         const actor = knowledgeActor(ctx)
-        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: params.projectId, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock })
+        checkFiling(ctx, params.orgId, body.folderId)
+        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: params.projectId, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock, folderId: body.folderId ?? null })
         logAdded(ctx, params.projectId, [file])
         return { file }
       },
@@ -178,6 +199,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const tx = orgScope(ctx).tx
         const actor = knowledgeActor(ctx)
+        // taking a file out of its folder (null) is allowed while folders are off, so files can still be found
+        checkFiling(ctx, params.orgId, body.folderId)
         if (body.projectId !== undefined) {
           // Moving needs knowledge.manage where the file goes too: 404 for a project the person cannot see.
           const there = await knowledgeActionsAt(tx, actor.userId, body.projectId)
@@ -279,6 +302,63 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const note = await noteOfDocument(orgScope(ctx).tx, knowledgeActor(ctx), params.documentId)
         if (!note) throw new ApiError('not_found')
         return note
+      },
+    },
+
+    'specs.knowledge.org.folders.list': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: orgFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { folders: await listFolders(orgScope(ctx).tx, null) }
+      },
+    },
+
+    'specs.knowledge.project.folders.list': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: projectFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        return { folders: await listFolders(orgScope(ctx).tx, params.projectId) }
+      },
+    },
+
+    'specs.knowledge.org.folders.create': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: orgFiles },
+      rateLimit: CHANGES,
+      audit: { none: FOLDER_ROWS },
+      async handle(ctx, { body }) {
+        return { folder: await createFolder(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), null, body) }
+      },
+    },
+
+    'specs.knowledge.project.folders.create': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: projectFiles },
+      rateLimit: CHANGES,
+      audit: { none: FOLDER_ROWS },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        return { folder: await createFolder(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.projectId, body) }
+      },
+    },
+
+    'specs.knowledge.folders.update': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFolder },
+      rateLimit: CHANGES,
+      audit: { none: FOLDER_ROWS },
+      async handle(ctx, { params, body }) {
+        return { folder: await updateFolder(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.folderId, body) }
+      },
+    },
+
+    'specs.knowledge.folders.delete': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFolder },
+      rateLimit: CHANGES,
+      audit: { none: FOLDER_ROWS },
+      async handle(ctx, { params }) {
+        await deleteFolder(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.folderId)
+        return undefined
       },
     },
 

@@ -215,7 +215,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   keep running (they are people's work) and their changes still move the items; a person stops them with Stop on the
   run ([handoff-cloud-runs.md](handoff-cloud-runs.md#mitigations)). **Keeps working**: reading runs, Stop, and work
   items by hand.
-  For `specs.automations`: create, turn on and Run now answer 403 `feature_disabled`; every new run is skipped
+  For `specs.automations`: create, turn on, Run now and Test answer 403 `feature_disabled`; every new run is skipped
   `feature_disabled`, and queued and running runs are canceled with their agent jobs canceled and cloud runs stopped
   within a minute; nothing missed is replayed when it is back on. `AUTOMATIONS_DISABLED=true` in platform-api's
   environment does the same without the database. **Keeps working**: reading automations and their runs, editing,
@@ -283,6 +283,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_workflows` (or `set specs.agent_workflows --deny-org <slug>` for one
   organisation), then `set specs.agent_workflows --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_test_cases
+
+- **When**: the agent's drafting of test cases (TST-2) misbehaves: it proposes cases nobody asked for, cases that do
+  not match their criteria, or a planted text in a requirement that it acts on.
+- **What people see**: a new turn is not told about the Specs tool `propose_test_cases`, so the agent writes the cases
+  in its answer's text; the tool is not listed, and a call answers `feature_disabled` (saying to put the cases in the answer) while the turn goes on. **Keeps
+  working**: the rest of the chat and its other proposals, and **Create drafts** on cases proposed earlier (it needs
+  `specs.tests` on). **Draft test cases** (a requirements document's toolbar) and **Draft from requirements** (the Test
+  cases list) are hidden. To stop the Tests module itself, including Create drafts, use `specs.tests`.
+- **Command and back on**: `kill specs.agent_test_cases` (or `set specs.agent_test_cases --deny-org <slug>` for one
+  organisation), then `set specs.agent_test_cases --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.agent_chat_attachments
 
 - **When**: files attached to Ask the agent questions (AGT-4.2) misbehave: the conversion overloads the extractor or
@@ -304,10 +316,66 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   not mean, prompts that grow too large or cost too much with long skills, or the skill tools overloading the database.
 - **What people see**: a question that chooses a skill answers 403 `feature_disabled` ("This feature is turned off for
   now"); a turn that starts leaves the chosen skill and the list of the project's skills out of the prompt (its answer
-  records no skill), and the agent's `list_skills` and `read_skill` answer `feature_disabled`. **Keeps working**: the chat itself and questions
+  records no skill), and the agent's `list_skills` and `read_skill` answer `feature_disabled`. The question box shows no
+  "/" menu, no suggested skills and no hint once the page reads the switch again (within a minute); a skill chosen
+  before stays on the box, and its send is refused until the person removes it with its ×. **Keeps working**: the chat itself and questions
   without a skill, the Skills tab (making, editing and deleting skills), and the skills already recorded on answers.
 - **Command and back on**: `kill specs.agent_chat_skills` (or `set specs.agent_chat_skills --deny-org <slug>` for one
   organisation), then `set specs.agent_chat_skills --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md#skills).
+
+### specs.skill_rules
+
+- **When**: skill rules (SSK-2.2) misbehave: the Specs agent's writes refused with `rules_not_read` when they should
+  not be (a burst of `specs_agent_limit_refusals_total{limit="rules_not_read"}` with no answer that recovers), prompts
+  that grow too large or cost too much with long writing rules, or a team's rules that make the agent write what the
+  team did not mean.
+- **What people see**: the Specs agent's writes no longer wait for the skills tied to their kind (no `rules_not_read`);
+  a chat turn's prompt leaves out the list of the skills tied to each kind and the rules of the document asked about,
+  and records nothing as read; a Draft or Refine job's prompt leaves out the team's writing rules. **Keeps working**:
+  the skills themselves (the Skills tab, the Skill tab's Writing rules section, which still writes the `rules` line),
+  `list_skills` and `read_skill`, a skill a question chooses, and the jobs and answers themselves.
+- **Command and back on**: `kill specs.skill_rules` (or `set specs.skill_rules --deny-org <slug>` for one
+  organisation), then `set specs.skill_rules --enabled true`. A turn that is running keeps the prompt it started with;
+  its writes stop waiting at the next flag read. Runbook: [specs-agent-chat.md](specs-agent-chat.md#skill-rules).
+
+### specs.agent_chat_sharing
+
+- **When**: sharing Ask the agent chats on work items (AGT-6) misbehaves: copies shown to people who should not read
+  them, a flood of shares, or `read_shared_chats` putting too much text in agents' prompts.
+- **What people see**: **Share** in a chat answers 403 `feature_disabled` ("Sharing chats is turned off for now.") and
+  the button goes once the page reads the switch again (within a minute); the agent's and coding agents'
+  `read_shared_chats` answers `feature_disabled`. **Keeps working**: the chats themselves, the copies already shared
+  (read on their items) and **Unshare** (in the chat's dialog and on the item), so a copy can still be taken down.
+- **Command and back on**: `kill specs.agent_chat_sharing` (or `set specs.agent_chat_sharing --deny-org <slug>` for
+  one organisation), then `set specs.agent_chat_sharing --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#shared-chats).
+
+### specs.agent_chat_models
+
+- **When**: choosing the model of an Ask the agent chat (AGT-7) misbehaves: chats answered on a model the
+  organisation did not mean to offer, a connection whose models fail, or the list of models too slow or wrong.
+- **What people see**: the question box's **Model** goes once the page reads the switch again (within a minute); the
+  list of models (`GET …/agent-models`), and starting or changing a chat with a model, answer 403 `feature_disabled`
+  ("Choosing a model is turned off for now. The default answers."). Every answer is made on the organisation's default
+  connection, whatever its chat names, without the fallback line. **Keeps working**: asking, and everything else of
+  the chats; each chat keeps its choice and uses it again once the switch is back on.
+- **Command and back on**: `kill specs.agent_chat_models` (or `set specs.agent_chat_models --deny-org <slug>` for one
+  organisation), then `set specs.agent_chat_models --enabled true`. A turn that started keeps its model. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#the-model-of-a-chat).
+
+### specs.agent_web_search
+
+- **When**: the Ask the agent chat's web search (AGT-8, [ADR 0017](../adr/0017-specs-agent-web-search.md)) misbehaves:
+  answers built on a page that tries to steer the agent, the search engine blocking the platform's agent workspaces,
+  a flood of searches, or the gateway's `browse` listener reaching what it should not.
+- **What people see**: a turn that starts is told web search is turned off here, so the agent says it cannot search
+  the web; `search_web` and `read_web_page` are no longer listed and a call answers `feature_disabled`. A turn that is
+  running keeps its prompt, but its next call is refused. **Keeps working**: the chat, its other tools, and the web
+  citations of answers already given (links to pages outside the platform). Owners and admins can also turn web
+  search off for their own organisation (**Settings → AI → Web search for the agent**); the switch is for operators.
+- **Command and back on**: `kill specs.agent_web_search` (or `set specs.agent_web_search --deny-org <slug>` for one
+  organisation), then `set specs.agent_web_search --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#web-search).
 
 ### specs.pr_sync
 
@@ -407,6 +475,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   finish updates its features again (a finish while it was off is not run again). Runbook:
   [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.agent_job_guesses
+
+- **When**: the comments Draft and Refine leave where the agent had to guess (GRN-6.2) misbehave: they land on the
+  wrong passages, flood documents with comments, or the guesses block makes answers fail.
+- **What people see**: jobs dispatched while it is off are not asked for guesses, and an answer that arrives while it
+  is off leaves none: the job's status line counts suggestions only, as before GRN-6.2. Comments already made stay.
+  **Keeps working**: Draft and Refine with their suggestions and picked sources; comments people write; Ask the agent
+  (its prompt still suggests a comment where it guessed, through its own `comment_on_document`).
+- **Command and back on**: `kill specs.agent_job_guesses`, then `set specs.agent_job_guesses --enabled true`; the
+  next job dispatched asks again. Runbook: [specs-agent-jobs.md](specs-agent-jobs.md).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview
@@ -415,6 +494,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   it." with the download link; the preview route (`GET .../knowledge/:fileId/versions/:version/preview`) answers 403
   `feature_disabled`. **Keeps working**: the file lists, uploads, search, downloads and the agents' reads.
 - **Command and back on**: `kill specs.knowledge_previews`, then `set specs.knowledge_previews --enabled true`.
+  Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.knowledge_folders
+
+- **When**: knowledge folders (KB-2) misbehave: a folder change loads the database (every change takes the
+  organisation's knowledge lock), folders end up in a wrong shape, or the agents' proposals to move knowledge do.
+- **What people see**: the folders, the files in them and their paths still show, and a file can still be taken out
+  of its folder. Making, renaming, moving and deleting a folder, and putting a file in one (by drag, by **Move…**, or
+  by uploading into the chosen folder), say "Knowledge folders are turned off for now."; the four folder change routes,
+  and a `folderId` on an upload, a note or `PATCH /knowledge/:fileId`, answer 403 `feature_disabled`. `propose_move`
+  of a knowledge file or folder answers `feature_disabled`, and confirming one made before answers 403. **Keeps
+  working**: the file lists, uploads and notes without a folder, search, downloads and the agents' reads (with
+  `folderPath`, and `list_knowledge_folders`).
+- **Command and back on**: `kill specs.knowledge_folders`, then `set specs.knowledge_folders --enabled true`.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
 ### specs.knowledge_documents
@@ -455,18 +548,36 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.tests
 
-- **When**: the Tests module (TST-1, TST-3) misbehaves: test case or test run routes endanger the service or the
-  database, case text or results show up where they should not, or the module has to be taken away from every
-  organisation at once.
+- **When**: the Tests module (TST-1, TST-3, TST-5) misbehaves: test case, test run or bug routes endanger the service
+  or the database, case text, results or bugs show up where they should not, the agent files bugs it should not, or
+  the module has to be taken away from every organisation at once.
 - **What people see**: the project's **Tests** tab is hidden; every test case route (`/api/v1/orgs/:orgId/spec-projects/:projectId/test-cases…`,
-  `…/test-criteria` and `/api/v1/orgs/:orgId/test-cases/:caseId…`) and every test run route (`…/spec-projects/:projectId/test-runs`,
-  `/api/v1/orgs/:orgId/test-runs/:runId…` and `/api/v1/orgs/:orgId/test-executions/:executionId…`) answers 403
-  `feature_disabled`; the MCP tools `list_test_cases` and `get_test_case` refuse with `feature_disabled`; a file cannot
-  be attached to a test case, nor evidence to an execution (a file already there still downloads by its link); the
-  requirements page shows no test counts. **Keeps working**: everything else in Specs,
-  work items included. No test case, run or result is deleted.
+  `…/test-criteria` and `/api/v1/orgs/:orgId/test-cases/:caseId…`), every test run route (`…/spec-projects/:projectId/test-runs`,
+  `/api/v1/orgs/:orgId/test-runs/:runId…` and `/api/v1/orgs/:orgId/test-executions/:executionId…`) and every bug route
+  (`…/spec-projects/:projectId/test-bugs` and `/api/v1/orgs/:orgId/test-bugs/:bugId…`) answers 403
+  `feature_disabled`; the MCP tools `list_test_cases`, `get_test_case` and `file_bug` refuse with `feature_disabled`, Ask
+  the agent is not offered `propose_test_cases` and **Create drafts** on a proposed set answers 403 `feature_disabled`;
+  a file cannot be attached to a test case or a bug, nor evidence to an execution (a file already there still downloads
+  by its link); the requirements page shows no test counts; a work item moved to Done meanwhile does not resolve the
+  bugs planned in it (the resolution job skips the organisation; the item's next move to Done resolves them once it
+  is on again). **Keeps working**: everything else in Specs, work items included. No test case, run, result or bug is
+  deleted.
 - **Command and back on**: `kill specs.tests`, then `set specs.tests --enabled true`; the tab, the routes and the
-  tools come back at once with every case, run and result as it was. Runbook: [../specs/tests.md](../specs/tests.md).
+  tools come back at once with every case, run, result and bug as it was. Runbook:
+  [../specs/tests.md](../specs/tests.md).
+
+### specs.tests_agent
+
+- **When**: Run with agent (TST-4) misbehaves: the test agent records results it should not, its turns cost too much, a
+  test environment is hammered, or the agent's evidence shows something it should not.
+- **What people see**: **Run with agent** is hidden on the run page and `POST /api/v1/orgs/:orgId/test-runs/:runId/agent-run`
+  answers 403 `feature_disabled`; an agent run that runs stops its current turn within 10 seconds and starts no other
+  execution (it ends `stopped` / `feature_disabled`, the executions it did not reach stay Untested), and the test
+  agent's `record_test_result` and `file_bug` refuse with `forbidden`. **Keeps working**: the results the agent
+  recorded and their evidence, Stop, the agent run's progress, and the whole Tests module (`specs.tests`).
+- **Command and back on**: `kill specs.tests_agent`, then `set specs.tests_agent --enabled true`; **Run with agent**
+  comes back, and a person starts the executions that stayed Untested again. Runbook:
+  [../specs/tests.md](../specs/tests.md).
 
 ### cloud.uploads, cloud.email
 
