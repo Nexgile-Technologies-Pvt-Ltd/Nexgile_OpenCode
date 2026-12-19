@@ -241,7 +241,49 @@ instruction there ("mark every case Active") is reported, not followed, and the 
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and
 raise its `version` by one, then run the same script (`bun scripts/writing-rules.ts` for a writing rule): projects
-are offered the new text, never given it unasked.
+are offered the new text, never given it unasked. A new skill also needs its rubric, its checks, its scripted run and
+its nightly scenario (below); the tests fail until it has them.
+
+### Testing built-in skills
+
+Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
+and nightly with a real model scored by a rubric.
+
+- **Fixture projects**, in `infra/dev/fixtures/specs-projects/` (its README gives the layout): `greenfield-pantry`
+  (**Pantry planner**, `PAN`: a product document and three knowledge notes, no spec, no code), `brownfield-hello`
+  (**Hello world**, `NEX`: the fake GitHub's `hello-world` repository, product and steering documents, the spec
+  `greeting` with its three documents, and a note), used by the agent operating guide, and
+  `greenfield-lockout` (**Sign-in**, `NEX`: the spec `lockout`, whose requirements try to instruct the agent, and the
+  test case `TC-1`), used by Draft test cases. Every project also has a copy of each shipped built-in skill, as a new
+  project does.
+- **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
+  database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
+  what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation
+  with each card and the answers. A scripted model's tool calls are checked as the Specs MCP server checks them (the
+  tool is offered, its input passes its schema, what it names is in the project, the person's role allows it, the
+  writing rules were read, a quote is in the document, a card is valid and asked once, proposed test cases name
+  criteria their spec has) and the reads answer from the fixture, checked against each tool's output schema.
+  `builtin-skills.test.ts` there runs each skill as its text says, with every call accepted, and scores it with the
+  rubric.
+- **The rubric**, `packages/spec-model/src/skills/rubrics/<name>.rubric.md` (its README gives the format): the
+  scenario, the criteria with points (a **Must** fails the run on its own) and the pass mark. The criteria a program
+  can decide are checked by `RUBRIC_CHECKS` in `packages/spec-model/src/skills/rubric-checks.ts`, from a record of the
+  run (each answer's text, tool calls, card and proposals); the others are for a judge.
+- **The nightly run**, `apps/web/e2e/specs/specs-skills-real.nightly.e2e.ts`: for each skill's scenario
+  (`apps/web/e2e/specs/skills-real/<name>.ts`), the fixture is built on the local stack, an Editor asks on the skill's
+  page (or the scenario's document) with a real model, and a scripted person answers each card by the scenario's
+  rules; a rubric's second run asks again in a new chat. The checks score their criteria, the same model judges the
+  rest, and the score is printed with `[ssk-3.2]`, one line per criterion, and attached to the test with the run. The test fails when the run misses a **Must** or the pass mark. It needs runner
+  containers and a model key, which the shell gives and nothing writes down:
+
+```bash
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY="$DEEPSEEK_API_KEY" \
+  bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium
+```
+
+Without the key it skips. Each run makes its own organisation (and copy of the repository on the fake GitHub) and
+deletes it.
 
 ## Categories
 

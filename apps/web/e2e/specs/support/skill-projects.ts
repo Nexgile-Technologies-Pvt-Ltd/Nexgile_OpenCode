@@ -1,0 +1,85 @@
+/**
+ * SSK-3.2: a fixture Specs project of `infra/dev/fixtures/specs-projects/` built on the local stack, for the nightly
+ * real-model run of the built-in skills (specs-skills-real.nightly.e2e.ts). It reads the fixture with the harness's own
+ * loader (`apps/platform-api/test/skill-harness/fixtures.ts`), so the scripted run in `bun test` and the real one
+ * start from the same project:
+ *
+ * - the project (its name, key and description), the person who asks added as its Editor;
+ * - a brownfield project's repository: the fake GitHub App installed on the test organisation with its own copy of the
+ *   fixture's repository (`hello-world`), connected to the project;
+ * - its product and steering documents, and each spec with its documents, written with `seedDocument`;
+ * - its knowledge notes, waited for until they are indexed (Ready), so `search_knowledge` finds them;
+ * - its test cases, with the keys the fixture gives them (`TC-1`).
+ *
+ * The project's built-in skills are the copies every new project gets (SSK-3.1): the fixture names none.
+ */
+import { loadSkillFixture, type SkillFixture } from '../../../../platform-api/test/skill-harness/fixtures.ts'
+import type { FakeGithubHelpers } from '../../support/fixtures.ts'
+import { seedDocument } from './spec-editor.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, type SpecsTeam } from './specs-fixtures.ts'
+
+export interface BuiltSkillProject {
+  fixture: SkillFixture
+  projectId: string
+  key: string
+  /** `<owner>/<name>` of the connected copy of the fixture's repository (a brownfield project). */
+  repository: string | null
+  /** The stack's id of each fixture document (by the fixture's id), and of each note (by name). */
+  documentIds: Record<string, string>
+  noteIds: Record<string, string>
+  /** The project's skills by name (the built-in copies). */
+  skills: Record<string, { id: string; source: string | null }>
+}
+
+/** Builds the fixture `folder` in the team's organisation, with `editor` (a member of the team) as an Editor. */
+export async function buildSkillProject(team: SpecsTeam, folder: string, options: { editor: string; fakeGithub: FakeGithubHelpers }): Promise<BuiltSkillProject> {
+  const fixture = loadSkillFixture(folder)
+  const client = clientOf(team)
+  let repository: { id: string; fullName: string } | null = null
+  if (fixture.repository) {
+    const name = fixture.repository.split('/')[1]!
+    const installed = await options.fakeGithub.installApp(team.org, { repositories: [name] })
+    repository = installed.repositories.find((r) => r.fullName.endsWith(`/${name}`)) ?? null
+    expect(repository, `the fake GitHub installed ${name}`).not.toBeNull()
+  }
+  const project = await createProject(team, { name: fixture.name, key: fixture.key, description: fixture.description, visibility: 'organisation' })
+  const params = { orgId: team.orgId, projectId: project.id }
+  await addProjectMember(team, project.id, options.editor, 'editor')
+  if (repository) await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repository.id } })
+
+  const documentIds: Record<string, string> = {}
+  for (const d of fixture.documents) {
+    if ((d.kind === 'product' || d.kind === 'steering') && d.name) {
+      const made = await client.call('specs.projectDocs.create', { params, body: { kind: d.kind, name: d.name, title: d.title } })
+      await seedDocument(team, made.id, d.markdown)
+      documentIds[d.id] = made.id
+    }
+  }
+  const specs = new Map(fixture.documents.filter((d) => d.spec).map((d) => [d.spec!.slug, d.spec!]))
+  for (const spec of specs.values()) {
+    const made = await createSpec(team, project.id, { name: spec.title, type: spec.type })
+    for (const d of fixture.documents.filter((x) => x.spec?.slug === spec.slug)) {
+      const stored = made.documents.find((x) => x.kind === d.kind)
+      expect(stored, `the spec ${spec.title} has its ${d.kind} document`).toBeDefined()
+      await seedDocument(team, stored!.id, d.markdown)
+      documentIds[d.id] = stored!.id
+    }
+  }
+  const noteIds: Record<string, string> = {}
+  for (const note of fixture.knowledge) {
+    const made = await client.call('specs.knowledge.project.createNote', { params, body: { name: note.name, markdown: note.markdown } })
+    noteIds[note.name] = made.file.id
+  }
+  for (const [name, id] of Object.entries(noteIds)) {
+    await expect
+      .poll(async () => (await client.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: id } })).file.status, { message: `the note ${name} is indexed`, timeout: 120_000, intervals: [1_000] })
+      .toBe('ready')
+  }
+  for (const c of fixture.testCases) {
+    const { testCase } = await client.call('specs.testCases.create', { params, body: { title: c.title, status: c.status, steps: c.steps, criteria: c.criteria } })
+    expect(testCase.key, `the test case ${c.title} is ${c.key}`).toBe(c.key)
+  }
+  const listed = (await client.call('specs.skills.list', { params })).items
+  const skills = Object.fromEntries(listed.map((s) => [s.name, { id: s.id, source: s.source }]))
+  return { fixture, projectId: project.id, key: project.key, repository: repository?.fullName ?? null, documentIds, noteIds, skills }
+}

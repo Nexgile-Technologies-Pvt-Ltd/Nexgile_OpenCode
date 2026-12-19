@@ -1,0 +1,108 @@
+/**
+ * SSK-3.2's nightly run of the built-in skills with a real model (`realModel`: `NEXGILE_E2E_MODEL_PROVIDER`,
+ * `NEXGILE_E2E_MODEL_API_KEY`; skipped without the key), each scored with its rubric
+ * (`packages/spec-model/src/skills/rubrics/<name>.rubric.md`), as the nightly suite pattern of
+ * `golden-journey.nightly.e2e.ts`. The same skills run with a scripted model in `bun test`
+ * (apps/platform-api/test/skill-harness/builtin-skills.test.ts).
+ *
+ * For each skill of `SCENARIOS` (`skills-real/<name>.ts`, as its rubric's Scenario says):
+ *
+ * 1. A fresh organisation with an Editor, the real model as its shared AI connection, and the scenario's fixture project
+ *    of `infra/dev/fixtures/specs-projects/` built on the stack (`support/skill-projects.ts`; a brownfield project
+ *    with its own copy of the fake GitHub's repository).
+ * 2. The Editor asks on the skill's page (or on the scenario's document): a chat on it, the question choosing the skill. The turn runs on the project's
+ *    runner with the real model; a scripted person answers each Questions card by the scenario's rules until an answer
+ *    asks nothing more (`support/skill-runs.ts`). Each answer is recorded with its tool calls (from the requests the
+ *    model's proxy forwarded), its card and its proposals.
+ * 3. A rubric with a second run asks in a new chat: the same question after the note the run proposed is applied (the
+ *    agent operating guide's), the same question skipping every card, or another question with no skill chosen (Draft
+ *    test cases': cases the person pasted).
+ * 4. The criteria a check decides are scored by the skill's checks (`@nexgile/spec-model/skills/rubric-checks`), the
+ *    others by a judge model (the same real model), and the score is printed with `[ssk-3.2]`, one line per criterion,
+ *    and attached with the run. The test fails when the run misses a **Must** or the pass mark.
+ *
+ * Needs runner containers (`NEXGILE_DEV_RUNNERS=provider`) and the fake GitHub; skips without them.
+ *
+ *   NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY="$DEEPSEEK_API_KEY" \
+ *     bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium
+ */
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { parseSkillRubric, scoreRubric } from '@nexgile/spec-model/skills/rubric'
+import { RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import type { RealModel } from '../support/fixtures.ts'
+import { runnerContainers } from '../support/runners.ts'
+import { agentOperatingGuideScenario } from './skills-real/agent-operating-guide.ts'
+import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
+import { buildSkillProject } from './support/skill-projects.ts'
+import { applyNote, contextDocument, isJudge, judgeCriteria, reportScore, runDocuments, runSkillChat, type SkillScenario } from './support/skill-runs.ts'
+import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const EDITOR = 'editor@acme.test'
+
+/** The built-in skills with a nightly scenario. */
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, draftTestCasesScenario]
+
+const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
+
+/** The organisation's shared AI connection to the real model, the default one (as the chat tests' `shareConnection`). */
+async function shareConnection(team: SpecsTeam, model: RealModel): Promise<void> {
+  const client = clientOf(team)
+  await client.call('ai.connections.create', {
+    params: { orgId: team.orgId },
+    body: { slug: 'real', name: 'Real model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-proxy-adds-the-key', workspaceScope: 'all' },
+  })
+  const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
+  await client.call('ai.policy.put', {
+    params: { orgId: team.orgId },
+    body: {
+      expectedVersion: policy.version,
+      allowedModels: policy.allowedModels,
+      allowedMcpServers: policy.allowedMcpServers,
+      defaultPermissionMode: policy.defaultPermissionMode,
+      allowWorkspaceConnections: policy.allowWorkspaceConnections,
+      defaultConnectionSlug: 'real',
+    },
+  })
+}
+
+test.describe('the built-in skills with a real model, scored by their rubrics @nightly', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  for (const scenario of SCENARIOS) {
+    test(`${scenario.skill} on ${scenario.fixture} @nightly`, async ({ browser, specsTeam, realModel, fakeGithub, consoleGuard }, testInfo) => {
+      test.setTimeout(45 * 60_000)
+      const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+      // runner containers come and go while the pages are open (the chat tests' allowNetworkChanges)
+      consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+      for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+      await shareConnection(team, realModel)
+      const project = await buildSkillProject(team, scenario.fixture, { editor: EDITOR, fakeGithub })
+      const rubric = rubricOf(scenario.skill)
+      const source = project.skills[scenario.skill]?.source
+      expect(source, `${scenario.skill} is a built-in copy`).toBe(rubric.skill)
+      const checks = RUBRIC_CHECKS[rubric.skill]
+      expect(checks, `${rubric.skill} has its checks`).toBeDefined()
+
+      const first = await runSkillChat(team, project, scenario, realModel, { as: EDITOR })
+      const run: SkillRun = { skill: rubric.skill, project: project.key, ...(scenario.context ? { context: contextDocument(project, scenario.context) } : {}), documents: runDocuments(project), answers: first.answers }
+      if (scenario.second && 'apply' in scenario.second && first.answers.some((a) => a.proposals.some((p) => p.kind === 'document' && p.documentType === 'note'))) {
+        await applyNote(team, first, { as: EDITOR })
+        run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: 3 }, realModel, { as: EDITOR })).answers
+      } else if (scenario.second && 'skip' in scenario.second) {
+        run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: 2 }, realModel, { as: EDITOR, skip: true })).answers
+      } else if (scenario.second && 'question' in scenario.second) {
+        run.second = (await runSkillChat(team, project, { ...scenario, question: scenario.second.question, maxAnswers: 2 }, realModel, { as: EDITOR, unchosen: true })).answers
+      }
+
+      const marks = { ...checks!.marks(run), ...(await judgeCriteria(realModel, rubric, checks!.judged, run)) }
+      const score = scoreRubric(rubric, marks)
+      const musts = scenario.second ? checks!.musts(run) : []
+      const requests = realModel.proxy.requests.filter((r) => !isJudge(r)).length
+      await reportScore(testInfo, `${scenario.skill} on ${scenario.fixture} with ${realModel.provider} ${realModel.upstreamModel} (${first.answers.length} answers${run.second ? `, second run ${run.second.length}` : ''}, ${requests} model requests)`, score, musts, run)
+      expect(score.mustFailed, 'the Musts the run missed').toEqual([])
+      expect(musts.filter((m) => !m.met).map((m) => m.name), 'the other Musts the run missed').toEqual([])
+      expect(score.total, `the total reaches the pass mark (${score.pass})`).toBeGreaterThanOrEqual(score.pass)
+    })
+  }
+})

@@ -1,0 +1,89 @@
+/**
+ * The prompts of an Ask the agent turn, from what the turn read (turns.ts `prepare`): pure, so SSK-3.2's skill test
+ * harness (`test/skill-harness/`) builds a built-in skill's turn on a fixture project with the same code.
+ *
+ * - `agentChatTurnSkillLines`: what comes before the question (SSK-2.2's writing rules of the document's kind, then
+ *   AGT-3's chosen skill), with and without the tools, and which rules skills it carries whole.
+ * - `chatWritingRules`: the skills tied to each kind of writing the chat's tools write, for the instructions' list.
+ * - `agentChatTurnPrompts`: the three prompts a runner gets (with the tools, without them, and the follow-up of a
+ *   session that holds the chat), each within the runner's limit (the references' text gives way first).
+ */
+import {
+  agentChatFitSources,
+  agentChatRulesLines,
+  agentChatSkillLines,
+  buildAgentChatInstructions,
+  renderAgentChatTurn,
+  type AgentChatPromptChosenSkill,
+  type AgentChatPromptInput,
+  type AgentChatPromptRule,
+  type AgentChatPromptRuleSkill,
+  type AgentChatTurnMessage,
+  type AgentChatWriteLimits,
+} from '@nexgile/shared/specs/agent-chat-prompt'
+import type { SkillRuleAction } from '@nexgile/spec-model/skills'
+
+/** SSK-2.2: the kinds of writing the chat's tools write, in the order the instructions list their rules. */
+export const CHAT_RULE_ACTIONS: readonly SkillRuleAction[] = ['requirements.write', 'design.write', 'work_items.write', 'knowledge.write']
+
+/** SSK-2.2: the skills tied to each kind of writing the chat's tools write (kinds with none left out). */
+export function chatWritingRules(skills: ReadonlyArray<{ name: string; title: string; rules: readonly string[] }>): AgentChatPromptRule[] {
+  return CHAT_RULE_ACTIONS.map((action) => ({ action, skills: skills.filter((k) => k.rules.includes(action)).map((k) => ({ name: k.name, title: k.title })) })).filter((r) => r.skills.length > 0)
+}
+
+export interface AgentChatTurnSkillInput {
+  /** SSK-2.2: the rules skills tied to the kind of the document the question is about, with their text. */
+  rules: readonly AgentChatPromptRuleSkill[]
+  /** That document's kind ('' when the question is about no document). */
+  documentKind: string
+  /** AGT-3: the skill the question chose, read as the person; null for none. */
+  chosen: AgentChatPromptChosenSkill | null
+  /** The question chose a skill the person can no longer read. */
+  chosenUnavailable: boolean
+}
+
+/** The lines before the question: the rules of the document's kind, then the chosen skill; and the rules carried whole. */
+export function agentChatTurnSkillLines(input: AgentChatTurnSkillInput, withTools: boolean, rules: readonly AgentChatPromptRuleSkill[] = input.rules): { lines: string[]; includedRules: string[] } {
+  const ruled = agentChatRulesLines(rules, { documentKind: input.documentKind, toolsAvailable: withTools })
+  const skill = agentChatSkillLines(input.chosen, { toolsAvailable: withTools, unavailable: input.chosenUnavailable })
+  return { lines: [...ruled.lines, ...skill], includedRules: ruled.included }
+}
+
+/** What the instructions are built from, but the switches the turn sets for its two sessions. */
+export type AgentChatTurnBase = Omit<AgentChatPromptInput, 'toolsAvailable' | 'writesAvailable' | 'writeLimits' | 'questionsAvailable' | 'testCasesAvailable'>
+
+export interface AgentChatTurnPromptInput {
+  base: AgentChatTurnBase
+  /** AGT-2: the turn's token may write. */
+  writes: boolean
+  writeLimits: AgentChatWriteLimits
+  /** GRN-2: the turn may ask a Questions card. */
+  questions: boolean
+  /** TST-2: the turn may propose test cases. */
+  testCases: boolean
+  /** The conversation, the question last. */
+  messages: AgentChatTurnMessage[]
+  /** The lines before the question, with and without the tools (`agentChatTurnSkillLines`). */
+  skill: (withTools: boolean) => string[]
+  /** The same for a session that holds the chat (the rules only when they changed since its last answer). */
+  followUpSkill: string[]
+  /** The references' lines within `budget` characters, with and without the tools. */
+  references: (withTools: boolean, budget: number) => string[]
+  /** What the person looks at now, for a session that holds the chat, when it changed; null when not. */
+  contextNow: string[] | null
+  /** The runner's limit of a prompt. */
+  maxChars: number
+}
+
+/** The turn's three prompts, each within `maxChars`. */
+export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt: string; promptWithoutTools: string; followUp: string } {
+  const { base, messages } = input
+  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, testCasesAvailable: input.testCases })
+  const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
+  const fit = (tools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(input.references(tools, budget)), input.maxChars)
+  return {
+    prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: false, references, skill: input.skill(true) })),
+    promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references, skill: input.skill(false) })),
+    followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow: input.contextNow, references, skill: input.followUpSkill })),
+  }
+}

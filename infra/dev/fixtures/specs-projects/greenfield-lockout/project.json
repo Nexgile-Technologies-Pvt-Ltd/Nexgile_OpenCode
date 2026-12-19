@@ -1,0 +1,6 @@
+{
+  "name": "Sign-in",
+  "key": "NEX",
+  "description": "A sign-in service: the spec lockout says when an account locks after wrong passwords and how it unlocks.",
+  "kind": "greenfield"
+}

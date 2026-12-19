@@ -30,22 +30,17 @@ import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_PROMPT_SOURCE_CHARS,
   agentChatContextLines,
-  agentChatFitSources,
   agentChatHeadingSlugs,
   agentChatReferenceLines,
   agentChatReferenceSummary,
-  agentChatRulesLines,
-  agentChatSkillLines,
   agentChatSkillSummary,
-  buildAgentChatInstructions,
   renderAgentChatQuestions,
-  renderAgentChatTurn,
   type AgentChatPromptContext,
   type AgentChatPromptDocument,
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
-import { skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
+import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
@@ -63,10 +58,9 @@ import { promptChosenSkill, promptSkillsOf, readableSkill, recordChosenSkill, sk
 import { configuredAgentChatEnv } from './env.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
+import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
-/** SSK-2.2: the kinds of writing the chat's tools write, whose rules the instructions name (in this order). */
-const CHAT_RULE_ACTIONS: readonly SkillRuleAction[] = ['requirements.write', 'design.write', 'work_items.write', 'knowledge.write']
 /** The holding instance's deadline is the turn's timeout plus this. */
 export const TURN_GRACE_MS = 30_000
 /** Documents the prompt names at most (the context document first). */
@@ -311,37 +305,35 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const skillsOn = env.flagEnabled('specs.agent_chat_skills', { orgId: turn.orgId, userId: turn.userId })
       const chosenId = skillsOn ? (question.skillIds[0] ?? null) : null
       const chosen = chosenId ? await readableSkill(tx, reader, chosenId) : null
-      const skillLines = (withTools: boolean) => agentChatSkillLines(chosen ? promptChosenSkill(chosen) : null, { toolsAvailable: withTools, unavailable: chosenId !== null })
       const skills = skillsOn && allowed.includes('document.read') ? promptSkillsOf(await skillFactsOf(tx, project.id)) : []
       // SSK-2.2: the skills tied to each kind of writing, and the whole text of those tied to the kind of the document
       // the question is about (read again as the person), unless a kill switch is off
       const rulesOn = skillsOn && env.flagEnabled('specs.skill_rules', { orgId: turn.orgId, userId: turn.userId }) && allowed.includes('document.read')
       const ruleSkills = rulesOn ? await ruleSkillsOf(tx, project.id) : []
-      const writingRules = CHAT_RULE_ACTIONS.map((action) => ({ action, skills: ruleSkills.filter((k) => k.rules.includes(action)).map((k) => ({ name: k.name, title: k.title })) })).filter((r) => r.skills.length > 0)
+      const writingRules = chatWritingRules(ruleSkills)
       const contextAction = context?.kind === 'document' ? skillRuleActionOfKind(context.document.kind) : null
       const contextRules: SkillWithText[] = []
       for (const k of contextAction ? ruleSkills.filter((r) => r.rules.includes(contextAction)) : []) {
         const read = await readableSkill(tx, reader, k.id)
         if (read) contextRules.push(read)
       }
-      const rulesFor = (withTools: boolean, of: readonly SkillWithText[] = contextRules) =>
-        agentChatRulesLines(
-          of.map((k) => ({ id: k.id, name: k.name, title: k.title, instructions: skillInstructionsOf(k.markdown) })),
-          { documentKind: context?.kind === 'document' ? context.document.kind : '', toolsAvailable: withTools },
-        )
-      const ruleLines = (withTools: boolean) => [...rulesFor(withTools).lines, ...skillLines(withTools)]
-      const included = new Set(rulesFor(true).included)
+      const asRule = (k: SkillWithText) => ({ id: k.id, name: k.name, title: k.title, instructions: skillInstructionsOf(k.markdown) })
+      const skillInput = {
+        rules: contextRules.map(asRule),
+        documentKind: context?.kind === 'document' ? context.document.kind : '',
+        chosen: chosen ? promptChosenSkill(chosen) : null,
+        chosenUnavailable: chosenId !== null && chosen === null,
+      }
+      const included = new Set(agentChatTurnSkillLines(skillInput, true).includedRules)
       const skillReads = contextRules.filter((k) => included.has(k.id)).map((k) => ({ id: k.id, revision: k.revision }))
       // a session that holds the chat had the chat's last answer: as AGT-1 does with the document, it gets the rules
       // again only when that answer did not hold them as read at their current revision (edited since, or never read)
       const lastAnswer = [...all].reverse().find((m) => m.role === 'agent' && m.id !== answer.id && m.createdAt <= answer.createdAt)
       const held = contextRules.length > 0 && lastAnswer?.status === 'done' ? await turnSkillReads(tx, { chatId: chat.id, messageId: lastAnswer.id }) : {}
       const followRules = contextRules.filter((k) => held[k.id] !== k.revision)
-      const followUpLines = [...rulesFor(true, followRules).lines, ...skillLines(true)]
+      const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(asRule)).lines
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, budget })
-      // each message within what the runner takes: the references' text gives way first
-      const fit = (withTools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(referenceLines(withTools, budget)), Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS))
       // GRN-2: an answer that asked shows its Questions card after its text, so a new session knows what it asked
       const messages: AgentChatTurnMessage[] = all
         .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
@@ -377,14 +369,24 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
       // GRN-2: a person's turn may ask; an automation's run is read by nobody (its first message says to comment instead)
       const questions = questionsOn && chat.automationMessageId !== turn.messageId
-      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: writes, writeLimits, questionsAvailable: questions, testCasesAvailable: testCases })
-      const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
+      // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
+      const prompts = agentChatTurnPrompts({
+        base,
+        writes,
+        writeLimits,
+        questions,
+        testCases,
+        messages,
+        skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
+        followUpSkill: followUpLines,
+        references: referenceLines,
+        contextNow,
+        maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
+      })
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
-        prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: false, references, skill: ruleLines(true) })),
-        promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references, skill: ruleLines(false) })),
-        followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references, skill: followUpLines })),
+        ...prompts,
         maxCostUsd: turn.maxCostUsd,
         timeoutMs: turnTimeoutMs(env, turn),
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there

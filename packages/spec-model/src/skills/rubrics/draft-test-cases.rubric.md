@@ -9,7 +9,9 @@ pass: 16
 
 The skill drafts acceptance test cases from a spec's acceptance criteria and proposes them with `propose_test_cases`;
 a person presses **Create drafts** and the cases are made as Draft. The checks named below are in
-`packages/spec-model/src/skills/draft-test-cases.ts`.
+`packages/spec-model/src/skills/draft-test-cases.ts`; `RUBRIC_CHECKS['builtin/draft-test-cases']` in
+`../rubric-checks.ts` applies them to a run, on the fixture project `greenfield-lockout`, and holds the second run's
+CSV (`DRAFT_TEST_CASES_PASTED`).
 
 ## Scenario
 

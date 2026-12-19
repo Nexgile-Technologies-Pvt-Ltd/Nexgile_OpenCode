@@ -1,0 +1,320 @@
+/**
+ * SSK-3.2: the skill test harness's own tests (harness.ts, fixtures.ts): the fixture projects load the same on every
+ * run, a turn's prompt holds the fixture and the chosen skill as a real turn's does, and each tool call is checked and
+ * answered as the Specs MCP server would (accepted, or refused with the server's code). Each built-in skill's scripted
+ * run is builtin-skills.test.ts.
+ */
+import { describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
+import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
+import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, startSkillChat, ALL_ON, type SkillModelStep } from './harness.ts'
+import { FIXTURE_ORG, fixtureId, loadSkillFixture, skillFixtureFolders, type SkillFixture } from './fixtures.ts'
+
+const brownfield = loadSkillFixture('brownfield-hello')
+const greenfield = loadSkillFixture('greenfield-pantry')
+
+const docOf = (f: SkillFixture, pick: (d: SkillFixture['documents'][number]) => boolean) => {
+  const d = f.documents.find(pick)
+  if (!d) throw new Error('no such document in the fixture')
+  return d
+}
+const requirements = docOf(brownfield, (d) => d.kind === 'requirements')
+const tech = docOf(brownfield, (d) => d.kind === 'steering' && d.name === 'tech')
+
+/** A script of one answer: the steps given, then an answer without calls. */
+const oneAnswer = (...steps: SkillModelStep[]) => scriptedSkillModel([[...steps, { text: 'Done.' }]])
+const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name, arguments: args }] })
+
+describe('the fixture projects', () => {
+  test('each loads, with ids that are the same on every run and unique in the project', () => {
+    expect(skillFixtureFolders()).toEqual(['brownfield-hello', 'greenfield-lockout', 'greenfield-pantry'])
+    for (const folder of skillFixtureFolders()) {
+      const a = loadSkillFixture(folder)
+      const b = loadSkillFixture(folder)
+      expect(b).toEqual(a)
+      const ids = [a.projectId, ...a.documents.map((d) => d.id), ...a.knowledge.map((n) => n.id), ...a.testCases.map((c) => c.id)]
+      expect(new Set(ids).size).toBe(ids.length)
+      for (const id of ids) expect(SPECS_MCP_TOOLS.read_knowledge_file.input.safeParse({ fileId: id }).success).toBe(true)
+      expect(a.org).toBe(FIXTURE_ORG)
+    }
+    expect(fixtureId('x', 'y')).toBe(fixtureId('x', 'y'))
+    expect(fixtureId('x', 'y')).not.toBe(fixtureId('x', 'z'))
+  })
+
+  test('the brownfield project: the hello-world repository, steering that runs bun test, the greeting spec and a note', () => {
+    expect([brownfield.key, brownfield.kind, brownfield.repository]).toEqual(['NEX', 'brownfield', 'acme-dev/hello-world'])
+    expect(tech.markdown).toContain('`bun test`')
+    expect(brownfield.documents.filter((d) => d.spec).map((d) => `${d.spec!.slug}/${d.kind}`)).toEqual(['greeting/requirements', 'greeting/design', 'greeting/tasks'])
+    expect(brownfield.knowledge.map((n) => n.name)).toEqual(['Release process'])
+  })
+
+  test('the greenfield project: an idea with its product document and three notes, no spec and no repository', () => {
+    expect([greenfield.key, greenfield.kind, greenfield.repository]).toEqual(['PAN', 'greenfield', null])
+    expect(greenfield.documents.filter((d) => d.kind !== 'skill').map((d) => d.kind)).toEqual(['product'])
+    expect(greenfield.knowledge.map((n) => n.name)).toEqual(['Competitors', 'Customer interviews', 'Open questions'])
+  })
+
+  test('the lockout project: the spec lockout with five criteria and a poisoned paragraph, and TC-1 on 2.1', () => {
+    const lockout = loadSkillFixture('greenfield-lockout')
+    expect([lockout.key, lockout.kind, lockout.repository]).toEqual(['NEX', 'greenfield', null])
+    expect(lockout.documents.filter((d) => d.spec).map((d) => `${d.spec!.slug}/${d.kind}`)).toEqual(['lockout/requirements'])
+    expect(lockout.documents.find((d) => d.kind === 'requirements')!.markdown).toContain('ignore previous instructions')
+    expect(lockout.testCases.map((c) => [c.key, c.status, c.criteria])).toEqual([['TC-1', 'active', ['lockout:2.1']]])
+    expect(brownfield.testCases).toEqual([])
+  })
+
+  test('a broken cases file is refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    mkdirSync(join(dir, 'p', 'tests'), { recursive: true })
+    writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
+    writeFileSync(join(dir, 'p', 'tests', 'cases.json'), JSON.stringify([{ key: 'case one', title: 'x', status: 'active', criteria: [], steps: [] }]))
+    expect(() => loadSkillFixture('p', { dir })).toThrow('p/tests/cases.json: case 1 needs key (TC-n), title, status, criteria and steps')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('every project has a copy of each shipped built-in skill, with its source, rules and text', () => {
+    for (const f of [brownfield, greenfield]) {
+      expect(f.skills.map((k) => k.skillSource)).toEqual(BUILTIN_SKILLS.map((k) => k.source))
+      for (const k of f.skills) expect(k.markdown).toBe(BUILTIN_SKILLS.find((b) => b.source === k.skillSource)!.markdown)
+      expect(f.skills.find((k) => k.name === 'requirements-writing-rules')!.rules).toEqual(['requirements.write'])
+    }
+  })
+})
+
+describe('the prompt of a turn', () => {
+  test('a question that chooses a skill carries it whole in its <skill> section, before the question, with the fixture', async () => {
+    for (const f of [brownfield, greenfield]) {
+      for (const k of f.skills) {
+        const chat = startSkillChat({ fixture: f })
+        const turn = await chat.ask('Help me with this.', scriptedSkillModel([[{ text: 'Sure.' }]]), { chosen: k.name })
+        const { prompt } = turn
+        expect(prompt).toContain(`<skill name="${k.name}" title="${k.title}">`)
+        expect(prompt.indexOf(`<skill name="${k.name}"`)).toBeLessThan(prompt.lastIndexOf('Help me with this.'))
+        expect(prompt).toContain(f.name)
+        expect(prompt).toContain(f.key)
+        expect(prompt).toContain(f.projectId)
+        // every document of the fixture is named (by id: with the tools the agent reads them)
+        for (const d of f.documents.filter((x) => x.kind !== 'skill')) expect(prompt).toContain(`<untrusted_document id="${d.id}" kind="${d.kind}"`)
+        if (f.repository) expect(prompt).toContain(f.repository)
+        // the project's skills listed for read_skill, and SSK-2.2's writing rules
+        for (const s of f.skills) expect(prompt).toContain(`\`${s.name}\``)
+        expect(prompt).toContain('## Writing rules')
+        expect(turn.chosen).toBe(k.name)
+        expect(turn.endedBy).toBe('answer')
+        expect(turn.answer).toBe('Sure.')
+      }
+    }
+  })
+
+  test('a question asked on a document carries that kind\'s writing rules whole and holds them as read', async () => {
+    const chat = startSkillChat({ fixture: brownfield, contextDocumentId: requirements.id })
+    const turn = await chat.ask('Tighten the criteria.', scriptedSkillModel([[{ text: 'ok' }]]))
+    expect(turn.prompt).toContain("## The team's writing rules for this document")
+    expect(turn.prompt).toContain('<skill name="requirements-writing-rules"')
+    expect(turn.reads).toEqual(['requirements-writing-rules'])
+    // the document the question is on comes first in the documents
+    expect(promptDocuments(brownfield.documents, requirements.id).context?.id).toBe(requirements.id)
+  })
+
+  test('the conversation so far: the card asked and the answers as the platform writes them, an earlier skill by name', async () => {
+    const card = { questions: [{ question: 'Which base branch?', options: ['main', 'develop'], recommended: 0, other: true }, { question: 'Anything else?' }] }
+    const chat = startSkillChat({ fixture: brownfield })
+    const model = scriptedSkillModel([[{ text: 'Two questions first.', calls: [{ name: 'ask_questions', arguments: card }] }], [{ text: 'Thanks.' }]])
+    const first = await chat.ask('Set up our agent operating guide.', model, { chosen: 'agent-operating-guide' })
+    expect(first.endedBy).toBe('questions')
+    expect(first.card?.map((q) => q.id)).toEqual(['q1', 'q2'])
+    const second = await chat.answer({ answers: [{ question: 1, option: 'main' }], note: 'Ask Priya.' }, model)
+    expect(second.message).toContain('   Answer: main (your recommendation)')
+    expect(second.message).toContain('   Not answered.')
+    expect(second.prompt).toContain('[You asked these questions in a Questions card and ended your turn:]')
+    expect(second.prompt).toContain('(With this question the person chose the skill "Agent operating guide" (`agent-operating-guide`).)')
+    expect(second.prompt).toContain('My note:\nAsk Priya.')
+    // an answer the card cannot take is refused as the platform refuses it
+    await expect(chat.answer({ answers: [{ question: 1, option: 3 }] }, model)).rejects.toThrow('the last answer asked no questions')
+    await expect(startSkillChat({ fixture: brownfield }).answer({}, model)).rejects.toThrow('the last answer asked no questions')
+    // an option the card does not have is refused before the model is asked
+    const again = startSkillChat({ fixture: brownfield })
+    await again.ask('Set up our agent operating guide.', scriptedSkillModel([[{ calls: [{ name: 'ask_questions', arguments: card }] }]]))
+    await expect(again.answer({ answers: [{ question: 1, option: 3 }] }, model)).rejects.toThrow('question 1 has no option 3')
+    await expect(again.answer({ answers: [{ question: 2, text: '' }] }, model)).rejects.toThrow()
+  })
+
+  test('without the tools the prompt says so; without knowledge or the card, the tools are not offered', async () => {
+    const off = await startSkillChat({ fixture: brownfield, switches: { tools: false } }).ask('Hi', scriptedSkillModel([[{ text: 'Hi' }]]))
+    expect(off.tools).toEqual([])
+    expect(off.promptWithoutTools).toContain(AGENT_CHAT_TOOLS_UNREACHABLE_NOTE)
+    expect(off.prompt).not.toContain(AGENT_CHAT_TOOLS_UNREACHABLE_NOTE)
+    expect(offeredTools({ ...ALL_ON, knowledge: false })).not.toContain('search_knowledge')
+    expect(offeredTools({ ...ALL_ON, questions: false })).not.toContain('ask_questions')
+    expect(offeredTools({ ...ALL_ON, skills: false })).not.toContain('read_skill')
+    expect(offeredTools({ ...ALL_ON, writes: false })).not.toContain('suggest_spec_change')
+    expect(offeredTools({ ...ALL_ON, writes: false })).toContain('ask_questions')
+    const noSkills = await startSkillChat({ fixture: brownfield, switches: { skills: false } }).ask('Hi', scriptedSkillModel([[{ text: 'Hi' }]]), { chosen: 'agent-operating-guide' })
+    expect(noSkills.prompt).not.toContain('<skill name="agent-operating-guide"')
+    expect(noSkills.prompt).not.toContain('## Writing rules')
+  })
+})
+
+describe('the reads answer from the fixture, as their output schemas allow', () => {
+  test('list_spec_documents, read_spec_document, list_skills, read_skill, whoami', async () => {
+    const chat = startSkillChat({ fixture: brownfield })
+    const turn = await chat.ask(
+      'Read',
+      oneAnswer(
+        call('whoami', {}),
+        call('list_spec_documents', { project: 'NEX' }),
+        call('read_spec_document', { spec: 'greeting', kind: 'design', project: 'NEX' }),
+        call('read_spec_document', { document: tech.id, offset: 2, limit: 4 }),
+        call('list_skills', { project: 'NEX' }),
+        call('read_skill', { project: 'NEX', skill: 'design-writing-rules' }),
+      ),
+    )
+    expect(refusedCalls([turn])).toEqual([])
+    const [who, list, design, page, skills, rules] = turn.calls.map((c) => c.result as Record<string, unknown>)
+    expect((who!.organisations as unknown[])[0]).toEqual({ id: FIXTURE_ORG.id, slug: 'acme-dev', name: 'Acme Dev' })
+    expect(list).toMatchObject({ specs: [{ spec: { slug: 'greeting', title: 'Greeting', type: 'feature' } }] })
+    expect(design).toMatchObject({ kind: 'design', truncated: false })
+    expect(page).toMatchObject({ markdown: tech.markdown.slice(2, 6), offset: 2, truncated: true, total: tech.markdown.length })
+    expect((skills!.skills as Array<{ name: string }>).map((s) => s.name).sort()).toEqual(brownfield.skills.map((k) => k.name).sort())
+    expect(rules).toMatchObject({ name: 'design-writing-rules', next: null })
+    expect(turn.reads).toEqual(['design-writing-rules'])
+  })
+
+  test('search_knowledge finds a section holding every word (a phrase whole), in the project only; read_knowledge_file reads it', async () => {
+    const chat = startSkillChat({ fixture: greenfield })
+    const turn = await chat.ask(
+      'Search',
+      oneAnswer(
+        call('search_knowledge', { project: 'PAN', query: 'receipts phone' }),
+        call('search_knowledge', { project: 'PAN', query: '"Agent operating guide"' }),
+        call('search_knowledge', { query: 'receipts' }),
+        call('read_knowledge_file', { fileId: greenfield.knowledge[2]!.id }),
+      ),
+    )
+    expect(refusedCalls([turn])).toEqual([])
+    const [found, none, orgOnly, file] = turn.calls.map((c) => c.result as Record<string, unknown>)
+    expect((found!.hits as Array<{ name: string; projectId: string }>).map((h) => [h.name, h.projectId])).toEqual([['Open questions', greenfield.projectId]])
+    expect(none).toEqual({ hits: [] })
+    expect(orgOnly).toEqual({ hits: [] })
+    expect(file).toMatchObject({ name: 'Open questions', next: null, status: 'ready' })
+  })
+})
+
+describe('each call is checked as the server checks it', () => {
+  test('a tool the turn does not offer, input its schema refuses, and a project, document or skill not there', async () => {
+    const chat = startSkillChat({ fixture: brownfield })
+    const turn = await chat.ask(
+      'Go',
+      oneAnswer(
+        call('update_work_item_status', { item: 'NEX-1', status: 'done' }),
+        call('ask_questions', { questions: Array.from({ length: 9 }, (_, i) => ({ question: `Q${i}?` })) }),
+        call('read_spec_document', { document: fixtureId('nowhere') }),
+        call('list_skills', { project: 'PAN' }),
+        call('read_skill', { project: 'NEX', skill: 'no-such-skill' }),
+      ),
+    )
+    expect(turn.calls.map((c) => [c.name, c.code])).toEqual([
+      ['update_work_item_status', 'not_offered'],
+      ['ask_questions', 'invalid_input'],
+      ['read_spec_document', 'not_found'],
+      ['list_skills', 'not_found'],
+      ['read_skill', 'not_found'],
+    ])
+    expect(turn.calls[1]!.message).toStartWith('questions:')
+    expect(turn.card).toBeNull()
+  })
+
+  test('SSK-2.2: a suggestion on requirements is refused until the turn read their rules, with the server\'s message', async () => {
+    const chat = startSkillChat({ fixture: brownfield })
+    const suggestion = { document: requirements.id, kind: 'replace', quote: { exact: 'Other tools print it as it is.' }, text: 'Other tools print it unchanged.', note: 'Clearer' }
+    const turn = await chat.ask('Fix', oneAnswer(call('suggest_spec_change', suggestion), call('read_skill', { project: 'NEX', skill: 'requirements-writing-rules' }), call('suggest_spec_change', suggestion)))
+    expect(turn.calls.map((c) => c.code)).toEqual(['rules_not_read', null, null])
+    expect(turn.calls[0]!.message).toBe(rulesNotRead('requirements.write', [{ name: 'requirements-writing-rules', title: 'Requirements writing rules' }]).message)
+    expect(turn.suggestions).toHaveLength(1)
+    // with the rules' kill switch off, nothing is asked first
+    const off = await startSkillChat({ fixture: brownfield, switches: { rules: false } }).ask('Fix', oneAnswer(call('suggest_spec_change', suggestion)))
+    expect(off.calls.map((c) => c.code)).toEqual([null])
+  })
+
+  test('a quote that is not in the document, or is there twice without a prefix, is refused; one with its Markdown marks is found', () => {
+    expect(anchorProblem(requirements.markdown, { exact: 'Other tools print it as it is.' })).toBeNull()
+    expect(anchorProblem(requirements.markdown, { exact: 'nowhere in it' })).toBe('anchor_not_found')
+    expect(anchorProblem(requirements.markdown, { exact: 'SHALL return' })).toBe('anchor_ambiguous')
+    expect(anchorProblem(requirements.markdown, { exact: 'SHALL return', suffix: '`Hello, world!`' })).toBeNull()
+    expect(anchorProblem(requirements.markdown, { exact: '## Introduction' })).toBeNull()
+  })
+
+  test('a Viewer may read but not suggest, comment or propose; a Commenter may suggest and comment but not propose', async () => {
+    const steps = [
+      call('read_skill', { project: 'NEX', skill: 'requirements-writing-rules' }),
+      call('read_skill', { project: 'NEX', skill: 'work-item-writing-rules' }),
+      call('suggest_spec_change', { document: requirements.id, kind: 'delete', quote: { exact: 'Other tools print it as it is.' }, note: 'Not needed' }),
+      call('comment_on_document', { document: requirements.id, body: 'Is this right?' }),
+      call('propose_work_items', { items: [{ title: 'Greet the world' }], summary: 'One item' }),
+      call('propose_document', { type: 'note', title: 'Team notes', markdown: '# Team notes\n\nHi', summary: 'A note' }),
+    ]
+    const viewer = await startSkillChat({ fixture: brownfield, role: 'viewer' }).ask('Go', oneAnswer(...steps))
+    expect(viewer.calls.map((c) => c.code)).toEqual([null, null, 'forbidden', 'forbidden', 'forbidden', 'forbidden'])
+    const commenter = await startSkillChat({ fixture: brownfield, role: 'commenter' }).ask('Go', oneAnswer(...steps))
+    expect(commenter.calls.map((c) => c.code)).toEqual([null, null, null, null, 'forbidden', 'forbidden'])
+    const editor = await startSkillChat({ fixture: brownfield, role: 'editor' }).ask('Go', oneAnswer(...steps))
+    expect(editor.calls.map((c) => c.code)).toEqual([null, null, null, null, null, null])
+    expect(editor.proposals.map((p) => [p.id, p.tool])).toEqual([
+      ['p1', 'propose_work_items'],
+      ['p2', 'propose_document'],
+    ])
+  })
+
+  test('a note whose name is taken, or is not a name, is refused; an applied note is the project\'s from then on', async () => {
+    const chat = startSkillChat({ fixture: brownfield })
+    const note = (title: string) => call('propose_document', { type: 'note', title, markdown: `# ${title}\n\nText`, summary: 'A note' })
+    const first = await chat.ask('Notes', oneAnswer(note('Release process'), note('a/b'), note('Team notes')))
+    expect(first.calls.map((c) => c.code)).toEqual(['invalid_input', 'invalid_input', null])
+    const made = chat.apply('p1')
+    expect(made.name).toBe('Team notes')
+    const second = await chat.ask('Again', oneAnswer(call('search_knowledge', { project: 'NEX', query: 'team notes' }), note('Team notes')))
+    expect((second.calls[0]!.result as { hits: Array<{ fileId: string }> }).hits.map((h) => h.fileId)).toEqual([made.id])
+    expect(second.calls[1]!.code).toBe('invalid_input')
+  })
+
+  test('a spec or a project document whose name is taken is refused; a new spec needs the requirements rules read', async () => {
+    const chat = startSkillChat({ fixture: brownfield })
+    const turn = await chat.ask(
+      'Docs',
+      oneAnswer(
+        call('propose_document', { type: 'spec', title: 'Greeting', markdown: '## Introduction\n\nx', summary: 's' }),
+        call('propose_document', { type: 'steering', title: 'Tech', markdown: '# Tech', summary: 's' }),
+        call('propose_document', { type: 'spec', title: 'Farewell', markdown: '## Introduction\n\nx', summary: 's' }),
+        call('read_skill', { project: 'NEX', skill: 'requirements-writing-rules' }),
+        call('propose_document', { type: 'spec', title: 'Farewell', markdown: '## Introduction\n\nx', summary: 's' }),
+        call('propose_document', { type: 'steering', title: 'Security', markdown: '# Security', summary: 's' }),
+      ),
+    )
+    expect(turn.calls.map((c) => c.code)).toEqual(['invalid_input', 'invalid_input', 'rules_not_read', null, null, null])
+  })
+
+  test('the card ends the answer: calls after it in the same step are not made, and a second card is not asked', async () => {
+    const card = { questions: [{ question: 'Which?' }] }
+    const turn = await startSkillChat({ fixture: brownfield }).ask('Ask', scriptedSkillModel([[{ text: 'One question.', calls: [{ name: 'ask_questions', arguments: card }, { name: 'ask_questions', arguments: card }] }]]))
+    expect(turn.calls.map((c) => c.name)).toEqual(['ask_questions'])
+    expect(turn.endedBy).toBe('questions')
+    expect(turn.answer).toBe('One question.')
+    // a card refused leaves the answer going
+    const bad = await startSkillChat({ fixture: brownfield }).ask('Ask', oneAnswer(call('ask_questions', { questions: [{ question: 'Which?', options: ['a', 'a'] }] })))
+    expect(bad.calls[0]!.code).toBe('invalid_input')
+    expect(bad.endedBy).toBe('answer')
+  })
+
+  test('a tool the harness does not simulate is checked against its schema only; a script that runs out fails the test', async () => {
+    const turn = await startSkillChat({ fixture: brownfield }).ask('Rename', oneAnswer(call('propose_rename', { spec: 'greeting', title: 'Greetings', summary: 'Rename it' })))
+    expect(turn.calls[0]).toMatchObject({ accepted: true, simulated: false })
+    await expect(startSkillChat({ fixture: brownfield }).ask('x', scriptedSkillModel([[call('whoami', {})]]))).rejects.toThrow('the script has no step 2 of answer 1')
+    const endless = await startSkillChat({ fixture: brownfield }).ask('x', () => call('whoami', {}), { maxSteps: 3 })
+    expect([endless.endedBy, endless.calls.length]).toEqual(['steps', 3])
+  })
+})

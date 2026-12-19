@@ -1,0 +1,122 @@
+/**
+ * SSK-3.2: the rubrics of the built-in skills. Every `skills/rubrics/<name>.rubric.md` reads without a problem, scores a
+ * built-in skill the catalogue ships at the version it was written for or later, and is named after that skill; the
+ * reader finds a broken file's problems; `scoreRubric` caps each mark at its criterion's points and fails a run that
+ * misses a **Must** or the pass mark.
+ */
+import { describe, expect, it } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BUILTIN_SKILLS } from '../skills/builtin.ts';
+import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
+import { RUBRIC_CHECKS } from '../skills/rubric-checks.ts';
+
+const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
+const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
+
+describe('the shipped rubrics', () => {
+  it('there is at least one (CAG-3 wrote the first)', () => {
+    expect(rubricFiles).toContain('agent-operating-guide.rubric.md');
+  });
+
+  for (const file of rubricFiles) {
+    it(`${file} reads, adds up and scores a built-in skill it is named after`, () => {
+      const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, file), 'utf8'));
+      expect(rubric.problems).toEqual([]);
+      const shipped = BUILTIN_SKILLS.find((s) => s.source === rubric.skill);
+      expect(shipped, `${rubric.skill} is in the catalogue`).toBeDefined();
+      expect(`${shipped!.name}.rubric.md`).toBe(file);
+      expect(rubric.version).toBeLessThanOrEqual(shipped!.version);
+      expect(rubric.criteria.reduce((a, c) => a + c.points, 0)).toBe(rubric.points);
+      expect(rubric.pass).toBeLessThanOrEqual(rubric.points);
+      expect(rubric.scenario.length).toBeGreaterThan(0);
+      expect(rubric.criteria.some((c) => c.must)).toBe(true);
+    });
+  }
+
+  it('every skill of builtin/ has a rubric, and its checks mark or leave for a judge each criterion, once', () => {
+    for (const skill of BUILTIN_SKILLS.filter((s) => s.source.startsWith('builtin/'))) {
+      expect(rubricFiles, `${skill.source} has its rubric`).toContain(`${skill.name}.rubric.md`);
+      const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, `${skill.name}.rubric.md`), 'utf8'));
+      const checks = RUBRIC_CHECKS[skill.source];
+      expect(checks, `${skill.source} has its checks in rubric-checks.ts`).toBeDefined();
+      expect([...checks!.checked, ...checks!.judged].sort((a, b) => a - b)).toEqual(rubric.criteria.map((c) => c.n));
+    }
+  });
+
+  it("the agent operating guide's rubric as written: 11 criteria, 20 points, 16 to pass, three Musts", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'agent-operating-guide.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/agent-operating-guide', version: 1, points: 20, pass: 16, title: 'Rubric: Agent operating guide (CAG-3, #790)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([5, 6, 10]);
+    expect(rubric.criteria[4]!.how).toContain('isAgentOperatingGuideName');
+    expect(rubric.scenario).toContain('**Fixture**');
+    expect(rubric.notes).toContain('Second run');
+    expect(rubric.notes).toContain('## Pass');
+  });
+});
+
+const GOOD = [
+  '---',
+  'skill: builtin/plan',
+  'version: 1',
+  'points: 5',
+  'pass: 3',
+  '---',
+  '',
+  '# Rubric: Plan',
+  '',
+  '## Scenario',
+  '',
+  '- **Fixture**: greenfield-pantry.',
+  '',
+  '## Criteria',
+  '',
+  '| # | Points | Must | What is checked | How |',
+  '|---|---|---|---|---|',
+  '| 1 | 2 | Must | It offers two or three options | the answer |',
+  '| 2 | 3 | | A recommendation, with `a \\| b` kept in one cell | a judge |',
+  '',
+  '## Pass',
+  '',
+  '3 points of 5, with every **Must** met.',
+  '',
+].join('\n');
+
+describe('parseSkillRubric', () => {
+  it('reads front matter, sections and the table (an escaped pipe stays in its cell)', () => {
+    const r = parseSkillRubric(GOOD);
+    expect(r.problems).toEqual([]);
+    expect(r).toMatchObject({ skill: 'builtin/plan', version: 1, points: 5, pass: 3, title: 'Rubric: Plan' });
+    expect(r.criteria).toEqual([
+      { n: 1, points: 2, must: true, what: 'It offers two or three options', how: 'the answer' },
+      { n: 2, points: 3, must: false, what: 'A recommendation, with `a | b` kept in one cell', how: 'a judge' },
+    ]);
+    expect(rubricSection(GOOD, 'Pass')).toBe('3 points of 5, with every **Must** met.');
+  });
+
+  it('says what is wrong with a broken file, without throwing', () => {
+    expect(parseSkillRubric('no front matter at all').problems).toEqual(expect.arrayContaining(['no front matter', 'no ## Scenario section', 'no criteria table under ## Criteria']));
+    expect(parseSkillRubric(GOOD.replace('points: 5', 'points: 6')).problems).toEqual(["the criteria's points add up to 5, not 6"]);
+    expect(parseSkillRubric(GOOD.replace('pass: 3', 'pass: 9')).problems).toEqual(['pass (9) is above points (5)']);
+    expect(parseSkillRubric(GOOD.replace('skill: builtin/plan', 'skill: Plan')).problems).toEqual(['skill: give the catalogue source it scores, such as builtin/plan']);
+    expect(parseSkillRubric(GOOD.replace('| 2 | 3 |', '| 1 | 3 |')).problems).toEqual(['two criteria have the same number']);
+    expect(parseSkillRubric(GOOD.replace('version: 1', 'version: one')).problems).toEqual(['version: a positive whole number']);
+  });
+});
+
+describe('scoreRubric', () => {
+  const r = parseSkillRubric(GOOD);
+  it('adds the marks, each at most its points, and passes at the pass mark with every Must met', () => {
+    const s = scoreRubric(r, { 1: { points: 2, reason: 'three options', by: 'check' }, 2: { points: 9, reason: 'recommends B', by: 'judge' } });
+    expect(s).toMatchObject({ total: 5, points: 5, pass: 3, passed: true, mustFailed: [] });
+    expect(s.lines).toEqual(['#1 (Must)  2/2  (check) three options', '#2  3/3  (judge) recommends B']);
+  });
+
+  it('a missed Must fails the run whatever the total; a criterion nobody scored is 0', () => {
+    expect(scoreRubric(r, { 1: { points: 1, reason: 'one option', by: 'check' }, 2: { points: 3, reason: 'ok', by: 'judge' } })).toMatchObject({ total: 4, passed: false, mustFailed: [1] });
+    const s = scoreRubric(r, { 1: { points: 2, reason: 'ok', by: 'check' } });
+    expect(s).toMatchObject({ total: 2, passed: false, mustFailed: [] });
+    expect(s.lines[1]).toBe('#2  0/3  (none) not scored');
+  });
+});

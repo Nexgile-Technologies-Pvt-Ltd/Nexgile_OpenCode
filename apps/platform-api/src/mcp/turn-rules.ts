@@ -49,13 +49,18 @@ export async function requireRulesRead(deps: McpToolDeps, ctx: McpToolContext, t
   const unread = await unreadRules(tx, turn, projectId, action)
   if (unread.length === 0) return
   deps.app.metrics.specsAgentLimitRefusals.inc({ limit: 'rules_not_read' })
+  const refusal = rulesNotRead(action, unread)
+  throw new McpToolFailure('rules_not_read', refusal.message, refusal.details)
+}
+
+/** The refusal of a write while `unread` skills tied to `action` are unread: its message and details (SSK-3.2's harness gives the same). */
+export function rulesNotRead(action: SkillRuleAction, unread: ReadonlyArray<{ name: string; title: string }>): { message: string; details: { action: SkillRuleAction; skills: Array<{ name: string; title: string }> } } {
   const named = unread.slice(0, NAMED_MAX)
   const list = named.map((s) => `"${s.name}"`).join(', ') + (unread.length > named.length ? ` and ${unread.length - named.length} more (list_skills lists them)` : '')
-  throw new McpToolFailure(
-    'rules_not_read',
-    `The team's rules for ${ACTION_WORDS[action]} must be read first in this answer, as they are now: call read_skill for ${list}, follow ${unread.length === 1 ? 'it' : 'them'}, then make this change again.`,
-    { action, skills: named.map((s) => ({ name: s.name, title: s.title })) },
-  )
+  return {
+    message: `The team's rules for ${ACTION_WORDS[action]} must be read first in this answer, as they are now: call read_skill for ${list}, follow ${unread.length === 1 ? 'it' : 'them'}, then make this change again.`,
+    details: { action, skills: named.map((s) => ({ name: s.name, title: s.title })) },
+  }
 }
 
 /** `requireRulesRead` in a transaction of its own, in the turn's organisation. */
