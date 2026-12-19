@@ -404,6 +404,7 @@ The rules:
 | Answers at a time | one per chat; ask again once it ends or is canceled |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes, then it stops with "The answer took too long and was stopped." |
+| An answer that runs a workflow skill (BRN-1.1) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started or Reverse engineering skill and the questions after it in that chat (until another skill is chosen); only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count |
 | The organisation's agent cost | shared with [agent drafting](agent-jobs.md); when today's is reached, asking waits until tomorrow |
 | Streams open | 5 answer streams per person at once |
@@ -441,7 +442,7 @@ switch.
   and rename, pin, archive and download them.
 - Pinning or archiving a chat does not keep it longer: a chat with no question or answer for 180 days is deleted, pinned
   and archived ones too.
-- Where a guided workflow stands (Get started, GRN-1) is the project's, not a chat's (GRN-1.1): the step, the
+- Where a guided workflow stands (Get started, GRN-1; Reverse engineering, BRN-1) is the project's, not a chat's (GRN-1.1): the step, the
   features chosen and a short note the agent saves for the next chat. Everyone in the project who may suggest
   (Commenters and above) can pick it up in a later chat of their own, and sees who started it and who saved it last.
   Deleting a chat keeps it, and deleting the project deletes it. While operators have guided workflows turned off (the

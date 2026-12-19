@@ -39,7 +39,12 @@ An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or
 - `lost`: the instance that held the answer went away. An instance that shuts down ends the answers it holds
   itself; one that crashed leaves them to the PLT-02 job `agent_chat.watchdog`, two minutes after their timeout.
 - `cost_limit`: one answer reached `SPECS_AGENT_CHAT_MAX_COST_USD` (0.50 USD); `timeout`: it ran past
-  `SPECS_AGENT_CHAT_TIMEOUT_MS` (3 minutes). These two are counted as their own outcomes, not as failures.
+  `SPECS_AGENT_CHAT_TIMEOUT_MS` (3 minutes). These two are counted as their own outcomes, not as failures. An answer
+  that runs a workflow skill (Get started, Reverse engineering) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD` (5 USD)
+  and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` (15 minutes) instead (BRN-1.1): the log line
+  `specs.agent_chat.turn_started` has `max_cost_usd` and `workflow_caps` (the workflow, `none`, or `daily_cost` when
+  the day's agent cost had no room for the workflow's cap, so the answer had the turn's own). The workflow's saved
+  state keeps its last finished step, so the next chat carries on from there.
 
 - **`SpecsAgentChatTurnsFailing`**: more than 20% of the answers that ended in the last 30 minutes (at least 10)
   ended `failed`. People see "The agent could not answer" under their question. Their documents are unchanged.

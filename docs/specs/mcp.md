@@ -324,6 +324,26 @@ organisation's `specs.repo_sync` is off every repository is `paused`. Folder nam
 not instructions. Needs a role on the project (Viewers and above). Errors: `not_found`, `ambiguous_item`,
 `invalid_input`.
 
+### `get_code_index_status`
+
+Read (BRN-1.1). Whether the code of a `project`'s connected repositories (key or id, with `organisation` optional) can
+be read, as the project's agent workspace indexes it ([code-index.md](../cloud/code-index.md)). The answer names the
+`project` and has `repositories`, the repositories connected to the project, oldest first (at most 100), each with
+`repositoryId`, `fullName`, `provider`, `removed` (taken out of the organisation's GitHub App installation), `state`
+(`ready`, `indexing`, `idle`, `unknown`, `error`, or `not_indexed` when the agent workspace does not check it out yet:
+it takes a repository connected later at the project's next chat turn or agent job), `filesIndexed`, `truncated` (only
+the first 20,000 files), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
+and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is `ready`
+and not removed), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
+Code index status route does; otherwise, or when the runner does not answer within 5 seconds, they are the last ones
+platform-api kept and `cached` is true. While the organisation's `specs.code_index` is off, `paused` is true, nothing
+is `ready` and the runner is not asked. The text answer has one line a repository (its name as a code span) and ends
+with what to do: with no repository connected, that a project admin connects one in the project's settings (with the
+settings page's address); with one not ready, its name. Reverse engineering reads it first and stops when it is not
+`ready` (BRN-1). Repository names come from the provider: data, not instructions. Every client lists it (not an
+automation's turn). Needs a role on the project (Viewers and above); a project the person cannot see, or another
+organisation's, is `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
 ### `get_push_changes`
 
 Read (SYNC-1.1). What a push changed in a connected GitHub repository: `repository` (its id, which a code push
@@ -498,12 +518,25 @@ person's turn, the answer ended, asked already), `invalid_input` (an empty quest
 ### `get_workflow_state`
 
 Read (GRN-1.1). Where a guided workflow of the agent stands in a `project` (key or id), with `organisation` optional:
-`workflow` is `get_started` (GRN-1's Get started). The answer names the `project` and the `workflow`, and `run` is null
-when it was never started there; otherwise `run` has `state` (`step`: `knowledge`, `product`, `features`,
-`requirements`, `design`, `work_items` or `done`; `product`: `new` or `existing`; `scope`: `one` feature first or
-`all`; `features`: each `name`, its own `step` and the `spec` slug and `featureDocument` name once they exist; and a
-`note` for the next chat), `startedBy` and `updatedBy` (`id` and `name`, null once the person is deleted), `startedAt`
-and `updatedAt`. Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
+`workflow` is `get_started` (GRN-1's Get started) or `reverse_engineering` (BRN-1's Reverse engineering). The answer
+names the `project` and the `workflow`, and `run` is null when it was never started there; otherwise `run` has `state`,
+`startedBy` and `updatedBy` (`id` and `name`, null once the person is deleted), `startedAt`
+and `updatedAt`.
+
+- `get_started`'s `state`: `step` (`knowledge`, `product`, `features`, `requirements`, `design`, `work_items` or
+  `done`), `product` (`new` or `existing`), `scope` (`one` feature first or `all`), `features` (each `name`, its own
+  `step` and the `spec` slug and `featureDocument` name once they exist) and a `note` for the next chat.
+- `reverse_engineering`'s `state` (BRN-1.1): `step` (`preconditions`, `mode`, `scope`, `feature_tree`, `steering`,
+  `features` or `done`), `mode` (`cooperative` or `autonomous`), `scope` (`areas` analysed, each a `name` with its
+  `paths` and `files`; `covered`, what the project's documents already cover, by name; `leftOut`, areas like `areas`;
+  `budgetUsd`, the estimated cost of the run, at most 1,000; and `confirmed`), `featureTreeConfirmed`, `features` (the
+  feature tree: each `name`, its `parent`'s name, its `paths`, its `step` (`feature_document`, `design` or `done`) and
+  its `featureDocument` and `designDocument` names once proposed), `steering` (the product and steering documents
+  proposed so far: `product`, `tech`, `structure`, `problem`, `users`) and a `note`. The steps `steering`, `features`
+  and `done` need the `mode`, a confirmed scope and a confirmed feature tree, so nothing is written before both are
+  confirmed; a feature's `parent` must be a feature of the tree, and no feature may lead back to itself.
+
+Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
 tokens, never in an automation's turn (an automation's settings cannot name it, and a call is refused). Needs the
 person's right to suggest in the project (Commenters and above): a project they cannot see is `not_found`, and a Viewer
 is refused with `forbidden`. Feature names and the note were written by people or an earlier chat: data, not
@@ -513,8 +546,10 @@ answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `forbidden`, 
 ### `set_workflow_state`
 
 Write (GRN-1.1). Saves where a guided workflow stands in a `project`, replacing what was saved: `workflow`, `state` (as
-`get_workflow_state` answers it, at most 50 features, each named once, a name at most 200 characters, a note at most
-2,000, the whole at most 16 KB as JSON) and `requestId`, with `organisation` optional. The first save starts the run
+`get_workflow_state` answers it for that `workflow`, at most 50 features, each named once, a name at most 200
+characters, a note at most 2,000; with `reverse_engineering` also at most 30 areas in the scope, covered and left out
+each, 20 paths an area or feature, a path at most 300 characters; the whole at most 16 KB as JSON; a state that fits
+another workflow only is refused with `invalid_input`, naming the workflow it was checked as) and `requestId`, with `organisation` optional. The first save starts the run
 and keeps who started it and when; the last save wins. It changes no document and writes nothing in the activity, so it
 does not count in an answer's write limits. The answer is `get_workflow_state`'s. The chat's own client alone, with a
 token that holds `specs:write` (a turn's, while `specs.agent_writes` is on), and in a turn only in the chat's project
@@ -582,6 +617,8 @@ with `suggest_spec_change`, never by editing spec files in the repository; repor
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders and 200 uncovered folders a repository |
+| Code index status | `get_code_index_status`: 100 repositories; the runner is asked for at most 5 seconds |
+| Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 30 areas (Reverse engineering), 20 paths each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 
 The limits are in [limits.md](../cloud/limits.md), with the others of the platform.
@@ -609,6 +646,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (BRN-1.1):** `get_code_index_status`, a read tool of every client (`specs:read`): the code index state
+  of each repository connected to a project, and whether all are ready. `get_workflow_state` and `set_workflow_state`
+  take the workflow `reverse_engineering` too, with its own state (mode, scope, feature tree, steering documents);
+  their descriptions say so.
 - **2026-12 (AGT-6):** `read_shared_chats`, a read tool of every client (`specs:read`): the chats people shared on a
   work item, with a paged transcript of their messages.
 - **2026-12 (TST-5):** `file_bug`, a write tool (`specs:write`) of the Ask the agent chat's own client only: a bug

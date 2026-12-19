@@ -17,7 +17,7 @@ import {
   SpecsMcpToolError,
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
-import { WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
+import { ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
 
 const ITEM = 'NEX-2'
 const DOC = '01900000-0000-7000-8000-000000000001'
@@ -48,6 +48,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_test_cases: { project: 'NEX', query: 'checkout', status: 'active', workItem: 'NEX-2', criterion: 'cart:2.3', limit: 20 },
   get_test_case: { project: 'NEX', case: 'TC-12' },
   get_code_coverage: { organisation: 'acme', project: 'NEX' },
+  get_code_index_status: { organisation: 'acme', project: 'NEX' },
   get_push_changes: { repository: 'acme/app', before: '6113728f27ae82c7b1a177c8d03f9e96e0adf246', after: '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c' },
   list_linked_documents: { project: 'NEX', repository: DOC, paths: ['src/api/limits.ts', 'README.md'] },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
@@ -68,7 +69,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("thirty-seven tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one and AGT-6's one), snake_case, each read or write, with a title and a description", () => {
+  test("thirty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one and BRN-1.1's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -89,6 +90,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_test_cases',
       'get_test_case',
       'get_code_coverage',
+      'get_code_index_status',
       'get_push_changes',
       'list_linked_documents',
       'update_work_item_status',
@@ -251,6 +253,40 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(coveredPercent(2, 3)).toBe(66)
     expect(coveredPercent(995, 1000)).toBe(99)
     expect(coveredPercent(0, 0)).toBe(0)
+  })
+
+  test('BRN-1.1: get_code_index_status takes a project and answers each repository\'s index state', () => {
+    const def = SPECS_MCP_TOOLS.get_code_index_status
+    expect(def.access).toBe('read')
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).not.toContain('get_code_index_status')
+    expect(def.input.safeParse({ project: 'NEX' }).success).toBe(true)
+    expect(def.input.safeParse({}).success).toBe(false)
+    expect(def.input.safeParse({ project: 'not a key' }).success).toBe(false)
+    const repository = {
+      repositoryId: DOC,
+      fullName: 'acme/shop',
+      provider: 'github',
+      removed: false,
+      state: 'ready',
+      filesIndexed: 1234,
+      truncated: false,
+      commit: 'c'.repeat(40),
+      pendingPushes: 0,
+      lastError: null,
+      indexedAt: '2026-12-19T10:00:00.000Z',
+    }
+    const answer = { project: { id: DOC, key: 'NEX', name: 'Nexgile' }, ready: true, paused: false, cached: false, repositories: [repository] }
+    expect(def.output.safeParse(answer).success).toBe(true)
+    // a project without a repository, a repository not indexed yet, one that failed
+    expect(def.output.safeParse({ ...answer, ready: false, repositories: [] }).success).toBe(true)
+    const notIndexed = { ...repository, state: 'not_indexed', filesIndexed: 0, commit: null, indexedAt: null }
+    expect(def.output.safeParse({ ...answer, ready: false, repositories: [notIndexed] }).success).toBe(true)
+    const failed = { ...repository, state: 'error', lastError: { code: 'clone_failed', message: 'The repository could not be cloned.' } }
+    expect(def.output.safeParse({ ...answer, ready: false, repositories: [failed] }).success).toBe(true)
+    expect(def.output.safeParse({ ...answer, repositories: [{ ...repository, state: 'stale' }] }).success).toBe(false)
+    expect(def.output.safeParse({ ...answer, repositories: [{ ...repository, extra: 1 }] }).success).toBe(false)
+    const many = Array.from({ length: SPECS_MCP_LIMITS.codeIndexRepositories + 1 }, () => repository)
+    expect(def.output.safeParse({ ...answer, repositories: many }).success).toBe(false)
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
@@ -523,5 +559,69 @@ describe('GRN-1.1: a workflow\'s progress', () => {
     // under each field's own limit, but over 16 KB as a whole: 50 features with long names in 4-byte characters
     const heavy = Array.from({ length: 50 }, (_, i) => ({ name: `${i} ${'🛒'.repeat(90)}`, step: 'design' as const, spec: 's'.repeat(200) }))
     expect(WorkflowState.safeParse({ step: 'design', features: heavy }).success).toBe(false)
+  })
+})
+
+describe('BRN-1.1: a reverse engineering run\'s progress', () => {
+  const area = { name: 'Billing 💳', paths: ['src/billing', 'apps/web/src/billing'], files: 120 }
+  const scope = { areas: [area], covered: ['Sign-in'], leftOut: [{ name: 'Admin tools', paths: ['src/admin'] }], budgetUsd: 4.5, confirmed: true }
+  const features = [
+    { name: 'Billing 💳', paths: ['src/billing'], step: 'design' as const, featureDocument: 'billing' },
+    { name: '請求書 Invoices', parent: 'billing 💳', step: 'feature_document' as const },
+  ]
+  const state = { step: 'features' as const, mode: 'cooperative' as const, scope, featureTreeConfirmed: true, features, steering: ['product', 'tech'], note: 'Invoices next.' }
+
+  test('set_workflow_state takes it for reverse_engineering, and refuses it for get_started', () => {
+    const set = SPECS_MCP_TOOLS.set_workflow_state.input
+    expect(set.safeParse({ project: 'NEX', workflow: 'reverse_engineering', state }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.get_workflow_state.input.safeParse({ project: 'NEX', workflow: 'reverse_engineering' }).success).toBe(true)
+    const asGetStarted = set.safeParse({ project: 'NEX', workflow: 'get_started', state })
+    expect(asGetStarted.success).toBe(false)
+    expect(asGetStarted.error!.issues.some((i) => i.message.includes('(as get_started)'))).toBe(true)
+    // a get started state is not a reverse engineering one either
+    expect(set.safeParse({ project: 'NEX', workflow: 'reverse_engineering', state: { step: 'requirements' } }).success).toBe(false)
+    // either fits the shared WorkflowState
+    expect(WorkflowState.safeParse(state).success).toBe(true)
+    // a refused reverse engineering state says why once, not again for the workflow named
+    const early = set.safeParse({ project: 'NEX', workflow: 'reverse_engineering', state: { step: 'steering', mode: 'cooperative' } })
+    expect(early.success).toBe(false)
+    expect(early.error!.issues.map((i) => i.message)).toEqual(['the steps steering, features and done need the mode, a confirmed scope and a confirmed feature tree'])
+  })
+
+  test('the state: the writing steps need a mode, a confirmed scope and a confirmed tree; the tree has no stray parent or cycle', () => {
+    expect(ReverseEngineeringState.parse(state) as unknown).toEqual(state)
+    expect(ReverseEngineeringState.parse({ step: 'preconditions' })).toEqual({ step: 'preconditions' })
+    expect(ReverseEngineeringState.safeParse({ step: 'scope', mode: 'autonomous', scope: { ...scope, confirmed: false } }).success).toBe(true)
+    for (const missing of [{ mode: undefined }, { scope: { ...scope, confirmed: false } }, { featureTreeConfirmed: false }, { scope: undefined }]) {
+      const s = { ...state, ...missing }
+      expect(ReverseEngineeringState.safeParse(s).success).toBe(false)
+      expect(ReverseEngineeringState.safeParse({ ...s, step: 'feature_tree' }).success).toBe(true)
+    }
+    expect(ReverseEngineeringState.safeParse({ ...state, mode: 'manual' }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, steering: ['product', 'Product'] }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, steering: ['product', 'roadmap'] }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, features: [...features, { name: 'billing 💳', step: 'done' }] }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, features: [{ name: 'Invoices', parent: 'Payments', step: 'done' }] }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, features: [{ name: 'A', parent: 'B', step: 'done' }, { name: 'B', parent: 'A', step: 'done' }] }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, features: [{ name: 'A', parent: 'a', step: 'done' }] }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, features: [{ name: 'A', step: 'requirements' }] }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, budgetUsd: -1 } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, budgetUsd: 1000.01 } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: ['src/\u0007'] }] } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: ['src\nother'] }] } }).success).toBe(false)
+    // the limits
+    const areas = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Area ${i}` }))
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: areas(WORKFLOW_STATE_LIMITS.areas) } }).success).toBe(true)
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: areas(WORKFLOW_STATE_LIMITS.areas + 1) } }).success).toBe(false)
+    const paths = (n: number) => Array.from({ length: n }, (_, i) => `src/${i}`)
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: paths(WORKFLOW_STATE_LIMITS.pathsPerEntry) }] } }).success).toBe(true)
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: paths(WORKFLOW_STATE_LIMITS.pathsPerEntry + 1) }] } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: ['p'.repeat(WORKFLOW_STATE_LIMITS.pathChars + 1)] }] } }).success).toBe(false)
+    const tree = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Feature ${i}`, step: 'done' as const }))
+    expect(ReverseEngineeringState.safeParse({ ...state, features: tree(WORKFLOW_STATE_LIMITS.features) }).success).toBe(true)
+    expect(ReverseEngineeringState.safeParse({ ...state, features: tree(WORKFLOW_STATE_LIMITS.features + 1) }).success).toBe(false)
+    // under each field's limit, over 16 KB as a whole
+    const heavy = Array.from({ length: 30 }, (_, i) => ({ name: `${i} ${'💳'.repeat(90)}`, paths: paths(20).map((p) => p + '/x'.repeat(10)) }))
+    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: heavy } }).success).toBe(false)
   })
 })

@@ -1,0 +1,98 @@
+/**
+ * BRN-1.1 (BRN-1 step 4): the caps of a turn that runs a workflow skill. A guided workflow (GRN-1's Get started,
+ * BRN-1's Reverse engineering) is many turns, one per step and per feature, and one step reads far more than a question
+ * does: such a turn may run `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` (15 minutes) and cost
+ * `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD` (5 USD) instead of a turn's 3 minutes and 0.50 USD, set by operators.
+ *
+ * - **Which turns.** A turn runs a workflow skill when its question chose a project's copy of one with "/" (AGT-3), or,
+ *   for a question that chose none (a typed follow-up, or the answers of a Questions card, which cannot choose one), when
+ *   the chat's last question that chose a skill chose one: a run goes on in its chat until a question chooses another
+ *   skill. A workflow skill is known by the source of the project's copy (`spec_documents.skill_source`, set by the
+ *   server; an edit of the copy's text cannot make another skill one): `WORKFLOW_SKILL_SOURCES`. The copy must still be
+ *   there and readable by the person, the person one who may follow a workflow (who may suggest in the project:
+ *   Commenters and above, as GRN-1.1's workflow tools ask), and the kill switches `specs.agent_chat_skills` and
+ *   `specs.agent_workflows` on.
+ *   An automation's turn never has them (it follows no guided workflow, GRN-1.1).
+ * - **Only within the day's cost.** The raised cap is what the streaming turn reserves in the organisation's daily
+ *   agent cost (`dailyCostDecision`): when the day's cost leaves no room for it, the turn runs with the turn's own caps
+ *   (and is refused as any turn is when there is no room for those either).
+ * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
+ *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
+ *   step.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { SpecAgentWorkflow } from '@nexgile/platform-client/schemas/specs-workflows'
+import type { SpecsAgentConfig } from '../../config.ts'
+import { dailyCostDecision, type CostDecision } from '../agent-jobs/limits.ts'
+import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { readableSkill } from './skills.ts'
+
+/**
+ * The built-in skills that run a guided workflow, by the source of a project's copy (SSK-3's catalogue,
+ * `packages/spec-model/src/skills/builtin/<name>.md`). Their files come with their stories: GRN-1.2's `get-started.md`
+ * and BRN-1.2's `reverse-engineering.md`.
+ */
+export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, SpecAgentWorkflow>> = Object.freeze({
+  'builtin/get-started': 'get_started',
+  'builtin/reverse-engineering': 'reverse_engineering',
+})
+
+/** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
+export interface TurnCaps {
+  maxCostUsd: number
+  timeoutMs: number
+  workflow: SpecAgentWorkflow | null
+}
+
+/** The caps of a turn that runs no workflow skill (`SPECS_AGENT_CHAT_MAX_COST_USD`, `…_TIMEOUT_MS`). */
+export const turnCapsOf = (config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs'>): TurnCaps => ({ maxCostUsd: config.chatMaxCostUsd, timeoutMs: config.chatTimeoutMs, workflow: null })
+
+/** The caps of a turn that runs `workflow`'s skill: never below a turn's own (a lower setting counts as those). */
+export function workflowCapsOf(config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs'>, workflow: SpecAgentWorkflow): TurnCaps {
+  return { maxCostUsd: Math.max(config.chatMaxCostUsd, config.chatWorkflowMaxCostUsd), timeoutMs: Math.max(config.chatTimeoutMs, config.chatWorkflowTimeoutMs), workflow }
+}
+
+/** The workflow of a project's skill, by the source of its copy, or null. */
+async function workflowOfSkill(tx: OrgTx, who: { userId: string; projectId: string }, skillId: string): Promise<SpecAgentWorkflow | null> {
+  if (!(await readableSkill(tx, who, skillId))) return null
+  const [row] = await tx.named('specs.agent_chat.skill_source')<{ source: string | null }>`
+    select skill_source as source from spec_documents where org_id = ${tx.orgId} and id = ${skillId} and kind = 'skill' and deleted_at is null`
+  const source = row?.source ?? null
+  return source !== null && Object.hasOwn(WORKFLOW_SKILL_SOURCES, source) ? WORKFLOW_SKILL_SOURCES[source]! : null
+}
+
+/**
+ * The workflow a question's turn runs: the chosen skill's when it chose one, else that of the chat's last question that
+ * chose a skill (in the chat's transaction, before the question is stored), or null.
+ */
+export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null): Promise<SpecAgentWorkflow | null> {
+  // only people who may follow a workflow (GRN-1.1: those who may suggest in the project) run one
+  const project = await findLiveProject(tx, who.projectId)
+  if (!project || !(await allowedSpecsActions(tx, { userId: who.userId }, project)).allowed.includes('document.suggest')) return null
+  if (chosenSkillId !== null) return workflowOfSkill(tx, who, chosenSkillId)
+  const [last] = await tx.named('specs.agent_chat.last_chosen_skill')<{ skillId: string }>`
+    select skill_ids[1]::text as "skillId" from spec_agent_chat_messages
+    where org_id = ${tx.orgId} and chat_id = ${who.chatId} and role = 'person' and cardinality(skill_ids) > 0
+    order by created_at desc, id desc
+    limit 1`
+  return last ? workflowOfSkill(tx, who, last.skillId) : null
+}
+
+/**
+ * The caps a turn gets, and the day's cost decision for them: a workflow's raised caps when the day's agent cost leaves
+ * room for them, else the turn's own (whose decision then says whether the turn may start at all).
+ */
+export function decideTurnCaps(
+  config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs' | 'orgDailyCostUsd'>,
+  workflow: SpecAgentWorkflow | null,
+  spentUsd: number,
+  nowMs: number,
+): { caps: TurnCaps; spend: CostDecision; fellBack: boolean } {
+  if (workflow !== null) {
+    const raised = workflowCapsOf(config, workflow)
+    const spend = dailyCostDecision(spentUsd, raised.maxCostUsd, config.orgDailyCostUsd, nowMs)
+    if (spend.allowed) return { caps: raised, spend, fellBack: false }
+  }
+  const own = turnCapsOf(config)
+  return { caps: own, spend: dailyCostDecision(spentUsd, own.maxCostUsd, config.orgDailyCostUsd, nowMs), fellBack: workflow !== null }
+}

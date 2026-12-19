@@ -1305,7 +1305,13 @@ the same as a chat that is not there, to project members, admins and other organ
   409 `agent_not_ready`, see agent jobs above), 200 messages per chat (409 `chat_full`),
   `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` (429 `rate_limited`, `Retry-After` to the next UTC midnight; deleted
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
-  `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). It stores the question and a
+  `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
+  (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
+  `skill_source` `builtin/get-started` or `builtin/reverse-engineering`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
+  watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
+  on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
+  in `workflow_caps`). It stores the question and a
   `streaming` answer and the answer's watchdog job, titles the chat with its first question, then hands the turn to the
   runner (`startTurn`). Without a runner the answer ends `failed` / `runner_unavailable` at once.
 - **The turn** (turns.ts, the instance that stored it holds it): the prompt is made here (`agent-chat-prompt.ts`: the
@@ -1933,6 +1939,11 @@ Each workspace's runner indexes the default branch of its repositories; platform
   characters) to their prompt (`specs/agent-jobs/code-query.ts` builds the query).
 - `store.ts`: the columns of migration `0047_code_index.sql` on `workspace_repositories`; `keptStatus` keeps no runner
   folder and no path.
+- `status.ts`: `freshIndexRows`, the states as fresh as the runner can say (asked while the workspace runs, 5 seconds,
+  acting for the person; else the kept ones, `cached`), for the status route and the MCP tool `get_code_index_status`
+  (`mcp/tools/get-code-index-status.ts`, BRN-1.1, `specs:read`, every client, Viewers and above): one entry per
+  repository connected to a project, `not_indexed` for one the agent workspace does not check out yet, `ready` when
+  at least one is connected and all are ready, `paused` while `specs.code_index` is off (no runner call).
 
 Kill switch `specs.code_index`; metrics `code_index_refresh_jobs_total{result}`, `code_index_search_total{result}`,
 `code_index_search_seconds`; alert `CodeIndexSearchesFailing` ([runbook](../../docs/runbooks/code-index.md)).

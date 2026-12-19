@@ -570,6 +570,9 @@ The base tables:
   and adds `automation_case_debounce` on the tenant convention: a test-case-edited trigger's quiet period, per
   automation and test case (when the case was last edited and last ran the automation, and the automation chain depth
   of those edits), as `automation_debounce` is for documents. It goes with its automation and its case. Expand only.
+- `0131_workflow_reverse_engineering.sql` (BRN-1.1) lets `spec_workflow_runs.workflow` be `reverse_engineering`
+  (BRN-1's Reverse engineering) as well as `get_started`: the check is dropped and added again `not valid`, then
+  validated. The state's shape is checked by platform-api, per workflow. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

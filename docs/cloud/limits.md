@@ -807,6 +807,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Guesses of one Draft or Refine that become comments | job | 10 | — | the rest are left out; one that quotes no passage of the document, or holds a secret, is left out | GRN-6 |
 | An Ask the agent answer's model cost (reserved in the day's agent cost while it streams) | answer | 0.50 USD (`SPECS_AGENT_CHAT_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit` | SAG-09 |
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |
+| An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |
+| An Ask the agent answer that runs a workflow skill | answer | 15 min (`SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step | BRN-1 |
 | Ask the agent answers a person asks for (deleted chats count) | person and organisation | 60 (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`) | 1 day (UTC) | 429 `rate_limited` with `Retry-After` (the next UTC midnight) | SAG-09 |
 | Ask the agent answers streaming | chat | 1 | at once | 409 `turn_in_progress` | SAG-09 |
 | Ask the agent answer streams open | person, per instance | 5 | at once | 429 `rate_limited` (`details.limit`: `agent_chat_streams`) | SAG-09 |

@@ -13,7 +13,8 @@
  * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off). TST-2 added the turn's
  * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off). TST-5 added the write tool
  * `file_bug`, agent-only too (TST-4's test agent files bugs with it). AGT-6 added the read tool `read_shared_chats`
- * (the chats shared on a work item), for every client.
+ * (the chats shared on a work item), for every client. BRN-1.1 added the read tool `get_code_index_status`, for every
+ * client.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -24,6 +25,7 @@ import { commentOnDocumentTool } from './comment-on-document.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
 import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
+import { getCodeIndexStatusTool } from './get-code-index-status.ts'
 import { getPushChangesTool } from './get-push-changes.ts'
 import { getTestCaseTool } from './get-test-case.ts'
 import { getWorkItemTool } from './get-work-item.ts'
@@ -54,7 +56,7 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
 /**
  * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, AGT-4.2's chat file tool,
  * AGT-3.1's two skill tools,
- * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool,
+ * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
  * SYNC-1.1's two push tools,
  * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools
  * and TST-5's `file_bug`, in the order `tools/list` names them.
@@ -79,6 +81,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listTestCasesTool,
   getTestCaseTool,
   getCodeCoverageTool,
+  getCodeIndexStatusTool,
   getPushChangesTool,
   listLinkedDocumentsTool,
   updateWorkItemStatusTool,

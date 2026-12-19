@@ -1,6 +1,6 @@
 /**
- * GRN-1.1: the progress of a guided workflow of the Specs agent in a project (GRN-1's Get started), kept per project
- * and workflow (`spec_workflow_runs`, migration 0120) so that a later chat resumes it. The Ask the agent chat reads and
+ * GRN-1.1: the progress of a guided workflow of the Specs agent in a project (GRN-1's Get started, BRN-1's Reverse
+ * engineering), kept per project and workflow (`spec_workflow_runs`, migration 0120) so that a later chat resumes it. The Ask the agent chat reads and
  * saves it with the Specs tools `get_workflow_state` and `set_workflow_state` (`mcp-tools.ts`). Imported as
  * `@nexgile/platform-client/schemas/specs-workflows` until GRN-1.3's progress strip needs it in the main entry. The
  * state holds step names, the features' names and the names of what was made for them, never a document's text; a
@@ -9,8 +9,8 @@
 import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
 
-/** The guided workflows (GRN-1). */
-export const SPEC_AGENT_WORKFLOWS = ['get_started'] as const
+/** The guided workflows: GRN-1's Get started, BRN-1's Reverse engineering. */
+export const SPEC_AGENT_WORKFLOWS = ['get_started', 'reverse_engineering'] as const
 export type SpecAgentWorkflow = (typeof SPEC_AGENT_WORKFLOWS)[number]
 export const SpecAgentWorkflowSchema = z.enum(SPEC_AGENT_WORKFLOWS)
 
@@ -33,6 +33,12 @@ export const WORKFLOW_STATE_LIMITS = {
   noteChars: 2000,
   /** The whole state as JSON, in UTF-8 bytes (the table checks it too). */
   bytes: 16_384,
+  /** BRN-1: areas of a reverse engineering run's scope, and what it leaves out. */
+  areas: 30,
+  /** BRN-1: folders or files of one area or feature. */
+  pathsPerEntry: 20,
+  /** BRN-1: characters of one such path. */
+  pathChars: 300,
 } as const
 
 const CONTROL = /[\u0000-\u001f\u007f]/
@@ -78,9 +84,136 @@ export const GetStartedState = z
   .refine((s) => new TextEncoder().encode(JSON.stringify(s)).length <= WORKFLOW_STATE_LIMITS.bytes, { message: `is over ${WORKFLOW_STATE_LIMITS.bytes} bytes as JSON` })
 export type GetStartedState = z.infer<typeof GetStartedState>
 
-/** A workflow's state (one workflow so far: Get started's). */
-export const WorkflowState = GetStartedState
-export type WorkflowState = GetStartedState
+/**
+ * BRN-1: Reverse engineering's steps, in order: check that code is connected and indexed (`get_code_index_status`),
+ * ask cooperative or autonomous, settle the scope and then the feature tree (cooperative mode shows each as a card and
+ * writes nothing before both are confirmed), write the product and steering documents, then per feature its feature
+ * document and design document; `done` once every feature of the tree is done.
+ */
+export const REVERSE_ENGINEERING_STEPS = ['preconditions', 'mode', 'scope', 'feature_tree', 'steering', 'features', 'done'] as const
+export type ReverseEngineeringStep = (typeof REVERSE_ENGINEERING_STEPS)[number]
+/** The steps at which the run writes: only once its scope and feature tree are confirmed. */
+const WRITING_STEPS: readonly ReverseEngineeringStep[] = ['steering', 'features', 'done']
+export const REVERSE_ENGINEERING_MODES = ['cooperative', 'autonomous'] as const
+export type ReverseEngineeringMode = (typeof REVERSE_ENGINEERING_MODES)[number]
+/** The product and steering documents a run writes (BRN-1). */
+export const REVERSE_ENGINEERING_STEERING = ['product', 'tech', 'structure', 'problem', 'users'] as const
+/** How far one feature of the tree got: its feature document, its design document, or done. */
+export const REVERSE_ENGINEERING_FEATURE_STEPS = ['feature_document', 'design', 'done'] as const
+
+const Paths = z
+  .array(OneLine(WORKFLOW_STATE_LIMITS.pathChars))
+  .max(WORKFLOW_STATE_LIMITS.pathsPerEntry)
+  .optional()
+  .describe("Its folders or files, as paths in the connected repositories (owner/name:path when there are several)")
+
+export const ReverseEngineeringArea = z.strictObject({
+  name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The area's name, as people say it"),
+  paths: Paths,
+  files: z.number().int().min(0).max(10_000_000).optional().describe('How many files it has, from the code index'),
+})
+export type ReverseEngineeringArea = z.infer<typeof ReverseEngineeringArea>
+
+export const ReverseEngineeringScope = z.strictObject({
+  areas: z.array(ReverseEngineeringArea).max(WORKFLOW_STATE_LIMITS.areas).describe('The areas the run analyses'),
+  covered: z
+    .array(OneLine(WORKFLOW_STATE_LIMITS.nameChars))
+    .max(WORKFLOW_STATE_LIMITS.areas)
+    .optional()
+    .describe('What the project already covers, by the names of its documents'),
+  leftOut: z.array(ReverseEngineeringArea).max(WORKFLOW_STATE_LIMITS.areas).optional().describe('What the run leaves out'),
+  budgetUsd: z.number().min(0).max(1000).optional().describe("The run's estimated cost in US dollars, from the scope's file counts"),
+  confirmed: z.boolean().describe('True once the person confirmed the scope (cooperative), or the run settled it (autonomous)'),
+})
+export type ReverseEngineeringScope = z.infer<typeof ReverseEngineeringScope>
+
+export const ReverseEngineeringFeature = z.strictObject({
+  name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The feature's name, as people say it"),
+  parent: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The name of the feature it belongs under in the tree; none for a top-level feature'),
+  paths: Paths,
+  step: z.enum(REVERSE_ENGINEERING_FEATURE_STEPS).describe('How far the feature got: feature_document, design or done'),
+  featureDocument: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of its feature document, once proposed"),
+  designDocument: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of its design document, once proposed"),
+})
+export type ReverseEngineeringFeature = z.infer<typeof ReverseEngineeringFeature>
+
+/** A feature whose parents lead back to itself, or to a name the tree does not have (the first one found), or null. */
+function treeProblem(features: readonly ReverseEngineeringFeature[]): string | null {
+  const byName = (name: string) => features.find((f) => sameName(f.name, name))
+  for (const f of features) {
+    if (f.parent === undefined) continue
+    if (!byName(f.parent)) return `the parent of ${JSON.stringify(f.name)} is not a feature of the tree`
+    let at: ReverseEngineeringFeature | undefined = f
+    for (let depth = 0; at?.parent !== undefined; depth++) {
+      at = byName(at.parent)
+      if (!at || depth > features.length) break
+      if (sameName(at.name, f.name)) return `${JSON.stringify(f.name)} is its own parent`
+    }
+  }
+  return null
+}
+
+export const ReverseEngineeringState = z
+  .strictObject({
+    step: z.enum(REVERSE_ENGINEERING_STEPS).describe('The step the run is at: preconditions, mode, scope, feature_tree, steering, features or done'),
+    mode: z.enum(REVERSE_ENGINEERING_MODES).optional().describe('cooperative (the person confirms the scope and the feature tree) or autonomous (no cards; questions become comments)'),
+    scope: ReverseEngineeringScope.optional().describe('The scope: the areas analysed, what is covered and what is left out'),
+    featureTreeConfirmed: z.boolean().optional().describe('True once the person confirmed the feature tree (cooperative), or the run settled it (autonomous)'),
+    features: z
+      .array(ReverseEngineeringFeature)
+      .max(WORKFLOW_STATE_LIMITS.features)
+      .optional()
+      .describe('The feature tree, each feature with how far it got'),
+    steering: z
+      .array(z.enum(REVERSE_ENGINEERING_STEERING))
+      .max(REVERSE_ENGINEERING_STEERING.length)
+      .optional()
+      .describe('The product and steering documents proposed so far: product, tech, structure, problem, users'),
+    note: z
+      .string()
+      .trim()
+      .min(1)
+      .max(WORKFLOW_STATE_LIMITS.noteChars)
+      .refine((v) => !CONTROL_BUT_BREAKS.test(v), { message: 'must not contain control characters other than line breaks and tabs' })
+      .optional()
+      .describe('What the next chat should know to carry on, for people to read too'),
+  })
+  .refine((s) => (s.features ?? []).every((f, i, all) => all.findIndex((g) => sameName(g.name, f.name)) === i), { message: 'each feature is named once', path: ['features'] })
+  .superRefine((s, ctx) => {
+    const problem = treeProblem(s.features ?? [])
+    if (problem) ctx.addIssue({ code: 'custom', message: problem, path: ['features'] })
+  })
+  .refine((s) => new Set(s.steering ?? []).size === (s.steering ?? []).length, { message: 'each document is named once', path: ['steering'] })
+  // BRN-1: nothing is written before the scope and the feature tree are confirmed
+  .refine((s) => !WRITING_STEPS.includes(s.step) || (s.mode !== undefined && s.scope?.confirmed === true && s.featureTreeConfirmed === true), {
+    message: 'the steps steering, features and done need the mode, a confirmed scope and a confirmed feature tree',
+    path: ['step'],
+  })
+  .refine((s) => new TextEncoder().encode(JSON.stringify(s)).length <= WORKFLOW_STATE_LIMITS.bytes, { message: `is over ${WORKFLOW_STATE_LIMITS.bytes} bytes as JSON` })
+export type ReverseEngineeringState = z.infer<typeof ReverseEngineeringState>
+
+/** Each workflow's state. */
+export const WORKFLOW_STATE_SCHEMAS = { get_started: GetStartedState, reverse_engineering: ReverseEngineeringState } as const satisfies Record<SpecAgentWorkflow, z.ZodType>
+
+/** The `path: message` lines of a refused state (at most 3). */
+const firstIssues = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) =>
+  issues
+    .slice(0, 3)
+    .map((i) => `${i.path.map(String).join('.') || '(state)'}: ${i.message}`)
+    .join('; ')
+
+/**
+ * A workflow's state: Get started's or Reverse engineering's. Which one a run takes is its workflow's
+ * (`WORKFLOW_STATE_SCHEMAS`); a state that fits neither says why for each.
+ */
+export const WorkflowState = z.union([GetStartedState, ReverseEngineeringState], {
+  error: (iss) => {
+    if (iss.code !== 'invalid_union') return undefined
+    const errors = (iss as { errors?: Array<Array<{ path: PropertyKey[]; message: string }>> }).errors ?? []
+    return `fits no workflow's state (${SPEC_AGENT_WORKFLOWS.map((w, i) => `as ${w}: ${firstIssues(errors[i] ?? [])}`).join('; ')})`
+  },
+})
+export type WorkflowState = GetStartedState | ReverseEngineeringState
 
 /** A person named on a run: null once they are deleted. */
 const RunPerson = z.strictObject({ id: Id, name: z.string().max(200) }).nullable()

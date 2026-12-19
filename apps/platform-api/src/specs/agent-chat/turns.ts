@@ -48,7 +48,7 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
-import { issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
@@ -386,7 +386,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references, skill: ruleLines(false) })),
         followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references, skill: followUpLines })),
         maxCostUsd: turn.maxCostUsd,
-        timeoutMs: env.config.chatTimeoutMs,
+        timeoutMs: turnTimeoutMs(env, turn),
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
         ...(facts.repositoryNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
         ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}),
@@ -452,8 +452,11 @@ async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, targe
   }
 }
 
+/** BRN-1.1: the turn's wall time: a workflow skill's turn has its own (workflow-caps.ts), any other the chat's. */
+const turnTimeoutMs = (env: AgentChatEnv, turn: Pick<AgentChatTurnStart, 'timeoutMs'>): number => turn.timeoutMs ?? env.config.chatTimeoutMs
+
 async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<void> {
-  const deadline = Date.now() + env.config.chatTimeoutMs + (deps.graceMs ?? TURN_GRACE_MS)
+  const deadline = Date.now() + turnTimeoutMs(env, turn) + (deps.graceMs ?? TURN_GRACE_MS)
   const abort = new AbortController()
   const self: HeldTurn = {
     turn,
@@ -512,7 +515,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       await env.db.withOrg(turn.orgId, (tx) => recordSkillReads(tx, turn, reads), { name: 'specs.agent_chat.skill_reads' })
     }
     if (p.tools) {
-      const ttlSeconds = Math.min(900, Math.ceil(env.config.chatTimeoutMs / 1000) + 60)
+      const ttlSeconds = Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(turnTimeoutMs(env, turn) / 1000) + 60)
       // AGT-2: with specs.agent_writes on, the token may also suggest, comment and propose, bound to this turn
       const scopes = p.writes ? ['specs:read', 'specs:write'] : ['specs:read']
       // bound to the turn in every case: the turn's own tools (AGT-2.2's proposals, GRN-2's questions) are listed only

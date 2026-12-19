@@ -135,6 +135,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   list_test_cases: 'specs.automations.tool.listTestCases',
   get_test_case: 'specs.automations.tool.getTestCase',
   get_code_coverage: 'specs.automations.tool.getCodeCoverage',
+  get_code_index_status: 'specs.automations.tool.getCodeIndexStatus',
   get_push_changes: 'specs.automations.tool.getPushChanges',
   list_linked_documents: 'specs.automations.tool.listLinkedDocuments',
   suggest_spec_change: 'specs.automations.tool.suggestSpecChange',

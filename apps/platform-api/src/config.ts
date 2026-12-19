@@ -811,6 +811,18 @@ export interface SpecsAgentConfig {
   chatMaxCostUsd: number
   /** SPECS_AGENT_CHAT_TIMEOUT_MS: the wall time of one Ask the agent turn. Default 180000 (3 minutes). */
   chatTimeoutMs: number
+  /**
+   * SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD (BRN-1.1): the cap of a turn that runs a workflow skill (Reverse
+   * engineering, Get started: agent-chat/workflow-caps.ts), when the organisation's daily agent cost leaves room for it;
+   * at least SPECS_AGENT_CHAT_MAX_COST_USD. Default 5.
+   */
+  chatWorkflowMaxCostUsd: number
+  /**
+   * SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS (BRN-1.1): the wall time of such a turn, at most 15 minutes (the life of the
+   * turn's token for the Specs tools); a value below SPECS_AGENT_CHAT_TIMEOUT_MS counts as that. Default 900000 (15
+   * minutes).
+   */
+  chatWorkflowTimeoutMs: number
   /** SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: Ask the agent turns one person starts in an organisation in a UTC day. Default 60. */
   chatTurnsPerPersonPerDay: number
   /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
@@ -1326,6 +1338,8 @@ const EnvSchema = z.object({
   SPECS_AGENT_MCP_URL: z.string().max(2048).optional(),
   SPECS_AGENT_CHAT_MAX_COST_USD: usd(100).default(0.5),
   SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
+  SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: usd(100).default(5),
+  SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS: int(10_000, 900_000).default(900_000),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
   SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
   SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN: int(1, 2000).default(200),
@@ -2776,6 +2790,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const oauth = parseOAuth(e, problems)
   const mcp = parseMcp(e, problems)
   const notifications = parseNotifications(e, problems)
+  // BRN-1.1: a workflow skill's turn gets more than a turn, never less
+  if (e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === 'fly-machines') {
     problems.push('BACKUP_VOLUME_SNAPSHOTS: the fly-machines provider has no named volume snapshots (Fly.io keeps its own daily snapshot of every volume for 5 days; docs/cloud/fly.md)')
@@ -2850,6 +2866,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       mcpUrl: specsAgentMcpUrl,
       chatMaxCostUsd: e.SPECS_AGENT_CHAT_MAX_COST_USD,
       chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
+      chatWorkflowMaxCostUsd: e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD,
+      chatWorkflowTimeoutMs: e.SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS,
       chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
       chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
       chatSuggestionsPerTurn: e.SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN,

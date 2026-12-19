@@ -70,6 +70,7 @@ import { readableContext, requireReadableContext, storedChatContext, type ChatCo
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
+import { decideTurnCaps, workflowOfTurn } from './workflow-caps.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
   applyTargetChange,
@@ -128,6 +129,8 @@ export interface AgentChatTurnStart {
   questionId: string
   messageId: string
   maxCostUsd: number
+  /** BRN-1.1: the turn's wall time when it is not `SPECS_AGENT_CHAT_TIMEOUT_MS` (a workflow skill's turn, workflow-caps.ts). */
+  timeoutMs?: number
   startedAt: number
 }
 
@@ -143,7 +146,7 @@ export interface AgentChatEnv {
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts.
    */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing' | 'specs.agent_workflows', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -252,7 +255,6 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
     if (!typed.trim()) throw invalid('body.text', 'must not be empty')
     if ([...typed].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
   }
-  const cap = env.config.chatMaxCostUsd
   const stored = await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -312,13 +314,17 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
           details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString() },
         })
       }
-      const spend = dailyCostDecision(await agentSpendToday(tx, orgId, nowMs), cap, env.config.orgDailyCostUsd, nowMs)
+      // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
+      const workflowsOn = env.flagEnabled('specs.agent_chat_skills', { orgId, userId: actor.userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId: actor.userId })
+      const workflow = workflowsOn ? await workflowOfTurn(tx, { userId: actor.userId, projectId: chat.projectId, chatId }, skillIds[0] ?? null) : null
+      const { caps, spend, fellBack } = decideTurnCaps(env.config, workflow, await agentSpendToday(tx, orgId, nowMs), nowMs)
       if (!spend.allowed) {
         refused(env, orgId, 'chat_daily_cost')
         throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
           details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
         })
       }
+      const cap = caps.maxCostUsd
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)
@@ -341,7 +347,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       if (env.startTurn) {
         // ends the answer `lost` if the instance that holds the turn goes away before it ends it
         await IN_TX.enqueue(
-          { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + env.config.chatTimeoutMs + WATCHDOG_GRACE_MS) },
+          { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + caps.timeoutMs + WATCHDOG_GRACE_MS) },
           tx,
         )
       }
@@ -359,13 +365,32 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const a = await readMessage(tx, answerId)
       const updated = await readChat(tx, chatId)
       if (!q || !a || !updated) throw new Error('spec_agent_chat_messages: the insert returned no row')
-      return { chat: updated, question: q, answer: a, startedAt: nowMs }
+      return { chat: updated, question: q, answer: a, startedAt: nowMs, caps, fellBack }
     },
     { userId: actor.userId, name: 'specs.agent_chat.send' },
   )
-  env.logger.info('Ask the agent turn started', { event: 'specs.agent_chat.turn_started', org_id: orgId, chat_id: chatId, message_id: stored.answer.id, max_cost_usd: cap })
+  const { caps } = stored
+  env.logger.info('Ask the agent turn started', {
+    event: 'specs.agent_chat.turn_started',
+    org_id: orgId,
+    chat_id: chatId,
+    message_id: stored.answer.id,
+    max_cost_usd: caps.maxCostUsd,
+    // BRN-1.1: the workflow whose raised caps the turn has; `daily_cost` when it runs one but the day had no room
+    workflow_caps: caps.workflow ?? (stored.fellBack ? 'daily_cost' : 'none'),
+  })
   if (env.startTurn) {
-    env.startTurn({ orgId, projectId: stored.chat.projectId, chatId, userId: actor.userId, questionId: stored.question.id, messageId: stored.answer.id, maxCostUsd: cap, startedAt: stored.startedAt })
+    env.startTurn({
+      orgId,
+      projectId: stored.chat.projectId,
+      chatId,
+      userId: actor.userId,
+      questionId: stored.question.id,
+      messageId: stored.answer.id,
+      maxCostUsd: caps.maxCostUsd,
+      ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}),
+      startedAt: stored.startedAt,
+    })
     return stored
   }
   const ended = await finishTurn(env, { orgId, messageId: stored.answer.id, status: 'failed', errorCode: 'runner_unavailable' })

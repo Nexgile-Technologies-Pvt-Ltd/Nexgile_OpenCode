@@ -309,6 +309,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'list_test_cases',
   'get_test_case',
   'get_code_coverage',
+  'get_code_index_status',
   'get_push_changes',
   'list_linked_documents',
 ] as const

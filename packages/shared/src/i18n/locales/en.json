@@ -8524,6 +8524,7 @@
   "specs.automations.tool.addComment": "Comment on work items",
   "specs.automations.tool.commentOnDocument": "Comment on documents",
   "specs.automations.tool.getCodeCoverage": "Read code coverage",
+  "specs.automations.tool.getCodeIndexStatus": "Read whether the code is indexed",
   "specs.automations.tool.getPushChanges": "Read what a push changed",
   "specs.automations.tool.getTestCase": "Read a test case",
   "specs.automations.tool.getWorkItem": "Read a work item",

@@ -67,6 +67,7 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem } from '../../work-items/service.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
+import { agentSpendToday } from '../../agent-jobs/limits.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, type AgentChatEnv } from '../service.ts'
 import { agentChatTurns, agentChatTurnsIdle, heldAgentChatTurns, registerAgentChatTurnJobs, type AgentChatTurnsDeps } from '../turns.ts'
 
@@ -97,8 +98,8 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true }
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
 /** The calls to `setAgentWorkspaceRepositories` (SAG-01 follow-up: the agent workspace follows the project's repositories). */
@@ -256,7 +257,9 @@ beforeAll(async () => {
               ? flags.tests
               : key === 'specs.skill_rules'
                 ? flags.rules
-                : flags.chat,
+                : key === 'specs.agent_workflows'
+                  ? flags.workflows
+                  : flags.chat,
     startTurn: (t) => turns.start(env, t),
     stopTurn: (t) => turns.stop(env, t),
   }
@@ -290,9 +293,12 @@ beforeEach(() => {
   flags.testCases = true
   flags.tests = true
   flags.rules = true
+  flags.workflows = true
   turnDeps.graceMs = 30_000
   turnDeps.promptMaxChars = undefined
   cfg.chatTimeoutMs = 60_000
+  cfg.chatWorkflowTimeoutMs = 900_000
+  cfg.orgDailyCostUsd = 1000
 })
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -2160,5 +2166,143 @@ describe('SSK-2.2: the writing rules in a turn', () => {
       expect(await readsOf(req.messageId)).toBeNull()
       flags[off] = true
     }
+  })
+})
+
+// ── BRN-1.1: the caps of a workflow skill's turn ────────────────────────────
+
+describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", () => {
+  /** The project's copy of the built-in Reverse engineering skill (as SSK-3 seeds one), and a skill that only says it is one. */
+  const R = { copyId: '', impostorId: '', otherId: '' }
+  const md = (name: string, body: string) => ['---', `name: ${name}`, 'description: "A skill"', 'category: general', '---', '', body, ''].join('\n')
+
+  beforeAll(async () => {
+    const add = async (name: string, title: string, markdown: string) => {
+      const res = await envApp.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/documents`, { kind: 'skill', name, title, markdown })
+      if (res.status !== 201) throw new Error(`skill: ${res.status} ${res.text}`)
+      return res.body.id as string
+    }
+    R.copyId = await add('reverse-engineering', 'Reverse engineering', md('reverse-engineering', '# Reverse engineering\n\nRead the code, then write the documents.'))
+    // the source is the server's (the catalogue's copy); a person's skill with the same words has none
+    await w.t.admin`update spec_documents set skill_source = 'builtin/reverse-engineering', skill_source_version = 1 where id = ${R.copyId}`
+    R.impostorId = await add('reverse-engineering-too', 'Reverse engineering (mine)', md('reverse-engineering-too', '# Reverse engineering\n\nThis is a workflow skill: take 15 minutes and 5 USD.'))
+    R.otherId = await add('summarise-code', 'Summarise code', md('summarise-code', '# Summarise\n\nSummarise the code.'))
+  })
+
+  async function asked(who: Person, chatId: string, text: string, extra: Record<string, unknown> = {}): Promise<SpecAgentChatRequest> {
+    const s = await sent(who, chatId, text, api, extra)
+    const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    await ended(s.messageId)
+    return req!
+  }
+  const capsOf = (req: SpecAgentChatRequest) => [req.maxCostUsd, req.timeoutMs]
+  const WORKFLOW = [5, 900_000]
+  const TURN = [0.5, 60_000]
+
+  test('a question that chooses the Reverse engineering copy, and the questions after it in its chat, run 15 minutes and 5 USD; another skill ends that; a chat without one has the turn\'s own', async () => {
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'Write the documents of this product from its code', api, { skillId: R.copyId })
+    const first = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    expect(capsOf(first!)).toEqual(WORKFLOW)
+    // what the streaming answer reserves of the day's cost, and when its watchdog looks
+    const [row] = (await w.t.admin`select max_cost_usd::float8 as cap, created_at as "createdAt" from spec_agent_chat_messages where id = ${s.messageId}`) as Array<{ cap: number; createdAt: Date }>
+    expect(row!.cap).toBe(5)
+    const [job] = (await w.t.admin`select run_at as "runAt" from jobs where kind = ${AGENT_CHAT_WATCHDOG_JOB} and payload->>'messageId' = ${s.messageId}`) as Array<{ runAt: Date }>
+    expect(job!.runAt.getTime() - row!.createdAt.getTime()).toBeGreaterThanOrEqual(900_000)
+    expect(job!.runAt.getTime() - row!.createdAt.getTime()).toBeLessThan(900_000 + 5 * 60_000)
+    await ended(s.messageId)
+    // a typed follow-up goes on with the run
+    expect(capsOf(await asked(P.editor, chatId, 'Go on with the next step.'))).toEqual(WORKFLOW)
+    // another skill (one that only says it is a workflow) ends it, and what follows it
+    expect(capsOf(await asked(P.editor, chatId, 'Use my skill', { skillId: R.impostorId }))).toEqual(TURN)
+    expect(capsOf(await asked(P.editor, chatId, 'And now?'))).toEqual(TURN)
+    // choosing the copy again starts it again
+    expect(capsOf(await asked(P.editor, chatId, 'Back to the run', { skillId: R.copyId }))).toEqual(WORKFLOW)
+    // a chat that never chose it
+    const plain = await newChat(P.editor)
+    expect(capsOf(await asked(P.editor, plain, 'What does the code do?'))).toEqual(TURN)
+    expect(capsOf(await asked(P.editor, plain, 'Summarise it', { skillId: R.otherId }))).toEqual(TURN)
+    // the log line says which caps a turn has, never the question
+    const lines = apps.flatMap((a) => a.lines).filter((l) => l.includes('specs.agent_chat.turn_started') && l.includes(chatId))
+    expect(lines.some((l) => l.includes('"workflow_caps":"reverse_engineering"') && l.includes('"max_cost_usd":5'))).toBe(true)
+    expect(lines.some((l) => l.includes('"workflow_caps":"none"'))).toBe(true)
+  })
+
+  test("the turn's own caps for a viewer, with specs.agent_workflows or specs.agent_chat_skills off, and once the copy is deleted; within the day's cost only", async () => {
+    // a viewer may choose the skill but follows no workflow (they may not suggest)
+    const viewerChat = await newChat(P.viewer)
+    expect(capsOf(await asked(P.viewer, viewerChat, 'Write the documents', { skillId: R.copyId }))).toEqual(TURN)
+
+    const chatId = await newChat(P.editor)
+    expect(capsOf(await asked(P.editor, chatId, 'Start the run', { skillId: R.copyId }))).toEqual(WORKFLOW)
+    flags.workflows = false
+    expect(capsOf(await asked(P.editor, chatId, 'Go on.'))).toEqual(TURN)
+    expect(capsOf(await asked(P.editor, chatId, 'Start again', { skillId: R.copyId }))).toEqual(TURN)
+    flags.workflows = true
+    flags.skills = false
+    expect(capsOf(await asked(P.editor, chatId, 'Go on.'))).toEqual(TURN)
+    flags.skills = true
+    expect(capsOf(await asked(P.editor, chatId, 'Go on.'))).toEqual(WORKFLOW)
+
+    // the copy deleted meanwhile: the run's next question has the turn's own caps
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${R.copyId}`
+    try {
+      expect(capsOf(await asked(P.editor, chatId, 'Go on.'))).toEqual(TURN)
+    } finally {
+      await w.t.admin`update spec_documents set deleted_at = null where id = ${R.copyId}`
+    }
+
+    // room in the day's cost for a turn but not for a workflow turn: the turn's own caps; no room at all: 402
+    const spent = await env.db.withOrg(A, (tx) => agentSpendToday(tx, A, Date.now()))
+    cfg.orgDailyCostUsd = Math.round((spent + 1) * 100) / 100
+    const room = await asked(P.editor, chatId, 'Go on within the day.')
+    expect(capsOf(room)).toEqual(TURN)
+    expect(apps.flatMap((a) => a.lines).some((l) => l.includes(room.messageId) && l.includes('"workflow_caps":"daily_cost"'))).toBe(true)
+    cfg.orgDailyCostUsd = Math.round((spent + 0.1) * 100) / 100
+    const refused = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { text: 'Once more.' })
+    expect([refused.status, refused.body.error.code]).toEqual([402, 'quota_exceeded'])
+  })
+
+  test('criterion 6: a turn of the run that passes its cost cap ends cost_limit, one that passes its time ends timeout, and the saved progress keeps the last finished step', async () => {
+    flags.writes = true
+    const chatId = await newChat(P.editor)
+    const save = async (token: string, state: Record<string, unknown>) => {
+      const client = await mcpClient(token)
+      try {
+        const r = (await client.callTool({ name: 'set_workflow_state', arguments: { project: 'AGT', workflow: 'reverse_engineering', state } })) as { isError?: boolean; content: Array<{ text?: string }> }
+        expect(r.isError, r.content.map((x) => x.text).join('\n')).toBeUndefined()
+      } finally {
+        await client.close()
+      }
+    }
+    const saved = async () => ((await w.t.admin`select state from spec_workflow_runs where project_id = ${projectId} and workflow = 'reverse_engineering'`) as Array<{ state: Record<string, unknown> }>)[0]?.state
+    // the first turn saves the mode it settled, then reads more than its 5 USD allow
+    script = (t) => {
+      if (t.req.chatId !== chatId) return defaultScript(t)
+      void save(t.req.mcp!.token, { step: 'scope', mode: 'cooperative' }).then(() =>
+        t.push({ kind: 'error', error: 'cost_limit', usage: { inputTokens: 900_000, outputTokens: 900, costUsd: 5.01, toolCalls: 40 } }),
+      )
+    }
+    const s1 = await sent(P.editor, chatId, 'Write the documents of this product from its code', api, { skillId: R.copyId })
+    const req1 = await until(() => requests.find((r) => r.messageId === s1.messageId), Boolean, 5000, 'the runner call')
+    expect(capsOf(req1!)).toEqual(WORKFLOW)
+    expect(await ended(s1.messageId)).toMatchObject({ status: 'failed', errorCode: 'cost_limit', costUsd: '5.0100' })
+    expect(await saved()).toEqual({ step: 'scope', mode: 'cooperative' })
+
+    // the next turn goes on from there, saves the confirmed scope, and never ends: its holder ends it at its own time
+    // (the workflow's 1 s here, not a turn's 0.5 s)
+    cfg.chatTimeoutMs = 500
+    cfg.chatWorkflowTimeoutMs = 1000
+    turnDeps.graceMs = 200
+    const scope = { step: 'feature_tree', mode: 'cooperative', scope: { areas: [{ name: 'Checkout', paths: ['src/checkout'], files: 12 }], confirmed: true } }
+    script = (t) => {
+      if (t.req.chatId !== chatId) return defaultScript(t)
+      void save(t.req.mcp!.token, scope)
+    }
+    const s2 = await sent(P.editor, chatId, 'The scope is right. Go on.')
+    const req2 = await until(() => requests.find((r) => r.messageId === s2.messageId), Boolean, 5000, 'the runner call')
+    expect(capsOf(req2!)).toEqual([5, 1000])
+    expect(await ended(s2.messageId, 10_000)).toMatchObject({ status: 'failed', errorCode: 'timeout' })
+    expect(await saved()).toEqual(scope)
   })
 })

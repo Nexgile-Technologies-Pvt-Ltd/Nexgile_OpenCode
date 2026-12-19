@@ -10,7 +10,7 @@
  * At launch the list had one entry: SAG-09's Ask the agent chat (`nexgile-specs-agent`), which HND-06 issues
  * short-lived tokens to. Its read tools: SAG-09's, SAG-02's two knowledge read tools, SAG-05's `list_feedback_themes`,
  * SPC-14's `search_specs`, KB-1's `view_knowledge_image`, AGT-2's `list_document_comments` and TST-1's
- * `list_test_cases` and `get_test_case`, BRN-2's `get_code_coverage`, and SYNC-1.1's `get_push_changes` and
+ * `list_test_cases` and `get_test_case`, BRN-2's `get_code_coverage`, BRN-1.1's `get_code_index_status`, and SYNC-1.1's `get_push_changes` and
  * `list_linked_documents` (what a push changed, and the documents whose code links point at those files). AGT-2 (decision SD-2: the agent writes only as suggestions a person accepts)
  * adds the writes a chat turn's token may make while `specs.agent_writes` is on (the token then holds `specs:write`): `suggest_spec_change` (a pending
  * suggestion), `comment_on_document` (a comment thread) and `add_comment` (a comment in a work item's discussion). Never
@@ -68,6 +68,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_test_cases',
   'get_test_case',
   'get_code_coverage',
+  'get_code_index_status',
   'get_push_changes',
   'list_linked_documents',
   'ask_questions',
