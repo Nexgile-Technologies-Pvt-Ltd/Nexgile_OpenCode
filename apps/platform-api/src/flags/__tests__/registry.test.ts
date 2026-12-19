@@ -63,6 +63,11 @@ describe('the registry', () => {
       'specs.knowledge.preview': 'specs.knowledge_previews',
       // KB-3: making a note's document on its first open (a note that has one opens through its document's routes)
       'specs.knowledge.document': 'specs.knowledge_documents',
+      // KB-2: making, renaming, moving and deleting a knowledge folder (filing a file is checked in the handlers)
+      'specs.knowledge.org.folders.create': 'specs.knowledge_folders',
+      'specs.knowledge.project.folders.create': 'specs.knowledge_folders',
+      'specs.knowledge.folders.update': 'specs.knowledge_folders',
+      'specs.knowledge.folders.delete': 'specs.knowledge_folders',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',

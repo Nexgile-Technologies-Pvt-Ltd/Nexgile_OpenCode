@@ -10,7 +10,8 @@
  * - one file (`knowledge_file`, the file's id): the rule of where it lives. A deleted file, or an id the organisation
  *   does not have, answers null (404);
  * - one link (`knowledge_link`, the link's id, step 8): the rule of its file (the right on its target is the route's
- *   own check).
+ *   own check);
+ * - one folder (`knowledge_folder`, the folder's id, KB-2): the rule of where it lives, as a file.
  *
  * A caller without a role there gets null (404), so a project's or a file's existence does not leak; API token and
  * OAuth scopes only narrow the actions.
@@ -30,6 +31,7 @@ export const KNOWLEDGE_FILE_RESOURCE = 'knowledge_file'
 export const KNOWLEDGE_PROJECT_RESOURCE = 'knowledge_project'
 export const KNOWLEDGE_ORG_RESOURCE = 'knowledge_org'
 export const KNOWLEDGE_LINK_RESOURCE = 'knowledge_link'
+export const KNOWLEDGE_FOLDER_RESOURCE = 'knowledge_folder'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
@@ -67,6 +69,14 @@ export async function findKnowledgeFileProject(tx: OrgTx, fileId: string): Promi
   if (!UUID.test(fileId)) return null
   const rows = await tx.named('knowledge.authz.file')<{ projectId: string | null }>`
     select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
+  return rows[0] ? { projectId: rows[0].projectId } : null
+}
+
+/** KB-2: where a folder lives (its project, null for one of the organisation's own); null when the organisation has no such folder. */
+export async function findKnowledgeFolderProject(tx: OrgTx, folderId: string): Promise<{ projectId: string | null } | null> {
+  if (!UUID.test(folderId)) return null
+  const rows = await tx.named('knowledge.authz.folder')<{ projectId: string | null }>`
+    select project_id as "projectId" from knowledge_folders where id = ${folderId} and org_id = ${tx.orgId}`
   return rows[0] ? { projectId: rows[0].projectId } : null
 }
 
@@ -139,6 +149,17 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
           select file_id as "fileId" from knowledge_links where id = ${ref.id} and org_id = ${tx.orgId}`
         if (!rows[0]) return null
         const scope = await knowledgeFileScope(tx, userId, rows[0].fileId)
+        return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
+      },
+    },
+    {
+      type: KNOWLEDGE_FOLDER_RESOURCE,
+      async resolve(tx, principal, ref) {
+        const userId = memberIdOf(principal)
+        if (!userId || ref.orgId !== tx.orgId) return null
+        const folder = await findKnowledgeFolderProject(tx, ref.id)
+        if (!folder) return null
+        const scope = folder.projectId ? await projectScope(tx, userId, folder.projectId) : { kind: 'org' as const, orgRole: await orgRoleOf(tx, userId) }
         return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
       },
     },

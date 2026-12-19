@@ -147,7 +147,7 @@ export interface AgentChatEnv {
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts.
    */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing' | 'specs.agent_workflows' | 'specs.agent_chat_models', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing' | 'specs.agent_workflows' | 'specs.agent_chat_models' | 'specs.knowledge_folders', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -886,7 +886,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     workItems: input.workItems,
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
-    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx) } } : {}),
+    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx) } } : {}),
   }
 }
 

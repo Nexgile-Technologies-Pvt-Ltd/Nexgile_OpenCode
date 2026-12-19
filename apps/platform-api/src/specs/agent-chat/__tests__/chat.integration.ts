@@ -95,7 +95,7 @@ const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '',
 let repoFullName = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost', Person>
-const flag = { on: true, knowledge: true, references: true }
+const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 const started: AgentChatTurnStart[] = []
@@ -218,7 +218,7 @@ beforeAll(async () => {
     ...base,
     config: cfg,
     now: () => w.clock.now,
-    flagEnabled: (key) => (key === 'specs.knowledge' ? flag.knowledge : key === 'specs.agent_chat_references' ? flag.references : flag.on),
+    flagEnabled: (key) => (key === 'specs.knowledge' ? flag.knowledge : key === 'specs.agent_chat_references' ? flag.references : key === 'specs.knowledge_folders' ? flag.folders : flag.on),
     get startTurn() {
       return runnerOn ? (t: AgentChatTurnStart) => void started.push(t) : undefined
     },
@@ -1265,6 +1265,92 @@ describe('AGT-2.2: applying what the tools proposed', () => {
       [saved.id, 2],
       [checkout.id, 2],
     ])
+  })
+
+  test('KB-2: a knowledge file filed and a folder moved on confirm; a cycle is 409 tree_invalid and stays open; a target gone is 404; a Viewer may not; the kill switch', async () => {
+    const tag = Date.now().toString(36)
+    const folder = async (name: string, parentId: string | null = null): Promise<AgentChatTarget> => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into knowledge_folders (id, org_id, project_id, parent_id, name) values (${id}, ${A}, ${projectId}, ${parentId}, ${name})`
+      return { type: 'knowledge_folder', id, label: name }
+    }
+    // a note with its stored version, as an upload leaves it
+    const file = async (name: string): Promise<AgentChatTarget> => {
+      const id = Bun.randomUUIDv7()
+      const objectId = Bun.randomUUIDv7()
+      const sha = new Bun.CryptoHasher('sha256').update(name).digest('hex')
+      await w.t.admin`
+        insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
+        values (${objectId}, ${A}, 'knowledge', 'objects', ${`orgs/${A}/knowledge/${objectId}`}, ${`knowledge:${id}`}, ${name}, 'text/markdown', 10, decode(${sha}, 'hex'), 'ready', ${P.owner.userId}, now())`
+      await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${id}, ${A}, ${projectId}, ${name}, 'note', 'ready', ${P.owner.userId})`
+      await w.t.admin`insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by) values (${A}, ${id}, 1, ${objectId}, 'text/markdown', 10, ${sha}, ${P.owner.userId})`
+      return { type: 'knowledge_file', id, label: name }
+    }
+    const folderOf = async (id: string) => ((await w.t.admin`select folder_id as f from knowledge_files where id = ${id}`) as Array<{ f: string | null }>)[0]!.f
+    const parentOf = async (id: string) => ((await w.t.admin`select parent_id as p from knowledge_folders where id = ${id}`) as Array<{ p: string | null }>)[0]!.p
+    const interviews = await folder(`Interviews ${tag}`)
+    const archive = await folder(`Archive ${tag}`)
+    const ann = await file(`ann-${tag}.md`)
+    const bo = await file(`bo-${tag}.md`)
+    const gone = await file(`gone-${tag}.md`)
+    const { chatId, messageId } = await proposed(P.editor, [
+      { kind: 'move', summary: 'Ann is an interview', target: ann, to: interviews },
+      // Interviews into Archive, then Archive into Interviews: the second no longer holds once the first is applied
+      { kind: 'move', summary: 'm', target: interviews, to: archive },
+      { kind: 'move', summary: 'm', target: archive, to: interviews },
+      { kind: 'move', summary: 'm', target: ann, to: null },
+      { kind: 'move', summary: 'm', target: gone, to: interviews },
+      // a knowledge file is moved, never renamed or deleted, this way
+      { kind: 'rename', summary: 'r', target: bo, title: 'Renamed' },
+    ])
+    // the dialog names the file: without confirm nothing moves
+    const unconfirmed = await apply(P.editor, chatId, messageId, 'p1')
+    expect([unconfirmed.status, unconfirmed.body.error.code, unconfirmed.body.error.details.target]).toEqual([409, 'confirmation_required', ann])
+    expect(await folderOf(ann.id)).toBeNull()
+    expect((await apply(P.editor, chatId, messageId, 'p1', true)).status).toBe(200)
+    expect(await folderOf(ann.id)).toBe(interviews.id)
+    expect(await appliedOf(P.editor, chatId, 'p1')).toMatchObject({ at: expect.any(String) })
+    // once only
+    expect((await apply(P.editor, chatId, messageId, 'p1', true)).body.error.code).toBe('proposal_applied')
+    expect((await apply(P.editor, chatId, messageId, 'p2', true)).status).toBe(200)
+    expect(await parentOf(interviews.id)).toBe(archive.id)
+    const cycle = await apply(P.editor, chatId, messageId, 'p3', true)
+    expect([cycle.status, cycle.body.error.code, cycle.body.error.details.reason]).toEqual([409, 'tree_invalid', 'cycle'])
+    expect(await appliedOf(P.editor, chatId, 'p3')).toBeNull()
+    expect(await parentOf(archive.id)).toBeNull()
+    // out of every folder
+    expect((await apply(P.editor, chatId, messageId, 'p4', true)).status).toBe(200)
+    expect(await folderOf(ann.id)).toBeNull()
+    // deleted since the agent proposed it
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${gone.id}`
+    const missing = await apply(P.editor, chatId, messageId, 'p5', true)
+    expect([missing.status, missing.body.error.code]).toEqual([404, 'not_found'])
+    expect(await appliedOf(P.editor, chatId, 'p5')).toBeNull()
+    const renamed = await apply(P.editor, chatId, messageId, 'p6')
+    expect([renamed.status, renamed.body.error.code]).toEqual([409, 'conflict'])
+    // the moves are in the project's activity (ids only)
+    const activity = (await w.t.admin`select verb, object_id as "objectId" from spec_activity where project_id = ${projectId} and object_id in (${ann.id}, ${interviews.id}) and verb in ('specs.knowledge.file_filed', 'specs.knowledge.folder_moved') order by id`) as Array<{ verb: string; objectId: string }>
+    expect(activity.map((a) => [a.verb, a.objectId])).toEqual([
+      ['specs.knowledge.file_filed', ann.id],
+      ['specs.knowledge.folder_moved', interviews.id],
+      ['specs.knowledge.file_filed', ann.id],
+    ])
+    // a Viewer's chat proposed it; a Viewer may not manage the project's knowledge
+    const viewer = await proposed(P.viewer, [{ kind: 'move', summary: 'm', target: bo, to: interviews }])
+    expect((await apply(P.viewer, viewer.chatId, viewer.messageId, 'p1', true)).status).toBe(403)
+    expect(await folderOf(bo.id)).toBeNull()
+    // the kill switch: 403 feature_disabled and the proposal stays open; on again, it applies
+    const later = await proposed(P.editor, [{ kind: 'move', summary: 'm', target: bo, to: interviews }])
+    flag.folders = false
+    try {
+      const off = await apply(P.editor, later.chatId, later.messageId, 'p1', true)
+      expect([off.status, off.body.error.code, off.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'specs.knowledge_folders' }])
+      expect(await appliedOf(P.editor, later.chatId, 'p1')).toBeNull()
+    } finally {
+      flag.folders = true
+    }
+    expect((await apply(P.editor, later.chatId, later.messageId, 'p1', true)).status).toBe(200)
+    expect(await folderOf(bo.id)).toBe(interviews.id)
   })
 
   test("the agent's comment: deleted on confirm, leaving \"Comment deleted\"; another person's comment cannot be named", async () => {

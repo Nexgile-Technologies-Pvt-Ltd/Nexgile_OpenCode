@@ -11,7 +11,9 @@
  * `specs.agent_writes` is off or once the answer ended (agent-turn.ts).
  *
  * DOC-2.1: `propose_move` also moves a feature document in the project's feature tree (`feature`, `parent`, `before`
- * or `after`).
+ * or `after`). KB-2: and a knowledge file or folder of the project into a knowledge folder (`knowledgeFile` or
+ * `knowledgeFolder`, `parent` a folder's id or null), for a person with `knowledge.manage` there, while
+ * `specs.knowledge_folders` is on.
  *
  * TST-2 adds `propose_test_cases`: Draft test cases a person creates with **Create drafts**. Unlike the others it is
  * not refused for a role that may not apply it (a Commenter's or Viewer's chat drafts them too, for someone who may);
@@ -32,6 +34,7 @@ import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { addTurnProposal, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
 import { planFeatureMove } from '../../specs/feature-tree.ts'
+import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
@@ -270,8 +273,53 @@ async function proposeFeatureMove(deps: McpToolDeps, ctx: McpToolContext, tx: Or
   return { kind: 'move', summary: input.summary, target, to, ...(before ? { before } : {}), ...(after ? { after } : {}) }
 }
 
+/**
+ * KB-2: a knowledge file or folder of the chat's project into a knowledge folder of the project, or out of every folder
+ * (`parent: null`). Both must be the project's now, the move must hold in the folder tree as it is (no cycle, at most
+ * five levels), and the person must have `knowledge.manage`; applying checks it all again.
+ */
+async function proposeKnowledgeMove(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, place: TurnPlace, input: { knowledgeFile?: string | undefined; knowledgeFolder?: string | undefined; parent: string | null; summary: string }): Promise<NewAgentChatProposal> {
+  if (!deps.app.flags.isEnabled('specs.knowledge_folders', { orgId: tx.orgId, userId: ctx.principal.userId })) {
+    throw new McpToolFailure('feature_disabled', 'Knowledge folders are turned off for now in this organisation: say in your answer where the files should go instead.', { flag: 'specs.knowledge_folders' })
+  }
+  if (!(await mayManageKnowledge(tx, ctx.principal.userId, place.projectId))) {
+    throw new McpToolFailure('forbidden', "The person's role in this project does not allow them to move knowledge files, so you cannot propose it. Tell them so in your answer.")
+  }
+  const isFile = input.knowledgeFile !== undefined
+  const id = (input.knowledgeFile ?? input.knowledgeFolder)!
+  const what = isFile ? `The knowledge file ${id}` : `The knowledge folder ${id}`
+  const target = await findProposalTarget(tx, place.projectId, ctx.principal.userId, isFile ? { type: 'knowledge_file', id } : { type: 'knowledge_folder', id })
+  if (!target) throw notInProject(what)
+  const to = input.parent === null ? null : await findProposalTarget(tx, place.projectId, ctx.principal.userId, { type: 'knowledge_folder', id: input.parent })
+  if (input.parent !== null && !to) throw notInProject(`parent: the knowledge folder ${input.parent}`)
+  const rows = isFile
+    ? await tx.named('mcp.propose.knowledge_file_folder')<{ at: string | null }>`select folder_id as at from knowledge_files where id = ${target.id} and org_id = ${tx.orgId}`
+    : await tx.named('mcp.propose.knowledge_folder_parent')<{ at: string | null }>`select parent_id as at from knowledge_folders where id = ${target.id} and org_id = ${tx.orgId}`
+  if ((rows[0]?.at ?? null) === (to?.id ?? null)) {
+    throw new McpToolFailure('invalid_input', `parent: ${target.label} is ${to ? `in the folder ${to.label}` : 'in no folder'} already; nothing would move.`)
+  }
+  if (!isFile) {
+    try {
+      await planFolderMove(tx, target.id, to?.id ?? null)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'tree_invalid') {
+        const reason = (err.details as { reason?: string } | undefined)?.reason
+        throw new McpToolFailure(
+          'invalid_input',
+          reason === 'cycle' ? `parent: ${input.parent} is ${id} itself or one of its own folders; a folder cannot go into itself.` : 'parent: there the folder and its folders would be more than 5 levels deep.',
+        )
+      }
+      throw err
+    }
+  }
+  return { kind: 'move', summary: input.summary, target, to }
+}
+
 export const proposeMoveTool = defineSpecsTool('propose_move', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_move')
+  if (input.knowledgeFile !== undefined || input.knowledgeFolder !== undefined) {
+    return propose(deps, ctx, 'propose_move', place, (tx) => proposeKnowledgeMove(deps, ctx, tx, place, input))
+  }
   if (input.feature !== undefined) {
     const feature = input.feature
     return propose(deps, ctx, 'propose_move', place, (tx) => proposeFeatureMove(deps, ctx, tx, place, { ...input, feature }))

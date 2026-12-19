@@ -136,6 +136,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   search_specs: 'specs.automations.tool.searchSpecs',
   search_knowledge: 'specs.automations.tool.searchKnowledge',
   read_knowledge_file: 'specs.automations.tool.readKnowledgeFile',
+  list_knowledge_folders: 'specs.automations.tool.listKnowledgeFolders',
   view_knowledge_image: 'specs.automations.tool.viewKnowledgeImage',
   read_chat_attachment: 'specs.automations.tool.readChatAttachment',
   list_skills: 'specs.automations.tool.listSkills',

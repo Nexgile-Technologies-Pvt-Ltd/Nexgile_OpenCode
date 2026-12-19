@@ -319,7 +319,8 @@ export const AGENT_CHAT_DOCUMENT_TYPES = ['spec', 'product', 'steering', 'system
 export type AgentChatDocumentType = (typeof AGENT_CHAT_DOCUMENT_TYPES)[number]
 
 /** AGT-2: what a `rename`, `move` or `delete` proposal is about. */
-export const AGENT_CHAT_TARGET_TYPES = ['spec', 'document', 'work_item', 'comment'] as const
+/** KB-2: a knowledge file or folder of the project is only moved (into a knowledge folder, or out of every one). */
+export const AGENT_CHAT_TARGET_TYPES = ['spec', 'document', 'work_item', 'comment', 'knowledge_file', 'knowledge_folder'] as const
 export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
 
 /** Every kind of proposal. */
@@ -422,6 +423,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     /**
      * AGT-2: a work item under another parent (`to`), or at the top (`to: null`). DOC-2.1: a feature document under
      * another feature or at the top, before or after one of the features there (`before`, `after`; neither: last).
+     * KB-2: a knowledge file or folder of the project into a knowledge folder (`to`, a `knowledge_folder`), or out of
+     * every folder (`to: null`).
      */
     kind: z.literal('move'),
     summary: z.string().max(300),

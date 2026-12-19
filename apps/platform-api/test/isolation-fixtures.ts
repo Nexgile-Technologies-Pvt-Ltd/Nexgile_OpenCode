@@ -33,7 +33,8 @@ import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { AiSettingsService } from '../src/modules/ai-settings/service.ts'
 import { createNoteDocument } from '../src/knowledge/documents.ts'
-import { createUploads } from '../src/knowledge/files.ts'
+import { createUploads, updateFile as updateKnowledgeFile } from '../src/knowledge/files.ts'
+import { createFolder as createKnowledgeFolder } from '../src/knowledge/folders.ts'
 import { createLink } from '../src/knowledge/links.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
@@ -1332,6 +1333,43 @@ function knowledgeFixture(make: (f: { projectId: string; fileId: string }, orgId
   }
 }
 
+/** KB-2: a folder of A's project knowledge holding A's file (the folder's name is a secret of A). */
+async function aKnowledgeFolder(ctx: TwoOrgContext): Promise<{ projectId: string; folderId: string; fileId: string; ids: string[] }> {
+  const f = await aKnowledgeFile(ctx)
+  const owner = ctx.members.A.owner.userId
+  const name = `a-secret-folder-${++n}`
+  const kctx = { audit: ctx.world.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } }
+  const folder = await ctx.world.t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      const made = await createKnowledgeFolder(tx, kctx, { userId: owner }, f.projectId, { name })
+      await updateKnowledgeFile(tx, kctx, { userId: owner }, f.fileId, { folderId: made.id })
+      return made
+    },
+    { userId: owner },
+  )
+  return { projectId: f.projectId, folderId: folder.id, fileId: f.fileId, ids: [...f.ids, folder.id, name] }
+}
+
+/** KB-2: a folder of A's own knowledge (the organisation's), its id and secret name. */
+async function anOrgKnowledgeFolder(ctx: TwoOrgContext): Promise<string[]> {
+  const owner = ctx.members.A.owner.userId
+  const name = `a-secret-org-folder-${++n}`
+  const kctx = { audit: ctx.world.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } }
+  const folder = await ctx.world.t.db.withOrg(A(ctx), (tx) => createKnowledgeFolder(tx, kctx, { userId: owner }, null, { name }), { userId: owner })
+  return [folder.id, name]
+}
+
+/** A fixture of a route that names A's knowledge folder (or its project) in its path. */
+function knowledgeFolderFixture(make: (f: { projectId: string; folderId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aKnowledgeFolder(ctx)
+      return { input: make(f, A(ctx)), ids: f.ids, mixed: make(f, B(ctx)) }
+    },
+  }
+}
+
 /** KB-3: a note of A's project written in the editor (its document's title and text are secrets of A). */
 async function aKnowledgeNote(ctx: TwoOrgContext): Promise<{ fileId: string; documentId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -2282,6 +2320,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.document': knowledgeNoteFixture((note, orgId) => ({ params: { orgId, fileId: note.fileId } })),
   'specs.knowledge.note': knowledgeNoteFixture((note, orgId) => ({ params: { orgId, documentId: note.documentId } })),
+  // KB-2: A's folders; B's members get 404 (also under B's organisation with A's ids), and nothing of A changes
+  'specs.knowledge.org.folders.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: await anOrgKnowledgeFolder(ctx) }) },
+  'specs.knowledge.org.folders.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Made by B' } }, ids: [] }) },
+  'specs.knowledge.project.folders.list': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
+  'specs.knowledge.project.folders.create': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, body: { name: 'Made by B', parentId: f.folderId } })),
+  'specs.knowledge.folders.update': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, folderId: f.folderId }, body: { name: 'Renamed by B' } })),
+  'specs.knowledge.folders.delete': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, folderId: f.folderId } })),
   'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),
   'specs.knowledge.links.workItem.create': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key }, body: { fileId: l.fileId } })),
   'specs.knowledge.links.document.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, documentId: l.documentId } })),

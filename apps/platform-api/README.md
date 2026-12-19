@@ -2485,6 +2485,30 @@ anyone else gets 404, signed out 401.
   targets, WI-3's Context and the chats' prompt documents (`search_knowledge` and `read_knowledge_file` find them), and
   hold no pasted images. Rename sets the document's title (200 characters), a move answers 409 `note_is_document`,
   delete deletes the document (soft; SPC-01's purge). Comment emails link to `/o/<slug>/specs/knowledge/<documentId>`.
+- **Folders** (KB-2, `folders.ts`, migration `0136_knowledge_folders.sql`). `knowledge_folders` holds a place's
+  folders (a project's, or the organisation's own with `project_id` null): `parent_id` (null at the top), `name` (1 to
+  100 characters, unique among its siblings whatever the case), at most 5 levels (`KNOWLEDGE_FOLDER_MAX_DEPTH`) and
+  500 a place (`KNOWLEDGE_FOLDERS_PER_PLACE`); `knowledge_files.folder_id` is the folder a file is in (set null when a
+  folder is deleted). Routes: `GET`/`POST /knowledge-folders` (the organisation's own) and
+  `/spec-projects/:projectId/knowledge-folders` (`specs.knowledge.{org,project}.folders.{list,create}`; a create is
+  201 with `Idempotency-Key`), `PATCH /knowledge-folders/:folderId` `{ name?, parentId? }` (rename or move, with what
+  it holds; `specs.knowledge.folders.update`) and `DELETE /knowledge-folders/:folderId` (204;
+  `specs.knowledge.folders.delete`). Reading needs `knowledge.read`, changing `knowledge.manage`, as for files; the
+  changes have the files' rate limit. A file is filed with `folderId` on the upload, the note or
+  `PATCH /knowledge/:fileId` (null takes it out; a move to another place takes it out unless a folder there is given);
+  `GET …/knowledge?folderId=<id>|none` lists one folder. Refusals: 404 with `details.field` (`parentId`, `folderId`)
+  for a folder not of the place, 409 `name_taken` (`details.field` `name`), 409 `tree_invalid` (`details.reason`
+  `cycle`, or `too_deep` with `max`), 409 `folder_not_empty` (`details.files`, `details.folders`) for a delete, 422
+  `limit_reached` (`knowledge_folders`). Every change takes the organisation's knowledge lock, so two at once cannot
+  make a cycle, a sixth level or a 501st folder. A project folder's change is a `spec_activity` row through
+  `recordSpecsEvent` (object type `knowledge_folder`; a file's `specs.knowledge.file_filed`), so the project's open
+  pages refresh; an organisation folder's is an audit row. Audit: `specs.knowledge.folder_created`,
+  `folder_renamed`, `folder_moved`, `folder_deleted`, `file_filed` (ids only, never a name). The kill switch
+  `specs.knowledge_folders` (default on) answers 403 `feature_disabled` on the four change routes and on filing into a
+  folder; listing and taking a file out still work. Search hits and the MCP tools carry `folderPath` (`folderPaths`, a
+  recursive CTE); `list_knowledge_folders` (`mcp/tools/list-knowledge-folders.ts`) lists a place's folders and files
+  for agents, and the chat's `propose_move` takes `knowledgeFile` or `knowledgeFolder` (applied through `updateFile`
+  and `updateFolder` once a person confirms).
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),

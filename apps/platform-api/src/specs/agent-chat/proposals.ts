@@ -14,13 +14,15 @@
  *   reference, so it is reviewed like any agent text; a knowledge note is created with the text as it is. A `rename`
  *   sets the title; a `move` sets a work item's parent, or a feature document's place in the feature tree (DOC-2.1);
  *   a `delete` deletes a spec or a project document (restorable 30 days), a work item, or a comment the person's agent
- *   made. `move` and `delete` need `confirm: true` (service.ts, 409 `confirmation_required`). TST-2's `test_cases` makes Draft test cases (`createProposedTestCases`).
+ *   made. KB-2: a `move` also files a knowledge file or folder of the project in a knowledge folder (or takes it out of
+ *   every folder), with `knowledge.manage` and while `specs.knowledge_folders` is on. `move` and `delete` need `confirm: true` (service.ts, 409 `confirmation_required`). TST-2's `test_cases` makes Draft test cases (`createProposedTestCases`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, criterionRef, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { ApiError } from '../../http/errors.ts'
-import { createNote, type KnowledgeContext } from '../../knowledge/files.ts'
+import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
+import { updateFolder } from '../../knowledge/folders.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsAction, SpecsActor, SpecsCheck, SpecsTarget } from '../authz.ts'
@@ -69,7 +71,13 @@ const cutLabel = (text: string): string => {
 }
 
 /** How a tool names a target: a spec by slug or id, a project document or a comment by id, a work item by key or id. */
-export type TargetRef = { type: 'spec'; ref: string } | { type: 'document'; id: string } | { type: 'work_item'; ref: string } | { type: 'comment'; id: string }
+export type TargetRef =
+  | { type: 'spec'; ref: string }
+  | { type: 'document'; id: string }
+  | { type: 'work_item'; ref: string }
+  | { type: 'comment'; id: string }
+  | { type: 'knowledge_file'; id: string }
+  | { type: 'knowledge_folder'; id: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -125,8 +133,25 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
       if (!row || row.projectId !== projectId) return null
       return { type: 'comment', id: row.id, label: cutLabel(row.body) || '…' }
     }
+    case 'knowledge_file': {
+      // KB-2: a live knowledge file or note of the project (not the organisation's own)
+      if (!UUID.test(ref.id)) return null
+      const rows = await tx.named('specs.agent_chat.target_knowledge_file')<{ id: string; name: string }>`
+        select id, name from knowledge_files where org_id = ${tx.orgId} and id = ${ref.id} and project_id = ${projectId} and status <> 'deleted'`
+      return rows[0] ? { type: 'knowledge_file', id: rows[0].id, label: cutLabel(rows[0].name) } : null
+    }
+    case 'knowledge_folder': {
+      if (!UUID.test(ref.id)) return null
+      const rows = await tx.named('specs.agent_chat.target_knowledge_folder')<{ id: string; name: string }>`
+        select id, name from knowledge_folders where org_id = ${tx.orgId} and id = ${ref.id} and project_id = ${projectId}`
+      return rows[0] ? { type: 'knowledge_folder', id: rows[0].id, label: cutLabel(rows[0].name) } : null
+    }
   }
 }
+
+/** KB-2: a knowledge file or folder, which a proposal only moves (with `knowledge.manage`, not a Specs right). */
+export const isKnowledgeTarget = (target: Pick<AgentChatTarget, 'type'>): target is AgentChatTarget & { type: 'knowledge_file' | 'knowledge_folder' } =>
+  target.type === 'knowledge_file' || target.type === 'knowledge_folder'
 
 /** DOC-2.1: true for a live feature document (the only document a move takes). */
 export async function isFeatureDocument(tx: OrgTx, id: string): Promise<boolean> {
@@ -138,6 +163,8 @@ export async function isFeatureDocument(tx: OrgTx, id: string): Promise<boolean>
 /** The right a proposal's change needs, and on what: what its route checks. */
 export function rightOf(kind: 'rename' | 'move' | 'delete', target: Pick<AgentChatTarget, 'type' | 'id'>, projectId: string): { action: SpecsAction; on: SpecsTarget } | null {
   const t: AgentChatTargetType = target.type
+  // KB-2: knowledge is moved with knowledge.manage (`applyKnowledgeMove`), never renamed or deleted from a chat
+  if (t === 'knowledge_file' || t === 'knowledge_folder') return null
   if (kind === 'rename') {
     if (t === 'spec') return { action: 'document.edit', on: { projectId, specId: target.id } }
     if (t === 'document') return { action: 'document.edit', on: { projectId, documentId: target.id } }
@@ -175,7 +202,13 @@ export interface ProposalServices {
   workItems: WorkItemsContext
   suggestions: SuggestionsEnv
   comments?: CommentsEnv
-  knowledge?: { objects: ObjectsService; context: KnowledgeContext; enabled: (ctx: { orgId: string; userId: string }) => boolean }
+  knowledge?: {
+    objects: ObjectsService
+    context: KnowledgeContext
+    enabled: (ctx: { orgId: string; userId: string }) => boolean
+    /** KB-2: the kill switch `specs.knowledge_folders`. */
+    foldersEnabled: (ctx: { orgId: string; userId: string }) => boolean
+  }
 }
 
 /** The first document of a new spec, where the agent's text goes: the bug report, the design of design-first, else the requirements. */
@@ -253,6 +286,7 @@ export async function suggestSections(
  * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction).
  */
 export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
+  if (isKnowledgeTarget(proposal.target)) return applyKnowledgeMove(tx, s, person, projectId, proposal)
   const right = rightOf(proposal.kind, proposal.target, projectId)
   if (!right) throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
   await s.checkSpecs(tx, person, right.action, right.on)
@@ -277,6 +311,30 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
   if (target.type === 'spec') await deleteSpec(tx, s.specs, person, target.id)
   else if (target.type === 'document') await deleteProjectDoc(tx, s.specs, person, target.id)
   else if (target.type === 'work_item') await deleteWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId))
+}
+
+/**
+ * KB-2: a knowledge file or folder of the project into a knowledge folder of the project (or out of every folder), as
+ * the person with `knowledge.manage` there, through the routes' own services (the lock, the checks and the activity
+ * event). 403 while `specs.knowledge_folders` is off; 404 when the file, the folder or where it goes is gone; 409
+ * `tree_invalid` for a folder that would go into itself or past five levels.
+ */
+async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
+  const named = proposal.target
+  if (proposal.kind !== 'move' || !isKnowledgeTarget(named) || (proposal.to && proposal.to.type !== 'knowledge_folder')) {
+    throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
+  }
+  if (!s.knowledge) throw new ApiError('unavailable', 'Knowledge files are not available here.')
+  if (!s.knowledge.foldersEnabled({ orgId: tx.orgId, userId: person.userId })) {
+    throw new ApiError('feature_disabled', 'Knowledge folders are turned off for now.', { details: { flag: 'specs.knowledge_folders' } })
+  }
+  if (!(await mayManageKnowledge(tx, person.userId, projectId))) throw new ApiError('forbidden', 'Your role does not allow moving knowledge files in this project.')
+  const target = await findProposalTarget(tx, projectId, person.userId, { type: named.type, id: named.id })
+  if (!target) throw new ApiError('not_found', 'The knowledge file or folder this proposal names is gone.')
+  const folderId = proposal.to?.id ?? null
+  const actor = { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }
+  if (target.type === 'knowledge_file') await updateFile(tx, s.knowledge.context, actor, target.id, { folderId })
+  else await updateFolder(tx, s.knowledge.context, actor, target.id, { parentId: folderId })
 }
 
 /**

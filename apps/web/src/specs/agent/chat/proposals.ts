@@ -26,6 +26,8 @@ const TARGET_TYPE_KEYS: Record<AgentChatTargetType, string> = {
   document: 'specs.agent.chat.proposal.targetType.document',
   work_item: 'specs.agent.chat.proposal.targetType.work_item',
   comment: 'specs.agent.chat.proposal.targetType.comment',
+  knowledge_file: 'specs.agent.chat.proposal.targetType.knowledge_file',
+  knowledge_folder: 'specs.agent.chat.proposal.targetType.knowledge_folder',
 }
 
 /** What follows a deletion, by the kind of item. */
@@ -34,7 +36,12 @@ const DELETE_WHAT_KEYS: Record<AgentChatTargetType, string> = {
   document: 'specs.agent.chat.confirm.deleteWhat.document',
   work_item: 'specs.agent.chat.confirm.deleteWhat.work_item',
   comment: 'specs.agent.chat.confirm.deleteWhat.comment',
+  knowledge_file: 'specs.agent.chat.confirm.deleteWhat.knowledge_file',
+  knowledge_folder: 'specs.agent.chat.confirm.deleteWhat.knowledge_folder',
 }
+
+/** KB-2: a knowledge file or folder moves into a knowledge folder, or out of every one. */
+const isKnowledgeMove = (p: ConfirmedProposal): boolean => p.kind === 'move' && (p.target.type === 'knowledge_file' || p.target.type === 'knowledge_folder')
 
 export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
 export type ConfirmedProposal = Extract<AgentChatProposal, { kind: 'move' | 'delete' }>
@@ -62,6 +69,7 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
     case 'rename':
       return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })
     case 'move': {
+      if (isKnowledgeMove(p)) return p.to ? t('specs.agent.chat.proposal.moveIntoFolder', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveOutOfFolder', { label: p.target.label })
       // DOC-2.1: a feature goes before or after one of the features there
       const sibling = p.before ?? p.after
       if (!sibling) return p.to ? t('specs.agent.chat.proposal.move', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveTop', { label: p.target.label })
@@ -158,6 +166,15 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
 /** The confirmation of a move or a delete: its title naming the item, what follows, and its buttons. */
 export function confirmCopy(p: ConfirmedProposal, t: T): { title: string; description: string; confirm: string; busy: string; danger: boolean } {
   const type = t(TARGET_TYPE_KEYS[p.target.type])
+  if (p.kind === 'move' && isKnowledgeMove(p)) {
+    return {
+      title: t('specs.agent.chat.confirm.moveTitle', { label: p.target.label }),
+      description: p.to ? t('specs.agent.chat.confirm.moveIntoFolder', { to: p.to.label }) : t('specs.agent.chat.confirm.moveOutOfFolder'),
+      confirm: t('specs.agent.chat.confirm.move'),
+      busy: t('specs.agent.chat.confirm.moving'),
+      danger: false,
+    }
+  }
   if (p.kind === 'move') {
     return {
       title: t('specs.agent.chat.confirm.moveTitle', { label: p.target.label }),

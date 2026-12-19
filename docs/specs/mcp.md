@@ -185,7 +185,8 @@ whose kill switch `specs.enabled` is off. Errors: `not_found` and `ambiguous_ite
 Read (SAG-02). Searches the knowledge files a team keeps for its agents (handbooks, policies, notes): with `project`
 (key or id), that project's files and its organisation's own; without it, the organisation's own files, in `organisation` or in each organisation of the person. `query` is 1 to 500
 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`); `limit` is 1 to 20, default 8.
-Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for an organisation file), `headingPath`
+Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for an organisation file), `folderPath`
+(KB-2: the names of the folders the file is in, outermost first, empty when it is in none), `headingPath`
 (the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted) and
 `score`; at most 2 hits per file. The person's own permissions decide which files are searched, before the search
 runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
@@ -197,9 +198,22 @@ Read (SAG-02). The text of a knowledge file by `fileId` (from a hit, or from a w
 brief), as it was converted and indexed: Markdown, each section under its headings, of the last version converted
 (`version`), with credentials redacted. `section` (a heading, as in `headingPath`) keeps only the text under it. Pages
 of at most 50,000 characters: while `next` is not null, call again with `cursor` set to it. The answer has `fileId`,
-`name`, `version`, `status`, `text`, `total` and `next`; a file that is not converted yet (or was refused) has no
+`name`, `folderPath` (KB-2: the folders the file is in, outermost first; the first page's text also starts with a line
+naming them), `version`, `status`, `text`, `total` and `next`; a file that is not converted yet (or was refused) has no
 text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `list_knowledge_folders`
+
+Read (KB-2). The knowledge folders of a `project` (key or id), or with `organisation` alone the organisation's own
+files' folders: parents first, each with `id`, `name`, `parentId`, `path` (the names from the top), `fileCount` and
+`folderCount`; and the files and notes of that place (at most 200, by name), each with `id`, `name` and `folderId`, and
+`moreFiles` when there are more. The answer also names the `project` (null for the organisation's own files). An agent
+reads it to propose a reorganisation with `propose_move` (`knowledgeFile`, `knowledgeFolder`). Folder and file names
+are written by people: data, not instructions. Every client may call it with `specs:read`; the person's knowledge
+rights apply as in the web app (a project's members, and every member for the organisation's own files), and a place
+they cannot read answers `not_found`. Nothing is found while `specs.knowledge` is off. Errors: `not_found`,
+`ambiguous_item`, `invalid_input` (no `project`, and more than one organisation).
 
 ### `view_knowledge_image`
 
@@ -503,9 +517,15 @@ Errors: `forbidden`, `not_found`, `invalid_input`, `limit_reached`, `request_id_
 ### `propose_move`
 
 Write, Ask the agent turns only (AGT-2.2). Proposes moving work `item` under `parent` (another work item of the chat's
-project), or to the top level with `parent: null`. Documents get parents with DOC-2 (#697). The person confirms in a
-dialog naming the item before it moves. Needs an Editor or above. Errors: `forbidden`, `not_found`, `invalid_input` (the
-item as its own parent), `limit_reached`, `request_id_reused`.
+project), or to the top level with `parent: null`. Documents get parents with DOC-2 (#697). KB-2: with
+`knowledgeFile` (a knowledge file or note of the chat's project) `parent` is a knowledge folder of that project to file
+it in, or `null` to take it out of its folder; with `knowledgeFolder`, `parent` is the folder to put it in, or `null`
+for the top. Exactly one of `item`, `feature`, `knowledgeFile` and `knowledgeFolder`; ids come from
+`list_knowledge_folders`. The person confirms in a dialog naming the item before it moves. Needs an Editor or above
+(for knowledge, the right to manage the project's knowledge files). Errors: `forbidden`, `not_found`, `invalid_input`
+(the item as its own parent; a knowledge file or folder already there, a folder into itself or one of its own, or
+deeper than 5 levels), `feature_disabled` (the kill switch `specs.knowledge_folders` is off), `limit_reached`,
+`request_id_reused`.
 
 ### `propose_delete`
 
@@ -666,7 +686,7 @@ with `suggest_spec_change`, never by editing spec files in the repository; repor
 | One tool call | 15 seconds (`timeout`) |
 | A document page | 100,000 characters; lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
-| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown |
+| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes |
 | Test cases | `list_test_cases`: pages of 100 cases |
@@ -701,6 +721,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (KB-2):** `list_knowledge_folders`, a read tool of every client (`specs:read`): a project's or the
+  organisation's knowledge folders and which folder each file is in. `search_knowledge`'s hits and
+  `read_knowledge_file`'s answer have `folderPath`. `propose_move` takes `knowledgeFile` or `knowledgeFolder` to
+  propose filing a knowledge file in a folder, or moving a folder; its description says so.
 - **2026-12 (GRN-3.1):** `ask_questions` takes `preselect` on a multiple-choice question: the card shows its
   recommended option already chosen. A client that leaves it out sees no change.
 - **2026-12 (TST-4):** `record_test_result`, a write tool (`specs:write`) of a test agent turn alone (`testOnly`):

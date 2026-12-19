@@ -32,6 +32,7 @@ const file = (n: number, o: Partial<KnowledgeFile> = {}): KnowledgeFile => ({
   createdAt: '2026-12-19T10:00:00.000Z',
   updatedAt: '2026-12-19T10:00:00.000Z',
   documentId: null,
+  folderId: null,
   ...o,
 })
 

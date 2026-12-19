@@ -589,6 +589,15 @@ The base tables:
   most 2,000: with those addresses and the ones the person wrote, the only addresses `read_web_page` opens). Never a
   page's text or a query; at most 400,000 characters, checked. The check is added `not valid` and validated
   afterwards. Expand only.
+- `0136_knowledge_folders.sql` (KB-2) adds `knowledge_folders` on the tenant convention (primary key `(org_id, id)`):
+  a folder of a project's knowledge files (`project_id`, cascading with the project) or of the organisation's own
+  (`project_id` null), its `parent_id` (null at the top; a foreign key on `(org_id, parent_id)` and a check that it is
+  not the folder itself), `name` (1 to 100 characters, unique among its siblings whatever the case: a unique index on
+  `(org_id, project_id, parent_id, lower(name))` with `nulls not distinct`), `created_by` (set null with the person)
+  and its times. RLS with `org_isolation`, `platform_roles` and `backup_read`. `knowledge_files.folder_id` names the
+  folder a file is in, with a foreign key added `not valid` and then validated (`on delete set null (folder_id)`) and
+  an index. Depth (5), the count of a place (500) and cycles are checked by platform-api under the organisation's
+  knowledge lock. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

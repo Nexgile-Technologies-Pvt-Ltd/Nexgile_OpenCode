@@ -78,6 +78,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   skill_front_matter_invalid: 'The front matter of the file is not YAML, or too large or complex to read; the skill was not made.',
   skill_protected: "This is one of the project's writing-rules skills: it can be edited and renamed, but not deleted.",
   tree_invalid: 'The feature cannot go there.',
+  folder_not_empty: 'This folder holds files or folders: move or delete them first.',
   skill_present: 'This project has this built-in skill already.',
   skill_up_to_date: 'This skill holds the newest built-in version already, or its team chose to keep it as it is.',
   invalid_target: 'The agent job names no document it can work on.',

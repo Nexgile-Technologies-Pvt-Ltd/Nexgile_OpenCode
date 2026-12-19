@@ -496,6 +496,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_previews`, then `set specs.knowledge_previews --enabled true`.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.knowledge_folders
+
+- **When**: knowledge folders (KB-2) misbehave: a folder change loads the database (every change takes the
+  organisation's knowledge lock), folders end up in a wrong shape, or the agents' proposals to move knowledge do.
+- **What people see**: the folders, the files in them and their paths still show, and a file can still be taken out
+  of its folder. Making, renaming, moving and deleting a folder, and putting a file in one (by drag, by **Move…**, or
+  by uploading into the chosen folder), say "Knowledge folders are turned off for now."; the four folder change routes,
+  and a `folderId` on an upload, a note or `PATCH /knowledge/:fileId`, answer 403 `feature_disabled`. `propose_move`
+  of a knowledge file or folder answers `feature_disabled`, and confirming one made before answers 403. **Keeps
+  working**: the file lists, uploads and notes without a folder, search, downloads and the agents' reads (with
+  `folderPath`, and `list_knowledge_folders`).
+- **Command and back on**: `kill specs.knowledge_folders`, then `set specs.knowledge_folders --enabled true`.
+  Runbook: [specs-knowledge.md](specs-knowledge.md).
+
 ### specs.knowledge_documents
 
 - **When**: notes in the Specs editor (KB-3) misbehave: opening a note written before KB-3 fails or makes wrong

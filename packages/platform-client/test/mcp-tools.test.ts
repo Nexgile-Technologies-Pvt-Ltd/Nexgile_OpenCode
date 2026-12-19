@@ -34,6 +34,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   search_specs: { project: 'NEX', query: 'in:comments lockout decided', type: 'comment', limit: 10 },
   search_knowledge: { project: 'NEX', query: 'session expiry', limit: 5 },
   read_knowledge_file: { fileId: DOC, section: 'Login', cursor: '50000' },
+  list_knowledge_folders: { organisation: 'acme', project: 'NEX' },
   view_knowledge_image: { organisation: 'acme', fileId: DOC },
   read_chat_attachment: { organisation: 'acme', attachmentId: DOC, cursor: '50000' },
   list_skills: { organisation: 'acme', project: 'NEX' },
@@ -73,7 +74,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("forty-one tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one and AGT-8's two), snake_case, each read or write, with a title and a description", () => {
+  test("forty-two tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one and AGT-8's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -84,6 +85,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'search_specs',
       'search_knowledge',
       'read_knowledge_file',
+      'list_knowledge_folders',
       'view_knowledge_image',
       'read_chat_attachment',
       'list_skills',
@@ -444,6 +446,14 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(move.safeParse({ item: ITEM, parent: null, before: DOC, summary: 'S' }).success).toBe(false)
     expect(move.safeParse({ feature: 'checkout', parent: null, summary: 'S' }).success).toBe(false)
     expect(move.safeParse({ parent: null, summary: 'S' }).success).toBe(false)
+    // KB-2: a knowledge file or folder into a knowledge folder (by id), or out of every folder; never before or after
+    expect(move.safeParse({ knowledgeFile: DOC, parent: DOC, summary: 'S' }).success).toBe(true)
+    expect(move.safeParse({ knowledgeFolder: DOC, parent: null, summary: 'S' }).success).toBe(true)
+    expect(move.safeParse({ knowledgeFile: DOC, parent: 'Interviews', summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ knowledgeFile: DOC, knowledgeFolder: DOC, parent: null, summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ knowledgeFile: DOC, item: ITEM, parent: null, summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ knowledgeFolder: DOC, parent: null, before: DOC, summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ knowledgeFile: 'notes.md', parent: null, summary: 'S' }).success).toBe(false)
     const del = SPECS_MCP_TOOLS.propose_delete.input
     expect(del.safeParse({ summary: 'S' }).success).toBe(false)
     expect(del.safeParse({ spec: 'sign-in', comment: DOC, summary: 'S' }).success).toBe(false)

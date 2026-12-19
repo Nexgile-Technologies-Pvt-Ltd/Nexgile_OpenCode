@@ -81,6 +81,7 @@ describe('bun run db:migrate', () => {
       'jobs',
       'knowledge_chunks',
       'knowledge_files',
+      'knowledge_folders',
       'knowledge_links',
       'knowledge_versions',
       'legal_acceptances',

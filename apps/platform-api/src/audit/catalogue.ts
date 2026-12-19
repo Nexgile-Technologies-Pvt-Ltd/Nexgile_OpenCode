@@ -2295,6 +2295,37 @@ export const AUDIT_ACTIONS = {
     description: "KB-3: a note's text became a document of the Specs editor (`document_id`), at New note, or (`migrated`) the first time a note written before KB-3 was opened, its text unchanged. Never its name or text.",
     sample: { project_id: null, document_id: '01a2273d-97a2-7000-9e62-918f72541c91', migrated: true, size_bytes: 2_048 },
   },
+  // KB-2: folders of a project's knowledge or of the organisation's own (ids only, never a folder's or a file's name).
+  'specs.knowledge.folder_created': {
+    targetType: 'knowledge_folder',
+    details: z.strictObject({ project_id: Uuid.nullable(), parent_id: Uuid.nullable() }),
+    description: "KB-2: a knowledge folder was made in a project (or in the organisation's own knowledge when `project_id` is null), under `parent_id` or at the top. Its name is not recorded.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', parent_id: null },
+  },
+  'specs.knowledge.folder_renamed': {
+    targetType: 'knowledge_folder',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'KB-2: a knowledge folder was renamed (neither name is recorded).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.folder_moved': {
+    targetType: 'knowledge_folder',
+    details: z.strictObject({ project_id: Uuid.nullable(), from_parent_id: Uuid.nullable(), to_parent_id: Uuid.nullable() }),
+    description: 'KB-2: a knowledge folder was moved under another folder of the same place, or to the top (null), with what it holds.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_parent_id: null, to_parent_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.knowledge.folder_deleted': {
+    targetType: 'knowledge_folder',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'KB-2: an empty knowledge folder was deleted (a folder that holds files or folders is refused).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.file_filed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), from_folder_id: Uuid.nullable(), to_folder_id: Uuid.nullable() }),
+    description: 'KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_folder_id: null, to_folder_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   'specs.knowledge.link_added': {
     targetType: 'knowledge_link',
     details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),

@@ -40,6 +40,7 @@ import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
+import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
@@ -59,7 +60,7 @@ import { whoamiTool } from './whoami.ts'
 import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn } from './workflow-state.ts'
 
 /**
- * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, AGT-4.2's chat file tool,
+ * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-2's knowledge folders, KB-1's image tool, AGT-4.2's chat file tool,
  * AGT-3.1's two skill tools,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
  * SYNC-1.1's two push tools,
@@ -76,6 +77,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   searchSpecsTool,
   searchKnowledgeTool,
   readKnowledgeFileTool,
+  listKnowledgeFoldersTool,
   viewKnowledgeImageTool,
   readChatAttachmentTool,
   listSkillsTool,

@@ -90,6 +90,41 @@ row-level security keys on it) and a visible "Organisation" project (it would sh
 plan's limit and need members). The hidden project keeps the editor unchanged and puts the rule in one place
 (`apps/platform-api/src/specs/authz.ts`).
 
+## Folders
+
+Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The
+**Folders** list stands beside the files: **All files** shows every file, and a folder shows the files in it. Each file
+in a folder says so on its row ("In Interviews / 2026"), and so do search results.
+
+- **Who does what.** Everyone who sees the files sees their folders. The people who add and delete the files make,
+  rename, move and delete the folders and move files between them: a project's Editors, Admins and Owners; the
+  organisation's Owners and Admins for its own files.
+- **New folder** makes a folder at the top; with a folder chosen, **New folder here** makes one in it. A name is 1 to
+  100 characters, without `/` or `\`, not starting or ending with a space; two folders side by side may not have the
+  same name, whatever its capitals. Folders go at most five levels deep, and a project (or the organisation's own
+  list) holds up to 500 folders. Folders are listed by name.
+- **Moving files.** Drag a file's row onto a folder, or onto **All files** to take it out of its folders; or use
+  **Move…** on the row and choose the folder (the keyboard way). With a folder chosen, **Choose files** and **New note**
+  put the new files in it. A new version of a file stays in the file's folder.
+- **Moving folders.** Drag a folder onto another one, or use **Move…** beside the folder: it moves with everything in
+  it. A folder cannot go into itself or into one of its own folders, nor deeper than five levels.
+- **Deleting.** **Delete** beside a folder deletes it once it is empty. A folder that still holds files or folders is
+  refused: move or delete them first. Deleting a file takes it out of its folder.
+- **Live.** Everyone with the project's Knowledge tab open sees a new folder, a rename and a move within a few
+  seconds. The organisation's Knowledge page looks again every 30 seconds.
+- **The address.** The folder shown is in the page's address (`?folder=<id>`), so a reload, Back and a shared link
+  show it again; a folder that is gone shows All files.
+- **Keyboard.** The folder list is a tree: the arrow keys move between folders (Right opens a folder, Left closes it
+  or goes to the folder above), Home and End go to the first and last, and Enter or Space shows the folder's files.
+- **Agents.** `search_knowledge` and `read_knowledge_file` give the folders a file is in (`folderPath`), and the read
+  tool `list_knowledge_folders` lists a place's folders and which folder each file is in. In **Ask the agent**, the
+  agent can propose a reorganisation with `propose_move`: filing a file in a folder, taking it out, or moving a folder.
+  Each proposal waits for a person, who confirms it in a dialog naming the file or folder; it needs the right to manage
+  the project's knowledge files ([ask-the-agent.md](ask-the-agent.md), [mcp.md](mcp.md#list_knowledge_folders)).
+- **Turned off.** An operator can turn folders off for an organisation (`specs.knowledge_folders`). The folders and the
+  files in them still show, and a file can still be taken out of its folder, but no folder is made, renamed, moved or
+  deleted, and nothing goes into a folder, until it is back on.
+
 ## Previews
 
 **Preview** on a Ready file's row shows the file under the row, without a download (KB-1.3). Everyone who can see
@@ -157,6 +192,10 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
 | Refused: line N looks like a secret (an image) | The image's description holds something shaped like a key or token. | Edit the description: the image is checked again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
+| There are as many folders here as there can be (500) | 500 folders per project, and 500 in the organisation's own list. | Delete an empty folder first. |
+| This folder still holds files or folders | Only an empty folder is deleted. | Move or delete what is in it first. |
+| Folders go at most 5 levels deep | A new folder, or a folder moved, would be the sixth level. | Make it higher up. |
+| Knowledge folders are turned off for now | An operator turned them off (`specs.knowledge_folders`). | Try again later. |
 | Knowledge files are turned off for now | An operator turned them off (`specs.knowledge`). Files can still be listed, downloaded and deleted; agents and searches find nothing; notes in the editor still open, and what is typed in them is indexed when it is back on. | Try again later. |
 
 ## Deleting

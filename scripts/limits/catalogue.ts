@@ -31,6 +31,9 @@ import {
   IDLE_STOP_MINUTES_DEFAULT,
   IDLE_STOP_MINUTES_MAX,
   IDLE_STOP_MINUTES_MIN,
+  KNOWLEDGE_FOLDER_MAX_DEPTH,
+  KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
+  KNOWLEDGE_FOLDERS_PER_PLACE,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
   SUGGESTION_LIMITS,
@@ -918,6 +921,9 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+    { what: 'Knowledge folders (KB-2)', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_FOLDERS_PER_PLACE), window: '—', over: reachedAt('knowledge_folders'), owner: 'KB-2' },
+    { what: 'Levels of knowledge folders, the top one included', key: 'folder', limit: num(KNOWLEDGE_FOLDER_MAX_DEPTH), window: '—', over: '409 `tree_invalid` (`details.reason`: `too_deep`)', owner: 'KB-2' },
+    { what: "A knowledge folder's name", key: 'folder', limit: `${num(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'KB-2' },
   ]
 }
 

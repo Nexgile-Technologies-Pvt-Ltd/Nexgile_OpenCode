@@ -154,8 +154,11 @@ export const ERROR_CODES = {
   /** A project's writing-rules skill can be edited and renamed but not deleted (`details.source`). */
   skill_protected: { status: 409, i18nKey: 'specs.skills.errors.protected' },
   // DOC-2.1: the feature tree.
-  /** A feature cannot go there: `details.reason` `cycle`, `too_deep` (`details.max`) or `not_sibling`. */
+  /** A feature (or KB-2's knowledge folder) cannot go there: `details.reason` `cycle`, `too_deep` (`details.max`) or `not_sibling`. */
   tree_invalid: { status: 409, i18nKey: 'specs.features.errors.treeInvalid' },
+  // KB-2: knowledge folders.
+  /** A knowledge folder still holds files, notes or folders (`details.files`, `details.folders`): empty it first. */
+  folder_not_empty: { status: 409, i18nKey: 'specs.knowledge.folders.errors.notEmpty' },
   /** SSK-3.1: the project has a live copy of this built-in skill already (`details.source`). */
   skill_present: { status: 409, i18nKey: 'specs.skills.errors.present' },
   /** SSK-3.1: the copy holds the version offered, or its team kept it (`details.version`: the shipped one). */

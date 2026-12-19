@@ -46,6 +46,8 @@
  * turn's token lists `SPECS_TEST_AGENT_TOOLS` and nothing else (tools/index.ts).
  * AGT-8 adds `search_web` and `read_web_page` (chat-only: a person's turn reads the web through the project's agent
  * workspace, ADR 0017). They change nothing of the project, so they are reads.
+ * KB-2 adds `list_knowledge_folders` (the knowledge folders and which files are in each), so the chat can propose a
+ * reorganisation with `propose_move`.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -64,6 +66,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'search_specs',
   'search_knowledge',
   'read_knowledge_file',
+  'list_knowledge_folders',
   'view_knowledge_image',
   'read_chat_attachment',
   'list_skills',

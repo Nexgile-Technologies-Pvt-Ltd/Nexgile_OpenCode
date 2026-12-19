@@ -413,6 +413,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of specs.knowledge.document, and knowledge/files.ts createNote (each New note, per organisation and person)',
   },
   {
+    key: 'specs.knowledge_folders',
+    description:
+      "Knowledge folders (KB-2): while off, making, renaming, moving and deleting a folder answer 403 feature_disabled, as do filing a file in a folder (an upload's, a note's or a move's folderId) and the agents' proposals to move knowledge (propose_move answers feature_disabled; applying one answers 403). The folders, the files in them and their folder paths keep showing, and a file can still be taken out of its folder.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: { routes: ['specs.knowledge.org.folders.create', 'specs.knowledge.project.folders.create', 'specs.knowledge.folders.update', 'specs.knowledge.folders.delete'] },
+    enforcedIn: 'the route gate of the four folder changes, knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
+  },
+  {
     key: 'specs.agent_job_tools',
     description:
       "Specs read tools in agent jobs (KB-1.2): while off, Draft and Refine jobs run without the Specs MCP tools, with only the five knowledge passages and the documents in their prompt (as before KB-1.2). specs.mcp off does the same; a job that already runs keeps its tools until it ends (its token lives at most 15 minutes).",

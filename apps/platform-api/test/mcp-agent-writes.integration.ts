@@ -859,6 +859,128 @@ describe('AGT-2.2: the proposal tools', () => {
     expect(await shapes()).toMatchObject({ suggestions: before.suggestions, comments: before.comments })
   })
 
+  test('KB-2: propose_move of a knowledge file into a folder or out of it, and of a folder; what cannot hold now is refused and stores nothing; the kill switch', async () => {
+    const tag = Date.now().toString(36)
+    const folder = async (projectId: string | null, name: string, parentId: string | null = null, org = A) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into knowledge_folders (id, org_id, project_id, parent_id, name) values (${id}, ${org}, ${projectId}, ${parentId}, ${name})`
+      return id
+    }
+    const file = async (projectId: string | null, name: string, folderId: string | null = null, org = A) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, folder_id) values (${id}, ${org}, ${projectId}, ${name}, 'note', 'ready', ${folderId})`
+      return id
+    }
+    const interviews = await folder(f.project.id, `Interviews ${tag}`)
+    const y2026 = await folder(f.project.id, `2026 ${tag}`, interviews)
+    const archive = await folder(f.project.id, `Archive ${tag}`)
+    const ann = await file(f.project.id, `ann-${tag}.md`)
+    const filed = await file(f.project.id, `filed-${tag}.md`, interviews)
+    const elsewhereFolder = await folder(other.projectId, `Elsewhere ${tag}`)
+    const elsewhereFile = await file(other.projectId, `elsewhere-${tag}.md`)
+    const orgFolder = await folder(null, `Org ${tag}`)
+    const orgFile = await file(null, `org-${tag}.md`)
+    const deletedFile = await file(f.project.id, `gone-${tag}.md`)
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${deletedFile}`
+    // a chain four deep under Archive, so that Interviews (two levels) cannot go under its end
+    let deep = archive
+    for (const n of [2, 3, 4]) deep = await folder(f.project.id, `L${n} ${tag}`, deep)
+    const bFolder = await folder(null, `Globex ${tag}`, null, f.orgB.id)
+
+    const turn = await turnOf(f.people.editor)
+    const before = await shapes()
+    await withTurn(turn, async (c) => {
+      // the agent finds the ids with list_knowledge_folders
+      const listed = await call(c, 'list_knowledge_folders', { project: f.project.id })
+      expect(listed.isError ? listed.structuredContent : null).toBeNull()
+      const out = listed.structuredContent as { folders: Array<{ id: string; path: string[] }>; files: Array<{ id: string; folderId: string | null }> }
+      expect(out.folders.find((x) => x.id === y2026)?.path).toEqual([`Interviews ${tag}`, `2026 ${tag}`])
+      expect(out.files.find((x) => x.id === filed)?.folderId).toBe(interviews)
+      expect(out.files.map((x) => x.id)).not.toContain(deletedFile)
+
+      for (const args of [
+        { knowledgeFile: ann, parent: interviews, summary: 'Ann is an interview' },
+        { knowledgeFile: filed, parent: null, summary: 'Out of its folder' },
+        { knowledgeFolder: y2026, parent: null, summary: '2026 on its own' },
+        { knowledgeFolder: interviews, parent: archive, summary: 'Archive the interviews' },
+      ]) {
+        const res = await call(c, 'propose_move', args)
+        expect({ args, error: res.isError ? res.structuredContent : null }).toEqual({ args, error: null })
+        expect(res.content.map((x) => x.text ?? '').join('')).toContain('confirm it in a dialog')
+      }
+      const refused: Array<[Record<string, unknown>, string, RegExp?]> = [
+        // already there
+        [{ knowledgeFile: filed, parent: interviews, summary: 's' }, 'invalid_input', /already; nothing would move/],
+        [{ knowledgeFile: ann, parent: null, summary: 's' }, 'invalid_input', /in no folder already/],
+        [{ knowledgeFolder: y2026, parent: interviews, summary: 's' }, 'invalid_input', /already/],
+        // into itself, into one of its own, past five levels
+        [{ knowledgeFolder: interviews, parent: interviews, summary: 's' }, 'invalid_input', /cannot go into itself/],
+        [{ knowledgeFolder: interviews, parent: y2026, summary: 's' }, 'invalid_input', /cannot go into itself/],
+        [{ knowledgeFolder: interviews, parent: deep, summary: 's' }, 'invalid_input', /more than 5 levels/],
+        // another project's, the organisation's own, another organisation's, a deleted file, one that is not there
+        [{ knowledgeFile: elsewhereFile, parent: null, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: ann, parent: elsewhereFolder, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: orgFile, parent: null, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: ann, parent: orgFolder, summary: 's' }, 'not_found'],
+        [{ knowledgeFolder: bFolder, parent: null, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: deletedFile, parent: interviews, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: Bun.randomUUIDv7(), parent: null, summary: 's' }, 'not_found'],
+        // a folder is not a file, nor a file a folder
+        [{ knowledgeFile: interviews, parent: null, summary: 's' }, 'not_found'],
+        [{ knowledgeFile: ann, parent: filed, summary: 's' }, 'not_found'],
+        // exactly one target; before and after go with a feature only; a parent is an id
+        [{ knowledgeFile: ann, knowledgeFolder: interviews, parent: null, summary: 's' }, 'invalid_input'],
+        [{ knowledgeFile: ann, item: items.keys[0]!, parent: null, summary: 's' }, 'invalid_input'],
+        [{ knowledgeFile: ann, parent: interviews, before: archive, summary: 's' }, 'invalid_input'],
+        [{ knowledgeFile: ann, parent: 'Interviews', summary: 's' }, 'invalid_input'],
+      ]
+      for (const [args, code, message] of refused) {
+        const res = await call(c, 'propose_move', args)
+        expect({ args, code: codeOf(res) }).toEqual({ args, code })
+        if (message) expect(messageOf(res)).toMatch(message)
+      }
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => p.kind)).toEqual(['move', 'move', 'move', 'move'])
+    expect(stored[0]).toMatchObject({ target: { type: 'knowledge_file', id: ann, label: `ann-${tag}.md` }, to: { type: 'knowledge_folder', id: interviews, label: `Interviews ${tag}` } })
+    expect(stored[1]).toMatchObject({ target: { type: 'knowledge_file', id: filed }, to: null })
+    expect(stored[2]).toMatchObject({ target: { type: 'knowledge_folder', id: y2026, label: `2026 ${tag}` }, to: null })
+    expect(stored[3]).toMatchObject({ target: { type: 'knowledge_folder', id: interviews }, to: { type: 'knowledge_folder', id: archive } })
+    // nothing moved: a proposal waits for the person
+    const at = async () => (await w.t.admin`select id, folder_id as f from knowledge_files where id in (${ann}, ${filed}) order by id`) as Array<{ id: string; f: string | null }>
+    expect(Object.fromEntries((await at()).map((r) => [r.id, r.f]))).toEqual({ [ann]: null, [filed]: interviews })
+    expect(((await w.t.admin`select parent_id as p from knowledge_folders where id = ${y2026}`) as Array<{ p: string | null }>)[0]!.p).toBe(interviews)
+    expect(await shapes()).toMatchObject({ suggestions: before.suggestions, comments: before.comments, notes: before.notes })
+
+    // a Viewer and a Commenter may not manage the project's knowledge: forbidden, nothing stored
+    for (const who of [f.people.viewer, f.people.commenter]) {
+      const theirs = await turnOf(who)
+      await withTurn(theirs, async (c) => {
+        expect(codeOf(await call(c, 'propose_move', { knowledgeFile: ann, parent: interviews, summary: 's' }))).toBe('forbidden')
+        // they still read the folders
+        expect((await call(c, 'list_knowledge_folders', { project: f.project.id })).isError).toBeFalsy()
+      })
+      expect(await proposalsOf(theirs.messageId)).toEqual([])
+    }
+
+    // the kill switch: feature_disabled, nothing stored; the folders still list
+    await setFlag('specs.knowledge_folders', { enabled: false })
+    try {
+      const off = await turnOf(f.people.editor)
+      await withTurn(off, async (c) => {
+        const res = await call(c, 'propose_move', { knowledgeFile: ann, parent: interviews, summary: 's' })
+        expect(codeOf(res)).toBe('feature_disabled')
+        expect((res.structuredContent as { details?: unknown }).details).toEqual({ flag: 'specs.knowledge_folders' })
+        expect((await call(c, 'list_knowledge_folders', { project: f.project.id })).isError).toBeFalsy()
+        // a work item still moves
+        expect(codeOf(await call(c, 'propose_move', { item: items.keys[1]!, parent: null, summary: 's' }))).toBeNull()
+      })
+      expect((await proposalsOf(off.messageId)).map((p) => p.target.type)).toEqual(['work_item'])
+    } finally {
+      await setFlag('specs.knowledge_folders', null)
+    }
+  })
+
   test('a requestId retried in the turn stores the proposal once; 30 proposals an answer, then limit_reached', async () => {
     const turn = await turnOf(f.people.owner)
     await withTurn(turn, async (c) => {

@@ -309,6 +309,13 @@
  * `specs.agent_web_search` flag, the `web` citation kind, and the `search_web` and `read_web_page` MCP tools), which
  * the AI settings page and the answer's web chips use, add 578 bytes minified and 101 gzip (388,137 and 91,146 on
  * Linux before them, with AGT-7; 388,715 and 91,247 with them). They fit in 380 KB and 90 KB, so the budget stays.
+ *
+ * KB-2 (2026-12-19): knowledge folders (`KnowledgeFolder` and its bodies, the six folder routes, the files' `folderId`
+ * and the hits' `folderPath`, the `specs.knowledge_folders` flag, `folder_not_empty`, the knowledge targets of the
+ * chat's proposals and `list_knowledge_folders`'s input and output), which the Knowledge page's folders and the chat's
+ * move proposals read, add 2,871 bytes minified and 447 gzip (measured on AGT-7: 388,137 and 91,146 before them,
+ * 391,008 and 91,593 with them): 391,623 and 91,722 on Linux with them after AGT-8 and GRN-3.1, past 380 KB by 2,503
+ * bytes. The budget is now 383 KB minified; 90 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -324,7 +331,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 380 * 1024, gzipBytes: 90 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 383 * 1024, gzipBytes: 90 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

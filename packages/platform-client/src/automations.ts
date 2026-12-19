@@ -328,6 +328,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'search_specs',
   'search_knowledge',
   'read_knowledge_file',
+  'list_knowledge_folders',
   'view_knowledge_image',
   'read_chat_attachment',
   'list_skills',
