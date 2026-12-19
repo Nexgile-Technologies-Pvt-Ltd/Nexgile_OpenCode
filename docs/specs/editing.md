@@ -73,6 +73,31 @@ the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not starte
   with a **Use next free id** button that renumbers it. Nobody else's text changes.
 - `_Requirements: 1.2_`-style lines under a task show as chips; Enter on a selected chip edits it.
 
+### Highlights
+
+Select text and press Ctrl+Shift+H (Cmd+Shift+H on macOS) to highlight it, or type `==text==`; the same keys on
+highlighted text remove the highlight. The Markdown holds it as `==text==` (as Obsidian and many Markdown tools write
+it), so it comes back highlighted from an export, a version restore or a repository import, and other Markdown readers
+show the text with its `==` marks. Only a run of exactly two `=` that touches the text counts: `a == b` and `x === y`
+stay as written.
+
+### Smart paste and paste without formatting
+
+In Editing (EDT-5):
+
+- **Markdown pasted as plain text** (from a text editor, a terminal or a raw file) becomes formatted text: headings,
+  lists, task lines, quotes, fenced code, bold, italics, code, links and highlights. A table is kept as Markdown in a
+  monospace box, as tables in documents are. Plain text without Markdown pastes as before.
+- **Code copied from a code editor** becomes a fenced code block, with its language when the editor names it (VS
+  Code does; JetBrains IDEs copy a monospace block, which becomes a block without one). One line of code becomes inline
+  code. Markdown copied from VS Code is pasted as Markdown, not as a code block.
+- **Ctrl+Shift+V** (Cmd+Shift+V on macOS) pastes the clipboard as plain text: nothing is read as Markdown, code or
+  formatting, and `## text` stays those characters. Where the browser does not paste on that key itself (Chrome on
+  macOS), the editor reads the clipboard's text, and the browser may ask once to allow it.
+- Text copied from a web page or another document keeps the formatting the browser gives it, as before.
+- In a code block, raw block or front matter a paste is always the code's text, and in Suggesting a paste is suggested
+  text ([suggestions.md](suggestions.md)), never new blocks.
+
 ### Pasting and limits
 
 A paste adds at most 256 KB, and a document holds at most 512 KB of Markdown; a larger paste is refused with "That

@@ -20,6 +20,7 @@ sources and builds the package for the browser).
 | `serializeSpecDoc(doc, meta?)` | `codec.ts` | The editor's JSON or a ProseMirror node back to Markdown; without `meta`, the line ending and final newline are read from the blocks (a document that went through the CRDT has no other record of them) |
 | `roundTrip(markdown, kind)` | `codec.ts` | Parse and serialize |
 | `splitSpecBlocks(markdown, kind?)` | `codec.ts` | The top-level blocks byte for byte, each with the text after it; joined they equal the input (SPC-06, SPC-14) |
+| `blocksOfPastedMarkdown(markdown)` | `paste.ts` | Markdown pasted as plain text as the editor's blocks, without sources, front matter or unsafe links (EDT-5's smart paste) |
 | `isSafeHref(href)`, `isSafeImageSrc(src)` | `links.ts` | The one rule for links and images: links open only for `http:`, `https:`, `mailto:` and relative references; images load only from `https:` and this project's attachments (SPC-17) |
 | `readSpecTasks(doc)`; `setTaskState`, `setTaskMeta`, `insertTask`, `removeTask` | `tasks.ts` | The tasks of a document's task lists as both `tasks.md` readers read them, and the edits that change one task (SPC-10, SPC-13); see [Tasks](#tasks) |
 | `yjsAdapter`, `SPEC_COLLAB_FIELD`, `SpecAnchor` | `collab/adapter.ts` | A spec document as a Yjs document: Markdown in and out, server-side edits, comment anchors and the check of incoming updates (SPC-02 to SPC-05, SPC-10, SPC-13); see [Collaboration](#collaboration-the-d5-adapter) |
@@ -48,6 +49,8 @@ back as written. The spec nodes:
 | `image` (inline) | `src`, `alt`, `title` | an exclamation mark, then `[alt](src "title")` |
 | `link` mark | `href` (as written), `title` | `[text](href "title")` |
 | `bold`, `italic` marks | `delim` (`**`/`__`, `_`/`*`) | as written; new ones `**` and `_` |
+| `strike` mark | | `~~text~~` |
+| `highlight` mark (EDT-5) | | `==text==`: like `~~`, a run of exactly two `=` that flanks the text; drawn as `<mark>`, Mod+Shift+H toggles it |
 | `hardBreak` | `marker` (a backslash or two spaces) | as written |
 | `bulletList`, `orderedList` | `marker`; `start`, `delimiter` (`.` or `)`); `tight` | as written |
 | `listItem` | `number`: the number an ordered list's item was written with (null in a bullet list) | `3.` |

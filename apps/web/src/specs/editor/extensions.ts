@@ -15,6 +15,9 @@
  *   and base64 images of pasted HTML are uploaded as attachments of the document (`attachments/image-uploads.ts`) and
  *   images are drawn by `attachments/image-view.ts` (an attachment loads only once it is known to be this project's);
  *   without it, dropped files are ignored.
+ * - Smart paste (EDT-5, `smart-paste.ts`): plain text that is Markdown becomes the blocks it describes, code copied from
+ *   an editor becomes a fenced block, and Ctrl+Shift+V (Cmd+Shift+V) pastes plain text; highlights (`==text==`) are
+ *   SPC-15's `highlight` mark, toggled with Mod+Shift+H.
  * - Front matter of product and steering documents changes only through the Front matter panel (SPC-08 step 3,
  *   `product-docs/front-matter-guard.ts`): a local edit that would change it is refused (`onRefused('frontMatter')`).
  * - Collaboration on SPC-15's `SPEC_COLLAB_FIELD` with the CRDT's undo (each person undoes only their own changes) and
@@ -52,6 +55,7 @@ import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
 import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
 import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
+import { smartPastePlugin } from './smart-paste'
 
 export interface SpecEditorSetup {
   kind: SpecDocumentKind
@@ -370,6 +374,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         pasteGuardPlugin(setup.onRefused, documentByteLimit(setup.kind), setup.attachments !== undefined),
         // after the guard: a paste too large is refused before any image of it is uploaded
         ...(setup.attachments ? [imageUploadsPlugin({ ...setup.attachments, t: setup.t, ...(setup.attachments.onMessage ? { onMessage: setup.attachments.onMessage } : {}) })] : []),
+        // EDT-5: Markdown and code pasted from an editor, and Ctrl+Shift+V; after the guard and the image uploads
+        smartPastePlugin(),
         editableMirrorPlugin(),
         ownBlockCaretPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),

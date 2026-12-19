@@ -27,6 +27,8 @@ export const N = {
   bold: 'bold',
   italic: 'italic',
   strike: 'strike',
+  /** EDT-5: a text highlight, written `==text==`. */
+  highlight: 'highlight',
   code: 'code',
   suggestionInsert: 'suggestionInsert',
   suggestionDelete: 'suggestionDelete',
@@ -41,7 +43,7 @@ export interface MarkJSON {
 }
 
 /** Marks from the outermost to the innermost when written: `[**_x_**](u)`. Suggestion marks are never written. */
-export const MARK_ORDER: readonly string[] = [N.link, N.bold, N.italic, N.strike, N.code, N.suggestionInsert, N.suggestionDelete]
+export const MARK_ORDER: readonly string[] = [N.link, N.bold, N.italic, N.strike, N.highlight, N.code, N.suggestionInsert, N.suggestionDelete]
 
 /**
  * The attributes that keep a node's Markdown as it was written (the lossless rule, README):
@@ -123,6 +125,7 @@ export const MARK_ATTRS: Record<string, Record<string, unknown>> = {
   [N.bold]: { delim: '**' },
   [N.italic]: { delim: '_' },
   [N.strike]: {},
+  [N.highlight]: {},
   [N.code]: {},
   [N.suggestionInsert]: { suggestionId: null },
   [N.suggestionDelete]: { suggestionId: null },

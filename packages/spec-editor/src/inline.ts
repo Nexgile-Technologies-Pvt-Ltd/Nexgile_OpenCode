@@ -1,5 +1,5 @@
 /**
- * Inline Markdown: text with emphasis, strong, strike, code spans, links, images and line breaks, read
+ * Inline Markdown: text with emphasis, strong, strike, highlights (`==text==`, EDT-5), code spans, links, images and line breaks, read
  * into the editor's inline JSON and written back. Runs on one block's text at a time and in time
  * linear in its length: code spans are matched through per-length queues, brackets through one stack,
  * emphasis through per-character delimiter stacks, and every look-ahead draws on one budget, so hostile
@@ -332,12 +332,13 @@ class InlineParser {
         i++
         continue
       }
-      if (ch === '*' || ch === '_' || ch === '~') {
+      if (ch === '*' || ch === '_' || ch === '~' || ch === '=') {
         let j = i
         while (j < end && s[j] === ch) j++
         const count = j - i
         flush()
-        if (ch === '~' && count !== 2) {
+        // Strike (`~~`) and highlight (`==`) take a run of exactly two; any other run is text.
+        if ((ch === '~' || ch === '=') && count !== 2) {
           buf += s.slice(i, j)
           i = j
           continue
@@ -425,7 +426,7 @@ function processEmphasis(tokens: Token[]): InlineTree[] {
         let found = -1
         for (let k = stack.length - 1; k >= 0 && stack[k]!.seq > bottom; k--) {
           const o = stack[k]!.token as Delim
-          if (d.ch !== '~' && (o.canClose || d.canOpen) && (o.orig + d.orig) % 3 === 0 && !(o.orig % 3 === 0 && d.orig % 3 === 0)) continue
+          if (!pairedOnly(d.ch) && (o.canClose || d.canOpen) && (o.orig + d.orig) % 3 === 0 && !(o.orig % 3 === 0 && d.orig % 3 === 0)) continue
           found = k
           break
         }
@@ -442,13 +443,13 @@ function processEmphasis(tokens: Token[]): InlineTree[] {
           if (ch === d.ch) continue
           while (other.length && other[other.length - 1]!.seq > openerCell.seq) toText(other.pop()!)
         }
-        const use = d.ch === '~' ? 2 : o.count >= 2 && d.count >= 2 ? 2 : 1
+        const use = pairedOnly(d.ch) ? 2 : o.count >= 2 && d.count >= 2 ? 2 : 1
         o.count -= use
         d.count -= use
         const children: InlineTree[] = []
         for (let c = openerCell.next; c && c !== cell; c = c.next) children.push(...treeOf(c.token))
-        const type = d.ch === '~' ? N.strike : use === 2 ? N.bold : N.italic
-        const mark: MarkJSON = d.ch === '~' ? { type } : { type, attrs: { delim: d.ch.repeat(use) } }
+        const type = d.ch === '~' ? N.strike : d.ch === '=' ? N.highlight : use === 2 ? N.bold : N.italic
+        const mark: MarkJSON = pairedOnly(d.ch) ? { type } : { type, attrs: { delim: d.ch.repeat(use) } }
         const wrapped: Cell = { token: { kind: 'node', node: { kind: 'mark', mark, children } }, prev: openerCell, next: cell, seq: -1 }
         openerCell.next = wrapped
         cell.prev = wrapped
@@ -473,6 +474,11 @@ function processEmphasis(tokens: Token[]): InlineTree[] {
   const out: InlineTree[] = []
   for (let c = head as Cell | null; c; c = c.next) out.push(...treeOf(c.token))
   return out
+}
+
+/** Delimiters that open and close only in pairs of two (`~~` strike, `==` highlight): CommonMark's rule of 3 does not apply. */
+function pairedOnly(ch: string): boolean {
+  return ch === '~' || ch === '='
 }
 
 function treeOf(token: Token): InlineTree[] {
@@ -586,11 +592,12 @@ const MARK_DELIMS: Record<string, (mark: MarkJSON) => [string, string]> = {
     return [d, d]
   },
   [N.strike]: () => ['~~', '~~'],
+  [N.highlight]: () => ['==', '=='],
 }
 
 function escapeText(text: string, all: boolean): string {
   if (!all) return text
-  return text.replace(/[\\`*_~[\]]|!(?=\[)/g, (ch) => '\\' + ch)
+  return text.replace(/[\\`*_~=[\]]|!(?=\[)/g, (ch) => '\\' + ch)
 }
 
 /** A code span: the shortest backtick run the text does not hold (a run of three or more at the start of a line would read as a fence). */

@@ -1,0 +1,280 @@
+/**
+ * EDT-5's paste transforms (`smart-paste.ts`): what counts as Markdown and as code, the slices they make, and what a
+ * paste of each leaves in the document's Markdown, applied as ProseMirror applies a paste (`replaceSelection`). The
+ * plugin's event handling (Ctrl+Shift+V, Suggesting, code blocks) runs on a fake view; the browser test pastes for real.
+ */
+import { describe, expect, test } from 'bun:test'
+import { N, parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
+import { Fragment, Slice } from '@tiptap/pm/model'
+import { EditorState, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
+import { codeFromClipboard, codeOfHtml, fenceLanguage, looksLikeMarkdown, markdownSlice, smartPastePlugin, smartPasteSlice, type ClipboardLike } from '../smart-paste'
+
+const schema = specSchema('design')
+
+function clipboard(data: Record<string, string>): ClipboardLike {
+  return { types: Object.keys(data), getData: type => data[type] ?? '' }
+}
+
+/** A document of `markdown` with the caret at `at` (a function of the document, for positions past its start). */
+function stateOf(markdown: string, at: number | ((state: EditorState) => number)): EditorState {
+  const doc = schema.nodeFromJSON(parseSpecMarkdown(markdown, 'design').doc)
+  const state = EditorState.create({ schema, doc })
+  const pos = typeof at === 'number' ? at : at(state)
+  return state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos)))
+}
+
+/** The Markdown after pasting `data` into `markdown` at `at` (the default paste when the smart paste leaves it). */
+function pasted(markdown: string, at: number | ((state: EditorState) => number), data: Record<string, string>): string | null {
+  const state = stateOf(markdown, at)
+  const slice = smartPasteSlice(clipboard(data), schema)
+  if (!slice) return null
+  return serializeSpecDoc(state.apply(state.tr.replaceSelection(slice)).doc)
+}
+
+const VSCODE_HTML = '<meta charset="utf-8"><div style="color: #d4d4d4;background-color: #1e1e1e;font-family: Consolas, \'Courier New\', monospace;font-weight: normal;font-size: 14px;line-height: 19px;white-space: pre;"><div><span style="color: #569cd6;">const</span><span> limit = </span><span style="color: #b5cea8;">100</span></div><div><span>export</span><span> {}</span></div></div>'
+const vscode = (text: string, mode: string) => ({ 'text/plain': text, 'text/html': VSCODE_HTML, 'vscode-editor-data': JSON.stringify({ version: 1, isFromEmptySelection: false, multicursorText: null, mode }) })
+
+describe('looksLikeMarkdown', () => {
+  test('block syntax at the start of a line: headings, lists, task lines, quotes, fences, tables', () => {
+    for (const text of ['# Title', 'intro\n## Part', '- one\n- two', '* one', '+ one', '1. first', '2) second', '- [ ] 1. Task', '> quoted', '```\ncode\n```', '~~~', '| a | b |\n| --- | --- |\n| 1 | 2 |', '   - indented three']) {
+      expect(looksLikeMarkdown(text)).toBe(true)
+    }
+  })
+
+  test('inline syntax that plain text rarely holds: bold, italics, code, links, highlights, strike', () => {
+    for (const text of ['some **bold** text', 'run `bun test`', 'see [docs](https://x.test)', 'a ==marked== word', '~~old~~ new', '__strong__', 'an *italic* word', 'an _italic_ word', '(_aside_)']) expect(looksLikeMarkdown(text)).toBe(true)
+  })
+
+  test('ordinary text is not Markdown: sentences, snake_case, sums, prices, hashtags, one star', () => {
+    for (const text of ['', '   ', 'Just a sentence.', 'Line one\nLine two', 'use snake_case_names here', 'a * b * c', '2 + 2 = 4', 'Costs $5 - $10', '#hashtag', '    four spaces in', 'x == y', '1.5 KB', '-1 degrees', '** not bold **', 'file_name_here.ts', '2*3*4', 'a_b']) {
+      expect(looksLikeMarkdown(text)).toBe(false)
+    }
+  })
+})
+
+describe('Markdown pasted as plain text', () => {
+  test('a Markdown list gives a list, in an empty document and after a paragraph', () => {
+    expect(pasted('\n', 1, { 'text/plain': '- one\n- two\n' })).toBe('- one\n- two\n')
+    expect(pasted('Intro\n', s => s.doc.firstChild!.nodeSize - 1, { 'text/plain': '- one\n- two' })).toBe('Intro\n\n- one\n- two\n')
+  })
+
+  test('headings, an ordered list, a fence, a quote and a table become their blocks', () => {
+    const text = '## Limits\n\n1. first\n2. second\n\n```ts\nconst a = 1\n```\n\n> note\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n'
+    expect(pasted('\n', 1, { 'text/plain': text })).toBe(text)
+  })
+
+  test('one paragraph of inline Markdown joins the paragraph the caret is in', () => {
+    expect(pasted('abcd\n', 3, { 'text/plain': 'with **bold**, `code` and ==marked==' })).toBe('abwith **bold**, `code` and ==marked==cd\n')
+  })
+
+  test('blocks pasted mid-paragraph split it: its start, the blocks, its end', () => {
+    expect(pasted('abcd\n', 3, { 'text/plain': '# Title\n\nbody' })).toBe('ab\n\n# Title\n\nbodycd\n')
+    expect(pasted('abcd\n', 3, { 'text/plain': '```\nx\n```' })).toBe('ab\n\n```\nx\n```\n\ncd\n')
+  })
+
+  test('task lines pasted into a tasks document are tasks', () => {
+    const tasks = specSchema('tasks')
+    const slice = markdownSlice('- [ ] 1. Build it\n- [x] 2. Ship it', tasks)!
+    expect(slice.content.firstChild?.type.name).toBe(N.specTaskList)
+    expect(slice.content.firstChild?.childCount).toBe(2)
+  })
+
+  test('CRLF text reads as LF text', () => {
+    expect(pasted('\n', 1, { 'text/plain': '- one\r\n- two\r\n' })).toBe('- one\n- two\n')
+  })
+
+  test('text that is not Markdown, and HTML from a page, are left to the editor’s own paste', () => {
+    expect(smartPasteSlice(clipboard({ 'text/plain': 'Just a sentence.\nAnother one.' }), schema)).toBeNull()
+    expect(smartPasteSlice(clipboard({ 'text/plain': '- one', 'text/html': '<ul><li>one</li></ul>' }), schema)).toBeNull()
+  })
+
+  test('a link with an unsafe href is pasted as its text', () => {
+    expect(pasted('\n', 1, { 'text/plain': '- [bad](javascript:alert(1)) and [good](https://x.test)' })).toBe('- bad and [good](https://x.test)\n')
+  })
+
+  test('Markdown over the codec’s limit gives no slice (the size guard refuses the paste before)', () => {
+    expect(markdownSlice('- a\n'.repeat(200_000), schema)).toBeNull()
+  })
+})
+
+describe('code copied from an editor', () => {
+  test('VS Code: a fenced block with its language', () => {
+    expect(pasted('\n', 1, vscode('const limit = 100\nexport {}\n', 'typescript'))).toBe('```typescript\nconst limit = 100\nexport {}\n```\n')
+    expect(pasted('\n', 1, vscode('<X />\n<Y />', 'typescriptreact'))).toBe('```tsx\n<X />\n<Y />\n```\n')
+  })
+
+  test('VS Code’s plaintext, or a language the fence cannot hold, gives a fence without one', () => {
+    expect(pasted('\n', 1, vscode('a\nb', 'plaintext'))).toBe('```\na\nb\n```\n')
+    expect(pasted('\n', 1, vscode('a\nb', 'x`y'))).toBe('```\na\nb\n```\n')
+    expect(pasted('\n', 1, { 'text/plain': 'a\nb', 'vscode-editor-data': '{not json' })).toBe('```\na\nb\n```\n')
+  })
+
+  test('one line of code is inline code in the paragraph', () => {
+    expect(pasted('Use  here\n', 5, vscode('rateLimit', 'typescript'))).toBe('Use `rateLimit` here\n')
+  })
+
+  test('code holding a fence gets a longer fence; CRLF becomes LF', () => {
+    expect(pasted('\n', 1, vscode('```\ninner\n```', 'markdown2'))).toBe('````markdown2\n```\ninner\n```\n````\n')
+    expect(pasted('\n', 1, vscode('a\r\nb\r\n', 'python'))).toBe('```python\na\nb\n```\n')
+  })
+
+  test('Markdown copied from VS Code is read as Markdown, not shown as code', () => {
+    expect(pasted('\n', 1, vscode('# Title\n\n- one\n', 'markdown'))).toBe('# Title\n\n- one\n')
+  })
+
+  test('code from a code block mid-paragraph splits the paragraph', () => {
+    expect(pasted('abcd\n', 3, vscode('x\ny', 'go'))).toBe('ab\n\n```go\nx\ny\n```\n\ncd\n')
+  })
+
+  test('HTML whose one root is a <pre> or a monospace element (JetBrains, VS Code without its data)', () => {
+    expect(codeOfHtml('<html><body><!--StartFragment--><pre style="font-family:\'JetBrains Mono\',monospace;">x\ny</pre><!--EndFragment--></body></html>')).toEqual({ language: '' })
+    expect(codeOfHtml(VSCODE_HTML)).toEqual({ language: '' })
+    expect(codeOfHtml('<pre><code class="language-rust">fn main() {}</code></pre>')).toEqual({ language: 'rust' })
+    expect(pasted('\n', 1, { 'text/plain': 'x\ny', 'text/html': '<pre>x\ny</pre>' })).toBe('```\nx\ny\n```\n')
+  })
+
+  test('HTML of a page is not code: a paragraph, a <pre> with more after it, a sans-serif root', () => {
+    expect(codeOfHtml('<p>Hello</p>')).toBeNull()
+    expect(codeOfHtml('<pre>x</pre><p>after</p>')).toBeNull()
+    expect(codeOfHtml('<div style="font-family: Inter, sans-serif">text</div>')).toBeNull()
+    expect(codeOfHtml('plain text')).toBeNull()
+    expect(codeOfHtml('<pre><pre>nested</pre></pre>')).toEqual({ language: '' })
+  })
+
+  test('an empty clipboard text is not code', () => {
+    expect(codeFromClipboard(clipboard({ 'text/plain': '  ', 'vscode-editor-data': '{"mode":"ts"}' }))).toBeNull()
+  })
+
+  test('fenceLanguage keeps safe names and maps VS Code’s', () => {
+    expect(fenceLanguage('Python')).toBe('python')
+    expect(fenceLanguage('shellscript')).toBe('sh')
+    expect(fenceLanguage('c++')).toBe('c++')
+    expect(fenceLanguage('a b')).toBe('')
+    expect(fenceLanguage('x'.repeat(40))).toBe('')
+  })
+})
+
+/** A fake view with the plugin, its state and a paste event: what ProseMirror calls. */
+function fakeView(state: EditorState, editable = true) {
+  const dispatched: Transaction[] = []
+  const view = {
+    state,
+    editable,
+    isDestroyed: false,
+    pasted: [] as string[],
+    dispatch(tr: Transaction) {
+      view.state = view.state.apply(tr)
+      dispatched.push(tr)
+    },
+    someProp() {
+      return undefined
+    },
+    pasteText(text: string) {
+      view.pasted.push(text)
+      return true
+    },
+  }
+  return { view, dispatched }
+}
+
+type Props = {
+  handlePaste: (view: EditorView, event: ClipboardEvent, slice?: Slice) => boolean
+  handleDOMEvents: { keydown: (view: EditorView, event: KeyboardEvent) => boolean; keyup: (view: EditorView, event: KeyboardEvent) => boolean; paste: (view: EditorView, event: ClipboardEvent) => boolean }
+}
+const propsOf = (plugin: Plugin) => plugin.props as unknown as Props
+const pasteEvent = (data: Record<string, string>) => ({ clipboardData: { types: Object.keys(data), getData: (type: string) => data[type] ?? '' } }) as unknown as ClipboardEvent
+const key = (init: Partial<KeyboardEvent>) => ({ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, key: '', code: '', ...init }) as KeyboardEvent
+
+describe('the plugin', () => {
+  test('pastes Markdown and code in Editing, and dispatches one paste transaction', () => {
+    const plugin = smartPastePlugin()
+    const { view, dispatched } = fakeView(stateOf('\n', 1))
+    expect(propsOf(plugin).handlePaste(view as unknown as EditorView, pasteEvent({ 'text/plain': '- a\n- b' }))).toBe(true)
+    expect(dispatched).toHaveLength(1)
+    expect(serializeSpecDoc(view.state.doc)).toBe('- a\n- b\n')
+  })
+
+  test('a smart paste is no `uiEvent: paste`, so TipTap’s paste rules do not read an escaped `\\*\\*` as bold', () => {
+    const plugin = smartPastePlugin()
+    const { view, dispatched } = fakeView(stateOf('\n', 1))
+    propsOf(plugin).handlePaste(view as unknown as EditorView, pasteEvent({ 'text/plain': '# Title with \\*\\*stars\\*\\*' }))
+    expect(dispatched[0]!.getMeta('uiEvent')).toBeUndefined()
+    expect(dispatched[0]!.getMeta('paste')).toBe(true)
+    expect(view.state.doc.firstChild?.textContent).toBe('Title with **stars**')
+  })
+
+  test('Ctrl+Shift+V and Cmd+Shift+V paste the text ProseMirror read as it is, never as Markdown or code, without paste rules', () => {
+    const plainText = (text: string) => new Slice(Fragment.from(schema.nodes[N.paragraph]!.create(null, schema.text(text))), 1, 1)
+    for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+      const plugin = smartPastePlugin({ fallbackDelayMs: 1_000_000 })
+      const { view, dispatched } = fakeView(stateOf('\n', 1))
+      propsOf(plugin).handleDOMEvents.keydown(view as unknown as EditorView, key({ key: 'Shift', shiftKey: true }))
+      propsOf(plugin).handleDOMEvents.keydown(view as unknown as EditorView, key({ key: 'V', code: 'KeyV', shiftKey: true, ...modifier }))
+      propsOf(plugin).handleDOMEvents.paste(view as unknown as EditorView, pasteEvent({}))
+      expect(propsOf(plugin).handlePaste(view as unknown as EditorView, pasteEvent({ 'text/plain': '## **x**' }), plainText('## **x**'))).toBe(true)
+      expect(dispatched).toHaveLength(1)
+      expect(dispatched[0]!.getMeta('uiEvent')).toBeUndefined()
+      expect(serializeSpecDoc(view.state.doc)).toBe('\\## \\*\\*x\\*\\*\n')
+      // Shift let go: the next paste is smart again
+      propsOf(plugin).handleDOMEvents.keyup(view as unknown as EditorView, key({ key: 'Shift' }))
+      expect(propsOf(plugin).handlePaste(view as unknown as EditorView, pasteEvent(vscode('a\nb', 'ts')), Slice.empty)).toBe(true)
+      expect(view.state.doc.lastChild?.type.name).toBe(N.specCodeBlock)
+    }
+  })
+
+  test('Shift+Insert is an ordinary paste, as ProseMirror reads it', () => {
+    const plugin = smartPastePlugin()
+    const { view } = fakeView(stateOf('\n', 1))
+    propsOf(plugin).handleDOMEvents.keydown(view as unknown as EditorView, key({ key: 'Insert', shiftKey: true }))
+    expect(propsOf(plugin).handlePaste(view as unknown as EditorView, pasteEvent({ 'text/plain': '# T' }))).toBe(true)
+  })
+
+  test('where the browser does not paste on Cmd+Shift+V, the clipboard’s text goes through the editor’s own paste, as plain text', async () => {
+    const plugin = smartPastePlugin({ fallbackDelayMs: 1, readClipboardText: async () => '# not a heading' })
+    const { view } = fakeView(stateOf('\n', 1))
+    // as ProseMirror's pasteText does: its paste logic with the text only, and an event without clipboard data
+    let handled: boolean | undefined
+    view.pasteText = (text: string) => {
+      view.pasted.push(text)
+      handled = propsOf(plugin).handlePaste(view as unknown as EditorView, { clipboardData: null } as unknown as ClipboardEvent, new Slice(Fragment.from(schema.nodes[N.paragraph]!.create(null, schema.text(text))), 1, 1))
+      return true
+    }
+    propsOf(plugin).handleDOMEvents.keydown(view as unknown as EditorView, key({ key: 'v', code: 'KeyV', shiftKey: true, metaKey: true }))
+    propsOf(plugin).handleDOMEvents.keyup(view as unknown as EditorView, key({ key: 'Shift' }))
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(view.pasted).toEqual(['# not a heading'])
+    expect(handled).toBe(true)
+    expect(serializeSpecDoc(view.state.doc)).toBe('\\# not a heading\n')
+  })
+
+  test('the clipboard is not read when the browser pasted, the editor is read-only, or reading fails', async () => {
+    let reads = 0
+    const read = async () => {
+      reads++
+      return 'x'
+    }
+    const pastedPlugin = smartPastePlugin({ fallbackDelayMs: 1, readClipboardText: read })
+    const one = fakeView(stateOf('\n', 1))
+    propsOf(pastedPlugin).handleDOMEvents.keydown(one.view as unknown as EditorView, key({ key: 'V', shiftKey: true, ctrlKey: true }))
+    propsOf(pastedPlugin).handleDOMEvents.paste(one.view as unknown as EditorView, pasteEvent({}))
+    const readOnlyPlugin = smartPastePlugin({ fallbackDelayMs: 1, readClipboardText: read })
+    const two = fakeView(stateOf('\n', 1), false)
+    propsOf(readOnlyPlugin).handleDOMEvents.keydown(two.view as unknown as EditorView, key({ key: 'V', shiftKey: true, ctrlKey: true }))
+    const failing = smartPastePlugin({ fallbackDelayMs: 1, readClipboardText: () => Promise.reject(new Error('denied')) })
+    const three = fakeView(stateOf('\n', 1))
+    propsOf(failing).handleDOMEvents.keydown(three.view as unknown as EditorView, key({ key: 'V', shiftKey: true, ctrlKey: true }))
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(reads).toBe(0)
+    expect([one.view.pasted, two.view.pasted, three.view.pasted]).toEqual([[], [], []])
+  })
+
+  test('does nothing in a code block, while read-only, or without clipboard data', () => {
+    const plugin = smartPastePlugin()
+    const inCode = fakeView(stateOf('```\ncode\n```\n', 2))
+    expect(propsOf(plugin).handlePaste(inCode.view as unknown as EditorView, pasteEvent({ 'text/plain': '# T' }))).toBe(false)
+    const readOnly = fakeView(stateOf('\n', 1), false)
+    expect(propsOf(plugin).handlePaste(readOnly.view as unknown as EditorView, pasteEvent({ 'text/plain': '# T' }))).toBe(false)
+    expect(propsOf(plugin).handlePaste(readOnly.view as unknown as EditorView, { clipboardData: null } as unknown as ClipboardEvent)).toBe(false)
+  })
+})

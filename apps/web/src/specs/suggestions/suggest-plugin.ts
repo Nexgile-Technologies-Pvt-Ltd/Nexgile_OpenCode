@@ -245,12 +245,13 @@ function lineBreakIn(state: EditorState): string | null {
   return state.selection.$from.parent.type.name === N.paragraph ? '\n' : null
 }
 
-const writerKey = new PluginKey('specSuggestWriter')
+/** Present while Suggesting runs on this editor for a writer (EDT-5's smart paste stays out of the way). */
+export const suggestWriterKey = new PluginKey('specSuggestWriter')
 
 /** The keys and input this mode handles before the editor's own (Enter, Backspace at a block's edge, input rules). */
 function writerPlugin(onRefused: (reason: SuggestRefusal) => void): Plugin {
   return new Plugin({
-    key: writerKey,
+    key: suggestWriterKey,
     props: {
       handleKeyDown(view, event) {
         if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -322,6 +323,6 @@ export function installSuggestWriter(editor: Pick<Editor, 'view' | 'registerPlug
   return () => {
     if (editor.isDestroyed) return
     if (view.props.dispatchTransaction === dispatch) view.setProps({ dispatchTransaction: original })
-    editor.unregisterPlugin(writerKey)
+    editor.unregisterPlugin(suggestWriterKey)
   }
 }

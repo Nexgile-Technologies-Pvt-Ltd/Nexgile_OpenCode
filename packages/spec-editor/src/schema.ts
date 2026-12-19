@@ -5,7 +5,7 @@
  * {@link specEditorExtensions}, so a document one of them accepts the other accepts.
  */
 
-import { type AnyExtension, Extension, getSchema, Mark, mergeAttributes, Node } from '@tiptap/core'
+import { type AnyExtension, Extension, getSchema, Mark, markInputRule, mergeAttributes, Node } from '@tiptap/core'
 import Code from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
@@ -69,6 +69,41 @@ function documentNode(kind: SpecDocumentKind) {
 
 /** Code spans may sit inside bold, italic, strike and links (TipTap's Code excludes every other mark). */
 const SpecCode = Code.extend({ excludes: '' })
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    specHighlight: {
+      /** Highlights the selected text, or removes the highlight (EDT-5). */
+      toggleHighlight: () => ReturnType
+    }
+  }
+}
+
+/**
+ * `==text==` just typed, at the end of the text before the caret: the input rule that highlights it. The text neither
+ * starts nor ends with a space, as the codec reads it (`== two ==` stays text).
+ */
+export const HIGHLIGHT_INPUT = /(?:^|\s)(==([^=\s](?:[^=]*[^=\s])?)==)$/
+
+/**
+ * A text highlight (EDT-5), drawn as `<mark>` and written `==text==` (the inline codec reads `==` like `~~`: a run of
+ * exactly two that flanks the text). Mod+Shift+H toggles it; typing `==text==` makes one.
+ */
+const SpecHighlight = Mark.create({
+  name: N.highlight,
+  excludes: '',
+  parseHTML: () => [{ tag: 'mark' }],
+  renderHTML: ({ HTMLAttributes }) => ['mark', mergeAttributes(HTMLAttributes, { class: 'spec-highlight' }), 0],
+  addCommands() {
+    return { toggleHighlight: () => ({ commands }) => commands.toggleMark(this.name) }
+  },
+  addKeyboardShortcuts() {
+    return { 'Mod-Shift-h': () => this.editor.commands.toggleHighlight() }
+  },
+  addInputRules() {
+    return [markInputRule({ find: HIGHLIGHT_INPUT, type: this.type })]
+  },
+})
 
 /** A link whose href is not safe (`javascript:`, `data:` …) is kept and written back, but drawn as text, never as `<a>`. */
 const SpecLink = Link.extend({
@@ -231,6 +266,8 @@ export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
     RawBlock,
     suggestionMark(N.suggestionInsert, 'ins'),
     suggestionMark(N.suggestionDelete, 'del'),
+    // last of the marks, so the ranks of the marks before it (and the order ProseMirror keeps them in) do not change
+    SpecHighlight,
     SpecAttributes,
   ]
   if (kindHasFrontMatter(kind)) extensions.splice(1, 0, FrontMatter)
