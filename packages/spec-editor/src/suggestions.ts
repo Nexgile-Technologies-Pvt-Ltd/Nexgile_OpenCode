@@ -271,6 +271,24 @@ export interface ProposedSuggestion {
   text?: string
 }
 
+/**
+ * The formatting a replacement takes: the marks of the first inline node of the range, except that a line of
+ * guidance (a paragraph all in italics, replaced whole) gives the replacement its marks without italics: what
+ * replaces it is the section's text, not more guidance (BRN-3.3).
+ */
+function replacementMarks(doc: ProseMirrorNode, from: number, to: number): readonly Mark[] {
+  const marks = marksOfRange(doc, from, to)
+  const $from = doc.resolve(from)
+  const $to = doc.resolve(to)
+  const block = $from.parent
+  if (block.type.name !== N.paragraph || !$from.sameParent($to) || $from.parentOffset !== 0 || $to.parentOffset !== block.content.size) return marks
+  let guidance = block.childCount > 0
+  block.forEach((child) => {
+    if (!child.isText || !child.marks.some((m) => m.type.name === N.italic)) guidance = false
+  })
+  return guidance ? marks.filter((m) => m.type.name !== N.italic) : marks
+}
+
 /** The marks of the first inline node of a range (the text a replacement takes the formatting of). */
 function marksOfRange(doc: ProseMirrorNode, from: number, to: number): readonly Mark[] {
   let marks: readonly Mark[] | null = null
@@ -318,7 +336,7 @@ export function proposeSuggestion(tr: Transaction, input: ProposedSuggestion): v
     const $at = tr.doc.resolve(to)
     if (!$at.parent.inlineContent) throw new SuggestionTargetError('not_text')
     if (!$at.parent.type.allowsMarkType(markTypeOf(schema, 'insert'))) throw new SuggestionTargetError('marks_not_allowed')
-    const base = (kind === 'replace' ? marksOfRange(tr.doc, from, to) : $at.marks()).filter((m) => !isSuggestionMark(m))
+    const base = (kind === 'replace' ? replacementMarks(tr.doc, from, to) : $at.marks()).filter((m) => !isSuggestionMark(m))
     const marks = suggestionMark(schema, 'insert', id).addToSet(base)
     // One text node, line breaks included (a soft line break once accepted): the CRDT keeps marks on text only, so a
     // hard break node would lose its mark and show in the Markdown while the suggestion is pending.

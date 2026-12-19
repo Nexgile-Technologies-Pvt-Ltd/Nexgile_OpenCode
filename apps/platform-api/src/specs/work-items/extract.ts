@@ -1,0 +1,80 @@
+/**
+ * WI-1: work items extracted from a document by the agent (the built-in skill **Extract work items**, `propose_work_items`
+ * with `source`), and the rule that keeps a second extraction from duplicating the first.
+ *
+ * - **The source** is a live document of the chat's project that the person can read: a spec's design (its items go in
+ *   that spec, whose `tasks.md` the sync then gives their lines), a feature document or a system design document (their
+ *   items go in the backlog, or in the spec the proposal names).
+ * - **The duplicate rule:** an item is a duplicate when an item of the project that is not Canceled, and whose Context
+ *   links the source, has the same title, compared without case, accents' composition, or repeated spaces
+ *   (`titleKey`). `propose_work_items` refuses such an item (the agent leaves it out); **Create** leaves out one that
+ *   became a duplicate after the proposal (another tab, another chat) and says so (`applied.duplicates`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { workItemKey } from '@nexgile/platform-client'
+import { documentAccess } from '../authz.ts'
+
+/** The kinds of document items may be extracted from. */
+export const EXTRACT_SOURCE_KINDS = ['design', 'feature', 'system_design'] as const
+
+export interface ExtractSource {
+  id: string
+  kind: (typeof EXTRACT_SOURCE_KINDS)[number]
+  /** The spec of a spec's design; null for a project document. */
+  specId: string | null
+  /** What the proposal card names: a project document's title, or `<spec title>: Design`. */
+  label: string
+}
+
+/** A title as the duplicate rule compares it. */
+export function titleKey(title: string): string {
+  return title.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+/**
+ * The source a proposal names, or why it cannot be one: `missing` (not a live document of the project the person may
+ * read: the caller answers 404), `kind` (a document of another kind).
+ */
+export async function extractSourceOf(tx: OrgTx, userId: string, projectId: string, documentId: string): Promise<ExtractSource | 'missing' | 'kind'> {
+  const rows = await tx.named('specs.work_items.extract_source')<{ id: string; kind: string; specId: string | null; title: string; specTitle: string | null }>`
+    select d.id, d.kind, d.spec_id as "specId", d.title, s.title as "specTitle"
+    from spec_documents d
+    left join specs s on s.id = d.spec_id and s.org_id = d.org_id
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
+  const doc = rows[0]
+  if (!doc || (await documentAccess(tx, { userId }, doc.id)) === 'none') return 'missing'
+  if (!(EXTRACT_SOURCE_KINDS as readonly string[]).includes(doc.kind)) return 'kind'
+  if (doc.kind === 'design' && doc.specId === null) return 'kind'
+  return {
+    id: doc.id,
+    kind: doc.kind as ExtractSource['kind'],
+    specId: doc.specId,
+    label: doc.specId !== null && doc.specTitle !== null ? `${doc.specTitle}: ${doc.title}` : doc.title,
+  }
+}
+
+/**
+ * Holds the document's extraction until the transaction ends, so two Creates of proposals from one document (two chats or
+ * two tabs pressed at once) apply one after the other: the second reads the first's items in `linkedTitles`.
+ */
+export async function lockExtraction(tx: OrgTx, documentId: string): Promise<void> {
+  await tx.named('specs.work_items.extract_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_items_extract:${tx.orgId}:${documentId}`}, 0))`
+}
+
+/** The items of the project, not Canceled, whose Context links the document: by `titleKey`, the first one's key. */
+export async function linkedTitles(tx: OrgTx, projectId: string, documentId: string): Promise<Map<string, string>> {
+  const rows = await tx.named('specs.work_items.extract_linked')<{ title: string; number: number; projectKey: string }>`
+    select w.title, w.number, p.key as "projectKey"
+    from work_item_context_links cl
+    join work_items w on w.id = cl.item_id and w.org_id = cl.org_id
+    join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+    where cl.org_id = ${tx.orgId} and cl.project_id = ${projectId} and cl.kind = 'document' and cl.document_id = ${documentId}
+      and w.status <> 'canceled'
+    order by w.number`
+  const out = new Map<string, string>()
+  for (const r of rows) {
+    const k = titleKey(r.title)
+    if (!out.has(k)) out.set(k, workItemKey(r.projectKey, r.number))
+  }
+  return out
+}

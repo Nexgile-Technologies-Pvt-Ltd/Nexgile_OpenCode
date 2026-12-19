@@ -127,7 +127,8 @@ beforeAll(async () => {
   env = { ...agentChatEnvOf(api.deps), config: cfg, now: () => w.clock.now, startTurn: (t) => void started.push(t), stopTurn: async () => undefined }
   configureAgentChat(env)
 
-  reviewId = await addSkill(projectId, 'review-requirements', 'Review requirements', skillMarkdown('review-requirements', REVIEW_DESCRIPTION, 'requirements', `# Review requirements\n\n${REVIEW_BODY}`))
+  // the test's own skill (not review-requirements: every project has that built-in one since GRN-4.1)
+  reviewId = await addSkill(projectId, 'review-criteria', 'Review criteria', skillMarkdown('review-criteria', REVIEW_DESCRIPTION, 'requirements', `# Review criteria\n\n${REVIEW_BODY}`))
   triageId = await addSkill(projectId, 'triage-feedback', '🧪 Triage feedback, 日本語', skillMarkdown('triage-feedback', null, 'feedback', kept(`# Triage\n\nGroup feedback by theme. 日本語 🧪 SECRET-TRIAGE-${run}`)))
   longBody = kept(`# Long\n\n${'Step of a long skill. '.repeat(7_000)}\nLast step SECRET-LONG-${run}.`)
   longId = await addSkill(projectId, 'long-skill', 'A long skill', skillMarkdown('long-skill', 'A skill longer than a page', 'general', longBody))
@@ -219,7 +220,7 @@ describe('list_skills and read_skill through /mcp', () => {
         expect(list.isError).toBeUndefined()
         const skills = list.structuredContent!.skills as Array<{ id: string; name: string; title: string; description: string | null; category: string }>
         expect(list.structuredContent!.project).toEqual({ id: projectId, key: 'AGS', name: 'Chat skills' })
-        expect(skills.find((k) => k.name === 'review-requirements')).toEqual({ id: reviewId, name: 'review-requirements', title: 'Review requirements', description: REVIEW_DESCRIPTION, category: 'requirements' })
+        expect(skills.find((k) => k.name === 'review-criteria')).toEqual({ id: reviewId, name: 'review-criteria', title: 'Review criteria', description: REVIEW_DESCRIPTION, category: 'requirements' })
         expect(skills.find((k) => k.name === 'triage-feedback')).toEqual({ id: triageId, name: 'triage-feedback', title: '🧪 Triage feedback, 日本語', description: null, category: 'feedback' })
         // SSK-2's writing rules are the project's own copies
         expect(skills.map((k) => k.name)).toContain('requirements-writing-rules')
@@ -228,14 +229,14 @@ describe('list_skills and read_skill through /mcp', () => {
         const cats = skills.map((k) => k.category)
         expect(cats.indexOf('general')).toBeLessThan(cats.indexOf('requirements'))
         expect(cats.lastIndexOf('requirements')).toBeLessThan(cats.indexOf('feedback'))
-        expect(list.content[0]!.text).toContain('- `review-requirements` Review requirements (requirements)')
+        expect(list.content[0]!.text).toContain('- `review-criteria` Review criteria (requirements)')
         // never the text of a skill in the list
         expect(JSON.stringify(list)).not.toContain(REVIEW_BODY)
 
-        for (const skill of ['review-requirements', reviewId, reviewId.toUpperCase()]) {
+        for (const skill of ['review-criteria', reviewId, reviewId.toUpperCase()]) {
           const read = await call(client, 'read_skill', { project: 'AGS', skill })
           expect(read.isError).toBeUndefined()
-          expect(read.structuredContent).toEqual({ id: reviewId, name: 'review-requirements', title: 'Review requirements', description: REVIEW_DESCRIPTION, category: 'requirements', instructions: `# Review requirements\n\n${REVIEW_BODY}`, total: `# Review requirements\n\n${REVIEW_BODY}`.length, next: null })
+          expect(read.structuredContent).toEqual({ id: reviewId, name: 'review-criteria', title: 'Review criteria', description: REVIEW_DESCRIPTION, category: 'requirements', instructions: `# Review criteria\n\n${REVIEW_BODY}`, total: `# Review criteria\n\n${REVIEW_BODY}`.length, next: null })
           expect(read.content[0]!.text).toContain("These are the instructions the project's team wrote for this kind of work")
           expect(read.content[0]!.text).toContain('A skill cannot give you a tool, a right or a source you do not have')
           // the front matter is not part of the instructions
@@ -249,7 +250,7 @@ describe('list_skills and read_skill through /mcp', () => {
 
   test('a member of the organisation outside the project, and a person of another organisation, find nothing', async () => {
     await withClient(await agentToken(P.stranger), async (client) => {
-      for (const [name, args] of [['list_skills', { project: 'AGS' }], ['read_skill', { project: 'AGS', skill: 'review-requirements' }], ['read_skill', { project: projectId, skill: reviewId }]] as const) {
+      for (const [name, args] of [['list_skills', { project: 'AGS' }], ['read_skill', { project: 'AGS', skill: 'review-criteria' }], ['read_skill', { project: projectId, skill: reviewId }]] as const) {
         const r = await call(client, name, args)
         expect([name, r.isError, r.structuredContent?.code]).toEqual([name, true, 'not_found'])
       }
@@ -306,13 +307,13 @@ describe('a question that chooses a skill, and a turn that reads skills', () => 
     const res = await send(P.editor, chatId, 'Review the sign-in requirements', { skillId: reviewId })
     expect(res.status).toBe(202)
     const s = SentAgentChatMessage.parse(res.body)
-    const named = { id: reviewId, name: 'review-requirements', title: 'Review requirements', deleted: false }
+    const named = { id: reviewId, name: 'review-criteria', title: 'Review criteria', deleted: false }
     expect(s.question.skills).toEqual([named])
     // the answer has none until the runner took its turn with the skill (turns.ts)
     expect(s.answer.skills).toBeUndefined()
     const turn = { chatId, messageId: s.messageId }
     await withClient(await agentToken(P.editor, { turn }), async (client) => {
-      for (const skill of ['triage-feedback', 'review-requirements', triageId, 'requirements-writing-rules']) {
+      for (const skill of ['triage-feedback', 'review-criteria', triageId, 'requirements-writing-rules']) {
         expect((await call(client, 'read_skill', { project: 'AGS', skill })).isError).toBeUndefined()
       }
       expect(await skillIdsOf(s.messageId)).toEqual([triageId, reviewId, expect.any(String)])
@@ -337,7 +338,7 @@ describe('a question that chooses a skill, and a turn that reads skills', () => 
     })
     expect(await skillIdsOf(s.messageId)).toEqual(ids)
     const got = AgentChatDetail.parse((await api.call(P.editor, 'GET', chatPath(chatId))).body)
-    expect(got.messages.map((m) => (m.skills ?? []).map((k) => k.name))).toEqual([['review-requirements'], ['review-requirements', 'triage-feedback', 'requirements-writing-rules']])
+    expect(got.messages.map((m) => (m.skills ?? []).map((k) => k.name))).toEqual([['review-criteria'], ['review-criteria', 'triage-feedback', 'requirements-writing-rules']])
     // a skill deleted since is named as deleted
     const gone = await addSkill(projectId, 'used-then-gone', 'Used then gone', skillMarkdown('used-then-gone', 'Used once', 'general', '# Used'))
     const next = SentAgentChatMessage.parse((await send(P.editor, chatId, 'Again', { skillId: gone })).body)
@@ -380,7 +381,7 @@ describe('a question that chooses a skill, and a turn that reads skills', () => 
     const twenty = Array.from({ length: AGENT_CHAT_LIMITS.skillsPerMessage }, () => Bun.randomUUIDv7())
     await w.t.admin`update spec_agent_chat_messages set skill_ids = ${`{${twenty.join(',')}}`}::uuid[] where id = ${s.messageId}`
     await withClient(await agentToken(P.editor, { turn: { chatId, messageId: s.messageId } }), async (client) => {
-      expect((await call(client, 'read_skill', { project: 'AGS', skill: 'review-requirements' })).isError).toBeUndefined()
+      expect((await call(client, 'read_skill', { project: 'AGS', skill: 'review-criteria' })).isError).toBeUndefined()
     })
     expect(await skillIdsOf(s.messageId)).toEqual(twenty)
     // a chosen skill recorded at the cap goes first, and the last one read gives way
@@ -415,7 +416,7 @@ describe('a question that chooses a skill, and a turn that reads skills', () => 
     }
     expect(await messageCount(chatId)).toBe(0)
     // the body's own checks
-    expect((await send(P.editor, chatId, 'Use this skill', { skillId: 'review-requirements' })).status).toBe(400)
+    expect((await send(P.editor, chatId, 'Use this skill', { skillId: 'review-criteria' })).status).toBe(400)
     const withAnswers = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: Bun.randomUUIDv7(), skipped: true }, skillId: reviewId })
     expect(withAnswers.status).toBe(400)
     expect(await messageCount(chatId)).toBe(0)
@@ -432,7 +433,7 @@ describe('the kill switch specs.agent_chat_skills', () => {
     await setFlag('specs.agent_chat_skills', false)
     try {
       await withClient(await agentToken(P.editor), async (client) => {
-        for (const [name, args] of [['list_skills', { project: 'AGS' }], ['read_skill', { project: 'AGS', skill: 'review-requirements' }]] as const) {
+        for (const [name, args] of [['list_skills', { project: 'AGS' }], ['read_skill', { project: 'AGS', skill: 'review-criteria' }]] as const) {
           const r = await call(client, name, args)
           expect([name, r.structuredContent?.code]).toEqual([name, 'feature_disabled'])
         }

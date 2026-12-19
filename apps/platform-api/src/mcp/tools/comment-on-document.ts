@@ -8,6 +8,11 @@
  * turn's 20 comments (AGT-2.3, `limit_reached` past them), and its mentions are of members of the project only, at most
  * 5: any other is left as the plain name and named in `droppedMentions` (a person's own mention of someone outside
  * stays refused, `mention_not_member`).
+ *
+ * GRN-4.1: a review finding (a body that starts with `Ambiguity:`, `Gap:`, `Conflict:` or `Duplicate:`) that an open
+ * thread of the document already makes (`sameFinding` of `@nexgile/spec-model/skills/review`: the same passage, and a
+ * comment of the same label) is not written again: the answer is that thread with `existing: true`, and it does not
+ * count against the turn's comments.
  */
 import type { CommentAnchorInput } from '@nexgile/platform-client'
 import { McpToolFailure } from '../errors.ts'
@@ -37,16 +42,28 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
   await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
   const mentions = turn ? keepAgentMentions(input.body, (userId) => where.members.has(userId)) : { body: input.body, dropped: [] as string[] }
   const q = input.quote
-  const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: mentions.body })
+  // GRN-4.1: an open thread that already makes this review finding is answered instead (`existing`), and nothing is written
+  const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: mentions.body, unlessSame: true })
   // a quote copied with its Markdown marks is looked for without them too (quote-forms.ts)
-  const thread = await withTurnWrite(deps, ctx, { kind: 'comment', documentId: found.hit.id }, () =>
-    q
-      ? firstFoundForm(quoteForms({ exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }), (form) =>
-          start({ type: 'quote', quote: form.quote }),
-        )
-      : start({ type: 'document' }),
+  const thread = await withTurnWrite(
+    deps,
+    ctx,
+    { kind: 'comment', documentId: found.hit.id },
+    () =>
+      q
+        ? firstFoundForm(quoteForms({ exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }), (form) =>
+            start({ type: 'quote', quote: form.quote }),
+          )
+        : start({ type: 'document' }),
+    (made) => made.existing !== true,
   )
-  const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind)}?thread=${thread.id}`
+  const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id)}?thread=${thread.id}`
+  if (thread.existing) {
+    return {
+      result: { thread: { id: thread.id, url }, existing: true },
+      text: `Nothing written: an open thread ${q ? 'on this passage' : 'on the whole document'} already makes this finding (the same label): ${url}. Leave it to the people discussing it; do not write it again in other words.`,
+    }
+  }
   const dropped = mentions.dropped.length > 0 ? ` These mentions were left as plain names (not members of the project, or more than 5): ${mentions.dropped.join(', ')}.` : ''
   return {
     result: { thread: { id: thread.id, url }, ...(mentions.dropped.length > 0 ? { droppedMentions: mentions.dropped } : {}) },

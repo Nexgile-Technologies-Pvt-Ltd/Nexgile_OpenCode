@@ -13,7 +13,8 @@
  *   `Last-Event-ID`, waiting 1 s and doubling to 15 s; once nothing streams it is closed.
  * - `cancel()`, `remove(id)` and `apply(messageId, proposalId, confirm?)` are the chat's buttons. Nothing here changes a
  *   document: Suggest this change, Create, Rename, Move and Delete run as the person on the server (a move or a delete
- *   with `confirm` once the person confirmed it in its dialog, AGT-2.2).
+ *   with `confirm` once the person confirmed it in its dialog, AGT-2.2). A proposal applied meanwhile (another tab)
+ *   answers 409 `proposal_applied`, and the chat is read again so that the proposal shows what was made.
  * - AGT-3.2: `chooseSkill(skill)` sets the skill the next question carries (`skillId`); a sent question clears it, a
  *   refused one keeps it with the problem (`skill_not_found`: the skill is gone or no longer theirs).
  * - TST-2: once the open chat shows a `test_cases` proposal, the person's tests rights are read once
@@ -996,6 +997,13 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // TST-2: a role that lost tests.write meanwhile: Create drafts goes away
         const lostTests = codeOf(error) === 'forbidden' && state.messages.some((m) => m.id === messageId && m.proposals.some((p) => p.id === proposalId && p.kind === 'test_cases'))
         set({ busy: false, problem: problemOf(error, applyProblem), ...(lostTests ? { testsWrite: false } : {}) })
+        // WI-1's hand test: applied meanwhile in another tab, which this tab still showed with its button: show the
+        // chat as it is now, with what was made, and keep the sentence that says so
+        if (codeOf(error) === 'proposal_applied' && state.chatId === chatId) {
+          const problem = state.problem
+          await open(chatId)
+          if (!stopped && state.chatId === chatId) set({ problem })
+        }
         return null
       }
     },

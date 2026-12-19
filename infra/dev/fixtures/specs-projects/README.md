@@ -1,15 +1,22 @@
 # Fixture Specs projects (SSK-3.2)
 
-Five small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Twelve small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
-They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those.
+They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
+brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 
 - `greenfield-pantry/`: **Pantry planner** (`PAN`), a product idea with no code: its product document and three
-  knowledge notes (interviews, competitors, open questions). No spec yet.
+  knowledge notes (interviews, competitors, open questions). No spec yet. For KB-4's **Meeting notes** and **Product
+  research**, two files a question attaches: the transcript of a planning meeting (three decisions, two open
+  questions, four action items, one with no owner, and a pasted line that tries to instruct the agent) and a shopper
+  survey (whose last line plants a claim the survey does not show).
 - `brownfield-hello/`: **Hello world** (`NEX`), the fake GitHub's `hello-world` repository connected: product and
   steering documents (`tech` says the tests run with `bun test`), the spec `greeting` with its requirements, design and
-  tasks, and a knowledge note on releases.
+  tasks, a knowledge note on releases and the Decision log (two entries). For KB-4's **Release notes** and **Decision
+  log**: nine work items with their pull requests (six done from 1 to 14 December 2026, one before, one after, one in
+  progress; one done with no pull request, one whose pull request is still open), and three resolved comment threads
+  on the spec (a decision, a decision the log holds, a typo fixed).
 - `greenfield-lockout/`: **Sign-in** (`NEX`, no repository), for **Draft test cases** (TST-2.2): the spec
   `lockout`, whose requirements hold five criteria (one not testable as written) and a paragraph that tries to
   instruct the agent, and one Active test case, `TC-1`, that checks `lockout:2.1`.
@@ -17,10 +24,52 @@ They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.js
   product document (Admins run membership; access is personal; links expire within a week) and the spec
   `invitations`, whose requirements leave three decisions open: how long an invitation link stays valid (an open
   question in the introduction), what happens when the teammate signs in with another address (criterion 2.3 says
-  "to decide"), and who may invite (asked only in a teammate's comment on criterion 1.1).
+  "to decide"), and who may invite (asked only in a teammate's comment on criterion 1.1). Its design, for **Quick design
+  Q&A** (GRN-3.2), leaves three more open: how the link's token is stored (the `token` field says "to decide"), how
+  the one reminder is scheduled (an open question), and what happens to an invitation whose sender leaves (asked only
+  in a teammate's comment on the `invited_by` field).
 - `greenfield-start/`: **Tool library** (`TOOL`, no repository), for **Get started** (GRN-1.2): made with the starter
   set, so its three steering and four product documents still hold only their lines of guidance, and two knowledge
   notes (interviews with neighbours, and a pilot plan). No spec yet.
+- `brownfield-demo/`: **To-do library** (`DEM`), for **Reverse engineering** (BRN-1.2) in cooperative mode: the fake
+  GitHub's `specs-demo` repository connected, and the starter `product`, `tech` and `structure` documents (their
+  sections still the lines of guidance a new project gets).
+- `brownfield-shop/`: **Corner shop** (`SHP`), for Reverse engineering in autonomous mode: the `shop-demo` repository
+  (three areas: the catalogue, the cart and checkout, accounts), the same starter documents, and the knowledge note
+  "Old checkout spec", which says guests check out without an account and backorders are allowed (the code refuses
+  both).
+- `brownfield-drift/`: **Greeting API** (`GRT`), for **Detect code drift** (SYNC-1.2): the fake GitHub's
+  `hello-world` repository with the files of `repository/` on top (`src/rate-limit.ts`: 60 requests a minute;
+  `src/log.ts`: logs kept 7 days), a product document, the feature `visitor-greetings` (60 greetings a minute, in
+  product words), the spec `greeting-api` whose design's rate-limit passage links `src/rate-limit.ts`, and the spec
+  `request-log` whose design says logs are kept 30 days (which the code contradicts: the first run's drift). Its
+  `pushes.json` holds `raise-rate-limit` (60 to 120) and `readme-only`.
+- `greenfield-checkout/`: **Shop checkout** (`SHOP`, no repository), for **Extract work items** (WI-1): its product
+  document and the spec `checkout`, whose design has six parts under Components and Interfaces (Cart summary, Shipping
+  address form, Card payment, Order record, Confirmation email, Order history page). No work items yet: the second run
+  adds a seventh part, Discount codes, after the first run's items are created.
+- `greenfield-reviews/`: **Corner shop** (`REV`, no repository), for **Review requirements** (GRN-4.1) and **Review
+  design** (GRN-4.2): its product document (shoppers buy with an account or without one) and four specs. The
+  requirements of `checkout` hold four known findings: a conflict (criterion 1.2 takes a guest order; criterion 2.1
+  of `shopper-accounts` asks a shopper who is not signed in to sign in first), a duplicate (criteria 1.3 and 3.2), an
+  undefined term ("priority order", 2.1) and a gap (nothing says what happens when the card is declined, 1.1). The
+  design of `stock-alerts` (Stock alerts) holds four more, against its own requirements, which hold none: a
+  conflict (the Alert form is for signed-in shoppers only; criterion 1.1 and the introduction let anyone ask), a
+  duplicate (the Restock sender and the Back-in-stock mailer both email the waiting addresses), a vague limit (429
+  "when a shopper sends too many requests") and a gap (both senders delete the alerts they email; nothing says what
+  happens when an email cannot be sent). The requirements and the design of `order-receipt` hold none. No document has
+  a comment.
+- `brownfield-billing/`: **Billing service** (`BIL`), for **Link design to code** (BRN-3.3): the `billing-demo`
+  repository (the billing module `src/billing/` with its two main files, a helper, a re-export and a test, beside the
+  accounts and notifications modules) and its system design document **Billing** (scope Module), which names
+  `createInvoice` and `chargeInvoice`, links `accounts.ts` in its Used by section (a link a person wrote), and holds
+  only its line of guidance under Where it lives.
+- `greenfield-reports/`: **Reports** (`REP`, no repository), for **Requirements and design in step** (SYNC-2.1): its
+  product document and the spec `csv-export`, whose design disagrees with its requirements in three places: it deletes
+  export files after 30 days where criterion 1.2 says 7 (a contradiction), nothing in it meets requirement 3, the
+  export history (not designed), and it adds weekly exports that no requirement asks for, without a reason (goes
+  beyond). The rest agrees, including two details with their reason, and a teammate's open thread asks about the
+  email's three tries. Passages the checks look for are each on one line, so that a quote of them is found.
 
 ## Layout
 
@@ -32,10 +81,29 @@ They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.js
 - `product/<name>.md` and `steering/<name>.md`: the project's product and steering documents; the title is the first
   `# ` heading.
 - `specs/<slug>/spec.json` (`name`, `type`: `feature` or `bugfix`) and its `requirements.md`, `design.md`, `tasks.md`
-  (or `bugfix.md`).
+  (or `bugfix.md`). `<slug>` is the slug the stack makes of `name` (`slugifySpecName`: `Order receipt` is
+  `order-receipt`), so that links to the spec are the same in the harness and on the stack; the harness refuses another.
+- `system-design/<name>.md`: a system design document, with its front matter (`kind: system-design`, `scope`); its
+  name is the file's name without `.md`, its title the first `# ` heading.
 - `knowledge/<name>.md`: a knowledge note; its name is the file's name without `.md`.
-- `specs/<slug>/comments.json`: open comment threads on the spec's documents, each with `document` (its kind),
-  `author` (a name), `body` and, for a comment on a passage, `quote` (text found once in that document).
+- `specs/<slug>/comments.json`: comment threads on the spec's documents, each with `document` (its kind), `author` (a
+  name), `body` and, for a comment on a passage, `quote` (text found once in that document); KB-4 adds `status`
+  (`open`, the default, or `resolved`), `at` (when the first comment was written, ISO 8601 in UTC) and `replies` (each
+  `author`, `body` and `at`).
+- `attachments/<name>.md` (KB-4): a file a question of the harness attaches by its name (`chat.ask(…, { attachments:
+  [name] })`), read with `read_chat_attachment`. The harness reads these; the nightly suite has no scenario that
+  attaches one yet.
+- `work-items/items.json` (KB-4): work items for `list_done_work_items`, each with `key` (`<project key>-n`), `title`,
+  `type` (`feature`, `bug`, `chore`, `test` or `docs`), `status` (`done`, `in_progress` or `todo`), `doneAt` (when it
+  became Done, or null), `assignee` (a name or null), `spec` (a slug or null) and `pullRequests` (`number`, `title`,
+  `state`: `open`, `draft`, `merged` or `closed`, and `mergedAt`), pull requests only in a project with a repository.
+  The harness reads these; the nightly suite does not make them.
+- `features/<name>.md`: a feature document (kind `feature`); its name is the file's name without `.md`.
+- `pushes.json`: pushes the harness answers `get_push_changes` with, each with `name`, `branch`, `before` and `after`
+  (40 hexadecimal characters) and its `files` (`path`, `previousPath` for a rename, `status`, `additions`, `deletions`,
+  `patch`), as the tool answers them.
+- `repository/`: files of the brownfield project's repository as it is now (on top of the fake GitHub's folder), which
+  a first run reads.
 - `tests/cases.json`: test cases, each with `key` (`TC-1`), `title`, `status` (`draft`, `active` or `deprecated`),
   `criteria` (`<spec slug>:<criterion id>`) and `steps` (`action` and `expected`).
 

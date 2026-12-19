@@ -167,7 +167,9 @@ the question box's **Model**, beside **Ask**:
   access in between the agent answers without it. A follow-up in the same conversation tells the agent only what
   changed since your last question (another page, another item, or nothing in particular).
 - The project's other documents you read come with the question too, so the agent can answer even when its tools are
-  not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…").
+  not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…"). The
+  project's own documents and the specs' come first, and the project's skills last, so the skills' text never leaves
+  out a steering document's or a spec's.
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 
@@ -224,6 +226,10 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+- **A Mermaid diagram** (a code block marked ```` ```mermaid ````) is drawn once the answer is complete, by the same
+  preview as design documents, with its text under **Diagram source** (BRN-1.2: Reverse engineering's scope). While
+  the answer is still arriving, and when the diagram cannot be drawn, it shows as code. The drawing is cleaned as a
+  design document's preview is: no script and no HTML inside it.
 
 ## Searching the web
 
@@ -290,9 +296,18 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
   with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
   placeholders beside them; the spec's other documents start as usual. A feature document (GRN-1.2) starts with its
-  title only too; it goes last at the top of the Features tab, and its name must differ from the project's other
-  features' only. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it first; **Open it** leads to what was made. A name
+  title only too, and its name must differ from the project's other features' only. It goes under the feature the
+  agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
+  Features tab. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
+  first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later.
+- **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase
+  they go in, which the card says: "In the phase …", or "In a new phase, …, made when you press Create" (a phase of
+  that name made in the meantime is used instead of a second one). An item may name the person who takes it, "(for
+  …)": the agent names a member by email or name, and the tool refuses anyone of the project who may not take work
+  items (a Viewer or Commenter), anyone outside it, and a name two members share. **Create** assigns the items to
+  them; someone who lost the right since is refused, with nothing made. The Get started skill proposes its work items
+  this way, one proposal per phase.
 - **A new title** for a spec, a project document or a work item: **Rename**.
 - **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.
 - **A deletion** of a spec, a project document, a work item, or a comment the agent made for you: **Delete…** (red).
@@ -306,6 +321,15 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   refuses the whole set ("Ask the agent again"), so does a spec deleted meanwhile, and nothing is made. **Draft test
   cases** on a requirements document and **Draft from requirements** on the Test cases list open the drawer with the
   request filled in and the built-in skill **Draft test cases** chosen ([tests.md](tests.md#drafting-cases-with-the-agent)).
+- **Work items extracted from a document** (WI-1, the built-in skill
+  [Extract work items](skills.md#extract-work-items)): the agent first lists the items and asks "Create these work
+  items?" on a card; on **Create** its proposal says how many items and which document each will be linked to, and
+  lists them, numbered, each opening to its purpose, acceptance and out of scope. **Create work items** makes them as
+  you, each with the document in its Context and, for a spec's design, in that spec with a line in its `tasks.md`. An
+  item whose title an item linked to the document has by then (made from another chat or tab) is left out, and the
+  chat names it by key ("Created SHOP-7. SHOP-1 has the same title and is linked to the same document already, so that
+  item was left out."). A document deleted since answers "What this proposal changes is no longer there, or you can
+  no longer open it." and nothing is made.
 
 A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:
@@ -315,7 +339,9 @@ Viewer's agent proposes nothing. Test cases are the exception: anyone who can re
 agent draft them, and **Create drafts** shows only for an Editor, Admin or Owner (a Commenter or a Viewer sees "Only a
 project Editor, Admin or Owner can create these test cases", and the route answers 403 for them).
 
-- Each proposal is applied once; afterwards the chat shows what it made instead of the button. An answer carries at
+- Each proposal is applied once; afterwards the chat shows what it made instead of the button. A tab that still showed
+  the button (the proposal was applied in another tab) says "This proposal was already applied." and then shows what
+  was made. An answer carries at
   most 30 proposals. An answer that failed or was canceled carries none.
 
 ### The Agent changes box
@@ -405,7 +431,8 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
 - **Defaults** (GRN-3.1). For a simple question with a usual answer, the agent may show its recommendation already
   chosen, marked **Default**, and the card says "The defaults are chosen already". Change only the answers you
   disagree with: **Submit answers** sends each default you leave as it is, as if you had chosen it. Quick requirements
-  Q&A asks its second card this way ([skills.md](skills.md#quick-requirements-qa)).
+  Q&A and Quick design Q&A ask their second card this way ([skills.md](skills.md#quick-requirements-qa)); **Ask me
+  questions** in a requirements or design document's toolbar starts them ([skills.md](skills.md#ask-me-questions)).
 - **Submit answers** sends what you answered, with the note. Answer the questions you can: one answered question, or a
   note alone, is enough, and the agent reads the rest as not answered. **Skip all** sends no answers (with the note,
   if you wrote one), and the agent goes on with the assumptions it needs and says which ones it made.

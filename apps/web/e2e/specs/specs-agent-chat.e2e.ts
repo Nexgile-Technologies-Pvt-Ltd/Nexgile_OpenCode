@@ -1142,6 +1142,17 @@ async function stateOf(team: SpecsTeam, target: EditorSpec, documentId: string, 
 const SKILL_MARK = 'SKILL-REVIEW-MARK-7Q'
 const REVIEW_SKILL = ['# Review requirements', '', `Check that each requirement has an acceptance criterion. ${SKILL_MARK}`, ''].join('\n')
 const SKILL_QUESTION = 'Check the lockout requirement.'
+
+/**
+ * GRN-4.1: every new project has the built-in Review requirements skill (`review-requirements`), so the test writes its
+ * own instructions, with SKILL_MARK, into that copy before anyone opens it.
+ */
+async function writeReviewSkill(team: SpecsTeam, projectId: string, instructions: string): Promise<void> {
+  const { items } = await clientOf(team).call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId }, query: { kind: 'skill' } })
+  const copy = items.find((d) => d.name === 'review-requirements')
+  expect(copy, 'the project has its built-in review-requirements skill').toBeDefined()
+  await seedDocument(team, copy!.id, `---\nname: review-requirements\ndescription: Use it to review a requirements document.\ncategory: requirements\n---\n\n${instructions}`)
+}
 const SKILL_FREE_QUESTION = 'Review this requirements document'
 
 test.describe('AGT-3: skills with runner containers', () => {
@@ -1177,7 +1188,7 @@ test.describe('AGT-3: skills with runner containers', () => {
     await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
     const client = clientOf(team)
     const params = { orgId: team.orgId, projectId: target.project.id }
-    await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'review-requirements', title: 'Review requirements', description: 'Use it to review a requirements document.', category: 'requirements', markdown: `---\nname: review-requirements\ndescription: Use it to review a requirements document.\ncategory: requirements\n---\n\n${REVIEW_SKILL}` } }, { idempotencyKey: randomUUID() })
+    await writeReviewSkill(team, target.project.id, REVIEW_SKILL)
     await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'split-into-work-items', title: 'Split into work items', description: 'Use it to split a design into work items.', category: 'work_items' } }, { idempotencyKey: randomUUID() })
 
     const ana = team.people[ANA]!.page
@@ -1207,8 +1218,9 @@ test.describe('AGT-3: skills with runner containers', () => {
     await expect(box).toBeFocused()
     await expect(menu).toHaveCount(0)
     await expect(ana.locator('[data-agent-drawer]')).toBeVisible()
-    // typing filters; the arrows move and Enter chooses; the "/…" leaves the box
-    await box.pressSequentially('rev')
+    // typing filters; the arrows move and Enter chooses; the "/…" leaves the box ("review-r": "rev" is also Reverse
+    // engineering, and "revi" Review design)
+    await box.pressSequentially('review-r')
     await expect(menu.locator('[role="option"]')).toHaveCount(1)
     await box.press('ArrowDown')
     await box.press('Enter')
@@ -1218,7 +1230,7 @@ test.describe('AGT-3: skills with runner containers', () => {
     await box.pressSequentially(SKILL_QUESTION)
     await chat(ana).locator('[data-chat-send]').click()
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
-    await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used', { count: 1, titles: 'Review requirements' }))
+    await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used_one', { titles: 'Review requirements' }))
     await expect(chat(ana).locator('[data-chat-message="person"]').last().locator('[data-chat-message-skill]')).toContainText('Review requirements')
     // the skill went with that question only, and its instructions were in the model's request
     await expect(chat(ana).locator('[data-chat-skill]')).toHaveCount(0)
@@ -1227,14 +1239,20 @@ test.describe('AGT-3: skills with runner containers', () => {
 
     // with no skill chosen, the agent finds the review skill in its list and reads it
     await ask(ana, SKILL_FREE_QUESTION)
+    // the second answer, not the first one that is done already
+    await expect(chat(ana).locator('[data-chat-message="agent"]')).toHaveCount(2)
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
     expect(readSkill, 'read_skill is offered to the chat').toBeTruthy()
     expect(readResult).toContain(SKILL_MARK)
-    await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used', { count: 1, titles: 'Review requirements' }))
+    await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used_one', { titles: 'Review requirements' }))
 
     // the work item table suggests the work item skills
     await ana.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items`)
-    if ((await ana.locator('[data-agent-drawer]').count()) === 0) await ana.locator('[data-agent-drawer-toggle]').click()
+    // the drawer once the page shows its button (open already, or opened with it)
+    const toggle = ana.locator('[data-agent-drawer-toggle]')
+    await expect(toggle).toBeVisible()
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="split-into-work-items"]')).toBeVisible()
     await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="review-requirements"]')).toHaveCount(0)
     console.log(`[agt-3] chosen skill in the request: ${chosenBody.includes(SKILL_MARK)}; read_skill offered as ${readSkill}`)
@@ -1267,8 +1285,7 @@ test.describe("EDT-8: rating the agent's comment, with runner containers", () =>
     documentId = target.documents.requirements!
     await seedDocument(team, documentId, REQUIREMENTS)
     const client = clientOf(team)
-    const params = { orgId: team.orgId, projectId: target.project.id }
-    await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'review-requirements', title: 'Review requirements', description: 'Use it to review a requirements document.', category: 'requirements', markdown: `---\nname: review-requirements\ndescription: Use it to review a requirements document.\ncategory: requirements\n---\n\n${REVIEW_SKILL}` } }, { idempotencyKey: randomUUID() })
+    // the review skill is the project's built-in copy (GRN-4.1)
 
     // Ana picks the review skill and asks; the answer comments
     const ana = team.people[ANA]!.page

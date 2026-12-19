@@ -64,7 +64,8 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
     case 'suggestion':
       return t('specs.agent.chat.proposal.suggestion', { title: p.documentTitle ?? t('specs.agent.chat.proposal.unknownDocument'), count: p.changes.length })
     case 'work_items':
-      return null
+      // WI-1: items extracted from a document are linked to it
+      return p.source ? t('specs.agent.chat.proposal.workItemsFrom', { count: p.items.length, title: p.source.title }) : null
     case 'document':
       return t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
     case 'rename':
@@ -124,8 +125,13 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
   switch (p.kind) {
     case 'suggestion':
       return [t('specs.agent.chat.proposal.suggested', { count: applied.suggestionIds?.length ?? 0 }), applied.skipped ? t('specs.agent.chat.proposal.skipped', { count: applied.skipped }) : ''].filter(Boolean).join(' ')
-    case 'work_items':
-      return t('specs.agent.chat.proposal.created', { keys: (applied.workItems ?? []).map((w) => w.key).join(', ') })
+    case 'work_items': {
+      const made = applied.workItems ?? []
+      const created = made.length > 0 ? t('specs.agent.chat.proposal.created', { keys: made.map((w) => w.key).join(', ') }) : t('specs.agent.chat.proposal.noneCreated')
+      // WI-1: items that an item linked to the same document had become by the time of Create
+      const duplicates = applied.duplicates ?? []
+      return duplicates.length > 0 ? `${created} ${t('specs.agent.chat.proposal.duplicates', { count: duplicates.length, keys: duplicates.map((d) => d.key).join(', ') })}` : created
+    }
     case 'document':
       return [t('specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested()].filter(Boolean).join(' ')
     case 'rename':
@@ -169,6 +175,8 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
       return c.name ? projectDocPath(place.orgSlug, place.projectKey, c.name) : null
     case 'system_design':
       return c.name ? designDocPath(place.orgSlug, place.projectKey, c.name) : null
+    case 'feature':
+      return c.name ? featurePath(place.orgSlug, place.projectKey, c.name) : null
     case 'note':
       return knowledgePath(place.orgSlug, place.projectKey)
     // GRN-1.2: a living feature document opens in the Features tab

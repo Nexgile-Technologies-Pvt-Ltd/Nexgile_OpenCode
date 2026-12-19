@@ -337,6 +337,11 @@ describe('reading work items', () => {
       const docs = await call(c, 'list_spec_documents', { project: f.project.key })
       const spec = docs.structuredContent.specs.find((s: { spec: { slug: string } }) => s.spec.slug === f.spec.slug)
       expect(spec.documents.map((d: { id: string }) => d.id).sort()).toEqual(f.documents.map((d) => d.id).sort())
+      // GRN-4.1: the text gives a document's page address to copy into a link, with one of the list's as an example
+      const listed = docs.content[0]?.text ?? ''
+      expect(listed).toMatch(new RegExp(`Link a document with its page's address, \`https?://[^/\`]+/o/${f.orgA.slug}/specs/${f.project.key}/s/<spec>/<kind>\`; for example \`https?://[^/\`]+/o/${f.orgA.slug}/specs/${f.project.key}/s/[a-z0-9-]+/(requirements|design|tasks|bugfix)\`\\.$`))
+      const example = /for example `([^`]+)`/.exec(listed)![1]!
+      expect(docs.structuredContent.specs.some((s: { spec: { slug: string }; documents: Array<{ kind: string }> }) => s.documents.some((d) => example.endsWith(`/s/${s.spec.slug}/${d.kind}`)))).toBe(true)
       const read = await call(c, 'read_spec_document', { project: f.project.key, spec: f.spec.slug, kind: 'requirements' })
       expect(read.structuredContent).toMatchObject({ id: doc('requirements').id, kind: 'requirements', offset: 0, truncated: false })
       expect(read.structuredContent.markdown).toContain('THE SYSTEM SHALL accept each link once')
@@ -1062,7 +1067,8 @@ describe('feedback (SAG-05)', () => {
         metadata: { app: '2.4.1', beta: true, retries: 2 },
       })
       expect(out.key).toBe(`FB-${row!.number}`)
-      expect(out.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/${row!.number}`)
+      // the web app's item page takes the key
+      expect(out.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/FB-${row!.number}`)
       expect(sent.content[0]?.text).toContain(out.key)
       // the activity event SAG-04 reads, and the audit row (the person, ids only)
       const activity = (await w.t.admin`select source, actor_user_id, data from spec_activity where verb = 'specs.feedback.created' and object_id = ${out.id}`) as Array<{ source: string; actor_user_id: string; data: unknown }>
@@ -1176,7 +1182,7 @@ describe('feedback (SAG-05)', () => {
       expect(all.content[0]?.text).toContain('2 quotes')
       const byQuotes = await call(c, 'list_feedback_themes', { project: f.project.key, sort: 'quotes' })
       expect(byQuotes.structuredContent.themes.map((t: { key: string }) => t.key).slice(0, 2)).toEqual([`THM-${ids.bNumber}`, `THM-${ids.aNumber}`])
-      expect(exportTheme?.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/themes/${ids.aNumber}`)
+      expect(exportTheme?.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/themes/THM-${ids.aNumber}`)
       expect(all.content[0]?.text).toContain(`THM-${ids.aNumber}`)
       const planned = await call(c, 'list_feedback_themes', { project: f.project.key, status: 'planned' })
       expect(planned.structuredContent.themes.map((t: { key: string }) => t.key)).toEqual([`THM-${ids.bNumber}`])

@@ -10,9 +10,12 @@
  * project is not found; each document is listed only when the person may read it (`document.read`). A repository that
  * is not connected to the project answers `repository_not_connected`. At most 200 documents (`truncated` beyond), 50
  * links per document and 20 paths named per link (`pathCount` counts them all).
+ *
+ * SYNC-1.2: without `paths`, every document of the project with code links (into `repository` when given), each with
+ * its links (`match: 'link'`, no paths), for the first run of Detect code drift.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { linkCovers, linksCovering, normaliseRepoPath, type CoveringLink } from '../../specs/design-docs/linking.ts'
+import { allCodeLinks, linkCovers, linksCovering, normaliseRepoPath, type CoveringLink } from '../../specs/design-docs/linking.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { canSee, documentUrl, findOne, findVisibleProject, inOrg, organisationsOf, requireScope } from './lookup.ts'
@@ -20,7 +23,7 @@ import { findVisibleRepository } from './repositories.ts'
 
 interface LinkOut {
   target: string
-  match: 'file' | 'folder'
+  match: 'file' | 'folder' | 'link'
   lines: { from: number; to: number | null } | null
   status: CoveringLink['status']
   paths: string[]
@@ -74,6 +77,37 @@ export function groupCovering(
   return { documents: [...docs.values()].map(({ link, links }) => ({ link, links })), unlinkedPaths: given.filter((p) => !covered.has(p)), truncated }
 }
 
+/**
+ * SYNC-1.2: every code link grouped by document, as `groupCovering` groups them but with no paths (`match: 'link'`): at
+ * most `documents` documents (`truncated` when more have links) and `links` links each. Pure.
+ */
+export function groupAll(
+  links: readonly CoveringLink[],
+  limits: { documents: number; links: number } = { documents: SPECS_MCP_LIMITS.linkingDocuments, links: SPECS_MCP_LIMITS.linkingLinksPerDocument },
+): { documents: Array<{ link: CoveringLink; links: LinkOut[] }>; truncated: boolean } {
+  const docs = new Map<string, { link: CoveringLink; links: LinkOut[]; seen: Set<string> }>()
+  let truncated = false
+  for (const l of links) {
+    let doc = docs.get(l.documentId)
+    if (!doc) {
+      if (docs.size >= limits.documents) {
+        truncated = true
+        continue
+      }
+      doc = { link: l, links: [], seen: new Set() }
+      docs.set(l.documentId, doc)
+    }
+    const key = `${l.target}#${l.lineFrom ?? ''}-${l.lineTo ?? ''}`
+    if (doc.seen.has(key) || doc.links.length >= limits.links) continue
+    doc.seen.add(key)
+    doc.links.push({ target: l.target, match: 'link', lines: l.lineFrom === null ? null : { from: l.lineFrom, to: l.lineTo }, status: l.status, paths: [], pathCount: 0 })
+  }
+  return { documents: [...docs.values()].map(({ link, links }) => ({ link, links })), truncated }
+}
+
+/** The most links read without paths: enough for every listed document's links, and one more document to know it is cut. */
+const ALL_LINKS_READ = (SPECS_MCP_LIMITS.linkingDocuments + 1) * SPECS_MCP_LIMITS.linkingLinksPerDocument
+
 export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -86,7 +120,11 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
       if (!repo) throw new McpToolFailure('repository_not_connected', `The repository ${input.repository} is not connected to ${project.key}: get_work_item lists the project's repositories.`)
       repository = { id: repo.id, fullName: repo.fullName, connectionId: repo.connectionId }
     }
-    const links = await linksCovering(tx, { projectId: project.id, repositoryId: repository?.connectionId ?? null, paths: input.paths })
+    const repositoryId = repository?.connectionId ?? null
+    const links =
+      input.paths === undefined
+        ? await allCodeLinks(tx, { projectId: project.id, repositoryId, limit: ALL_LINKS_READ })
+        : await linksCovering(tx, { projectId: project.id, repositoryId, paths: input.paths })
     // documents the person may read (every project role reads the project's documents; a check per document keeps it so)
     const readable = new Set<string>()
     for (const id of new Set(links.map((l) => l.documentId))) {
@@ -94,7 +132,7 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
     }
     return { repository, links: links.filter((l) => readable.has(l.documentId)) }
   })
-  const grouped = groupCovering(out.links, input.paths)
+  const grouped = input.paths === undefined ? { ...groupAll(out.links), unlinkedPaths: [] } : groupCovering(out.links, input.paths)
   const documents = grouped.documents.map(({ link, links }) => ({
     id: link.documentId,
     kind: link.kind,
@@ -112,9 +150,14 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
   }
   const lines = documents.map((d) => `- ${d.kind} "${d.title.length > 80 ? `${d.title.slice(0, 79)}…` : d.title}"${d.spec ? ` of ${d.spec.slug}` : ''} (${d.id}): ${d.links.map((l) => `${l.target}${l.match === 'folder' ? '/' : ''}`).join(', ')}`)
   const unlinked = grouped.unlinkedPaths.length
+  const count = `${documents.length}${grouped.truncated ? '+' : ''} document${documents.length === 1 ? '' : 's'} of ${project.key}`
   const text =
-    documents.length === 0
-      ? `No document of ${project.key} links ${input.paths.length === 1 ? 'this file' : 'these files'}.`
-      : `${documents.length}${grouped.truncated ? '+' : ''} document${documents.length === 1 ? '' : 's'} of ${project.key} link these files:\n${lines.join('\n')}${unlinked > 0 ? `\n\n${unlinked} of the paths no document links (unlinkedPaths).` : ''}`
+    input.paths === undefined
+      ? documents.length === 0
+        ? `No document of ${project.key} has code links${out.repository ? ` into ${out.repository.fullName}` : ''}.`
+        : `${count} ${documents.length === 1 ? 'has' : 'have'} code links:\n${lines.join('\n')}`
+      : documents.length === 0
+        ? `No document of ${project.key} links ${input.paths.length === 1 ? 'this file' : 'these files'}.`
+        : `${count} link these files:\n${lines.join('\n')}${unlinked > 0 ? `\n\n${unlinked} of the paths no document links (unlinkedPaths).` : ''}`
   return { result, text }
 })

@@ -52,6 +52,12 @@ describe('the Markdown of an answer', () => {
 
   test('headings, lists and code blocks', () => {
     expect(answerBlocks('## Lockout\n\n- one\n- two\n\n```\nx\n```').map((b) => b.type)).toEqual(['heading', 'list', 'code'])
+    // BRN-1.2: a fence's language, and whether it closed (a streaming answer's may not have yet)
+    expect(answerBlocks('```mermaid\nflowchart LR\n  a --> b\n```\n\n```TS\nx\n```\n\n```\ny').filter((b) => b.type === 'code')).toEqual([
+      { type: 'code', text: 'flowchart LR\n  a --> b', lang: 'mermaid', closed: true },
+      { type: 'code', text: 'x', lang: 'ts', closed: true },
+      { type: 'code', text: 'y', lang: null, closed: false },
+    ])
     const html = render(createElement(AnswerMarkdown, { text: '## Lockout', citations: [], place }))
     expect(html).toContain('role="heading" aria-level="5"')
   })
@@ -151,5 +157,28 @@ describe('a streaming answer', () => {
     expect(sentencesOf('It lasts 1.', false)).toEqual([])
     expect(sentencesOf('It lasts 1.5 minutes. Then', true)).toEqual(['It lasts 1.5 minutes.', 'Then'])
     expect(sentencesOf('## Lockout\n\n**Five** tries. ![x](https://a.example/i)', true)).toEqual(['Lockout Five tries.', 'x'])
+  })
+})
+
+describe('BRN-1.2: a Mermaid block of an answer', () => {
+  const answer = 'The areas:\n\n```mermaid\nflowchart LR\n  catalog --> checkout\n```\n\nIs this right?'
+  const never = () => new Promise<(code: string) => string>(() => {})
+
+  test('a finished answer draws it once the preview is loaded, and shows its source until then', () => {
+    const html = render(createElement(AnswerMarkdown, { text: answer, citations: [], place, diagrams: true, renderDiagram: never }))
+    expect(html).toContain('catalog --&gt; checkout')
+    expect(html).toContain('<pre')
+  })
+
+  test('a streaming answer, an unclosed fence or another language is text', () => {
+    for (const [text, diagrams] of [
+      [answer, false],
+      ['```mermaid\nflowchart LR\n  a --> b', true],
+      ['```ts\nflowchart LR\n```', true],
+    ] as const) {
+      const html = render(createElement(AnswerMarkdown, { text, citations: [], place, diagrams, renderDiagram: never }))
+      expect(html).toContain('<pre')
+      expect(html).not.toContain('data-answer-diagram')
+    }
   })
 })

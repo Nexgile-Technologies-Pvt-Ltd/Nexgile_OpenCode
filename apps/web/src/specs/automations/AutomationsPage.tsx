@@ -21,7 +21,7 @@ import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { actionWords, addRecommendedProblem, triggersOf, triggersText } from './model'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
-import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState } from './RecommendedParts'
+import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState, type RecommendedSectionProps } from './RecommendedParts'
 
 export interface AutomationsListViewProps {
   orgSlug: string
@@ -117,7 +117,9 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
   const [adding, setAdding] = useState<string | null>(null)
   const addingRef = useRef(false)
   const [problems, setProblems] = useState<Record<string, AddProblem>>({})
-  const [added, setAdded] = useState<{ automationId: string; name: string } | null>(null)
+  const [added, setAdded] = useState<RecommendedSectionProps['added']>(null)
+  // SYNC-1.2: the entry whose first check is being confirmed
+  const [confirming, setConfirming] = useState<RecommendedSectionProps['confirming']>(null)
   const load = useCallback(async () => {
     try {
       const answer = await client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } })
@@ -154,7 +156,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
   }, [client, org.orgId, project.id])
 
   // Add: one at a time; the new automation is off, and the page says where to turn it on
-  const add = async (entryId: string, repositoryId: string | null) => {
+  const add = async (entryId: string, repositoryId: string | null, firstRun = false) => {
     if (addingRef.current) return
     addingRef.current = true
     setAdding(entryId)
@@ -166,14 +168,22 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
     try {
       const answer = await client.call(
         'specs.automations.addRecommended',
-        { params: { orgId: org.orgId, projectId: project.id, entryId }, body: repositoryId ? { repositoryId } : {} },
+        { params: { orgId: org.orgId, projectId: project.id, entryId }, body: { ...(repositoryId ? { repositoryId } : {}), ...(firstRun ? { firstRun: true } : {}) } },
         { idempotencyKey: createIdempotencyKey() },
       )
-      setAdded({ automationId: answer.automation.id, name: answer.automation.name })
+      const run = answer.firstRun
+      setAdded({
+        automationId: answer.automation.id,
+        name: answer.automation.name,
+        ...(firstRun ? { firstRun: run ? { runId: run.id, skipped: run.status === 'skipped' } : null } : {}),
+      })
+      setConfirming(null)
       await Promise.all([load(), loadRecommended()])
     } catch (error) {
       const found = addRecommendedProblem(error)
       setProblems((p) => ({ ...p, [entryId]: { ...found, ...(name !== undefined ? { name } : {}) } }))
+      // the question goes with a refusal, which is said under the entry; Add asks again
+      setConfirming(null)
       // the project has it already, or the app no longer offers it: show the lists as they are now
       if (found.automationId || found.offered === false) await Promise.all([load(), loadRecommended()])
     } finally {
@@ -198,7 +208,13 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
             adding={adding}
             problems={problems}
             added={added}
-            onAdd={(entryId, repositoryId) => void add(entryId, repositoryId)}
+            confirming={confirming}
+            onAdd={(entryId, repositoryId, firstRun) => void add(entryId, repositoryId, firstRun)}
+            onConfirm={(entryId, repositoryId) => {
+              setAdded(null)
+              setConfirming({ entryId, repositoryId })
+            }}
+            onCancelConfirm={() => setConfirming(null)}
             onRetry={() => void loadRecommended()}
           />
         </div>

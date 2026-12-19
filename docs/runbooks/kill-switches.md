@@ -247,6 +247,22 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_writes` (or `set specs.agent_writes --deny-org <slug>` for one organisation), then
   `set specs.agent_writes --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.coding_agent_writes
+
+- **When**: coding agents (Claude Code, Cursor, any MCP client) write where they should not through CAG-1's tools: a
+  flood of work items, edits nobody asked for, knowledge notes or suggestions full of noise, feedback themes that
+  regroup a project's feedback wrongly, or text a document planted that an agent acted on.
+- **What people see**: `create_work_item`, `update_work_item`, `create_knowledge_note`, `suggest_knowledge_change`
+  and `create_feedback_theme` answer `feature_disabled` with `details.flag` `specs.coding_agent_writes` ("ask a person
+  to make the change in the web app") before they read or write anything, within the flag service's refresh (10
+  seconds). **Keeps working**: every other MCP tool (reading, `update_work_item_status`, `link_pull_request`,
+  comments, `suggest_spec_change`, `submit_feedback`), the same changes in the web app, and what the agents already
+  wrote (items, notes and themes stay; people accept or reject the suggestions as usual). The Ask the agent chat never
+  has these tools.
+- **Command and back on**: `kill specs.coding_agent_writes` (or `set specs.coding_agent_writes --deny-org <slug>` for
+  one organisation), then `set specs.coding_agent_writes --enabled true`. Runbook: [specs-mcp.md](specs-mcp.md);
+  the tools are in [mcp.md](../specs/mcp.md#create_work_item).
+
 ### specs.agent_chat_references
 
 - **When**: the references of Ask the agent questions (AGT-4: items picked with @, Add to chat) misbehave: a reference
@@ -294,6 +310,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   cases list) are hidden. To stop the Tests module itself, including Create drafts, use `specs.tests`.
 - **Command and back on**: `kill specs.agent_test_cases` (or `set specs.agent_test_cases --deny-org <slug>` for one
   organisation), then `set specs.agent_test_cases --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
+
+### specs.agent_extract_work_items
+
+- **When**: the agent's extraction of work items from a document (WI-1, the built-in skill **Extract work items**)
+  misbehaves: it proposes items nobody asked for, links them to the wrong document, or acts on a planted text in a
+  design.
+- **What people see**: the Specs tool `propose_work_items` refuses a call that names a source document
+  (`feature_disabled`, saying to list the items in the answer instead), so the skill ends with its list and nothing is
+  proposed from it. **Keeps working**: the rest of the chat, work items proposed without a source, `list_work_items`
+  (with `document` too), and **Create work items** on items proposed earlier.
+- **Command and back on**: `kill specs.agent_extract_work_items` (or `set specs.agent_extract_work_items --deny-org
+  <slug>` for one organisation), then `set specs.agent_extract_work_items --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
 
 ### specs.agent_chat_attachments
 
@@ -439,6 +468,31 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.drift_checks`, then `set specs.drift_checks --enabled true`; the next pull
   request event (or **Re-run** on GitHub) checks again. Runbook: [specs-drift-checks.md](specs-drift-checks.md).
 
+### specs.code_drift
+
+- **When**: drift on push (SYNC-1.2) misbehaves: the **Detect code drift** automations comment wrongly or too much, or
+  their runs cost too much.
+- **What people see**: the Recommended automation **Detect code drift** is not listed on the Automations page (Add and
+  its update answer 404 or `not_offered`), Add starts no first run, and every run of an automation added from it is
+  skipped `feature_disabled` (the run's page says the feature is turned off). **Keeps working**: the automations
+  themselves (people can still edit, turn off or delete them), comments already made, other automations, and the pull
+  request drift check (`specs.drift_checks`).
+- **Command and back on**: `kill specs.code_drift` (or `set specs.code_drift --deny-org <slug>` for one organisation),
+  then `set specs.code_drift --enabled true`; the next push runs again. Docs: [drift-checks.md](../specs/drift-checks.md#drift-on-push).
+
+### specs.knowledge_automations
+
+- **When**: the knowledge automations (KB-5) misbehave: **Weekly decision log** or **Release notes each Friday**
+  suggests wrong entries or sections, too many, or their runs cost too much.
+- **What people see**: neither is listed under Recommended on the Automations page (Add and its update answer 404 or
+  `not_offered`), and every run of an automation added from them is skipped `feature_disabled` (the run's page says
+  the feature is turned off). **Keeps working**: the automations themselves (people can still edit, turn off or delete
+  them), suggestions already made (a person still accepts or rejects them), the knowledge skills in a chat (KB-4) and
+  other automations.
+- **Command and back on**: `kill specs.knowledge_automations` (or `set specs.knowledge_automations --deny-org <slug>`
+  for one organisation), then `set specs.knowledge_automations --enabled true`; the next Friday's run goes ahead. Docs:
+  [automations.md](../specs/automations.md#knowledge-automations-kb-5).
+
 ### specs.knowledge
 
 - **When**: project knowledge (SAG-02) misbehaves: the converter endangers the service, files show up in search that
@@ -528,12 +582,25 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: notes in the Specs editor (KB-3) misbehave: opening a note written before KB-3 fails or makes wrong
   documents, or new notes should stop becoming documents while a fault is found.
 - **What people see**: **Open** on a note that has no document yet says "Opening notes in the editor is turned off for
-  now…"; the route (`POST .../knowledge/:fileId/document`) answers 403 `feature_disabled`. **New note** saves the note
-  as before KB-3 (converted by `knowledge.ingest`, no document). **Keeps working**: notes that have a document open,
+  now…"; the route (`POST .../knowledge/:fileId/document`) answers 403 `feature_disabled`. **New note**, and
+  **Create** on a note the agent proposed (KB-4), save the note as before KB-3 (converted by `knowledge.ingest`, no
+  document): the agent cannot suggest changes to such a note (the skill **Decision log** cannot append to it) until it
+  is opened once with the switch back on. **Keeps working**: notes that have a document open,
   are edited, commented on and indexed as before (their text lives only in the document); the lists, search, previews
   and agents' reads.
 - **Command and back on**: `kill specs.knowledge_documents`, then `set specs.knowledge_documents --enabled true`. Notes
   written meanwhile get their document on their first open. Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.done_work_items
+
+- **When**: the Specs tool `list_done_work_items` (KB-4) loads the database (it reads the history of every item of a
+  project changed since the range's start) or lists wrong items, and agents keep calling it for release notes.
+- **What people see**: no client lists `list_done_work_items`; a call answers `feature_disabled`, which tells the agent
+  to list Done items with `list_work_items` instead and to say that their dates are not known. The built-in skill
+  **Release notes** then writes notes without dates and says so. **Keeps working**: every other tool, the work items
+  and their pull requests, and the other knowledge skills.
+- **Command and back on**: `kill specs.done_work_items` (or `set specs.done_work_items --deny-org <slug>` for one
+  organisation), then `set specs.done_work_items --enabled true`. Nothing is stored, so nothing is lost meanwhile.
 
 ### specs.feedback_form
 

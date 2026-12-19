@@ -1,0 +1,7 @@
+{
+  "name": "Billing service",
+  "key": "BIL",
+  "description": "A billing module (monthly invoices, card charges) whose code is in the billing-demo repository; its Billing design document names the parts and links none of the code yet.",
+  "kind": "brownfield",
+  "repository": "billing-demo"
+}

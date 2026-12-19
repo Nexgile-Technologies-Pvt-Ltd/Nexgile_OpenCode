@@ -424,12 +424,12 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const copies = await allSkills(team, project.id)
   // each at the version this release ships (requirements rules at 3, design and work items at 2 since SSK-2.2, Draft test
-  // cases at 2 since TST-7), by category
+  // cases at 2 since TST-7, the two Quick Q&A skills at 2 since GRN-3's nightly, Get started at 2 since GRN-1.3), by category
   // (General before Knowledge before Requirements, Tests last), then title
   const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
   expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
-  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/plan', 'builtin/agent-operating-guide', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items', 'builtin/draft-test-cases', 'builtin/run-tests'])
-  expect([shipped.get('builtin/get-started'), shipped.get('builtin/plan'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/draft-test-cases'), shipped.get('builtin/run-tests')]).toEqual([1, 1, 1, 1, 2, 1])
+  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/plan', 'builtin/reverse-engineering', 'builtin/agent-operating-guide', 'builtin/decision-log', 'builtin/meeting-notes', 'builtin/product-research', 'builtin/release-notes', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'builtin/review-requirements', 'writing-rules/design', 'builtin/detect-code-drift', 'builtin/link-design-to-code', 'builtin/quick-design-qa', 'builtin/requirements-and-design-in-step', 'builtin/review-design', 'builtin/extract-work-items', 'writing-rules/work-items', 'builtin/draft-test-cases', 'builtin/run-tests'])
+  expect([shipped.get('builtin/get-started'), shipped.get('builtin/plan'), shipped.get('builtin/reverse-engineering'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/decision-log'), shipped.get('builtin/meeting-notes'), shipped.get('builtin/product-research'), shipped.get('builtin/release-notes'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/quick-design-qa'), shipped.get('builtin/requirements-and-design-in-step'), shipped.get('builtin/review-requirements'), shipped.get('builtin/review-design'), shipped.get('builtin/detect-code-drift'), shipped.get('builtin/link-design-to-code'), shipped.get('builtin/extract-work-items'), shipped.get('builtin/draft-test-cases'), shipped.get('builtin/run-tests')]).toEqual([2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 2, 1])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -534,16 +534,30 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   // a new project's copies: each writing-rules skill is tied to its own kind without a rules line; Plan, the guide,
-  // Quick requirements Q&A (GRN-3.1), Draft test cases (TST-2.2) and Get started (GRN-1.2), chosen rather than read
-  // before every change, and Run tests (TST-4.3, the test agent's rules) to none
+  // the two Quick Q&A skills (GRN-3), the two review skills (GRN-4), Requirements and design in step (SYNC-2.1), Draft
+  // test cases (TST-2.2), Get started (GRN-1.2), Reverse engineering (BRN-1.2), KB-4's four knowledge skills, Detect code
+  // drift (SYNC-1.2), Link design to code (BRN-3.3) and Extract work items (WI-1), chosen rather than read before every
+  // change, and Run tests (TST-4.3, the test agent's rules) to none
   const copies = await allSkills(team, project.id)
   expect(copies.map((s) => [s.name, s.rules, s.issues])).toEqual([
     ['get-started', [], []],
     ['plan', [], []],
+    ['reverse-engineering', [], []],
     ['agent-operating-guide', [], []],
+    ['decision-log', [], []],
+    ['meeting-notes', [], []],
+    ['product-research', [], []],
+    ['release-notes', [], []],
     ['quick-requirements-qa', [], []],
     ['requirements-writing-rules', ['requirements.write'], []],
+    ['review-requirements', [], []],
     ['design-writing-rules', ['design.write'], []],
+    ['detect-code-drift', [], []],
+    ['link-design-to-code', [], []],
+    ['quick-design-qa', [], []],
+    ['requirements-and-design-in-step', [], []],
+    ['review-design', [], []],
+    ['extract-work-items', [], []],
     ['work-item-writing-rules', ['work_items.write'], []],
     ['draft-test-cases', [], []],
     ['run-tests', [], []],

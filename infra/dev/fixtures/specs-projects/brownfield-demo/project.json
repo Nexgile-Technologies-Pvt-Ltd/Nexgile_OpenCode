@@ -1,0 +1,7 @@
+{
+  "name": "To-do library",
+  "key": "DEM",
+  "description": "A tiny to-do list library whose code is in the specs-demo repository; the project has only the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "specs-demo"
+}

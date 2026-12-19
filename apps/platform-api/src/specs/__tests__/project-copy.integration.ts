@@ -94,7 +94,7 @@ async function aSource(): Promise<Source> {
       await createProjectDoc(tx, sctx, owner, projectId, { kind: 'system_design', name: 'stripe', title: 'Design stripe', scope: 'category', categoryId: category.id })
       // DOC-1: two feature documents
       for (const name of ['checkout', 'refunds']) await createProjectDoc(tx, sctx, owner, projectId, { kind: 'feature', name, title: `Feature ${name}` })
-      for (const name of ['write-api-errors', 'triage', 'review-checklist', 'house-style', 'release-notes']) {
+      for (const name of ['write-api-errors', 'triage', 'review-checklist', 'house-style', 'ship-checklist']) {
         await createProjectDoc(tx, sctx, owner, projectId, { kind: 'skill', name, title: name, category: 'general', description: `Use when ${name}.` })
       }
       return ids

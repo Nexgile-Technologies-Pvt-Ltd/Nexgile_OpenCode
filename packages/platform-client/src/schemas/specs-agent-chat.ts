@@ -144,6 +144,13 @@ export const AGENT_CHAT_LIMITS = {
   citationsPerMessage: 100,
   /** Characters of a work item's purpose an agent proposes. */
   workItemPurposeChars: 4000,
+  /**
+   * WI-1: acceptance lines of a work item an agent proposes (the work item writing rules split an item past about
+   * eight), the characters of each, and of its out of scope.
+   */
+  workItemAcceptanceLines: 10,
+  workItemAcceptanceLineChars: 300,
+  workItemOutOfScopeChars: 1000,
   /** EDT-1: documents one chat's changes list (the first changed first), and one decision goes through. */
   changedDocuments: 200,
   /** AGT-2: characters of the Markdown a new document is proposed with. */
@@ -317,7 +324,12 @@ export type AgentChatChange = z.infer<typeof AgentChatChange>
 export const AgentChatProposedItem = z.strictObject({
   title: z.string().min(1).max(WORK_ITEM_LIMITS.titleChars),
   purpose: z.string().max(AGENT_CHAT_LIMITS.workItemPurposeChars).optional(),
+  /** WI-1: the item's acceptance checks and its out of scope, the other two parts of its description. */
+  acceptance: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
+  outOfScope: z.string().max(AGENT_CHAT_LIMITS.workItemOutOfScopeChars).optional(),
   type: z.enum(WORK_ITEM_TYPES).optional(),
+  /** GRN-1.3: the project member the person chose to take it (their name as it was when proposed). */
+  assignee: z.strictObject({ id: Id, name: z.string().max(200) }).optional(),
 })
 export type AgentChatProposedItem = z.infer<typeof AgentChatProposedItem>
 
@@ -339,7 +351,7 @@ export const AgentChatProposedTestCase = z.strictObject({
 })
 export type AgentChatProposedTestCase = z.infer<typeof AgentChatProposedTestCase>
 
-/** AGT-2: what a `document` proposal creates; GRN-1.2 added `feature`, a living feature document (DOC-1). */
+/** AGT-2: what a `document` proposal creates; GRN-1.2 added `feature`, a living feature document (DOC-1), and BRN-1.2 its parent. */
 export const AGENT_CHAT_DOCUMENT_TYPES = ['spec', 'product', 'steering', 'system_design', 'note', 'feature'] as const
 export type AgentChatDocumentType = (typeof AGENT_CHAT_DOCUMENT_TYPES)[number]
 
@@ -375,6 +387,11 @@ export const AgentChatApplied = z.strictObject({
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
+  /**
+   * WI-1: Create of items extracted from a document: those left out because an item linked to that document had the
+   * same title by then (the item's key, and the title).
+   */
+  duplicates: z.array(z.strictObject({ key: z.string().max(40), title: z.string().max(WORK_ITEM_LIMITS.titleChars) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
   /** TST-2: Create drafts: the Draft test cases made, by id and number (`TC-<number>`), in the proposal's order. */
   testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
@@ -412,6 +429,17 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     summary: z.string().max(300),
     /** The spec the items belong to (null: the project's backlog). */
     specId: Id.nullable(),
+    /**
+     * WI-1: the document the items were extracted from (a spec's design, a feature document or a system design
+     * document): **Create** links each item to it, and leaves out an item whose title an item linked to it has already.
+     * Absent on proposals made before WI-1 and on those without a source.
+     */
+    source: z.strictObject({ documentId: Id, title: z.string().max(300) }).optional(),
+    /**
+     * GRN-1.3: the phase the items go in: one of the project's phases when proposed (`id`), or a new one that **Create**
+     * makes with this name (`id` null). Absent: no phase.
+     */
+    phase: z.strictObject({ id: Id.nullable(), name: z.string().min(1).max(100) }).optional(),
     items: z.array(AgentChatProposedItem).min(1).max(AGENT_CHAT_LIMITS.workItemsPerProposal),
     applied: AgentChatApplied.nullable(),
   }),
@@ -430,6 +458,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     flow: SpecFlowSchema.nullable(),
     /** A system design document's scope (null for the other types). */
     scope: DesignScopeSchema.nullable(),
+    /** BRN-1.2: a feature document's parent in the feature tree, by name (absent or null: the top). */
+    parent: z.string().max(64).nullable().optional(),
     /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
     applied: AgentChatApplied.nullable(),

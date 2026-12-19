@@ -11,9 +11,22 @@
  * before it is stored, at most 16 KB):
  * names a person or the agent chose and step names, never a document's text. Nothing is written in the activity or the audit log: the run
  * changes no document, and every document change of the workflow is a suggestion or a proposal with its own record.
+ *
+ * GRN-1.3: the web app reads a run with `specs.workflows.get` (anyone who may view the project; 404 while
+ * `specs.agent_workflows` is off) for the drawer's progress strip: the step it is at (no names), with `offer`: whether the **Get started** button
+ * shows for the person (no spec, no product or steering text of its own, the right to suggest, Ask the agent with its
+ * skills and writes on (`OFFER_FLAGS`), and a run that is not done).
  */
 import type { OrgTx } from '@nexgile/db'
+import type { SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { WORKFLOW_STATE_SCHEMAS, type SpecAgentWorkflow, type SpecAgentWorkflowRun, type WorkflowState } from '@nexgile/platform-client/schemas/specs-workflows'
+import { orgScope } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import { allowedSpecsActions, findLiveProject } from './authz.ts'
+import { actorOf, projectResource, READS } from './http.ts'
+import { hasLiveSpec, needsProductOverview } from './project-home.ts'
 
 interface RunRow {
   state: unknown
@@ -63,4 +76,41 @@ export async function saveWorkflowRun(tx: OrgTx, projectId: string, workflow: Sp
   const run = await readWorkflowRun(tx, projectId, workflow)
   if (!run) throw new Error('saveWorkflowRun: the run was not found after its save')
   return run
+}
+
+/**
+ * GRN-1.3: the switches Get started needs besides `specs.agent_workflows`: Ask the agent, its skills (the button
+ * chooses the skill, and the workflow's tools come with it) and its writes (its suggestions and proposals).
+ */
+export const OFFER_FLAGS = ['specs.agent_chat', 'specs.agent_chat_skills', 'specs.agent_writes'] as const
+
+/** GRN-1.3: `specs.workflows.get`, the run and whether Get started is offered. */
+export function workflowRunHandlers(deps: AppDeps): Handlers<typeof SPECS_WORKFLOW_ROUTES> {
+  return {
+    'specs.workflows.get': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        const on = (key: 'specs.agent_workflows' | (typeof OFFER_FLAGS)[number]) => deps.flags.isEnabled(key, { orgId: tx.orgId, userId: actor.userId })
+        if (!on('specs.agent_workflows')) throw new ApiError('not_found')
+        const project = await findLiveProject(tx, params.projectId)
+        if (!project) throw new ApiError('not_found')
+        const { role, allowed } = await allowedSpecsActions(tx, actor, project)
+        if (!role) throw new ApiError('not_found')
+        const run = await readWorkflowRun(tx, project.id, params.workflow)
+        const offer =
+          params.workflow === 'get_started' &&
+          OFFER_FLAGS.every(on) &&
+          allowed.includes('document.suggest') &&
+          run?.state.step !== 'done' &&
+          !(await hasLiveSpec(tx, project.id)) &&
+          (await needsProductOverview(tx, project.id))
+        // the step only: the state's names (features, specs) stay with the chat's tools
+        return { run: run ? { step: run.state.step, updatedAt: run.updatedAt } : null, offer }
+      },
+    },
+  }
 }

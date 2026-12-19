@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import {
+  doneWorkItemsRange,
   isSpecsMcpToolName,
   SPECS_MCP_AGENT_ONLY_TOOLS,
   SPECS_MCP_CHAT_ONLY_TOOLS,
@@ -16,6 +17,7 @@ import {
   SPECS_MCP_TOOLS,
   SPECS_MCP_WRITE_TOOLS,
   SpecsMcpToolError,
+  type SpecsMcpToolDefinition,
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
 import { ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
@@ -28,6 +30,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   whoami: {},
   list_projects: { organisation: 'acme' },
   list_work_items: { project: 'NEX', assignee: 'anyone', status: ['in_progress'], limit: 10 },
+  list_done_work_items: { organisation: 'acme', project: 'NEX', from: '2026-12-01', to: '2026-12-15T18:00:00+05:30', spec: 'sign-in', limit: 100, cursor: 'next-page' },
   get_work_item: { item: ITEM },
   list_spec_documents: { project: 'NEX' },
   read_spec_document: { document: DOC, offset: 0, limit: 1000 },
@@ -71,14 +74,20 @@ const VALID: Record<string, Record<string, unknown>> = {
   set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
   file_bug: { execution: DOC, title: 'Checkout total is wrong', description: '## What went wrong\n\nThe total ignores the coupon.\n\n1. Add a coupon\n2. Open checkout' },
   record_test_result: { execution: DOC, result: 'fail', comment: '**Expected:** the total drops by 10 %\n**Actual:** it stays the same 🙁', evidence: ['recording.webm', 'final-screenshot.png'] },
+  create_work_item: { project: 'NEX', spec: 'sign-in', title: 'Rotate the signing key 🔑', purpose: 'The key is old.', acceptance: ['The old key is revoked'], outOfScope: 'The database password.', type: 'chore', priority: 'high', labels: ['security'], parent: ITEM, dependsOn: ['NEX-3'] },
+  update_work_item: { item: ITEM, title: 'Rotate the signing key', acceptance: ['Revoked', 'Verified'], labels: [], addDependencies: ['NEX-4'], removeDependencies: ['NEX-3'], expectedVersion: 3 },
+  create_knowledge_note: { project: 'NEX', name: 'Deploy runbook', markdown: '# Deploy\n\n## Before\n\nFreeze merges.' },
+  suggest_knowledge_change: { file: DOC, kind: 'replace', quote: { exact: 'within 15 minutes' }, text: 'within 5 minutes', note: 'The policy changed' },
+  create_feedback_theme: { project: 'NEX', title: 'Dark mode 🌙', description: 'People read at night.', items: ['FB-1', 'FB-2'] },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("forty-two tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one and AGT-8's two), snake_case, each read or write, with a title and a description", () => {
+  test("forty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five and KB-4's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
       'list_work_items',
+      'list_done_work_items',
       'get_work_item',
       'list_spec_documents',
       'read_spec_document',
@@ -118,7 +127,13 @@ describe('SPECS_MCP_TOOLS', () => {
       'file_bug',
       'record_test_result',
       'submit_feedback',
+      'create_work_item',
+      'update_work_item',
+      'create_knowledge_note',
+      'suggest_knowledge_change',
+      'create_feedback_theme',
     ])
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(48)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -179,6 +194,53 @@ describe('SPECS_MCP_TOOLS', () => {
     const comment = SPECS_MCP_TOOLS.add_comment.input
     expect(comment.safeParse({ item: ITEM, body: 'b'.repeat(SPECS_MCP_LIMITS.commentChars + 1) }).success).toBe(false)
     expect(comment.safeParse({ item: ITEM, body: '' }).success).toBe(false)
+  })
+
+  test('KB-4: list_done_work_items takes a project and a range of days or times; suggest_spec_change appends with at: end', () => {
+    const done = SPECS_MCP_TOOLS.list_done_work_items.input
+    expect(done.safeParse({ project: 'NEX', from: '2026-12-01' }).success).toBe(true)
+    expect(done.safeParse({ project: 'NEX', from: '2026-12-01T09:30:00Z', to: '2026-12-02T09:30:00.123+01:00' }).success).toBe(true)
+    for (const bad of [
+      { project: 'NEX' },
+      { from: '2026-12-01' },
+      { project: 'NEX', from: '' },
+      { project: 'NEX', from: 'last week' },
+      { project: 'NEX', from: '2026-02-30' },
+      { project: 'NEX', from: '2026-12-01T09:30:00' },
+      { project: 'NEX', from: '1969-12-31' },
+      { project: 'NEX', from: '2026-12-01', to: 'now' },
+      { project: 'NEX', from: '2026-12-01', limit: 0 },
+      { project: 'NEX', from: '2026-12-01', limit: 101 },
+      { project: 'NEX', from: '2026-12-01', limit: 1.5 },
+      { project: 'NEX', from: '2026-12-01', cursor: '' },
+      { project: 'NEX', from: '2026-12-01', cursor: 'c'.repeat(513) },
+      { project: 'NEX', from: `2026-12-01${' '.repeat(40)}` },
+    ]) expect({ bad, ok: done.safeParse(bad).success }).toEqual({ bad, ok: false })
+    const now = new Date('2026-12-19T12:00:00.000Z')
+    expect(doneWorkItemsRange({ from: '2026-12-01' }, now)).toEqual({ from: new Date('2026-12-01T00:00:00.000Z'), to: now })
+    // a day as `to` takes the whole day; a time is the moment itself
+    expect(doneWorkItemsRange({ from: '2026-12-01', to: '2026-12-01' }, now)).toEqual({ from: new Date('2026-12-01T00:00:00.000Z'), to: new Date('2026-12-02T00:00:00.000Z') })
+    expect(doneWorkItemsRange({ from: '2026-12-01T10:00:00+02:00', to: '2026-12-01T09:00:00Z' }, now)).toEqual({ from: new Date('2026-12-01T08:00:00.000Z'), to: new Date('2026-12-01T09:00:00.000Z') })
+    expect(doneWorkItemsRange({ from: '2026-12-02', to: '2026-12-01' }, now)).toEqual({ problem: 'to: must come after from' })
+    expect(doneWorkItemsRange({ from: '2026-12-01T09:00:00Z', to: '2026-12-01T09:00:00Z' }, now)).toEqual({ problem: 'to: must come after from' })
+    expect(doneWorkItemsRange({ from: '2026-12-20' }, now)).toEqual({ problem: 'from: is not in the past' })
+    expect(doneWorkItemsRange({ from: 'yesterday' }, now)).toEqual({ problem: expect.stringContaining('from:') })
+
+    const suggest = SPECS_MCP_TOOLS.suggest_spec_change.input
+    const end = { document: DOC, kind: 'insert', at: 'end', text: '## 2026-12-19: Use PostgreSQL\n\nDecided by Dana.', note: 'From the meeting' }
+    expect(suggest.safeParse(end).success).toBe(true)
+    for (const [bad, path] of [
+      [{ ...end, quote: { exact: 'old text' } }, []],
+      [{ ...end, kind: 'replace' }, ['at']],
+      [{ ...end, kind: 'delete' }, ['at']],
+      [{ ...end, text: '  \n ' }, ['text']],
+      [{ ...end, at: 'start' }, ['at']],
+      [{ document: DOC, kind: 'insert', text: 'x', note: 'n' }, []],
+    ] as const) {
+      const res = suggest.safeParse(bad)
+      expect({ bad, ok: res.success }).toEqual({ bad, ok: false })
+      expect(res.error?.issues.some((i) => JSON.stringify(i.path) === JSON.stringify(path))).toBe(true)
+    }
   })
 
   test('AGT-2: comment_on_document and list_document_comments limits', () => {
@@ -420,6 +482,11 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(doc.safeParse({ ...base, type: 'bogus' }).success).toBe(false)
     // GRN-1.2: a living feature document is a type of its own
     expect(doc.safeParse({ type: 'feature', title: 'Borrow requests 🔧', markdown: '## Overview\n\nAsk to borrow a tool.', summary: 'Its feature document' }).success).toBe(true)
+    // BRN-1.2: a feature document, under the feature it names; another type has no parent
+    expect(doc.safeParse({ ...base, type: 'feature', name: 'card-payment', parent: 'checkout' }).success).toBe(true)
+    expect(doc.safeParse({ ...base, type: 'feature', name: 'checkout' }).success).toBe(true)
+    expect(doc.safeParse({ ...base, type: 'feature', name: 'card-payment', parent: 'Check Out' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, type: 'feature', name: 'card-payment', parent: 'x'.repeat(65) }).success).toBe(false)
     expect(doc.safeParse({ type: 'spec', title: 'Sign-in', specType: 'bugfix', markdown: '', summary: 'S' }).success).toBe(true)
     expect(doc.safeParse({ ...base, summary: '' }).success).toBe(false)
     expect(doc.safeParse({ ...base, summary: 'x'.repeat(301) }).success).toBe(false)
@@ -554,8 +621,68 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(themes.safeParse({}).success).toBe(false)
     expect(themes.safeParse({ project: 'NEX', status: 'closed' }).success).toBe(false)
     const out = SPECS_MCP_TOOLS.submit_feedback.output
-    expect(out.safeParse({ item: { id: DOC, key: 'FB-3', url: 'https://app.example.com/o/acme/specs/NEX/feedback/3' } }).success).toBe(true)
+    expect(out.safeParse({ item: { id: DOC, key: 'FB-3', url: 'https://app.example.com/o/acme/specs/NEX/feedback/FB-3' } }).success).toBe(true)
     expect(out.safeParse({ item: { id: DOC, key: 'NEX-3', url: 'https://x' } }).success).toBe(false)
+  })
+
+  test("CAG-1: the coding agents' writes: every client's but the chat's, the status kept out of update_work_item, the limits", () => {
+    for (const name of ['create_work_item', 'update_work_item', 'create_knowledge_note', 'suggest_knowledge_change', 'create_feedback_theme'] as const) {
+      const def = SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition
+      expect({ name, access: def.access, chatOnly: def.chatOnly, agentOnly: def.agentOnly, testOnly: def.testOnly }).toEqual({ name, access: 'write', chatOnly: undefined, agentOnly: undefined, testOnly: undefined })
+    }
+    const create = SPECS_MCP_TOOLS.create_work_item.input
+    expect(create.safeParse({ project: 'NEX', title: 'Only a title' }).success).toBe(true)
+    expect(create.safeParse({ title: 'No project' }).success).toBe(false)
+    expect(create.safeParse({ project: 'NEX', title: 'With a status', status: 'done' }).success).toBe(false)
+    expect(create.safeParse({ project: 'NEX', title: 'x'.repeat(301) }).success).toBe(false)
+    expect(create.safeParse({ project: 'NEX', title: 'two\nlines' }).success).toBe(false)
+    expect(create.safeParse({ project: 'NEX', title: 'Labels', labels: Array.from({ length: SPECS_MCP_LIMITS.workItemLabels + 1 }, (_, i) => `l${i}`) }).success).toBe(false)
+    expect(create.safeParse({ project: 'NEX', title: 'Deps', dependsOn: Array.from({ length: SPECS_MCP_LIMITS.workItemDependencies + 1 }, (_, i) => `NEX-${i + 1}`) }).success).toBe(false)
+    expect(create.safeParse({ project: 'NEX', title: 'Criteria', acceptance: Array.from({ length: SPECS_MCP_LIMITS.workItemAcceptanceLines + 1 }, () => 'c') }).success).toBe(false)
+    expect(create.safeParse({ project: 'NEX', title: 'Big', purpose: 'é'.repeat(SPECS_MCP_LIMITS.workItemSectionBytes / 2 + 1) }).success).toBe(false)
+    expect(create.safeParse({ project: 'NEX', title: 'Type', type: 'epic' }).success).toBe(false)
+    const update = SPECS_MCP_TOOLS.update_work_item.input
+    // the status is update_work_item_status's: the refusal names it
+    for (const extra of [{ status: 'done' }, { statusId: DOC }, { blockedReason: 'Waiting' }, { takeOver: true }]) {
+      const res = update.safeParse({ item: ITEM, title: 'x', ...extra })
+      expect(res.success).toBe(false)
+      expect(JSON.stringify(res.error?.issues)).toContain('update_work_item_status')
+    }
+    // another unknown argument is refused as unknown
+    const unknown = update.safeParse({ item: ITEM, title: 'x', assignee: 'me' })
+    expect(unknown.success).toBe(false)
+    expect(JSON.stringify(unknown.error?.issues)).not.toContain('update_work_item_status')
+    // something must change
+    expect(update.safeParse({ item: ITEM }).success).toBe(false)
+    expect(update.safeParse({ item: ITEM, expectedVersion: 2, requestId: 'cag1-only-version' }).success).toBe(false)
+    expect(update.safeParse({ item: ITEM, labels: [] }).success).toBe(true)
+    expect(update.safeParse({ item: ITEM, removeDependencies: ['NEX-3'] }).success).toBe(true)
+    expect(update.safeParse({ item: ITEM, priority: 'low', expectedVersion: 0 }).success).toBe(false)
+    const note = SPECS_MCP_TOOLS.create_knowledge_note.input
+    expect(note.safeParse({ project: 'NEX', name: 'N', markdown: '   ' }).success).toBe(false)
+    expect(note.safeParse({ project: 'NEX', name: '', markdown: '# x' }).success).toBe(false)
+    expect(note.safeParse({ project: 'NEX', name: 'N', markdown: 'x'.repeat(SPECS_MCP_LIMITS.noteMarkdownChars + 1) }).success).toBe(false)
+    expect(note.safeParse({ project: 'NEX', name: 'N', markdown: 'bell \u0007' }).success).toBe(false)
+    const suggest = SPECS_MCP_TOOLS.suggest_knowledge_change.input
+    expect(suggest.safeParse({ ...VALID.suggest_knowledge_change, note: undefined }).success).toBe(false)
+    expect(suggest.safeParse({ ...VALID.suggest_knowledge_change, file: 'Deploy runbook' }).success).toBe(false)
+    expect(suggest.safeParse({ ...VALID.suggest_knowledge_change, kind: 'rewrite' }).success).toBe(false)
+    const theme = SPECS_MCP_TOOLS.create_feedback_theme.input
+    expect(theme.safeParse({ project: 'NEX', title: '🌙'.repeat(SPECS_MCP_LIMITS.themeTitleChars) }).success).toBe(true)
+    expect(theme.safeParse({ project: 'NEX', title: 'x'.repeat(SPECS_MCP_LIMITS.themeTitleChars * 2 + 1) }).success).toBe(false)
+    expect(theme.safeParse({ project: 'NEX', title: 'two\nlines' }).success).toBe(false)
+    expect(theme.safeParse({ project: 'NEX', title: 't', items: ['FB-1', 'FB-1'] }).success).toBe(false)
+    expect(theme.safeParse({ project: 'NEX', title: 't', items: ['NEX-1'] }).success).toBe(false)
+    expect(theme.safeParse({ project: 'NEX', title: 't', items: [] }).success).toBe(false)
+    expect(theme.safeParse({ project: 'NEX', title: 't', items: Array.from({ length: SPECS_MCP_LIMITS.themeItems + 1 }, (_, i) => `FB-${i + 1}`) }).success).toBe(false)
+    // the answers
+    const item = { id: DOC, key: 'NEX-7', title: 'Rotate', status: 'ready', statusName: 'Ready', type: 'chore', priority: 'high', spec: null, labels: ['security'], dependsOn: ['NEX-3'], version: 1, url: 'https://app.example.com/o/acme/specs/NEX/items/NEX-7' }
+    expect(SPECS_MCP_TOOLS.create_work_item.output.safeParse({ item }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.update_work_item.output.safeParse({ item, changed: ['title', 'labels'] }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.update_work_item.output.safeParse({ item, changed: ['status'] }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.create_knowledge_note.output.safeParse({ note: { fileId: DOC, documentId: DOC, name: 'Deploy runbook', url: 'https://app.example.com/o/acme/specs/knowledge/x' }, suggestions: 3, skipped: 0 }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.create_feedback_theme.output.safeParse({ theme: { id: DOC, key: 'THM-4', url: 'https://app.example.com/o/acme/specs/NEX/feedback/themes/THM-4' }, items: ['FB-1'] }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.create_feedback_theme.output.safeParse({ theme: { id: DOC, key: 'TH-4', url: 'https://x' }, items: [] }).success).toBe(false)
   })
 
   test('a tool error is { code, message, details? } with a known code', () => {

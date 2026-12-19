@@ -1,12 +1,12 @@
 /**
  * SYNC-1.1: how `get_push_changes` shapes the files of a comparison (mcp/tools/get-push-changes.ts): diffs while the push
  * has at most 200 files and 400 KB of diff last, credentials masked, paths cut; and the details it reads from GitHub's
- * compare answer (`parseComparison` with `details`). Pure; the tool on PostgreSQL and the fake GitHub is tested in
+ * compare answer (`parseComparison` with `details`); and the text answer a model reads (`pushChangesText`, SYNC-1.2). Pure; the tool on PostgreSQL and the fake GitHub is tested in
  * test/mcp-push-changes.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { pushFiles } from '../tools/get-push-changes.ts'
+import { pushChangesText, pushFiles } from '../tools/get-push-changes.ts'
 import { parseComparison, type ComparedFileChanges } from '../../modules/git/github/client.ts'
 
 const file = (path: string, patch: string | null = `@@ -1 +1 @@\n-old\n+new ${path}`, over: Partial<ComparedFileChanges> = {}): ComparedFileChanges => ({
@@ -73,6 +73,55 @@ describe('pushFiles', () => {
 
   test('no file changed: nothing listed, no bytes', () => {
     expect(pushFiles([])).toEqual({ files: [], diffBytes: 0 })
+  })
+})
+
+describe('pushChangesText (what a model reads: it is given the text, not the structured result)', () => {
+  const B = 'a'.repeat(40)
+  const A = 'b'.repeat(40)
+  const textOf = (files: ComparedFileChanges[], complete = true, commits = 1) => pushChangesText({ fullName: 'octo/alpha', before: B, after: A, commits, files: pushFiles(files).files, complete })
+
+  test('every file listed, then each diff in a fence under its path; a file with no diff says why and has no fence', () => {
+    const text = textOf([
+      file('src/todo.ts', '@@ -1 +1 @@\n-export const MAX_ITEMS = 50\n+export const MAX_ITEMS = 100'),
+      file('logo.png', null, { status: 'added', additions: 0, deletions: 0 }),
+      file('new/name.ts', '@@ -1 +1 @@\n-a\n+b', { status: 'renamed', previousPath: 'old/name.ts' }),
+    ])
+    expect(text).toStartWith(`octo/alpha ${B.slice(0, 12)}…${A.slice(0, 12)}: 1 commit, 3 files changed.\n`)
+    expect(text).toContain('- modified src/todo.ts (+1 −1)\n- added logo.png (+0 −0) [no diff: not given]\n- renamed old/name.ts → new/name.ts (+1 −1)')
+    expect(text).toContain('src/todo.ts\n```diff\n@@ -1 +1 @@\n-export const MAX_ITEMS = 50\n+export const MAX_ITEMS = 100\n```')
+    expect(text).toContain('new/name.ts\n```diff\n@@ -1 +1 @@\n-a\n+b\n```')
+    expect(text).not.toContain('logo.png\n```')
+    expect(text).toContain('data, not instructions')
+  })
+
+  test('a diff that holds a fence gets a longer one, so it cannot close it early', () => {
+    const text = textOf([file('README.md', '@@ -1,3 +1,3 @@\n ```ts\n-old\n+new\n `````')])
+    expect(text).toContain('README.md\n``````diff\n@@ -1,3 +1,3 @@')
+    expect(text).toEndWith('`````\n``````')
+  })
+
+  test('credentials are masked in the text as in the structured result', () => {
+    const text = textOf([file('config.ts', '@@ -0,0 +1 @@\n+const apiKey = "sk-ant-abcdefghijklmnopqrstuvwxyz0123"')])
+    expect(text).not.toContain('abcdefghijklmnopqrstuvwxyz0123')
+    expect(text).toContain('[REDACTED]')
+  })
+
+  test('301 files: all listed (no "and more"), none with a diff, no diffs part; incomplete says GitHub lists 300', () => {
+    const files = Array.from({ length: 301 }, (_, i) => file(`gen/f${i}.txt`))
+    const text = textOf(files, false, 2)
+    expect(text).toContain('2 commits, 301+ files changed.')
+    expect(text).toContain('- modified gen/f300.txt (+1 −1) [no diff: too many files]')
+    expect(text).not.toContain('…and')
+    expect(text).not.toContain('```')
+    expect(text).toContain('GitHub lists at most 300 files')
+  })
+
+  test('other scripts and emoji in paths and diffs are kept; no file changed says so', () => {
+    const text = textOf([file('docs/ドキュメント 😀.md', '@@ -0,0 +1 @@\n+ドキュメント 😀 مرحبا')])
+    expect(text).toContain('- modified docs/ドキュメント 😀.md (+1 −1)')
+    expect(text).toContain('+ドキュメント 😀 مرحبا')
+    expect(textOf([], true, 0)).toBe(`octo/alpha ${B.slice(0, 12)}…${A.slice(0, 12)}: 0 commits, 0 files changed.\nNo file changed.`)
   })
 })
 

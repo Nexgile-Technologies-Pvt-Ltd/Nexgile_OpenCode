@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
+import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 
 /** The folder of the fixture projects (by URL: the nightly suite reads them under Node too). */
 export const SKILL_FIXTURES_DIR = fileURLToPath(new URL('../../../../infra/dev/fixtures/specs-projects/', import.meta.url))
@@ -27,7 +28,12 @@ export const FIXTURE_PERSON = { id: fixtureId('person', 'editor@acme.test'), ema
 /** The owner of the fake GitHub's repositories (`infra/dev/fake-github/fixtures.json`). */
 export const FIXTURE_REPOSITORY_OWNER = 'acme-dev'
 
-export type FixtureDocumentKind = 'product' | 'steering' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill' | 'feature'
+/**
+ * A document's kind (BRN-1.2: `feature` and `system_design` only for one the person created in a chat, `SkillChat.create`;
+ * KB-4: `knowledge` is a knowledge note's document, `FixtureNote.documentId`, which the tools read and suggest on;
+ * SYNC-1.2: `feature` also from the fixture's `features/`; BRN-3.3: `system_design` also from its `system-design/`).
+ */
+export type FixtureDocumentKind = 'product' | 'steering' | 'feature' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill' | 'system_design' | 'knowledge'
 
 export interface FixtureSpec {
   id: string
@@ -36,13 +42,13 @@ export interface FixtureSpec {
   type: 'feature' | 'bugfix'
 }
 
-/** A document of the project: a product, steering or spec document, or a skill (a copy of the catalogue's). */
+/** A document of the project: a product, steering, feature or spec document, or a skill (a copy of the catalogue's). */
 export interface FixtureDocument {
   id: string
   kind: FixtureDocumentKind
   /** Its first `# ` heading (a skill: its title). */
   title: string
-  /** A product, steering document's or skill's name (`tech`, `plan`); null for a spec's document. */
+  /** A product, steering or feature document's or skill's name (`tech`, `plan`); null for a spec's document. */
   name: string | null
   spec: FixtureSpec | null
   markdown: string
@@ -66,9 +72,14 @@ export interface FixtureNote {
   /** Its name, as `search_knowledge` and the Knowledge page show it (the file's name without `.md`). */
   name: string
   markdown: string
+  /** KB-3: the document that holds its text (`read_knowledge_file`'s `documentId`). */
+  documentId: string
 }
 
-/** GRN-3.1: an open comment thread on a spec's document, with its one comment (`specs/<slug>/comments.json`). */
+/**
+ * GRN-3.1: a comment thread on a spec's document (`specs/<slug>/comments.json`): open with its one comment, or (KB-4)
+ * resolved, with the replies that settled it.
+ */
 export interface FixtureComment {
   id: string
   /** The document it is on. */
@@ -77,6 +88,38 @@ export interface FixtureComment {
   quote: string | null
   author: { id: string; name: string }
   body: string
+  /** KB-4: `open` (the default) or `resolved`. */
+  status: 'open' | 'resolved'
+  /** When its first comment was written (default 2026-12-01T00:00:00.000Z). */
+  at: string
+  /** KB-4: the comments after the first, in order. */
+  replies: Array<{ author: { id: string; name: string }; body: string; at: string }>
+}
+
+/** KB-4: a file the person attaches to a question (`attachments/<name>`): a text file, read with `read_chat_attachment`. */
+export interface FixtureAttachment {
+  id: string
+  /** The file's name, as the chat shows it (`Planning meeting 2026-12-15.md`). */
+  name: string
+  contentType: 'text/markdown'
+  sizeBytes: number
+  text: string
+}
+
+/** KB-4: a work item of the project with the pull requests linked to it (`work-items/items.json`), for `list_done_work_items`. */
+export interface FixtureWorkItem {
+  id: string
+  key: string
+  title: string
+  type: 'feature' | 'bug' | 'chore' | 'test' | 'docs'
+  /** `done`, `in_progress` or `todo`. */
+  status: 'done' | 'in_progress' | 'todo'
+  /** The moment its status last became Done (null for an item not done). */
+  doneAt: string | null
+  assignee: string | null
+  /** Its spec's slug, or null for the backlog. */
+  spec: string | null
+  pullRequests: Array<{ number: number; title: string; state: 'open' | 'draft' | 'merged' | 'closed'; mergedAt: string | null }>
 }
 
 /** A test case of the project (TST-1), as `list_test_cases` lists it. */
@@ -91,6 +134,26 @@ export interface FixtureTestCase {
   steps: Array<{ action: string; expected: string }>
 }
 
+/** SYNC-1.2: a file a push changed, as `get_push_changes` lists it. */
+export interface FixturePushFile {
+  path: string
+  previousPath: string | null
+  status: 'added' | 'removed' | 'modified' | 'renamed'
+  additions: number
+  deletions: number
+  patch: string
+}
+
+/** SYNC-1.2: a push to the project's repository (`pushes.json`), which `get_push_changes` answers for its two commits. */
+export interface FixturePush {
+  /** What the rubric calls it (`raise-rate-limit`). */
+  name: string
+  branch: string
+  before: string
+  after: string
+  files: FixturePushFile[]
+}
+
 export interface SkillFixture {
   /** The folder's name (`brownfield-hello`). */
   folder: string
@@ -102,6 +165,13 @@ export interface SkillFixture {
   repository: string | null
   /** GRN-1.2: made with the starter set of product and steering documents (`specs.projectDocs.starterSet`). */
   starterSet: boolean
+  /**
+   * BRN-1.2: the files of that repository on its default branch (paths from its root, sorted), as the fake GitHub
+   * serves its folder of `infra/dev/fixtures/` (a `.fixture` suffix dropped); empty without a repository.
+   */
+  repositoryFiles: string[]
+  /** The repository's id (`repositories.id`, as a push's run names it), else null. */
+  repositoryId: string | null
   projectId: string
   org: typeof FIXTURE_ORG
   /** Product, steering and spec documents, then the skills, in that order. */
@@ -110,8 +180,16 @@ export interface SkillFixture {
   knowledge: FixtureNote[]
   /** Test cases (`tests/cases.json`). */
   testCases: FixtureTestCase[]
-  /** Open comment threads on the specs' documents (`specs/<slug>/comments.json`). */
+  /** Comment threads on the specs' documents (`specs/<slug>/comments.json`). */
   comments: FixtureComment[]
+  /** KB-4: files a question may attach (`attachments/`). */
+  attachments: FixtureAttachment[]
+  /** KB-4: work items with their pull requests (`work-items/items.json`). */
+  workItems: FixtureWorkItem[]
+  /** SYNC-1.2: pushes to the repository (`pushes.json`). */
+  pushes: FixturePush[]
+  /** SYNC-1.2: files the repository holds for the project beyond the fake GitHub's copy (`repository/`), by path. */
+  repositoryOverlay: Record<string, string>
 }
 
 /** A UUID (version 7's layout) from the parts: the same parts give the same id. */
@@ -132,6 +210,10 @@ const titleOf = (markdown: string, fallback: string) => /^# +(.+?)\s*$/m.exec(ma
 const markdownFiles = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).sort() : [])
 
 const read = (path: string) => readFileSync(path, 'utf8').replace(/\r\n?/g, '\n')
+
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/
+const isIso = (v: unknown): v is string => typeof v === 'string' && ISO.test(v)
+const COMMENT_STAMP = '2026-12-01T00:00:00.000Z'
 
 const SPEC_DOCUMENTS: readonly ('requirements' | 'bugfix' | 'design' | 'tasks')[] = ['requirements', 'bugfix', 'design', 'tasks']
 
@@ -177,17 +259,26 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
       documents.push({ id: fixtureId(folder, d.kind, d.name), kind: d.kind, title: d.title, name: d.name, spec: null, markdown: d.markdown, revision: 1, skillSource: null })
     }
   }
-  for (const docKind of ['product', 'steering'] as const) {
-    for (const file of markdownFiles(join(root, docKind))) {
-      const markdown = read(join(root, docKind, file))
+  // SYNC-1.2: feature documents (`features/<name>.md`) are project documents too
+  for (const [docKind, dir] of [['product', 'product'], ['steering', 'steering'], ['feature', 'features']] as const) {
+    for (const file of markdownFiles(join(root, dir))) {
+      const markdown = read(join(root, dir, file))
       const docName = file.replace(/\.md$/, '')
       documents.push({ id: fixtureId(folder, docKind, docName), kind: docKind, title: titleOf(markdown, docName), name: docName, spec: null, markdown, revision: 1, skillSource: null })
     }
+  }
+  // BRN-3.3: the project's system design documents (`system-design/<name>.md`, with their front matter)
+  for (const file of markdownFiles(join(root, 'system-design'))) {
+    const markdown = read(join(root, 'system-design', file))
+    const docName = file.replace(/\.md$/, '')
+    documents.push({ id: fixtureId(folder, 'system_design', docName), kind: 'system_design', title: titleOf(markdown, docName), name: docName, spec: null, markdown, revision: 1, skillSource: null })
   }
   const specsDir = join(root, 'specs')
   for (const slug of existsSync(specsDir) ? readdirSync(specsDir).filter((s) => statSync(join(specsDir, s)).isDirectory()).sort() : []) {
     const meta = JSON.parse(read(join(specsDir, slug, 'spec.json'))) as Record<string, unknown>
     if (typeof meta.name !== 'string' || (meta.type !== 'feature' && meta.type !== 'bugfix')) throw new Error(`${folder}/specs/${slug}/spec.json: name, and type feature or bugfix`)
+    // the stack names a spec by the slug of its name (skill-projects.ts creates it by name), so a link to it is the same here
+    if (slugifySpecName(meta.name) !== slug) throw new Error(`${folder}/specs/${slug}/spec.json: the name ${JSON.stringify(meta.name)} makes the slug ${slugifySpecName(meta.name) || '(none)'} on the stack, not ${slug}`)
     const spec: FixtureSpec = { id: fixtureId(folder, 'spec', slug), slug, title: meta.name, type: meta.type }
     for (const docKind of SPEC_DOCUMENTS) {
       const path = join(specsDir, slug, `${docKind}.md`)
@@ -197,18 +288,61 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     }
     const commentsFile = join(specsDir, slug, 'comments.json')
     for (const [i, raw] of (existsSync(commentsFile) ? (JSON.parse(read(commentsFile)) as unknown[]) : []).entries()) {
-      const c = raw as { document?: unknown; quote?: unknown; author?: unknown; body?: unknown }
+      const c = raw as { document?: unknown; quote?: unknown; author?: unknown; body?: unknown; status?: unknown; at?: unknown; replies?: unknown }
       const doc = documents.find((d) => d.spec?.slug === slug && d.kind === c.document)
       const quote = typeof c.quote === 'string' ? c.quote : null
-      const ok = doc !== undefined && typeof c.author === 'string' && typeof c.body === 'string' && c.body.trim() !== '' && (c.quote === undefined || (quote !== null && doc.markdown.split(quote).length === 2))
-      if (!ok) throw new Error(`${folder}/specs/${slug}/comments.json: comment ${i + 1} needs document (a kind of the spec), author, body and, if quote, text found once in the document`)
-      comments.push({ id: fixtureId(folder, 'comment', slug, String(i)), documentId: doc.id, quote, author: { id: fixtureId('person', String(c.author)), name: String(c.author) }, body: String(c.body) })
+      const replies = c.replies === undefined ? [] : Array.isArray(c.replies) ? (c.replies as Array<{ author?: unknown; body?: unknown; at?: unknown }>) : null
+      const ok =
+        doc !== undefined &&
+        typeof c.author === 'string' &&
+        typeof c.body === 'string' &&
+        c.body.trim() !== '' &&
+        (c.quote === undefined || (quote !== null && doc.markdown.split(quote).length === 2)) &&
+        (c.status === undefined || c.status === 'open' || c.status === 'resolved') &&
+        (c.at === undefined || isIso(c.at)) &&
+        replies !== null &&
+        replies.every((r) => typeof r.author === 'string' && typeof r.body === 'string' && r.body.trim() !== '' && (r.at === undefined || isIso(r.at)))
+      if (!ok) throw new Error(`${folder}/specs/${slug}/comments.json: comment ${i + 1} needs document (a kind of the spec), author, body and, if quote, text found once in the document; status open or resolved, at and replies (author, body, at) as the README says`)
+      const person = (name: string) => ({ id: fixtureId('person', name), name })
+      comments.push({
+        id: fixtureId(folder, 'comment', slug, String(i)),
+        documentId: doc.id,
+        quote,
+        author: person(String(c.author)),
+        body: String(c.body),
+        status: c.status === 'resolved' ? 'resolved' : 'open',
+        at: typeof c.at === 'string' ? c.at : COMMENT_STAMP,
+        replies: replies.map((r) => ({ author: person(String(r.author)), body: String(r.body), at: typeof r.at === 'string' ? r.at : COMMENT_STAMP })),
+      })
     }
   }
   const skills = (options.catalogue ?? BUILTIN_SKILLS).map((k) => skillCopy(folder, k))
   const knowledge = markdownFiles(join(root, 'knowledge')).map((file) => {
     const noteName = file.replace(/\.md$/, '')
-    return { id: fixtureId(folder, 'knowledge', noteName), name: noteName, markdown: read(join(root, 'knowledge', file)) }
+    return { id: fixtureId(folder, 'knowledge', noteName), name: noteName, markdown: read(join(root, 'knowledge', file)), documentId: fixtureId(folder, 'knowledge-document', noteName) }
+  })
+  const attachmentsDir = join(root, 'attachments')
+  const attachments = markdownFiles(attachmentsDir).map((file): FixtureAttachment => {
+    const text = read(join(attachmentsDir, file))
+    return { id: fixtureId(folder, 'attachment', file), name: file, contentType: 'text/markdown', sizeBytes: Buffer.byteLength(text, 'utf8'), text }
+  })
+  const itemsFile = join(root, 'work-items', 'items.json')
+  const workItems = (existsSync(itemsFile) ? (JSON.parse(read(itemsFile)) as unknown[]) : []).map((raw, i): FixtureWorkItem => {
+    const w = raw as Partial<FixtureWorkItem>
+    const prs = Array.isArray(w.pullRequests) ? w.pullRequests : null
+    const ok =
+      typeof w.key === 'string' &&
+      w.key.startsWith(`${key}-`) &&
+      typeof w.title === 'string' &&
+      ['feature', 'bug', 'chore', 'test', 'docs'].includes(String(w.type)) &&
+      ['done', 'in_progress', 'todo'].includes(String(w.status)) &&
+      (w.status === 'done' ? isIso(w.doneAt) : w.doneAt === null) &&
+      (w.assignee === null || typeof w.assignee === 'string') &&
+      (w.spec === null || typeof w.spec === 'string') &&
+      prs !== null &&
+      prs.every((p) => Number.isInteger(p.number) && typeof p.title === 'string' && ['open', 'draft', 'merged', 'closed'].includes(p.state) && (p.state === 'merged' ? isIso(p.mergedAt) : p.mergedAt === null))
+    if (!ok || !repository && prs!.length > 0) throw new Error(`${folder}/work-items/items.json: item ${i + 1} needs key (${key}-n), title, type, status, doneAt (a time when done, else null), assignee, spec and pullRequests (number, title, state, mergedAt), and pull requests only in a project with a repository`)
+    return { id: fixtureId(folder, 'work-item', w.key!), key: w.key!, title: w.title!, type: w.type!, status: w.status!, doneAt: w.doneAt ?? null, assignee: w.assignee ?? null, spec: w.spec ?? null, pullRequests: prs!.map((p) => ({ ...p })) }
   })
   const casesFile = join(root, 'tests', 'cases.json')
   const testCases = (existsSync(casesFile) ? (JSON.parse(read(casesFile)) as unknown[]) : []).map((raw, i): FixtureTestCase => {
@@ -223,5 +357,67 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     if (!ok) throw new Error(`${folder}/tests/cases.json: case ${i + 1} needs key (TC-n), title, status, criteria and steps`)
     return { id: fixtureId(folder, 'test-case', c.key!), key: c.key!, title: c.title!, status: c.status!, criteria: [...c.criteria!], steps: c.steps!.map((st) => ({ action: st.action, expected: st.expected })) }
   })
-  return { folder, name, key, description, kind, repository, starterSet: project.starterSet === true, projectId: fixtureId(folder, 'project'), org: FIXTURE_ORG, documents: [...documents, ...skills], skills, knowledge, testCases, comments }
+  const repositoryFiles = typeof project.repository === 'string' ? filesOf(join(options.dir ?? SKILL_FIXTURES_DIR, '..', project.repository)) : []
+  const pushesFile = join(root, 'pushes.json')
+  const pushes = (existsSync(pushesFile) ? (JSON.parse(read(pushesFile)) as unknown[]) : []).map((raw, i): FixturePush => {
+    const p = raw as Partial<FixturePush>
+    const sha = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{40}$/.test(v)
+    const ok =
+      repository !== null &&
+      typeof p.name === 'string' &&
+      typeof p.branch === 'string' &&
+      sha(p.before) &&
+      sha(p.after) &&
+      Array.isArray(p.files) &&
+      p.files.every((f) => typeof f.path === 'string' && typeof f.patch === 'string' && ['added', 'removed', 'modified', 'renamed'].includes(f.status) && Number.isInteger(f.additions) && Number.isInteger(f.deletions))
+    if (!ok) throw new Error(`${folder}/pushes.json: push ${i + 1} needs a project with a repository (project.json), a name, branch, before and after (40 hexadecimal characters) and files (path, status, additions, deletions, patch)`)
+    return { name: p.name!, branch: p.branch!, before: p.before!, after: p.after!, files: p.files!.map((f) => ({ ...f, previousPath: f.previousPath ?? null })) }
+  })
+  const repositoryOverlay: Record<string, string> = {}
+  const walk = (dir: string, prefix: string) => {
+    for (const entry of existsSync(dir) ? readdirSync(dir).sort() : []) {
+      const path = join(dir, entry)
+      if (statSync(path).isDirectory()) walk(path, `${prefix}${entry}/`)
+      else repositoryOverlay[`${prefix}${entry}`] = read(path)
+    }
+  }
+  walk(join(root, 'repository'), '')
+  if (repository === null && Object.keys(repositoryOverlay).length > 0) throw new Error(`${folder}/repository: only a brownfield project has repository files`)
+  return {
+    folder,
+    name,
+    key,
+    description,
+    kind,
+    repository,
+    starterSet: project.starterSet === true,
+    repositoryId: repository ? fixtureId(folder, 'repository') : null,
+    projectId: fixtureId(folder, 'project'),
+    org: FIXTURE_ORG,
+    documents: [...documents, ...skills],
+    skills,
+    knowledge,
+    testCases,
+    comments,
+    attachments,
+    workItems,
+    pushes,
+    repositoryFiles,
+    repositoryOverlay,
+  }
+}
+
+/** The files under `root` as a repository holds them: paths from the root with `/`, a `.fixture` suffix dropped, sorted. */
+function filesOf(root: string): string[] {
+  if (!existsSync(root)) return []
+  const out: string[] = []
+  const walk = (dir: string, prefix: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+      if (entry.isDirectory()) walk(join(dir, entry.name), rel)
+      else out.push(rel.replace(/\.fixture$/, ''))
+    }
+  }
+  walk(root, '')
+  return out.sort()
 }

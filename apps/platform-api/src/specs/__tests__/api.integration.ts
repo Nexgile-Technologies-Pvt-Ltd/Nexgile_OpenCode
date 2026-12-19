@@ -409,6 +409,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projects.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}`) },
   // ACC-3.1's project home: whoever may view the project
   'specs.projects.home': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/home`) },
+  // GRN-1.3: a project's Get started run, for anyone who may view the project
+  'specs.workflows.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/workflows/get_started`) },
   'specs.projects.update': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { name: 'Renamed' }) },
   'specs.projects.delete': { action: 'project.delete', ok: 202, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}`) },
   // SPJ-2: restore an archived project (the same right as archiving it); the archived projects each caller may restore

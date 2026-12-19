@@ -17,6 +17,10 @@
  *
  * ACC-4: at the top, the **Get started** checklist for people who may create specs, while one of its five steps is
  * open (`home/ChecklistBlock.tsx`); **Show checklist** in its place brings it back once hidden.
+ *
+ * GRN-1.3: below it, **Start with the agent** with its **Get started** button, while the project has no spec and no
+ * product text of its own, for people who may suggest (`agent/chat/GetStarted.tsx`): it starts the guided workflow in
+ * the agent drawer. This page is the project's Specs tab too, so the button shows once.
  */
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -39,6 +43,8 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
+import { startGetStarted } from '../agent/chat/get-started'
+import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
 import type { ChecklistState } from '../home/checklist'
@@ -195,6 +201,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const { snapshot, store } = useProjectSpecs(org.orgId, project.id, client)
   // ACC-3: what waits for the person and the prompt chips, and what they opened last in this browser
   const { snapshot: home, refresh: refreshHome } = useProjectHome(org.orgId, project.id, client)
+  // GRN-1.3: whether Get started is offered to the person (and how far a run got)
+  const { view: getStarted, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id)
   const userId = session?.user.id ?? null
   const recents = useMemo(() => (userId ? readRecent({ userId, orgId: org.orgId, projectId: project.id }) : []), [userId, org.orgId, project.id])
   const place = useMemo<HomePlace>(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
@@ -230,6 +238,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     void store.refresh()
     void activityList.refresh()
     void refreshHome()
+    void refreshGetStarted()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
   usePeriodicRefresh(refreshAll, PROJECT_REFRESH_MS)
@@ -254,6 +263,10 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         focusOnShow={checklistFocus === 'checklist'}
       />
       <ShowChecklistButton items={checklist} state={checklistState} onShow={() => changeChecklist('open')} focusOnMount={checklistFocus === 'show'} />
+      <GetStartedBlock
+        view={getStarted}
+        onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
+      />
       <HomeAsk
         place={place}
         prompts={home.status === 'ready' ? home.home.prompts : null}

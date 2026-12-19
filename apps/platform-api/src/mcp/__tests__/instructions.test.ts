@@ -20,7 +20,7 @@ describe('SPECS_MCP_INSTRUCTIONS', () => {
     for (const tool of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_INSTRUCTIONS).not.toContain(tool)
     // AGT-4.2: nor the chat's file tool, which only the chat's own client lists (nor GRN-1.1's workflow tools, nor TST-5's file_bug)
     for (const tool of SPECS_MCP_AGENT_ONLY_TOOLS) expect(SPECS_MCP_INSTRUCTIONS).not.toContain(tool)
-    const named = SPECS_MCP_INSTRUCTIONS.match(/\b(?:list|get|read|update|link|add|suggest)_[a-z_]+\b/g) ?? []
+    const named = SPECS_MCP_INSTRUCTIONS.match(/\b(?:list|get|read|update|link|add|suggest|create|submit)_[a-z_]+\b/g) ?? []
     expect(named.filter((n) => !(SPECS_MCP_TOOL_NAMES as readonly string[]).includes(n))).toEqual([])
   })
 

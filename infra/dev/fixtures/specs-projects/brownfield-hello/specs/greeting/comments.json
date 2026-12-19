@@ -1,0 +1,31 @@
+[
+  {
+    "document": "requirements",
+    "quote": "the library SHALL return `Hello, <name>!`",
+    "status": "resolved",
+    "author": "Ana Alvarez",
+    "at": "2026-12-04T10:15:00Z",
+    "body": "Do we keep the name's capitals as it was typed, or capitalise the first letter?",
+    "replies": [
+      { "author": "Ben Brooks", "at": "2026-12-05T09:30:00Z", "body": "Decided with Ana at stand-up: the name is kept exactly as it was typed, capitals and all." },
+      { "author": "Ana Alvarez", "at": "2026-12-05T09:42:00Z", "body": "Agreed, resolving." }
+    ]
+  },
+  {
+    "document": "requirements",
+    "quote": "an empty or blank name",
+    "status": "resolved",
+    "author": "Ben Brooks",
+    "at": "2026-12-01T16:00:00Z",
+    "body": "Should a blank name (only spaces) greet the world too?",
+    "replies": [{ "author": "Ana Alvarez", "at": "2026-12-02T08:20:00Z", "body": "Yes. Decided: a blank name is the same as an empty one." }]
+  },
+  {
+    "document": "design",
+    "status": "resolved",
+    "author": "Ana Alvarez",
+    "at": "2026-12-06T14:00:00Z",
+    "body": "Typo: the overview said \"retuns\" before my edit.",
+    "replies": [{ "author": "Ben Brooks", "at": "2026-12-06T14:05:00Z", "body": "Fixed, thanks." }]
+  }
+]

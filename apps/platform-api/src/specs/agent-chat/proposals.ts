@@ -27,7 +27,7 @@ import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/f
 import { updateFolder } from '../../knowledge/folders.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
-import type { SpecsAction, SpecsActor, SpecsCheck, SpecsTarget } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
 import { moveFeature } from '../feature-tree.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
@@ -190,6 +190,31 @@ export async function mayManageKnowledge(tx: OrgTx, userId: string, projectId: s
   return Boolean((await knowledgeActionsAt(tx, userId, projectId))?.has('knowledge.manage'))
 }
 
+/** GRN-1.3: the project's phase named `name` (case aside), or null. */
+export async function phaseNamed(tx: OrgTx, projectId: string, name: string): Promise<{ id: string; name: string } | null> {
+  const rows = await tx.named('specs.agent_chat.phase_named')<{ id: string; name: string }>`
+    select id, name from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and lower(name) = lower(${name.trim()}) limit 1`
+  return rows[0] ?? null
+}
+
+/**
+ * GRN-1.3: the one person `who` names (their email, or their name, case aside) among the organisation's members who
+ * may take work items in the project (`workItem.write`, as an assignee must); `none` or `ambiguous` otherwise.
+ */
+export async function assigneeNamed(tx: OrgTx, projectId: string, who: string): Promise<{ id: string; name: string } | 'none' | 'ambiguous'> {
+  const project = await findLiveProject(tx, projectId)
+  if (!project) return 'none'
+  const rows = await tx.named('specs.agent_chat.assignee_named')<{ id: string; name: string }>`
+    select u.id::text as id, coalesce(nullif(u.display_name, ''), u.primary_email) as name
+    from memberships m join users u on u.id = m.user_id
+    where m.org_id = ${tx.orgId} and (lower(u.primary_email) = lower(${who.trim()}) or lower(u.display_name) = lower(${who.trim()}))
+    order by u.id
+    limit 5`
+  const may: Array<{ id: string; name: string }> = []
+  for (const r of rows) if ((await allowedSpecsActions(tx, { userId: r.id }, project)).allowed.includes('workItem.write')) may.push(r)
+  return may.length === 1 ? may[0]! : may.length === 0 ? 'none' : 'ambiguous'
+}
+
 /** Whether a live knowledge file or note of the project has `name`. */
 export async function knowledgeNameTaken(tx: OrgTx, projectId: string, name: string): Promise<boolean> {
   const rows = await tx.named('specs.agent_chat.note_name')`
@@ -212,6 +237,12 @@ export interface ProposalServices {
     enabled: (ctx: { orgId: string; userId: string }) => boolean
     /** KB-2: the kill switch `specs.knowledge_folders`. */
     foldersEnabled: (ctx: { orgId: string; userId: string }) => boolean
+    /**
+     * KB-4: the kill switch `specs.knowledge_documents` (KB-3): while it is on, a note the agent proposed is made a
+     * document of the Specs editor, as New note makes one, so that the agent can suggest changes to it later (a
+     * decision log's next entries).
+     */
+    documentsEnabled?: (ctx: { orgId: string; userId: string }) => boolean
   }
 }
 
@@ -254,6 +285,18 @@ export async function createProposedDocument(tx: OrgTx, s: ProposalServices, per
         ? { kind: 'feature', name, title: proposal.title, titleOnly: true }
         : { kind: proposal.documentType, name, title: proposal.title },
   )
+  if (proposal.documentType === 'feature' && proposal.parent) {
+    // BRN-1.2: under the feature of that name when the project has it now (one proposed before and not created yet: the top)
+    const [parent] = await tx.named('specs.agent_chat.feature_parent')<{ id: string }>`
+      select id from spec_documents
+      where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and name = ${proposal.parent} and deleted_at is null`
+    try {
+      if (parent) await moveFeature(tx, s.specs, person, doc.id, { parentId: parent.id })
+    } catch (err) {
+      // a parent already at the deepest level: the new feature stays at the top
+      if (!(err instanceof ApiError && err.code === 'tree_invalid')) throw err
+    }
+  }
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
 }
 
@@ -261,7 +304,8 @@ export async function createProposedDocument(tx: OrgTx, s: ProposalServices, per
 export async function createProposedNote(s: ProposalServices, db: Parameters<typeof createNote>[0], person: SpecsChangeActor, orgId: string, projectId: string, proposal: DocumentProposal): Promise<NonNullable<AgentChatApplied['created']>> {
   if (!s.knowledge) throw new ApiError('unavailable', 'Knowledge files are not available here.')
   const name = proposal.name ?? proposal.title
-  const file = await createNote(db, s.knowledge.context, s.knowledge.objects, { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }, { orgId, projectId, name, markdown: proposal.markdown }, { onlyNew: true })
+  const documents = s.knowledge.documentsEnabled?.({ orgId, userId: person.userId }) ?? false
+  const file = await createNote(db, s.knowledge.context, s.knowledge.objects, { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }, { orgId, projectId, name, markdown: proposal.markdown, documents }, { onlyNew: true })
   return { type: 'note', id: file.id, specId: null, specSlug: null, name: file.name }
 }
 

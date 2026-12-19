@@ -206,6 +206,16 @@ export const FLAGS = [
     enforcedIn: "specs/agent-chat/turns.ts (the scope of a turn's token) and mcp/agent-turn.ts (each write of a turn's token)",
   },
   {
+    key: 'specs.coding_agent_writes',
+    description:
+      "CAG-1's write tools for coding agents (create_work_item, update_work_item, create_knowledge_note, suggest_knowledge_change, create_feedback_theme): while off, each answers feature_disabled before it reads or writes anything. The other MCP tools, and the same changes in the web app, keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/coding-agent-writes.ts (each call of the five tools, per organisation and person)',
+  },
+  {
     key: 'specs.agent_chat_references',
     description:
       "Ask the agent's references (AGT-4): while off, a question that points the agent at items (the @ picker's chips, Add to chat) answers 403 feature_disabled, and a turn that starts leaves the items of its question out of the prompt. Questions without them, and the chat itself, keep working.",
@@ -244,6 +254,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'specs/agent-chat/turns.ts (the prompt), mcp/tools/index.ts (tools/list, and a call of an unlisted tool) and mcp/tools/propose.ts (each call)',
+  },
+  {
+    key: 'specs.agent_extract_work_items',
+    description:
+      "Extract work items from Ask the agent (WI-1): while off, the Specs tool propose_work_items refuses a call that names a source document (feature_disabled, saying to list the items in the answer instead), so the built-in skill Extract work items stops at its list. Work items proposed without a source, list_work_items, and Create on items proposed earlier keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/propose.ts (each call with a source)',
   },
   {
     key: 'specs.agent_chat_attachments',
@@ -414,13 +434,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_documents',
     description:
-      "Knowledge notes in the Specs editor (KB-3): while off, New note writes a plain note (as before KB-3) and a note that has no document yet cannot be opened in the editor (403 feature_disabled). Notes that have a document keep being edited, commented on and indexed.",
+      "Knowledge notes in the Specs editor (KB-3): while off, New note (and Create on a note the agent proposed, KB-4) writes a plain note (as before KB-3) and a note that has no document yet cannot be opened in the editor (403 feature_disabled). Notes that have a document keep being edited, commented on and indexed.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-19',
     gates: { routes: ['specs.knowledge.document'] },
-    enforcedIn: 'the route gate of specs.knowledge.document, and knowledge/files.ts createNote (each New note, per organisation and person)',
+    enforcedIn: 'the route gate of specs.knowledge.document, knowledge/files.ts createNote (each New note, per organisation and person), and agent-chat/proposals.ts createProposedNote (each note the agent proposed, KB-4)',
   },
   {
     key: 'specs.knowledge_folders',
@@ -432,6 +452,16 @@ export const FLAGS = [
     created: '2026-12-19',
     gates: { routes: ['specs.knowledge.org.folders.create', 'specs.knowledge.project.folders.create', 'specs.knowledge.folders.update', 'specs.knowledge.folders.delete'] },
     enforcedIn: 'the route gate of the four folder changes, knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
+  },
+  {
+    key: 'specs.done_work_items',
+    description:
+      "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-done-work-items.ts (each call, per organisation and person)',
   },
   {
     key: 'specs.agent_job_tools',
@@ -482,6 +512,26 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-03',
     enforcedIn: 'drift/pull-request-job.ts (the drift.pull_request job, per organisation) and drift/drift-check-kind.ts (a queued check before its agent job starts)',
+  },
+  {
+    key: 'specs.code_drift',
+    description:
+      'Drift on push, the Recommended automation Detect code drift (SYNC-1.2): while off, the entry is not listed, added (404) or updated, no first run starts, and the runs of automations added from it are skipped feature_disabled. The pull request drift check (specs.drift_checks) is not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: "automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)",
+  },
+  {
+    key: 'specs.knowledge_automations',
+    description:
+      'The Recommended automations Weekly decision log and Release notes each Friday (KB-5): while off, neither is listed, added (404) or updated, and the runs of automations added from them are skipped feature_disabled. The knowledge skills in a chat (KB-4), the notes and the suggestions already made are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entries)',
   },
   {
     key: 'specs.feedback_form',

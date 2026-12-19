@@ -22,6 +22,7 @@ import type { SPECS_AUTOMATIONS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
+import type { FlagKey } from '@nexgile/platform-client'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
@@ -68,6 +69,8 @@ export function automationsEnvOf(deps: AppDeps, meta?: AutomationsEnv['meta']): 
     now: deps.now,
     limits: { projectMax: automations.projectMax, orgRunsPerHour: automations.orgRunsPerHour, disabled: automations.disabled, jobMaxCostUsd: specsAgent.jobMaxCostUsd },
     featureEnabled: (orgId) => deps.flags.isEnabled('specs.automations', { orgId }),
+    flagEnabled: (key, orgId) => deps.flags.isEnabled(key as FlagKey, { orgId }),
+    specsLimits: deps.config.specs,
     metrics: {
       runs: deps.metrics.automationRuns,
       skips: deps.metrics.automationSkips,
@@ -257,7 +260,7 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
         const role = await projectRoleOf(tx, personOf(ctx), params.projectId)
-        return { items: await listRecommended(tx, deps.recommendedAutomations, params.projectId), canManage: Boolean(automationActionsOf(role)?.has('automations.manage')) }
+        return { items: await listRecommended(tx, deps.recommendedAutomations, params.projectId, envOf(deps, ctx)), canManage: Boolean(automationActionsOf(role)?.has('automations.manage')) }
       },
     },
 
@@ -267,8 +270,9 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
       audit: { none: AUTOMATIONS_OWN_AUDIT },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        const row = await addRecommended(orgScope(ctx).tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId, params.entryId, body)
-        return answer(ctx, row)
+        const { tx } = orgScope(ctx)
+        const { row, firstRun } = await addRecommended(tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId, params.entryId, body)
+        return { ...(await answer(ctx, row)), firstRun: firstRun ? await runJson(tx, firstRun) : null }
       },
     },
 

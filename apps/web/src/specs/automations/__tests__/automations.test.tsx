@@ -397,6 +397,10 @@ describe("a run's words", () => {
     expect(fired({ type: 'work_item_status', statusTo: SCRIPT })).toBe(en('specs.automations.triggerType.workItemStatus'))
     expect(fired({ type: 'feedback_created', activityId: 'a1' })).toBe('Feedback arrives')
     expect(fired({ type: SCRIPT })).toBe('Its trigger')
+    // SYNC-1.2: the first check asked for when the automation was added, with how many documents it reads
+    expect(fired({ type: 'first_run', repositoryId: REPO, documents: 3 }, { userId: ANN, name: 'Ann Editor' })).toBe('The first check Ann Editor asked for when adding it: 3 design documents')
+    expect(fired({ type: 'first_run', documents: 1 }, { userId: ANN, name: 'Ann Editor' })).toBe('The first check Ann Editor asked for when adding it: 1 design document')
+    expect(fired({ type: 'first_run', documents: SCRIPT })).toBe('The first check a deleted account asked for when adding it')
   })
 
   test('TST-6: a Tests trigger names its case or bug by key, and a run by its counts; anything odd falls back to the trigger', () => {

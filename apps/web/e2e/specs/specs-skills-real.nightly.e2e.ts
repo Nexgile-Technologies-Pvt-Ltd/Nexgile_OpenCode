@@ -15,10 +15,14 @@
  *    asks nothing more (`support/skill-runs.ts`). Each answer is recorded with its tool calls (from the requests the
  *    model's proxy forwarded), its card and its proposals.
  * 3. A rubric with a second run asks in a new chat: the same question after the note the run proposed is applied (the
- *    agent operating guide's), the same question skipping every card (Plan's, and Quick requirements Q&A's over its
- *    two cards), or another question with no skill chosen (Draft test cases': cases the person pasted; Get started's
+ *    agent operating guide's), the same question after the run's work items are created and the design gains a part
+ *    (Extract work items', WI-1), the same question skipping every card (Plan's, and Quick requirements Q&A's over its
+ *    two cards), the same question with nothing changed (Requirements and design in step's: the first run's comment
+ *    threads still open), another question with no skill chosen (Draft test cases': cases the person pasted; Get started's
  *    "continue Get started", after the person created the feature document and the spec it proposed, accepted their
- *    suggestions and approved the requirements).
+ *    suggestions and approved the requirements), or the same question again with the first run's comments still open
+ *    (Review requirements' and Review design's). A rubric with a clean run (the two review skills') asks the same
+ *    question on a document with nothing to report.
  * 4. The criteria a check decides are scored by the skill's checks (`@nexgile/spec-model/skills/rubric-checks`), the
  *    others by a judge model (the same real model), and the score is printed with `[ssk-3.2]`, one line per criterion,
  *    and attached with the run. The test fails when the run misses a **Must** or the pass mark.
@@ -31,22 +35,28 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseSkillRubric, scoreRubric } from '@nexgile/spec-model/skills/rubric'
-import { RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import { RUBRIC_CHECKS, withSeventhPart, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
 import type { RealModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { agentOperatingGuideScenario } from './skills-real/agent-operating-guide.ts'
 import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
+import { extractWorkItemsScenario } from './skills-real/extract-work-items.ts'
 import { getStartedScenario } from './skills-real/get-started.ts'
 import { planScenario } from './skills-real/plan.ts'
+import { quickDesignQaScenario } from './skills-real/quick-design-qa.ts'
 import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
+import { reviewDesignScenario } from './skills-real/review-design.ts'
+import { reviewRequirementsScenario } from './skills-real/review-requirements.ts'
+import { requirementsAndDesignInStepScenario } from './skills-real/requirements-and-design-in-step.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
-import { applyNote, contextDocument, createProposed, isJudge, judgeCriteria, reportScore, runDocuments, runSkillChat, type SkillScenario } from './support/skill-runs.ts'
+import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { applyNote, applyWorkItems, contextDocument, createProposed, isJudge, judgeCriteria, reportScore, runDocuments, runSkillChat, type SkillScenario } from './support/skill-runs.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, draftTestCasesScenario, getStartedScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 
@@ -91,7 +101,13 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
 
       const first = await runSkillChat(team, project, scenario, realModel, { as: EDITOR })
       const run: SkillRun = { skill: rubric.skill, project: project.key, ...(scenario.context ? { context: contextDocument(project, scenario.context) } : {}), documents: runDocuments(project), answers: first.answers }
-      if (scenario.second && 'apply' in scenario.second && first.answers.some((a) => a.proposals.some((p) => p.kind === 'document' && p.documentType === 'note'))) {
+      if (scenario.second && 'apply' in scenario.second && scenario.second.apply === 'work_items' && first.answers.some((a) => a.proposals.some((p) => p.kind === 'work_items'))) {
+        // WI-1: the items made, then the design's seventh part (nobody opened the design, so it is seeded again)
+        await applyWorkItems(team, first, { as: EDITOR })
+        const designId = contextDocument(project, scenario.context!)
+        await seedDocument(team, designId, withSeventhPart(await storedMarkdown(team, designId)))
+        run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: 4 }, realModel, { as: EDITOR })).answers
+      } else if (scenario.second && 'apply' in scenario.second && scenario.second.apply === 'note' && first.answers.some((a) => a.proposals.some((p) => p.kind === 'document' && p.documentType === 'note'))) {
         await applyNote(team, first, { as: EDITOR })
         run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: 3 }, realModel, { as: EDITOR })).answers
       } else if (scenario.second && 'skip' in scenario.second) {
@@ -99,13 +115,16 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
       } else if (scenario.second && 'question' in scenario.second) {
         if (scenario.second.create === 'proposals') await createProposed(team, first, { as: EDITOR })
         run.second = (await runSkillChat(team, project, { ...scenario, question: scenario.second.question, maxAnswers: 2 }, realModel, { as: EDITOR, unchosen: true })).answers
+      } else if (scenario.second && 'again' in scenario.second) {
+        run.second = (await runSkillChat(team, project, scenario, realModel, { as: EDITOR })).answers
       }
+      if (scenario.clean) run.clean = (await runSkillChat(team, project, { ...scenario, context: scenario.clean }, realModel, { as: EDITOR })).answers
 
       const marks = { ...checks!.marks(run), ...(await judgeCriteria(realModel, rubric, checks!.judged, run)) }
       const score = scoreRubric(rubric, marks)
-      const musts = scenario.second ? checks!.musts(run) : []
+      const musts = scenario.second || scenario.clean ? checks!.musts(run) : []
       const requests = realModel.proxy.requests.filter((r) => !isJudge(r)).length
-      await reportScore(testInfo, `${scenario.skill} on ${scenario.fixture} with ${realModel.provider} ${realModel.upstreamModel} (${first.answers.length} answers${run.second ? `, second run ${run.second.length}` : ''}, ${requests} model requests)`, score, musts, run)
+      await reportScore(testInfo, `${scenario.skill} on ${scenario.fixture} with ${realModel.provider} ${realModel.upstreamModel} (${first.answers.length} answers${run.second ? `, second run ${run.second.length}` : ''}${run.clean ? `, clean run ${run.clean.length}` : ''}, ${requests} model requests)`, score, musts, run)
       expect(score.mustFailed, 'the Musts the run missed').toEqual([])
       expect(musts.filter((m) => !m.met).map((m) => m.name), 'the other Musts the run missed').toEqual([])
       expect(score.total, `the total reaches the pass mark (${score.pass})`).toBeGreaterThanOrEqual(score.pass)

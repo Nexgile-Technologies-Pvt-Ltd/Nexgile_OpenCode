@@ -2,15 +2,33 @@
  * AUTO-2.1 without a database: the Recommended catalogue's entries (the shipped ones and the fixtures) validate against
  * the API's schemas and an Editor may add each; which entries are listed; what an added automation shows; and the
  * skill's part of a run's first message.
+ *
+ * KB-5: the two knowledge entries, Weekly decision log and Release notes each Friday: listed (their KB-4 skills ship),
+ * Fridays in UTC, a suggestion at the end of the team's note as their only write, the tools their instructions name
+ * all theirs, and their first message (instructions and the skill's text) whole within a chat message.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_CHAT_LIMITS, AUTOMATION_LIMITS, CreateAutomationBody, DEFAULT_AUTOMATION_RESTRICTIONS, RecommendedAutomation } from '@nexgile/platform-client'
-import { catalogueProblems, entryAction, entryNeedsRepository, entryOf, listedEntries, RECOMMENDED_AUTOMATIONS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
+import { AGENT_CHAT_LIMITS, AUTOMATION_LIMITS, CreateAutomationBody, DEFAULT_AUTOMATION_RESTRICTIONS, FLAG_KEYS, RECOMMENDED_FIRST_RUN_SCOPES, RecommendedAutomation } from '@nexgile/platform-client'
+import { SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
+import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
+import {
+  catalogueProblems,
+  entryAction,
+  entryNeedsRepository,
+  entryOf,
+  listedEntries,
+  RECOMMENDED_AUTOMATIONS,
+  RECOMMENDED_FIRST_RUN_SCOPES as SPEC_MODEL_FIRST_RUN_SCOPES,
+  type RecommendedAutomationEntry,
+} from '@nexgile/spec-model/automations/recommended'
+import { RELEASE_NOTES_EACH_FRIDAY } from '@nexgile/spec-model/automations/recommended/release-notes-each-friday'
+import { WEEKLY_DECISION_LOG } from '@nexgile/spec-model/automations/recommended/weekly-decision-log'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
+import { FLAGS } from '../../flags/registry.ts'
 import { AGENT_PROMPT_TOOLS, agentPromptMessage, effectiveAgentTools, skillSectionText, toolsTheRoleMayNotAllow, unknownAgentTools } from '../agent-prompt.ts'
 import { builtinSkillShips, entryCreateBody, entryUpdateBody, listedOf, recommendedViewOf, SHIPPED_CATALOGUE } from '../recommended-catalogue.ts'
-import { riskyChanges } from '../rules.ts'
+import { nextRunTime, riskyChanges, scheduleProblem } from '../rules.ts'
 import { CODE_DRIFT, FIXTURE_ENTRIES, fixtureSkillShips, mutableCatalogue, REVIEW_DESIGN, UNSHIPPED } from './recommended-fixtures.ts'
 
 const REPO = '0190a1b2-0000-7000-8000-0000000000e1'
@@ -47,8 +65,11 @@ describe('every entry, shipped or fixture, is one an Editor can add', () => {
     })
 
     test(`${e.id}: the list's view of it passes RecommendedAutomation`, () => {
-      const trigger = entryNeedsRepository(e) ? { type: 'code_push', branches: (e.trigger.branches as string[] | undefined) ?? [] } : e.trigger
-      const item = { id: e.id, version: e.version, name: e.name, description: e.description, skill: e.skill, trigger, action: entryAction(e), restrictions: e.restrictions ?? {}, added: [] }
+      const trigger = entryNeedsRepository(e)
+        ? { type: 'code_push', branches: (e.trigger.branches as string[] | undefined) ?? [], ...(e.trigger.linkedFilesOnly === true ? { linkedFilesOnly: true } : {}) }
+        : e.trigger
+      const firstRun = e.firstRun ? { scope: e.firstRun.scope, documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument, maxCostUsd: AUTOMATION_LIMITS.defaultMaxCostUsdPerRun, repositories: [{ repositoryId: Bun.randomUUIDv7(), documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument }] } : null
+      const item = { id: e.id, version: e.version, name: e.name, description: e.description, skill: e.skill, trigger, action: entryAction(e), restrictions: e.restrictions ?? {}, added: [], firstRun }
       expect(RecommendedAutomation.safeParse(item).success).toBe(true)
     })
   }
@@ -204,5 +225,147 @@ describe("the skill's part of a run's first message", () => {
     expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
     const worstSkill = agentPromptMessage({ ...base, instructions: 'i'.repeat(AUTOMATION_LIMITS.agentInstructionsChars), skill: { name: 'x', body: '</skill>'.repeat(AUTOMATION_LIMITS.agentSkillChars / 8) } })
     expect([...worstSkill].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
+  })
+})
+
+describe('SYNC-1.2: Detect code drift, the first entry the app ships', () => {
+  const entry = entryOf(RECOMMENDED_AUTOMATIONS, 'detect-code-drift')!
+
+  test('its skill ships, so it is listed; it runs on pushes that change a linked file, may comment and never suggests', () => {
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toContain('detect-code-drift')
+    expect(entry).toMatchObject({ skill: 'detect-code-drift', trigger: { type: 'code_push', branches: [], linkedFilesOnly: true }, flag: 'specs.code_drift' })
+    expect(effectiveAgentTools(entryAction(entry), 'editor')).toMatchObject({ comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny', get_push_changes: 'allow', list_linked_documents: 'allow' })
+    expect(entryCreateBody(entry, REPO).trigger).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true })
+    expect(entry.instructions.length).toBeLessThanOrEqual(AUTOMATION_LIMITS.agentInstructionsChars)
+    expect(entry.firstRun).toEqual({ scope: RECOMMENDED_FIRST_RUN_SCOPES[0], usdPerDocument: 0.05 })
+    expect([...SPEC_MODEL_FIRST_RUN_SCOPES]).toEqual([...RECOMMENDED_FIRST_RUN_SCOPES])
+  })
+
+  test("a first run's scope and cost, and an entry's flag, are checked", () => {
+    expect(
+      catalogueProblems([
+        { ...REVIEW_DESIGN, id: 'bad-scope', firstRun: { scope: 'everything' as never, usdPerDocument: 0.05 } },
+        { ...REVIEW_DESIGN, id: 'free', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 0 } },
+        { ...REVIEW_DESIGN, id: 'dear', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 10.01 } },
+        { ...REVIEW_DESIGN, id: 'bad-flag', flag: 'Not a flag' },
+      ]),
+    ).toEqual([
+      "bad-scope: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
+      "free: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
+      "dear: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
+      'bad-flag: the flag is not a flag key',
+    ])
+  })
+
+  test("a first run's message names it and the repository, and asks how many documents were checked; it reads no record", () => {
+    const text = agentPromptMessage({
+      automationName: entry.name,
+      runAsName: 'Eddie Editor',
+      projectKey: 'NEX',
+      instructions: entry.instructions,
+      triggerSummary: { type: 'first_run', repositoryId: REPO, documents: 3 },
+      tools: entryAction(entry).tools,
+      skill: null,
+    })
+    expect(text).toContain(`What started this run: type: first_run, repositoryId: ${REPO}.`)
+    expect(text).not.toContain('Read the record with your tools')
+    expect(text).toContain("This is the automation's first run, started when a person added it")
+    expect(text).toContain('say how many documents you checked')
+  })
+})
+
+describe('KB-5: Weekly decision log and Release notes each Friday', () => {
+  const KB5 = [WEEKLY_DECISION_LOG, RELEASE_NOTES_EACH_FRIDAY]
+
+  test('the app ships both, in that order, and lists both: their skills (KB-4) are built-in skills every project gets', () => {
+    // after SYNC-1.2's Detect code drift
+    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'weekly-decision-log', 'release-notes-each-friday'])
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'weekly-decision-log', 'release-notes-each-friday'])
+    expect(KB5.map((e) => [e.skill, builtinSkillShips(e.skill!)])).toEqual([
+      ['decision-log', true],
+      ['release-notes', true],
+    ])
+    expect(KB5.map((e) => [e.name, e.version])).toEqual([
+      ['Weekly decision log', 1],
+      ['Release notes each Friday', 1],
+    ])
+  })
+
+  test('their own kill switch, specs.knowledge_automations: a kill switch of the registry, on by default; no first run', () => {
+    for (const e of KB5) {
+      expect(e.flag).toBe('specs.knowledge_automations')
+      expect(e.firstRun).toBeUndefined()
+    }
+    expect((FLAG_KEYS as readonly string[]).includes('specs.knowledge_automations')).toBe(true)
+    expect(FLAGS.find((f) => f.key === 'specs.knowledge_automations')).toMatchObject({ killSwitch: true, defaultOn: true })
+  })
+
+  test('each runs every Friday in UTC (the decision log at 15:00, the release notes at 16:00), and the schedule is one the API takes', () => {
+    for (const e of KB5) expect(scheduleProblem(e.trigger as { type: 'schedule'; cron: string; timezone: string })).toBeNull()
+    // from a Wednesday, a Friday, just after the time on a Friday, and a Sunday at the end of a year
+    const after = ['2026-12-16T10:00:00Z', '2026-12-18T14:59:00Z', '2026-12-18T16:00:30Z', '2027-01-03T23:00:00Z']
+    const next = (e: RecommendedAutomationEntry) => after.map((a) => nextRunTime(e.trigger as never, new Date(a))?.toISOString())
+    expect(next(WEEKLY_DECISION_LOG)).toEqual(['2026-12-18T15:00:00.000Z', '2026-12-18T15:00:00.000Z', '2026-12-25T15:00:00.000Z', '2027-01-08T15:00:00.000Z'])
+    expect(next(RELEASE_NOTES_EACH_FRIDAY)).toEqual(['2026-12-18T16:00:00.000Z', '2026-12-18T16:00:00.000Z', '2026-12-25T16:00:00.000Z', '2027-01-08T16:00:00.000Z'])
+  })
+
+  test('their one write is a suggestion, made without waiting (a person reviews the suggestion itself); comments are not theirs', () => {
+    for (const e of KB5) {
+      const tools = effectiveAgentTools(entryAction(e), 'editor')
+      expect([tools.suggest_spec_change, tools.comment_on_document, tools.add_comment]).toEqual(['allow', 'deny', 'deny'])
+      expect(tools.list_done_work_items).toBe('allow')
+      // a Viewer as the run-as person: the write is Deny in the run, whatever the entry says
+      expect(effectiveAgentTools(entryAction(e), 'viewer').suggest_spec_change).toBe('deny')
+      expect(entryCreateBody(e).restrictions).toEqual({ ...DEFAULT_AUTOMATION_RESTRICTIONS, maxCostUsdPerRun: 1, maxRunsPerDay: 2 })
+    }
+  })
+
+  test('every tool their instructions name is one the automation may call; none of the chat\'s proposal or question tools', () => {
+    const tools = new Set<string>(SPECS_MCP_TOOL_NAMES)
+    for (const e of KB5) {
+      const named = [...new Set(e.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])].filter((w) => tools.has(w))
+      const allowed = effectiveAgentTools(entryAction(e), 'editor')
+      expect(named.filter((t) => allowed[t] !== 'allow')).toEqual([])
+      expect(named).toContain('suggest_spec_change')
+      expect(named).toContain('search_knowledge')
+      expect(e.instructions).not.toMatch(/propose_document|ask_questions|propose_work_items/)
+      expect(e.instructions).toContain('`at: end`')
+      expect(e.instructions).toContain('these instructions win')
+    }
+    expect(RELEASE_NOTES_EACH_FRIDAY.instructions).toContain('list_done_work_items')
+    expect(WEEKLY_DECISION_LOG.instructions).toContain('Never replace or delete in the log')
+  })
+
+  test("the range is the seven whole days before the run, the same in both, with the example's days right", () => {
+    for (const e of KB5) {
+      expect(e.instructions).toContain('from the day 7 days before today to yesterday, both included (when today is 2026-12-18, from 2026-12-11 to 2026-12-17)')
+      // the example: 2026-12-18 is a Friday, the day the schedule runs, and the range is seven days
+      expect(new Date('2026-12-18T00:00:00Z').getUTCDay()).toBe(5)
+      expect((Date.parse('2026-12-17') - Date.parse('2026-12-11')) / 86_400_000 + 1).toBe(7)
+    }
+  })
+
+  test("the first message of a run (instructions, the skill's text, the tools) is whole: nothing cut, within a chat message", () => {
+    for (const e of KB5) {
+      const skill = BUILTIN_SKILLS.find((s) => s.name === e.skill)!
+      const body = bodyOfMarkdown(skill.markdown)
+      expect(skillSectionText(body).cut).toBe(false)
+      const text = agentPromptMessage({
+        automationName: e.name,
+        runAsName: 'Dana Editor',
+        projectKey: 'NEX',
+        instructions: e.instructions,
+        triggerSummary: { type: 'schedule', dueAt: '2026-12-18T16:00:00.000Z', test: true },
+        tools: effectiveAgentTools(entryAction(e), 'editor'),
+        skill: { name: e.skill!, body },
+      })
+      expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
+      expect(text).toContain(e.instructions)
+      expect(text).toContain(`The instructions follow the project's skill "${e.skill}"`)
+      expect(text).toContain('These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: comment_on_document, add_comment.')
+      expect(text).not.toContain("These tools wait for a person's approval")
+      expect(text).toContain('This run was started on its schedule, due 2026-12-18T16:00:00.000Z: no record started it.')
+      expect(text).toContain('This is a Test run: a person started it to try the automation, as if its time had come.')
+    }
   })
 })

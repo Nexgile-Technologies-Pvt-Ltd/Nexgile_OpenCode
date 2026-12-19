@@ -111,6 +111,7 @@ entry (ids, part names and the status only). `GET …/:projectId/copy` reads the
 | `GET /documents/:documentId`, `GET /documents/:documentId/markdown` | `specs.document.get`, `specs.document.markdown` | `specs.document.read` |
 | `GET …/:projectId/activity` | `specs.activity.list` | `specs.project.view` |
 | `GET …/:projectId/home` | `specs.projects.home` (ACC-3: the project home, session only. `needsAttention`: review requests asking the person that they may still approve, documents with pending suggestions of others (people who may decide them), documents with comment threads of the person's that others wrote in since they opened them, open status proposals (people who may change work items) and the person's blocked work items, each its count and first 10; `prompts`: the prompt chips that apply and the person may act on; `checklist` (ACC-4, people with `spec.create`, empty for others): the five getting-started steps (knowledge, repository, first feature, work items, coding agent), each done or not from the project's state, the coding agent from `audit_events` through 0127's partial index. `packages/platform-client/src/schemas/specs-home.ts`) | `specs.project.view` |
+| `GET …/:projectId/workflows/:workflow` | `specs.workflows.get` (GRN-1.3: the step of the project's run of a guided workflow, `get_started` or `reverse_engineering`, from `spec_workflow_runs`, with when it was last saved, null before it started, for the agent drawer's progress strip (the step only: the run's names stay with the chat's tools); and `offer`: whether the **Get started** button shows for the person: `get_started` only, the project has no live spec, no product or steering document holds text of its own, the person has `document.suggest`, `specs.agent_chat`, `specs.agent_chat_skills` and `specs.agent_writes` are on, and the run is not `done`. 404 while `specs.agent_workflows` is off; session only, `READS` rate. `packages/platform-client/src/schemas/specs-workflows.ts`) | `specs.project.view` |
 
 Lists are cursor-paginated (`?cursor=&limit=`, 1 to 100, default 25). Limits are `SPECS_MAX_*`
 ([docs/cloud/platform-api.md](../../docs/cloud/platform-api.md#configuration); 422 `limit_reached`), and rate limits
@@ -1447,7 +1448,11 @@ the same as a chat that is not there, to project members, admins and other organ
   spec is not deleted). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
   model.
 - **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref
-  `agent-chat:<chatId>`); Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
+  `agent-chat:<chatId>`). WI-1's `source` (`specs/work-items/extract.ts`): the document must still be one the person
+  may read in the chat's project (404 `not_found` otherwise, nothing made); Creates from one document take a
+  transaction lock on it (`lockExtraction`) and leave out an item whose `titleKey` an item not Canceled and linked to
+  the document has (`applied.duplicates`, by key); each made item gets the document in its Context as the person
+  (WI-3's `addContext`). Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
   makes one agent suggestion (`sourceRef.agentChatId`) per change found once in the document, skipping the others; when
   none is found the mark is taken back and 409 `anchor_not_found` answers. `specs.agent_drafting` off refuses it.
   TST-2's `test_cases` (proposals.ts `createProposedTestCases`): TST-1's `createTestCase` for each case in the mark's
@@ -2583,6 +2588,21 @@ anyone else gets 404, signed out 401.
   recursive CTE); `list_knowledge_folders` (`mcp/tools/list-knowledge-folders.ts`) lists a place's folders and files
   for agents, and the chat's `propose_move` takes `knowledgeFile` or `knowledgeFolder` (applied through `updateFile`
   and `updateFolder` once a person confirms).
+- **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
+  `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
+  For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
+  `pullRequestsOf` in `mcp/reads.ts`): a project's items whose latest move to Done (`work_item_events`, `status` to
+  `"done"` or created Done) is in `[from, to)` and that are Done now, with their linked pull requests
+  (`work_item_links` of kind `pull_request`, not unlinked), keyset pages on `(doneAt, id)`; kill switch
+  `specs.done_work_items` (default on; off: not listed, a call answers `feature_disabled`). `read_knowledge_file`
+  answers the note's `documentId`; `suggest_spec_change` with `at: 'end'` appends whole blocks through
+  `createBlockSuggestion`. A chat's note proposal links work items proposed before it as `[words](proposal:p1/2)`
+  (`agentChatProposalLinkProblem` checks them at `propose_document`; `resolveAgentChatProposalLinks` turns them into
+  links to the created items, or plain words, when the note is created), and a proposed note is made as a note of the
+  editor while `specs.knowledge_documents` is on (`createProposedNote`). The chat's prompt says today's date (UTC).
+  Tests: `test/mcp-agent-writes.integration.ts` ("KB-4"), `agent-chat/__tests__/chat.integration.ts`, the skill
+  harness's scripted runs (`test/skill-harness/builtin-skills.test.ts`) and, on the local stack with runner
+  containers, `apps/web/e2e/specs/specs-knowledge-skills.e2e.ts`.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
@@ -2855,7 +2875,7 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `POST /automation-runs/:runId/pending-calls/:callId/approve` | `specs.automations.approveCall` | `automations.read`, then the run-as person or a project Admin or Owner (else 403) |
 | `POST /automation-runs/:runId/pending-calls/:callId/reject` `{ note? }` | `specs.automations.rejectCall` | the same |
 | `GET /spec-projects/:projectId/recommended-automations` | `specs.automations.recommended` (with `canManage`) | `automations.read` |
-| `POST /spec-projects/:projectId/recommended-automations/:entryId/add` `{ repositoryId? }` | `specs.automations.addRecommended` (201, `Idempotency-Key`) | `automations.manage` |
+| `POST /spec-projects/:projectId/recommended-automations/:entryId/add` `{ repositoryId?, firstRun? }` | `specs.automations.addRecommended` (201, `Idempotency-Key`; with `firstRun`, the run it started) | `automations.manage` |
 | `POST /automations/:automationId/recommended-update` `{ version }` | `specs.automations.updateRecommended` | `automations.manage` |
 | `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
@@ -2884,6 +2904,36 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
 test and for trying an entry before its story ships it; a file that does not parse or that the catalogue's checks
 refuse is left out with the warning `automations.dev_recommended_skipped` (the file and why). Staging and production
 never read the folder.
+
+**Detect code drift** (SYNC-1.2, the first entry the app ships: `packages/spec-model/src/automations/recommended/
+detect-code-drift.ts`, its skill `builtin/detect-code-drift.md`): a code push with `linkedFilesOnly`,
+`comment_on_document` Allow and `suggest_spec_change` Deny. An entry may have a `firstRun` (its scope
+`design_documents_with_code_links` and its cost per document) and a `flag`, its own kill switch (`specs.code_drift`).
+The list answers each entry's `firstRun` for the project (`firstRunOf`: the live design and system design documents
+with code links, by the repository their links resolve against, `documentsWithCodeLinksByRepository` in
+`src/specs/design-docs/linking.ts`; the estimate is at most 30 of them times the cost per document; `maxCostUsd` is
+the entry's run limit). Add with `firstRun: true` (400 `body.firstRun` for an entry without one) starts it in Add's
+transaction through `startRun`, as Run now does (the switches, the pauses, the run-as person's access, the limits),
+with the trigger summary `{ type: 'first_run', repositoryId, documents }` and the audit row
+`automations.run_requested` with `first_run: true`; none when the repository has nothing to read. Add's answer has
+`firstRun` (the run, or null). The run's first message says it is the first run (`agent-prompt.ts`), and the agent
+finds the documents with `list_linked_documents` without `paths` (`allCodeLinks`). Add also gives the project the
+entry's built-in skill when it has no live skill of that name (`addSkillCopy`, as **Add built-in skill**: a project
+made before the skill shipped); refused for room or a name, the automation is added all the same. With the entry's
+flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
+skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
+
+**Weekly decision log** and **Release notes each Friday** (KB-5: `recommended/weekly-decision-log.ts` and
+`recommended/release-notes-each-friday.ts`, skills `decision-log` and `release-notes` of KB-4): schedules, Fridays at
+15:00 and 16:00 UTC, each version 1, `suggest_spec_change` Allow and `comment_on_document` and `add_comment` Deny, at
+most $1 a run and 2 runs a day, no first run, and the flag `specs.knowledge_automations`. Their instructions read the
+seven whole days before the run and suggest at the end (`at: end`) of the project's note `Decision log` or
+`Release notes`; an automation cannot propose a note, so without one the run suggests nothing and says so. A
+schedule's, a set time's or Run now's first message says no record started the run, with its due time
+(`agent-prompt.ts`). `suggest_spec_change` with `at: end` refuses `too_large` an addition that would take the document
+past its kind's size (`checkRoomAtEnd`): accepted, it could not be stored. Tests: `recommended.test.ts` (KB-5),
+`room-at-end.test.ts`, the Add and Test runs in `agent-prompt.integration.ts`, and
+`apps/web/e2e/specs/specs-knowledge-automations.e2e.ts`.
 
 **Several triggers and Test** (AUTO-3, `test-runs.ts`, migration `0133`): `automations.triggers` (jsonb, one to five
 triggers, no two the same: `AutomationTriggers`) holds every trigger and `trigger` the first, written together; a row

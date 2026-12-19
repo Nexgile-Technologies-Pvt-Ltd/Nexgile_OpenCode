@@ -9,7 +9,8 @@
  *   fixture's repository (`hello-world`), connected to the project;
  * - its product and steering documents (GRN-1.2: the starter set from its route, for a fixture made with it), and each
  *   spec with its documents, written with `seedDocument`;
- * - the open comments on the specs' documents (GRN-3.1), each a thread the team's owner starts on its passage;
+ * - the comments on the specs' documents (GRN-3.1), each a thread the team's owner starts on its passage, with its
+ *   replies and resolved when the fixture's is (KB-4);
  * - its knowledge notes, waited for until they are indexed (Ready), so `search_knowledge` finds them;
  * - its test cases, with the keys the fixture gives them (`TC-1`).
  *
@@ -82,7 +83,10 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     const documentId = documentIds[c.documentId]
     expect(documentId, 'the comment is on a document of the fixture').toBeTruthy()
     // the fixture names its author; on the stack the team's owner writes it, the body unchanged
-    await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: documentId! }, body: { anchor: c.quote ? { type: 'quote', quote: { exact: c.quote } } : { type: 'document' }, body: c.body } })
+    const thread = await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: documentId! }, body: { anchor: c.quote ? { type: 'quote', quote: { exact: c.quote } } : { type: 'document' }, body: c.body } })
+    // KB-4: its replies, then resolved when the fixture's thread is (the dates are the stack's own)
+    for (const r of c.replies) await client.call('specs.comments.reply', { params: { orgId: team.orgId, threadId: thread.id }, body: { body: r.body } })
+    if (c.status === 'resolved') await client.call('specs.comments.resolve', { params: { orgId: team.orgId, threadId: thread.id } })
   }
   const noteIds: Record<string, string> = {}
   for (const note of fixture.knowledge) {

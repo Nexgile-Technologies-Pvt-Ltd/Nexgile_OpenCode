@@ -15,6 +15,7 @@ import type {
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_HOME_ROUTES,
+  SPECS_WORKFLOW_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
   SPECS_PRS_ROUTES,
   SPECS_REPO_ROUTES,
@@ -48,6 +49,7 @@ import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
 import { projectHomeHandlers } from './project-home.ts'
+import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
@@ -65,6 +67,7 @@ export function specsHandlers(
 ): Handlers<
   typeof SPECS_ROUTES &
     typeof SPECS_HOME_ROUTES &
+    typeof SPECS_WORKFLOW_ROUTES &
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
@@ -90,6 +93,7 @@ export function specsHandlers(
   return withProjectSpans({
     ...projectHandlers(deps),
     ...projectHomeHandlers(deps),
+    ...workflowRunHandlers(deps),
     ...memberHandlers(deps),
     ...repositoryHandlers(deps),
     ...specHandlers(deps),

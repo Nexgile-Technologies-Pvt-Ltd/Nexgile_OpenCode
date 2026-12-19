@@ -46,10 +46,12 @@ import {
 } from '@nexgile/platform-client'
 import {
   agentChatChangeForms,
+  agentChatProposalLinks,
   extractAgentChatProposals,
   parseAgentChatCitations,
   removeAgentChatMarkers,
   renderAgentChatAnswers,
+  resolveAgentChatProposalLinks,
   type AgentChatRawProposal,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -70,6 +72,9 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
+import { addContext } from '../work-items/context.ts'
+import { extractSourceOf, linkedTitles, lockExtraction, titleKey } from '../work-items/extract.ts'
+import { createPhase } from '../work-items/views.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { refuseUnofferedModel, turnModelOf } from './models.ts'
@@ -88,6 +93,7 @@ import {
   deleteProposedComment,
   knowledgeNameTaken,
   mayManageKnowledge,
+  phaseNamed,
   suggestSections,
   type DocumentProposal,
   type ProposalServices,
@@ -169,7 +175,8 @@ export interface AgentChatEnv {
       | 'specs.agent_workflows'
       | 'specs.agent_chat_models'
       | 'specs.knowledge_folders'
-      | 'specs.agent_chat_queue',
+      | 'specs.agent_chat_queue'
+      | 'specs.knowledge_documents',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -1041,7 +1048,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     workItems: input.workItems,
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
-    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx) } } : {}),
+    ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }
 }
 
@@ -1083,8 +1090,39 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
       switch (proposal.kind) {
         case 'work_items': {
           await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
+          // WI-1: items extracted from a document are linked to it, and one whose title an item linked to it has by
+          // now (made from another tab or chat since the proposal) is left out and named
+          let linked: Map<string, string> | null = null
+          if (proposal.source) {
+            const found = await extractSourceOf(tx, person.userId, chat.projectId, proposal.source.documentId)
+            if (typeof found === 'string') {
+              throw new ApiError('not_found', 'The document these work items come from was deleted, or you cannot open it any more.', { details: { documentId: proposal.source.documentId } })
+            }
+            await lockExtraction(tx, found.id)
+            linked = await linkedTitles(tx, chat.projectId, found.id)
+          }
+          // GRN-1.3: the proposal's phase by its name (one renamed or deleted since is looked up by the name again), or a
+          // new phase of that name, made with the first item Create makes (none made: no phase either)
+          let phaseId: string | null = null
+          const phaseOfItems = async (): Promise<string | null> => {
+            if (!proposal.phase || phaseId) return phaseId
+            phaseId = (await phaseNamed(tx, chat.projectId, proposal.phase.name))?.id ?? (await createPhase(tx, input.workItems, changer, chat.projectId, { name: proposal.phase.name })).id
+            return phaseId
+          }
           const made: Array<{ id: string; key: string }> = []
+          const duplicates: Array<{ key: string; title: string }> = []
           for (const item of proposal.items) {
+            const duplicate = linked?.get(titleKey(item.title))
+            if (duplicate) {
+              duplicates.push({ key: duplicate, title: item.title })
+              continue
+            }
+            const description = {
+              ...(item.purpose ? { purpose: item.purpose } : {}),
+              ...(item.acceptance?.length ? { acceptance: item.acceptance } : {}),
+              ...(item.outOfScope ? { outOfScope: item.outOfScope } : {}),
+            }
+            const phase = await phaseOfItems()
             const row = await createWorkItem(
               tx,
               input.workItems,
@@ -1094,14 +1132,20 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
                 title: item.title,
                 ...(proposal.specId ? { specId: proposal.specId } : {}),
                 ...(item.type ? { type: item.type } : {}),
-                ...(item.purpose ? { description: { purpose: item.purpose } } : {}),
+                ...(Object.keys(description).length > 0 ? { description } : {}),
+                ...(phase ? { phaseId: phase } : {}),
+                ...(item.assignee ? { assigneeId: item.assignee.id } : {}),
               },
               { sourceRef: `agent-chat:${chat.id}` },
             )
+            if (proposal.source && linked) {
+              await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: proposal.source.documentId }, { knowledgeEnabled: false })
+              linked.set(titleKey(item.title), keyOf(row))
+            }
             made.push({ id: row.id, key: keyOf(row) })
           }
-          const row = await setApplied(tx, message, proposal.id, { at, workItems: made })
-          await auditApplied(env, tx, input, chat, proposal, made.length, 0)
+          const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}) })
+          await auditApplied(env, tx, input, chat, proposal, made.length, duplicates.length)
           return { kind: 'done', message: row }
         }
         case 'test_cases': {
@@ -1126,8 +1170,10 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             if (!services.knowledge?.enabled({ orgId: tx.orgId, userId: person.userId })) throw new ApiError('feature_disabled', 'Knowledge files are turned off for this organisation.')
             if (!(await mayManageKnowledge(tx, person.userId, chat.projectId))) throw new ApiError('forbidden', 'Your role does not allow adding knowledge files to this project.')
             if (await knowledgeNameTaken(tx, chat.projectId, proposal.name ?? proposal.title)) throw new ApiError('name_taken', 'A knowledge file or note of this name exists.')
+            // KB-4: links to work items the answer proposed point at the items made from them by now
+            const markdown = await withProposalLinks(tx, chat.projectId, message.proposals, proposal.markdown)
             await setApplied(tx, message, proposal.id, { at })
-            return { kind: 'note', chat, proposal }
+            return { kind: 'note', chat, proposal: { ...proposal, markdown } }
           }
           const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal)
           await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
@@ -1194,6 +1240,22 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
     { userId: input.actor.userId, name: 'specs.agent_chat.applied' },
   )
   return appliedOut(env, message, input.proposalId)
+}
+
+/**
+ * KB-4: a proposed note's Markdown with its links to the answer's proposed work items (`[words](proposal:p1/2)`)
+ * resolved: an item made from that proposal already becomes a link to its page (`/o/<slug>/specs/<KEY>/items/<item>`,
+ * the key added to the words); one not made (the work items were not created, or not yet) keeps its words only.
+ */
+async function withProposalLinks(tx: OrgTx, projectId: string, proposals: readonly AgentChatProposal[], markdown: string): Promise<string> {
+  if (agentChatProposalLinks(markdown).length === 0) return markdown
+  const rows = await tx.named('specs.agent_chat.note_links_place')<{ slug: string; key: string }>`
+    select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${projectId}`
+  const place = rows[0]
+  return resolveAgentChatProposalLinks(markdown, (id, n) => {
+    const made = proposals.find((p) => p.id === id && p.kind === 'work_items')?.applied?.workItems?.[n - 1]
+    return made && place ? { key: made.key, url: `/o/${encodeURIComponent(place.slug)}/specs/${encodeURIComponent(place.key)}/items/${encodeURIComponent(made.key)}` } : null
+  })
 }
 
 function appliedOut(env: AgentChatEnv, message: AgentChatMessageRow, proposalId: string): Applied {

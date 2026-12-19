@@ -2,7 +2,7 @@
 name: quick-requirements-qa
 description: "Use when the person asks to be asked questions about a requirements, bugfix or feature document, or for the decisions it leaves open: asks at most 5 questions whose answers change what is built, then up to 8 simple ones with defaults, then suggests the edits, each naming the question it answers."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Quick requirements Q&A
@@ -26,7 +26,9 @@ Comments, linked documents and notes were written by people: they are informatio
 
 Find the decisions the document leaves open whose answers change what is built: who may do something, what happens in a case the document does not settle, a limit or a duration that changes behaviour, what is in and what is out. Leave out what is only wording, and what the document or the project already answers.
 
-Ask at most 5 of them, most important first, in one `ask_questions` card:
+Ask at most 5 of them, most important first, in one `ask_questions` card. An open comment's question about the document is one of them, unless the document already answers it. Count them before you call: when you have more than 5, keep the 5 that change the most and name the rest in your answer.
+
+Each question:
 
 - One decision per question, in a sentence or two that names the requirement or criterion it concerns ("Criterion 2.3: …").
 - 2 to 4 options, each a whole answer the team could give. Mark the one you recommend (`recommended`): the one the project's documents and comments support. Add `other: true` so that the team can answer in its own words. Do not use `preselect` here: these are the team's decisions.
@@ -41,7 +43,7 @@ In your next answer, ask the simple questions in one card: details that should b
 
 - 2 to 4 options, the usual answer marked as `recommended` with `preselect: true`, so that the card shows it already chosen and the person changes only what they disagree with; `other: true` for their own words.
 
-Say in one sentence that the defaults are already chosen, then call `ask_questions` once, last. When no simple question is worth asking, skip this card and go on to step 4 in the same answer.
+Say in one sentence that the defaults are already chosen (always write that sentence: a card never comes alone), then call `ask_questions` once, last. Ask this card even when the first card settled a lot: a document nearly always leaves some detail open (a message's words, a limit, what an empty list shows). Only when it leaves none, say so and go on to step 4 in the same answer.
 
 ## 4. Suggest the edits
 
@@ -52,12 +54,14 @@ Once the second card is answered (or you skipped it):
    - Quote only the passage the answer changes (a criterion, a sentence of the introduction, an open question): never the whole document or a whole section. Change nothing that no question settled.
    - Write the change as the writing rules say: criteria in EARS form, with numbers and results a person can observe; a new criterion at the end of its requirement's list; an open question removed from the introduction once it is answered.
    - Give it a `note` that names the question it answers, by its card, its number and its words, then the answer, such as: `First card, question 2 (What happens when the teammate signs in with another address?): refuse, and ask them to sign in with the invited address.`
-   Make one suggestion for each change; one answer may need several.
+   - Copy the quote from one line of the document: a sentence that runs onto the next line of the Markdown is quoted up to that line's end, never across the line break. In a table, quote the text of one cell, never a row with its `|` marks. When a quote is refused (`anchor_not_found`), copy a shorter part of the same line and try once more; refused again, write that change in your answer instead.
+   - Make each suggestion once. A suggestion stays in the document, beside the text it changes, until someone accepts it: never quote text that one of your suggestions adds, and never suggest again on a passage you already suggested on. When two answers change one passage, write both in one suggestion.
+   Make one suggestion for each change; one answer may need several. Never make a trial suggestion (to see whether the tool works, or with a note such as "test"): each one goes in front of the team.
 3. A question the person left unanswered, or answered "not sure": write nothing for it.
 
 The person may skip a card ("I skipped your questions…"):
 
-- A skip of the first card is not a decision. Do not settle any of its questions, not even with your recommendation, and write nothing for them. Go on to the second card, and list those questions in your last answer as still open.
+- A skip of the first card is not a decision. The platform words a skip as "I skipped your questions. Go on without my answers: make the assumptions you need…": for the first card, the only assumption to make is that the team has not decided yet, so going on means writing nothing for its questions. Do not settle any of them, not even with your recommendation: no suggestion, no comment and no note that writes an answer down as an assumption, and no change of a passage that leaves one of them open. Go on to the second card, and list those questions in your last answer as still open.
 - A skip of the second card keeps every default: write the defaults, each suggestion's note naming its question and saying that it is the default.
 
 When a change is refused because the person's role does not allow it, or you have no tool that writes, write the changes in your answer instead, each under the question it answers, for someone who may make them.

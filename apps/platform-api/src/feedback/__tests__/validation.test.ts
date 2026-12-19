@@ -201,20 +201,20 @@ describe('who an item comes from', () => {
 })
 
 describe("a theme's work item", () => {
-  const base = { themeKey: 'THM-3', themeUrl: 'https://app.example.com/o/acme/specs/WEB/feedback/themes/3' }
+  const base = { themeKey: 'THM-3', themeUrl: 'https://app.example.com/o/acme/specs/WEB/feedback/themes/THM-3' }
 
   test('the description, the link back to the theme and the item keys', () => {
     expect(themeWorkItemPurpose({ ...base, description: '  People want CSV.  ', itemNumbers: [1, 4, 9], itemTotal: 3 })).toBe(
-      'People want CSV.\n\nFrom feedback theme [THM-3](https://app.example.com/o/acme/specs/WEB/feedback/themes/3).\n\nFeedback items (3): FB-1, FB-4, FB-9.',
+      'People want CSV.\n\nFrom feedback theme [THM-3](https://app.example.com/o/acme/specs/WEB/feedback/themes/THM-3).\n\nFeedback items (3): FB-1, FB-4, FB-9.',
     )
   })
 
   test('no description, no items, and more items than listed', () => {
     expect(themeWorkItemPurpose({ ...base, description: null, itemNumbers: [], itemTotal: 0 })).toBe(
-      'From feedback theme [THM-3](https://app.example.com/o/acme/specs/WEB/feedback/themes/3).\n\nNo feedback items yet.',
+      'From feedback theme [THM-3](https://app.example.com/o/acme/specs/WEB/feedback/themes/THM-3).\n\nNo feedback items yet.',
     )
     expect(themeWorkItemPurpose({ ...base, description: '   ', itemNumbers: [1, 2], itemTotal: 250 })).toBe(
-      'From feedback theme [THM-3](https://app.example.com/o/acme/specs/WEB/feedback/themes/3).\n\nFeedback items (250): FB-1, FB-2, and 248 more.',
+      'From feedback theme [THM-3](https://app.example.com/o/acme/specs/WEB/feedback/themes/THM-3).\n\nFeedback items (250): FB-1, FB-2, and 248 more.',
     )
   })
 })

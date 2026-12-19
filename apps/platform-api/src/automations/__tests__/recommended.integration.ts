@@ -4,7 +4,8 @@
  *
  * Covered (the story's criteria through the API):
  * - the list: the entries whose skill ships (an entry whose skill does not is not listed), a code push without a
- *   repository, each with the project's automations made from it; every member reads it, `canManage` for Editors up;
+ *   repository, each with the project's automations made from it (and no first run: the fixture entries have none;
+ *   SYNC-1.2's in mcp-push-changes.integration.ts); every member reads it, `canManage` for Editors up;
  * - Add: a turned-off automation as the caller with the entry's trigger, instructions, skill, tools and restrictions,
  *   recording the entry and its version (the row, the answer and the audit row, which holds no instruction text); an
  *   entry already added answers 409 `already_added` (also two adds at once: one wins); a code push takes the project's
@@ -122,6 +123,7 @@ describe('the list', () => {
       trigger: { type: 'document_edited', kinds: ['design'], quietMinutes: 10 },
       action: { type: 'agent_prompt', instructions: REVIEW_DESIGN.instructions, tools: { comment_on_document: 'allow', suggest_spec_change: 'deny' }, skill: 'design-writing-rules' },
       restrictions: expect.objectContaining({ maxCostUsdPerRun: 0.5, maxRunsPerDay: 10, mayOpenPullRequests: false, allowedSourceSlugs: [] }),
+      firstRun: null,
       added: [],
     })
     expect(drift.trigger).toEqual({ type: 'code_push', branches: ['main'] })
@@ -202,9 +204,12 @@ describe('Add', () => {
     expect(errorOf(await add(P.editor, p, CODE_DRIFT.id, { repositoryId: 'not-a-uuid' }))).toEqual([400, 'validation_failed', 'body.repositoryId'])
     expect(errorOf(await add(P.editor, p, CODE_DRIFT.id, { repositoryId: repo, extra: true }))[0]).toBe(400)
     expect(errorOf(await add(P.editor, p, REVIEW_DESIGN.id, { repositoryId: repo }))).toEqual([400, 'validation_failed', 'body.repositoryId'])
+    // SYNC-1.2: a first run only for an entry that has one (these fixture entries have none); false is no first run
+    expect(errorOf(await add(P.editor, p, CODE_DRIFT.id, { repositoryId: repo, firstRun: true }))).toEqual([400, 'validation_failed', 'body.firstRun'])
+    expect(errorOf(await add(P.editor, p, REVIEW_DESIGN.id, { firstRun: true }))).toEqual([400, 'validation_failed', 'body.firstRun'])
     expect(await countIn(p)).toBe(0)
 
-    const one = await added(P.editor, p, CODE_DRIFT.id, { repositoryId: repo })
+    const one = await added(P.editor, p, CODE_DRIFT.id, { repositoryId: repo, firstRun: false })
     expect(one.trigger).toEqual({ type: 'code_push', repositoryId: repo, branches: ['main'] })
     expect(one.action).toEqual({ type: 'agent_prompt', instructions: CODE_DRIFT.instructions, tools: {}, skill: null })
     const twice = await add(P.editor, p, CODE_DRIFT.id, { repositoryId: repo })

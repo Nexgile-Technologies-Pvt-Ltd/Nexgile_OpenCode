@@ -187,7 +187,9 @@ deleted branch changes nothing, and the same push delivered twice is checked onc
 can read the document, Viewers included) queues one now and answers 202 with the last check; asking again within the
 minute queues nothing more. The links route gives each link's commit and time, and the document's last check: its
 commit, when it ran, an error when the last try failed, and when the next queued check runs (`nextCheckAt`), so an
-open page reads the statuses again once it has run.
+open page reads the statuses again once it has run. A push's checks tell an open page nothing, so a page that shows a
+document with code links its repository checks also reads them every 30 seconds while its tab is visible: the
+statuses a push changed show within about half a minute, without a reload.
 
 **Moved and deleted files.** When a push makes links `missing` that were found before, the check asks GitHub what
 happened to their files between the commit they were last found at and the new one (GitHub's compare):
@@ -214,6 +216,30 @@ connected). The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.
 **Turned off.** While the `specs.repo_sync` kill switch is off for the organisation, Check again and the path search
 answer 403 `feature_disabled`, a push queues no checks, a queued check does nothing, the links keep their last status, and the links route says
 `paused`.
+
+## Linking a document to its code with the agent
+
+The built-in skill **Link design to code** (BRN-3, [skills.md](skills.md#link-design-to-code)) links a spec's design, a
+system design document or a feature document to the code that implements it, as suggestions a person accepts:
+
+1. It reads the document and its links: the links people wrote are kept, and no path one of them points at is
+   suggested again.
+2. It checks the [code index](../cloud/code-index.md) with `get_code_index_status`, and stops with the reason when no
+   repository is connected or one is still indexing.
+3. For each part the document names (a module, a service, a function of its interface, a module it is used by), it
+   finds the folder and the main files that implement it in the repository's checkout: not every file of the folder
+   (no helper the document does not name, no `index.ts` that only re-exports, no generated code), a test only from a
+   Tests section, only paths it has seen, and at most 20 new links an answer.
+4. It suggests `#[[folder:…]]` and `#[[file:…]]` references: in place of the line of guidance of the section for code
+   (Where it lives in a module design, or a section named Code), or right after the words that name the part. It
+   never suggests a delete, or a replace of a passage that holds a link someone wrote.
+5. It ends with what it linked for each part, and what it found no code for.
+
+A line of guidance replaced whole (a paragraph all in italics) gives way to plain text: the accepted line is the
+section's text, not more guidance; text replaced inside a sentence keeps its formatting. Once accepted, each link is
+checked like any other ([Checking code links](#checking-code-links)) and shows `ok` while its path is on the default
+branch. The skill's rubric is `packages/spec-model/src/skills/rubrics/link-design-to-code.rubric.md`, on the fixture
+project `brownfield-billing` and its repository `billing-demo`.
 
 ## Finding a path
 
@@ -287,6 +313,15 @@ suggestion in Suggesting); **Add to Affects** picks a system design document and
 files are covered and by how many documents (the percentage is rounded down, so 100% means every file), a bar, the
 commit counted, a table of folders (the files at the root, each top-level folder and its folders, with covered, files
 and share) and the folders nothing covers, by name. **Refresh** reads it again; the page reads it when it opens.
+
+**Link to code with agent.** In the toolbar of a spec's design, a system design document and a feature document, for
+a person of the project who may suggest changes to it (Commenter and up; not on a document only shared with them),
+while Ask the agent, the agent's writes and its skills are on (`specs.agent_chat`, `specs.agent_writes`,
+`specs.agent_chat_skills`). It opens the agent on a new chat about the document with the request filled in ("Link this
+document to the code that implements it: …") and the project's copy of **Link design to code** chosen; nothing is
+sent until the person sends it, with what they add. A project without its copy gets the request alone (**Add built-in
+skill** on the Skills tab brings the copy back). Beside it, **Link to code** is the path picker for one link by hand.
+
 ## Limits
 
 - 200 system design documents a project (not counting deleted ones).

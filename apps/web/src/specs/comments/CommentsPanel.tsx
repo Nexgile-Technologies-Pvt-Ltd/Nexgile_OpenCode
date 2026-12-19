@@ -69,11 +69,14 @@ function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; pla
         className="flex w-full flex-col gap-0.5 px-2 py-2 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent"
         aria-label={replies > 0 ? t('specs.comments.panel.openThreadReplies', { name: author, count: replies }) : t('specs.comments.panel.openThread', { name: author })}
       >
-        <span className="flex min-w-0 items-baseline gap-1.5 text-label-sm">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
           {thread.unread && (
             <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-accent" role="img" aria-label={t('specs.comments.panel.unread')} data-comment-unread-dot="" />
           )}
-          <span className="min-w-0 truncate font-medium">{author}</span>
+          {/* wraps, not cut: an automation's label ends with the person it runs as (SYNC-1.2) */}
+          <span className="min-w-0 break-words font-medium" data-comment-thread-author="">
+            {author}
+          </span>
           {replies > 0 && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.replies', { count: replies })}</span>}
           {thread.orphanedAt && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
           {!thread.orphanedAt && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}

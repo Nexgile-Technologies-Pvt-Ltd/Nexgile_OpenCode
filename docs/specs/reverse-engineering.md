@@ -5,8 +5,10 @@ steering documents, then a feature tree with a feature document and a design doc
 **Ask the agent** when you choose the **Reverse engineering** skill in the question box
 ([ask-the-agent.md](ask-the-agent.md#choosing-a-skill-in-the-question-box)).
 
-This page has what BRN-1.1 built under it: the check before it starts, where its progress is kept, and its cost. The
-skill's own steps (cooperative and autonomous, what it writes) come with BRN-1.2.
+This page has the check before it starts and where its progress is kept (BRN-1.1), how it works with you and what it
+writes (BRN-1.2), and its cost. The skill's text is
+[`reverse-engineering.md`](../../packages/spec-model/src/skills/builtin/reverse-engineering.md): each project has its
+own copy, which Editors and above can change ([skills.md](skills.md#reverse-engineering)).
 
 ## Before you start
 
@@ -43,6 +45,59 @@ Nothing is written before the scope and the feature tree are confirmed: the step
 are refused without the mode, a confirmed scope and a confirmed tree. A feature's parent must be a feature of the
 tree, and none may lead back to itself. The state holds at most 30 areas, 50 features and 20 paths each, and 16 KB in
 all. Names and paths were written by people or the agent: the agent reads them as data, not instructions.
+
+## Cooperative and autonomous
+
+After the check, the agent asks how to work, in a Questions card with two options
+([ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)). When your question already says it ("autonomously",
+"without asking me", "step by step with me"), it takes that mode and asks nothing. A skipped card means cooperative.
+
+- **Cooperative** (recommended). The agent shows the **scope**: the areas it will analyse (a name, paths and file count
+  each), what the project's documents already cover, what it leaves out and why (tests, build scripts, generated code,
+  sample data, the project's own `.nexgile/` folder), and the estimated cost (about 0.02 USD a file, at least 2 USD).
+  A Mermaid flowchart of the areas comes with it, which the chat draws under the text once the answer is complete
+  (**Diagram source** shows the text it was drawn from). The card asks "Is this the scope to analyse?": **Yes, go on**
+  or **Change it** with your words. Then the **feature tree**: the product's features in its users' words, at most
+  three levels deep, each with the files and folders that implement it, and a second card, "Is this the feature tree to
+  write?". The agent writes nothing until you have confirmed both, and a skipped card is not a confirmation: it waits
+  for your word. Its questions are listed at the end of an answer, by document.
+- **Autonomous.** No card is shown. The agent settles the scope and the tree itself, saves them as confirmed and goes
+  on in the same answer. Each question it would have asked becomes a comment on the document it concerns, quoting the
+  passage it is about.
+
+Either way, the platform refuses the writing steps until the mode, a confirmed scope and a confirmed tree are saved
+([Where its progress is kept](#where-its-progress-is-kept)).
+
+## What it writes
+
+Everything is a suggestion or a proposal that a person reviews (SD-2): the agent never accepts a suggestion, creates a
+document or approves anything.
+
+- **The product and steering documents.** One suggestion per section on `product`, `tech` and `structure`, replacing
+  the starter text's line of guidance, or a proposal of the document when the project has none. `problem` and `users`
+  are proposed only when the code and its README say enough. It writes only what the code, the README and its comments
+  show; what they do not say is a question, not a guess.
+- **One feature document per feature** of the confirmed tree, as a proposal (`propose_document` of type `feature`,
+  [mcp.md](mcp.md#propose_document)), with the parent the tree gives it. Its sections: Overview, Terminology,
+  Requirements (one behaviour of the code a line), Behaviour and rules, Out of scope. Press **Create** on the parents
+  first: a feature whose parent is not in the project yet is created at the top of the tree, and you move it under its
+  parent on the **Features** page.
+- **One design document per feature**: a system design document of scope Module, titled "<feature> design", that names
+  the feature document it designs and links the code that implements it with `#[[file:<path>]]` and
+  `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,
+  [design-documents.md](design-documents.md)).
+- **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
+  says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
+  in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
+  and says the feature document follows the code. A comment needs the document to exist: until you press **Create**,
+  the agent keeps the difference in the run's note and comments in a later answer.
+
+An answer holds at most 30 proposals, so after about five features the agent saves its progress and asks you to say
+"continue". Each answer ends with what it saved and wrote, and what you do next.
+
+The skill is tested with a scripted model in `bun test` on two fixture projects (`brownfield-demo` with the
+`specs-demo` repository, and `brownfield-shop` with `shop-demo`, three areas and an "Old checkout spec"), scored by its
+rubric ([skills.md](skills.md#testing-built-in-skills)).
 
 ## Cost and limits
 

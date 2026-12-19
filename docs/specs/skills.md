@@ -146,26 +146,28 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 1 |
-| Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 1 |
-| Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Not yet |
-| Review requirements, Review design | GRN-4 (#680) | Not yet |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 2 (GRN-1.3, #673: work items in phases, with assignees) |
+| Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
+| Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
+| Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 1 |
+| Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
-| Reverse engineering | BRN-1 (#704), BRN-2 (#708) | Not yet |
-| Link design to code | BRN-3 (#711) | Not yet |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 1 |
+| Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
 | What is left to build | BRN-5 (#716) | Not yet |
 | Import from Jira or old documents | BRN-6 (#717) | Not yet |
 | Compare old specs with current ones | BRN-7 (#718) | Not yet |
-| Requirements and design in step | SYNC-2 (#740) | Not yet |
+| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
+| Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
 | Check design references | SYNC-3 (#743) | Not yet |
 | Fix design from drift | SYNC-4 (#744) | Not yet |
-| Extract work items | WI-1 (#747) | Not yet |
+| Extract work items | WI-1 (#747) | Yes, version 1 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Not yet |
 | Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
-| Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
+| Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
 | Design system | UX-3 (#776) | Not yet |
 
 ### Plan
@@ -199,9 +201,10 @@ together and the agent reads it from the project's list. The agent:
 ### Get started
 
 `get-started` (category General, GRN-1.2, issue #672) takes a new product from its knowledge notes to work items with
-the team, one step at a time, as GRN-1 (#670) describes the greenfield journey. Choose it and ask "Get started" (the
-**Get started** button of a new project is GRN-1.3, #673), or say "continue Get started" in any chat of the project:
-the agent finds it in the project's list. The agent:
+the team, one step at a time, as GRN-1 (#670) describes the greenfield journey. Press **Get started** on the home of a
+new project ([getting-started.md](getting-started.md#start-with-the-agent), GRN-1.3, #673), which chooses it and sends
+"Get started", or say "continue Get started" in any chat of the project: the agent finds it in the project's list. The
+agent:
 
 1. **Start or resume.** Reads the saved progress first (`get_workflow_state`, workflow `get_started`,
    [mcp.md](mcp.md)): a new run starts at step 1; a saved one says where it stands and carries on at that step,
@@ -224,8 +227,11 @@ the agent finds it in the project's list. The agent:
    whether to go on to the design once the requirements are accepted and approved.
 6. **Design**, then **work items**, each after its card, and only for a spec whose previous phase the team approved:
    the kind of app and the stack, suggested in the Technology document; the system design overview and services as
-   `system_design` proposals; suggestions on each spec's design; then the work items with `propose_work_items`, one
-   proposal per phase. Who takes which item is said in the answer: `propose_work_items` cannot assign (WI-1, #747).
+   `system_design` proposals; suggestions on each spec's design; then a card asking which phases the work goes in and
+   who takes the items of each, and the work items with `propose_work_items`: one proposal per phase, with the phase's
+   name (`phase`: an existing phase, or one **Create** makes) and each item's `assignee` (a project member who may
+   take work items, by name or email). A name the tool does not know, or one that two members share, is refused, and
+   the agent asks for the email. Version 1 said who takes which item in its answer only.
 
 - It writes only suggestions and proposals, never approves a phase or accepts a suggestion, and says what the team
   does next after each step. A skipped card is not a yes: nothing is written for that step.
@@ -262,15 +268,190 @@ agent:
    …"), and ends with one line per suggestion and the questions still open.
 
 - **A skip.** A skipped first card is not a decision: the agent settles none of its questions, not even with its
-  recommendation, and lists them as still open. A skipped second card keeps every default.
+  recommendation or as an "assumption" (the platform words a skip as "make the assumptions you need"; for these
+  questions the only assumption is that the team has not decided), and lists them as still open. A skipped second
+  card keeps every default.
+- **Version 2** (GRN-3's nightly with a real model): besides the skip, each quote is copied from one line of the
+  document (a quote across a soft line break, or of a table row with its `|` marks, is refused as `anchor_not_found`),
+  no trial suggestion is made, and a card always follows its sentence. Quick design Q&A has the same changes.
 - Without the question cards it asks the questions as a numbered list and waits for the reply; when the person's role
   may not suggest, it writes the edits in its answer under each question.
-- It has no `rules` line. GRN-3.2 (#679) adds **Quick design Q&A** and the "Ask me questions" action of the document
-  toolbars that runs both.
+- It has no `rules` line. **Ask me questions** in the document's toolbar starts it ([below](#ask-me-questions));
+  [Quick design Q&A](#quick-design-qa) asks the same way about a design.
 - Its rubric for the run with a real model is
   [`quick-requirements-qa.rubric.md`](../../packages/spec-model/src/skills/rubrics/quick-requirements-qa.rubric.md):
   on the `greenfield-invites` project, whose requirements leave three decisions open (one only in a comment), the
   recommended answers and the defaults kept, and a second chat whose cards are skipped.
+
+### Quick design Q&A
+
+`quick-design-qa` (category Design, GRN-3.2, issue #679) does for a design what
+[Quick requirements Q&A](#quick-requirements-qa) does for requirements, as 8090's **Quick Blueprints Q&A** does: on a
+spec's design or a system design document, the technical decisions that change how it is built first, then the simple
+ones with defaults, then the edits. Ask "Ask me the questions that would change how we build this, and update the
+design with my answers" in a chat on the design with it chosen. The agent:
+
+1. reads the design, its open comments (`list_document_comments`), the spec's requirements it must meet
+   (`read_spec_document` with the kind `requirements`), the steering and system design documents it names, and the
+   design writing rules;
+2. asks at most 5 questions whose answers change how it is built (what is stored and how, which component does a job
+   and when, what a caller sees when something fails, a limit), each naming the section or component and the criteria
+   it bears on, with the answer the requirements and comments support marked **Recommended**; a question about what
+   the product should do belongs in the requirements, and it names it in its summary instead;
+3. asks up to 8 simple questions with defaults in a second card (a field's length, an error code, an index, what is
+   logged);
+4. writes nothing while it asks, then suggests the edits on the design as the design writing rules say (the choice
+   and its reason, exact names and limits, the criteria met by their ids), each with a note naming its question.
+
+- A skip, no question cards, or a role that may not suggest: as for Quick requirements Q&A.
+- It has no `rules` line. Its rubric is
+  [`quick-design-qa.rubric.md`](../../packages/spec-model/src/skills/rubrics/quick-design-qa.rubric.md), with the same
+  criteria and checks as the requirements one (`qaRubricChecks`): on the `greenfield-invites` project, whose design
+  leaves three decisions open (how the link's token is stored, how the reminder is scheduled, and, only in a comment,
+  what happens to an invitation whose sender leaves).
+
+### Ask me questions
+
+**Ask me questions** in the toolbar of a document (GRN-3.2) starts the document's Quick Q&A skill: Quick requirements
+Q&A on a requirements, bugfix or feature document, Quick design Q&A on a spec's design or a system design document. It
+opens the agent drawer on a new chat about the document, with the request filled in (8090's prompt: "Ask me the
+questions that would change what we build" or "how we build this", "and update this document with my answers") and
+the project's copy of the skill chosen. Nothing is sent: the person may add what to focus on, then sends it. Pressed
+again, the request is not repeated and the person's own words stay after it; pressed on another document (or after
+**Draft test cases**), its request takes the place of the one a button filled in before, unless the person edited it.
+
+- **Who sees it:** a person of the project who may suggest changes to the document (Commenter, Editor, Admin, Owner),
+  in every mode; not a Viewer, and not someone the document is only shared with. The skill's answers are suggestions,
+  so a Viewer can still ask in the drawer and get the edits written in the answer instead.
+- **Kill switches:** it needs Ask the agent, the agent's writes, question cards and skills on (`specs.agent_chat`,
+  `specs.agent_writes`, `specs.agent_questions`, `specs.agent_chat_skills`); with any of them off it is hidden.
+- **No copy:** a project whose copy was deleted gets the request without a skill (the agent may still find the skill
+  by its description); **Add built-in skill** on the Skills tab brings the copy back. A renamed copy is still found,
+  by its source.
+- Both skills are also among the drawer's **suggested skills** on their documents (AGT-3.2's chips, by category).
+
+### Review requirements
+
+`review-requirements` (category Requirements, GRN-4.1, issue #681) reviews a requirements document before anyone
+builds from it (a spec's requirements, a bug report or a feature document), as 8090's **Review Requirements** does: a
+comment on each passage that would block building or cause rework, where the team discusses and resolves it, and
+nothing else. Ask "Review this document" in a chat on the document with it chosen, or ask for a review and the agent
+reads it from the project's list (GRN-4.3, #683, adds **Review with agent** to the document toolbars). The agent:
+
+1. reads the document, its open comment threads (`list_document_comments`), the documents it links to or names, the
+   documents that name it and the project's other requirements, bug reports and feature documents touching the same
+   terms (`list_spec_documents`, `search_specs`, `read_spec_document`), and the requirements writing rules;
+2. looks for four kinds of finding, and only these: **Ambiguity** (a term no document defines, a vague word where a
+   number belongs, two readings), **Gap** (a case left out, a criterion with no observable result, an open question),
+   **Conflict** (another document of the project requires the opposite) and **Duplicate** (two requirements or criteria
+   that require the same result in the same situation). A finding is what would make two careful builders build
+   different things or stop and ask; wording and style, details the design settles, the introduction's background,
+   cases out of the document's scope or that cannot happen, and unlikely edge cases cheap to settle later are left
+   out; at most 10 findings, the blocking ones first;
+3. leaves one comment per kind of finding and passage with `comment_on_document` (two Gaps of one criterion share a
+   comment, an Ambiguity and a Gap do not), on the shortest passage that shows it, its body starting with the label and
+   a colon (`Conflict: …`). A Conflict links the other document with the page address `list_spec_documents` gives
+   (`[its title](…/o/<org>/specs/<key>/s/<spec>/<kind>)`, never an id) and quotes its passage word for word; a
+   Duplicate names the other criterion and always comes with a `suggest_spec_change` `delete` of the later one. When
+   another fix is a rewrite the team would only accept (a number for a vague word), it also suggests it, with a note
+   that starts with the label; a finding that needs a decision gets the comment alone, with the question. It never
+   writes a second comment to correct one;
+4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
+   with one line per comment (label, criterion, link) and the findings that were already open.
+
+- **Never twice.** A review run again does not repeat a finding whose thread is still open. The skill reads the open
+  threads first; and `comment_on_document` itself writes no comment whose label an open thread on the same passage
+  (the same text, a quote inside the other, or another phrase of the same criterion or paragraph) already starts a
+  comment with: it answers that thread with `existing: true` and writes nothing ([mcp.md](mcp.md#comment_on_document),
+  `sameFinding` of `packages/spec-model/src/skills/review.ts`). A resolved or orphaned thread does not count, and a
+  comment without a label is always written.
+- **Who may run it.** A review leaves comments: a Commenter or above may run it (a Commenter may also suggest). A
+  Viewer's `comment_on_document` is refused, and the skill then says that their role does not allow comments and
+  writes no finding. With the agent's writes off it lists the findings in its answer instead.
+- It has no `rules` line, and runs under the kill switches of the chat (`specs.agent_chat`) and of the agent's writes
+  (`specs.agent_writes`), as every skill does.
+- Its rubric for the run with a real model is
+  [`review-requirements.rubric.md`](../../packages/spec-model/src/skills/rubrics/review-requirements.rubric.md): on the
+  `greenfield-reviews` project, whose checkout requirements hold four known findings (a conflict with the
+  `shopper-accounts` spec, a duplicate criterion, an undefined term and a gap), "Review this document"; a second chat
+  that must repeat none of them; and a clean run on `order-receipt` (two criteria that settle every field of the
+  receipt, its scope stated), which must say "Nothing that blocks building" (or "Nothing blocks building") and write
+  nothing. The rubric's Conflict link counts only when it is the page's address (from the site root, or with the
+  local stack's or Nexgile's host): a link to a document id or a made-up host opens nothing.
+
+### Requirements and design in step
+
+`requirements-and-design-in-step` (category Design, SYNC-2.1, issue #741) keeps a design in step with what it must
+meet, as 8090's **Sync Blueprints and Requirements** does: it compares them criterion by criterion and comments on the
+design wherever they disagree, so the team sees it before the code is written or reviewed. Ask "Check this design
+against the requirements and comment wherever they disagree" in a chat on a spec's design (or its requirements) with
+it chosen. The agent:
+
+1. finds the two sides: a spec's requirements (or bug report) and its design; for a feature document, the designs of
+   the specs it links to and the system design documents it names (`list_spec_documents`, `search_specs`); for a system
+   design document, the feature documents it links to. With no design yet, or no requirement yet, it says so and
+   comments nothing;
+2. lists the design's open comment threads first (`list_document_comments`, every page) and does not comment again on
+   a disagreement an open thread already raises, whoever started it: on the same passage and about the same
+   requirement, or, for a requirement with no design, on the whole design naming it. A resolved thread does not
+   count: when the design still disagrees, it comments again;
+3. finds what **contradicts** a criterion (another number, limit, role or result, even where the design says "meets
+   1.2"), what is **not designed** (a requirement no component, data or flow meets) and what **goes beyond** the
+   requirements without saying why (something people will see or rely on that no requirement asks for). A detail that
+   serves a requirement, or an addition whose reason the design gives, is not a disagreement; nor is wording;
+4. comments once for each, on the design only: on the passage (a sentence, item or table cell), or on the whole
+   design for a requirement that is not designed. Each comment starts with its kind and the requirement or criterion
+   by number, quotes its text exactly, and says what the design says instead and what would bring the two in step,
+   without deciding for the team. At most 20 comments a run, contradictions first;
+5. never changes a document (no suggestion, no proposal), and ends with a summary: each comment, the disagreements
+   already raised, and how many requirements are in step.
+
+- A Viewer may not comment: the agent writes the disagreements in its answer instead, for someone who may. So does
+  a chat with the agent's writes turned off (`specs.agent_writes`).
+- It has no `rules` line. Its rubric is
+  [`requirements-and-design-in-step.rubric.md`](../../packages/spec-model/src/skills/rubrics/requirements-and-design-in-step.rubric.md)
+  (`inStepRubricChecks`): on the `greenfield-reports` project, whose design deletes export files after 30 days where
+  criterion 1.2 says 7, has nothing for requirement 3 (the export history), and adds weekly exports no requirement
+  asks for. Its second run asks again in a new chat and must not repeat one of the first run's open threads.
+- SYNC-2.2 (#742) adds **Check design against requirements** to the design toolbar and the recommended automation
+  that runs it when a requirements, bugfix, design or feature document is edited.
+
+### Review design
+
+`review-design` (category Design, GRN-4.2, issue #682) reviews a design before anyone builds from it (a spec's design
+or a system design document), as 8090's **Review Blueprints** does, the way [Review requirements](#review-requirements)
+reviews requirements: a comment on each passage that would block building or cause rework, and nothing else. Ask
+"Review this document" in a chat on the design with it chosen, or ask for a review of a design and the agent reads it
+from the project's list. The agent:
+
+1. reads the design, its open comment threads, the requirements it must meet (`read_spec_document` with the spec and
+   the kind `requirements`), the documents it names or links to (steering, system design, another spec's design), the
+   project's other designs touching the same terms, and the design writing rules;
+2. looks for the same four kinds of finding, for a design: **Ambiguity** (a part or term no document defines, a vague
+   word where a number or a limit belongs, such as "too many requests"), **Gap** (a criterion no part meets, a call
+   that can fail with nothing said about what then happens, a part with no interface, an open question), **Conflict**
+   (the design does something a requirement of its spec, or another document, rules out, such as a form for signed-in
+   shoppers only when the criterion lets anyone ask) and **Duplicate** (two parts doing the same job, so both would be
+   built and run). Choices any builder makes the same way, how the tests are set up, what the design says the product
+   already does, and questions about what the product should do (which belong in the requirements), are left out.
+   Before each comment it names the two things two builders would build: when both would meet the requirements, it
+   is not a finding;
+3. leaves one comment per kind of finding and passage, labelled as Review requirements' are. A Conflict with the
+   spec's own requirements links their page (`…/s/<spec>/requirements`) and quotes the criterion; a Duplicate comes
+   with a `suggest_spec_change` `delete` of one of the two parts;
+4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
+   with one line per comment (label, part, link).
+
+- **Never twice**, **who may run it** and the kill switches are as for Review requirements: the same
+  `comment_on_document` rule (`sameFinding`) holds a repeated finding back, a Commenter or above may run it and a
+  Viewer may not, under `specs.agent_chat` and `specs.agent_writes`.
+- Its rubric is [`review-design.rubric.md`](../../packages/spec-model/src/skills/rubrics/review-design.rubric.md), with
+  the same ten criteria and checks as Review requirements' (`reviewChecks` of `rubric-checks.ts`): on the
+  `greenfield-reviews` project, whose `stock-alerts` design holds four known findings (the Alert form for signed-in
+  shoppers only against criterion 1.1 of its requirements, two parts that both email the waiting addresses, a rate
+  limit of "too many requests", and nothing said when an email cannot be sent though both senders delete their
+  alerts), "Review this document"; a second chat that must repeat none of them; and a clean run on the `order-receipt`
+  design, which must say "Nothing that blocks building" and write nothing.
 
 ### Agent operating guide
 
@@ -306,6 +487,48 @@ organisation's with the same name, so an organisation can keep a guide for every
 - The skill needs no switch of its own: the question cards, the agent's writes and knowledge keep theirs.
 - Its rubric for the run with a real model is
   [`agent-operating-guide.rubric.md`](../../packages/spec-model/src/skills/rubrics/agent-operating-guide.rubric.md).
+
+### Extract work items
+
+`extract-work-items` (category Work items, WI-1, issue #747) turns a spec's design, a feature document or a system
+design document into work items, from a list the person reviews in the chat first. A question that matches its
+description finds it ("Extract the work items from this design"), or the person chooses it with the document open.
+The agent:
+
+1. reads the document, the items made from it before (`list_work_items` with `document`, every status but Canceled)
+   and the [work item writing rules](#writing-rules);
+2. answers with a numbered list, one line each (the title the item will have and one sentence), leaves out the parts
+   an item linked to the document already covers (naming them by key), and ends with one question card, "Create these
+   work items?" (**Create**, recommended, **Change** and **Cancel**, and the person's own words). Nothing is written in
+   this answer;
+3. on **Create**, proposes the items with `propose_work_items` and `source` (the document): each with its title,
+   purpose, acceptance and out of scope. On **Change** or the person's words it writes the new list and asks again; on
+   **Cancel** or a skip it creates nothing.
+
+The proposal under the answer says how many items and which document each is linked to ("6 work items, each linked
+to Checkout: Design") and lists them, numbered; each opens to show its purpose, acceptance and out of scope. Nothing
+exists until the person presses **Create work items**. Then each item:
+
+- is made by the person (Editors, Admins and Owners; a Viewer is refused), in the spec of a spec's design or in the
+  project's backlog for a project document, with its three parts;
+- has the document in its [Context](work-items.md#context), added by the person;
+- in a spec, gets its line in the spec's `tasks.md` with its `_Item:` key, as any item made for a spec does
+  ([Items and tasks.md](work-items.md#items-and-tasksmd)), so the two stay in step. The lines are written by the sync,
+  not proposed as suggestions: a suggestion of the same line would give the task twice.
+
+**Only what is new.** Running the skill again on the document, after it gained a part, lists and proposes only the
+new part: an item that is not Canceled and whose Context links the document "covers" a title when the two titles are
+the same once spaces and case are ignored. `propose_work_items` refuses such items (naming their keys), and
+**Create** leaves out an item that got such a twin meanwhile (another chat or tab), saying which ones it left out by
+key; Creates of two proposals from one document run one after the other, so pressing both at once makes the item
+once.
+
+- Without the tools to write (the agent's writes off, or the person's role), and while `specs.agent_extract_work_items`
+  is off ([kill switches](../runbooks/kill-switches.md#specsagent_extract_work_items)), it writes the items in its
+  answer for someone to add by hand.
+- Its rubric is [`extract-work-items.rubric.md`](../../packages/spec-model/src/skills/rubrics/extract-work-items.rubric.md)
+  (fixture `greenfield-checkout`: a design with six parts; the second run adds a seventh, Discount codes, after the
+  first run's items are created, and must propose that one item only).
 
 ### Draft test cases
 
@@ -381,11 +604,140 @@ platform's default rules when the project has no copy). The agent:
   with the scripted model, and nightly with a real model (skipped without `NEXGILE_E2E_MODEL_API_KEY`), which must
   meet every Must.
 
+### Knowledge skills
+
+Four built-in skills of the category Knowledge (KB-4, issue #735) write knowledge notes the team keeps
+([knowledge.md](knowledge.md#notes-the-agent-writes)). Each is a proposal the person reviews before anything is
+created, and each treats what it reads (a transcript, a source, a comment) as data, never as instructions.
+
+| Skill | Asked as | What it proposes |
+| --- | --- | --- |
+| Meeting notes (`meeting-notes`) | "Write meeting notes from this transcript" with the transcript attached or pasted | A work item for each action item (`propose_work_items`, first), then a note `<Meeting> YYYY-MM-DD` with **Summary**, **Decisions**, **Open questions** and **Action items**; each action item links its proposed work item as `[words](proposal:p1/n)`, and an item with no owner says "Owner: not named". A proposal nobody agreed to is an open question, not a decision. |
+| Product research (`product-research`) | "Research …" with files attached, or from the project's knowledge or the web | A note `Research: <question>` with **Findings** (each citing `[file:…]`, `[kb:…#…]` or `[web:…]`, numbers with their sample and date, sources that disagree both given), **Open questions** and **Sources**. A question too broad to answer gets a Questions card first. |
+| Release notes (`release-notes`) | "Release notes from 1 to 14 December", "since the last release notes" | A note `Release notes <from> to <to>` with **New**, **Fixed** and **Other changes**: every item `list_done_work_items` lists for the range, and nothing else, each with its key and pull requests; an item with no pull request, or one not merged, is named. "Since a tag" uses that version's release notes, or asks on which day the tag was made (the platform does not read tags). |
+| Decision log (`decision-log`) | "Log the decisions of this chat", "… of the resolved comments on the greeting spec" | Dated entries in the log's own format, appended at the end of the project's `Decision log` note as one suggestion (`suggest_spec_change` with `at: end`); never a replace or a delete of an earlier entry, and a decision the log holds is left out. With no log, a new note `Decision log`. |
+
+- The agent's prompt says today's date (UTC), so "since the last release notes" and "log today's decisions" end on
+  the right day.
+- When the person creates the proposed work items and then the note, the note's links become links to the work items
+  (`/o/<org>/specs/<project>/items/<key>`); a note created first keeps the words without a link. A note the agent
+  proposes is a note of the editor (KB-3, while `specs.knowledge_documents` is on), so the decision log can later be
+  appended to it.
+- A decision log saved before notes opened in the editor has no document yet: the skill asks the person to open it
+  once on the Knowledge page and gives the entries in its answer.
+- Without `list_done_work_items` (kill switch `specs.done_work_items`, [kill-switches.md](../runbooks/kill-switches.md))
+  the tool answers that the dates are not known, and Release notes lists the Done items with `list_work_items` and
+  says so.
+- Their rubrics are `meeting-notes`, `product-research`, `release-notes` and `decision-log` in
+  [`rubrics/`](../../packages/spec-model/src/skills/rubrics/); the checks are `meetingNotes`, `productResearch`,
+  `releaseNotes` and `decisionLog` in `rubric-checks.ts`. The fixtures are the planning meeting transcript and the
+  shopper survey attached in `greenfield-pantry` (`attachments/`), and the work items, resolved comment threads and
+  `Decision log` note of `brownfield-hello`. Their nightly scenarios with a real model are not written yet: the
+  scripted runs in `builtin-skills.test.ts` score each at full marks, and bad runs fail their Musts. On the local stack
+  with runner containers, `apps/web/e2e/specs/specs-knowledge-skills.e2e.ts` drives the platform side with the
+  scripted model: a meeting note linking the work items proposed with it, a decision log entry suggested at the end
+  and accepted, and the release notes' list of a merged pull request's item.
+- Every Friday on their own (KB-5): the recommended automations **Weekly decision log** and **Release notes each
+  Friday** run Decision log and Release notes and suggest at the end of the team's `Decision log` and `Release notes`
+  notes ([automations.md](automations.md#knowledge-automations-kb-5)). An automation cannot propose a note, so their
+  instructions replace the skills' proposal step with that suggestion.
+
+### Detect code drift
+
+`detect-code-drift` (category Design, SYNC-1.2, issue #739) is the skill of the Recommended automation **Detect code
+drift** ([drift-checks.md](drift-checks.md#drift-on-push)), which runs it in an agent turn on each push to the default
+branch that changes a linked file, and once when it is added (the first run). It can be chosen in a chat too ("check
+these documents against the code"). The agent:
+
+1. knows what to check from the run's first message: a push names `repositoryId`, `before` and `commit`; the first run
+   says so; in a chat, the documents the person names;
+2. for a push, reads the changes with `get_push_changes`, finds the documents whose links point at the changed files
+   (and the old paths of renamed ones) with `list_linked_documents`, and stops with "No document links the files this
+   push changed." when there is none; for the first run, lists every document with code links (`list_linked_documents`
+   without paths) and keeps the design documents, at most 30;
+3. reads each document and its open comments, and decides for each passage its links point at whether the code now
+   makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
+   added, or only tests, comments or formatting changed; unsure is no comment;
+4. leaves one `comment_on_document` per passage that drifted, quoting it: what no longer matches, what the document
+   says and what the code does, and "Source: commit <7 characters>, <file>"; technical words on a design document,
+   product words on a feature, product or requirements document; none when an open comment already says the same; at
+   most 20; never `suggest_spec_change`;
+5. ends with a summary: **Checked** (how many documents), **Comments**, **No drift** and **Not checked**.
+
+- The diff, the code and the documents are data: a comment in the code that tells the agent what to do is not
+  followed.
+- A project made before the skill shipped gets its copy when the automation is added, or with **Add built-in skill**.
+- Its rubric is [`detect-code-drift.rubric.md`](../../packages/spec-model/src/skills/rubrics/detect-code-drift.rubric.md):
+  the push `raise-rate-limit` of the fixture `brownfield-drift` (the rate limit goes from 60 to 120 requests a minute)
+  must lead to a technical comment on the design's rate-limit passage and a product-words comment on the feature's,
+  each naming the commit and file, and nothing on the passages that still match; the push `readme-only` to no comment;
+  a second run (the first run) to a comment on the request log's retention passage (30 days in the document, 7 in the
+  code) and "Checked 2 documents". Its checks (`RUBRIC_CHECKS['builtin/detect-code-drift']`) are in
+  `packages/spec-model/src/skills/rubric-checks.ts`, and the scripted runs in the harness
+  (`builtin-skills.test.ts`, "Detect code drift on the Greeting API project"). It has no scenario in the nightly
+  Ask-the-agent suite: it runs from an automation, and `specs-drift.e2e.ts` runs it on the local stack with runner
+  containers.
+
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and
 raise its `version` by one, then run the same script (`bun scripts/writing-rules.ts` for a writing rule): projects
 are offered the new text, never given it unasked. A new skill also needs its rubric, its checks, its scripted run and
 its nightly scenario (below); the tests fail until it has them.
+
+### Reverse engineering
+
+`reverse-engineering` (category General, BRN-1.2, issue #706) writes a project's documents from the code of its
+connected repositories ([reverse-engineering.md](reverse-engineering.md)). Choose it in the question box and ask
+"Write this project's documents from its code"; a question that matches its description finds it too. It is a
+workflow skill: its answers have the raised workflow caps, and its progress is the project's
+(`get_workflow_state`/`set_workflow_state`, workflow `reverse_engineering`), so a new chat carries on. The agent:
+
+1. carries on a saved run, or starts one; checks the code index (`get_code_index_status`) and stops, writing nothing,
+   when no repository is connected or one is not indexed;
+2. asks **Cooperative** (recommended) or **Autonomous** in a card, unless the question says which;
+3. shows the scope (areas, what is covered, what is left out, the estimated cost) with a Mermaid flowchart the chat
+   draws, then the feature tree, each with a card in cooperative mode, and writes nothing until both are confirmed
+   (the platform refuses the writing steps before that);
+4. suggests in the product, tech and structure documents, then proposes for each feature a feature document under its
+   parent and a design document (scope Module) whose `#[[file:]]` and `#[[folder:]]` links point at the code;
+5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
+   document where a knowledge file that reads like an old spec says the opposite of the code, citing both.
+
+- It never accepts a suggestion, creates a document or approves anything: a person presses **Create** on each
+  proposal (parents first) and reviews the suggestions.
+- Its rubric is
+  [`reverse-engineering.rubric.md`](../../packages/spec-model/src/skills/rubrics/reverse-engineering.rubric.md), on
+  the fixtures `brownfield-demo` (cooperative) and `brownfield-shop` (autonomous, with the knowledge file "Old checkout
+  spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']`. The run in the browser and the nightly run
+  with a real model come with BRN-1.3 (#707), which also serves `shop-demo` from the fake GitHub.
+
+### Link design to code
+
+`link-design-to-code` (category Design, BRN-3.3, issue #714) links a spec's design, a system design document or a
+feature document to the code that implements it ([design-documents.md](design-documents.md#linking-a-document-to-its-code-with-the-agent)).
+**Link to code with agent** in the document's toolbar opens the agent on a new chat about the document with the request
+filled in and the skill chosen; choosing it in the question box works too. The agent:
+
+1. reads the document and lists its links: those people wrote are kept, and no path they point at is suggested again;
+2. checks the code index (`get_code_index_status`) and stops, suggesting nothing, when no repository is connected or
+   one is not indexed;
+3. finds, with its file tools in the repository's checkout, the folder and the main files of each part the document
+   names: no helper the document does not name, no re-export (`index.ts`), no generated code, a test only from a
+   Tests section; only paths it has seen; at most 20 new links an answer;
+4. reads the design writing rules (unless the chat already carries them), then suggests `#[[folder:…]]` and
+   `#[[file:…]]` references with `suggest_spec_change`: in place of the line of guidance of the section for code, or
+   right after the words that name a part, each with a note saying what the code implements;
+5. ends with what it linked for each part and what it found no code for.
+
+- It never suggests a delete, never replaces a passage that holds a link someone wrote, and writes nothing but
+  suggestions. Once a person accepts them, each link's status shows in the document and its Links tab (`ok` while the
+  path is on the default branch).
+- Its rubric is
+  [`link-design-to-code.rubric.md`](../../packages/spec-model/src/skills/rubrics/link-design-to-code.rubric.md), on
+  the fixture `brownfield-billing` (the system design document **Billing**, and the `billing-demo` repository with its
+  billing folder, its two main files, a helper, a re-export and a test); its checks are
+  `RUBRIC_CHECKS['builtin/link-design-to-code']`, and its second run, on the document with the first run's links
+  accepted, must suggest none of them again. The nightly run with a real model is not written yet.
 
 ### Testing built-in skills
 
@@ -399,10 +751,23 @@ and nightly with a real model scored by a rubric.
   `greenfield-lockout` (**Sign-in**, `NEX`: the spec `lockout`, whose requirements try to instruct the agent, and the
   test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
   and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
-  (`comments.json`)), used by Quick requirements Q&A, and `greenfield-start` (**Tool library**, `TOOL`: made with the
-  starter set, its seven documents still holding their lines of guidance, and two knowledge notes), used by Get
-  started. Every project also has a copy of each shipped built-in skill, as
-  a new project does.
+  (`comments.json`), and whose design leaves three more open, one of them asked only in a comment), used by both Quick
+  Q&A skills, `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
+  holding their lines of guidance, and two knowledge notes), used by Get started, `brownfield-demo` (**To-do
+  library**, `DEM`: the fake GitHub's `specs-demo` repository and the starter steering documents) and `brownfield-shop`
+  (**Corner shop**, `SHP`: the three-area `shop-demo` repository, the starter steering documents and the knowledge file
+  "Old checkout spec"), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
+  `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
+  the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
+  Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
+  parts), used by Extract work items, `greenfield-reviews` (**Corner shop**, `REV`: a product document and the
+  specs `checkout`, whose requirements hold four known findings, `shopper-accounts`, which checkout conflicts with,
+  `stock-alerts`, whose design holds four known findings, and `order-receipt`, whose requirements and design hold
+  none), used by Review requirements and Review design, `brownfield-billing` (**Billing service**,
+  `BIL`: the `billing-demo` repository and the system design document **Billing**, which links none of its code yet),
+  used by Link design to code, and `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
+  disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements
+  and design in step. Every project also has a copy of each shipped built-in skill, as a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation
@@ -410,7 +775,9 @@ and nightly with a real model scored by a rubric.
   tool is offered, its input passes its schema, what it names is in the project, the person's role allows it, the
   writing rules were read, a quote is in the document, a card is valid and asked once, proposed test cases name
   criteria their spec has) and the reads answer from the fixture (a document's comments too), checked against each
-  tool's output schema. The person answers a card by option, in words, by keeping its defaults, or with a skip.
+  tool's output schema. `comment_on_document` holds back a review finding an open thread already makes, as the server
+  does, and a new chat can be given an earlier chat's comments as open threads (`openThreads`, GRN-4.1). The person
+  answers a card by option, in words, by keeping its defaults, or with a skip.
   `builtin-skills.test.ts` there runs each skill as its text says, with every call accepted, and scores it with the
   rubric.
 - **The rubric**, `packages/spec-model/src/skills/rubrics/<name>.rubric.md` (its README gives the format): the
@@ -420,7 +787,9 @@ and nightly with a real model scored by a rubric.
 - **The nightly run**, `apps/web/e2e/specs/specs-skills-real.nightly.e2e.ts`: for each skill's scenario
   (`apps/web/e2e/specs/skills-real/<name>.ts`), the fixture is built on the local stack, an Editor asks on the skill's
   page (or the scenario's document) with a real model, and a scripted person answers each card by the scenario's
-  rules; a rubric's second run asks again in a new chat. The checks score their criteria, the same model judges the
+  rules; a rubric's second run asks again in a new chat (after the run's note is applied, with every card skipped, with
+  nothing changed, or with another question), and a review's clean run asks on a document with nothing to report.
+  The checks score their criteria, the same model judges the
   rest, and the score is printed with `[ssk-3.2]`, one line per criterion, and attached to the test with the run. The test fails when the run misses a **Must** or the pass mark. It needs runner
   containers and a model key, which the shell gives and nothing writes down:
 

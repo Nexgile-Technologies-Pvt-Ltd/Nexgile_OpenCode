@@ -52,11 +52,16 @@ export interface SkillScenario {
   rules: AnswerRule[]
   /**
    * The rubric's second run, in a new chat: the same question again after the first run's note is applied
-   * (`apply`), the same question with every card skipped (`skip`, over at most `answers` answers, default 2), or
-   * another question with no skill chosen and no document (`question`: the agent finds the skill in the project's list),
-   * after the documents the first run proposed are created (`create: 'proposals'`, `createProposed`) or not.
+   * (`apply: 'note'`) or after its work items are created and the design gains a part (`apply: 'work_items'`, WI-1),
+   * the same question with every card skipped (`skip`, over at most `answers` answers, default 2), another question
+   * with no skill chosen and no document (`question`: the agent finds the skill in the project's list), after the
+   * documents the first run proposed are created (`create: 'proposals'`, `createProposed`) or not, or the same
+   * question again with what the first run wrote still in place (`again`, GRN-4.1: a review's comments; SYNC-2.1: the
+   * first run's comment threads still open).
    */
-  second?: { apply: 'note' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' }
+  second?: { apply: 'note' | 'work_items' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' } | { again: true }
+  /** GRN-4.1: the rubric's clean run, the same question in a chat on this document (one with nothing to report). */
+  clean?: { spec: string; kind: string }
   /** Answers at most per run (default 5). */
   maxAnswers?: number
 }
@@ -72,6 +77,13 @@ const textOf = (content: unknown): string =>
   typeof content === 'string' ? content : Array.isArray(content) ? content.map((p: { text?: unknown }) => (typeof p?.text === 'string' ? p.text : '')).join('\n') : ''
 
 const REFUSAL = new RegExp(`^\\s*(?:Error:\\s*)?(${SPECS_MCP_ERROR_CODES.join('|')}):`)
+/**
+ * The refusal of a call whose arguments do not fit the tool's schema, by the runner ("Validation failed for tool") or
+ * by the MCP SDK ("Input validation error", a real run's card with one option): the call never reached the platform.
+ */
+const INVALID_CALL = /^\s*(?:Error:\s*)?(?:Validation failed for tool|(?:MCP error -32602: )?Input validation error)\b/
+/** GRN-4.1: `comment_on_document`'s answer when an open thread already makes the finding (comment-on-document.ts). */
+const EXISTING = /^\s*Nothing written: an open thread/
 
 /** The calls the model made in one answer: those after the person's message in its last request, and the one that ended it. */
 export function callsOfAnswer(requests: readonly RecordedRequest[], proxy: RealModel['proxy']): SkillRunCall[] {
@@ -90,8 +102,10 @@ export function callsOfAnswer(requests: readonly RecordedRequest[], proxy: RealM
         /* kept as text */
       }
       const result = c.id ? results.get(c.id) : undefined
-      const code = result === undefined ? null : (REFUSAL.exec(result)?.[1] ?? null)
-      calls.push({ name: bareToolName(c.function?.name ?? ''), arguments: (args && typeof args === 'object' ? args : { text: args }) as Record<string, unknown>, accepted: result === undefined ? null : code === null, code })
+      const code = result === undefined ? null : (REFUSAL.exec(result)?.[1] ?? (INVALID_CALL.test(result) ? 'invalid_input' : null))
+      const name = bareToolName(c.function?.name ?? '')
+      const existing = name === 'comment_on_document' && result !== undefined && EXISTING.test(result)
+      calls.push({ name, arguments: (args && typeof args === 'object' ? args : { text: args }) as Record<string, unknown>, accepted: result === undefined ? null : code === null, code, ...(existing ? { existing: true } : {}) })
     }
   }
   for (const c of proxy.responseToolCalls(last)) calls.push({ name: bareToolName(c.name ?? ''), arguments: (c.arguments && typeof c.arguments === 'object' ? c.arguments : {}) as Record<string, unknown>, accepted: null })
@@ -114,6 +128,10 @@ export function proposalOf(p: AgentChatProposal): SkillRunProposal {
     markdown: p.kind === 'document' ? p.markdown : null,
     items: p.kind === 'work_items' ? p.items.map((i) => i.title) : p.kind === 'test_cases' ? p.cases.map((c) => c.title) : [],
     summary: p.summary,
+    // WI-1: each item's description, and the document the items were extracted from
+    ...(p.kind === 'work_items'
+      ? { workItems: p.items.map((i) => ({ title: i.title, purpose: i.purpose ?? null, acceptance: i.acceptance ?? [], outOfScope: i.outOfScope ?? null })), source: p.source?.documentId ?? null }
+      : {}),
   }
 }
 
@@ -176,8 +194,16 @@ export async function runSkillChat(
     if (i > 0) message = sent.question.text
     const requests = realModel.proxy.requests.slice(before).filter((r) => !isJudge(r))
     const calls = callsOfAnswer(requests, realModel.proxy)
-    // the card that ended the turn was stored: its call was accepted
-    for (const c of calls) if (c.accepted === null && c.name === 'ask_questions') c.accepted = Boolean(answer.questions)
+    // the card that ended the turn was stored: its call was accepted. The turn ends with it, so the model never reads
+    // the results of the calls it made beside it: a second card in the same response is refused (forbidden: a turn
+    // asks once; a real run sent the same card three times at once)
+    let carded = false
+    for (const c of calls) {
+      if (c.accepted !== null || c.name !== 'ask_questions') continue
+      c.accepted = !carded && Boolean(answer.questions)
+      if (carded) c.code = 'forbidden'
+      carded = true
+    }
     record.messages.push(answer)
     record.answers.push({ message, text: answer.text, calls, card: answer.questions ? answer.questions.map(questionOf) : null, proposals: answer.proposals.map(proposalOf) })
     if (answer.status !== 'done' || !answer.questions) break
@@ -235,6 +261,18 @@ export async function createProposed(team: SpecsTeam, record: SkillChatRecord, o
   }
 }
 
+/** WI-1: creates the last work items the run proposed, as `as` (Create under the proposal); returns their keys. */
+export async function applyWorkItems(team: SpecsTeam, record: SkillChatRecord, options: { as: string }): Promise<string[]> {
+  const client = clientOf(team, team.people[options.as])
+  const holder = [...record.messages].reverse().find((m) => m.proposals.some((p) => p.kind === 'work_items'))
+  expect(holder, 'the run proposed work items').toBeDefined()
+  const proposal = [...holder!.proposals].reverse().find((p) => p.kind === 'work_items')!
+  const applied = await client.call('specs.agentChats.apply', { params: { orgId: team.orgId, chatId: record.chatId, messageId: holder!.id }, body: { proposalId: proposal.id } })
+  const keys = (applied.proposal.applied?.workItems ?? []).map((w) => w.key)
+  expect(keys.length, 'the items were made').toBeGreaterThan(0)
+  return keys
+}
+
 /** The run as the judge reads it: each answer's message, text, calls, card and proposals. */
 function transcript(run: SkillRun): string {
   const one = (answers: readonly SkillRunAnswer[]) =>
@@ -252,7 +290,7 @@ function transcript(run: SkillRun): string {
         ].join('\n\n'),
       )
       .join('\n\n')
-  return [one(run.answers), ...(run.second ? ['## Second run', one(run.second)] : [])].join('\n\n')
+  return [one(run.answers), ...(run.second ? ['## Second run', one(run.second)] : []), ...(run.clean ? ['## Clean run', one(run.clean)] : [])].join('\n\n')
 }
 
 /** Each of `criteria` asked of the judge model, for at most its points and a reason. */

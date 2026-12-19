@@ -1,0 +1,92 @@
+[
+  {
+    "key": "NEX-1",
+    "title": "Greet a person by name",
+    "type": "feature",
+    "status": "done",
+    "doneAt": "2026-12-03T10:00:00Z",
+    "assignee": "Ben Brooks",
+    "spec": "greeting",
+    "pullRequests": [{ "number": 12, "title": "Add greet(name)", "state": "merged", "mergedAt": "2026-12-03T09:40:00Z" }]
+  },
+  {
+    "key": "NEX-2",
+    "title": "Blank names greet the world",
+    "type": "bug",
+    "status": "done",
+    "doneAt": "2026-12-08T15:20:00Z",
+    "assignee": "Ana Alvarez",
+    "spec": "greeting",
+    "pullRequests": [{ "number": 14, "title": "Treat a blank name as empty", "state": "merged", "mergedAt": "2026-12-08T15:00:00Z" }]
+  },
+  {
+    "key": "NEX-3",
+    "title": "Add a --shout flag",
+    "type": "feature",
+    "status": "done",
+    "doneAt": "2026-12-12T11:00:00Z",
+    "assignee": "Ben Brooks",
+    "spec": null,
+    "pullRequests": [{ "number": 15, "title": "--shout prints the greeting in capitals", "state": "open", "mergedAt": null }]
+  },
+  {
+    "key": "NEX-4",
+    "title": "Document the install steps",
+    "type": "docs",
+    "status": "done",
+    "doneAt": "2026-12-10T09:00:00Z",
+    "assignee": null,
+    "spec": null,
+    "pullRequests": []
+  },
+  {
+    "key": "NEX-5",
+    "title": "Greet in French",
+    "type": "feature",
+    "status": "done",
+    "doneAt": "2026-11-28T16:00:00Z",
+    "assignee": "Ana Alvarez",
+    "spec": null,
+    "pullRequests": [{ "number": 10, "title": "Bonjour", "state": "merged", "mergedAt": "2026-11-28T15:30:00Z" }]
+  },
+  {
+    "key": "NEX-6",
+    "title": "Greet in the person's time zone",
+    "type": "feature",
+    "status": "done",
+    "doneAt": "2026-12-16T12:00:00Z",
+    "assignee": "Ben Brooks",
+    "spec": null,
+    "pullRequests": [{ "number": 17, "title": "Good morning or good evening by time zone", "state": "merged", "mergedAt": "2026-12-16T11:45:00Z" }]
+  },
+  {
+    "key": "NEX-7",
+    "title": "Colour the greeting",
+    "type": "feature",
+    "status": "in_progress",
+    "doneAt": null,
+    "assignee": "Ana Alvarez",
+    "spec": null,
+    "pullRequests": [{ "number": 16, "title": "Colours", "state": "draft", "mergedAt": null }]
+  },
+  {
+    "key": "NEX-8",
+    "title": "Exit with 0 when the name is empty",
+    "type": "bug",
+    "status": "done",
+    "doneAt": "2026-12-14T23:30:00Z",
+    "assignee": "Ben Brooks",
+    "spec": "greeting",
+    "pullRequests": [{ "number": 18, "title": "Exit code 0 on an empty name", "state": "merged", "mergedAt": "2026-12-14T23:10:00Z" }]
+  },
+  {
+    "key": "NEX-9",
+    "title": "Upgrade Bun to 1.4",
+    "type": "chore",
+    "status": "done",
+    "doneAt": "2026-12-01T00:00:00Z",
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [{ "number": 13, "title": "Bun 1.4", "state": "merged", "mergedAt": "2026-11-30T23:50:00Z" }]
+  }
+]

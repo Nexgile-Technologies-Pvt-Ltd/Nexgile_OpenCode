@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -13,6 +13,11 @@ then for each chosen feature a feature document and a Requirements-First spec, s
 resumes it. It asks with a Questions card before each step, writes only suggestions and proposals, and never approves
 (story GRN-1, #670). The checks named below are `RUBRIC_CHECKS['builtin/get-started']` in
 `packages/spec-model/src/skills/rubric-checks.ts`.
+
+Version 2 (GRN-1.3, #673) saves the progress in the same answer as a step's card and before it (criteria 3 and 9 hold
+either way), and at the work items asks for the phases and who takes each, then proposes each phase's items with the
+phase and their assignees. That last step is past this scenario, which ends at the feature's documents; the browser
+test `apps/web/e2e/specs/specs-get-started.e2e.ts` runs it with a scripted model.
 
 ## Scenario
 

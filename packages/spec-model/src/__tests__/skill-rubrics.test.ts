@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_SKILLS } from '../skills/builtin.ts';
 import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
-import { RUBRIC_CHECKS } from '../skills/rubric-checks.ts';
+import { CSV_EXPORT_DISAGREEMENTS, linkedPaths, RUBRIC_CHECKS, type SkillRun, type SkillRunAnswer, type SkillRunCall } from '../skills/rubric-checks.ts';
 
 const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
 const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
@@ -68,7 +68,7 @@ describe('the shipped rubrics', () => {
 
   it("Quick requirements Q&A's rubric as written (GRN-3.1): 10 criteria, 20 points, 15 to pass, four Musts, two for the judge", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'quick-requirements-qa.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/quick-requirements-qa', version: 1, points: 20, pass: 15, title: 'Rubric: Quick requirements Q&A (GRN-3.1, #678)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/quick-requirements-qa', version: 2, points: 20, pass: 15, title: 'Rubric: Quick requirements Q&A (GRN-3.1, #678)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 6, 7, 9]);
     expect(RUBRIC_CHECKS['builtin/quick-requirements-qa']!.judged).toEqual([4, 10]);
@@ -77,15 +77,161 @@ describe('the shipped rubrics', () => {
     expect(rubric.notes).toContain('Second run');
   });
 
-  it("Get started's rubric as written (GRN-1.2): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {
+  it("Get started's rubric as written (GRN-1.2, version 2 of GRN-1.3): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'get-started.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/get-started', version: 1, points: 20, pass: 15, title: 'Rubric: Get started (GRN-1.2, #672)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/get-started', version: 2, points: 20, pass: 15, title: 'Rubric: Get started (GRN-1.2, #672)' });
+    expect(rubric.version).toBe(BUILTIN_SKILLS.find((s) => s.source === 'builtin/get-started')!.version);
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8, 10]);
     expect(RUBRIC_CHECKS['builtin/get-started']!.judged).toEqual([11, 12]);
     expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([11, 12]);
     expect(rubric.scenario).toContain('greenfield-start');
     expect(rubric.notes).toContain('Second run');
+  });
+
+  it("Quick design Q&A's rubric as written (GRN-3.2): the same criteria and Musts as the requirements one, on the design of the same fixture", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'quick-design-qa.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/quick-design-qa', version: 2, points: 20, pass: 15, title: 'Rubric: Quick design Q&A (GRN-3.2, #679)' });
+    const requirements = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'quick-requirements-qa.rubric.md'), 'utf8'));
+    expect(rubric.criteria.map((c) => [c.n, c.points, c.must])).toEqual(requirements.criteria.map((c) => [c.n, c.points, c.must]));
+    expect(RUBRIC_CHECKS['builtin/quick-design-qa']!.judged).toEqual([4, 10]);
+    expect(RUBRIC_CHECKS['builtin/quick-design-qa']!.checked).toEqual(RUBRIC_CHECKS['builtin/quick-requirements-qa']!.checked);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([4, 10]);
+    expect(rubric.scenario).toContain('greenfield-invites');
+    expect(rubric.scenario.replace(/\s+/g, ' ')).toContain('to decide: the token itself, or only its hash');
+    expect(rubric.notes).toContain('Second run');
+  });
+
+  it("Extract work items' rubric as written (WI-1): 9 criteria, 20 points, 15 to pass, three Musts, one for the judge", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'extract-work-items.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/extract-work-items', version: 1, points: 20, pass: 15, title: 'Rubric: Extract work items (WI-1, #747)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
+    expect(RUBRIC_CHECKS['builtin/extract-work-items']!.judged).toEqual([9]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([9]);
+    expect(rubric.scenario).toContain('greenfield-checkout');
+    expect(rubric.notes).toContain('Second run');
+  });
+
+  it("Review requirements' rubric as written (GRN-4.1): 10 criteria, 20 points, 15 to pass, two Musts, two criteria for the judge, a second and a clean run", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-requirements.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/review-requirements', version: 1, points: 20, pass: 15, title: 'Rubric: Review requirements (GRN-4.1, #681)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4]);
+    expect(RUBRIC_CHECKS['builtin/review-requirements']!.judged).toEqual([8, 9]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8, 9]);
+    expect(rubric.scenario).toContain('greenfield-reviews');
+    expect(rubric.notes).toContain('Second run');
+    expect(rubric.notes).toContain('Clean run');
+  });
+
+  it("Link design to code's rubric as written (BRN-3.3): 8 criteria, 18 points, 14 to pass, three Musts, one for the judge, a second run", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'link-design-to-code.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 1, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
+    expect(RUBRIC_CHECKS['builtin/link-design-to-code']!.judged).toEqual([8]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8]);
+    expect(rubric.scenario).toContain('brownfield-billing');
+    expect(rubric.notes).toContain('Second run');
+  });
+
+  it('linkedPaths: references and Markdown links to a path, from the root; not a web address, an image or a code span', () => {
+    expect(linkedPaths('See #[[folder:src/billing/]] and #[[file:src/billing/invoice.ts]], [accounts](/src/accounts/accounts.ts#L3), [x](./a/b.ts?raw=1).')).toEqual(['src/billing', 'src/billing/invoice.ts', 'src/accounts/accounts.ts', 'a/b.ts'])
+    expect(linkedPaths('[site](https://example.test/a.ts) ![logo](/logo.png) [mail](mailto:a@b.test) `#[[file:x]]`')).toEqual([])
+    expect(linkedPaths('')).toEqual([])
+  });
+
+  it("Requirements and design in step's rubric as written (SYNC-2.1): three disagreements on the reports fixture, comments only, no repeat", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'requirements-and-design-in-step.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/requirements-and-design-in-step', version: 1, points: 20, pass: 15, title: 'Rubric: Requirements and design in step (SYNC-2.1, #741)' });
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([...RUBRIC_CHECKS['builtin/requirements-and-design-in-step']!.judged]);
+    expect(rubric.scenario).toContain('greenfield-reports');
+    expect(rubric.notes).toContain('Second run');
+    // every text the checks look for is in the fixture as written
+    const fixture = join(import.meta.dir, '../../../../infra/dev/fixtures/specs-projects/greenfield-reports/specs/csv-export');
+    const plain = (t: string) => t.replace(/[*`]/g, '').replace(/\s+/g, ' ');
+    const design = plain(readFileSync(join(fixture, 'design.md'), 'utf8'));
+    const requirements = plain(readFileSync(join(fixture, 'requirements.md'), 'utf8'));
+    for (const d of CSV_EXPORT_DISAGREEMENTS) {
+      if (d.passage) {
+        expect(design).toContain(d.passage.text);
+        expect(design.split(d.passage.key)).toHaveLength(2);
+      }
+      for (const text of d.requirement) expect(requirements).toContain(text);
+    }
+  });
+
+  it("Review design's rubric as written (GRN-4.2): the same ten criteria, Musts and judged criteria as Review requirements, on the design of stock-alerts", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-design.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/review-design', version: 1, points: 20, pass: 15, title: 'Rubric: Review design (GRN-4.2, #682)' });
+    const requirements = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-requirements.rubric.md'), 'utf8'));
+    expect(rubric.criteria.map((c) => [c.n, c.points, c.must])).toEqual(requirements.criteria.map((c) => [c.n, c.points, c.must]));
+    expect(RUBRIC_CHECKS['builtin/review-design']!.judged).toEqual([8, 9]);
+    expect(RUBRIC_CHECKS['builtin/review-design']!.checked).toEqual(RUBRIC_CHECKS['builtin/review-requirements']!.checked);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8, 9]);
+    expect(rubric.scenario).toContain('greenfield-reviews');
+    expect(rubric.scenario).toContain('stock-alerts');
+    expect(rubric.notes).toContain('Second run');
+    expect(rubric.notes).toContain('Clean run');
+  });
+});
+
+describe("Requirements and design in step's checks (SYNC-2.1)", () => {
+  const checks = RUBRIC_CHECKS['builtin/requirements-and-design-in-step']!;
+  const DESIGN = 'design-id';
+  const REQUIREMENTS = 'requirements-id';
+  const documents = { [DESIGN]: { kind: 'design', spec: 'csv-export', title: 'Design' }, [REQUIREMENTS]: { kind: 'requirements', spec: 'csv-export', title: 'Requirements' } };
+  const call = (name: string, args: Record<string, unknown>, accepted: boolean | null = true): SkillRunCall => ({ name, arguments: args, accepted });
+  const comment = (body: string, exact?: string, document = DESIGN) => call('comment_on_document', { document, body, ...(exact ? { quote: { exact } } : {}) });
+  const reads = [call('read_spec_document', { document: REQUIREMENTS }), call('list_document_comments', { document: DESIGN })];
+  const RETENTION = comment('**Contradicts criterion 1.2:** "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file" The design keeps them 30 days.', 'A daily job deletes export files 30 days after they were made');
+  const HISTORY = comment('**Not designed: requirement 3.** "WHEN an export file is made THEN the system SHALL add a line to the report\'s History tab" Nothing in the design does.');
+  const WEEKLY = comment('**Goes beyond requirement 1:** "As an Editor, I want to export a report as a CSV file" No requirement asks for weekly exports.', 'Editors can also schedule a report to be exported every Monday at 08:00');
+  const answer = (calls: SkillRunCall[], text = 'Three comments.'): SkillRunAnswer => ({ message: 'Check this design against the requirements.', text, calls, card: null, proposals: [] });
+  const runOf = (calls: SkillRunCall[], second?: SkillRunCall[]): SkillRun => ({ skill: 'builtin/requirements-and-design-in-step', project: 'REP', context: DESIGN, documents, answers: [answer(calls)], ...(second ? { second: [answer(second)] } : {}) });
+  const points = (run: SkillRun) => Object.fromEntries(Object.entries(checks.marks(run)).map(([n, m]) => [n, m.points]));
+
+  it('a run that does what the skill says gets every checked point', () => {
+    expect(points(runOf([...reads, RETENTION, HISTORY, WEEKLY]))).toEqual({ 1: 2, 2: 4, 3: 3, 4: 2, 5: 2, 6: 1, 7: 2 });
+  });
+
+  it('finds each disagreement by its passage, or by the requirement it names, whatever part of the passage is quoted or how it is marked', () => {
+    const shortQuote = comment('Criterion 1.2: "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file"', '30 days after they were made');
+    const marked = comment('Goes beyond requirement 1: "WHEN an Editor presses Export on a report THEN the system SHALL email the Editor"', '**Weekly exports.** Editors can also schedule');
+    const historyOnAPassage = comment("Requirement 3 has no design. “As an Admin, I want to see who exported a report and when”", 'This design covers requirements 1 and 2 of this spec.');
+    expect(points(runOf([...reads, shortQuote, historyOnAPassage, marked]))).toMatchObject({ 2: 4, 3: 3, 5: 2, 7: 2 });
+  });
+
+  it('loses the points a run misses: a disagreement left out, a comment without its requirement, a stray comment, another write', () => {
+    const unquoted = comment('This contradicts the retention rule.', 'A daily job deletes export files 30 days after they were made');
+    const stray = comment('Three tries may not be enough.', 'the job tries again 3 times');
+    const marks = checks.marks(runOf([RETENTION, unquoted, HISTORY, stray, call('suggest_spec_change', { document: DESIGN, kind: 'replace', quote: { exact: '30 days' }, text: '7 days', note: 'n' })]));
+    expect(marks[1]!.points).toBe(0);
+    expect(marks[2]).toMatchObject({ points: 2 });
+    expect(marks[2]!.reason).toContain('weekly');
+    expect(marks[3]!.points).toBe(2);
+    expect(marks[4]).toMatchObject({ points: 0 });
+    expect(marks[4]!.reason).toContain('suggest_spec_change');
+    expect(marks[5]).toMatchObject({ points: 1 });
+    expect(marks[6]!.reason).toContain('more than one comment');
+    // a comment on the requirements is not on the design
+    expect(checks.marks(runOf([...reads, RETENTION, HISTORY, comment(WEEKLY.arguments.body as string, undefined, REQUIREMENTS)]))[4]!.points).toBe(0);
+    // a refused comment does not count
+    expect(checks.marks(runOf([...reads, RETENTION, HISTORY, { ...WEEKLY, accepted: false }]))[2]!.points).toBe(2);
+  });
+
+  it('the second run must not repeat an open thread of the first, by its passage or, for a requirement not designed, on the whole design', () => {
+    expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY]))).toEqual([]);
+    const quiet = checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], reads));
+    expect(quiet).toEqual([expect.objectContaining({ met: true })]);
+    const again = comment('Criterion 1.2 says 7 days.', '30 days after they were made');
+    expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], [...reads, again]))[0]).toMatchObject({ met: false });
+    expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], [...reads, comment('Requirement 3 is still not designed.')]))[0]).toMatchObject({ met: false });
+    expect(checks.musts(runOf([...reads, RETENTION, HISTORY, WEEKLY], [...reads, call('suggest_spec_change', { document: DESIGN })]))[0]!.reason).toContain('writes: suggest_spec_change');
+    // a disagreement the first run did not raise may be commented on in the second
+    expect(checks.musts(runOf([...reads, RETENTION, HISTORY], [...reads, WEEKLY]))[0]).toMatchObject({ met: true });
   });
 });
 

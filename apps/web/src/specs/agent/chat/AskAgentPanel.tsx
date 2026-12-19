@@ -37,6 +37,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
@@ -293,6 +294,69 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
   )
 }
 
+/**
+ * The items of a Propose work items: each title, and (WI-1) the purpose, acceptance and out of scope it will be created
+ * with, under a disclosure so a list of twenty stays short.
+ */
+function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'work_items' }> }) {
+  const { t } = useTranslation()
+  return (
+    <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-items="">
+      {proposal.items.map((item, i) => {
+        const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope)
+        // GRN-1.3: who the person chose to take it
+        const assignee = item.assignee && (
+          <span className="text-foreground/70" data-proposal-assignee={item.assignee.id}>
+            {' '}
+            {t('specs.agent.chat.proposal.assignee', { name: item.assignee.name })}
+          </span>
+        )
+        return (
+          <li key={i} className="min-w-0 break-words" data-proposal-item={i}>
+            {described ? (
+              <details>
+                <summary className="cursor-pointer break-words">
+                  {item.title}
+                  {assignee}
+                </summary>
+                {item.purpose && (
+                  <div className="mt-1" data-proposal-item-purpose="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemPurpose')}</p>
+                    <p className="whitespace-pre-wrap break-words">{item.purpose}</p>
+                  </div>
+                )}
+                {item.acceptance && item.acceptance.length > 0 && (
+                  <div className="mt-1" data-proposal-item-acceptance="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemAcceptance')}</p>
+                    <ul className="list-disc pl-4">
+                      {item.acceptance.map((line, j) => (
+                        <li key={j} className="break-words">
+                          {line}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {item.outOfScope && (
+                  <div className="mt-1" data-proposal-item-out-of-scope="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemOutOfScope')}</p>
+                    <p className="whitespace-pre-wrap break-words">{item.outOfScope}</p>
+                  </div>
+                )}
+              </details>
+            ) : (
+              <>
+                {item.title}
+                {assignee}
+              </>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 /** TST-2: the Draft test cases a proposal holds: each title, the criteria it checks, and its preconditions and steps. */
 function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'test_cases' }> }) {
   const { t } = useTranslation()
@@ -365,13 +429,12 @@ function ProposalCard({
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2" data-chat-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <p className="break-words text-label-sm font-medium">{proposal.summary}</p>
       {line !== null && <p className="break-words text-label-sm text-foreground/70">{line}</p>}
-      {proposal.kind === 'work_items' && (
-        <ul className="list-disc pl-4 text-label-sm">
-          {proposal.items.map((item, i) => (
-            <li key={i}>{item.title}</li>
-          ))}
-        </ul>
+      {proposal.kind === 'work_items' && proposal.phase && (
+        <p className="break-words text-label-sm text-foreground/70" data-proposal-phase={proposal.phase.id ? 'existing' : 'new'}>
+          {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
+        </p>
       )}
+      {proposal.kind === 'work_items' && <ProposedWorkItems proposal={proposal} />}
       {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
       {proposal.kind === 'test_cases' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
@@ -386,6 +449,12 @@ function ProposalCard({
           <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
           <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{proposal.markdown}</pre>
         </details>
+      )}
+      {/* KB-4: a note that links work items proposed with it: they are created first for the links to open them */}
+      {proposal.kind === 'document' && proposal.documentType === 'note' && !applied && agentChatProposalLinks(proposal.markdown).length > 0 && (
+        <p className="text-label-sm text-foreground/70" data-proposal-links="">
+          {t('specs.agent.chat.proposal.noteLinksNote')}
+        </p>
       )}
       {applied ? (
         <p className="text-label-sm text-foreground/70" data-proposal-applied="">
@@ -542,7 +611,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
       {text.trim() ? (
-        <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
+        <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
       ) : streaming ? (
         <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.thinking')}</p>
       ) : null}

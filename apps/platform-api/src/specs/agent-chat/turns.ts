@@ -210,14 +210,17 @@ interface DocumentRow {
   chars: number
 }
 
-/** The project's documents for the prompt (the context document first), with text for those within the budget. */
+/**
+ * The project's documents for the prompt (the context document first), with text for those within the budget. The
+ * project's skills come last: their text matters least without the tools, and the built-in copies alone fill the budget.
+ */
 async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
   const rows = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
     select d.id, d.kind, d.title, s.title as "specName", char_length(d.markdown) as chars
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge'
-    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
+    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
     limit ${PROMPT_DOCUMENTS_MAX}`
   // text only for what the prompt can carry: the context document first, then the others in order
   // ids of documents only (uuids), so the array literal needs no quoting
@@ -400,6 +403,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       messages.push({ role: 'person', text: question.text })
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
+        // KB-4: the agent dates a decision log's entries and meeting notes with it
+        today: new Date(env.now()).toISOString().slice(0, 10),
         context,
         documents: docs.others,
         repositories: facts.repositoryNames,

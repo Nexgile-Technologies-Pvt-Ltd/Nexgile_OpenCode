@@ -73,7 +73,7 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
   return (
     <li className="flex flex-col gap-1 px-2 py-2" data-comment-id={comment.id} data-comment-source={comment.source} data-comment-deleted={deleted ? '' : undefined}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
-        <span className="min-w-0 truncate font-medium" data-comment-author="">
+        <span className="min-w-0 break-words font-medium" data-comment-author="">
           {author}
         </span>
         {badge && (

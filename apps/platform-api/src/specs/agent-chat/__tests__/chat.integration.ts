@@ -29,7 +29,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, AgentChatDetail, SentAgentChatMessage, type AgentChatApplied, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -120,7 +120,14 @@ beforeAll(async () => {
   P.editor2 = await w.signIn(`agc-editor2-${Date.now().toString(36)}@a.test`)
   P.limits = await w.signIn(`agc-limits-${Date.now().toString(36)}@a.test`)
   P.cost = await w.signIn(`agc-cost-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost]) await addMember(w, A, p, 'editor')
+  // KB-4: an Editor of its own, so that its questions count toward nobody else's 60 a day
+  P.notes = await w.signIn(`agc-notes-${Date.now().toString(36)}@a.test`)
+  // WI-1's tests send as two people of their own, so the others' daily answers stay as the limits tests expect
+  P.extract = await w.signIn(`agc-extract-${Date.now().toString(36)}@a.test`)
+  P.extract2 = await w.signIn(`agc-extract2-${Date.now().toString(36)}@a.test`)
+  // GRN-1.3's phases and assignees test sends as an Editor of its own too
+  P.phases = await w.signIn(`agc-phases-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -141,7 +148,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -1200,6 +1207,97 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect([same.status, same.body.proposal?.applied?.created?.type]).toEqual([200, 'feature'])
   })
 
+  test('BRN-1.2: a feature document is created with its sections as suggestions, under the feature it names when the project has it by then, else at the top', async () => {
+    const tag = Date.now().toString(36)
+    const [checkout, payment, refunds] = [`checkout-${tag}`, `payment-${tag}`, `refunds-${tag}`]
+    const { chatId, messageId } = await proposed(P.editor, [
+      documentProposal({ documentType: 'feature', title: 'Checkout', name: checkout, markdown: '## Overview\n\nPaying for the cart.\n\n## Requirements\n\n- A card is charged once.\n' }),
+      documentProposal({ documentType: 'feature', title: 'Payment', name: payment, parent: checkout }),
+      documentProposal({ documentType: 'feature', title: 'Refunds', name: refunds, parent: checkout }),
+    ])
+    const parentOf = async (name: string) =>
+      ((await w.t.admin`select d.kind, p.name as parent from spec_documents d left join spec_documents p on p.id = d.parent_id where d.project_id = ${projectId} and d.spec_id is null and d.name = ${name} and d.deleted_at is null`) as Array<{ kind: string; parent: string | null }>)[0]
+    // pressed before its parent was created: at the top
+    const early = await apply(P.editor, chatId, messageId, 'p2')
+    expect([early.status, early.body.proposal.applied.created]).toEqual([200, { type: 'feature', id: expect.any(String), specId: null, specSlug: null, name: payment }])
+    expect(await parentOf(payment)).toEqual({ kind: 'feature', parent: null })
+    const made = await apply(P.editor, chatId, messageId, 'p1')
+    expect([made.status, made.body.proposal.applied.suggestionIds.length, made.body.proposal.applied.skipped]).toEqual([200, 2, 0])
+    expect(await parentOf(checkout)).toEqual({ kind: 'feature', parent: null })
+    // its parent there now: under it
+    expect((await apply(P.editor, chatId, messageId, 'p3')).status).toBe(200)
+    expect(await parentOf(refunds)).toEqual({ kind: 'feature', parent: checkout })
+    const sugg = (await w.t.admin`select source, status from spec_suggestions where id = any(${`{${made.body.proposal.applied.suggestionIds.join(',')}}`}::uuid[])`) as Array<{ source: string; status: string }>
+    expect(sugg).toEqual([{ source: 'agent', status: 'pending' }, { source: 'agent', status: 'pending' }])
+    // a Viewer cannot create one: 403 and the proposal stays open
+    const viewer = await proposed(P.viewer, [documentProposal({ documentType: 'feature', title: 'Search', name: `search-${tag}` })])
+    expect((await apply(P.viewer, viewer.chatId, viewer.messageId, 'p1')).status).toBe(403)
+    expect(await appliedOf(P.viewer, viewer.chatId, 'p1')).toBeNull()
+  })
+
+  test('BRN-1.2: a feature whose parent is at the deepest level, or was deleted, is created at the top (propose_document refuses one that names itself)', async () => {
+    const tag = Date.now().toString(36)
+    const chain = Array.from({ length: FEATURE_TREE_MAX_DEPTH }, (_, i) => `level${i + 1}-${tag}`)
+    const [deep, orphan] = [`deep-${tag}`, `orphan-${tag}`]
+    const { chatId, messageId } = await proposed(P.editor, [
+      ...chain.map((name, i) => documentProposal({ documentType: 'feature', title: `Level ${i + 1}`, name, ...(i > 0 ? { parent: chain[i - 1] } : {}) })),
+      documentProposal({ documentType: 'feature', title: 'Too deep', name: deep, parent: chain.at(-1)! }),
+      documentProposal({ documentType: 'feature', title: 'Orphan', name: orphan, parent: chain[0] }),
+    ])
+    const parentOf = async (name: string) =>
+      ((await w.t.admin`select p.name as parent from spec_documents d left join spec_documents p on p.id = d.parent_id where d.project_id = ${projectId} and d.spec_id is null and d.name = ${name} and d.deleted_at is null`) as Array<{ parent: string | null }>)[0]?.parent
+    for (let i = 0; i < chain.length; i++) expect((await apply(P.editor, chatId, messageId, `p${i + 1}`)).status).toBe(200)
+    expect(await parentOf(chain.at(-1)!)).toBe(chain.at(-2)!)
+    // the parent is at level 5: the new feature is made, at the top, and its suggestions are there
+    const tooDeep = await apply(P.editor, chatId, messageId, `p${chain.length + 1}`)
+    expect([tooDeep.status, tooDeep.body.proposal.applied.created.name]).toEqual([200, deep])
+    expect(await parentOf(deep)).toBeNull()
+    // the parent was deleted meanwhile: the top
+    await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${projectId} and spec_id is null and name = ${chain[0]!}`
+    expect((await apply(P.editor, chatId, messageId, `p${chain.length + 2}`)).status).toBe(200)
+    expect(await parentOf(orphan)).toBeNull()
+  })
+
+  test('GRN-1.3: work items go in the proposal\'s phase (made on Create when new, found again by its name) with the assignees chosen; an assignee who may not take items refuses Create and makes nothing', async () => {
+    const stamp = Date.now().toString(36)
+    const build = `Build ${stamp} 🔨`
+    const launch = `Launch ${stamp}`
+    const phasesNamed = async (name: string) => (await w.t.admin`select id from spec_project_phases where org_id = ${A} and project_id = ${projectId} and lower(name) = lower(${name})`) as Array<{ id: string }>
+    const { chatId, messageId } = await proposed(P.phases, [
+      { kind: 'work_items', summary: 'Build', specId: null, phase: { id: null, name: build }, items: [{ title: `Shelf of tools ${stamp}`, assignee: { id: P.editor.userId, name: 'Eddie' } }, { title: `Borrow button ${stamp}` }] },
+      { kind: 'work_items', summary: 'Launch', specId: null, phase: { id: null, name: launch }, items: [{ title: `Pilot street ${stamp}`, assignee: { id: P.viewer.userId, name: 'Vic' } }] },
+    ])
+    const res = await apply(P.phases, chatId, messageId, 'p1')
+    expect([res.status, res.body.error ?? null]).toEqual([200, null])
+    const [phase] = await phasesNamed(build)
+    expect(phase).toBeDefined()
+    const made = (res.body.proposal.applied as AgentChatApplied).workItems!
+    const rows = (await w.t.admin`select title, phase_id::text as "phaseId", assignee_user_id::text as "assigneeId" from work_items where id = any(${`{${made.map((m) => m.id).join(',')}}`}::uuid[]) order by number`) as Array<{ title: string; phaseId: string | null; assigneeId: string | null }>
+    expect(rows).toEqual([
+      { title: `Shelf of tools ${stamp}`, phaseId: phase!.id, assigneeId: P.editor.userId },
+      { title: `Borrow button ${stamp}`, phaseId: phase!.id, assigneeId: null },
+    ])
+    // a Viewer may not take work items: Create is refused, and neither the phase nor an item is made
+    const refused = await apply(P.phases, chatId, messageId, 'p2')
+    expect(refused.status).toBe(400)
+    expect(await phasesNamed(launch)).toEqual([])
+    expect(await appliedOf(P.phases, chatId, 'p2')).toBeNull()
+    // another person's chat (each person sends at most 60 questions a day, and this file asks many): the phase by its
+    // name in another case joins its items to it; once deleted, it is made again by its name
+    const next = await proposed(P.owner, [
+      { kind: 'work_items', summary: 'More build', specId: null, phase: { id: phase!.id, name: build.toUpperCase() }, items: [{ title: `Return reminder ${stamp}` }] },
+      { kind: 'work_items', summary: 'Rebuild', specId: null, phase: { id: phase!.id, name: build }, items: [{ title: `Fix the shelf ${stamp}` }] },
+    ])
+    expect((await apply(P.owner, next.chatId, next.messageId, 'p1')).status).toBe(200)
+    expect(await phasesNamed(build)).toEqual([{ id: phase!.id }])
+    await w.t.admin`update work_items set phase_id = null where phase_id = ${phase!.id}`
+    await w.t.admin`delete from spec_project_phases where id = ${phase!.id}`
+    expect((await apply(P.owner, next.chatId, next.messageId, 'p2')).status).toBe(200)
+    const again = await phasesNamed(build)
+    expect(again).toHaveLength(1)
+    expect(again[0]!.id).not.toBe(phase!.id)
+  })
+
   test('a knowledge note is made with the text as it is; a name taken since is 409 name_taken and the proposal can be pressed again', async () => {
     const title = `Decisions ${Date.now().toString(36)}.md`
     const { chatId, messageId } = await proposed(P.editor, [
@@ -1214,6 +1312,52 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const taken = await apply(P.editor, chatId, messageId, 'p2')
     expect([taken.status, taken.body.error.code]).toEqual([409, 'name_taken'])
     expect(await appliedOf(P.editor, chatId, 'p2')).toBeNull()
+  })
+
+  test('KB-4: a note links the work items proposed with it; created after them, each link is the item\'s page, created first it keeps the words; it is an editor document', async () => {
+    const tag = Date.now().toString(36)
+    const markdown = (title: string) =>
+      [`# ${title}`, '', '## Action items', '', '- [Write the sign-up page](proposal:p1/1). Owner: Tom.', '- [Invite the families 👪](proposal:p1/2). Owner: not named.', '', 'Kept: [a page](https://example.test/x).'].join('\n')
+    const [place] = (await w.t.admin`select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.id = ${projectId}`) as Array<{ slug: string; key: string }>
+    const noteText = async (fileId: string) => {
+      const [row] = (await w.t.admin`select f.document_id as "documentId", d.markdown, d.kind from knowledge_files f left join spec_documents d on d.id = f.document_id where f.id = ${fileId}`) as Array<{ documentId: string | null; markdown: string | null; kind: string | null }>
+      return row!
+    }
+    // the work items first, then the note
+    const after = `Planning ${tag}`
+    const first = await proposed(P.notes, [
+      { kind: 'work_items', summary: 'Track the actions', specId: null, items: [{ title: 'Write the sign-up page' }, { title: 'Invite the families' }] },
+      documentProposal({ documentType: 'note', title: after, name: after, markdown: markdown(after) }),
+    ])
+    const made = await apply(P.notes, first.chatId, first.messageId, 'p1')
+    expect(made.status).toBe(200)
+    const keys = (made.body.proposal.applied.workItems as Array<{ key: string }>).map((i) => i.key)
+    expect(keys).toHaveLength(2)
+    const note = await apply(P.notes, first.chatId, first.messageId, 'p2')
+    expect([note.status, note.body.error ?? null]).toEqual([200, null])
+    const linked = await noteText(note.body.proposal.applied.created.id)
+    expect(linked.documentId).not.toBeNull()
+    expect(linked.kind).toBe('knowledge')
+    const page = (key: string) => `/o/${place!.slug}/specs/${place!.key}/items/${key}`
+    expect(linked.markdown).toContain(`[Write the sign-up page (${keys[0]})](${page(keys[0]!)})`)
+    expect(linked.markdown).toContain(`[Invite the families 👪 (${keys[1]})](${page(keys[1]!)})`)
+    expect(linked.markdown).toContain('[a page](https://example.test/x)')
+    expect(linked.markdown).not.toContain('proposal:p1/')
+    // the proposal keeps the agent's text as it was proposed
+    expect((await detail(P.notes, first.chatId)).messages[1]!.proposals.find((p) => p.id === 'p2')!).toMatchObject({ markdown: markdown(after) })
+    // the note first: the words stay, without a link; the work items can still be made afterwards
+    const before = `Planning first ${tag}`
+    const second = await proposed(P.notes, [
+      { kind: 'work_items', summary: 'Track the actions', specId: null, items: [{ title: 'Write the sign-up page' }, { title: 'Invite the families' }] },
+      documentProposal({ documentType: 'note', title: before, name: before, markdown: markdown(before) }),
+    ])
+    const plain = await apply(P.notes, second.chatId, second.messageId, 'p2')
+    expect(plain.status).toBe(200)
+    const unlinked = await noteText(plain.body.proposal.applied.created.id)
+    expect(unlinked.markdown).toContain('- Write the sign-up page. Owner: Tom.')
+    expect(unlinked.markdown).toContain('- Invite the families 👪. Owner: not named.')
+    expect(unlinked.markdown).not.toContain('proposal:')
+    expect((await apply(P.notes, second.chatId, second.messageId, 'p1')).status).toBe(200)
   })
 
   test('rename: a spec, a project document and a work item get the new title', async () => {
@@ -1433,6 +1577,107 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const both = await Promise.all([apply(P.owner, chatId, messageId, 'p2'), apply(P.owner, chatId, messageId, 'p2')])
     expect(both.map((r) => r.status).sort()).toEqual([200, 409])
     expect(((await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${projectId} and title = 'Twice'`) as Array<{ n: number }>)[0]!.n).toBe(1)
+  })
+
+  // ── WI-1: items extracted from a document ──
+
+  /** The design of a new spec of the chat's project. */
+  async function designOf(name: string): Promise<{ specId: string; designId: string }> {
+    const made = await inA((tx) => createSpec(tx, sctx, owner(), projectId, { name: `${name} ${Date.now().toString(36)}`, type: 'feature' }))
+    return { specId: made.spec.id, designId: made.documents.find((d) => d.kind === 'design')!.id }
+  }
+
+  const extracted = (specIdOf: string, designId: string, titles: string[]): NewAgentChatProposal => ({
+    kind: 'work_items',
+    summary: 'Items from the design',
+    specId: specIdOf,
+    source: { documentId: designId, title: 'Checkout: Design' },
+    items: titles.map((title) => ({ title, purpose: `Why ${title}.`, acceptance: [`${title} is checked`, 'Its tests pass'], outOfScope: 'The other parts.', type: 'feature' as const })),
+  })
+
+  /** The items of the project linked to the document, with their three parts and spec. */
+  const linkedRows = async (documentId: string) =>
+    (await w.t.admin`
+      select w.title, w.purpose, w.acceptance, w.out_of_scope as "outOfScope", w.spec_id as "specId", cl.created_by as "linkedBy"
+      from work_item_context_links cl join work_items w on w.id = cl.item_id
+      where cl.document_id = ${documentId} and cl.kind = 'document' order by w.number`) as Array<Record<string, unknown>>
+
+  test('WI-1 criterion 2: Create makes each item in the spec with its purpose, acceptance and out of scope, linked to the design by the person', async () => {
+    const { specId: sid, designId } = await designOf('Checkout')
+    const titles = ['Show the cart summary', 'Check the shipping address', 'Take card payments', 'Record the order', 'Send the confirmation email', 'List past orders']
+    const { chatId, messageId, message } = await proposed(P.extract, [extracted(sid, designId, titles)])
+    expect(message.proposals[0]).toMatchObject({ kind: 'work_items', source: { documentId: designId, title: 'Checkout: Design' }, applied: null })
+    // nothing exists before Create
+    expect(await linkedRows(designId)).toEqual([])
+    const res = await apply(P.extract, chatId, messageId, 'p1')
+    expect(res.status).toBe(200)
+    const applied = await appliedOf(P.extract, chatId, 'p1')
+    expect(applied!.workItems).toHaveLength(6)
+    expect(applied!.duplicates).toBeUndefined()
+    const rows = await linkedRows(designId)
+    expect(rows).toEqual(
+      titles.map((title) => ({ title, purpose: `Why ${title}.`, acceptance: [`${title} is checked`, 'Its tests pass'], outOfScope: 'The other parts.', specId: sid, linkedBy: P.extract.userId })),
+    )
+    // the Context shows the link on each item's page
+    const ctx = await api.call(P.extract, 'GET', `/api/v1/orgs/${A}/work-items/${applied!.workItems![0]!.key}/context`)
+    expect(ctx.status).toBe(200)
+    expect(ctx.body.links).toEqual([expect.objectContaining({ kind: 'document', targetId: designId })])
+  })
+
+  test('WI-1, the duplicate rule on Create: an item linked to the design with the title by now is left out and named; a proposal of only such items creates nothing', async () => {
+    const { specId: sid, designId } = await designOf('Discounts')
+    const first = await proposed(P.extract, [extracted(sid, designId, ['Accept discount codes', 'Show the discount'])])
+    const second = await proposed(P.extract2, [extracted(sid, designId, ['  ACCEPT discount   codes', 'Refuse unknown codes']), extracted(sid, designId, ['Show the discount'])])
+    expect((await apply(P.extract, first.chatId, first.messageId, 'p1')).status).toBe(200)
+    const made = (await appliedOf(P.extract, first.chatId, 'p1'))!.workItems!
+    expect((await apply(P.extract2, second.chatId, second.messageId, 'p1')).status).toBe(200)
+    const partly = await appliedOf(P.extract2, second.chatId, 'p1')
+    expect(partly!.workItems!.map((x) => x.key)).toHaveLength(1)
+    expect(partly!.duplicates).toEqual([{ key: made[0]!.key, title: '  ACCEPT discount   codes' }])
+    expect((await apply(P.extract2, second.chatId, second.messageId, 'p2')).status).toBe(200)
+    expect(await appliedOf(P.extract2, second.chatId, 'p2')).toMatchObject({ workItems: [], duplicates: [{ key: made[1]!.key, title: 'Show the discount' }] })
+    expect((await linkedRows(designId)).map((r) => r.title)).toEqual(['Accept discount codes', 'Show the discount', 'Refuse unknown codes'])
+    // a Canceled item no longer counts
+    await w.t.admin`update work_items set status = 'canceled' where id = ${made[1]!.id}`
+    const third = await proposed(P.extract, [extracted(sid, designId, ['Show the discount'])])
+    expect((await apply(P.extract, third.chatId, third.messageId, 'p1')).status).toBe(200)
+    expect((await appliedOf(P.extract, third.chatId, 'p1'))!.workItems).toHaveLength(1)
+  })
+
+  test('WI-1: Create in two chats at once with the same item from one design makes it once; the later names it as left out', async () => {
+    const { specId: sid, designId } = await designOf('Race')
+    const one = await proposed(P.extract, [extracted(sid, designId, ['Pay with a gift card', 'Show the receipt'])])
+    const two = await proposed(P.extract2, [extracted(sid, designId, ['PAY with a gift card'])])
+    const both = await Promise.all([apply(P.extract, one.chatId, one.messageId, 'p1'), apply(P.extract2, two.chatId, two.messageId, 'p1')])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    const rows = await linkedRows(designId)
+    expect(rows.filter((r) => String(r.title).toLowerCase() === 'pay with a gift card')).toHaveLength(1)
+    const applied = [await appliedOf(P.extract, one.chatId, 'p1'), await appliedOf(P.extract2, two.chatId, 'p1')]
+    // whichever went second left the gift card out and named the first's item
+    expect(applied.flatMap((a) => a!.duplicates ?? []).map((d) => d.title.toLowerCase())).toEqual(['pay with a gift card'])
+    expect(applied.reduce((n, a) => n + a!.workItems!.length, 0)).toBe(2)
+  })
+
+  test('WI-1: two presses at once make the items once; a design deleted meanwhile is 404 and creates nothing; a viewer is refused', async () => {
+    const { specId: sid, designId } = await designOf('Twice')
+    const { chatId, messageId } = await proposed(P.extract, [extracted(sid, designId, ['Make it once'])])
+    const both = await Promise.all([apply(P.extract, chatId, messageId, 'p1'), apply(P.extract, chatId, messageId, 'p1')])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    expect((await linkedRows(designId)).map((r) => r.title)).toEqual(['Make it once'])
+
+    const gone = await designOf('Gone')
+    const late = await proposed(P.extract, [extracted(gone.specId, gone.designId, ['Never made'])])
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${gone.designId}`
+    const refused = await apply(P.extract, late.chatId, late.messageId, 'p1')
+    expect(refused.status).toBe(404)
+    expect(refused.body.error.message).toBe('The document these work items come from was deleted, or you cannot open it any more.')
+    expect(await appliedOf(P.extract, late.chatId, 'p1')).toBeNull()
+    expect(((await w.t.admin`select count(*)::int as n from work_items where title = 'Never made'`) as Array<{ n: number }>)[0]!.n).toBe(0)
+
+    const mine = await designOf('Viewer')
+    const viewers = await proposed(P.viewer, [extracted(mine.specId, mine.designId, ['Not for viewers'])])
+    expect((await apply(P.viewer, viewers.chatId, viewers.messageId, 'p1')).status).toBe(403)
+    expect(await linkedRows(mine.designId)).toEqual([])
   })
 })
 

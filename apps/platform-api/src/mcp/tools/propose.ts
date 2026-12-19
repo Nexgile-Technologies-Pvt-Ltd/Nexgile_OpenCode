@@ -27,6 +27,12 @@
  * TST-7: `propose_test_cases` with `update` proposes a change of one existing case of the project (by key or id, live)
  * instead of new ones, at the version it has now; with `bug`, the cases (new or updated) are linked to that bug of the
  * project when the person applies the proposal.
+ *
+ * WI-1: `propose_work_items` takes each item's acceptance and out of scope (with its purpose, the three parts of the
+ * work item writing rules) and `source`, the document the items are extracted from (work-items/extract.ts): a spec's
+ * design (its items go in that spec), a feature document or a system design document of the project the person can
+ * read. An item whose title an item linked to the source already has, or another item of the proposal has, is refused
+ * (`invalid_input` naming it), so a second extraction proposes only what is new.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -41,17 +47,19 @@ import {
   type AgentChatProposedTestCase,
 } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
-import { addTurnProposal, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
+import { readMessage } from '../../specs/agent-chat/store.ts'
+import { addTurnProposal, assigneeNamed, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, phaseNamed, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
 import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
+import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { readBug } from '../../testing/bug-store.ts'
@@ -174,6 +182,8 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
 
   async function documentProposal(tx: OrgTx): Promise<NewAgentChatProposal> {
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }
+    // BRN-1.2: a feature goes under another feature, by name
+    if (input.parent !== undefined && input.type !== 'feature') throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')
     if (input.type === 'note') {
       const problem = knowledgeNameProblem(input.title)
       if (problem) throw new McpToolFailure('invalid_input', `title: a note's title is its name, which ${problem}.`)
@@ -181,6 +191,10 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
       if (!deps.app.flags.isEnabled('specs.knowledge', { orgId: tx.orgId, userId: ctx.principal.userId })) throw new McpToolFailure('forbidden', 'Knowledge files are turned off for this organisation.')
       if (!(await mayManageKnowledge(tx, ctx.principal.userId, place.projectId))) throw new McpToolFailure('forbidden', "The person's role in this project does not allow them to add knowledge files, so you cannot propose a note. Tell them so in your answer.")
       if (await knowledgeNameTaken(tx, place.projectId, input.title)) throw new McpToolFailure('invalid_input', `title: the project has a knowledge file or note named "${input.title}". Choose another title.`)
+      // KB-4: a link to a proposed work item names an earlier work items proposal of this answer, and an item it holds
+      const earlier = ((await readMessage(tx, place.turn.messageId))?.proposals ?? []).map((p) => ({ id: p.id, kind: p.kind, ...(p.kind === 'work_items' ? { items: p.items.length } : {}) }))
+      const links = agentChatProposalLinkProblem(input.markdown, earlier)
+      if (links) throw new McpToolFailure('invalid_input', links)
       return { ...base, documentType: 'note', name: input.title, specType: null, flow: null, scope: null }
     }
     await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })
@@ -195,16 +209,32 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     if (!name) throw new McpToolFailure('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
     // GRN-1.2: a feature's name is unique among the project's features only (0012's index, deleted ones included)
     const feature = input.type === 'feature'
+    if (input.parent === name) throw new McpToolFailure('invalid_input', 'parent: a feature cannot go under itself.')
     const taken = await tx.named('mcp.propose.doc_name')`
       select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}
         and (${!feature} or kind = 'feature')`
     if (taken.length > 0) throw new McpToolFailure('invalid_input', feature ? `name: the project has a feature named "${name}". Choose another name.` : `name: the project has a document named "${name}". Choose another name.`)
-    return { ...base, documentType: input.type, name, specType: null, flow: null, scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null }
+    return {
+      ...base,
+      documentType: input.type,
+      name,
+      specType: null,
+      flow: null,
+      scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null,
+      ...(feature && input.parent !== undefined ? { parent: input.parent } : {}),
+    }
   }
 })
 
+/** WI-1: what a call with `source` says while `specs.agent_extract_work_items` is off. */
+export const EXTRACT_OFF = 'Extracting work items from a document is turned off for now in this organisation: list the items in your answer instead.'
+
 export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_work_items')
+  // WI-1's kill switch stops extraction (items with a source) only: items proposed without one still go
+  if (input.source !== undefined && !deps.app.flags.isEnabled('specs.agent_extract_work_items', { orgId: place.org.id, userId: ctx.principal.userId })) {
+    throw new McpToolFailure('feature_disabled', EXTRACT_OFF, { flag: 'specs.agent_extract_work_items' })
+  }
   return propose(deps, ctx, 'propose_work_items', place, async (tx) => {
     await checkRight(deps, tx, ctx, 'workItem.write', { projectId: place.projectId })
     let specId: string | null = null
@@ -213,13 +243,60 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       if (!spec) throw notInProject(`The spec ${input.spec}`)
       specId = spec.id
     }
-    const items = input.items.map((i) => ({
-      title: [...i.title].slice(0, WORK_ITEM_LIMITS.titleChars).join(''),
-      ...(i.purpose?.trim() ? { purpose: i.purpose.trim() } : {}),
-      ...(i.type ? { type: i.type } : {}),
-    }))
+    // GRN-1.3: the members the person chose, each one person who may take work items here
+    const assignees = new Map<string, { id: string; name: string }>()
+    for (const [n, who] of input.items.map((i, n) => [n, i.assignee] as const)) {
+      if (who === undefined || assignees.has(who.toLowerCase())) continue
+      const found = await assigneeNamed(tx, place.projectId, who)
+      if (found === 'none') throw new McpToolFailure('invalid_input', `items[${n}].assignee: no member of this project who may take work items is named "${who}". Ask the person, or leave the assignee out.`)
+      if (found === 'ambiguous') throw new McpToolFailure('invalid_input', `items[${n}].assignee: more than one member is named "${who}". Use their email.`)
+      assignees.set(who.toLowerCase(), found)
+    }
+    const items = input.items.map((i) => {
+      const acceptance = (i.acceptance ?? []).map((line) => line.trim()).filter((line) => line !== '')
+      return {
+        title: [...i.title].slice(0, WORK_ITEM_LIMITS.titleChars).join(''),
+        ...(i.purpose?.trim() ? { purpose: i.purpose.trim() } : {}),
+        ...(acceptance.length > 0 ? { acceptance } : {}),
+        ...(i.outOfScope?.trim() ? { outOfScope: i.outOfScope.trim() } : {}),
+        ...(i.type ? { type: i.type } : {}),
+        ...(i.assignee !== undefined ? { assignee: assignees.get(i.assignee.toLowerCase())! } : {}),
+      }
+    })
+    // WI-1: no two items of one proposal with one title
+    const seen = new Map<string, number>()
+    for (const [n, item] of items.entries()) {
+      const before = seen.get(titleKey(item.title))
+      if (before !== undefined) throw new McpToolFailure('invalid_input', `items[${n}].title: items[${before}] has the same title. Merge the two, or give each its own title.`)
+      seen.set(titleKey(item.title), n)
+    }
+    let source: { documentId: string; title: string } | undefined
+    if (input.source !== undefined) {
+      const found = await extractSourceOf(tx, ctx.principal.userId, place.projectId, input.source.toLowerCase())
+      if (found === 'missing') throw notInProject(`The document ${input.source}`)
+      if (found === 'kind') throw new McpToolFailure('invalid_input', "source: work items are extracted from a spec's design, a feature document or a system design document; this document is none of them.")
+      if (found.specId !== null) {
+        if (specId !== null && specId !== found.specId) throw new McpToolFailure('invalid_input', "spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.")
+        specId = found.specId
+      }
+      // the duplicate rule: an item linked to the source with the same title is there already
+      const linked = await linkedTitles(tx, place.projectId, found.id)
+      const taken = items.flatMap((item, n) => {
+        const key = linked.get(titleKey(item.title))
+        return key ? [`items[${n}] (${key})`] : []
+      })
+      if (taken.length > 0) {
+        throw new McpToolFailure(
+          'invalid_input',
+          `${taken.join(', ')}: an item linked to this document has this title already. Leave ${taken.length === 1 ? 'it' : 'them'} out and propose the rest, or give an item a title of its own if it is other work.`,
+        )
+      }
+      source = { documentId: found.id, title: [...found.label].slice(0, 300).join('') }
+    }
+    // GRN-1.3: an existing phase by its name, or a new one Create makes
+    const phase = input.phase === undefined ? undefined : ((await phaseNamed(tx, place.projectId, input.phase)) ?? { id: null, name: input.phase })
     await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
-    return { kind: 'work_items', summary: input.summary, specId, items }
+    return { kind: 'work_items', summary: input.summary, specId, ...(source ? { source } : {}), items, ...(phase ? { phase } : {}) }
   })
 })
 

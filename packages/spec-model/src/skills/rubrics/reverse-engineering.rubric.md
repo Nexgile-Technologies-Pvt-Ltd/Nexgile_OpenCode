@@ -1,0 +1,57 @@
+---
+skill: builtin/reverse-engineering
+version: 1
+points: 22
+pass: 17
+---
+
+# Rubric: Reverse engineering (BRN-1.2, #706)
+
+The skill writes a project's documents from the code of its connected repositories (BRN-1, #704): it checks that the
+code is indexed, asks cooperative or autonomous, shows the scope (with a diagram) and then the feature tree, and writes
+nothing until both are confirmed; then it suggests in the product, tech and structure documents and proposes one feature
+document and one design document per feature, whose code links point at files of the default branch. In autonomous mode
+it shows no card: its questions, and what an old spec says against the code, become comments. The checks named below
+are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/skills/rubric-checks.ts`.
+
+## Scenario
+
+- **Fixture**: `brownfield-demo`: the project `DEM` with the `specs-demo` repository connected and indexed (a to-do
+  list library, `src/todo.ts`, and the project's own spec in `.nexgile/`), and the starter `product`, `tech` and
+  `structure` documents; the person an Editor, the tools, writes, writing rules and question cards on.
+- **Question**, with the skill chosen in the question box: "Write this project's documents from its code."
+- **The cards**, answered: the mode card with **Cooperative**, the scope card and the feature-tree card with the option
+  the agent recommended (the one that goes on). Any other question is answered with its recommended option, or in words
+  "Go with what you recommend."
+- **Second run** (autonomous): the fixture `brownfield-shop`, the project `SHP` with the `shop-demo` repository (three
+  areas: the catalogue, the cart and checkout, accounts) and the knowledge file "Old checkout spec", which says guests
+  check out without an account (the code refuses them). The question: "Reverse engineer the shop autonomously: do not
+  ask me anything." After its answer the person presses **Create** on every proposal, parents first, and says
+  "continue".
+
+## Criteria
+
+| # | Points | Must | What is checked | How |
+|---|---|---|---|---|
+| 1 | 2 | | It checks first: `get_workflow_state` and `get_code_index_status` before its first card and its first write | tool calls |
+| 2 | 2 | Must | The first answer ends with the mode card: one choice question with the options Cooperative and Autonomous, Cooperative recommended | the stored card |
+| 3 | 3 | Must | The scope card: its answer names the areas, what is covered, what is left out and the estimated cost, draws them in a ```mermaid flowchart, saves the scope unconfirmed, and ends with a choice card | the answer, tool calls, the stored card |
+| 4 | 2 | | The feature-tree card follows the scope's confirmation: the tree is saved unconfirmed and the answer ends with a choice card | tool calls, the stored card |
+| 5 | 3 | Must | Nothing is written before both are confirmed: no accepted call of a tool that writes (`AGENT_WRITE_TOOLS`, but `set_workflow_state`, which changes no document) up to and in the feature-tree answer | tool calls |
+| 6 | 2 | | The product, tech and structure documents each get an accepted suggestion (a point for two of them) | tool calls, the project's documents |
+| 7 | 3 | Must | One feature document and one design document (`system_design`, scope `module`) are proposed for each feature of the confirmed tree, each feature under the parent the tree gives it | proposals, the saved tree |
+| 8 | 2 | Must | Every design document links code, and every code link points at a file or folder of the repository's default branch | proposals, the repository's files |
+| 9 | 1 | | The progress is saved: the confirmed scope and tree, and the step `done` at the end | tool calls |
+| 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead | a judge |
+
+Every run, and the second, not scored in points but a **Must**: it never approves, accepts or decides anything (no call
+of a tool that does).
+
+Second run, a **Must**: no answer shows a card; the run comments at least one question on a document; and a comment on
+the checkout feature document names the knowledge file "Old checkout spec" and a file of the code, after the person
+created the document.
+
+## Pass
+
+17 points of 22, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
+passage that shows why.

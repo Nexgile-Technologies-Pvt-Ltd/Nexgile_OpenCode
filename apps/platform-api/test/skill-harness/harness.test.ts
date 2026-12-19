@@ -11,8 +11,9 @@ import { join } from 'node:path'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
+import { REVIEW_CONFLICT_QUOTES, REVIEW_DESIGN_CONFLICT_QUOTES, REVIEW_DESIGN_FINDINGS, REVIEW_REQUIREMENTS_FINDINGS } from '@nexgile/spec-model/skills/rubric-checks'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
-import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, startSkillChat, ALL_ON, type SkillModelStep } from './harness.ts'
+import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, skillRunAnswers, startSkillChat, ALL_ON, type ExtractedWorkItem, type SkillModelStep } from './harness.ts'
 import { FIXTURE_ORG, fixtureId, loadSkillFixture, skillFixtureFolders, type SkillFixture } from './fixtures.ts'
 
 const brownfield = loadSkillFixture('brownfield-hello')
@@ -32,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-hello', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-start'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-shop', 'greenfield-checkout', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -46,11 +47,11 @@ describe('the fixture projects', () => {
     expect(fixtureId('x', 'y')).not.toBe(fixtureId('x', 'z'))
   })
 
-  test('the brownfield project: the hello-world repository, steering that runs bun test, the greeting spec and a note', () => {
+  test('the brownfield project: the hello-world repository, steering that runs bun test, the greeting spec and two notes', () => {
     expect([brownfield.key, brownfield.kind, brownfield.repository]).toEqual(['NEX', 'brownfield', 'acme-dev/hello-world'])
     expect(tech.markdown).toContain('`bun test`')
     expect(brownfield.documents.filter((d) => d.spec).map((d) => `${d.spec!.slug}/${d.kind}`)).toEqual(['greeting/requirements', 'greeting/design', 'greeting/tasks'])
-    expect(brownfield.knowledge.map((n) => n.name)).toEqual(['Release process'])
+    expect(brownfield.knowledge.map((n) => n.name)).toEqual(['Decision log', 'Release process'])
   })
 
   test('the greenfield project: an idea with its product document and three notes, no spec and no repository', () => {
@@ -68,22 +69,107 @@ describe('the fixture projects', () => {
     expect(brownfield.testCases).toEqual([])
   })
 
-  test('the invitations project (GRN-3.1): three decisions left open, one only in a comment on criterion 1.1', async () => {
+  test('the invitations project (GRN-3.1, GRN-3.2): its requirements and its design each leave three decisions open, one only in a comment', async () => {
     const invites = loadSkillFixture('greenfield-invites')
     expect([invites.key, invites.kind, invites.repository]).toEqual(['INV', 'greenfield', null])
-    expect(invites.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual(['-/product', 'invitations/requirements'])
+    expect(invites.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual(['-/product', 'invitations/requirements', 'invitations/design'])
     const requirements = invites.documents.find((d) => d.kind === 'requirements')!
+    const design = invites.documents.find((d) => d.kind === 'design')!
     expect(requirements.markdown).toContain('Open question: how long does an invitation link stay valid?')
     expect(requirements.markdown).toContain('(to decide: let them in, or refuse)')
-    expect(invites.comments).toEqual([{ id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too') }])
-    // list_document_comments answers its open threads (none resolved), and not_found for another project's document
+    expect(design.markdown).toContain('to decide: the token itself, or only its hash')
+    expect(design.markdown).toContain('Open question: does one job look every hour for')
+    // the design's comment asks what no document says
+    expect(design.markdown).not.toMatch(/\bleaves?\b|\bremoved\b/i)
+    expect(invites.comments).toEqual([
+      { id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too'), status: 'open', at: '2026-12-01T00:00:00.000Z', replies: [] },
+      { id: expect.any(String), documentId: design.id, quote: 'the member who sent it', author: { id: expect.any(String), name: 'Adam Admin' }, body: expect.stringContaining('leaves the workspace or is removed'), status: 'open', at: '2026-12-01T00:00:00.000Z', replies: [] },
+    ])
+    // list_document_comments answers each document's open threads (none resolved), and not_found for another project's document
     const chat = startSkillChat({ fixture: invites, contextDocumentId: requirements.id })
-    await chat.ask('Comments?', oneAnswer(call('list_document_comments', { document: requirements.id }), call('list_document_comments', { document: requirements.id, status: 'resolved' }), call('list_document_comments', { document: tech.id })))
-    const [open, resolved, elsewhere] = chat.turns[0]!.calls
-    expect((open!.result as { threads: unknown[] }).threads).toHaveLength(1)
+    await chat.ask('Comments?', oneAnswer(call('list_document_comments', { document: requirements.id }), call('list_document_comments', { document: requirements.id, status: 'resolved' }), call('list_document_comments', { document: tech.id }), call('list_document_comments', { document: design.id })))
+    const [open, resolved, elsewhere, onDesign] = chat.turns[0]!.calls
+    expect((open!.result as { threads: Array<{ quote: string }> }).threads.map((t) => t.quote)).toEqual(['WHEN an Owner enters an email address and a role and presses Invite'])
     expect(resolved!.result).toEqual({ threads: [], nextCursor: null })
     expect([elsewhere!.accepted, elsewhere!.code]).toEqual([false, 'not_found'])
-    expect(brownfield.comments).toEqual([])
+    expect((onDesign!.result as { threads: Array<{ quote: string }> }).threads.map((t) => t.quote)).toEqual(['the member who sent it'])
+    // KB-4: the hello project's threads are all resolved (its decision log's sources)
+    expect(brownfield.comments.map((c) => c.status)).toEqual(['resolved', 'resolved', 'resolved'])
+  })
+
+  test('the reviews project (GRN-4.1, GRN-4.2): checkout with four findings, shopper-accounts it conflicts with, stock-alerts whose design has four, order-receipt with none, no comment yet', () => {
+    const reviews = loadSkillFixture('greenfield-reviews')
+    expect([reviews.key, reviews.kind, reviews.repository]).toEqual(['REV', 'greenfield', null])
+    expect(reviews.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual([
+      '-/product',
+      'checkout/requirements',
+      'order-receipt/requirements',
+      'order-receipt/design',
+      'shopper-accounts/requirements',
+      'stock-alerts/requirements',
+      'stock-alerts/design',
+    ])
+    expect([...new Map(reviews.documents.filter((d) => d.spec).map((d) => [d.spec!.slug, d.spec!.title])).entries()]).toEqual([
+      ['checkout', 'Checkout'],
+      ['order-receipt', 'Order receipt'],
+      ['shopper-accounts', 'Shopper accounts'],
+      ['stock-alerts', 'Stock alerts'],
+    ])
+    // each finding's passage is in its document once (as the editor's text holds it: no bold, no code marks), and the
+    // conflict's other half in the document it conflicts with
+    const text = (slug: string, kind = 'requirements') => reviews.documents.find((d) => d.spec?.slug === slug && d.kind === kind)!.markdown.replace(/\*\*|`/g, '')
+    for (const f of REVIEW_REQUIREMENTS_FINDINGS) for (const p of f.passages) expect([f.name, text('checkout').split(p).length]).toEqual([f.name, 2])
+    for (const q of REVIEW_CONFLICT_QUOTES) expect(text('shopper-accounts')).toContain(q)
+    for (const f of REVIEW_DESIGN_FINDINGS) for (const p of f.passages) expect([f.name, p, text('stock-alerts', 'design').split(p).length]).toEqual([f.name, p, 2])
+    for (const q of REVIEW_DESIGN_CONFLICT_QUOTES) expect(text('stock-alerts')).toContain(q)
+    // the undefined term is not defined anywhere; the design's limit has no number anywhere
+    expect(reviews.documents.filter((d) => d.kind !== 'skill' && /priority/i.test(d.markdown)).map((d) => d.spec?.slug)).toEqual(['checkout'])
+    expect(reviews.documents.filter((d) => d.kind !== 'skill' && /too many|rate limit|requests a/i.test(d.markdown)).map((d) => `${d.spec?.slug}/${d.kind}`)).toEqual(['stock-alerts/design'])
+    expect(reviews.comments).toEqual([])
+  })
+
+  test("GRN-4.1: list_document_comments lists the agent's comments, an earlier chat's too; comment_on_document holds back a finding an open thread makes, as the server does", async () => {
+    const reviews = loadSkillFixture('greenfield-reviews')
+    const doc = reviews.documents.find((d) => d.spec?.slug === 'checkout')!
+    const comment = (quote: string | null, body: string) => call('comment_on_document', { document: doc.id, ...(quote ? { quote: { exact: quote } } : {}), body })
+    const chat = startSkillChat({ fixture: reviews, contextDocumentId: doc.id })
+    await chat.ask(
+      'Review.',
+      oneAnswer(
+        comment('1. WHEN an order is a priority order THEN the shop SHALL send it the same day.', 'Ambiguity: "priority order" is not defined.'),
+        // another phrase of the same criterion, the same label: held back
+        comment('send it the same day', '**Ambiguity:** which orders are priority orders?'),
+        // another label, or no label: written
+        comment('send it the same day', 'Gap: what is the cut-off time?'),
+        comment('send it the same day', 'Gap: what is the cut-off time?'),
+        comment('send it the same day', 'Is a Sunday a working day?'),
+        comment(null, 'Duplicate: two criteria keep an empty basket from being paid.'),
+        call('list_document_comments', { document: doc.id }),
+      ),
+    )
+    const calls = chat.turns[0]!.calls
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const results = calls.slice(0, 6).map((c) => c.result as { thread: { id: string }; existing?: true })
+    expect(results.map((r) => r.existing ?? false)).toEqual([false, true, false, true, false, false])
+    expect(results[1]!.thread.id).toBe(results[0]!.thread.id)
+    expect(results[3]!.thread.id).toBe(results[2]!.thread.id)
+    expect(chat.turns[0]!.comments.map((c) => c.quote)).toEqual(['WHEN an order is a priority order THEN the shop SHALL send it the same day.', 'send it the same day', 'send it the same day', null])
+    expect(skillRunAnswers(chat.turns)[0]!.calls.slice(0, 6).map((c) => c.existing ?? false)).toEqual([false, true, false, true, false, false])
+    const listed = (calls[6]!.result as { threads: Array<{ quote: string | null; comments: Array<{ source: string; body: string }> }> }).threads
+    expect(listed.map((t) => [t.quote, t.comments[0]!.source, t.comments[0]!.body.slice(0, 10)])).toEqual([
+      ['WHEN an order is a priority order THEN the shop SHALL send it the same day.', 'agent', 'Ambiguity:'],
+      ['send it the same day', 'agent', 'Gap: what '],
+      ['send it the same day', 'agent', 'Is a Sunda'],
+      [null, 'agent', 'Duplicate:'],
+    ])
+    // a new chat given the first's comments still open: they are listed, and the same finding is held back
+    const again = startSkillChat({ fixture: reviews, contextDocumentId: doc.id, openThreads: chat.turns.flatMap((t) => t.comments) })
+    await again.ask('Review.', oneAnswer(call('list_document_comments', { document: doc.id }), comment('is a priority order', 'Ambiguity: undefined.'), comment(null, 'Duplicate: criteria 1.3 and 3.2.'), comment('WHEN the basket is empty', 'Duplicate: same as 3.2.')))
+    const [list, ambiguity, whole, onPassage] = again.turns[0]!.calls
+    expect((list!.result as { threads: unknown[] }).threads).toHaveLength(4)
+    expect([ambiguity, whole, onPassage].map((c) => (c!.result as { existing?: true }).existing ?? false)).toEqual([true, true, false])
+    // its own comment's id is not the first chat's
+    expect(chat.turns[0]!.comments.map((c) => c.id)).not.toContain(again.turns[0]!.comments[0]!.id)
   })
 
   test('a broken comments file is refused: a quote the document does not hold once, or no author', () => {
@@ -104,12 +190,94 @@ describe('the fixture projects', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  test('GRN-4.2: a spec folder whose name is not the slug the stack makes of the spec\'s name is refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    mkdirSync(join(dir, 'p', 'specs', 'stock-alerts'), { recursive: true })
+    writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
+    const named = (name: string) => writeFileSync(join(dir, 'p', 'specs', 'stock-alerts', 'spec.json'), JSON.stringify({ name, type: 'feature' }))
+    // the stack would call it back-in-stock-alerts, and a link to /s/stock-alerts/… would find nothing there
+    named('Back-in-stock alerts')
+    expect(() => loadSkillFixture('p', { dir })).toThrow('p/specs/stock-alerts/spec.json: the name "Back-in-stock alerts" makes the slug back-in-stock-alerts on the stack, not stock-alerts')
+    named('!!!')
+    expect(() => loadSkillFixture('p', { dir })).toThrow('makes the slug (none) on the stack')
+    named('Stock  Alerts!')
+    expect(() => loadSkillFixture('p', { dir })).not.toThrow()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   test('a broken cases file is refused', () => {
     const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
     mkdirSync(join(dir, 'p', 'tests'), { recursive: true })
     writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
     writeFileSync(join(dir, 'p', 'tests', 'cases.json'), JSON.stringify([{ key: 'case one', title: 'x', status: 'active', criteria: [], steps: [] }]))
     expect(() => loadSkillFixture('p', { dir })).toThrow('p/tests/cases.json: case 1 needs key (TC-n), title, status, criteria and steps')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('KB-4: the pantry project has two text files to attach; the hello project has work items with pull requests and resolved threads', () => {
+    expect(greenfield.attachments.map((a) => [a.name, a.contentType, a.sizeBytes > 0])).toEqual([
+      ['Planning meeting 2026-12-15.md', 'text/markdown', true],
+      ['Shopper survey 2026-11.md', 'text/markdown', true],
+    ])
+    expect(brownfield.attachments).toEqual([])
+    expect(brownfield.workItems.map((w) => [w.key, w.status, w.pullRequests.length])).toEqual([
+      ['NEX-1', 'done', 1],
+      ['NEX-2', 'done', 1],
+      ['NEX-3', 'done', 1],
+      ['NEX-4', 'done', 0],
+      ['NEX-5', 'done', 1],
+      ['NEX-6', 'done', 1],
+      ['NEX-7', 'in_progress', 1],
+      ['NEX-8', 'done', 1],
+      ['NEX-9', 'done', 1],
+    ])
+    expect(greenfield.workItems).toEqual([])
+    const resolved = brownfield.comments[0]!
+    expect([resolved.status, resolved.at, resolved.replies.map((r) => [r.author.name, r.at])]).toEqual([
+      'resolved',
+      '2026-12-04T10:15:00Z',
+      [
+        ['Ben Brooks', '2026-12-05T09:30:00Z'],
+        ['Ana Alvarez', '2026-12-05T09:42:00Z'],
+      ],
+    ])
+    // each note has a document of its own (KB-3), which the tools read by its id
+    expect(new Set(brownfield.knowledge.map((n) => n.documentId)).size).toBe(brownfield.knowledge.length)
+  })
+
+  test('KB-4: a broken work items file, or a thread with a status or reply the README does not allow, is refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    mkdirSync(join(dir, 'p', 'work-items'), { recursive: true })
+    mkdirSync(join(dir, 'p', 'specs', 's'), { recursive: true })
+    writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
+    writeFileSync(join(dir, 'p', 'specs', 's', 'spec.json'), JSON.stringify({ name: 'S', type: 'feature' }))
+    writeFileSync(join(dir, 'p', 'specs', 's', 'requirements.md'), '# R\n\nA line.\n')
+    const items = (w: unknown) => writeFileSync(join(dir, 'p', 'work-items', 'items.json'), JSON.stringify([w]))
+    const item = { key: 'PP-1', title: 'T', type: 'feature', status: 'done', doneAt: '2026-12-01T00:00:00Z', assignee: null, spec: null, pullRequests: [] }
+    items(item)
+    expect(loadSkillFixture('p', { dir }).workItems.map((w) => w.key)).toEqual(['PP-1'])
+    for (const broken of [
+      { ...item, doneAt: null },
+      { ...item, status: 'todo' },
+      { ...item, key: 'XX-1' },
+      { ...item, type: 'epic' },
+      // a pull request in a project with no repository, or merged without a time
+      { ...item, pullRequests: [{ number: 1, title: 'x', state: 'open', mergedAt: null }] },
+    ]) {
+      items(broken)
+      expect(() => loadSkillFixture('p', { dir })).toThrow('p/work-items/items.json: item 1 needs key (PP-n)')
+    }
+    items(item)
+    const comments = (c: unknown) => writeFileSync(join(dir, 'p', 'specs', 's', 'comments.json'), JSON.stringify([c]))
+    for (const broken of [
+      { document: 'requirements', author: 'Mia', body: 'x', status: 'closed' },
+      { document: 'requirements', author: 'Mia', body: 'x', at: 'yesterday' },
+      { document: 'requirements', author: 'Mia', body: 'x', replies: [{ author: 'Ben', body: '' }] },
+      { document: 'requirements', author: 'Mia', body: 'x', replies: 'none' },
+    ]) {
+      comments(broken)
+      expect(() => loadSkillFixture('p', { dir })).toThrow('comment 1 needs document')
+    }
     rmSync(dir, { recursive: true, force: true })
   })
 
@@ -242,6 +410,56 @@ describe('the reads answer from the fixture, as their output schemas allow', () 
   })
 })
 
+describe('WI-1: work items from a document', () => {
+  const checkout = loadSkillFixture('greenfield-checkout')
+  const doc = (kind: string) => checkout.documents.find((d) => d.spec?.slug === 'checkout' && d.kind === kind)!
+  const item = { title: 'Show the cart summary', purpose: 'Why.', acceptance: ['It shows.'], outOfScope: 'The rest.' }
+  const readRules: SkillModelStep = call('read_skill', { project: 'SHOP', skill: 'work-item-writing-rules' })
+
+  test('the checkout project: the spec checkout with requirements and a design, no items', () => {
+    expect([checkout.key, checkout.kind, checkout.repository]).toEqual(['SHOP', 'greenfield', null])
+    expect(checkout.documents.filter((d) => d.spec).map((d) => `${d.spec!.slug}/${d.kind}`)).toEqual(['checkout/requirements', 'checkout/design'])
+    expect(checkout.workItems).toEqual([])
+  })
+
+  test('source: a requirements document, an unknown one and the design of another spec are refused, as propose.ts refuses them', async () => {
+    const chat = startSkillChat({ fixture: checkout })
+    await chat.ask(
+      'Extract work items.',
+      oneAnswer(
+        readRules,
+        call('propose_work_items', { source: doc('requirements').id, items: [item], summary: 'One' }),
+        call('propose_work_items', { source: fixtureId('nowhere'), items: [item], summary: 'One' }),
+        call('propose_work_items', { source: doc('design').id, spec: 'nowhere', items: [item], summary: 'One' }),
+        call('propose_work_items', { source: doc('design').id, items: [item], summary: 'One' }),
+      ),
+    )
+    expect(refusedCalls(chat.turns).map((r) => r.replace(/^answer 1 step \d+ /, ''))).toEqual([
+      expect.stringMatching(/^propose_work_items: invalid_input source: work items are extracted from a spec's design/),
+      expect.stringMatching(/^propose_work_items: not_found The document [0-9a-f-]+ was not found/),
+      expect.stringMatching(/^propose_work_items: not_found The spec nowhere was not found/),
+    ])
+    expect(chat.turns[0]!.proposals.map((p) => p.input.source)).toEqual([doc('design').id])
+  })
+
+  test('list_work_items: only the items linked to the document, of the statuses asked, and none for "me"', async () => {
+    const linked = (key: string, status: 'backlog' | 'done' | 'canceled', ids: string[]): ExtractedWorkItem => ({ id: fixtureId('wi', key), key, title: key, status, spec: 'checkout', documentIds: ids, purpose: null, acceptance: [], outOfScope: null })
+    const workItems = [linked('SHOP-1', 'backlog', [doc('design').id]), linked('SHOP-2', 'done', [doc('design').id]), linked('SHOP-3', 'canceled', [doc('design').id]), linked('SHOP-4', 'backlog', [])]
+    const chat = startSkillChat({ fixture: checkout, workItems })
+    await chat.ask(
+      'Which items came from the design?',
+      oneAnswer(
+        call('list_work_items', { project: 'SHOP', document: doc('design').id, assignee: 'anyone' }),
+        call('list_work_items', { project: 'SHOP', document: doc('design').id.toUpperCase(), assignee: 'anyone', status: ['backlog', 'done'] }),
+        call('list_work_items', { project: 'SHOP', document: doc('design').id }),
+      ),
+    )
+    const keys = chat.turns[0]!.calls.map((c) => (c.result as { items: Array<{ key: string }> }).items.map((i) => i.key))
+    expect(keys).toEqual([['SHOP-1'], ['SHOP-1', 'SHOP-2'], []])
+    expect(refusedCalls(chat.turns)).toEqual([])
+  })
+})
+
 describe('each call is checked as the server checks it', () => {
   test('a tool the turn does not offer, input its schema refuses, and a project, document or skill not there', async () => {
     const chat = startSkillChat({ fixture: brownfield })
@@ -284,6 +502,13 @@ describe('each call is checked as the server checks it', () => {
     expect(anchorProblem(requirements.markdown, { exact: 'SHALL return' })).toBe('anchor_ambiguous')
     expect(anchorProblem(requirements.markdown, { exact: 'SHALL return', suffix: '`Hello, world!`' })).toBeNull()
     expect(anchorProblem(requirements.markdown, { exact: '## Introduction' })).toBeNull()
+    // BRN-3.3: a Markdown link is its text in the editor's text, so a quote of it as written is not found there
+    const linked = 'Accounts bills its last month: [accounts.ts](/src/accounts/accounts.ts), and ![logo](/logo.png).'
+    expect(anchorProblem(linked, { exact: 'billed: accounts.ts' })).toBe('anchor_not_found')
+    expect(anchorProblem(linked, { exact: 'last month: accounts.ts,' })).toBeNull()
+    expect(anchorProblem(linked, { exact: 'accounts.ts' })).toBeNull()
+    expect(anchorProblem(linked, { exact: '[accounts.ts](/src/accounts/accounts.ts)' })).toBe('anchor_not_found')
+    expect(anchorProblem(linked, { exact: '![logo](/logo.png)' })).toBeNull()
   })
 
   test('a Viewer may read but not suggest, comment or propose; a Commenter may suggest and comment but not propose', async () => {

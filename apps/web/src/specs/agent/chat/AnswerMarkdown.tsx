@@ -2,10 +2,14 @@
  * An Ask the agent answer, drawn (answer.ts reads it): Markdown as elements, never HTML; images as their alt text,
  * never loaded; links with their full address, opened in a new tab only on a click; citations as chips.
  */
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
+import { previewOf } from '../../design-docs/mermaid-preview'
 import { answerBlocks, citationHref, citationLabel, type AnswerInline, type ChatPlace } from './answer'
+
+type Render = (code: string) => string
 
 export interface AnswerMarkdownProps {
   text: string
@@ -13,6 +17,81 @@ export interface AnswerMarkdownProps {
   place: ChatPlace | null
   /** A doc chip of the document open in the editor: scroll there instead of leaving the page. */
   onCiteHere?(citation: Extract<AgentChatCitation, { kind: 'doc' }>): boolean
+  /**
+   * BRN-1.2: draw each closed ```mermaid block with the Mermaid preview (a finished answer: a streaming one keeps its
+   * text), its source under the drawing; a block the preview cannot draw stays text.
+   */
+  diagrams?: boolean
+  /** The preview's renderer (tests give their own). */
+  renderDiagram?: () => Promise<Render>
+}
+
+let renderer: Promise<Render> | null = null
+
+/** The preview's renderer, loaded once (it brings `beautiful-mermaid`, kept out of the page's first load). */
+function loadRenderer(): Promise<Render> {
+  renderer ??= import('@nexgile/ui/markdown/mermaid-inline-svg').then((m) => m.renderInlineMermaidSvg)
+  return renderer
+}
+
+function CodeBlock({ text }: { text: string }) {
+  return (
+    <pre className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em]">
+      <code>{text}</code>
+    </pre>
+  )
+}
+
+/**
+ * A ```mermaid block of an answer, drawn as the design documents' preview draws one (`previewOf`; the renderer's SVG is
+ * cleaned by DOMPurify and parsed in a detached document, and only its `<svg>` is moved in). Its source stays readable
+ * under the drawing; until it is drawn, or when it cannot be, the block is its text.
+ */
+function AnswerDiagram({ source, render }: { source: string; render: () => Promise<Render> }) {
+  const { t } = useTranslation()
+  const [svg, setSvg] = useState<string | null>(null)
+  const holder = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    let gone = false
+    render().then(
+      (draw) => {
+        if (gone) return
+        const preview = previewOf(source, draw)
+        setSvg(preview.kind === 'svg' ? preview.svg : null)
+      },
+      () => {
+        if (!gone) setSvg(null)
+      },
+    )
+    return () => {
+      gone = true
+    }
+  }, [source, render])
+
+  useEffect(() => {
+    const el = holder.current
+    if (!el) return
+    const root = svg ? new DOMParser().parseFromString(svg, 'text/html').body.firstElementChild : null
+    if (root && root.localName === 'svg') {
+      const drawn = document.importNode(root, true) as SVGSVGElement
+      drawn.setAttribute('aria-hidden', 'true')
+      drawn.style.maxWidth = '100%'
+      drawn.style.height = 'auto'
+      el.replaceChildren(drawn)
+    } else el.replaceChildren()
+  }, [svg])
+
+  if (!svg) return <CodeBlock text={source} />
+  return (
+    <figure className="flex min-w-0 flex-col gap-1" data-answer-diagram="drawn">
+      <div ref={holder} className="overflow-x-auto rounded border border-border bg-background p-1.5" />
+      <details>
+        <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.diagramSource')}</summary>
+        <CodeBlock text={source} />
+      </details>
+    </figure>
+  )
 }
 
 function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; place: ChatPlace | null; onCiteHere?: AnswerMarkdownProps['onCiteHere'] }) {
@@ -106,7 +185,7 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
   })
 }
 
-export function AnswerMarkdown({ text, citations, place, onCiteHere }: AnswerMarkdownProps) {
+export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, renderDiagram = loadRenderer }: AnswerMarkdownProps) {
   const shared = { citations, place, ...(onCiteHere ? { onCiteHere } : {}) }
   return (
     <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-answer-body="">
@@ -123,12 +202,7 @@ export function AnswerMarkdown({ text, citations, place, onCiteHere }: AnswerMar
               <Inline parts={b.content} {...shared} />
             </p>
           )
-        if (b.type === 'code')
-          return (
-            <pre key={i} className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em]">
-              <code>{b.text}</code>
-            </pre>
-          )
+        if (b.type === 'code') return diagrams && b.lang === 'mermaid' && b.closed ? <AnswerDiagram key={i} source={b.text} render={renderDiagram} /> : <CodeBlock key={i} text={b.text} />
         const Tag = b.ordered ? 'ol' : 'ul'
         return (
           <Tag key={i} className={`${b.ordered ? 'list-decimal' : 'list-disc'} pl-4`}>

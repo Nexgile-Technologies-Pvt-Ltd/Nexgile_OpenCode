@@ -28,10 +28,11 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
     )
     return list.map((t) => ({ ...t, quotes: quotes.get(t.id) ?? [] }))
   })
+  // the web app's theme page takes the key (`…/feedback/themes/THM-3`, apps/web/src/specs/paths.ts)
   const base = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/themes`
   const result = {
     project: { id: found.hit.id, key: found.hit.key, name: found.hit.name },
-    themes: themes.map((t) => ({ key: t.key, title: t.title, description: t.description, status: t.status, counts: t.counts, quoteCount: t.quoteCount, quotes: t.quotes, url: `${base}/${t.number}` })),
+    themes: themes.map((t) => ({ key: t.key, title: t.title, description: t.description, status: t.status, counts: t.counts, quoteCount: t.quoteCount, quotes: t.quotes, url: `${base}/${t.key}` })),
   }
   const lines = result.themes.map((t) => `- **${t.key}** ${t.title} (${t.status}, ${t.counts.total} item${t.counts.total === 1 ? '' : 's'}, ${t.quoteCount} quote${t.quoteCount === 1 ? '' : 's'})`)
   const text = lines.length > 0 ? `Feedback themes of ${found.hit.key}:\n${lines.join('\n')}` : `${found.hit.key} has no feedback themes${input.status ? ` with status ${input.status}` : ''}.`

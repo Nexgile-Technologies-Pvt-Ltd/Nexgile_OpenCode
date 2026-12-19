@@ -2842,9 +2842,10 @@ export const AUDIT_ACTIONS = {
       test: z.literal(true).optional(),
       trigger: z.enum(AUTOMATION_TRIGGER_TYPES).optional(),
       trigger_index: z.number().int().min(0).max(AUTOMATION_LIMITS.triggers - 1).optional(),
+      first_run: z.literal(true).optional(),
     }),
     description:
-      'A person pressed Run now on an automation: the run it made, queued or skipped with its reason. A Test (AUTO-3) adds `test`, and the type and position of the trigger it ran as (the record it ran on is not named).',
+      'A person pressed Run now on an automation: the run it made, queued or skipped with its reason. A Test (AUTO-3) adds `test`, and the type and position of the trigger it ran as (the record it ran on is not named). The first run a person started when they added a Recommended automation (SYNC-1.2) adds `first_run`.',
     sample: {
       project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
       automation_id: '01a2273d-97a2-7000-9e62-918f72541c92',

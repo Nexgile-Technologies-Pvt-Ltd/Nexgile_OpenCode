@@ -10,6 +10,10 @@
  * AGT-4.3 adds **Add to chat** in the selection menu, for everyone with a role on the project in every mode: the selected
  * passage (up to the chat's 64 KB) goes into the drawer's question box as a chip, and the drawer opens.
  *
+ * GRN-3.2 adds **Ask me questions** to the toolbar after Ask the agent, on requirements, bugfix, feature, design and
+ * system design documents (`chat/ask-me-questions.ts`): the drawer opens on a new chat with the request and the
+ * document's Quick Q&A skill.
+ *
  * SAG-08 adds **Analyze requirements** in the toolbar of a spec's requirements and bugfix documents, with its own
  * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
  *
@@ -37,7 +41,9 @@ import { addToChat, addToChatShown } from './chat/add-to-chat'
 import { agentDrawerSnapshot, openAgentDrawer, resetAgentDrawer } from './chat/drawer-state'
 import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
-import { draftActionShown, draftTestCasesWithAgent, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
+import { draftActionShown, draftTestCasesWithAgent, openChatWithSkill, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
+import { askMeQuestionsShown, qaKindOf, QA_SKILLS } from './chat/ask-me-questions'
+import { LINK_CODE_ACTION_KEY, LINK_CODE_REQUEST_KEY, LINK_DESIGN_TO_CODE_SOURCE, linkToCodeShown } from './chat/link-to-code'
 
 const deps = { client: platform }
 
@@ -126,6 +132,30 @@ function draftTestCases(ctx: SpecDocumentContext): void {
   )
 }
 
+/**
+ * GRN-3.2: Ask me questions opens the drawer on a new chat with the request of the document's Q&A skill (Quick
+ * requirements Q&A or Quick design Q&A) and the project's copy of the skill chosen; nothing is sent.
+ */
+function askMeQuestions(ctx: SpecDocumentContext): void {
+  const qa = qaKindOf(ctx.kind)
+  if (!qa) return
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the skills are read keeps the drawer closed
+  const watch = watchDrawerClose()
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(QA_SKILLS[qa].requestKey), source: QA_SKILLS[qa].source, from, watch }).finally(() => watch.stop())
+}
+
+/**
+ * BRN-3.3: Link to code with agent opens the drawer on a new chat with the request of Link design to code and the
+ * project's copy of the skill chosen; nothing is sent.
+ */
+function linkToCode(ctx: SpecDocumentContext): void {
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the skills are read keeps the drawer closed
+  const watch = watchDrawerClose()
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(LINK_CODE_REQUEST_KEY), source: LINK_DESIGN_TO_CODE_SOURCE, from, watch }).finally(() => watch.stop())
+}
+
 if (typeof window !== 'undefined') {
   const removals = [
     registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
@@ -161,6 +191,10 @@ if (typeof window !== 'undefined') {
     }),
     // AGT-1: Ask the agent in the toolbar opens the drawer, for everyone, in every mode
     registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', visible: () => true, run: () => openAgentDrawer() }),
+    // GRN-3.2: after Ask the agent, on the documents a Quick Q&A skill asks about, for those who may suggest changes
+    registerSpecDocumentAction({ id: 'agent.qa', labelKey: 'specs.agent.qa.action', placement: 'toolbar', visible: (ctx) => askMeQuestionsShown(ctx), run: askMeQuestions }),
+    // BRN-3.3: after Ask me questions, on the documents Link design to code links, for those who may suggest changes
+    registerSpecDocumentAction({ id: 'agent.link-code', labelKey: LINK_CODE_ACTION_KEY, placement: 'toolbar', visible: (ctx) => linkToCodeShown(ctx), run: linkToCode }),
     // TST-2.2: on a spec's requirements or bugfix document, for those who may write test cases
     registerSpecDocumentAction({ id: 'tests.draft', labelKey: 'specs.tests.draft.action', placement: 'toolbar', visible: (ctx) => draftActionShown(ctx), run: draftTestCases }),
   ]

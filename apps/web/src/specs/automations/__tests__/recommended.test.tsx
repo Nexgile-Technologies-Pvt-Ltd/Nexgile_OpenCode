@@ -7,6 +7,8 @@
  *   per project, or once per repository for a code push (the repositories left in a labelled picker; none connected,
  *   or every one used, said so); the automations made from it, with Update available; the status after an Add, and a
  *   failed Add under its entry (with a link to the automation the project has already);
+ * - SYNC-1.2: Add on an entry with a first check asks first (what it reads in the repository chosen, the estimate,
+ *   where a run stops), and the status links the first check's run;
  * - Update available in the project's list;
  * - the automation's page: the entry and version it came from, an entry no longer offered, Update available with
  *   Review the update (only for those who manage automations), what the new version changes and what stays, the
@@ -19,6 +21,7 @@ import { AutomationsListView } from '../AutomationsPage'
 import {
   addRecommendedProblem,
   entryNeedsRepository,
+  firstRunPlan,
   mayAdd,
   recommendedTriggerWords,
   repositoriesToAdd,
@@ -97,6 +100,28 @@ const REPOS = [
   { id: REPO2, fullName: 'acme/web' },
 ]
 
+/** SYNC-1.2: Detect code drift as the API lists it: 3 design documents with code links into acme/api, none into acme/web. */
+const DRIFT = (over: Partial<RecommendedAutomation> = {}) =>
+  entry({
+    id: 'detect-code-drift',
+    name: 'Detect code drift',
+    description: 'After a push to the default branch, compares the changed code with the documents that link it.',
+    skill: 'detect-code-drift',
+    trigger: { type: 'code_push', branches: [], linkedFilesOnly: true },
+    action: { type: 'agent_prompt', instructions: 'Compare.', tools: { comment_on_document: 'allow', suggest_spec_change: 'deny' }, skill: 'detect-code-drift' },
+    firstRun: {
+      scope: 'design_documents_with_code_links',
+      documents: 3,
+      estimatedCostUsd: 0.15,
+      maxCostUsd: 0.5,
+      repositories: [
+        { repositoryId: REPO1, documents: 3, estimatedCostUsd: 0.15 },
+        { repositoryId: REPO2, documents: 0, estimatedCostUsd: 0 },
+      ],
+    },
+    ...over,
+  })
+
 function section(over: Partial<RecommendedSectionProps> = {}) {
   const props: RecommendedSectionProps = {
     orgSlug: ORG_SLUG,
@@ -145,6 +170,22 @@ describe('a Recommended entry in words', () => {
     expect(mayAdd(added, false, 1)).toBe(false)
     expect(mayAdd(entry(), true, 0)).toBe(true)
     expect(mayAdd(entry({ added: [{ automationId: A1, name: 'x', version: 1, updateAvailable: false }] }), true, 0)).toBe(false)
+  })
+
+  test('SYNC-1.2: a push that must change a linked file says so; the first check for the repository chosen: its documents, at most 30 read, the estimate; none with nothing to read or no first run', () => {
+    const words = recommendedTriggerWords(DRIFT().trigger, 'en', tr)
+    expect(en(words.key, words.values)).toBe(en('specs.automations.trigger.codePushDefaultLinked', { repository: en('specs.automations.recommended.yourRepository') }))
+    expect(firstRunPlan(DRIFT(), REPO1)).toEqual({ documents: 3, checked: 3, estimatedCostUsd: 0.15, maxCostUsd: 0.5 })
+    expect(firstRunPlan(DRIFT(), REPO2)).toBeNull()
+    expect(firstRunPlan(DRIFT(), null)).toBeNull()
+    expect(firstRunPlan(DRIFT(), '00000000-0000-4000-8000-00000000e009')).toBeNull()
+    const many = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 45, estimatedCostUsd: 1.5, maxCostUsd: 2, repositories: [{ repositoryId: REPO1, documents: 45, estimatedCostUsd: 1.5 }] } })
+    expect(firstRunPlan(many, REPO1)).toEqual({ documents: 45, checked: 30, estimatedCostUsd: 1.5, maxCostUsd: 2 })
+    expect(firstRunPlan(PUSH(), REPO1)).toBeNull()
+    expect(firstRunPlan(entry({ firstRun: null }), null)).toBeNull()
+    // an entry with a first run and no repository: the project's documents
+    const projectWide = entry({ firstRun: { scope: 'design_documents_with_code_links', documents: 2, estimatedCostUsd: 0.1, maxCostUsd: 0.5, repositories: [] } })
+    expect(firstRunPlan(projectWide, null)).toEqual({ documents: 2, checked: 2, estimatedCostUsd: 0.1, maxCostUsd: 0.5 })
   })
 
   test("a failed Add: already added (with the automation), no longer offered, the repository, the rest as an automation's", () => {
@@ -299,6 +340,70 @@ describe('the Recommended section', () => {
     // longer listed (a failed request) is not said as withdrawn
     expect(section({ problems: { 'review-design': gone } })).not.toContain('data-recommended-gone')
     expect(section({ state: { status: 'ready', items: [], canManage: true }, problems: { 'review-design': { key: 'specs.project.errors.offline', name: 'Gone' } } })).toBe('')
+  })
+})
+
+describe('SYNC-1.2: the first check Add may start', () => {
+  const drift = (over: Partial<RecommendedSectionProps> = {}) => section({ state: { status: 'ready', items: [DRIFT()], canManage: true }, ...over })
+
+  test('the entry reads its trigger in words; Add is there, with no question until it is pressed', () => {
+    const html = drift()
+    expect(textOf(html)).toContain(en('specs.automations.trigger.codePushDefaultLinked', { repository: en('specs.automations.recommended.yourRepository') }))
+    expect(html).toContain('data-recommended-add=""')
+    expect(html).not.toContain('data-recommended-first-run=')
+  })
+
+  test('Add pressed: what it reads in the repository chosen, the estimate and where a run stops; three choices; Add gone, the picker held', () => {
+    const html = drift({ confirming: { entryId: 'detect-code-drift', repositoryId: REPO1 } })
+    expect(html).toMatch(/<div role="group" aria-labelledby="([^"]+)"[^>]*data-recommended-first-run="3"><h4 id="\1" tabindex="-1"/)
+    const text = textOf(html)
+    expect(text).toContain(en('specs.automations.recommended.firstRun.title'))
+    expect(text).toContain(en('specs.automations.recommended.firstRun.what', { count: 3, repository: 'acme/api' }))
+    expect(text).toContain('It reads the 3 design documents whose code links point into acme/api')
+    expect(text).toContain('Estimated cost: $0.15. A run stops at $0.50.')
+    expect(html).not.toContain('data-recommended-first-run-limit')
+    expect(text).toContain(en('specs.automations.recommended.firstRun.confirm'))
+    expect(text).toContain(en('specs.automations.recommended.firstRun.skip'))
+    expect(html).toContain('data-recommended-first-run-cancel=""')
+    expect(html).not.toContain('data-recommended-add=""')
+    expect(html).toMatch(/<select[^>]*disabled=""[^>]*data-recommended-repository=""/)
+  })
+
+  test('one document reads in the singular; past 30 it says the rest are named as not checked; while it is sent every button waits', () => {
+    const one = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 1, estimatedCostUsd: 0.05, maxCostUsd: 0.5, repositories: [{ repositoryId: REPO1, documents: 1, estimatedCostUsd: 0.05 }] } })
+    expect(textOf(section({ state: { status: 'ready', items: [one], canManage: true }, confirming: { entryId: one.id, repositoryId: REPO1 } }))).toContain(
+      'It reads the design document whose code links point into acme/api',
+    )
+    const many = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 45, estimatedCostUsd: 1.5, maxCostUsd: 2, repositories: [{ repositoryId: REPO1, documents: 45, estimatedCostUsd: 1.5 }] } })
+    const html = section({ state: { status: 'ready', items: [many], canManage: true }, confirming: { entryId: many.id, repositoryId: REPO1 } })
+    expect(textOf(html)).toContain(en('specs.automations.recommended.firstRun.limit', { checked: 30 }))
+    expect(textOf(html)).toContain('Estimated cost: $1.50. A run stops at $2.00.')
+    const sending = section({ state: { status: 'ready', items: [many], canManage: true }, confirming: { entryId: many.id, repositoryId: REPO1 }, adding: many.id })
+    expect(sending.match(/<button[^>]*disabled=""[^>]*data-recommended-first-run-(confirm|skip|cancel)=""/g)).toHaveLength(3)
+    expect(textOf(sending)).toContain(en('specs.automations.recommended.adding'))
+  })
+
+  test('nothing to read in the repository chosen, or a Viewer: no question; another entry asked about leaves this one alone', () => {
+    expect(drift({ confirming: { entryId: 'detect-code-drift', repositoryId: REPO2 } })).not.toContain('data-recommended-first-run=')
+    expect(section({ state: { status: 'ready', items: [DRIFT()], canManage: false }, confirming: { entryId: 'detect-code-drift', repositoryId: REPO1 } })).not.toContain('data-recommended-first-run=')
+    const both = section({ state: { status: 'ready', items: [entry(), DRIFT()], canManage: true }, confirming: { entryId: 'detect-code-drift', repositoryId: REPO1 } })
+    expect(textOf(cardOf(both, 'review-design'))).not.toContain(en('specs.automations.recommended.firstRun.title'))
+    expect(cardOf(both, 'review-design')).toContain('data-recommended-add=""')
+  })
+
+  test('after Add: the first check started or skipped links its run; asked with nothing to read says none started; not asked says nothing of it', () => {
+    const RUN = '00000000-0000-4000-8000-00000000c001'
+    const started = section({ added: { automationId: A1, name: 'Detect code drift', firstRun: { runId: RUN, skipped: false } } })
+    expect(textOf(started)).toContain(`${en('specs.automations.recommended.firstRun.started')} ${en('specs.automations.recommended.firstRun.open')}`)
+    expect(started).toContain(`href="/o/acme-dev/specs/NEX/automations/runs/${RUN}"`)
+    const skipped = section({ added: { automationId: A1, name: 'Detect code drift', firstRun: { runId: RUN, skipped: true } } })
+    expect(skipped).toContain('data-recommended-first-run-status="skipped"')
+    expect(textOf(skipped)).toContain(en('specs.automations.recommended.firstRun.skipped'))
+    const none = section({ added: { automationId: A1, name: 'Detect code drift', firstRun: null } })
+    expect(textOf(none)).toContain(en('specs.automations.recommended.firstRun.nothing'))
+    expect(none).not.toContain('data-recommended-first-run-open')
+    const plain = section({ added: { automationId: A1, name: 'Detect code drift' } })
+    expect(plain).not.toContain('data-recommended-first-run-status')
   })
 })
 

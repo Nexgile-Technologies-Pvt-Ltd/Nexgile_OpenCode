@@ -6,6 +6,9 @@
  *   project's Editors, Admins and Owners. An entry that runs on code pushes asks which of the project's repositories
  *   and may be added once per repository; any other, once per project. Add makes a turned-off automation as the
  *   person: the page says so, with a link to turn it on. Nothing shows while the app offers no entry.
+ *   SYNC-1.2: Add on an entry with a first check (Detect code drift), when the repository chosen has something for it
+ *   to read, first asks: how many design documents it reads, the estimated cost and where a run stops, then **Add and
+ *   run the first check**, **Add without the first check** or Cancel; the status then links the first check's run.
  * - `RecommendedUpdate`, on the automation's page: which entry and version it was added from, whether the app still
  *   offers it, and **Update available** with **Review the update**: what the new version changes (the instructions,
  *   the skill, each tool's setting), what stays, then **Update to version N** or Cancel.
@@ -17,9 +20,9 @@ import { useTranslation } from 'react-i18next'
 import type { Automation, RecommendedAutomation } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { automationPath } from '../paths'
+import { automationPath, automationRunPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { actionWords, entryNeedsRepository, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges } from './model'
+import { actionWords, entryNeedsRepository, firstRunPlan, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
 
 const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs'
 
@@ -58,10 +61,75 @@ export interface RecommendedSectionProps {
   /** The entry whose Add is on its way. */
   adding: string | null
   problems: Readonly<Record<string, AddProblem>>
-  /** The automation the last Add made. */
-  added: { automationId: string; name: string } | null
-  onAdd(entryId: string, repositoryId: string | null): void
+  /**
+   * The automation the last Add made. SYNC-1.2: `firstRun`, the first check it started (`skipped`: recorded but not
+   * run); null when one was asked for and there was nothing for it to read; absent when none was asked for.
+   */
+  added: { automationId: string; name: string; firstRun?: { runId: string; skipped: boolean } | null } | null
+  /** SYNC-1.2: the entry whose first check is being confirmed, for the repository chosen then (null: none). */
+  confirming?: { entryId: string; repositoryId: string | null } | null
+  onAdd(entryId: string, repositoryId: string | null, firstRun?: boolean): void
+  /** SYNC-1.2: Add pressed on an entry with a first check to run: ask first. */
+  onConfirm?(entryId: string, repositoryId: string | null): void
+  onCancelConfirm?(): void
   onRetry(): void
+}
+
+/** SYNC-1.2: what the first check reads and costs, asked before Add starts it. */
+function FirstRunConfirm({ entry, p, repositoryId }: { entry: RecommendedAutomation; p: RecommendedSectionProps; repositoryId: string | null }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const plan = firstRunPlan(entry, repositoryId)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  // opened by Add, which is gone now: the focus goes to the question
+  useEffect(() => {
+    headingRef.current?.focus()
+  }, [])
+  if (!plan) return null
+  const busy = p.adding !== null
+  const repository = repositoryId ? (p.repositories?.find((r) => r.id === repositoryId)?.fullName ?? null) : null
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${id}-title`}
+      className="flex max-w-2xl flex-col gap-2 rounded-md border border-border px-3 py-2"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !busy) {
+          e.stopPropagation()
+          p.onCancelConfirm?.()
+        }
+      }}
+      data-recommended-first-run={plan.documents}
+    >
+      <h4 ref={headingRef} id={`${id}-title`} tabIndex={-1} className="text-label-sm font-semibold outline-none" data-recommended-first-run-title="">
+        {t('specs.automations.recommended.firstRun.title')}
+      </h4>
+      <p className="break-words text-label-sm" data-recommended-first-run-what="">
+        {repository
+          ? t('specs.automations.recommended.firstRun.what', { count: plan.documents, repository })
+          : t('specs.automations.recommended.firstRun.whatProject', { count: plan.documents })}
+      </p>
+      {plan.documents > plan.checked && (
+        <p className="text-label-sm" data-recommended-first-run-limit="">
+          {t('specs.automations.recommended.firstRun.limit', { checked: plan.checked })}
+        </p>
+      )}
+      <p className="text-label-sm" data-recommended-first-run-cost="">
+        {t('specs.automations.recommended.firstRun.cost', { estimate: usdWords(plan.estimatedCostUsd), max: usdWords(plan.maxCostUsd) })}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <PrimaryButton disabled={busy} onClick={() => p.onAdd(entry.id, repositoryId, true)} data-recommended-first-run-confirm="">
+          {p.adding === entry.id ? t('specs.automations.recommended.adding') : t('specs.automations.recommended.firstRun.confirm')}
+        </PrimaryButton>
+        <SecondaryButton disabled={busy} onClick={() => p.onAdd(entry.id, repositoryId, false)} data-recommended-first-run-skip="">
+          {t('specs.automations.recommended.firstRun.skip')}
+        </SecondaryButton>
+        <SecondaryButton disabled={busy} onClick={() => p.onCancelConfirm?.()} data-recommended-first-run-cancel="">
+          {t('common.cancel')}
+        </SecondaryButton>
+      </div>
+    </div>
+  )
 }
 
 function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: RecommendedSectionProps; canManage: boolean }) {
@@ -77,6 +145,17 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
   const problem = p.problems[entry.id]
   const busy = p.adding !== null
   const offered = mayAdd(entry, canManage, left.length)
+  // SYNC-1.2: Add asks before a first check when the repository chosen has something for it to read
+  const chosenRepository = needsRepository ? repositoryId : null
+  const plan = firstRunPlan(entry, chosenRepository)
+  const confirming = offered && p.confirming?.entryId === entry.id && firstRunPlan(entry, p.confirming.repositoryId) !== null ? p.confirming : null
+  // Cancel: the focus goes back to Add
+  const addRef = useRef<HTMLButtonElement>(null)
+  const wasConfirming = useRef(confirming !== null)
+  useEffect(() => {
+    if (wasConfirming.current && confirming === null && focusLost()) addRef.current?.focus()
+    wasConfirming.current = confirming !== null
+  }, [confirming])
   // Add went away with the answer (the project has it already): the focus goes to what the page says
   const problemRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -129,7 +208,7 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
                 id={`${id}-repository`}
                 value={repositoryId}
                 onChange={(e) => setChosen(e.target.value)}
-                disabled={busy}
+                disabled={busy || confirming !== null}
                 aria-invalid={problem?.repository ? true : undefined}
                 aria-describedby={problem ? `${id}-problem` : undefined}
                 className="h-9 max-w-full rounded-md border border-border bg-background px-3 text-label-sm"
@@ -143,16 +222,20 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
               </select>
             </div>
           )}
-          <PrimaryButton
-            disabled={busy}
-            onClick={() => p.onAdd(entry.id, needsRepository ? repositoryId : null)}
-            aria-describedby={problem ? `${id}-problem` : undefined}
-            data-recommended-add=""
-          >
-            {p.adding === entry.id ? t('specs.automations.recommended.adding') : t('specs.automations.recommended.add')}
-          </PrimaryButton>
+          {confirming === null && (
+            <PrimaryButton
+              ref={addRef}
+              disabled={busy}
+              onClick={() => (plan && p.onConfirm ? p.onConfirm(entry.id, chosenRepository) : p.onAdd(entry.id, chosenRepository))}
+              aria-describedby={problem ? `${id}-problem` : undefined}
+              data-recommended-add=""
+            >
+              {p.adding === entry.id ? t('specs.automations.recommended.adding') : t('specs.automations.recommended.add')}
+            </PrimaryButton>
+          )}
         </div>
       )}
+      {confirming && <FirstRunConfirm entry={entry} p={p} repositoryId={confirming.repositoryId} />}
       {problem && (
         <div ref={problemRef} id={`${id}-problem`} tabIndex={-1} className="flex flex-col gap-1 outline-none" data-recommended-problem={problem.key}>
           <Notice>
@@ -216,6 +299,23 @@ export function RecommendedSection(p: RecommendedSectionProps) {
               <ShellLink href={automationPath(p.orgSlug, p.projectKey, p.added.automationId)} className="underline underline-offset-2" data-recommended-added-open="">
                 {t('specs.automations.recommended.openToTurnOn')}
               </ShellLink>
+              {p.added.firstRun && (
+                <>
+                  {' '}
+                  <span data-recommended-first-run-status={p.added.firstRun.skipped ? 'skipped' : 'started'}>
+                    {t(p.added.firstRun.skipped ? 'specs.automations.recommended.firstRun.skipped' : 'specs.automations.recommended.firstRun.started')}
+                  </span>{' '}
+                  <ShellLink href={automationRunPath(p.orgSlug, p.projectKey, p.added.firstRun.runId)} className="underline underline-offset-2" data-recommended-first-run-open="">
+                    {t('specs.automations.recommended.firstRun.open')}
+                  </ShellLink>
+                </>
+              )}
+              {p.added.firstRun === null && (
+                <>
+                  {' '}
+                  <span data-recommended-first-run-status="none">{t('specs.automations.recommended.firstRun.nothing')}</span>
+                </>
+              )}
             </p>
           )}
           {listed.length > 0 && (

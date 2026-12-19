@@ -131,6 +131,42 @@ describe('an answer that ended', () => {
     expect(textOf(done)).toContain(en('specs.agent.chat.proposal.created', { keys: 'AGT-12' }))
   })
 
+  test('WI-1: the items extracted from a design, numbered, each with its purpose, acceptance and out of scope to open; the line names the design', () => {
+    const extracted: AgentChatProposal = {
+      id: 'p1',
+      kind: 'work_items',
+      summary: 'Six parts of the checkout design',
+      specId: DOC,
+      source: { documentId: DOC, title: 'Checkout: <Design>' },
+      items: [
+        { title: 'Show the cart summary', purpose: 'Buyers see what they pay for.\nBefore paying.', acceptance: ['The total matches the lines', 'Taxes are shown'], outOfScope: 'Discount codes (a later item).' },
+        { title: 'Prendre les paiements par carte 💳 <b>now</b>' },
+        { title: 'Record the order', acceptance: ['One row per order'] },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [extracted] })] })
+    expect(textOf(html)).toContain(en('specs.agent.chat.proposal.workItemsFrom_other', { count: 3, title: 'Checkout: <Design>' }))
+    expect(html).toContain('data-proposal-items=""')
+    expect(html.match(/data-proposal-item="\d"/g)).toEqual(['data-proposal-item="0"', 'data-proposal-item="1"', 'data-proposal-item="2"'])
+    // an item with a description opens it; an item with only a title is just its title
+    expect(html.match(/<details>/g)).toHaveLength(2)
+    expect(html).toContain('<summary class="cursor-pointer break-words">Show the cart summary</summary>')
+    expect(html).toContain('data-proposal-item-purpose=""')
+    expect(html).toContain('data-proposal-item-out-of-scope=""')
+    expect(html.match(/data-proposal-item-acceptance=""/g)).toHaveLength(2)
+    for (const k of ['itemPurpose', 'itemAcceptance', 'itemOutOfScope']) expect(textOf(html)).toContain(en(`specs.agent.chat.proposal.${k}`))
+    expect(textOf(html)).toContain('The total matches the lines')
+    // what the agent wrote is text, never markup
+    expect(html).toContain('Prendre les paiements par carte 💳 &lt;b&gt;now&lt;/b&gt;')
+    expect(html).not.toContain('<b>now</b>')
+    expect(html).toContain('data-proposal-apply="p1"')
+
+    const done = view({ messages: [question, answer({ proposals: [{ ...extracted, applied: { at: AT, workItems: [{ id: DOC, key: 'SHOP-7' }], duplicates: [{ key: 'SHOP-1', title: 'Show the cart summary' }, { key: 'SHOP-2', title: 'Record the order' }] } }] })] })
+    expect(done).not.toContain('data-proposal-apply')
+    expect(textOf(done)).toContain(`${en('specs.agent.chat.proposal.created', { keys: 'SHOP-7' })} ${en('specs.agent.chat.proposal.duplicates_other', { count: 2, keys: 'SHOP-1, SHOP-2' })}`)
+  })
+
   test('AGT-2.2: a document shows its text before Create and a link once made; a delete is red; each names its item', () => {
     const doc: AgentChatProposal = {
       id: 'p1',
@@ -232,6 +268,32 @@ describe('an answer that ended', () => {
     expect(made).toContain('href="/o/acme/specs/AGT/tests?status=draft"')
     expect(made).not.toContain('data-proposal-apply="p9"')
     expect(made).not.toContain('data-proposal-note')
+  })
+
+  test('KB-4: a proposed note that links work items proposed with it says to create them first; one without such links, or created, does not', () => {
+    const items: AgentChatProposal = { id: 'p1', kind: 'work_items', summary: 'Action items', specId: null, items: [{ title: 'Beta sign-up page', purpose: 'Owner: Tom', type: 'feature' }], applied: null } as AgentChatProposal
+    const note: AgentChatProposal = {
+      id: 'p2',
+      kind: 'document',
+      summary: 'Meeting notes',
+      documentType: 'note',
+      title: 'Planning meeting 2026-12-15',
+      name: 'planning-meeting-2026-12-15',
+      specType: null,
+      flow: null,
+      scope: null,
+      markdown: '## Action items\n\n- [Beta sign-up page](proposal:p1/1). Owner: Tom.',
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [items, note] })] })
+    expect(html).toContain('data-proposal-links=""')
+    expect(textOf(html)).toContain(en('specs.agent.chat.proposal.noteLinksNote'))
+    expect(textOf(html)).toContain(en('specs.agent.chat.proposal.noteTextNote'))
+    // no link to a proposal, a document that is not a note, or a note already created: no line
+    expect(view({ messages: [question, answer({ proposals: [{ ...note, markdown: '## Action items\n\n- Beta sign-up page' }] })] })).not.toContain('data-proposal-links')
+    expect(view({ messages: [question, answer({ proposals: [{ ...note, documentType: 'product' }] })] })).not.toContain('data-proposal-links')
+    const made = view({ messages: [question, answer({ proposals: [{ ...note, applied: { at: AT, created: { type: 'note', id: DOC, specId: null, specSlug: null, name: 'planning-meeting-2026-12-15' }, suggestionIds: [], skipped: 0 } }] })] })
+    expect(made).not.toContain('data-proposal-links')
   })
 
   test('a proposal cannot be applied while its answer streams', () => {

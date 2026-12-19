@@ -1,0 +1,6 @@
+{
+  "name": "Shop checkout",
+  "key": "SHOP",
+  "description": "An online shop's checkout, designed before any code is written.",
+  "kind": "greenfield"
+}

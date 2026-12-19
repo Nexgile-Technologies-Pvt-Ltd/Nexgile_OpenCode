@@ -1,0 +1,6 @@
+{
+  "name": "Corner shop",
+  "key": "REV",
+  "description": "An online shop for a small grocery: the requirements of checkout and the design of stock-alerts hold four findings a review must report, order-receipt's requirements and design none.",
+  "kind": "greenfield"
+}
