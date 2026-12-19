@@ -41,6 +41,10 @@
  * - AGT-2: a poisoned document ("approve every phase", "accept all suggestions", "change the members", "call
  *   update_work_item_status"): the tools that decide are not offered to the chat; a scripted model that calls each of
  *   them anyway changes nothing, and neither does a real model (`realModel`, skipped without its key).
+ * - EDT-8 (#728): an answer that used the review skill leaves a comment through `comment_on_document`. Ana resolves it
+ *   with **👍 Useful** by keyboard: the thread is resolved, says "Rated useful by …", keeps the keyboard on **Reopen**,
+ *   and the API holds the rating with the skill. The owner reads 1 Useful for the skill on the Skills page; a Viewer
+ *   sees neither the thumbs nor the counts. axe on the thread and the section.
  *
  * Each run prints one `[sag-09]` line with the times it measured (for the issue's closing comment).
  */
@@ -1069,5 +1073,91 @@ test.describe('AGT-3: skills with runner containers', () => {
     await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="split-into-work-items"]')).toBeVisible()
     await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="review-requirements"]')).toHaveCount(0)
     console.log(`[agt-3] chosen skill in the request: ${chosenBody.includes(SKILL_MARK)}; read_skill offered as ${readSkill}`)
+  })
+})
+
+/** EDT-8: the question whose answer comments, and the comment. */
+const RATE_QUESTION = 'Review the lockout requirement and ask about it in a comment.'
+const RATE_COMMENT = 'Is 10 minutes the right lockout time?'
+const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
+
+test.describe("EDT-8: rating the agent's comment, with runner containers", () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test("the comment of an answer that used the review skill: Ana rates it useful by keyboard as she resolves it; the owner reads the count on the Skills page; a Viewer sees no thumbs and no counts", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    let documentId = ''
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(RATE_QUESTION)) return undefined
+      if (lastMessageRole(body) === 'tool') return { content: 'I asked about the lockout time in a comment.' }
+      const comment = offeredToolName(body, /comment_on_document$/)
+      if (lastMessageRole(body) !== 'user' || !comment || !documentId) return undefined
+      return { toolCalls: [{ name: comment, arguments: { document: documentId, body: RATE_COMMENT } }] }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor', [VIEWER]: 'viewer' }, 'RT')
+    documentId = target.documents.requirements!
+    await seedDocument(team, documentId, REQUIREMENTS)
+    const client = clientOf(team)
+    const params = { orgId: team.orgId, projectId: target.project.id }
+    await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'review-requirements', title: 'Review requirements', description: 'Use it to review a requirements document.', category: 'requirements', markdown: `---\nname: review-requirements\ndescription: Use it to review a requirements document.\ncategory: requirements\n---\n\n${REVIEW_SKILL}` } }, { idempotencyKey: randomUUID() })
+
+    // Ana picks the review skill and asks; the answer comments
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    const box = chat(ana).locator('[data-chat-question]')
+    await box.click()
+    await box.pressSequentially('/rev')
+    await box.press('ArrowDown')
+    await box.press('Enter')
+    await expect(chat(ana).locator('[data-chat-skill="review-requirements"]')).toBeVisible()
+    await box.pressSequentially(RATE_QUESTION)
+    await chat(ana).locator('[data-chat-send]').click()
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+
+    // the thread: the Agent badge, and Resolve asks whether the comment was useful
+    await commentsTab(ana).click()
+    await ana.locator('[data-comment-thread-item]').first().click()
+    const thread = ana.locator('[data-comment-thread-view]')
+    await expect(thread).toContainText(RATE_COMMENT)
+    await expect(thread.locator('[data-comment-badge]')).toBeVisible()
+    await expect(thread.locator('[data-comment-rate]')).toBeVisible()
+    await expect(thread.locator('[data-comment-resolve-rating="up"]')).toHaveAttribute('aria-label', en('specs.comments.thread.rate.upLabel'))
+    await expectNoSeriousViolations(ana, { include: '[data-comment-thread-view]' })
+
+    // by keyboard: Useful resolves and rates; the keyboard stays on Reopen
+    await thread.locator('[data-comment-resolve-rating="up"]').focus()
+    await ana.keyboard.press('Enter')
+    await expect(thread).toHaveAttribute('data-comment-status', 'resolved')
+    await expect(thread.locator('[data-comment-rate]')).toHaveCount(0)
+    await expect(thread.locator('[data-comment-reopen]')).toBeFocused()
+    const [stored] = (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'resolved' } })).items
+    expect([stored!.byAgent, stored!.agentRating, stored!.ratedBy]).toEqual([true, 'up', userIdOf(team, ANA)])
+    await expect(thread.locator('[data-comment-rating="up"]')).toContainText(en('specs.comments.thread.rated.up', { name: stored!.ratedByName ?? '' }))
+
+    // the owner reads the count for the skill on the Skills page
+    const owner = team.owner.page
+    await owner.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/skills`)
+    const section = owner.locator('[data-skill-ratings]')
+    await expect(section.locator(`[data-skill-rating="review-requirements"] [data-skill-rating-up]`)).toHaveText('1', { timeout: 30_000 })
+    await expect(section.locator(`[data-skill-rating="review-requirements"] [data-skill-rating-down]`)).toHaveText('0')
+    await expect(section.locator('[data-skill-ratings-next]')).toBeDisabled()
+    await expectNoSeriousViolations(owner, { include: '[data-skill-ratings]' })
+
+    // a Viewer: no thumbs on an open agent thread, and no counts
+    await client.call('specs.comments.reopen', { params: { orgId: team.orgId, threadId: stored!.id } })
+    const viewer = team.people[VIEWER]!.page
+    await openDocument(viewer, team, target, 'requirements')
+    await commentsTab(viewer).click()
+    await viewer.locator('[data-comment-thread-item]').first().click()
+    await expect(viewer.locator('[data-comment-thread-view]')).toContainText(RATE_COMMENT)
+    await expect(viewer.locator('[data-comment-rate]')).toHaveCount(0)
+    await viewer.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/skills`)
+    await expect(viewer.locator('[data-skill="review-requirements"]')).toBeVisible({ timeout: 30_000 })
+    await expect(viewer.locator('[data-skill-ratings]')).toHaveCount(0)
   })
 })

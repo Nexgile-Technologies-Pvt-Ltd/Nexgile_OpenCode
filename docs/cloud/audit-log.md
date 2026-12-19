@@ -399,7 +399,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.comment.replied` | `spec_comment` | `project_id`, `document_id`, `thread_id`, `anchor`, `comment_id`, `source`, `body_chars`, `mentions` |  | A reply was added to a comment thread. |
 | `specs.comment.edited` | `spec_comment` | `project_id`, `document_id`, `thread_id`, `anchor`, `comment_id`, `source`, `body_chars`, `mentions` |  | The author changed their comment. |
 | `specs.comment.deleted` | `spec_comment` | `project_id`, `document_id`, `thread_id`, `anchor`, `comment_id`, `source`, `body_chars`, `mentions` |  | A comment was deleted: its text and mentions are gone, its author and time stay. |
-| `specs.comment.resolved` | `spec_comment_thread` | `project_id`, `document_id`, `thread_id`, `anchor` |  | A comment thread was resolved. |
+| `specs.comment.resolved` | `spec_comment_thread` | `project_id`, `document_id`, `thread_id`, `anchor`, `rating` |  | A comment thread was resolved; on a thread an agent started, with the rating given (useful or not). |
 | `specs.comment.reopened` | `spec_comment_thread` | `project_id`, `document_id`, `thread_id`, `anchor` |  | A resolved comment thread was opened again. |
 | `specs.comment.orphaned` | `spec_comment_thread` | `project_id`, `document_id`, `thread_id`, `anchor` |  | The text a comment thread was on was removed from the document; the thread stays listed with its quote. |
 | `specs.phase.approval_added` | `approval` | `specId`, `phase`, `approvalId`, `versionId`, `count`, `required` |  | A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals. |

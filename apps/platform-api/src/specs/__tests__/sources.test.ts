@@ -206,6 +206,8 @@ describe('the specs module sources', () => {
         'specs.skills.delete specs.document.edit spec_document',
         'specs.skills.keepBuiltin specs.document.edit spec_document',
         'specs.skills.list specs.document.read spec_project',
+        // EDT-8: the ratings per skill are an Admin's
+        'specs.skills.ratings specs.project.manage spec_project',
         'specs.skills.updateBuiltin specs.document.edit spec_document',
         'specs.repoStatus.get specs.document.read spec',
         'specs.repositories.connect specs.repositories.manage spec_project',

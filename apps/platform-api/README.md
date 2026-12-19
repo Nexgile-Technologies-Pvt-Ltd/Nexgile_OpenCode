@@ -492,6 +492,7 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `POST /spec-projects/:projectId/skills/builtin` `{ source }` | `specs.skills.addBuiltin` (201, `Idempotency-Key`) | `specs.spec.create` |
 | `POST /spec-projects/:projectId/skills/:documentId/builtin/update` `{ revision }` | `specs.skills.updateBuiltin` | `specs.document.edit` |
 | `POST /spec-projects/:projectId/skills/:documentId/builtin/keep` `{ version }` | `specs.skills.keepBuiltin` | `specs.document.edit` |
+| `GET /spec-projects/:projectId/skills/ratings?month=YYYY-MM` | `specs.skills.ratings` (EDT-8) | `specs.project.manage` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
@@ -1286,13 +1287,24 @@ authenticated caller (`CommentActor`), never from a body.
 | `POST /comment-threads/:threadId/comments` `{ body, reopen? }` | `specs.comments.reply` (201, `Idempotency-Key`) | `specs.document.comment` |
 | `PATCH /comments/:commentId` `{ body }` | `specs.comments.edit` | the author, within 7 days |
 | `DELETE /comments/:commentId` | `specs.comments.delete` | the author, or `specs.comment.moderate` |
-| `POST /comment-threads/:threadId/resolve`, `…/reopen` | `specs.comments.resolve`, `.reopen` | the thread's author, or `specs.comment.moderate` |
+| `POST /comment-threads/:threadId/resolve` `{ rating? }`, `…/reopen` | `specs.comments.resolve`, `.reopen` | the thread's author, or `specs.comment.moderate` |
 | `POST /comment-threads/:threadId/read` | `specs.comments.markRead` (204) | `specs.document.read` |
 
 - **Anchors.** `{ type: 'range', start, end, quote }` (Yjs relative positions from the editor's selection with
   `yjsAdapter.anchorAt`, and the quoted text: at most 4,000, 64 and 64 characters), `{ type: 'quote', quote }` (agents
   and MCP clients: the one occurrence of `prefix + exact + suffix` in the live document, turned into a range there;
   more than one is 409 `anchor_ambiguous` with `details.count`, none 409 `anchor_not_found`), or `{ type: 'document' }`.
+- **Ratings** (EDT-8). Resolving a thread whose first comment an agent wrote (source `agent`, or `automation` from
+  an agent run or chat answer: `byAgent` in the thread) may carry `{ rating: 'up' | 'down' }`. The thread keeps one
+  rating (`agentRating`, `ratedBy`, `ratedByName`, `ratedAt`): a later one replaces it, the same one again by the same
+  person changes nothing (no second event), a resolve without one and a reopen keep it, and a rating on a thread
+  already resolved is stored with a `specs.comment.resolved` event. It copies the skills of the answer its
+  `sourceRef.agentChatMessageId` names into `rated_skill_ids`, so the counts outlive the chat. A rating on another
+  thread is 400 `validation_failed` (`details.reason` `not_agent_thread`). The audit event and the activity carry
+  `rating`; nobody is notified of it. `GET /spec-projects/:projectId/skills/ratings?month=YYYY-MM`
+  (`specs.skills.ratings`, `specs.project.manage`, the current UTC month by default) counts them per skill and month
+  for the Skills page: `items` (`skill` null for comments of an answer without a skill or of an agent job; `deleted`
+  for a skill deleted since), most rated first, and `total` counting each thread once.
 - **Orphans.** After every Markdown copy, and after stored updates that changed suggestion marks only (a rejected
   suggestion's inserted text, which the Markdown never held; GRN-6.2), the `comments.orphaned` handler places the
   document's open range threads with `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;

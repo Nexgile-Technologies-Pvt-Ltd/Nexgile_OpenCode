@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDb, type Db } from '@nexgile/db'
-import { COMMENT_LIMITS, commentMention, SpecComment, SpecCommentThread, SpecCommentThreadList } from '@nexgile/platform-client'
+import { COMMENT_LIMITS, commentMention, SkillRatings, SpecComment, SpecCommentThread, SpecCommentThreadList } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -599,6 +599,180 @@ describe('resolving, editing and deleting', () => {
       ['specs.comment.deleted', P.ana.userId],
       ['specs.comment.deleted', P.editor.userId],
     ])
+  })
+})
+
+// ── EDT-8: ratings of the agent's threads ───────────────────────────────────
+
+/** A skill of the project (SSK-1), made through the route as the owner. */
+async function newSkill(project: string, name: string, title: string): Promise<string> {
+  const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/documents`, { kind: 'skill', name, title, description: `Use it for ${title}.`, category: 'requirements' }, { 'idempotency-key': crypto.randomUUID() })
+  expect(res.status).toBe(201)
+  return (res.body as { id: string }).id
+}
+
+/** An Ask the agent answer of `who` in the project that used these skills (AGT-3's `skill_ids`), as a turn leaves it. */
+async function answerWith(who: Person, project: string, skillIds: readonly string[]): Promise<{ chatId: string; messageId: string }> {
+  const chatId = crypto.randomUUID()
+  const messageId = crypto.randomUUID()
+  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id, title) values (${chatId}, ${A}, ${project}, ${who.userId}, 'EDT-8 chat')`
+  await w.t.admin`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, skill_ids, created_at, finished_at)
+    values (${messageId}, ${A}, ${chatId}, 'agent', 'Answered.', 'done', ${`{${skillIds.join(',')}}`}::uuid[], now(), now())`
+  return { chatId, messageId }
+}
+
+/** A thread the chat's agent started on `doc` for `who` (AGT-2's comment through the Specs tools). */
+const agentThread = (who: Person, doc: Doc, turn: { chatId: string; messageId: string } | null, body = 'Should this be a setting?') =>
+  createThread(env, { userId: who.userId, source: 'agent', sourceDetails: turn ? { agentChatId: turn.chatId, agentChatMessageId: turn.messageId } : { agentRunId: crypto.randomUUID(), model: 'deepseek-chat' } }, A, doc.id, { anchor: { type: 'document' }, body: kept(body) })
+
+const resolve = (who: Person | null, threadId: string, body?: unknown, orgId = A) => w.call(who, 'POST', `${threadPath(threadId, orgId)}/resolve`, body)
+const ratedSkills = async (threadId: string) => ((await w.t.admin`select rated_skill_ids::text[] as ids from spec_comment_threads where id = ${threadId}`) as Array<{ ids: string[] }>)[0]!.ids
+
+describe('EDT-8: rating the threads an agent started', () => {
+  test("resolving an agent's thread takes a rating with who and when and the answer's skills; a person's thread refuses one; a double click rates once; again replaces it; skip and reopen keep it", async () => {
+    const doc = await newDoc('Ratings are given here.')
+    const [s1, s2] = [await newSkill(projectId, `rate-a-${specs}`, 'Rate A'), await newSkill(projectId, `rate-b-${specs}`, 'Rate B')]
+    const turn = await answerWith(P.ana, projectId, [s1, s2])
+    const byAgent = await agentThread(P.ana, doc, turn)
+    const byPerson = (await newThread(P.ana, doc, 'A person asks')).body
+    const listed = await list(P.ana, doc)
+    expect(listed.find((t) => t.id === byAgent.id)).toMatchObject({ byAgent: true, agentRating: null, ratedBy: null, ratedByName: null, ratedAt: null })
+    expect(listed.find((t) => t.id === byPerson.id)).toMatchObject({ byAgent: false, agentRating: null })
+
+    // a person's thread takes no rating, and the refused resolve leaves it open
+    const refused = await resolve(P.ana, byPerson.id, { rating: 'up' })
+    expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([400, 'validation_failed', { field: 'rating', reason: 'not_agent_thread' }])
+    expect((await one(P.ana, doc, byPerson.id)).status).toBe('open')
+    // a rating that is none of the two, a viewer, a commenter who did not start it, signed out, another organisation
+    expect((await resolve(P.ana, byAgent.id, { rating: 'meh' })).status).toBe(400)
+    expect((await resolve(P.ana, byAgent.id, { rating: 'up', extra: 1 })).status).toBe(400)
+    expect((await resolve(P.viewer, byAgent.id, { rating: 'up' })).status).toBe(403)
+    expect((await resolve(P.chen, byAgent.id, { rating: 'up' })).status).toBe(403)
+    expect((await resolve(null, byAgent.id, { rating: 'up' })).status).toBe(401)
+    expect((await resolve(P.outsider, byAgent.id, { rating: 'up' }, B)).status).toBe(404)
+    expect((await one(P.ana, doc, byAgent.id)).agentRating).toBeNull()
+
+    // Ana, for whom the agent wrote it: useful; the answer's two skills are kept with it
+    const up = await resolve(P.ana, byAgent.id, { rating: 'up' })
+    expect(up.status).toBe(200)
+    expect(SpecCommentThread.parse(up.body)).toMatchObject({ status: 'resolved', byAgent: true, agentRating: 'up', ratedBy: P.ana.userId, ratedAt: new Date(w.clock.now).toISOString() })
+    expect((await ratedSkills(byAgent.id)).sort()).toEqual([s1, s2].sort())
+    // a double click: the same rating again changes nothing and records nothing
+    expect((await resolve(P.ana, byAgent.id, { rating: 'up' })).status).toBe(200)
+    const rated = () => activityOf(byAgent.id).then((rows) => rows.filter((r) => r.verb === 'specs.comment.resolved').map((r) => [r.actor, r.data.rating ?? null]))
+    expect(await rated()).toEqual([[P.ana.userId, 'up']])
+
+    // the editor (a moderator) finds it was not useful: the thread's one rating is now theirs
+    w.clock.now += 1000
+    const down = await resolve(P.editor, byAgent.id, { rating: 'down' })
+    expect(down.body).toMatchObject({ status: 'resolved', agentRating: 'down', ratedBy: P.editor.userId, ratedAt: new Date(w.clock.now).toISOString(), resolvedBy: P.ana.userId })
+    expect(await rated()).toEqual([
+      [P.ana.userId, 'up'],
+      [P.editor.userId, 'down'],
+    ])
+    // reopening keeps it; resolving without a rating (skip) keeps it too
+    expect((await w.call(P.ana, 'POST', `${threadPath(byAgent.id)}/reopen`)).body).toMatchObject({ status: 'open', agentRating: 'down' })
+    const skipped = await resolve(P.ana, byAgent.id)
+    expect(skipped.body).toMatchObject({ status: 'resolved', agentRating: 'down', ratedBy: P.editor.userId })
+    expect((await resolve(P.ana, byAgent.id, {})).status).toBe(200)
+    // the chat deleted and purged: the thread keeps the skills it was rated with
+    await w.t.admin`delete from spec_agent_chats where id = ${turn.chatId}`
+    expect((await ratedSkills(byAgent.id)).sort()).toEqual([s1, s2].sort())
+    // no notification to oneself; the comment text is in no activity row
+    expect((await noticesOf(byAgent.id)).map((n) => n.type)).toEqual([])
+    expect(JSON.stringify(await activityOf(byAgent.id))).not.toContain('Should this be a setting?')
+  })
+
+  test("an agent job's thread and an automation's agent run take a rating with no skill; an automation's own comment does not", async () => {
+    const doc = await newDoc('Jobs and automations comment here.')
+    const job = await agentThread(P.ana, doc, null)
+    expect((await resolve(P.ana, job.id, { rating: 'down' })).body).toMatchObject({ byAgent: true, agentRating: 'down' })
+    expect(await ratedSkills(job.id)).toEqual([])
+    const run = await createThread(env, { userId: P.ana.userId, source: 'automation', sourceDetails: { automationId: crypto.randomUUID(), automationName: 'Nightly', agentRunId: crypto.randomUUID() } }, A, doc.id, { anchor: { type: 'document' }, body: kept('An automation run of the agent asks.') })
+    expect((await resolve(P.ana, run.id, { rating: 'up' })).body).toMatchObject({ byAgent: true, agentRating: 'up' })
+    const plain = await createThread(env, { userId: P.ana.userId, source: 'automation', sourceDetails: { automationId: crypto.randomUUID(), automationName: 'Labeller' } }, A, doc.id, { anchor: { type: 'document' }, body: kept('An automation notes.') })
+    expect(plain.byAgent).toBe(false)
+    expect((await resolve(P.ana, plain.id, { rating: 'up' })).status).toBe(400)
+    const mcp = await createThread(env, { userId: P.ana.userId, source: 'mcp', sourceDetails: { clientName: 'Stub' } }, A, doc.id, { anchor: { type: 'document' }, body: kept('An MCP client asks.') })
+    expect((await resolve(P.ana, mcp.id, { rating: 'up' })).status).toBe(400)
+  })
+})
+
+describe('EDT-8: the ratings per skill and month', () => {
+  test('counts per skill of the month for Admins and Owners: two skills of one answer, a deleted skill, no skill, another month; others are refused', async () => {
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const admin = c.members.A.admin
+    const project = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const made = await createProject(tx, sctx, owner, { name: 'Ratings', key: `RT${Date.now().toString(36).slice(-4).toUpperCase()}`, description: 'EDT-8', visibility: 'private' })
+        await putMember(tx, sctx, owner, made.id, admin.userId, 'admin')
+        await putMember(tx, sctx, owner, made.id, P.editor.userId, 'editor')
+        await putMember(tx, sctx, owner, made.id, P.viewer.userId, 'viewer')
+        return made.id
+      },
+      { userId: P.owner.userId },
+    )
+    const doc = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const made = await createSpec(tx, sctx, owner, project, { name: 'Rated', type: 'feature', description: 'EDT-8', markdown: { design: '# Design\n\nRated.\n' } })
+        const d = made.documents.find((x) => x.kind === 'design') ?? made.documents[0]!
+        return { id: d.id, kind: d.kind as SpecDocumentKind }
+      },
+      { userId: P.owner.userId },
+    )
+    const [review, split, gone] = [await newSkill(project, 'review', 'Review requirements'), await newSkill(project, 'split', 'Split into work items'), await newSkill(project, 'gone-soon', 'Gone soon')]
+    const rate = async (skills: string[] | null, rating: 'up' | 'down' | null) => {
+      const t = await agentThread(P.owner, doc, skills ? await answerWith(P.owner, project, skills) : null)
+      if (rating) expect((await resolve(P.owner, t.id, { rating })).status).toBe(200)
+      return t.id
+    }
+    await rate([review, split], 'up')
+    await rate([review], 'down')
+    await rate(null, 'up')
+    await rate([gone], 'down')
+    await rate([split], null)
+    const lastMonth = await rate([split], 'up')
+    await w.t.admin`update spec_comment_threads set rated_at = rated_at - interval '40 days' where id = ${lastMonth}`
+    expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/spec-projects/${project}/skills/${gone}`)).status).toBe(204)
+    // a person thread, rated never, and a thread of another project count nowhere
+    await newThread(P.owner, doc, 'A person thread')
+
+    const now = new Date(w.clock.now)
+    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+    const path = (q = '') => `/api/v1/orgs/${A}/spec-projects/${project}/skills/ratings${q}`
+    const res = await w.call(admin, 'GET', path(`?month=${month}`))
+    expect(res.status).toBe(200)
+    expect(SkillRatings.parse(res.body)).toEqual({
+      month,
+      items: [
+        { skill: { id: review, name: 'review', title: 'Review requirements', deleted: false }, up: 1, down: 1 },
+        { skill: { id: gone, name: 'gone-soon', title: 'Gone soon', deleted: true }, up: 0, down: 1 },
+        { skill: { id: split, name: 'split', title: 'Split into work items', deleted: false }, up: 1, down: 0 },
+        { skill: null, up: 1, down: 0 },
+      ],
+      total: { up: 2, down: 2 },
+    })
+    // the current month by default; the owner too
+    expect((await w.call(P.owner, 'GET', path())).body).toEqual(res.body)
+    // the month before holds the one moved there
+    const before = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 1)
+    const prev = `${before.getUTCFullYear()}-${String(before.getUTCMonth() + 1).padStart(2, '0')}`
+    const moved = await w.t.admin`select to_char(rated_at at time zone 'UTC', 'YYYY-MM') as m from spec_comment_threads where id = ${lastMonth}` as Array<{ m: string }>
+    const other = (await w.call(admin, 'GET', path(`?month=${moved[0]!.m}`))).body as SkillRatings
+    expect(other.items).toContainEqual({ skill: { id: split, name: 'split', title: 'Split into work items', deleted: false }, up: 1, down: 0 })
+    expect(moved[0]!.m <= prev).toBe(true)
+    // a month nothing was rated in
+    expect((await w.call(admin, 'GET', path('?month=2030-01'))).body).toEqual({ month: '2030-01', items: [], total: { up: 0, down: 0 } })
+    // refused: an Editor, a Viewer, signed out, a bad month, another organisation
+    expect((await w.call(P.editor, 'GET', path())).status).toBe(403)
+    expect((await w.call(P.viewer, 'GET', path())).status).toBe(403)
+    expect((await w.call(null, 'GET', path())).status).toBe(401)
+    for (const bad of ['2026-13', '1999-01', '2026-1', 'december']) expect((await w.call(admin, 'GET', path(`?month=${bad}`))).status).toBe(400)
+    expect((await w.call(P.outsider, 'GET', path())).status).toBe(404)
+    expect((await w.call(P.outsider, 'GET', `/api/v1/orgs/${B}/spec-projects/${project}/skills/ratings`)).status).toBe(404)
   })
 })
 

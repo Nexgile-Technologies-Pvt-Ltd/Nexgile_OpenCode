@@ -95,6 +95,13 @@ export function formatDateTime(d: Date | number | string, options: FormatOptions
   return at ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).format(at) : ''
 }
 
+/** "December 2026" in the person's language, for a month `YYYY-MM` (UTC, EDT-8); empty for one that does not parse. */
+export function formatMonth(month: string, options: Pick<FormatOptions, 'locale'> = {}): string {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month)
+  if (!m) return ''
+  return dateTimeFormat(options.locale ?? activeLanguage(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)))
+}
+
 /** The largest unit a time difference reaches, from years down to minutes. */
 export const RELATIVE_UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> = [
   ['year', 365 * 86_400_000],

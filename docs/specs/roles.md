@@ -51,7 +51,7 @@ Creating a project is an organisation action: organisation owners, admins and ed
 | `repo.import` | yes | yes |  |  |  | Import specs from a connected repository (SPC-13) |
 | `members.manage` | yes | yes |  |  |  | Add, change and remove members (only an owner gives or takes the owner role) |
 | `repositories.manage` | yes | yes |  |  |  | Connect and disconnect repositories |
-| `project.manage` | yes | yes |  |  |  | Rename the project, change its key (until a work item exists), description and visibility |
+| `project.manage` | yes | yes |  |  |  | Rename the project, change its key (until a work item exists), description and visibility; read the ratings of the agent's comments per skill (EDT-8) |
 | `project.delete` | yes |  |  |  |  | Archive the project (purged 30 days later) |
 | `phase.approve` | yes | yes |  |  |  | Approve a phase; the spec's approval policy can change who may (SPC-07) |
 | `phase.reopen` | yes | yes |  |  |  | Reopen an approved phase; the same policy (SPC-07) |

@@ -36,6 +36,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { skillPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { SkillRatingsSection } from './SkillRatings'
 import { AddBuiltinSkillDialog, DeleteSkillDialog, NewSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
 import { SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, skillProblem } from './skills-model'
 
@@ -268,6 +269,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       {said !== null && (
         <p className="mt-3 text-label-sm text-foreground/70" role="status" data-skills-said="">{said}</p>
       )}
+      {projectAllows(project, 'project.manage') && <SkillRatingsSection client={client} orgId={org.orgId} projectId={project.id} />}
       {dialog?.kind === 'new' && (
         <NewSkillDialog
           {...base}

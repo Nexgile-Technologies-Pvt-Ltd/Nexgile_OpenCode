@@ -23,6 +23,17 @@ at most 200 skills: at 200 the page says so and the three buttons are off until 
 A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
 Suggesting, comments, the History tab with named versions, and the Checks tab. Its side bar adds a **Skill** tab.
 
+### Ratings of the agent's comments
+
+Below the list, project Admins and Owners see how useful people found the comments of the agent that used each skill
+(EDT-8): the thumbs given when a thread the agent started was resolved
+([comments.md](comments.md#in-a-thread)), counted per skill for one month (UTC). **Previous month** and **Next month**
+move through the months (not past the current one). A comment counts for every skill the agent's answer used; one
+from an answer without a skill, or from an agent job, counts under "Without a skill"; a skill deleted since is marked
+"(deleted)". **All rated comments** counts each comment once. The skills are taken when the comment is rated, so the
+counts stay when the chat is deleted. Editors, Commenters and Viewers don't see the section, and the API refuses them
+(403).
+
 ## Writing rules
 
 Every project has three skills of Nexgile's from the start: **Requirements writing rules**, **Design writing rules**

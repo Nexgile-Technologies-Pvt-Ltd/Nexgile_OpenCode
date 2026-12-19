@@ -7,6 +7,7 @@
  * PATCH  /api/v1/orgs/:orgId/comments/:commentId                     specs.comments.edit           the author, within 7 days
  * DELETE /api/v1/orgs/:orgId/comments/:commentId                     specs.comments.delete         the author, or specs.comment.moderate
  * POST   /api/v1/orgs/:orgId/comment-threads/:threadId/resolve       specs.comments.resolve        the thread's author, or specs.comment.moderate
+ *                                                                     (EDT-8: `{ rating: 'up' | 'down' }` on a thread an agent started)
  * POST   /api/v1/orgs/:orgId/comment-threads/:threadId/reopen        specs.comments.reopen         the thread's author, or specs.comment.moderate
  * POST   /api/v1/orgs/:orgId/comment-threads/:threadId/read          specs.comments.markRead       specs.document.read (204)
  *
@@ -27,6 +28,10 @@ export type CommentSource = (typeof COMMENT_SOURCES)[number]
 
 export const COMMENT_THREAD_STATUSES = ['open', 'resolved'] as const
 export type CommentThreadStatus = (typeof COMMENT_THREAD_STATUSES)[number]
+
+/** EDT-8: what the person who resolves a thread an agent started says of it: useful (`up`) or not (`down`). */
+export const COMMENT_AGENT_RATINGS = ['up', 'down'] as const
+export type CommentAgentRating = (typeof COMMENT_AGENT_RATINGS)[number]
 
 /** Limits of SPC-05 step 7. */
 export const COMMENT_LIMITS = {
@@ -125,6 +130,16 @@ export const SpecCommentThread = z.strictObject({
   createdByName: z.string().max(200).nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  /**
+   * EDT-8: an agent wrote its first comment (source `agent`, or `automation` for an agent run or chat turn an
+   * automation started): resolving it takes a rating.
+   */
+  byAgent: z.boolean(),
+  /** EDT-8: the rating its resolver gave (null: none, or skipped), who gave it and when; it stays when reopened. */
+  agentRating: z.enum(COMMENT_AGENT_RATINGS).nullable(),
+  ratedBy: Id.nullable(),
+  ratedByName: z.string().max(200).nullable(),
+  ratedAt: Timestamp.nullable(),
   /** Someone else wrote in it since the caller last opened it. */
   unread: z.boolean(),
   /** In the order they arrived. */
@@ -150,6 +165,13 @@ export type CreateCommentThreadBody = z.input<typeof CreateCommentThreadBody>
 /** A reply; a resolved thread is reopened only with `reopen: true`. */
 export const ReplyCommentBody = z.strictObject({ body: CommentBody, reopen: z.boolean().optional() })
 export type ReplyCommentBody = z.input<typeof ReplyCommentBody>
+
+/**
+ * EDT-8: resolving a thread an agent started may rate it (400 `validation_failed` with `details.reason`
+ * `not_agent_thread` on any other); without a rating the thread keeps the one it had.
+ */
+export const ResolveCommentThreadBody = z.strictObject({ rating: z.enum(COMMENT_AGENT_RATINGS).optional() })
+export type ResolveCommentThreadBody = z.input<typeof ResolveCommentThreadBody>
 
 export const EditCommentBody = z.strictObject({ body: CommentBody })
 export type EditCommentBody = z.input<typeof EditCommentBody>
@@ -217,6 +239,7 @@ export const SPECS_COMMENTS_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/comment-threads/:threadId/resolve',
     params: ThreadParams,
+    body: ResolveCommentThreadBody.optional(),
     response: SpecCommentThread,
     auth: 'session',
     scope: 'org',

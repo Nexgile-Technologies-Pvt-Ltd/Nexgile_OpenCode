@@ -49,6 +49,12 @@ text, and works on an approved document too.
 - **Resolve** closes the thread when it is settled; **Reopen** opens it again. The person who started the thread and
   project Admins and Owners can do both. A reply to a resolved thread keeps it resolved unless you tick **Reopen the
   thread with this reply**.
+- A thread the agent started (its first comment has the **Agent** badge, or an **Automation** badge from an agent
+  run) asks when you resolve it whether the agent's comment was useful: **👍 Useful**, **👎 Not useful** or **Skip**.
+  Each one resolves the thread; the thumbs also rate the comment, and the thread then shows "Rated useful by …" or
+  "Rated not useful by …". A thread holds one rating: resolving it again with the other thumb replaces it, and
+  reopening or skipping keeps it. Nobody is notified of a rating. Admins and Owners see the counts per skill on the
+  Skills tab ([skills.md](skills.md#ratings-of-the-agents-comments)).
 - **Copy link** copies the address of the document with the thread (`…/<document>?thread=<id>`). Anyone who can read
   the document opens it on that thread, scrolled to its text; anyone else gets the not-found page.
 - Comments are Markdown: `**bold**`, `*italic*`, `` `code` ``, lists, code blocks and links. A link opens only when its

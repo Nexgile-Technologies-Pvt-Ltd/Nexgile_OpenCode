@@ -1403,9 +1403,10 @@ export const AUDIT_ACTIONS = {
   },
   'specs.comment.resolved': {
     targetType: 'spec_comment_thread',
-    details: CommentThreadDetails,
-    description: 'A comment thread was resolved.',
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+    // EDT-8: the rating given with it, on a thread an agent started (a rating given to a resolved thread records one too)
+    details: CommentThreadDetails.extend({ rating: z.enum(['up', 'down']).optional() }),
+    description: 'A comment thread was resolved; on a thread an agent started, with the rating given (useful or not).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', rating: 'up' },
   },
   'specs.comment.reopened': {
     targetType: 'spec_comment_thread',

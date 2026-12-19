@@ -508,6 +508,8 @@ const MATRIX: Record<string, RouteCase> = {
   // SSK-3.1 built-in skills: Add built-in skill, Update and Keep mine on a fresh project, with a newer catalogue for the
   // call (the rest of their cases: src/specs/__tests__/builtin-skills.integration.ts)
   'specs.skills.builtinList': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/builtin`) },
+  // EDT-8: the ratings of the agent's threads per skill (the rest of their cases: comments.integration.ts)
+  'specs.skills.ratings': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/ratings`) },
   'specs.skills.addBuiltin': {
     action: 'spec.create',
     ok: 201,

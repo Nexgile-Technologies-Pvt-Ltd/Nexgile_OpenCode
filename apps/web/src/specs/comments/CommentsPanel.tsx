@@ -265,7 +265,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
             const comment = await client.call('specs.comments.delete', { params: { ...params, commentId } })
             store.upsert(withComment(store.get(selected.id) ?? selected, comment))
           }),
-        onResolve: () => void run(async () => store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId: selected.id } }))),
+        onResolve: (rating) => void run(async () => store.upsert(await client.call('specs.comments.resolve', { params: { ...params, threadId: selected.id }, ...(rating ? { body: { rating } } : {}) }))),
         onReopen: () => void run(async () => store.upsert(await client.call('specs.comments.reopen', { params: { ...params, threadId: selected.id } }))),
         onCopyLink: () => {
           const link = threadLink(window.location, ctx.kind, selected.id)

@@ -539,6 +539,11 @@ The base tables:
   `test_comments` hold the target `test_bug` and `spec_attachments` the target `test_bug` (files, no document).
   Everything goes with its project and organisation; a person's ids become null when the person is deleted. Expand
   only.
+- `0123_comment_agent_ratings.sql` (EDT-8) adds to `spec_comment_threads` the thumbs given when a thread an agent
+  started is resolved: `agent_rating` (`up` or `down`, null when nobody rated it), `rated_by` (set to null when the
+  person is deleted), `rated_at` and `rated_skill_ids` (`uuid[] not null default '{}'`, at most 20: the skills of the
+  agent's answer, copied when it is rated so the counts per skill outlive the chat). One check, added `not valid` and
+  then validated, keeps a rating and its time together. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

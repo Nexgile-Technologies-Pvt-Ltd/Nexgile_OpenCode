@@ -18,6 +18,11 @@
  * POST   …/spec-projects/:projectId/skills/:documentId/builtin/update     specs.skills.updateBuiltin  specs.document.edit  (Update: the shipped text as a new version)
  * POST   …/spec-projects/:projectId/skills/:documentId/builtin/keep       specs.skills.keepBuiltin    specs.document.edit  (Keep mine: no notice until a higher version)
  *
+ * EDT-8: how useful people found the comments of the agent that used each skill, for a month (UTC), from the ratings
+ * given when they resolved the threads the agent started (`specs-comments.ts`):
+ *
+ * GET    …/spec-projects/:projectId/skills/ratings?month=YYYY-MM          specs.skills.ratings        specs.project.manage (Admins and Owners)
+ *
  * A skill's `name` is its folder in a repository (`.nexgile/skills/<name>/SKILL.md`): unique among the project's
  * skills (409 `name_taken`), at most 200 skills a project (422 `limit_reached`, `skills_per_project`). Its front
  * matter holds `name`, `description` (what the agent reads to decide whether the skill fits, at most 1,024
@@ -105,6 +110,40 @@ export const KeepBuiltinSkillBody = z.strictObject({ version: z.number().int().m
 export type BuiltinSkillSummary = z.infer<typeof BuiltinSkillSummary>
 export type BuiltinSkillList = z.infer<typeof BuiltinSkillList>
 
+/** EDT-8: a month, `YYYY-MM` (UTC). */
+export const RatingMonth = z.string().regex(/^(20[2-9]\d)-(0[1-9]|1[0-2])$/)
+
+export const SkillRatingsQuery = z.strictObject({
+  /** The month to count (UTC); the current one when absent. */
+  month: RatingMonth.optional(),
+})
+
+/** EDT-8: the ratings of one skill's comments in the month; `skill` null for comments whose answer used no skill. */
+export const SkillRatingRow = z.strictObject({
+  skill: z
+    .strictObject({
+      id: Id,
+      /** Null once the skill's document is gone. */
+      name: z.string().max(64).nullable(),
+      title: z.string().max(200).nullable(),
+      deleted: z.boolean(),
+    })
+    .nullable(),
+  up: z.number().int().min(0),
+  down: z.number().int().min(0),
+})
+
+export const SkillRatings = z.strictObject({
+  month: RatingMonth,
+  /** Most rated first, then by title; the row without a skill last. A comment of an answer that used two skills counts for both. */
+  items: z.array(SkillRatingRow).max(MAX_SKILLS_PER_PROJECT * 5 + 1),
+  /** Each rated thread once. */
+  total: z.strictObject({ up: z.number().int().min(0), down: z.number().int().min(0) }),
+})
+
+export type SkillRatingRow = z.infer<typeof SkillRatingRow>
+export type SkillRatings = z.infer<typeof SkillRatings>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const SkillParams = z.strictObject({ orgId: Id, projectId: Id, documentId: Id })
 
@@ -125,6 +164,16 @@ export const SPECS_SKILLS_ROUTES = {
     params: SkillParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.ratings': defineRoute({
+    id: 'specs.skills.ratings',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/ratings',
+    params: ProjectParams,
+    query: SkillRatingsQuery,
+    response: SkillRatings,
     auth: 'session',
     scope: 'org',
   }),
