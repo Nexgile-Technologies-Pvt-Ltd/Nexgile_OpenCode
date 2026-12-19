@@ -1178,7 +1178,11 @@ the project's `.nexgile/browser.json` (the project folder from the session's wor
 (`chromium:<48 hex>`; `407` otherwise), so an agent command that finds the port gets nothing (RUN-16 adds the
 network namespace). The runner refuses first, in every mode: other schemes, ports other than 80 and 443,
 `localhost`, and loopback, private, link-local or metadata addresses typed in, except that `localhost`, `127.0.0.1`
-and `[::1]` on any port reach the workspace's dev servers in their sandboxes ("Dev servers and the browser"). Then:
+and `[::1]` on any port reach the workspace's dev servers in their sandboxes ("Dev servers and the browser"), and that
+with `NEXGILE_ENV=development` `host.docker.internal` on the stack's own ports (`DEV_HOST_PORTS`: 4100, 4101, 4110, 4111,
+4112, 4120, 4130) goes on to the gateway, which lets it out only when its development list names that `host:port`
+(TST-4.3: the fake model front serves a test's fixture web app there,
+[local-stack.md](../../docs/cloud/local-stack.md#a-test-site-the-runners-browser-reaches)). Then:
 
 | Runner | Where the browser's requests go |
 |---|---|

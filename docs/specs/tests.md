@@ -451,7 +451,9 @@ the chat** goes to the chat on the Agent page (a chat is its person's own, so no
 **Run with agent** on a test run that is In progress (TST-4) has the project's agent run its Untested executions, one
 at a time in the order of their case numbers, in the browser of the project's agent workspace, and record each result
 as you, marked **Agent**. You give the test environment's address (http or https on port 80 or 443, without a user
-name or password; its host must be on the organisation's [network access list](../cloud/organisations-and-roles.md) (Settings → Network access)), and
+name or password; on the local stack also the fake model's `host.docker.internal:4120`, which serves a test's fixture
+web app, [local-stack.md](../cloud/local-stack.md#a-test-site-the-runners-browser-reaches); its host must be on the
+organisation's [network access list](../cloud/organisations-and-roles.md) (Settings → Network access)), and
 optionally the environment of the project's `.nexgile/browser.json` whose test accounts it may use and setup notes
 (test data, what to know about the environment; at most 4,000 characters). By default it takes every Untested
 execution you may record (yours and those given to nobody; all of them for the run's owner or a project admin); you can
@@ -471,6 +473,22 @@ takes at most 100 executions and 20 USD ([limits.md](../cloud/limits.md)). **Sto
 owner or a project admin) stops the running turn within seconds; what it had not reached stays Untested, and what it
 recorded stays. A turn that fails, or a runner without its browser or the Specs tools, ends the agent run there and
 leaves that execution Untested.
+
+On the run's page (TST-4.3) **Run with agent** sits in the run's header for people who may write tests while
+`specs.tests_agent` is on. It is turned off, with the reason as its tooltip (and read out to a screen reader), while the
+run is Draft or Completed, has no name, or the agent is already running cases of this run or of another run of the
+project. Its dialog lists the Untested executions you may record, all ticked (**Tick all**, **Tick none**), and takes
+the address, the test accounts' environment and the notes; it checks them before anything is sent, and **Run N cases**
+sends one request however often it is pressed. A refused host names the host and links to Network access; a project
+whose AI connection cannot be used links to the AI settings. Then the header shows what the agent runs now ("The agent
+is running TC-2 (2 of 3)"), what it cost of the run's limit and who started it, read again every three seconds, with
+**Stop** for those who may stop it; at the end it says how it ended ("The agent ran 3 cases.", who stopped it after how
+many, or why it stopped). The table and the execution panel mark each result the agent recorded **Agent** ("by the
+agent for Eddie Editor"), and the panel's evidence plays the recording in place (**Play**; a GIF or screenshot:
+**Show**).
+
+The agent follows the project's **Run tests** skill, a built-in skill each project has a copy of
+([skills.md](skills.md#run-tests)); an edited copy is what every later turn gets.
 
 Test accounts are named by their fill names only: the agent never sees, types or writes a password, and a comment that
 looks like it holds a credential is refused. The decision on which accounts an agent run may use, and the approval of

@@ -193,6 +193,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
     config: deps.config.specsTestAgent,
     flagEnabled: (key, who) => deps.flags.isEnabled(key, who),
     env: testsEnv(deps, ctx),
+    nexgileEnv: deps.config.env,
   })
   return {
     'specs.testCases.list': {

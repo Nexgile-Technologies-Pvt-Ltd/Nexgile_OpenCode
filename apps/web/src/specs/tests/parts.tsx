@@ -78,6 +78,17 @@ export function ResultBadge({ result }: { result: TestResult }) {
   )
 }
 
+/** "Agent": a result the test agent recorded (Run with agent, TST-4), next to its result badge. */
+export function AgentMark() {
+  const { t } = useTranslation()
+  return (
+    <span className="inline-flex w-fit shrink-0 items-center rounded border border-accent/50 bg-accent/[0.06] px-1.5 text-label-sm text-foreground" title={t('specs.tests.agent.markTitle')} data-agent-mark="">
+      <span aria-hidden="true">{t('specs.tests.agent.mark')}</span>
+      <span className="sr-only">{t('specs.tests.agent.markTitle')}</span>
+    </span>
+  )
+}
+
 /** A run's progress (tested of all, with a bar) and its results with a count each. */
 export function RunCounts({ counts, compact = false }: { counts: TestResultCounts; compact?: boolean }) {
   const { t } = useTranslation()

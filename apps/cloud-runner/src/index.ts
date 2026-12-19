@@ -903,6 +903,7 @@ const portRouter = createRunnerPortRouter({ inboundSockets: () => devServerSocke
 const browserHost = await createHeadlessBrowserHost({
   configDir: cfg.configDir,
   runnerMode: cfg.mode,
+  environment: cfg.environment,
   browser: cfg.browser,
   ...(process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS !== undefined ? { allowedDomains: process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS } : {}),
   ...(secrets.browseSecret ? { browseSecret: secrets.browseSecret } : {}),

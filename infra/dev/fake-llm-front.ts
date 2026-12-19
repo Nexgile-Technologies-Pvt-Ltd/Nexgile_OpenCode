@@ -17,6 +17,13 @@
  *   addresses are accepted, so the fake model never becomes a way out of the machine. A runner
  *   cannot reach a test's own port (RUN-11 refuses it), but it reaches this one.
  *
+ * - `POST /_dev/sites` `{ "site": "site-<8 hex>", "origin": "http://127.0.0.1:<port>" }` registers a test's own web
+ *   app (TST-4.3: the fixture shop the test agent tests); from then on `/_dev/sites/<site>/<path>` is forwarded to
+ *   `<origin>/<path>` unchanged (any method, the query, headers, body), and its answer comes back as it is sent.
+ *   `/_dev/sites/<site>` without the slash redirects to it, so the app's relative links stay under it.
+ *   `DELETE /_dev/sites/<site>` removes it; `GET /_dev/sites` lists them. Loopback origins only, as for upstreams. A
+ *   runner's browser reaches this port (`host.docker.internal:4120`) in development only, through RUN-09's gateway.
+ *
  * A request for any other model gets the fixed reply, as before. Development and test only.
  */
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -27,6 +34,10 @@ import type { AddressInfo } from 'node:net'
 export const SCRIPTED_MODEL_PATTERN = /^scripted-[0-9a-f]{8}$/
 /** Most scripted upstreams kept; registering one more drops the oldest (a test that crashed before its teardown). */
 export const MAX_UPSTREAMS = 100
+/** `site-` and 8 lowercase hex digits: the ids `fixtureSite` (apps/web/e2e/specs/support/fixture-shop.ts) makes. */
+export const FIXTURE_SITE_PATTERN = /^site-[0-9a-f]{8}$/
+/** Most fixture sites kept; registering one more drops the oldest. */
+export const MAX_SITES = 100
 /** Most requests kept in the log. */
 export const MAX_LOGGED_REQUESTS = 1000
 /** Largest request body read (a chat with attachments is a few megabytes). */
@@ -67,6 +78,8 @@ export interface FakeLlmFront {
   port: number
   requests: LoggedRequest[]
   upstreams: Map<string, string>
+  /** The fixture sites: id → origin. */
+  sites: Map<string, string>
   close(): Promise<void>
 }
 
@@ -91,6 +104,45 @@ export function upstreamProblem(input: unknown, own: { port: number }): string |
   const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80))
   if (port === own.port) return 'baseUrl is the fake model itself'
   return null
+}
+
+/** Why a site's registration is refused, or null when `{ site, origin }` is acceptable. */
+export function siteProblem(input: unknown, own: { port: number }): string | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 'send { "site": "site-<8 hex>", "origin": "http://127.0.0.1:<port>" }'
+  const extra = Object.keys(input).filter(k => k !== 'site' && k !== 'origin')
+  if (extra.length > 0) return `unknown field ${JSON.stringify(extra[0]).slice(0, 40)}`
+  const { site, origin } = input as { site?: unknown; origin?: unknown }
+  if (typeof site !== 'string' || !FIXTURE_SITE_PATTERN.test(site)) return 'site must be "site-" and 8 lowercase hex digits'
+  if (typeof origin !== 'string' || origin.length > 200) return 'origin must be an http address'
+  let url: URL
+  try {
+    url = new URL(origin)
+  } catch {
+    return 'origin is not an address'
+  }
+  if (url.protocol !== 'http:') return 'origin must start with http:'
+  if (url.username || url.password) return 'origin must not hold a user name or password'
+  if (url.hash || url.search || (url.pathname !== '/' && url.pathname !== '')) return 'origin must be a scheme, host and port only'
+  if (!LOOPBACK_HOSTS.has(url.hostname)) return `origin must be on this machine (127.0.0.1, localhost or [::1]), not ${url.hostname.slice(0, 80)}`
+  if (Number(url.port || 80) === own.port) return 'origin is the fake model itself'
+  return null
+}
+
+/** A site's request: `/_dev/sites/site-0123abcd/cart?x=1` is `{ site, rest: '/cart?x=1' }`; without the slash after the site, `rest` is null. */
+export function siteRequest(url: string): { site: string; rest: string | null } | null {
+  const match = /^\/_dev\/sites\/([^/?#]+)(\/[^#]*|\?[^#]*)?$/.exec(url)
+  if (!match) return null
+  const tail = match[2] ?? ''
+  return { site: decodeURIComponent(match[1]!), rest: tail.startsWith('/') ? tail : null }
+}
+
+/** A site's address for `rest` (`/cart?x=1`): always on its own origin, whatever the path (`//other.host/` stays a path). */
+export function siteTarget(origin: string, rest: string): URL {
+  const target = new URL(origin)
+  const at = rest.indexOf('?')
+  target.pathname = at === -1 ? rest : rest.slice(0, at)
+  target.search = at === -1 ? '' : rest.slice(at)
+  return target
 }
 
 /** The upstream address for an incoming path: `/v1/chat/completions` on `http://h:p/v1` is `http://h:p/v1/chat/completions`. */
@@ -196,6 +248,7 @@ function forward(req: IncomingMessage, res: ServerResponse, bytes: Buffer, targe
 export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<FakeLlmFront> {
   const requests: LoggedRequest[] = []
   const upstreams = new Map<string, string>()
+  const sites = new Map<string, string>()
   const maxLogged = options.maxLoggedRequests ?? MAX_LOGGED_REQUESTS
   const log = options.log ?? (() => {})
   let seq = 0
@@ -268,6 +321,51 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
       res.writeHead(204).end()
       return
     }
+    if (path === '/_dev/sites') {
+      if (method === 'GET') return json(res, 200, { sites: [...sites].map(([site, origin]) => ({ site, origin })) })
+      if (method !== 'POST') {
+        res.writeHead(405, { allow: 'GET, POST' }).end()
+        return
+      }
+      let input: unknown
+      try {
+        input = JSON.parse(bytes.toString('utf8'))
+      } catch {
+        return openAiError(res, 400, 'the body is not JSON')
+      }
+      const problem = siteProblem(input, { port: ownPort })
+      if (problem) return openAiError(res, 400, problem)
+      const { site, origin } = input as { site: string; origin: string }
+      const clean = new URL(origin).origin
+      sites.delete(site)
+      sites.set(site, clean)
+      while (sites.size > MAX_SITES) {
+        const oldest = sites.keys().next().value as string
+        sites.delete(oldest)
+        log(`[fake-llm] dropped fixture site ${oldest}: more than ${MAX_SITES}`)
+      }
+      log(`[fake-llm] fixture site ${site} -> ${clean}`)
+      return json(res, 201, { site, origin: clean })
+    }
+    const siteCall = path.startsWith('/_dev/sites/') ? siteRequest(url) : null
+    if (siteCall) {
+      const origin = sites.get(siteCall.site)
+      if (siteCall.rest === null) {
+        if (method === 'DELETE') {
+          if (!sites.delete(siteCall.site)) return openAiError(res, 404, `no fixture site ${siteCall.site.slice(0, 40)}`, 'not_found')
+          log(`[fake-llm] removed fixture site ${siteCall.site}`)
+          res.writeHead(204).end()
+          return
+        }
+        if (!origin) return openAiError(res, 404, `no fixture site ${siteCall.site.slice(0, 40)}`, 'not_found')
+        const query = url.includes('?') ? url.slice(url.indexOf('?')) : ''
+        res.writeHead(308, { location: `/_dev/sites/${encodeURIComponent(siteCall.site)}/${query}`, 'content-length': '0' }).end()
+        return
+      }
+      if (!origin) return openAiError(res, 404, `no fixture site ${siteCall.site.slice(0, 40)}`, 'not_found')
+      log(`[fake-llm] fixture site ${siteCall.site}: ${method} ${(siteCall.rest.split('?')[0] ?? '').slice(0, 120)}`)
+      return forward(req, res, bytes, siteTarget(origin, siteCall.rest), `fixture site ${siteCall.site} at ${origin}`, 30_000)
+    }
     if (path.startsWith('/_dev/')) return openAiError(res, 404, 'not found', 'not_found')
 
     const body = parseBody(bytes, String(req.headers['content-type'] ?? ''))
@@ -322,6 +420,7 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
     port: ownPort,
     requests,
     upstreams,
+    sites,
     close: () => new Promise<void>((resolve) => {
       server.closeAllConnections()
       server.close(() => resolve())

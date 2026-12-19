@@ -213,7 +213,7 @@ export async function readExecution(tx: OrgTx, id: string, opts: { forUpdate?: b
   return rows[0] ?? null
 }
 
-export function executionSummaryJson(row: Omit<ExecutionRow, 'casePreconditions' | 'caseSteps' | 'runName' | 'runStatus' | 'runOwnerId' | 'recordedBy' | 'recordedByName' | 'recordedSource' | 'createdAt'>): TestExecutionSummary {
+export function executionSummaryJson(row: Omit<ExecutionRow, 'casePreconditions' | 'caseSteps' | 'runName' | 'runStatus' | 'runOwnerId' | 'recordedBy' | 'recordedByName' | 'createdAt'>): TestExecutionSummary {
   return {
     id: row.id,
     runId: row.runId,
@@ -225,6 +225,7 @@ export function executionSummaryJson(row: Omit<ExecutionRow, 'casePreconditions'
     tester: person(row.testerId, row.testerName),
     result: row.result,
     hasComment: row.comment.length > 0,
+    recordedSource: row.recordedSource,
     startedAt: isoOrNull(row.startedAt),
     finishedAt: isoOrNull(row.finishedAt),
     version: row.version,
@@ -240,7 +241,6 @@ export function executionJson(row: ExecutionRow): TestExecution {
     caseSteps: row.caseSteps.map((s) => ({ action: s.action, expected: s.expected })),
     comment: row.comment,
     recordedBy: person(row.recordedBy, row.recordedByName),
-    recordedSource: row.recordedSource,
   }
 }
 

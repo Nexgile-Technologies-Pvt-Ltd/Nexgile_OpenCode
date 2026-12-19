@@ -12759,6 +12759,22 @@
                         "hasComment": {
                           "type": "boolean"
                         },
+                        "recordedSource": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "agent",
+                                "mcp",
+                                "api"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "startedAt": {
                           "anyOf": [
                             {
@@ -12862,22 +12878,6 @@
                               "type": "null"
                             }
                           ]
-                        },
-                        "recordedSource": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "person",
-                                "agent",
-                                "mcp",
-                                "api"
-                              ]
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
                         }
                       },
                       "required": [
@@ -12891,6 +12891,7 @@
                         "tester",
                         "result",
                         "hasComment",
+                        "recordedSource",
                         "startedAt",
                         "finishedAt",
                         "version",
@@ -12899,8 +12900,7 @@
                         "casePreconditions",
                         "caseSteps",
                         "comment",
-                        "recordedBy",
-                        "recordedSource"
+                        "recordedBy"
                       ],
                       "additionalProperties": false
                     },
@@ -13110,6 +13110,22 @@
                         "hasComment": {
                           "type": "boolean"
                         },
+                        "recordedSource": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "agent",
+                                "mcp",
+                                "api"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "startedAt": {
                           "anyOf": [
                             {
@@ -13213,22 +13229,6 @@
                               "type": "null"
                             }
                           ]
-                        },
-                        "recordedSource": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "person",
-                                "agent",
-                                "mcp",
-                                "api"
-                              ]
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
                         }
                       },
                       "required": [
@@ -13242,6 +13242,7 @@
                         "tester",
                         "result",
                         "hasComment",
+                        "recordedSource",
                         "startedAt",
                         "finishedAt",
                         "version",
@@ -13250,8 +13251,7 @@
                         "casePreconditions",
                         "caseSteps",
                         "comment",
-                        "recordedBy",
-                        "recordedSource"
+                        "recordedBy"
                       ],
                       "additionalProperties": false
                     },
@@ -16242,6 +16242,22 @@
                           "hasComment": {
                             "type": "boolean"
                           },
+                          "recordedSource": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "person",
+                                  "agent",
+                                  "mcp",
+                                  "api"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "startedAt": {
                             "anyOf": [
                               {
@@ -16283,6 +16299,7 @@
                           "tester",
                           "result",
                           "hasComment",
+                          "recordedSource",
                           "startedAt",
                           "finishedAt",
                           "version"

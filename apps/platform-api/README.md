@@ -2695,8 +2695,9 @@ records only its own execution, with source `agent`.
 | `POST /test-runs/:runId/agent-run/stop` | `specs.testRuns.agentRunStop` | `tests.write`, and the starter, the owner or `tests.manage` |
 
 Refusals: 409 `run_not_in_progress`, 422 `invalid_agent_run` (`details.field` and `rule`: the address must be http or
-https on port 80 or 443 with no user name or password; the executions Untested ones of the run the person may
-record), 422 `host_not_allowed` (`details.host`, `details.settingsPath`), 409 `agent_not_ready`, 409 `agent_run_active`.
+https on port 80 or 443 with no user name or password, or in development a `host:port` of the stack's own list,
+`host.docker.internal:4120`, where the fake model front serves a test's fixture web app; the executions Untested ones
+of the run the person may record), 422 `host_not_allowed` (`details.host`, `details.settingsPath`), 409 `agent_not_ready`, 409 `agent_run_active`.
 The worker's job `tests.agent_run.execution` runs one turn and waits for its result in the process
 (`specs:testExecutionFinished`; the agent run read every 2 s for Stop, the kill switch every 10 s), stores the turn's
 evidence as `test_execution` attachments, records Blocked a turn that ended without a result (time limit, cost limit,

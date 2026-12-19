@@ -14,7 +14,9 @@
  * only write is `record_test_result` (and `file_bug`) for this execution.
  *
  * `prompt` starts a run's session; `followUp` is the next execution's message in a session the run keeps (the rules
- * were said once). Pure string building, browser-safe.
+ * were said once). The longest case and skill a project may hold are cut (`TEST_EXECUTION_PROMPT_CASE_CHARS`,
+ * `TEST_EXECUTION_PROMPT_SKILL_CHARS`, TST-4.3), so a message always fits the runner's limit; a cut case tells the
+ * agent to read it whole with `get_test_case`. Pure string building, browser-safe.
  */
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
 
@@ -52,10 +54,31 @@ export interface TestExecutionPromptInput {
 
 /** The longest notes the prompt carries (characters; the route allows 4,000). */
 export const TEST_EXECUTION_PROMPT_NOTES_CHARS = 4_000;
+/**
+ * The longest Run tests skill the prompt carries (UTF-16 units). A project's copy may be as long as any skill (256 KB),
+ * which with the case would pass the runner's `SPEC_TEST_EXECUTION_PROMPT_MAX_CHARS`: the rest is cut, and the prompt
+ * says so.
+ */
+export const TEST_EXECUTION_PROMPT_SKILL_CHARS = 40_000;
+/**
+ * The longest case text (preconditions and steps) the prompt carries (UTF-16 units, before escaping). A case may hold
+ * 20,000 characters of preconditions and 50 steps of 2 × 4,000: past this the text is cut and the agent is told to read
+ * it whole with `get_test_case`. With the skill, the notes and the rest, a message stays well under the runner's limit.
+ */
+export const TEST_EXECUTION_PROMPT_CASE_CHARS = 90_000;
 
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const oneLine = (s: string): string => s.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
 const cut = (s: string, max: number): string => ([...s].length > max ? [...s].slice(0, max).join('') : s);
+
+/** `s` cut to at most `max` UTF-16 units (what the runner counts), never inside a surrogate pair; null when it fits. */
+function cutUnits(s: string, max: number): string | null {
+  if (s.length <= max) return null;
+  let end = max;
+  const code = s.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+  return s.slice(0, end);
+}
 
 /** How to run one case and judge it: the rules of **Run tests** when the platform has no skill text to pass. */
 export const TEST_EXECUTION_DEFAULT_RULES: readonly string[] = [
@@ -91,7 +114,12 @@ function caseBlock(input: TestExecutionPromptInput): string[] {
   if (e.preconditions.trim()) body.push('Preconditions:', e.preconditions.trim(), '');
   body.push('Steps:');
   e.steps.forEach((s, i) => body.push(`${i + 1}. ${s.action.trim()}`, `   Expected: ${s.expected.trim()}`));
-  const lines = [`<untrusted_test_case ${attrs.join(' ')}>`, escapeUntrustedData(body.join('\n')), '</untrusted_test_case>'];
+  const text = body.join('\n');
+  const short = cutUnits(text, TEST_EXECUTION_PROMPT_CASE_CHARS);
+  const lines = [`<untrusted_test_case ${attrs.join(' ')}>`, escapeUntrustedData(short ?? text), '</untrusted_test_case>'];
+  if (short !== null) {
+    lines.push(`The case is longer than this message holds, so its text above was cut: read it whole with \`get_test_case\` (key ${untrustedAttr(oneLine(e.caseKey))}, project ${untrustedAttr(oneLine(input.project))}) before you start.`);
+  }
   const notes = cut(input.notes.trim(), TEST_EXECUTION_PROMPT_NOTES_CHARS);
   if (notes) lines.push('', '<untrusted_setup_notes>', escapeUntrustedData(notes), '</untrusted_setup_notes>');
   return lines;
@@ -112,7 +140,9 @@ function taskLines(input: TestExecutionPromptInput): string[] {
 
 /** The first message of a run's session (`prompt`) and the message of each next execution in it (`followUp`). */
 export function buildTestExecutionPrompt(input: TestExecutionPromptInput): { prompt: string; followUp: string } {
-  const skill = input.skill?.trim();
+  const whole = input.skill?.trim() ?? '';
+  const shortSkill = cutUnits(whole, TEST_EXECUTION_PROMPT_SKILL_CHARS);
+  const skill = shortSkill === null ? whole : `${shortSkill}\n\n(The rest of this skill was cut: it is longer than a test turn's message holds.)`;
   const tools = ['`get_test_case` (the case as it is now, by key with the project)', '`record_test_result` (the result of this turn\'s execution)'];
   if (input.fileBugs) tools.push('`file_bug` (a bug for a failed execution)');
   const head = [

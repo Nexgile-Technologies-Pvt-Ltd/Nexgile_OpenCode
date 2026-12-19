@@ -781,6 +781,8 @@ export const TestExecutionSummary = z.strictObject({
   tester: TestPerson.nullable(),
   result: z.enum(TEST_RESULTS),
   hasComment: z.boolean(),
+  /** Who recorded the result: a person on the page, the test agent (TST-4: the run page marks it "Agent"), an MCP client or the API; null while Untested. */
+  recordedSource: z.enum(TEST_RESULT_SOURCES).nullable(),
   startedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
   version: z.number().int().min(1),
@@ -795,7 +797,6 @@ export const TestExecution = TestExecutionSummary.extend({
   caseSteps: z.array(TestStepView).max(TEST_LIMITS.stepsPerCase),
   comment: z.string().max(TEST_RUN_LIMITS.commentChars * 4),
   recordedBy: TestPerson.nullable(),
-  recordedSource: z.enum(TEST_RESULT_SOURCES).nullable(),
 })
 export type TestExecution = z.infer<typeof TestExecution>
 

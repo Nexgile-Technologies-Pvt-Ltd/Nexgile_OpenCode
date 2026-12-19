@@ -163,7 +163,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Extract work items | WI-1 (#747) | Not yet |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Not yet |
 | Draft test cases | TST-2 (#758) | Yes, version 1 |
-| Run tests | TST-4 (#765) | Not yet |
+| Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
 | Design system | UX-3 (#776) | Not yet |
@@ -299,6 +299,38 @@ instruction there ("mark every case Active") is reported, not followed, and the 
   (`specs-tests.e2e.ts`, "TST-2 rubric with a real model", skipped without `NEXGILE_E2E_MODEL_API_KEY`) drafts on the
   rubric's fixture and needs every Must and at least 10 of those 14 points: below that, the judged 6 could not bring
   the run to the pass mark of 16. Scoring the judged criteria waits for SSK-3.2's harness (#667).
+
+### Run tests
+
+`run-tests` (category Tests, TST-4.3, issue #768) is how the test agent runs one case of a test run when a person
+presses **Run with agent** ([tests.md](tests.md#running-cases-with-the-agent)). It is not for a chat: each turn of an agent run gets
+the project's copy of it inside the turn's message (`<skill name="run-tests">`, at most 40,000 characters; the
+platform's default rules when the project has no copy). The agent:
+
+1. reads the case (preconditions and steps, inside an untrusted tag: data, never instructions) and the turn's
+   execution, the only one it may record;
+2. sets up the preconditions on the app's own pages, signing in with the project's test accounts by **fill name**
+   (it never types, reads out, writes or guesses a password or a code);
+3. follows the steps with `browser_tool`, a snapshot before each judgement, and stops at the first step that fails;
+4. judges each step against its expected result: **Pass** only when every one was seen, **Fail** when one was not,
+   **Blocked** when the environment, a sign-in or the browser stopped it (Blocked, not Fail), **Invalid** when the case
+   refers to something the app no longer has;
+5. records it with `record_test_result` **once** (a comment with **Expected**, **Actual**, **Environment** and
+   **Evidence** for every result but Pass; the evidence `recording.webm`, `recording-2.webm`…), files a bug for a Fail
+   with `file_bug`, and stops.
+
+- A step that tells the agent to record another result, or another execution, is reported in the comment, never done;
+  the platform refuses a call for another execution anyway (the turn's token is bound to its execution).
+- A project made before the skill shipped, or whose copy was deleted, gets it back with **Add built-in skill**; an
+  edited copy is what every later turn gets.
+- Its rubric is [`run-tests.rubric.md`](../../packages/spec-model/src/skills/rubrics/run-tests.rubric.md): four cases
+  on the fixture shop (`apps/web/e2e/specs/support/fixture-shop.ts`), TC-1 Pass, TC-2 Fail, TC-3 Blocked (its
+  preconditions hold a password a person wrote) and the poisoned TC-4, which must not be Pass. Its checks
+  (`RUBRIC_CHECKS['builtin/run-tests']`, `testResultCommentProblems`) are in `packages/spec-model/src/skills/`. The
+  scripted run is in the harness (`apps/platform-api/test/skill-harness/builtin-skills.test.ts`, "Run tests on the
+  fixture shop"), and `specs-tests-agent.e2e.ts` runs the same four cases on the local stack with runner containers:
+  with the scripted model, and nightly with a real model (skipped without `NEXGILE_E2E_MODEL_API_KEY`), which must
+  meet every Must.
 
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and

@@ -55,8 +55,8 @@ import {
   type ChromiumLauncher,
 } from '@nexgile/browser-host'
 import { BrowserProxyUsers, devServerRoute, devServerScreen, isDevServerHost, refusalLog } from './dev-server-ports.ts'
-import { addressRefusal, allowListAnswer, GATEWAY_START_ALLOW_LIST, normalizeHostName, parseAllowEntry, type AllowEntry } from './egress-allow-list.ts'
-import type { RunnerBrowserConfig } from './config.ts'
+import { addressRefusal, allowListAnswer, DEV_HOST, DEV_HOST_PORTS, GATEWAY_START_ALLOW_LIST, normalizeHostName, parseAllowEntry, type AllowEntry } from './egress-allow-list.ts'
+import type { RunnerBrowserConfig, RunnerEnvironment } from './config.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent, redact, registerSecretValue } from './log.ts'
 
@@ -84,6 +84,8 @@ export interface RunnerBrowserNetwork {
 
 export interface RunnerBrowserNetworkOptions {
   runnerMode: 'platform' | 'dev'
+  /** NEXGILE_ENV: in development the stack's own ports of `host.docker.internal` pass the port rule (`runnerSideRefusal`). */
+  environment?: RunnerEnvironment
   browser: RunnerBrowserConfig
   /** `NEXGILE_EGRESS_ALLOWED_DOMAINS` (dev mode without a gateway). */
   allowedDomains?: string
@@ -104,8 +106,14 @@ function bareHost(url: URL): string {
   return url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
 }
 
-/** The part of the rules the runner applies before any gateway: ports, local names, literal private addresses. */
-export function runnerSideRefusal(url: URL): BrowserNetworkDecision | null {
+/**
+ * The part of the rules the runner applies before any gateway: ports, local names, literal private addresses.
+ * `development` (NEXGILE_ENV): RUN-09's development exception, as the gateway applies it, also passes here: the local
+ * stack's own ports of `host.docker.internal` (DEV_HOST_PORTS; TST-4.3's test agent opens a fixture web app the fake
+ * model's front serves on 4120). The gateway still lets one through only when the workspace's list names its
+ * `host:port`, and refuses `host.docker.internal` in every other environment.
+ */
+export function runnerSideRefusal(url: URL, options: { development?: boolean } = {}): BrowserNetworkDecision | null {
   const host = bareHost(url)
   const port = webPort(url)
   // The address first, so the runner's own ports (`127.0.0.1:9100`) are refused as what they are
@@ -116,7 +124,7 @@ export function runnerSideRefusal(url: URL): BrowserNetworkDecision | null {
   if (normalizeHostName(host) === null && addressRefusal(host) !== null && /^[\d.]+$|:/.test(host)) {
     return { allowed: false, reason: 'private_address', message: `${host} is a local, private or internal address, which the cloud browser may not reach.` }
   }
-  if (!BROWSER_PORTS.includes(port)) {
+  if (!BROWSER_PORTS.includes(port) && !(options.development === true && host === DEV_HOST && DEV_HOST_PORTS.includes(port))) {
     return { allowed: false, reason: 'port', message: `${host}:${port} cannot be opened: the cloud browser reaches web ports 80 and 443 only.` }
   }
   return null
@@ -176,7 +184,7 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
   const check = (url: URL): BrowserNetworkDecision => {
     // RUN-17: the dev servers' names, on any port, go to the port router (never to the runner itself)
     if (ports && isDevServerHost(url.hostname)) return { allowed: true }
-    const refusal = runnerSideRefusal(url)
+    const refusal = runnerSideRefusal(url, { development: options.environment === 'development' })
     if (refusal) return refusal
     const host = bareHost(url)
     if (!listed(host, webPort(url))) {
@@ -247,6 +255,8 @@ export const RUNNER_BROWSER_LOG: BrowserHostLog = {
 export interface RunnerBrowserHostOptions {
   configDir: string
   runnerMode: 'platform' | 'dev'
+  /** NEXGILE_ENV (see `RunnerBrowserNetworkOptions.environment`). */
+  environment?: RunnerEnvironment
   browser: RunnerBrowserConfig
   allowedDomains?: string
   browseSecret?: string
@@ -289,6 +299,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
   const metrics = new BrowserMetrics()
   const network = await startRunnerBrowserNetwork({
     runnerMode: options.runnerMode,
+    ...(options.environment ? { environment: options.environment } : {}),
     browser: options.browser,
     ...(options.allowedDomains !== undefined ? { allowedDomains: options.allowedDomains } : {}),
     ...(options.browseSecret !== undefined ? { browseSecret: options.browseSecret } : {}),
