@@ -134,6 +134,27 @@ describe('Git Data routes', () => {
     expect((await api('/git/refs/heads/no-such-branch', { method: 'PATCH', body: { sha: aside } })).status).toBe(422)
   })
 
+  it('a tree of many new files keeps each one\'s text as given, in its place among blobs by sha and removals', async () => {
+    const main = (await api('/branches/main')).body.commit
+    const blob = await api('/git/blobs', { method: 'POST', body: { content: 'by sha\n' } })
+    const tree: Array<Record<string, unknown>> = []
+    const texts: Record<string, string> = { 'odd/crlf.txt': 'one\r\ntwo\r\n', 'odd/empty.txt': '', 'odd/unicode.md': 'Größe — 価格\n', 'odd/no-newline.txt': 'end' }
+    for (let i = 0; i < 600; i++) {
+      texts[`many/f${i}.ts`] = `export const n = ${i}\n`
+      if (i % 100 === 0) tree.push({ path: `many/by-sha-${i}.txt`, mode: '100644', type: 'blob', sha: blob.body.sha })
+    }
+    for (const [path, content] of Object.entries(texts)) tree.push({ path, mode: path === 'odd/no-newline.txt' ? '100755' : '100644', type: 'blob', content })
+    tree.push({ path: 'README.md', mode: '100644', type: 'blob', sha: null })
+    const made = await api('/git/trees', { method: 'POST', body: { base_tree: main.commit.tree.sha, tree } })
+    expect(made.status).toBe(201)
+    const commit = await api('/git/commits', { method: 'POST', body: { message: 'many', tree: made.body.sha, parents: [main.sha] } })
+    const cwd = gh.state.gitDir(REPO)
+    for (const [path, content] of Object.entries(texts)) expect([path, git(['cat-file', 'blob', `${commit.body.sha}:${path}`], { cwd }).stdout]).toEqual([path, content])
+    expect(git(['cat-file', 'blob', `${commit.body.sha}:many/by-sha-300.txt`], { cwd }).stdout).toBe('by sha\n')
+    expect(git(['ls-tree', commit.body.sha, 'odd/no-newline.txt'], { cwd }).stdout).toStartWith('100755 blob ')
+    expect(fileAt(commit.body.sha, 'README.md').code).not.toBe(0)
+  })
+
   it('refuses unsafe paths, unknown objects and writes without contents write', async () => {
     const main = (await api('/branches/main')).body.commit
     for (const path of ['../outside.md', '.git/config', 'a//b.md', '/abs.md'])

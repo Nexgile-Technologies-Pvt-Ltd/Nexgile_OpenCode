@@ -18,7 +18,7 @@
  * Reads need read access to the repository, writes `contents: write`.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitEnv, isAncestor, revParse } from './repos.ts'
@@ -209,25 +209,35 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const base = typeof b0.base_tree === 'string' ? b0.base_tree : null
     if (base !== null && typeOf(dir, base) !== 'tree') return invalid('base_tree is not a valid tree oid')
     // `update-index --index-info` (mode 0 removes a path) works without a work tree, as a bare repository has none
-    const lines: string[] = []
-    for (const e of entries) {
-      if (pathProblem(e.path)) return invalid('Invalid tree info', [{ resource: 'Tree', field: 'path', code: 'invalid' }])
-      const path = e.path as string
-      if (e.sha === null) {
-        lines.push(`0 ${'0'.repeat(40)}\t${path}`)
-        continue
-      }
-      const mode = String(e.mode ?? '')
-      if (!MODES.has(mode) || (e.type !== 'blob' && e.type !== 'commit')) return invalid('Invalid tree info', [{ resource: 'Tree', field: 'mode', code: 'invalid' }])
-      let sha: string
-      if (typeof e.content === 'string') sha = ok(dir, ['hash-object', '-w', '--stdin'], { input: Buffer.from(e.content, 'utf8') })
-      else if (typeof e.sha === 'string' && (e.type === 'commit' ? SHA.test(e.sha) : typeOf(dir, e.sha) === 'blob')) sha = e.sha
-      else return invalid('Invalid tree info', [{ resource: 'Tree', field: 'sha', code: 'invalid' }])
-      lines.push(`${mode} ${sha}\t${path}`)
-    }
     const work = mkdtempSync(join(tmpdir(), 'fake-github-index-'))
     const env = { GIT_INDEX_FILE: join(work, 'index') }
     try {
+      const lines: string[] = []
+      // the new files' text: written as blobs with one git call after the loop (a call for each took minutes for 20,000)
+      const contents: Array<{ at: number; mode: string; path: string; file: string }> = []
+      for (const e of entries) {
+        if (pathProblem(e.path)) return invalid('Invalid tree info', [{ resource: 'Tree', field: 'path', code: 'invalid' }])
+        const path = e.path as string
+        if (e.sha === null) {
+          lines.push(`0 ${'0'.repeat(40)}\t${path}`)
+          continue
+        }
+        const mode = String(e.mode ?? '')
+        if (!MODES.has(mode) || (e.type !== 'blob' && e.type !== 'commit')) return invalid('Invalid tree info', [{ resource: 'Tree', field: 'mode', code: 'invalid' }])
+        if (typeof e.content === 'string') {
+          const file = join(work, `blob-${contents.length}`)
+          writeFileSync(file, e.content, 'utf8')
+          contents.push({ at: lines.length, mode, path, file })
+          lines.push('')
+        } else if (typeof e.sha === 'string' && (e.type === 'commit' ? SHA.test(e.sha) : typeOf(dir, e.sha) === 'blob')) lines.push(`${mode} ${e.sha}\t${path}`)
+        else return invalid('Invalid tree info', [{ resource: 'Tree', field: 'sha', code: 'invalid' }])
+      }
+      if (contents.length > 0) {
+        // `--no-filters`: the bytes as given, as `hash-object --stdin` writes them; one sha a line, in the paths' order
+        const shas = ok(dir, ['hash-object', '-w', '--no-filters', '--stdin-paths'], { input: contents.map((c) => `${c.file}\n`).join('') }).split('\n')
+        if (shas.length !== contents.length) throw new Error(`git hash-object wrote ${shas.length} blobs of ${contents.length}`)
+        contents.forEach((c, i) => (lines[c.at] = `${c.mode} ${shas[i]}\t${c.path}`))
+      }
       ok(dir, base ? ['read-tree', base] : ['read-tree', '--empty'], { env })
       if (lines.length > 0) ok(dir, ['update-index', '-z', '--index-info'], { env, input: lines.map((l) => `${l}\0`).join('') })
       const written = gitBytes(dir, ['write-tree'], { env })
