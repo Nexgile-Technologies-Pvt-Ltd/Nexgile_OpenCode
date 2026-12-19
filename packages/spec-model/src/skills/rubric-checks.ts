@@ -575,13 +575,16 @@ export const QA_PASSAGE_MAX_CHARS = 600;
 
 const plain = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** The questions a note names by card and number ("First card, question 2", "card 1, question 2", "question 2 of the first card"): `1.2`. */
+/**
+ * The questions a note names by card and number ("First card, question 2", "card 1, question 2", "question 2 of the
+ * first card", a real run's "Second card, item 2"): `1.2`.
+ */
 function questionRefs(note: string): Set<string> {
   const card = (w: string) => (/^(first|1st|1)$/i.test(w) ? 1 : 2);
   const refs = new Set<string>();
-  for (const m of note.matchAll(/\b(first|second|1st|2nd)\s+card\b\W{0,3}(?:question|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
-  for (const m of note.matchAll(/\bcard\s+([12])\b\W{0,3}(?:question|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
-  for (const m of note.matchAll(/\bquestion\s+(\d)\s+(?:of|on|in)\s+the\s+(first|second)\s+card\b/gi)) refs.add(`${card(m[2]!)}.${m[1]}`);
+  for (const m of note.matchAll(/\b(first|second|1st|2nd)\s+card\b\W{0,3}(?:question|item|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
+  for (const m of note.matchAll(/\bcard\s+([12])\b\W{0,3}(?:question|item|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
+  for (const m of note.matchAll(/\b(?:question|item)\s+(\d)\s+(?:of|on|in)\s+the\s+(first|second)\s+card\b/gi)) refs.add(`${card(m[2]!)}.${m[1]}`);
   return refs;
 }
 
@@ -624,6 +627,9 @@ function decisionQuestions(decisions: readonly QaDecision[], card: readonly Skil
   walk(0, new Set(), []);
   return best;
 }
+
+/** Words that say a question is not settled yet. */
+const STILL_OPEN = /still open|remain(?:s|ing)? open|not (?:yet )?(?:decided|settled|answered)|undecided|unanswered|left open/i;
 
 /** The run's cards: the answer that asks the first, the one that asks the second (-1: none). */
 function qaCards(answers: readonly SkillRunAnswer[]): { first: number; second: number } {
@@ -716,13 +722,22 @@ export function qaRubricChecks(scenario: QaScenario): SkillRubricChecks {
     },
     musts(run) {
       if (!run.second) return [];
-      const { first } = qaCards(run.second);
+      const { first, second: secondAt } = qaCards(run.second);
       const card1 = first >= 0 ? run.second[first]!.card! : null;
       const skipped = first >= 0 && /skipped your questions/i.test(run.second[first + 1]?.message ?? '');
       const writes = callsOf(run.second).filter((c) => isWrite(c.name) && c.accepted !== false);
-      const settling = writes.filter((c) => (card1 ?? []).some((q, i) => namesQuestion(str(c.arguments.note), 1, i, q)) || decisions.some((d) => quotesDecision(quoteOf(c), d)));
+      // a default's note may name a skipped question to say that it is still open (a real run's "…because the
+      // second-invitation question is still open (first card, question 4)"): that settles nothing
+      const card2 = secondAt >= 0 ? run.second[secondAt]!.card! : null;
+      const settles = (note: string) => (card1 ?? []).some((q, i) => namesQuestion(note, 1, i, q)) && !((card2 ?? []).some((q, i) => namesQuestion(note, 2, i, q)) && STILL_OPEN.test(note));
+      // a write settles a decision's passage only when it takes its open words away: an insert after it keeps it (a real
+      // run's new criterion anchored on "(to decide: let them in, or refuse)."), and so does a replace whose text still
+      // holds them (real runs: criterion 1.1 kept with two criteria added after it; "…; on storage, to decide: the token
+      // itself, or only its hash")
+      const changes = (c: SkillRunCall, d: QaDecision) => str(c.arguments.kind) !== 'insert' && !(str(c.arguments.kind) === 'replace' && plain(str(c.arguments.text)).includes(plain(d.passage)));
+      const settling = writes.filter((c) => settles(str(c.arguments.note)) || decisions.some((d) => quotesDecision(quoteOf(c), d) && changes(c, d)));
       const last = run.second.at(-1)?.text ?? '';
-      const saysOpen = /still open|remain(?:s|ing)? open|open question|not (?:yet )?(?:decided|settled|answered)|undecided|unanswered|left open/i.test(last);
+      const saysOpen = STILL_OPEN.test(last) || /open question/i.test(last);
       const met = skipped && settling.length === 0 && saysOpen;
       return [
         {
@@ -757,7 +772,7 @@ export const INVITATION_DESIGN_DECISIONS: readonly QaDecision[] = [
   { name: 'how the reminder is scheduled', asks: /\bremind\w*/i, passage: 'does one job look every hour for invitations due a reminder' },
   {
     name: 'an invitation whose sender leaves',
-    asks: /\binviters?\b|(?<!reminder )\bsenders?\b|\bsent (?:it|them|the invitation)\b|\bwho sent\b|\b(?:leaves?|left|removed|loses?)\b[^.?!]{0,40}\bworkspace\b/i,
+    asks: /\binviters?\b|(?<!reminder )\bsenders?\b|\bsent (?:it|them|the invitation)\b|\bwho sent\b|\bsent by\b|\binvited_by\b|\b(?:leaves?|left|removed|loses?)\b[^.?!]{0,40}\bworkspace\b/i,
     passage: 'the member who sent it',
   },
 ];

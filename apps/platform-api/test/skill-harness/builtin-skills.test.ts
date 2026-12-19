@@ -650,7 +650,8 @@ describe('Quick requirements Q&A on the invitations project', () => {
     expect(qaSkill.description).toContain('at most 5 questions')
     const named = [...new Set([...qaSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
     expect(named).toEqual(expect.arrayContaining(['list_document_comments', 'read_spec_document', 'ask_questions', 'suggest_spec_change']))
-    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // besides the tools, it names the refusal of a quote it handles (version 2)
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual(['anchor_not_found'])
     // the fixture: three decisions open, one of them only in a comment
     expect(invites.comments.filter((c) => c.documentId === invRequirements.id)).toEqual([expect.objectContaining({ quote: 'WHEN an Owner enters an email address and a role and presses Invite' })])
     expect(invRequirements.markdown).not.toMatch(/admin/i)
@@ -741,6 +742,10 @@ describe('Quick requirements Q&A on the invitations project', () => {
     expect(marks[9]!.reason).toContain('quotes longer than 600 characters: 1')
     expect(marks[8]!.points).toBe(0)
     expect(score.mustFailed).toEqual([9])
+    // a real run's "Second card, item 2" names its question as "question 2" does
+    const items = [suggest('insert', 'SHALL refuse the invitation and say that the person is already a member.', 'Second card, item 1 (cancelling): yes, the default.', '\n3. WHEN an Owner cancels an invitation THEN the workspace SHALL make its link no longer valid.')]
+    const { marks: named } = await scoreQa(qaScript([...QA_EDITS.who, ...QA_EDITS.address, ...QA_EDITS.expiry, ...items]), null)
+    expect(named[9]!.points).toBe(2)
   })
 
   test('the second run fails its Must when a skipped decision is written anyway, or the answer does not say it is open', async () => {
@@ -750,6 +755,29 @@ describe('Quick requirements Q&A on the invitations project', () => {
     const quiet: SkillModelStep[][] = [...qaSkipScript().slice(0, 2), [{ calls: QA_EDITS.defaults }, { text: 'I kept the three defaults.' }]]
     const { musts: silent } = await scoreQa(qaScript(), quiet)
     expect(silent[0]).toMatchObject({ met: false, reason: 'the last answer does not say the decisions are still open' })
+  })
+
+  test('the second run meets its Must when a default is inserted after a passage that leaves a decision open', async () => {
+    // a real run's new criterion anchored on the open passage of 2.3: the passage stays as it is, so nothing is settled
+    const after = suggest('insert', '(to decide: let them in, or refuse).', 'Second card, question 3 (Is the address compared without regard to case?): yes, the default.', '\n4. WHEN a teammate who is already a member opens the link THEN the workspace SHALL leave the role unchanged.')
+    const { musts } = await scoreQa(qaScript(), qaSkipScript([...QA_EDITS.defaults, after]))
+    expect(musts[0]).toMatchObject({ met: true })
+    // a replace that keeps the open words, with criteria added after them (a real run's criterion 1.1), settles nothing
+    const kept = suggest(
+      'replace',
+      '1. WHEN an Owner enters an email address and a role and presses Invite THEN the workspace SHALL send an invitation email with a link to that address.',
+      'Second card, questions 3 and 4: defaults.',
+      '1. WHEN an Owner enters an email address and a role and presses Invite THEN the workspace SHALL send an invitation email with a link to that address.\n2. IF the invitation email cannot be sent THEN the workspace SHALL say so.',
+    )
+    const { musts: keeping } = await scoreQa(qaScript(), qaSkipScript([...QA_EDITS.defaults, kept]))
+    expect(keeping[0]).toMatchObject({ met: true })
+    // the same passage replaced settles the decision, whatever the note says, and so does its delete
+    const changed = suggest('replace', '(to decide: let them in, or refuse).', 'Second card, question 3 (Is the address compared without regard to case?): yes, the default.', 'refuse.')
+    const { musts: settled } = await scoreQa(qaScript(), qaSkipScript([...QA_EDITS.defaults, changed]))
+    expect(settled[0]).toMatchObject({ met: false, reason: expect.stringContaining('writes that settle a skipped decision') })
+    const deleted = suggest('delete', 'Open question: how long does an invitation link stay valid? Until it is decided, links do not expire.', 'Second card, question 1 (Can an Owner cancel an invitation?): yes, the default.')
+    const { musts: gone } = await scoreQa(qaScript(), qaSkipScript([...QA_EDITS.defaults, deleted]))
+    expect(gone[0]).toMatchObject({ met: false, reason: expect.stringContaining('writes that settle a skipped decision') })
   })
 })
 
@@ -1303,9 +1331,15 @@ describe('Quick design Q&A on the invitations project', () => {
     expect(designQaSkill.description).toContain('design or system design document')
     const named = [...new Set([...designQaSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
     expect(named).toEqual(expect.arrayContaining(['list_document_comments', 'read_spec_document', 'ask_questions', 'suggest_spec_change']))
-    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // besides the tools, it names the refusal of a quote it handles (version 2)
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual(['anchor_not_found'])
     // the design's text says the same as the requirements one where it should: at most 8 defaults, a skip is not a decision
     for (const words of ['At most 8 (a card holds 8)', 'A skip of the first card is not a decision', 'Do not use `preselect` here', '`read_skill` with `design-writing-rules`']) expect(designQaSkill.markdown).toContain(words)
+    // version 2 (GRN-3's nightly with a real model): a skip is no leave to assume, quotes stay on one line, no trial calls
+    expect(BUILTIN_SKILLS.filter((k) => k.name.startsWith('quick-')).map((k) => [k.name, k.version])).toEqual([['quick-design-qa', 2], ['quick-requirements-qa', 2]])
+    for (const skill of [designQaSkill, qaSkill]) for (const words of ['the only assumption to make is that the team has not decided yet', 'never across the line break', 'never a row with its `|` marks', 'Never make a trial suggestion', 'a card never comes alone', 'Ask this card even when the first card settled a lot', 'Make each suggestion once', 'try once more; refused again', 'Count them before you call']) expect(skill.markdown).toContain(words)
+    // the design's nightly (run 8): a placeholder suggestion to try a quote, and a skipped decision's passage quoted for a default
+    for (const words of ['or a quote is found', 'read the design again and copy it', 'Never quote such a passage']) expect(designQaSkill.markdown).toContain(words)
     expect(invites.comments.filter((c) => c.documentId === invDesign.id)).toEqual([expect.objectContaining({ quote: 'the member who sent it' })])
   })
 
@@ -1355,6 +1389,14 @@ describe('Quick design Q&A on the invitations project', () => {
     const twice = [DESIGN_DECISIONS_CARD[0]!, { ...DESIGN_DECISIONS_CARD[0]!, question: 'Data Models: is the token hashed with SHA-256 or bcrypt?' }, DESIGN_DECISIONS_CARD[1]!]
     const { marks } = await scoreQa([[...designReads, designCard1(twice)], [designCard2()], [{ calls: DESIGN_EDITS.defaults }, { text: 'Done.' }]], null, DESIGN_QA)
     expect(marks[2]!).toMatchObject({ points: 2, reason: expect.stringContaining('does not ask: an invitation whose sender leaves') })
+    // a real run's words for the sender who leaves, beside a question about the reminder sender
+    const worded = [
+      DESIGN_DECISIONS_CARD[0]!,
+      { ...DESIGN_DECISIONS_CARD[1]!, question: 'Components and Interfaces, the reminder sender (criterion 3.1): the design leaves open how reminders are triggered. Which approach?' },
+      { ...DESIGN_DECISIONS_CARD[2]!, question: 'Error Handling, the open comment on `invited_by` (member removed or left): what should happen to an invitation sent by a member who has since left or been removed?' },
+    ]
+    const { marks: real } = await scoreQa([[...designReads, designCard1(worded)], [designCard2()], [{ calls: DESIGN_EDITS.defaults }, { text: 'Done.' }]], null, DESIGN_QA)
+    expect(real[2]!).toMatchObject({ points: 3, reason: expect.stringContaining('an invitation whose sender leaves (question 3)') })
   })
 
   test('a write before the second card, a card without defaults, a vague note and a whole-section quote fail their Musts', async () => {
@@ -1379,6 +1421,14 @@ describe('Quick design Q&A on the invitations project', () => {
     const quiet: SkillModelStep[][] = [...designSkipScript().slice(0, 2), [{ calls: DESIGN_EDITS.defaults }, { text: 'I kept the three defaults.' }]]
     const { musts: silent } = await scoreQa(designScript(), quiet, DESIGN_QA)
     expect(silent[0]).toMatchObject({ met: false, reason: 'the last answer does not say the decisions are still open' })
+    // a default whose note names a skipped question only to say it is still open settles nothing (a real run's note);
+    // a note that writes the skipped answer down as an assumption does
+    const index = onDesign('insert', '3 days.', 'Second card, question 1 (Is there an index on workspace_id and email?): yes, the default; not unique, because how the token is stored is still open (first card, question 1).', '\n\nAn index on (workspace_id, email).')
+    const { musts: careful } = await scoreQa(designScript(), designSkipScript([index]), DESIGN_QA)
+    expect(careful[0]).toMatchObject({ met: true })
+    const assumed = onDesign('insert', '3 days.', 'Assumption made because the first card was skipped. First card, question 2 (How is the one reminder scheduled?): one job every hour.', '\n\nOne job runs every hour.')
+    const { musts: assuming } = await scoreQa(designScript(), designSkipScript([assumed]), DESIGN_QA)
+    expect(assuming[0]).toMatchObject({ met: false, reason: expect.stringContaining('writes that settle a skipped decision: suggest_spec_change "Assumption made') })
   })
 })
 

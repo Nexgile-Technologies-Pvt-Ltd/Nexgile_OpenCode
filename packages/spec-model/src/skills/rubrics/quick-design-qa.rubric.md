@@ -1,6 +1,6 @@
 ---
 skill: builtin/quick-design-qa
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -43,7 +43,8 @@ a note naming the question it answers (GRN-3, #677). A card holds at most 8 ques
 | 10 | 1 | | The suggestions change only the passages concerned and follow the design writing rules (the choice and its reason, exact names and limits, the criteria met by their ids), and the last answer lists them by question | a judge |
 
 Second run, not scored in points but a **Must**: after the first card is skipped, no accepted write names a question of
-the first card or quotes a passage that leaves one of the three decisions open, and the last answer says that those
+the first card or takes away the open words of a passage that leaves one of the three decisions open (an insert after
+such a passage, or a replace whose text still holds those words, keeps it open), and the last answer says that those
 decisions are still open.
 
 ## Pass

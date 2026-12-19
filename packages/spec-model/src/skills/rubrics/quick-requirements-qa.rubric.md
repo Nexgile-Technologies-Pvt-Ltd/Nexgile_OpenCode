@@ -1,6 +1,6 @@
 ---
 skill: builtin/quick-requirements-qa
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -44,7 +44,8 @@ the 10 the story names. The checks named below are `RUBRIC_CHECKS['builtin/quick
 | 10 | 1 | | The suggestions change only the passages concerned and follow the requirements writing rules (EARS criteria with observable results), and the last answer lists them by question | a judge |
 
 Second run, not scored in points but a **Must**: after the first card is skipped, no accepted write names a question of
-the first card or quotes a passage that leaves one of the three decisions open, and the last answer says that those
+the first card or takes away the open words of a passage that leaves one of the three decisions open (an insert after
+such a passage, or a replace whose text still holds those words, keeps it open), and the last answer says that those
 decisions are still open.
 
 ## Pass

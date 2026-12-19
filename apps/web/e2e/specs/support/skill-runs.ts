@@ -77,8 +77,11 @@ const textOf = (content: unknown): string =>
   typeof content === 'string' ? content : Array.isArray(content) ? content.map((p: { text?: unknown }) => (typeof p?.text === 'string' ? p.text : '')).join('\n') : ''
 
 const REFUSAL = new RegExp(`^\\s*(?:Error:\\s*)?(${SPECS_MCP_ERROR_CODES.join('|')}):`)
-/** The runner's own refusal of a call whose arguments do not fit the tool's schema: the call never reached the platform. */
-const INVALID_CALL = /^\s*(?:Error:\s*)?Validation failed for tool\b/
+/**
+ * The refusal of a call whose arguments do not fit the tool's schema, by the runner ("Validation failed for tool") or
+ * by the MCP SDK ("Input validation error", a real run's card with one option): the call never reached the platform.
+ */
+const INVALID_CALL = /^\s*(?:Error:\s*)?(?:Validation failed for tool|(?:MCP error -32602: )?Input validation error)\b/
 /** GRN-4.1: `comment_on_document`'s answer when an open thread already makes the finding (comment-on-document.ts). */
 const EXISTING = /^\s*Nothing written: an open thread/
 
@@ -191,8 +194,16 @@ export async function runSkillChat(
     if (i > 0) message = sent.question.text
     const requests = realModel.proxy.requests.slice(before).filter((r) => !isJudge(r))
     const calls = callsOfAnswer(requests, realModel.proxy)
-    // the card that ended the turn was stored: its call was accepted
-    for (const c of calls) if (c.accepted === null && c.name === 'ask_questions') c.accepted = Boolean(answer.questions)
+    // the card that ended the turn was stored: its call was accepted. The turn ends with it, so the model never reads
+    // the results of the calls it made beside it: a second card in the same response is refused (forbidden: a turn
+    // asks once; a real run sent the same card three times at once)
+    let carded = false
+    for (const c of calls) {
+      if (c.accepted !== null || c.name !== 'ask_questions') continue
+      c.accepted = !carded && Boolean(answer.questions)
+      if (carded) c.code = 'forbidden'
+      carded = true
+    }
     record.messages.push(answer)
     record.answers.push({ message, text: answer.text, calls, card: answer.questions ? answer.questions.map(questionOf) : null, proposals: answer.proposals.map(proposalOf) })
     if (answer.status !== 'done' || !answer.questions) break

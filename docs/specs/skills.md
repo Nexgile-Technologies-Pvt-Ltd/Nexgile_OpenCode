@@ -147,8 +147,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 1 |
-| Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 1 |
-| Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 1 |
+| Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
+| Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 1 |
 | Review design | GRN-4.2 (#682), in GRN-4 (#680) | Not yet |
 | Organise features | GRN-5 (#684) | Not yet |
@@ -264,7 +264,12 @@ agent:
    …"), and ends with one line per suggestion and the questions still open.
 
 - **A skip.** A skipped first card is not a decision: the agent settles none of its questions, not even with its
-  recommendation, and lists them as still open. A skipped second card keeps every default.
+  recommendation or as an "assumption" (the platform words a skip as "make the assumptions you need"; for these
+  questions the only assumption is that the team has not decided), and lists them as still open. A skipped second
+  card keeps every default.
+- **Version 2** (GRN-3's nightly with a real model): besides the skip, each quote is copied from one line of the
+  document (a quote across a soft line break, or of a table row with its `|` marks, is refused as `anchor_not_found`),
+  no trial suggestion is made, and a card always follows its sentence. Quick design Q&A has the same changes.
 - Without the question cards it asks the questions as a numbered list and waits for the reply; when the person's role
   may not suggest, it writes the edits in its answer under each question.
 - It has no `rules` line. **Ask me questions** in the document's toolbar starts it ([below](#ask-me-questions));
