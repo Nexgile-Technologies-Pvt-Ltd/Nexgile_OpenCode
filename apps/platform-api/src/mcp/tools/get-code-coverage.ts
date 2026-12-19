@@ -38,8 +38,11 @@ export function codeSpan(text: string): string {
 const files = (n: number) => `${n} file${n === 1 ? '' : 's'}`
 const documents = (n: number) => `${n} document${n === 1 ? '' : 's'}`
 
-/** The Markdown answer: per repository its counts, the uncovered folders by name and its folders. */
-export function coverageText(projectKey: string, coverage: CodeCoverage): string {
+/**
+ * The Markdown answer: per repository its counts, the uncovered folders by name and its folders, then the Code coverage
+ * page's address when there is one (BRN-2.2: a run's report gives it; a model that sees none makes one up).
+ */
+export function coverageText(projectKey: string, coverage: CodeCoverage, url?: string): string {
   if (coverage.paused) return `Code coverage of ${projectKey} is paused: repository sync is switched off for the organisation.`
   if (coverage.repositories.length === 0) return `${projectKey} has no connected repository, so there is no code to cover.`
   const out = [`Code coverage of ${projectKey} by its documents' code links (the files the code index takes, at each default branch head):`]
@@ -60,6 +63,7 @@ export function coverageText(projectKey: string, coverage: CodeCoverage): string
     }
   }
   out.push(`In all: ${coverage.totals.covered} of ${files(coverage.totals.files)} covered by ${documents(coverage.totals.documents)}.`)
+  if (url) out.push(`The Code coverage page (on the project's Design page): ${url}`)
   return out.join('\n')
 }
 
@@ -68,10 +72,7 @@ export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (d
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const found = await findOne(deps, ctx, orgs, 'get_code_coverage', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
   const coverage = await projectCoverage(coverageEnv(deps.app), found.org.id, found.hit.id)
-  const result = {
-    project: { id: found.hit.id, key: found.hit.key, name: found.hit.name },
-    ...coverage,
-    url: `${projectUrl(deps, found.org.slug, found.hit.key)}/design`,
-  }
-  return { result, text: coverageText(found.hit.key, coverage) }
+  const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/design`
+  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url }
+  return { result, text: coverageText(found.hit.key, coverage, url) }
 })

@@ -26,6 +26,16 @@ import {
 
 type Status = SpecsMcpToolOutput<'get_work_item'>['status']
 type Person = { id: string; name: string | null }
+/** WI-4: a status's name in the tools' answers; the fake's projects keep the categories' own names. */
+const STATUS_NAMES: Readonly<Record<Status, string>> = {
+  backlog: 'Backlog',
+  ready: 'Ready',
+  blocked: 'Blocked',
+  in_progress: 'In progress',
+  in_review: 'In review',
+  done: 'Done',
+  canceled: 'Canceled',
+}
 
 export const FAKE_ORG = { id: '0b0f6d1e-6c1a-4f7a-9d55-3c2b1a0e9f01', slug: 'acme-dev', name: 'Acme Dev' }
 export const ME: Person = { id: '5f1c8a52-3d4e-4b6f-8a7c-1e2d3c4b5a61', name: 'Edith' }
@@ -333,6 +343,7 @@ export class FakeSpecsCloud {
       key: item.key,
       title: item.title,
       status: item.status,
+      statusName: STATUS_NAMES[item.status],
       priority: item.priority,
       type: item.type,
       assignee: item.assignee,
@@ -351,6 +362,7 @@ export class FakeSpecsCloud {
       key: item.key,
       title: item.title,
       status: item.status,
+      statusName: STATUS_NAMES[item.status],
       priority: item.priority,
       type: item.type,
       assignee: item.assignee,
@@ -362,6 +374,7 @@ export class FakeSpecsCloud {
       acceptance: item.acceptance,
       dependencies: [],
       links: this.pullRequests.filter(pr => pr.key === item.key).map(pr => ({ kind: 'pull_request' as const, url: pr.url, state: 'open' as const, title: null })),
+      context: [],
       spec: { slug: 'health', title: 'Health checks', repository: item.repositories[0] ?? null, documents: [] },
       repositories: item.repositories.map(fullName => ({ fullName, defaultBranch: 'main' })),
       url: `${this.address}/o/${FAKE_ORG.slug}/specs/items/${item.key}`,
@@ -425,7 +438,7 @@ export class FakeSpecsCloud {
           item.blockedReason = input.status === 'blocked' ? input.note ?? null : null
           item.version += 1
           item.updatedAt = new Date().toISOString()
-          return ok({ key: item.key, status: item.status, assignee: item.assignee, version: item.version })
+          return ok({ key: item.key, status: item.status, statusName: STATUS_NAMES[item.status], assignee: item.assignee, version: item.version })
         })
       case 'link_pull_request':
         return this.written(args, () => {

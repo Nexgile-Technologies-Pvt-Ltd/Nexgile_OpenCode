@@ -31,6 +31,17 @@ A pull request that names items of several projects is checked against the proje
 new commit gets its own check; the check of the older commit is cancelled ("A newer commit is checked instead").
 **Re-run** on the check in GitHub checks the same commit again.
 
+### Re-run from a comment
+
+A comment on the pull request whose first line is `/nexgile drift` (any case; text on the next lines is fine) checks
+the pull request's head commit again, as **Re-run** does (SYNC-6). Only a person who may write to the repository can
+do it: Nexgile asks GitHub for the commenter's permission on the repository, and **Admin**, **Maintain** and **Write**
+re-run the check. Anyone else (Triage, Read, no role), a bot, a comment on an issue, a draft or closed pull request,
+and every comment while drift checks are turned off change nothing, and nothing is written back. A check of the head
+that is still queued or running is left as it is; the rules above (linked items, the project's settings, forks) and the
+repository's hourly limit still apply. The GitHub App must be subscribed to the **Issue comment** event
+([docs/cloud/github-app.md](../cloud/github-app.md)); an App registered before December 2026 needs it ticked once.
+
 ## What is read, and where it goes
 
 The check is an agent job (see [Agent jobs](agent-jobs.md)) that runs in the project's agent workspace, on the
@@ -52,6 +63,16 @@ For each linked work item the agent gives a verdict, **Matches**, **Partial**, *
 a short piece of evidence. It also lists changed files that no linked item covers, and the spec sections it would
 update.
 
+Nexgile adds the changed files that **no document covers**, under **Not covered by any document** (SYNC-6). A file is
+covered when a code link of one of the project's live documents names it or a folder above it, as the Design page's
+[Code coverage](design-documents.md) counts it: links of a system design document bound to a repository count for that
+repository, every other document's links for the project's first repository. Files the code index leaves out
+(dependency and generated folders, binary files), the project's own spec and steering folders, the system design
+documents' exported files and removed files are not listed. The list is read from GitHub once the agent has answered
+(the first 300 changed files), at most 50 paths are shown and the rest are counted, and it is **information only**: it
+never changes the conclusion. When GitHub cannot list the files, the check completes without the list. The "Drift
+checks" list in the project's settings shows the count ("3 changed files no document covers").
+
 | Result | Conclusion on GitHub |
 |---|---|
 | every linked item matches, no spec update proposed, nothing unexpected | **Success** |
@@ -65,10 +86,12 @@ because it passed.
 What GitHub shows depends on who can read the repository:
 
 - **Private repository**: a table of the linked items (key with a link to the item in Nexgile, verdict, evidence of at
-  most 300 characters), the changed files no linked item covers, how many spec sections would change in which
-  document, and a link to review the suggestions. Never quoted spec text, never an item's title.
-- **Public repository**: only the title (for example "1 of 2 work items match the spec"), the counts and the link to
-  Nexgile. No evidence, no path, no item title, no spec text, and no comment whatever the setting says.
+  most 300 characters), the changed files no linked item covers, the changed files no document covers, how many spec
+  sections would change in which document, and a link to review the suggestions. Never quoted spec text, never an
+  item's title.
+- **Public repository**: only the title (for example "1 of 2 work items match the spec"), the counts (with how many
+  changed files no document covers) and the link to Nexgile. No evidence, no path, no item title, no spec text, and no
+  comment whatever the setting says.
 
 Every text is checked for secrets before it is sent (a key the diff contains is masked), and the agent's words are
 shown as code, so a mention, a link or HTML in them does not render.
@@ -188,3 +211,27 @@ Adding Detect code drift changes nothing in the pull request check. To stop it, 
 Nexgile's operators can turn it off for an organisation with `specs.code_drift`
 ([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)): it is no longer offered and the runs of
 automations added from it are skipped.
+
+## Fix design from drift
+
+The comments of **Detect code drift** say where a design no longer matches the code. The built-in skill **Fix design
+from drift** (SYNC-4, [skills.md](skills.md#fix-design-from-drift)) fixes them: in a chat on the design, ask "Fix this
+design from its drift comments". The agent reads the open drift comments (those ending with a "Source:" line) and the
+code each one names, and suggests one edit for each comment the code still contradicts, linked to that comment. It
+changes nothing by itself and never changes code.
+
+- **Accept** a suggestion and the drift comment it answers is resolved, as you, with a note naming the change
+  ("Resolved: the suggestion that answers this comment was accepted (replace “60 requests” with “120 requests”).");
+  whoever started the comment is told. **Reject** it and the comment stays open, for a fix by hand or another
+  suggestion.
+- In the Suggestions tab such a suggestion says "Accepting it resolves the comment it answers.", and **Open the
+  comment** opens the thread in the Comments tab.
+- A comment resolved by hand before the suggestion is accepted stays as it was. A comment the code no longer
+  contradicts, or whose file the agent could not read, gets no suggestion: the agent's answer lists it, for a person to
+  resolve.
+- Anyone who may suggest (Commenters and above) may link a suggestion to an open comment of the same document; over
+  REST it is `answersThreadId` in the body of `POST /api/v1/orgs/:orgId/documents/:documentId/suggestions`
+  ([apps/platform-api/README.md](../../apps/platform-api/README.md)). Who may accept is unchanged (Editors and above),
+  and accepting needs no right on comments.
+- Nexgile's operators can turn the link off with `specs.suggestion_answers`
+  ([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md#specssuggestion_answers)).

@@ -164,6 +164,13 @@ become document links, or code links again.
 **Backlinks.** A document's backlinks are the documents of the project whose links point at it, by its id or by its
 file's path, with each link as written.
 
+**Dependants** (SYNC-3). The agent's `list_backlinks` ([mcp.md](mcp.md#list_backlinks)) goes further: the documents
+that depend on a document are its backlinks, the documents that mention one of its components or models with `#`, and
+those whose own components' `depends_on` names one of them (names compared as the registry compares them), each with
+what ties it. With `get_document_changes` (what changed since a version, [versions.md](versions.md)) it is how the
+skill and automation **Check design references** find the passages a change affects
+([skills.md](skills.md#check-design-references)).
+
 ## Checking code links
 
 Code links are checked against the default branch of the repository they point into: a system design document's own
@@ -321,6 +328,12 @@ while Ask the agent, the agent's writes and its skills are on (`specs.agent_chat
 document to the code that implements it: …") and the project's copy of **Link design to code** chosen; nothing is
 sent until the person sends it, with what they add. A project without its copy gets the request alone (**Add built-in
 skill** on the Skills tab brings the copy back). Beside it, **Link to code** is the path picker for one link by hand.
+
+**What is left to build.** Right after it, in the toolbar of a spec's design and of a feature document, for a person
+of the project who may write work items (Editor and up), while the same three switches are on. It opens the agent on a
+new chat about the document with the request filled in ("What is left to build of this document? …") and the
+project's copy of **What is left to build** chosen ([skills.md](skills.md#what-is-left-to-build)): the agent lists the
+parts the code already builds with their files and proposes work items only for the rest.
 
 ## Limits
 

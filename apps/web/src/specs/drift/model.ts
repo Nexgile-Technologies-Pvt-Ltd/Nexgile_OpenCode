@@ -74,6 +74,8 @@ export function countsWords(counts: DriftCounts | null): Words[] | null {
   if (counts.notAddressed > 0) out.push({ key: 'specs.drift.counts.notAddressed', values: { count: counts.notAddressed } })
   if (counts.suggestions > 0) out.push({ key: 'specs.drift.counts.suggestions', values: { count: counts.suggestions } })
   if (counts.unexpected > 0) out.push({ key: 'specs.drift.counts.unexpected', values: { count: counts.unexpected } })
+  // SYNC-6: changed files no document's code link covers (information only)
+  if (counts.uncovered !== undefined && counts.uncovered > 0) out.push({ key: 'specs.drift.counts.uncovered', values: { count: counts.uncovered } })
   return out
 }
 

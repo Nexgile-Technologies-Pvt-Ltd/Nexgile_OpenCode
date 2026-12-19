@@ -167,6 +167,75 @@ describe('an answer that ended', () => {
     expect(textOf(done)).toContain(`${en('specs.agent.chat.proposal.created', { keys: 'SHOP-7' })} ${en('specs.agent.chat.proposal.duplicates_other', { count: 2, keys: 'SHOP-1, SHOP-2' })}`)
   })
 
+  test('BRN-6: an item imported from a ticket shows the ticket it links to, with its host, in a new tab; an item without one shows none', () => {
+    const imported: AgentChatProposal = {
+      id: 'p1',
+      kind: 'work_items',
+      summary: 'Open tickets of the Cart capability',
+      specId: null,
+      items: [
+        { title: 'Keep the cart for 30 days', purpose: 'From SHOP-14.', link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-14', title: 'SHOP-14' } },
+        { title: 'Panier partagé 🛒 <b>vite</b>', link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-15' } },
+        { title: 'Show the cart badge' },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [imported] })] })
+    expect(html.match(/data-proposal-item-link=""/g)).toHaveLength(2)
+    expect(html).toContain('href="https://acme-shop.atlassian.net/browse/SHOP-14" target="_blank" rel="noopener noreferrer nofollow"')
+    expect(textOf(html)).toContain(`${en('specs.agent.chat.proposal.itemLink')} SHOP-14 (acme-shop.atlassian.net)`)
+    // without a title, the address itself; the title stays text
+    expect(textOf(html)).toContain(`${en('specs.agent.chat.proposal.itemLink')} https://acme-shop.atlassian.net/browse/SHOP-15 (acme-shop.atlassian.net)`)
+    expect(html).toContain('Panier partagé 🛒 &lt;b&gt;vite&lt;/b&gt;')
+    // the words are apart in the text itself, not only on screen: tags taken out without a space for each
+    const lines = [...html.matchAll(/<p[^>]*data-proposal-item-link=""[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ''))
+    expect(lines).toEqual([`${en('specs.agent.chat.proposal.itemLink')} SHOP-14 (acme-shop.atlassian.net)`, `${en('specs.agent.chat.proposal.itemLink')} https://acme-shop.atlassian.net/browse/SHOP-15 (acme-shop.atlassian.net)`])
+  })
+
+  test('WI-2: work item changes list each item with a link, what happens to it and why; Apply changes; once applied, the keys changed', () => {
+    const ref = (n: number, title: string) => ({ id: `01a2273d-97a2-7000-9e62-0000000000${String(n).padStart(2, '0')}`, key: `BOOK-${n}`, title })
+    const proposal: AgentChatProposal = {
+      id: 'p3',
+      kind: 'work_item_changes',
+      summary: 'Plan <the> unphased items',
+      changes: [
+        { item: ref(21, 'Reading streaks 📚'), version: 3, phase: { id: DOC, name: 'Core <reading>' }, reason: 'It waits for BOOK-14, which is in Core reading.' },
+        { item: ref(22, 'Old idea'), version: 1, phase: null, reason: 'Not planned yet.' },
+        { item: ref(24, 'Sign in with email'), version: 2, cancel: true, duplicateOf: ref(7, 'Email sign-in'), reason: '<script>alert(1)</script>' },
+        { item: ref(25, 'Dark mode'), version: 1, cancel: true, reason: 'Out of scope now.' },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [proposal] })] })
+    expect(html).toContain('data-proposal-kind="work_item_changes"')
+    expect(textOf(html)).toContain('Changes 4 work items')
+    expect(html.match(/data-proposal-change="BOOK-\d+"/g)).toEqual(['data-proposal-change="BOOK-21"', 'data-proposal-change="BOOK-22"', 'data-proposal-change="BOOK-24"', 'data-proposal-change="BOOK-25"'])
+    // each key opens its item
+    expect(html).toContain('href="/o/acme/specs/AGT/items/BOOK-21"')
+    expect(html).toContain('href="/o/acme/specs/AGT/items/BOOK-25"')
+    expect(textOf(html)).toContain('BOOK-21 Reading streaks 📚 goes in Core <reading>')
+    expect(textOf(html)).toContain('BOOK-22 Old idea leaves its phase')
+    expect(textOf(html)).toContain('BOOK-24 Sign in with email merged into BOOK-7 (Email sign-in)')
+    expect(textOf(html)).toContain('BOOK-25 Dark mode canceled')
+    expect(textOf(html)).toContain('It waits for BOOK-14, which is in Core reading.')
+    // cancels and merges stand out; what the agent wrote is text, never markup
+    expect(html.match(/font-medium text-destructive/g)).toHaveLength(2)
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).toContain('Core &lt;reading&gt;')
+    expect(textOf(html)).toContain(`${en('specs.agent.chat.proposal.itemChangesNoteBoth')} ${en('specs.agent.chat.proposal.itemChangesNoteMerge')} ${en('specs.agent.chat.proposal.itemChangesNoteRestore')}`)
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p3"[^>]*>Apply changes<\/button>/)
+    // while the answer streams the button waits
+    expect(view({ messages: [question, answer({ status: 'streaming', proposals: [proposal] })] })).toMatch(/<button[^>]*disabled=""[^>]*data-proposal-apply="p3"/)
+
+    const done = view({ messages: [question, answer({ proposals: [{ ...proposal, applied: { at: AT, changed: [ref(21, ''), ref(22, ''), ref(24, ''), ref(25, '')].map((r) => ({ id: r.id, key: r.key })) } }] })] })
+    expect(done).not.toContain('data-proposal-apply')
+    expect(done).not.toContain('data-proposal-note')
+    expect(textOf(done)).toContain('Changed BOOK-21, BOOK-22, BOOK-24, BOOK-25.')
+    // the list stays, so the person can read what was changed
+    expect(done).toContain('data-proposal-change="BOOK-24"')
+  })
+
   test('AGT-2.2: a document shows its text before Create and a link once made; a delete is red; each names its item', () => {
     const doc: AgentChatProposal = {
       id: 'p1',
@@ -207,6 +276,80 @@ describe('an answer that ended', () => {
     expect(made).toContain('href="/o/acme/specs/AGT/design/billing-service"')
     expect(textOf(made)).toContain('Created Billing <service>. Added as 1 suggestion for review.')
     expect(textOf(made)).toContain(en('specs.agent.chat.proposal.deleted'))
+  })
+
+  test("FB-3: a feedback proposal shows the quote, the new brief and the agent's reason as text, with its button; once applied, what changed and a link to the theme", () => {
+    const THEME = '01a2273d-97a2-7000-9e62-0000000000e3'
+    const triage: AgentChatProposal = {
+      id: 'p7',
+      kind: 'feedback',
+      summary: 'FB-17 into THM-1 Checkout is slow, with a quote',
+      change: {
+        tool: 'triage_feedback',
+        item: { id: DOC, number: 17, title: 'Stuck <b>at</b> payment', status: 'new', themeId: null },
+        theme: { id: THEME, number: 1, title: 'Checkout is slow' },
+        newTheme: null,
+        quote: { text: 'Got **stuck** <img src=x onerror=alert(1)> 🛒', start: 0, end: 40 },
+        coveredBy: null,
+      },
+      reason: 'The payment step hangs, as [THM-1](javascript:alert(1)) says.',
+      applied: null,
+    }
+    const brief: AgentChatProposal = {
+      id: 'p8',
+      kind: 'feedback',
+      summary: 'THM-1: a new brief',
+      change: { tool: 'update_feedback_theme', theme: { id: THEME, number: 1, title: 'Checkout is slow' }, brief: '## What people say\n\nPaying takes a minute.' },
+      reason: null,
+      applied: null,
+    }
+    const merge: AgentChatProposal = {
+      id: 'p9',
+      kind: 'feedback',
+      summary: 'Merge THM-4 into THM-1',
+      change: { tool: 'merge_feedback_themes', into: { id: THEME, number: 1, title: 'Checkout is slow' }, themes: [{ id: DOC, number: 4, title: 'Checkout takes too long' }] },
+      reason: 'Both ask for a faster checkout.',
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [triage, brief, merge] })] })
+    expect(html.match(/data-proposal-kind="feedback"/g)?.length).toBe(3)
+    expect(textOf(html)).toContain('Put FB-17 “Stuck <b>at</b> payment” in THM-1 “Checkout is slow”.')
+    // the quote and the reason are text: no markup, no link, no image
+    expect(html).toContain('data-proposal-quote=""')
+    expect(textOf(html)).toContain('Got **stuck** <img src=x onerror=alert(1)> 🛒')
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<b>at</b>')
+    expect(html).not.toContain('href="javascript')
+    expect(textOf(html)).toContain('Why: The payment step hangs, as [THM-1](javascript:alert(1)) says.')
+    // the new brief folded, to read before pressing; the merge says what follows
+    expect(html).toMatch(/<details[^>]*data-proposal-brief="">/)
+    expect(textOf(html)).toContain('Paying takes a minute.')
+    expect(textOf(html)).toContain('Their feedback items and quotes move to THM-1, and they are archived.')
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p7"[^>]*>Triage<\/button>/)
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p8"[^>]*>Update theme<\/button>/)
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p9"[^>]*>Merge themes<\/button>/)
+
+    const done = view({
+      messages: [
+        question,
+        answer({
+          proposals: [
+            { ...triage, applied: { at: AT, theme: { id: THEME, number: 1 } } },
+            { ...brief, applied: { at: AT, theme: { id: THEME, number: 1 } } },
+            { ...merge, applied: { at: AT, theme: { id: THEME, number: 1 }, moved: { items: 4, quotes: 2 } } },
+          ],
+        }),
+      ],
+    })
+    expect(done).not.toContain('data-proposal-apply=')
+    expect(textOf(done)).toContain('FB-17 is in THM-1 now.')
+    expect(textOf(done)).toContain('THM-1 updated.')
+    expect(textOf(done)).toContain('Merged into THM-1: 4 feedback items, 2 quotes moved.')
+    expect(done.match(/href="\/o\/acme\/specs\/AGT\/feedback\/themes\/THM-1"/g)?.length).toBe(3)
+    // once applied, the brief and the merge's note are not offered again; the quote stays as the record
+    expect(done).not.toContain('data-proposal-brief')
+    expect(done).not.toContain('data-proposal-note')
+    expect(done).toContain('data-proposal-quote=""')
   })
 
   test('TST-2.1: proposed test cases list each case with its criteria, steps and expected results; Create drafts only for a person who may create cases', () => {

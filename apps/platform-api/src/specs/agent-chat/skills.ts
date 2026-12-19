@@ -109,6 +109,19 @@ export async function readableSkill(tx: OrgTx, who: Pick<ContextReader, 'userId'
   return (await documentAccess(tx, { userId: who.userId }, skill.id)) === 'none' ? null : skill
 }
 
+/** GRN-7: the source of the built-in Plan skill's copies (`spec_documents.skill_source`, builtin-skills.ts). */
+export const PLAN_SKILL_SOURCE = 'builtin/plan'
+
+/** GRN-7: the project's Plan skill (its copy of the built-in `builtin/plan`, whatever it is named now) when the person may read it, or null. */
+export async function readablePlanSkill(tx: OrgTx, who: Pick<ContextReader, 'userId' | 'projectId'>): Promise<SkillWithText | null> {
+  const rows = await tx.named('specs.agent_chat.plan_skill')<{ id: string }>`
+    select id from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${who.projectId} and spec_id is null and kind = 'skill' and skill_source = ${PLAN_SKILL_SOURCE} and deleted_at is null
+    order by created_at, id
+    limit 1`
+  return rows[0] ? readableSkill(tx, who, rows[0].id) : null
+}
+
 /** `readableSkill`, or 404 `not_found` with `details.reason` `skill_not_found` (one that is not there and one they may not read alike). */
 export async function requireReadableSkill(tx: OrgTx, who: Pick<ContextReader, 'userId' | 'projectId'>, skillId: string): Promise<SkillWithText> {
   const skill = await readableSkill(tx, who, skillId)

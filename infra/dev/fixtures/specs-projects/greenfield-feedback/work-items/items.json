@@ -1,0 +1,32 @@
+[
+  {
+    "key": "FBK-1",
+    "title": "Pay with Apple Pay and Google Pay",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": []
+  },
+  {
+    "key": "FBK-2",
+    "title": "Show past orders on the account page",
+    "type": "feature",
+    "status": "in_progress",
+    "doneAt": null,
+    "assignee": "Ana Alvarez",
+    "spec": null,
+    "pullRequests": []
+  },
+  {
+    "key": "FBK-3",
+    "title": "Speed up search results",
+    "type": "chore",
+    "status": "done",
+    "doneAt": "2026-08-02T10:00:00Z",
+    "assignee": "Ben Brooks",
+    "spec": null,
+    "pullRequests": []
+  }
+]

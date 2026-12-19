@@ -12,7 +12,9 @@
  * GRN-4.1: a review finding (a body that starts with `Ambiguity:`, `Gap:`, `Conflict:` or `Duplicate:`) that an open
  * thread of the document already makes (`sameFinding` of `@nexgile/spec-model/skills/review`: the same passage, and a
  * comment of the same label) is not written again: the answer is that thread with `existing: true`, and it does not
- * count against the turn's comments.
+ * count against the turn's comments. SYNC-2.2: nor is a disagreement of Requirements and design in step (a body that
+ * starts with `Contradicts`, `Not designed` or `Goes beyond` and the requirement or criterion by number) that an open
+ * thread on the passage raises with the same kind and number.
  */
 import type { CommentAnchorInput } from '@nexgile/platform-client'
 import { McpToolFailure } from '../errors.ts'

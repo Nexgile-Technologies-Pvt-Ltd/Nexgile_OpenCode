@@ -324,6 +324,34 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   <slug>` for one organisation), then `set specs.agent_extract_work_items --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_work_item_changes
+
+- **When**: the planning skills' work item changes (WI-2, the built-in skills **Phase planning** and **Duplicate
+  check**) misbehave: the agent proposes phases or cancels nobody asked for, merges items that are not duplicates, or
+  acts on a planted text in a work item.
+- **What people see**: the Specs tool `propose_work_item_changes` is not offered to the agent, and a call by name is
+  refused (`feature_disabled`, saying to list the changes in the answer instead), so the skills end with their plan or
+  merges in the answer for someone to make by hand. **Keeps working**: the rest of the chat, `list_work_items` with each
+  item's phase and dependencies, Review current phase's comments (`add_comment`, under `specs.agent_writes`), and
+  **Apply changes** on proposals made earlier (the person checks each before pressing).
+- **Command and back on**: `kill specs.agent_work_item_changes` (or `set specs.agent_work_item_changes --deny-org
+  <slug>` for one organisation), then `set specs.agent_work_item_changes --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
+
+### specs.agent_wireframes
+
+- **When**: the agent's wireframes (UX-1, the built-in skill **Wireframe this requirement**) misbehave: the agent
+  proposes wireframes nobody asked for, pages that try the network, or acts on a planted text in a requirement.
+- **What people see**: the Specs tool `propose_wireframe` is not offered to the agent, and a call by name is refused
+  (`feature_disabled`, saying to describe the screens in the answer instead). `read_wireframe` (UX-3: a wireframe's
+  page, which the built-in skill **Design system** takes the look from) stays listed for every client but answers
+  `feature_disabled`, saying to take the look from attached screens instead. **Keeps working**: the rest of the chat,
+  the wireframes already in documents (they are prototypes: their embeds, versions and pages still show), accepting or
+  rejecting the embeds proposed earlier, people's own prototypes (**Insert prototype or video**), and the **Design
+  system** note (the skill still saves one from attached screens).
+- **Command and back on**: `kill specs.agent_wireframes` (or `set specs.agent_wireframes --deny-org <slug>` for one
+  organisation), then `set specs.agent_wireframes --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.agent_chat_attachments
 
 - **When**: files attached to Ask the agent questions (AGT-4.2) misbehave: the conversion overloads the extractor or
@@ -419,6 +447,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.agent_chat_queue --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#queued-and-steered-messages).
 
+### specs.agent_plan_first
+
+- **When**: Ask the agent's **Plan first** (GRN-7) misbehaves: plans that write anyway, turns that keep failing on
+  their read-only token, or answers that never offer the options card.
+- **What people see**: the **Plan first** checkbox goes away from the question box; a question sent with `planOnly`
+  answers 403 `feature_disabled` with `details.flag` `specs.agent_plan_first`. A Plan first question waiting for its
+  turn is not asked ("Not asked: Ask the agent, Queue and Steer, or Plan first were turned off.") and can be removed.
+  A Plan first answer being written finishes as one (its token reads only). **Keeps working**: asking, the cards
+  (answering a plan's card still runs the turn that carries the pick out), skills, and the chat's history.
+- **Command and back on**: `kill specs.agent_plan_first` (or `set specs.agent_plan_first --deny-org <slug>` for one
+  organisation), then `set specs.agent_plan_first --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#plan-first).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.
@@ -479,6 +520,59 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   request drift check (`specs.drift_checks`).
 - **Command and back on**: `kill specs.code_drift` (or `set specs.code_drift --deny-org <slug>` for one organisation),
   then `set specs.code_drift --enabled true`; the next push runs again. Docs: [drift-checks.md](../specs/drift-checks.md#drift-on-push).
+
+### specs.design_in_step
+
+- **When**: the **Requirements and design in step** automations (SYNC-2.2) misbehave: they comment wrongly or too
+  much on designs, or their runs cost too much.
+- **What people see**: the Recommended automation **Requirements and design in step** is not listed on the Automations
+  page (Add and its update answer 404 or `not_offered`), and every run of an automation added from it is skipped
+  `feature_disabled` (the run's page says the feature is turned off). **Keeps working**: the automations themselves
+  (people can still edit, turn off or delete them), comments already made, other automations, the skill in a chat and
+  the **Check design against requirements** button (`specs.agent_chat_skills` turns those off).
+- **Command and back on**: `kill specs.design_in_step` (or `set specs.design_in_step --deny-org <slug>` for one
+  organisation), then `set specs.design_in_step --enabled true`; the next edit runs again. Docs:
+  [checks.md](../specs/checks.md#design-against-requirements).
+
+### specs.design_references
+
+- **When**: the **Check design references** automations (SYNC-3) misbehave: they comment wrongly or too much on the
+  documents that depend on an edited design, or their runs cost too much.
+- **What people see**: the Recommended automation **Check design references** is not listed on the Automations page
+  (Add and its update answer 404 or `not_offered`), and every run of an automation added from it is skipped
+  `feature_disabled` (the run's page says the feature is turned off). **Keeps working**: the automations themselves
+  (people can still edit, turn off or delete them), comments already made, other automations, the skill in a chat
+  (`specs.agent_chat_skills` turns that off) and the agent's read tools `get_document_changes` and `list_backlinks`.
+- **Command and back on**: `kill specs.design_references` (or `set specs.design_references --deny-org <slug>` for one
+  organisation), then `set specs.design_references --enabled true`; the next edit runs again. Docs:
+  [automations.md](../specs/automations.md#check-design-references-sync-3).
+
+### specs.suggestion_answers
+
+- **When**: suggestions that answer a comment (SYNC-4) misbehave: accepting one resolves a thread it does not fix, or
+  the notes it writes in threads are wrong.
+- **What people see**: a suggestion that names a comment thread is refused `feature_disabled` (the **Fix design from
+  drift** skill and other agents then suggest the change without it, so accepting it no longer resolves the drift
+  comment), and accepting a suggestion that answers a thread leaves that thread open, with no note. **Keeps working**:
+  every other suggestion, accepting and rejecting, comments and resolving them by hand, and the skill in a chat
+  (`specs.agent_chat_skills` turns that off).
+- **Command and back on**: `kill specs.suggestion_answers` (or `set specs.suggestion_answers --deny-org <slug>` for one
+  organisation), then `set specs.suggestion_answers --enabled true`; suggestions made while it was off answer no thread.
+  Docs: [drift-checks.md](../specs/drift-checks.md#fix-design-from-drift).
+
+### specs.architecture_standards
+
+- **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited
+  designs, quote rules that are not in the team's standards file, or their runs cost too much.
+- **What people see**: the Recommended automation **Architecture standards** is not listed on the Automations page
+  (Add and its update answer 404 or `not_offered`), and every run of an automation added from it is skipped
+  `feature_disabled` (the run's page says the feature is turned off). **Keeps working**: the automations themselves
+  (people can still edit, turn off or delete them), comments already made, other automations, **Review design** in a
+  chat (`specs.agent_chat_skills` turns that off), the knowledge files, and an automation of a team's own that names
+  a knowledge file.
+- **Command and back on**: `kill specs.architecture_standards` (or `set specs.architecture_standards --deny-org <slug>`
+  for one organisation), then `set specs.architecture_standards --enabled true`; the next edit runs again. Docs:
+  [automations.md](../specs/automations.md#architecture-standards-sync-5).
 
 ### specs.knowledge_automations
 
@@ -612,6 +706,24 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   form settings (a form can still be turned off or its link rotated).
 - **Command and back on**: `kill specs.feedback_form`, then `set specs.feedback_form --enabled true`; the forms that
   are on take posts again at once. Runbook: [specs-feedback.md](specs-feedback.md).
+
+### specs.feedback_agent
+
+- **When**: the project agent's feedback changes (FB-3) do harm: triage that puts items in the wrong themes at scale,
+  merges that move too much, a prompt injection in feedback that gets through, or the Recommended automation **Triage
+  feedback** runs too often or costs too much.
+- **What people see**: no client lists `triage_feedback`, `update_feedback_theme` or `merge_feedback_themes`, and a
+  call answers `feature_disabled`; Apply on a feedback proposal of an Ask the agent answer answers 403
+  `feature_disabled`; a run's first message names none of the three; the Recommended automation **Triage feedback** is
+  not listed, Add answers 404 and its update is not offered, and the runs of automations added from it are skipped
+  `feature_disabled`. **Keeps working**: reading feedback (`list_feedback_themes`, `get_feedback_item`,
+  `get_feedback_theme`), the skills Triage feedback, Groom themes and Theme work item (they put their proposals in the
+  answer instead), and people's own triage, themes and merges in the inbox.
+- **Command and back on**: `kill specs.feedback_agent` (or `set specs.feedback_agent --deny-org <slug>` for one
+  organisation), then `set specs.feedback_agent --enabled true`. Proposals made before stay, and apply once it is on
+  again. A pending call of an automation run that is approved while the switch is off makes nothing: it is failed
+  (`forbidden`, the tool is not the automation's any more) and cannot be approved again, so tell teams to leave such
+  calls until the switch is back on, or reject them. Runbook: [specs-feedback.md](specs-feedback.md).
 
 ### specs.skills_library
 

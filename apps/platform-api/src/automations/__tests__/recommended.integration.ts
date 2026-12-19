@@ -17,12 +17,15 @@
  *   older confirmed version answers 409 `version_changed`, a second update `up_to_date`, a scratch automation
  *   `not_recommended`, an entry the app no longer offers `not_offered` (and no update shows); an Allow the run-as person
  *   may no longer use answers 422 and changes nothing; a viewer 403.
+ * - SYNC-5: an entry that checks against a knowledge file: the update keeps the file the person picked (and the Admin
+ *   who updates need not pick it again); a file the person changed since stays too.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { createNote } from '../../knowledge/files.ts'
 import { CODE_DRIFT, mutableCatalogue, REVIEW_DESIGN, UNSHIPPED } from './recommended-fixtures.ts'
 
 setDefaultTimeout(60_000)
@@ -125,6 +128,7 @@ describe('the list', () => {
       restrictions: expect.objectContaining({ maxCostUsdPerRun: 0.5, maxRunsPerDay: 10, mayOpenPullRequests: false, allowedSourceSlugs: [] }),
       firstRun: null,
       added: [],
+      knowledgeFileRequired: false,
     })
     expect(drift.trigger).toEqual({ type: 'code_push', branches: ['main'] })
     expect((await list(P.editor, p)).body.canManage).toBe(true)
@@ -308,6 +312,36 @@ describe('the update', () => {
 
     // nothing newer: up_to_date
     expect(errorOf(await update(P.admin, auto.id, 2))).toEqual([409, 'conflict', 'up_to_date'])
+  })
+
+  test('SYNC-5: an entry that checks against a knowledge file: the update replaces the instructions and keeps the file the person picked, or changed to since', async () => {
+    const STANDARDS = { ...REVIEW_DESIGN, id: 'fixture-standards', name: 'Standards review', knowledgeFile: 'required' as const }
+    catalogue.set([REVIEW_DESIGN, CODE_DRIFT, UNSHIPPED, STANDARDS])
+    const p = await project()
+    const note = async (name: string) =>
+      (await createNote(w.t.db, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: P.owner.userId }, { orgId: A, projectId: p, name, markdown: `# ${name}\n\n1. A rule.\n`, documents: true })).id
+    const first = await note('Architecture standards')
+    const second = await note('Security standards')
+    const listed = (await list(P.viewer, p)).body.items.find((e: { id: string }) => e.id === STANDARDS.id)
+    expect(listed.knowledgeFileRequired).toBe(true)
+    expect((await list(P.viewer, p)).body.items.find((e: { id: string }) => e.id === REVIEW_DESIGN.id).knowledgeFileRequired).toBe(false)
+    const auto = await added(P.editor, p, STANDARDS.id, { knowledgeFileId: first })
+    expect(auto.action.knowledgeFileId).toBe(first)
+
+    // a raised version: the update keeps the file
+    catalogue.set([REVIEW_DESIGN, CODE_DRIFT, UNSHIPPED, { ...STANDARDS, version: 2, instructions: 'Check the design against the standards, quoting each rule broken.' }])
+    const done = await update(P.admin, auto.id, 2)
+    expect(done.status).toBe(200)
+    expect(done.body.automation.action).toEqual({ type: 'agent_prompt', instructions: 'Check the design against the standards, quoting each rule broken.', tools: STANDARDS.tools, skill: STANDARDS.skill, knowledgeFileId: first })
+
+    // the team picks another file; the next update keeps that one
+    const changed = await call(P.editor, 'PATCH', `${org()}/automations/${auto.id}`, { action: { ...done.body.automation.action, knowledgeFileId: second } })
+    expect(changed.status).toBe(200)
+    catalogue.set([REVIEW_DESIGN, CODE_DRIFT, UNSHIPPED, { ...STANDARDS, version: 3, instructions: 'Check the design against the standards.' }])
+    const third = await update(P.editor, auto.id, 3)
+    expect(third.status).toBe(200)
+    expect(third.body.automation.action.knowledgeFileId).toBe(second)
+    catalogue.set([REVIEW_DESIGN, CODE_DRIFT, UNSHIPPED])
   })
 
   test('a scratch automation: not_recommended; an entry the app no longer offers: no update shows, not_offered', async () => {

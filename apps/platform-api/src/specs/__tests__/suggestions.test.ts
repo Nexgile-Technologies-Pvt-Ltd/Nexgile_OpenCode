@@ -8,6 +8,7 @@ import { SUGGESTION_LIMITS, Suggestion } from '@nexgile/platform-client'
 import { yjsAdapter } from '@nexgile/spec-editor'
 import { ResourceGrantRegistry } from '../../authz/authorize.ts'
 import {
+  answeredNote,
   checkCreateInput,
   cutUtf8,
   decodeSuggestionCursor,
@@ -156,6 +157,7 @@ describe('suggestionJson', () => {
     decidedBy: null,
     decidedByName: null,
     decidedAt: null,
+    answersThreadId: null,
     createdAt: new Date('2026-12-02T10:00:00.000Z'),
     updatedAt: new Date('2026-12-02T10:00:01.000Z'),
   }
@@ -169,6 +171,20 @@ describe('suggestionJson', () => {
     expect(JSON.stringify(out)).not.toContain('api:tok')
     const decided = suggestionJson({ ...row, status: 'accepted', decidedBy: row.projectId, decidedByName: 'Ben', decidedAt: new Date('2026-12-02T11:00:00.000Z'), decisionNote: 'ok' })
     expect(Suggestion.parse(decided)).toMatchObject({ status: 'accepted', decidedByName: 'Ben', decidedAt: '2026-12-02T11:00:00.000Z', decisionNote: 'ok' })
+    // SYNC-4: the thread it answers, or null
+    expect(out.answersThreadId).toBeNull()
+    expect(Suggestion.parse(suggestionJson({ ...row, answersThreadId: row.documentId })).answersThreadId).toBe(row.documentId)
+  })
+
+  test("SYNC-4: an answered thread's note names the suggestion by what it changes, each text on one line and at most 120 characters", () => {
+    expect(answeredNote({ kind: 'replace', beforeText: '60 requests a minute', afterText: '120 requests a minute' })).toBe(
+      'Resolved: the suggestion that answers this comment was accepted (replace “60 requests a minute” with “120 requests a minute”).',
+    )
+    expect(answeredNote({ kind: 'delete', beforeText: 'Retry-After:\n  60', afterText: '' })).toBe('Resolved: the suggestion that answers this comment was accepted (delete “Retry-After: 60”).')
+    expect(answeredNote({ kind: 'insert', beforeText: '', afterText: 'Logged as JSON 📝' })).toBe('Resolved: the suggestion that answers this comment was accepted (insert “Logged as JSON 📝”).')
+    const long = answeredNote({ kind: 'insert', beforeText: '', afterText: 'x'.repeat(5000) })
+    expect(long).toContain(`“${'x'.repeat(119)}…”`)
+    expect(long.length).toBeLessThan(200)
   })
 })
 

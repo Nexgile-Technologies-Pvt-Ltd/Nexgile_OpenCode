@@ -346,7 +346,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
     // specs/<project key>/feedback.json, themes.json, feedback-links.json and feedback-quotes.json (SAG-05's part, FB-1's quotes, feedback/privacy.ts)
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of'],
-    feedback_themes: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'created_at', 'updated_at', 'created_by'],
+    feedback_themes: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'type', 'priority', 'feature_id', 'brief', 'created_at', 'updated_at', 'created_by', 'assignee_id'],
     feedback_links: ['id', 'org_id', 'project_id', 'from_kind', 'from_id', 'to_kind', 'to_id', 'url', 'title', 'created_at', 'created_by'],
     feedback_quotes: ['id', 'org_id', 'project_id', 'theme_id', 'item_id', 'text', 'start_offset', 'end_offset', 'created_at', 'created_by'],
     // specs/<project key>/automations.json (SAG-04's part, automations/privacy.ts)

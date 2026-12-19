@@ -1,0 +1,6 @@
+{
+  "name": "Physio clinic",
+  "key": "PHY",
+  "description": "Online booking for a physiotherapy clinic: two feature documents and the customer research done before them, which asks for two things the booking feature neither covers nor rules out.",
+  "kind": "greenfield"
+}

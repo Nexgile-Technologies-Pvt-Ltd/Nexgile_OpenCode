@@ -13,8 +13,13 @@
  * KB-5: an addition at the end that would take the document past its kind's size (`documentByteLimit`: 200 KB for a
  * knowledge note) is refused `too_large` before anything is kept: accepted, it could not be stored (the collab store
  * keeps no text past the limit), so a running log that is full says so and a new note is started.
+ * SYNC-4: `answersThread`, an open comment thread of the same document (a drift comment the change fixes), is kept on
+ * the suggestion: accepting it resolves that thread with a note naming it. A thread that is not an open one of this
+ * document answers `invalid_input`, and `forbidden` while `specs.suggestion_answers` is off, each saying to suggest the
+ * change without it.
  */
 import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
 import { documentByteLimit } from '@nexgile/spec-editor'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { suggestionJson, createBlockSuggestion, createSuggestion, type BlockSuggestionSkip } from '../../specs/suggestions.ts'
@@ -46,10 +51,11 @@ export const suggestSpecChangeTool = defineSpecsTool(
     const write = { kind: 'suggestion' as const, documentId: found.hit.id }
     // KB-5: a document that the addition would take past its size refuses it, so it is never accepted and lost
     if (input.quote === undefined) checkRoomAtEnd(found.hit.kind, where.sizeBytes, input.text ?? '')
+    const answers = input.answersThread
     const row =
       input.quote === undefined
-        ? await withTurnWrite(deps, ctx, write, () => appendAtEnd(deps, ctx, found.org.id, found.hit.id, input.text ?? '', input.note))
-        : await withTurnWrite(deps, ctx, write, () => {
+        ? await withTurnWrite(deps, ctx, write, () => answeringThread(answers, () => appendAtEnd(deps, ctx, found.org.id, found.hit.id, input.text ?? '', input.note, answers)))
+        : await withTurnWrite(deps, ctx, write, () => answeringThread(answers, () => {
             const q = input.quote!
             const quote = { exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }
             // AGT-2: a quote copied with its Markdown marks is looked for without them too (quote-forms.ts); a
@@ -61,13 +67,15 @@ export const suggestSpecChangeTool = defineSpecsTool(
                 anchor: { quote: form.quote },
                 ...(input.text !== undefined ? { text: form.text ?? input.text } : {}),
                 note: input.note,
+                ...(answers !== undefined ? { answersThreadId: answers } : {}),
               }),
             )
-          })
+          }))
     const s = suggestionJson(row)
     const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id)}?suggestion=${s.id}`
     const what = input.quote === undefined ? 'an addition at the end' : `a change (${input.kind})`
-    return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it: ${url}` }
+    const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
+    return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}` }
   },
   {
     // SSK-2.2: an automation's call kept for a person (AUTO-1.2) waits for the writing rules too, so that what the person
@@ -111,12 +119,31 @@ export function checkRoomAtEnd(kind: Parameters<typeof documentByteLimit>[0], si
   )
 }
 
+/**
+ * SYNC-4: a suggestion that answers a thread, with the refusals of `answersThread` said in the tool's words: what to do
+ * is to suggest the change without it (or with an open thread of this document, from list_document_comments).
+ */
+export async function answeringThread<T>(thread: string | undefined, make: () => Promise<T>): Promise<T> {
+  if (thread === undefined) return make()
+  try {
+    return await make()
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'feature_disabled' && (err.details as { flag?: unknown } | undefined)?.flag === 'specs.suggestion_answers') {
+      throw new McpToolFailure('forbidden', 'Answering a comment thread is turned off for now: suggest the change without answersThread (accepting it will not resolve the thread).')
+    }
+    const issue = err instanceof ApiError && err.code === 'validation_failed' && Array.isArray(err.details) ? (err.details as Array<{ path?: unknown; message?: unknown }>).find((d) => d.path === 'body.answersThreadId') : undefined
+    if (issue) throw new McpToolFailure('invalid_input', `answersThread: ${String(issue.message)}. Use the id of an open thread of this document from list_document_comments, or suggest the change without answersThread.`)
+    throw err
+  }
+}
+
 /** KB-4: `at: 'end'`: the text's blocks after the document's last one, as one whole-block suggestion. */
-async function appendAtEnd(deps: Parameters<typeof suggestionsEnvOf>[0], ctx: Parameters<typeof changeActorOf>[0], orgId: string, documentId: string, text: string, note: string) {
+async function appendAtEnd(deps: Parameters<typeof suggestionsEnvOf>[0], ctx: Parameters<typeof changeActorOf>[0], orgId: string, documentId: string, text: string, note: string, answersThreadId?: string) {
   if (Buffer.byteLength(text, 'utf8') > SUGGESTION_LIMITS.textBytes) throw new McpToolFailure('invalid_input', `text: is longer than ${SUGGESTION_LIMITS.textBytes} bytes.`)
   const out = await createBlockSuggestion(suggestionsEnvOf(deps), changeActorOf(ctx), orgId, documentId, {
     place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: text }),
     note,
+    ...(answersThreadId !== undefined ? { answersThreadId } : {}),
   })
   if ('skipped' in out) throw new McpToolFailure('invalid_input', SKIPPED[out.skipped])
   return out.row

@@ -69,12 +69,14 @@ interface WaitingRow {
   status: 'queued' | 'steering'
   queuedAt: Date
   skillIds: string[]
+  /** GRN-7: a Plan first question waits as one. */
+  planOnly: boolean
 }
 
 /** The chat's waiting messages, oldest first. */
 async function waitingMessages(tx: OrgTx, chatId: string): Promise<WaitingRow[]> {
   return tx.named('specs.agent_chat.waiting')<WaitingRow>`
-    select id, status, queued_at as "queuedAt", skill_ids as "skillIds" from spec_agent_chat_messages
+    select id, status, queued_at as "queuedAt", skill_ids as "skillIds", plan_only as "planOnly" from spec_agent_chat_messages
     where org_id = ${tx.orgId} and chat_id = ${chatId} and status in ('queued', 'steering')
     order by queued_at, id`
 }
@@ -97,6 +99,8 @@ export interface WaitingInput {
   references: readonly StoredReference[]
   attachments: readonly ChatAttachmentRow[]
   skillIds: readonly string[]
+  /** GRN-7: a Plan first question (checked by the send); never a steer. */
+  planOnly: boolean
 }
 
 /** Stores a message sent while an answer streams (the send's transaction, under the chat's lock). */
@@ -107,7 +111,7 @@ export async function storeWaiting(env: AgentChatEnv, tx: OrgTx, input: WaitingI
   const answer = await streamingMessage(tx, chat.id)
   if (!answer) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
   const steer = input.delivery === 'steer'
-  if (steer && (input.references.length > 0 || input.attachments.length > 0 || input.skillIds.length > 0)) throw invalid('body.delivery', 'a steer is text only')
+  if (steer && (input.references.length > 0 || input.attachments.length > 0 || input.skillIds.length > 0 || input.planOnly)) throw invalid('body.delivery', 'a steer is text only')
   const waiting = (await waitingMessages(tx, chat.id)).length
   const max = AGENT_CHAT_LIMITS.queuedPerChat
   if (waiting >= max) throw new ApiError('limit_reached', `At most ${max} messages can wait for an answer in a chat.`, { details: { limit: 'queued_messages', max } })
@@ -119,12 +123,12 @@ export async function storeWaiting(env: AgentChatEnv, tx: OrgTx, input: WaitingI
   const id = Bun.randomUUIDv7()
   const at = new Date(nowMs)
   await tx.named('specs.agent_chat.insert_waiting')`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, delivery, context, refs, attachments, skill_ids, queued_at, created_at)
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, delivery, context, refs, attachments, skill_ids, plan_only, queued_at, created_at)
     values (${id}, ${tx.orgId}, ${chat.id}, 'person', ${input.text}, ${steer ? 'steering' : 'queued'}, ${input.delivery},
             ${JSON.stringify(steer ? {} : (input.context ?? {}))}::text::jsonb,
             ${input.references.length > 0 ? JSON.stringify(input.references) : null}::text::jsonb,
             ${input.attachments.length > 0 ? JSON.stringify(input.attachments.map(messageAttachmentOf)) : null}::text::jsonb,
-            ${`{${input.skillIds.join(',')}}`}::uuid[], ${at}, ${at})`
+            ${`{${input.skillIds.join(',')}}`}::uuid[], ${input.planOnly}, ${at}, ${at})`
   await attachToQuestion(tx, id, input.attachments)
   // a steer whose sender goes away before the runner answered is started by this job (a no-op otherwise)
   if (steer) await enqueueQueueStart(tx, chat.id, nowMs, STEER_WAIT_MS + JOB_DELAY_MS)
@@ -205,6 +209,10 @@ export async function startQueuedIn(env: AgentChatEnv, tx: OrgTx, chatId: string
     try {
       if (!env.flagEnabled('specs.agent_chat', { orgId: tx.orgId, userId: chat.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
       if (!env.flagEnabled('specs.agent_chat_queue', { orgId: tx.orgId, userId: chat.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_queue' } })
+      // GRN-7: a Plan first question waits for its own kill switch too (it would otherwise run with writes)
+      if (next.planOnly && !env.flagEnabled('specs.agent_plan_first', { orgId: tx.orgId, userId: chat.userId })) {
+        throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_plan_first' } })
+      }
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
       // the chat as it is now: this message is in its count already
       const now = (await readChat(tx, chat.id)) ?? chat
@@ -213,7 +221,7 @@ export async function startQueuedIn(env: AgentChatEnv, tx: OrgTx, chatId: string
       await tx.named('specs.agent_chat.queued_starts')`
         update spec_agent_chat_messages set status = 'done', created_at = ${at}, finished_at = ${at}
         where id = ${next.id} and org_id = ${tx.orgId}`
-      await storeAnswer(env, tx, chat.id, answerId, caps, nowMs)
+      await storeAnswer(env, tx, chat.id, answerId, caps, nowMs, next.planOnly)
       await tx.named('specs.agent_chat.touch_queued')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
       env.logger.info('Ask the agent waiting message starts its turn', { event: 'specs.agent_chat.queued_started', org_id: tx.orgId, chat_id: chat.id, message_id: next.id, answer_id: answerId })
       return { turn: turnStartOf(tx.orgId, chat, chat.userId, next.id, answerId, caps, nowMs), caps, fellBack }

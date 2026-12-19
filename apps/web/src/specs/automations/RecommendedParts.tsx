@@ -6,6 +6,8 @@
  *   project's Editors, Admins and Owners. An entry that runs on code pushes asks which of the project's repositories
  *   and may be added once per repository; any other, once per project. Add makes a turned-off automation as the
  *   person: the page says so, with a link to turn it on. Nothing shows while the app offers no entry.
+ *   SYNC-5: an entry that checks against a knowledge file (Architecture standards) asks which of the project's or the
+ *   organisation's Ready files; with none, it says to add one first and offers no Add.
  *   SYNC-1.2: Add on an entry with a first check (Detect code drift), when the repository chosen has something for it
  *   to read, first asks: how many design documents it reads, the estimated cost and where a run stops, then **Add and
  *   run the first check**, **Add without the first check** or Cancel; the status then links the first check's run.
@@ -20,9 +22,9 @@ import { useTranslation } from 'react-i18next'
 import type { Automation, RecommendedAutomation } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { automationPath, automationRunPath } from '../paths'
+import { automationPath, automationRunPath, knowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { actionWords, entryNeedsRepository, firstRunPlan, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
+import { actionWords, entryNeedsKnowledgeFile, entryNeedsRepository, firstRunPlan, type KnowledgeFileOption, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
 
 const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs'
 
@@ -48,7 +50,7 @@ export type RecommendedListState =
  * A failed Add under its entry; `automationId` links the automation the project has already. `name`: the entry's, for
  * the section to name it once the entry is no longer listed (Nexgile stopped offering it while the page was open).
  */
-export type AddProblem = SpecsProblem & { automationId?: string; repository?: boolean; offered?: false; name?: string }
+export type AddProblem = SpecsProblem & { automationId?: string; repository?: boolean; knowledgeFile?: boolean; offered?: false; name?: string }
 
 export interface RecommendedSectionProps {
   orgSlug: string
@@ -58,6 +60,8 @@ export interface RecommendedSectionProps {
   automations: ReadonlyArray<Pick<Automation, 'id' | 'trigger'>>
   /** The project's repositories (not removed); null while they are read. */
   repositories: ReadonlyArray<{ id: string; fullName: string }> | null
+  /** SYNC-5: the knowledge files an entry may check against (the project's, then the organisation's); null while read. */
+  knowledgeFiles?: ReadonlyArray<KnowledgeFileOption> | null
   /** The entry whose Add is on its way. */
   adding: string | null
   problems: Readonly<Record<string, AddProblem>>
@@ -68,7 +72,7 @@ export interface RecommendedSectionProps {
   added: { automationId: string; name: string; firstRun?: { runId: string; skipped: boolean } | null } | null
   /** SYNC-1.2: the entry whose first check is being confirmed, for the repository chosen then (null: none). */
   confirming?: { entryId: string; repositoryId: string | null } | null
-  onAdd(entryId: string, repositoryId: string | null, firstRun?: boolean): void
+  onAdd(entryId: string, repositoryId: string | null, firstRun?: boolean, knowledgeFileId?: string | null): void
   /** SYNC-1.2: Add pressed on an entry with a first check to run: ask first. */
   onConfirm?(entryId: string, repositoryId: string | null): void
   onCancelConfirm?(): void
@@ -140,11 +144,17 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
   const left = repositoriesToAdd(entry, p.automations, p.repositories ?? [])
   const [chosen, setChosen] = useState('')
   const repositoryId = left.some((r) => r.id === chosen) ? chosen : (left[0]?.id ?? '')
+  // SYNC-5: the knowledge file it checks against; nothing is chosen for the person (it says what the automation reads)
+  const needsFile = entryNeedsKnowledgeFile(entry)
+  const files = p.knowledgeFiles ?? []
+  const [chosenFile, setChosenFile] = useState('')
+  const fileId = files.some((f) => f.id === chosenFile) ? chosenFile : ''
+  const fileRef = useRef<HTMLSelectElement>(null)
   const trigger = recommendedTriggerWords(entry.trigger, locale, (k) => t(k))
   const action = actionWords(entry.action, (k) => t(k))
   const problem = p.problems[entry.id]
   const busy = p.adding !== null
-  const offered = mayAdd(entry, canManage, left.length)
+  const offered = mayAdd(entry, canManage, left.length) && (!needsFile || files.length > 0)
   // SYNC-1.2: Add asks before a first check when the repository chosen has something for it to read
   const chosenRepository = needsRepository ? repositoryId : null
   const plan = firstRunPlan(entry, chosenRepository)
@@ -161,6 +171,10 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
   useEffect(() => {
     if (problem && focusLost()) problemRef.current?.focus()
   }, [problem, offered])
+  // SYNC-5: Add without a knowledge file: the focus goes to its picker, which says what is missing
+  useEffect(() => {
+    if (problem?.knowledgeFile) fileRef.current?.focus()
+  }, [problem])
   return (
     <li className="flex flex-col gap-2 px-3 py-3" aria-labelledby={`${id}-name`} data-recommended={entry.id} data-recommended-version={entry.version}>
       <h3 id={`${id}-name`} className="break-words text-label font-semibold" data-recommended-name="">
@@ -197,8 +211,45 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
           {t('specs.automations.recommended.everyRepository')}
         </p>
       )}
+      {canManage && needsFile && p.knowledgeFiles != null && files.length === 0 && entry.added.length === 0 && (
+        <p className="text-label-sm text-foreground/70" data-recommended-no-knowledge-file="">
+          {t('specs.automations.recommended.noKnowledgeFile')}{' '}
+          <ShellLink href={knowledgePath(p.orgSlug, p.projectKey)} className="underline underline-offset-2" data-recommended-knowledge-link="">
+            {t('specs.automations.recommended.openKnowledge')}
+          </ShellLink>
+        </p>
+      )}
       {offered && (
         <div className="flex flex-wrap items-end gap-2">
+          {needsFile && (
+            <div className="flex min-w-0 max-w-full flex-col gap-1">
+              <label htmlFor={`${id}-knowledge-file`} className="text-label-sm font-medium">
+                {t('specs.automations.recommended.knowledgeFile')}
+              </label>
+              <select
+                ref={fileRef}
+                id={`${id}-knowledge-file`}
+                value={fileId}
+                onChange={(e) => setChosenFile(e.target.value)}
+                disabled={busy}
+                required
+                aria-invalid={problem?.knowledgeFile ? true : undefined}
+                aria-describedby={problem ? `${id}-problem` : `${id}-knowledge-file-hint`}
+                className="h-9 w-full max-w-full rounded-md border border-border bg-background px-3 text-label-sm sm:w-auto"
+                data-recommended-knowledge-file=""
+              >
+                <option value="">{t('specs.automations.recommended.knowledgeFileChoose')}</option>
+                {files.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {t(f.origin === 'organisation' ? 'specs.automations.recommended.knowledgeFileOrg' : 'specs.automations.recommended.knowledgeFileProject', { name: f.name })}
+                  </option>
+                ))}
+              </select>
+              <span id={`${id}-knowledge-file-hint`} className="text-label-xs text-foreground/70">
+                {t('specs.automations.recommended.knowledgeFileHint')}
+              </span>
+            </div>
+          )}
           {needsRepository && (
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">
@@ -226,7 +277,7 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
             <PrimaryButton
               ref={addRef}
               disabled={busy}
-              onClick={() => (plan && p.onConfirm ? p.onConfirm(entry.id, chosenRepository) : p.onAdd(entry.id, chosenRepository))}
+              onClick={() => (plan && p.onConfirm ? p.onConfirm(entry.id, chosenRepository) : p.onAdd(entry.id, chosenRepository, false, needsFile ? fileId || null : null))}
               aria-describedby={problem ? `${id}-problem` : undefined}
               data-recommended-add=""
             >

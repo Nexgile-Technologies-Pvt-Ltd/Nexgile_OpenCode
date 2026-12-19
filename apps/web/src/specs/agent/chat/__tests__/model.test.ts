@@ -40,13 +40,35 @@ describe('a refused request', () => {
   })
 })
 
+describe('WI-2: a refused Apply changes names what changed under the plan', () => {
+  test('the item that changed, open sub-tasks, a deleted phase, a canceled kept item, the order; nothing was changed', () => {
+    expect(applyProblem(err('version_conflict', 409, { stale: [{ key: 'BOOK-3', version: 4 }], item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.itemChanged', values: { key: 'BOOK-3' } })
+    expect(en('specs.agent.chat.errors.itemChanged', { key: 'BOOK-3' })).toBe('BOOK-3 changed since this proposal, so nothing was changed. Ask the agent to look at it again.')
+    expect(applyProblem(err('conflict', 409, { reason: 'has_children', children: ['BOOK-31'], item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.itemHasChildren', values: { key: 'BOOK-3' } })
+    expect(applyProblem(err('conflict', 409, { reason: 'phase_gone', item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.planPhaseGone', values: { key: 'BOOK-3' } })
+    expect(applyProblem(err('conflict', 409, { reason: 'duplicate_canceled', item: 'BOOK-24' }))).toEqual({ key: 'specs.agent.chat.errors.planKeptCanceled', values: { key: 'BOOK-24' } })
+    expect(applyProblem(err('conflict', 409, { reason: 'phase_order', problems: [] }))).toEqual({ key: 'specs.agent.chat.errors.planOrder' })
+    for (const key of ['itemChanged', 'itemHasChildren', 'planPhaseGone', 'planKeptCanceled', 'planOrder']) expect(en(`specs.agent.chat.errors.${key}`, { key: 'BOOK-3' }).toLowerCase()).toContain('nothing was changed')
+    // without the item, or another conflict, the words of any refused apply, as before
+    expect(applyProblem(err('version_conflict', 409))).toEqual(chatProblem(err('version_conflict', 409)))
+    expect(applyProblem(err('conflict', 409, { reason: 'has_children' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    expect(applyProblem(err('conflict', 409, { reason: 'not_canceled' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+  })
+})
+
 describe('an answer that did not end done', () => {
   test('AGT-2.2: a refused apply says what the change ran into, not the agent job\'s words', () => {
     expect(applyProblem(err('forbidden', 403))).toEqual({ key: 'specs.agent.chat.errors.applyForbidden' })
     expect(applyProblem(err('not_found', 404))).toEqual({ key: 'specs.agent.chat.errors.applyGone' })
     expect(applyProblem(err('validation_failed', 400, { issues: [{ path: 'body.parent' }] }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
     expect(applyProblem(err('dependency_cycle', 409))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    // GRN-5.2: a feature or a knowledge folder that would now go under itself or too deep (it read "Something went wrong")
+    expect(applyProblem(err('tree_invalid', 409, { reason: 'cycle' }))).toEqual({ key: 'specs.agent.chat.errors.treeInvalid' })
+    expect(applyProblem(err('tree_invalid', 409, { reason: 'too_deep', max: 5 }))).toEqual({ key: 'specs.agent.chat.errors.treeInvalid' })
+    expect(en('specs.agent.chat.errors.treeInvalid')).toContain('Nothing was moved.')
     expect(applyProblem(err('name_taken', 409))).toEqual({ key: 'specs.agent.chat.errors.nameTaken' })
+    // FB-3: a feedback proposal made stale by a person's triage or archive since
+    expect(applyProblem(err('stale', 409))).toEqual({ key: 'specs.agent.chat.errors.applyStale' })
     expect(applyProblem(err('feature_disabled', 403, { flag: 'specs.agent_drafting' }))).toEqual({ key: 'specs.agent.chat.errors.applyDisabled' })
     expect(applyProblem(err('work_item_linked', 409, { links: 2 }))).toEqual({ key: ERROR_CODES.work_item_linked.i18nKey })
     expect(applyProblem(err('anchor_not_found', 409))).toEqual({ key: ERROR_CODES.anchor_not_found.i18nKey })

@@ -1,9 +1,9 @@
 /**
  * GRN-4.1: the review label of a comment and the no-duplicate rule (`skills/review.ts`) that `comment_on_document` and
- * the skill harness apply.
+ * the skill harness apply. SYNC-2.2: the same rule for the disagreements of Requirements and design in step.
  */
 import { describe, expect, it } from 'bun:test';
-import { REVIEW_NOTHING_BLOCKS, reviewLabelOf, sameFinding, samePassage } from '../skills/review.ts';
+import { inStepFindingOf, isFindingBody, REVIEW_NOTHING_BLOCKS, reviewLabelOf, sameFinding, samePassage } from '../skills/review.ts';
 
 describe('reviewLabelOf', () => {
   it('reads the four labels at the start, with a colon or a dash, in bold or not, in any case', () => {
@@ -77,5 +77,46 @@ describe('sameFinding', () => {
 
   it('the words of a review with nothing to report', () => {
     expect(REVIEW_NOTHING_BLOCKS).toBe('Nothing that blocks building');
+  });
+});
+
+describe('SYNC-2.2: the disagreements of Requirements and design in step', () => {
+  it("reads the kind and the requirement or criterion by number, as the skill writes them, in bold or not, in any case", () => {
+    expect(inStepFindingOf('**Contradicts criterion 1.2:** "WHEN 7 days have passed…"')).toEqual({ kind: 'Contradicts', ref: 'criterion 1.2' });
+    expect(inStepFindingOf('**Not designed: requirement 3** "As a team lead, I want…"')).toEqual({ kind: 'Not designed', ref: 'requirement 3' });
+    expect(inStepFindingOf('**Goes beyond requirement 1:** "As a team member…"')).toEqual({ kind: 'Goes beyond', ref: 'requirement 1' });
+    expect(inStepFindingOf('contradicts Criterion 12.10 — the design says 30')).toEqual({ kind: 'Contradicts', ref: 'criterion 12.10' });
+    expect(inStepFindingOf('> _Not designed_ - requirement 4')).toEqual({ kind: 'Not designed', ref: 'requirement 4' });
+    expect(isFindingBody('**Contradicts criterion 1.2:** x')).toBe(true);
+    expect(isFindingBody('Gap: x')).toBe(true);
+  });
+
+  it('is null without a number, with the kind later in the text, for another word, or a number too long to be one', () => {
+    for (const body of ['Contradicts: the retention', 'The design contradicts criterion 1.2', 'Contradiction criterion 1.2', 'Not designed requirement', 'Goes beyond the requirements', 'Contradicts criterion 1234', 'Contradicts section 1.2', '']) {
+      expect([body, inStepFindingOf(body), isFindingBody(body)]).toEqual([body, null, false]);
+    }
+  });
+
+  const design = { quote: 'Export files are deleted 30 days after they were made.', bodies: ['**Contradicts criterion 1.2:** "WHEN 7 days have passed…" The design deletes them after 30 days.'] };
+
+  it('the same kind and number on the same passage is the same disagreement, whatever the words, whoever wrote it', () => {
+    expect(sameFinding({ quote: '30 days after they were made', body: '**Contradicts criterion 1.2:** the design keeps the files 30 days.' }, design)).toBe(true);
+    expect(sameFinding({ quote: design.quote, body: 'Contradicts criterion 1.2: thirty days, not seven.' }, { ...design, bodies: ['Is 30 right?', ...design.bodies] })).toBe(true);
+  });
+
+  it('another criterion, another kind, another passage, or the review labels are not the same', () => {
+    expect(sameFinding({ quote: design.quote, body: '**Contradicts criterion 1.3:** the design emails nobody.' }, design)).toBe(false);
+    expect(sameFinding({ quote: design.quote, body: '**Goes beyond requirement 1:** weekly exports.' }, design)).toBe(false);
+    expect(sameFinding({ quote: 'Weekly exports are sent every Monday.', body: '**Contradicts criterion 1.2:** again' }, design)).toBe(false);
+    // a review finding on the passage is not a disagreement, nor the other way round
+    expect(sameFinding({ quote: design.quote, body: 'Gap: what happens to a file being downloaded?' }, design)).toBe(false);
+    expect(sameFinding({ quote: design.quote, body: '**Contradicts criterion 1.2:** x' }, { ...design, bodies: ['Gap: criterion 1.2'] })).toBe(false);
+  });
+
+  it('on the whole design, each requirement that is not designed is its own finding; the same requirement again is not written', () => {
+    const whole = { quote: null, bodies: ['**Not designed: requirement 3** "As a team lead, I want to see the exports…"'] };
+    expect(sameFinding({ quote: null, body: '**Not designed: requirement 3** the export history' }, whole)).toBe(true);
+    expect(sameFinding({ quote: null, body: '**Not designed: requirement 4** "As an admin…"' }, whole)).toBe(false);
+    expect(sameFinding({ quote: design.quote, body: '**Not designed: requirement 3** x' }, whole)).toBe(false);
   });
 });

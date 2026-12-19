@@ -60,6 +60,11 @@ export interface McpStore {
    */
   testTurn?(accessToken: string): Promise<TestTurnRef | null>
   /**
+   * GRN-7: whether an Ask the agent turn is a Plan first one (its answer's `plan_only`): read only when such a turn's
+   * read-only token calls a write tool, to answer `insufficient_scope` (absent: never).
+   */
+  turnPlanOnly?(turn: AgentTurnRef): Promise<boolean>
+  /**
    * AUTO-1.2: keeps an automation turn's call of a Confirm tool as a pending call of its run (absent: such a call is
    * refused).
    */
@@ -195,6 +200,16 @@ export function dbMcpStore(db: Db): McpStore {
         { name: 'mcp.test_turn' },
       )
       return row ? { orgId: bound.orgId, projectId: row.projectId, agentRunId: bound.agentRunId, testRunId: row.runId, executionId: bound.executionId } : null
+    },
+    async turnPlanOnly(turn) {
+      const rows = await db.withOrg(
+        turn.orgId,
+        (tx) => tx.named('mcp.agent_turn.plan_only')<{ planOnly: boolean }>`
+          select plan_only as "planOnly" from spec_agent_chat_messages
+          where org_id = ${tx.orgId} and chat_id = ${turn.chatId} and id = ${turn.messageId} and role = 'agent'`,
+        { name: 'mcp.agent_turn.plan_only' },
+      )
+      return rows[0]?.planOnly === true
     },
     async holdAutomationCall(turn, tool, input, nowMs) {
       const held = await holdAutomationCall(db, nowMs, turn, tool, input)

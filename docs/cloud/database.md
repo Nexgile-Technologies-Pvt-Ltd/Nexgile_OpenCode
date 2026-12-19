@@ -208,6 +208,10 @@ The base tables:
   tenant convention with the key `(org_id, id)`: a suggestion's id is the one its marks carry inside one document, so it
   is unique within its organisation only, and registering an id another organisation uses makes the caller's own
   suggestion instead of telling them the id is taken there (OPS-12's finding). Rows go with their document and project.
+  `0144_spec_suggestion_answers_thread.sql` (SYNC-4) adds `answers_thread_id`: the comment thread of the same document
+  that the suggestion answers (a drift comment the Fix design from drift skill fixes), resolved with a note when a
+  person accepts it; a thread deleted for good sets it to null. A partial index holds the suggestions that answer a
+  thread. Expand only.
 - `agent_jobs` (SAG-01, migration `0044_agent_jobs.sql`) follows the tenant convention with the key `(org_id, id)`:
   one row per specs agent job, holding ids, counts, usage and error codes. The person's instruction and selected passage
   are kept only until the job is final (a check refuses a final row that still has them). One job at a time per
@@ -322,6 +326,9 @@ The base tables:
   their target through the daily `specs.attachments.sweep` ([apps/platform-api/README.md](../../apps/platform-api/README.md#attachments)); the
   uploader is set to null when the person is deleted. `0091_spec_attachment_videos.sql` (EDT-3) widens the size check
   from 10 MB to 100 MB, for a document's videos (the service checks each type's own limit). Expand only.
+  `0142_spec_attachment_wireframes.sql` (UX-1) adds `wireframe_id` and `wireframe_version` to it: the wireframe (the id
+  of its first version's attachment) and the version number (1 to 20) of an HTML prototype the chat agent wrote, both
+  set or neither, unique per wireframe and number. Expand only.
 - `0067_feedback.sql` (SAG-05) adds seven tables on the tenant convention with the key `(org_id, id)` where they have an
   id: `feedback_items` (a project's `FB-<n>` items: title, body, source, who sent it as JSON, flat metadata, status,
   theme and the item it duplicates; never the sender's IP address), `feedback_themes` (`THM-<n>`: title, description,
@@ -614,10 +621,12 @@ The base tables:
   (the answer whose turn read a steer; only on a `done` steer) and `queued_at` (when it was sent; `created_at` becomes
   when its turn started, so the chat stays in order). A person's message may now be `queued`, `steering` or `failed`
   (with a delivery only); an answer's four statuses are unchanged (the unnamed check that tied a person's message to
-  `done` is replaced by `spec_agent_chat_messages_person_check` and `_agent_status_check`, which allow more). The
-  partial index `spec_agent_chat_messages_waiting_idx` finds a chat's waiting messages, oldest first. Checks are added
-  `not valid` and validated afterwards. Expand only: the release before it reads a waiting message as an unknown
-  status, so during the deploy only a chat with one waiting answers 500 to that release.
+  `done` is replaced by `spec_agent_chat_messages_person_check` and `_agent_status_check`, which allow more). Checks
+  are added `not valid` and validated afterwards. Expand only: the release before it reads a waiting message as an
+  unknown status, so during the deploy only a chat with one waiting answers 500 to that release.
+- `0145_agent_chat_queue_index.sql` (AGT-9, no transaction) builds `spec_agent_chat_messages_waiting_idx` on `(org_id,
+  chat_id, queued_at, id) where status in ('queued', 'steering')` concurrently: a chat's waiting messages, oldest
+  first, for the turn that starts the next one when an answer ends. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

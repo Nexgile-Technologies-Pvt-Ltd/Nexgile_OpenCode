@@ -29,7 +29,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatProposal, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features' | 'planFirst', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -127,7 +127,14 @@ beforeAll(async () => {
   P.extract2 = await w.signIn(`agc-extract2-${Date.now().toString(36)}@a.test`)
   // GRN-1.3's phases and assignees test sends as an Editor of its own too
   P.phases = await w.signIn(`agc-phases-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases]) await addMember(w, A, p, 'editor')
+  // WI-2's too
+  P.plan = await w.signIn(`agc-plan-${Date.now().toString(36)}@a.test`)
+  P.plan2 = await w.signIn(`agc-plan2-${Date.now().toString(36)}@a.test`)
+  // BRN-1.3's placement test asks as an Editor of its own too
+  P.features = await w.signIn(`agc-features-${Date.now().toString(36)}@a.test`)
+  // GRN-7's Plan first tests too
+  P.planFirst = await w.signIn(`agc-plan-first-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -148,7 +155,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -1224,6 +1231,8 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const made = await apply(P.editor, chatId, messageId, 'p1')
     expect([made.status, made.body.proposal.applied.suggestionIds.length, made.body.proposal.applied.skipped]).toEqual([200, 2, 0])
     expect(await parentOf(checkout)).toEqual({ kind: 'feature', parent: null })
+    // BRN-1.3: the one pressed early moved under it when it was created
+    expect(await parentOf(payment)).toEqual({ kind: 'feature', parent: checkout })
     // its parent there now: under it
     expect((await apply(P.editor, chatId, messageId, 'p3')).status).toBe(200)
     expect(await parentOf(refunds)).toEqual({ kind: 'feature', parent: checkout })
@@ -1296,6 +1305,66 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const again = await phasesNamed(build)
     expect(again).toHaveLength(1)
     expect(again[0]!.id).not.toBe(phase!.id)
+  })
+
+  test('BRN-1.3: the answer\'s features created before their parent move under it, in the answer\'s order, when it is created; not one moved or deleted since, one of another answer, or one too deep', async () => {
+    const tag = Date.now().toString(36)
+    const [shop, cart, search, moved, gone, other, lone] = ['shop', 'cart', 'search', 'moved', 'gone', 'other', 'lone'].map((n) => `${n}-${tag}`) as [string, string, string, string, string, string, string]
+    const chain = Array.from({ length: FEATURE_TREE_MAX_DEPTH }, (_, i) => `chain${i + 1}-${tag}`)
+    const kid = `kid-${tag}`
+    const { chatId, messageId } = await proposed(P.features, [
+      documentProposal({ documentType: 'feature', title: 'Cart', name: cart, parent: shop }),
+      documentProposal({ documentType: 'feature', title: 'Search', name: search, parent: shop }),
+      documentProposal({ documentType: 'feature', title: 'Moved', name: moved, parent: shop }),
+      documentProposal({ documentType: 'feature', title: 'Gone', name: gone, parent: shop }),
+      documentProposal({ documentType: 'feature', title: 'Other', name: other }),
+      documentProposal({ documentType: 'feature', title: 'Shop', name: shop }),
+      documentProposal({ documentType: 'feature', title: 'Kid', name: kid, parent: chain.at(-1)! }),
+      ...chain.map((name, i) => documentProposal({ documentType: 'feature', title: `Chain ${i + 1}`, name, ...(i > 0 ? { parent: chain[i - 1] } : {}) })),
+    ])
+    const another = await proposed(P.features, [documentProposal({ documentType: 'feature', title: 'Lone', name: lone, parent: shop })])
+    const rows = async () =>
+      (await w.t.admin`select d.name, p.name as parent, d.deleted_at is not null as deleted from spec_documents d left join spec_documents p on p.id = d.parent_id
+                       where d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.name like ${`%-${tag}`} order by d.parent_id nulls first, d.position`) as Array<{ name: string; parent: string | null; deleted: boolean }>
+    const parentOf = async (name: string) => (await rows()).find((r) => r.name === name)?.parent
+
+    // children first (search before cart), one of another answer, and the unrelated feature
+    for (const p of ['p2', 'p1', 'p3', 'p4', 'p5']) expect((await apply(P.features, chatId, messageId, p)).status).toBe(200)
+    expect((await apply(P.features, another.chatId, another.messageId, 'p1')).status).toBe(200)
+    // the person moved one under another feature and deleted one before the parent was created
+    await w.t.admin`update spec_documents set parent_id = (select id from spec_documents where project_id = ${projectId} and spec_id is null and name = ${other}) where project_id = ${projectId} and spec_id is null and name = ${moved}`
+    await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${projectId} and spec_id is null and name = ${gone}`
+    for (const name of [cart, search, lone]) expect(await parentOf(name)).toBeNull()
+
+    const made = await apply(P.features, chatId, messageId, 'p6')
+    expect([made.status, made.body.proposal.applied.created.name]).toEqual([200, shop])
+    // under it in the answer's order (cart, then search); the moved one stays where the person put it, the deleted one
+    // is not brought back, and the one of the other answer stays at the top
+    expect((await rows()).filter((r) => r.parent === shop).map((r) => r.name)).toEqual([cart, search])
+    expect(await parentOf(moved)).toBe(other)
+    expect((await rows()).find((r) => r.name === gone)).toEqual({ name: gone, parent: null, deleted: true })
+    expect(await parentOf(lone)).toBeNull()
+    // each move is in the project's history as a move
+    const moves = (await w.t.admin`select count(*)::int as n from spec_activity where project_id = ${projectId} and verb = 'specs.project_document.moved' and object_id = any(select id::text from spec_documents where project_id = ${projectId} and name = any(${`{${cart},${search}}`}::text[]))`) as Array<{ n: number }>
+    expect(moves[0]!.n).toBe(2)
+
+    // a child pressed before a parent at the deepest level: the parent is made, the child stays at the top
+    expect((await apply(P.features, chatId, messageId, 'p7')).status).toBe(200)
+    for (let i = 0; i < chain.length; i++) expect((await apply(P.features, chatId, messageId, `p${8 + i}`)).status).toBe(200)
+    expect(await parentOf(chain.at(-1)!)).toBe(chain.at(-2)!)
+    expect(await parentOf(kid)).toBeNull()
+
+    // pressed at once (two tabs): the answer's lock puts one after the other, and the child ends under its parent either way
+    const pairs = [0, 1, 2].map((round) => [`till${round}-${tag}`, `pay${round}-${tag}`] as const)
+    const pairsAnswer = await proposed(
+      P.features,
+      pairs.flatMap(([till, pay]) => [documentProposal({ documentType: 'feature', title: 'Pay', name: pay, parent: till }), documentProposal({ documentType: 'feature', title: 'Till', name: till })]),
+    )
+    for (const [round, [till, pay]] of pairs.entries()) {
+      const both = await Promise.all([apply(P.features, pairsAnswer.chatId, pairsAnswer.messageId, `p${2 * round + 1}`), apply(P.features, pairsAnswer.chatId, pairsAnswer.messageId, `p${2 * round + 2}`)])
+      expect(both.map((r) => r.status)).toEqual([200, 200])
+      expect(await parentOf(pay)).toBe(till)
+    }
   })
 
   test('a knowledge note is made with the text as it is; a name taken since is 409 name_taken and the proposal can be pressed again', async () => {
@@ -1441,6 +1510,58 @@ describe('AGT-2.2: applying what the tools proposed', () => {
       [saved.id, 2],
       [checkout.id, 2],
     ])
+  })
+
+  test("GRN-5.2: a rename applied: the answer's other proposals naming the item name it by its new title (a work item keeps its key); another answer's do not; a rename refused changes no label", async () => {
+    const feature = async (title: string): Promise<AgentChatTarget> => {
+      const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+      const doc = await inA((tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'feature', name, title }))
+      return { type: 'document', id: doc.id, label: title }
+    }
+    const [borrowing, loans, reminders] = [await feature('Borrowing'), await feature('Loans'), await feature('Due-date reminders')]
+    const task = await item('Send reminders')
+    const { chatId, messageId } = await proposed(P.owner, [
+      { kind: 'rename', summary: 'Borrowing becomes Lending', target: borrowing, title: 'Lending 🔧 貸出' },
+      { kind: 'move', summary: 'Reminders go under Lending', target: reminders, to: borrowing },
+      { kind: 'move', summary: 'Loans before Borrowing', target: loans, to: null, before: borrowing },
+      { kind: 'delete', summary: 'Borrowing is merged', target: borrowing },
+      { kind: 'rename', summary: 'Clearer task', target: task.target, title: 'Remind the day before' },
+      { kind: 'move', summary: 'Under itself', target: task.target, to: null },
+      { kind: 'rename', summary: 'Loans as well', target: loans, title: 'Loans' },
+    ])
+    // another answer of the same chat naming Borrowing keeps its words
+    const other = await proposed(P.owner, [{ kind: 'delete', summary: 'Borrowing again', target: borrowing }])
+    const renamed = await apply(P.owner, chatId, messageId, 'p1')
+    expect(renamed.status).toBe(200)
+    const labels = (message: { proposals: AgentChatProposal[] }) =>
+      message.proposals.map((p) => (p.kind === 'move' ? [p.id, p.target.label, p.to?.label ?? null, p.before?.label ?? null] : 'target' in p ? [p.id, p.target.label] : [p.id]))
+    // the answer the apply returns, and the stored one alike
+    for (const message of [renamed.body.message, (await detail(P.owner, chatId)).messages.find((m) => m.id === messageId)!]) {
+      expect(labels(message)).toEqual([
+        ['p1', 'Borrowing'],
+        ['p2', 'Due-date reminders', 'Lending 🔧 貸出', null],
+        ['p3', 'Loans', null, 'Lending 🔧 貸出'],
+        ['p4', 'Lending 🔧 貸出'],
+        ['p5', task.target.label],
+        ['p6', task.target.label, null, null],
+        ['p7', 'Loans'],
+      ])
+    }
+    expect((await detail(P.owner, other.chatId)).messages.at(-1)!.proposals.map((p) => ('target' in p ? p.target.label : null))).toEqual(['Borrowing'])
+    // a work item: its key, then the new title
+    expect((await apply(P.owner, chatId, messageId, 'p5')).status).toBe(200)
+    const after = (await detail(P.owner, chatId)).messages.find((m) => m.id === messageId)!
+    expect(labels(after)[5]).toEqual(['p6', `${task.key} Remind the day before`, null, null])
+    // the delete's dialog names the feature by its new title
+    const asked = await apply(P.owner, chatId, messageId, 'p4')
+    expect([asked.status, asked.body.error.code, asked.body.error.details.target.label]).toEqual([409, 'confirmation_required', 'Lending 🔧 貸出'])
+    // a rename refused (a Viewer's chat) changes nothing, labels included
+    const viewer = await proposed(P.viewer, [
+      { kind: 'rename', summary: 'r', target: loans, title: 'Viewer title' },
+      { kind: 'delete', summary: 'd', target: loans },
+    ])
+    expect((await apply(P.viewer, viewer.chatId, viewer.messageId, 'p1')).status).toBe(403)
+    expect((await detail(P.viewer, viewer.chatId)).messages.at(-1)!.proposals.map((p) => ('target' in p ? p.target.label : null))).toEqual(['Loans', 'Loans'])
   })
 
   test('KB-2: a knowledge file filed and a folder moved on confirm; a cycle is 409 tree_invalid and stays open; a target gone is 404; a Viewer may not; the kill switch', async () => {
@@ -1624,6 +1745,28 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect(ctx.body.links).toEqual([expect.objectContaining({ kind: 'document', targetId: designId })])
   })
 
+  test('BRN-6: Create links each imported item to its ticket, a web address of the item added by the person; an item without a link has none', async () => {
+    const { specId: sid, designId } = await designOf('Imported')
+    const base = extracted(sid, designId, ["Keep a guest's cart for 30 days", 'Pay with a saved card', 'Write the import notes']) as Extract<NewAgentChatProposal, { kind: 'work_items' }>
+    const tickets = [{ url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: 'SHOP-27' }, { url: 'https://acme-shop.atlassian.net/browse/SHOP-40' }]
+    const proposal = { ...base, items: base.items.map((i, n) => (tickets[n] ? { ...i, link: tickets[n] } : i)) }
+    const { chatId, messageId } = await proposed(P.extract, [proposal])
+    expect((await apply(P.extract, chatId, messageId, 'p1')).status).toBe(200)
+    const made = (await appliedOf(P.extract, chatId, 'p1'))!.workItems!
+    expect(made).toHaveLength(3)
+    const links = async (itemId: string) =>
+      (await w.t.admin`select kind, ref, origin, created_by as "createdBy" from work_item_links where item_id = ${itemId} and unlinked_at is null order by created_at`) as Array<{ kind: string; ref: { url: string; title: string | null }; origin: string; createdBy: string }>
+    expect(await links(made[0]!.id)).toEqual([{ kind: 'external', ref: { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: 'SHOP-27' }, origin: 'manual', createdBy: P.extract.userId }])
+    expect(await links(made[1]!.id)).toEqual([{ kind: 'external', ref: { url: 'https://acme-shop.atlassian.net/browse/SHOP-40', title: null }, origin: 'manual', createdBy: P.extract.userId }])
+    expect(await links(made[2]!.id)).toEqual([])
+    // the item's page lists it as a web address; its history names the address
+    const page = await api.call(P.extract, 'GET', `/api/v1/orgs/${A}/work-items/${made[0]!.key}`)
+    expect(page.status).toBe(200)
+    expect(page.body.links).toEqual([expect.objectContaining({ kind: 'external', ref: { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: 'SHOP-27' } })])
+    const history = (await api.call(P.extract, 'GET', `/api/v1/orgs/${A}/work-items/${made[0]!.key}/events`)).body.items.filter((e: { field: string }) => e.field === 'links')
+    expect(history.map((e: { new: unknown }) => e.new)).toEqual([{ kind: 'external', url: 'https://acme-shop.atlassian.net/browse/SHOP-27' }])
+  })
+
   test('WI-1, the duplicate rule on Create: an item linked to the design with the title by now is left out and named; a proposal of only such items creates nothing', async () => {
     const { specId: sid, designId } = await designOf('Discounts')
     const first = await proposed(P.extract, [extracted(sid, designId, ['Accept discount codes', 'Show the discount'])])
@@ -1678,6 +1821,189 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const viewers = await proposed(P.viewer, [extracted(mine.specId, mine.designId, ['Not for viewers'])])
     expect((await apply(P.viewer, viewers.chatId, viewers.messageId, 'p1')).status).toBe(403)
     expect(await linkedRows(mine.designId)).toEqual([])
+  })
+
+  // ── WI-2: the planning skills' work item changes ──
+
+  type ItemChanges = Extract<NewAgentChatProposal, { kind: 'work_item_changes' }>
+  type Planned = { id: string; key: string; title: string }
+
+  /** Phases of the chat's project, named with a stamp of their own (positions 101, 102, …: after any other). */
+  async function phasesOf(...names: string[]): Promise<Array<{ id: string; name: string }>> {
+    const stamp = Date.now().toString(36)
+    const out: Array<{ id: string; name: string }> = []
+    for (const [i, base] of names.entries()) {
+      const id = Bun.randomUUIDv7()
+      const name = `${base} ${stamp}`
+      await w.t.admin`insert into spec_project_phases (id, org_id, project_id, name, position) values (${id}, ${A}, ${projectId}, ${name}, ${100 + out.length + i})`
+      out.push({ id, name })
+    }
+    return out
+  }
+
+  /** A work item of the chat's project, in `phaseId` when given, as the planning tools label it. */
+  async function planned(title: string, phaseId?: string): Promise<Planned> {
+    const row = await inA((tx) => createWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), projectId, { title: `${title} ${Date.now().toString(36)}`, ...(phaseId ? { phaseId } : {}) }))
+    return { id: row.id, key: keyOf(row), title: row.title }
+  }
+  const waitsOn = (item: Planned, on: Planned) =>
+    w.t.admin`insert into work_item_dependencies (org_id, project_id, item_id, waits_for_id, origin, created_by) values (${A}, ${projectId}, ${item.id}, ${on.id}, 'record', ${P.owner.userId})`
+  const rowOf = async (it: Planned) =>
+    ((await w.t.admin`select phase_id as "phaseId", status, version from work_items where id = ${it.id}`) as Array<{ phaseId: string | null; status: string; version: number }>)[0]!
+  const notesOf = async (it: Planned) =>
+    ((await w.t.admin`select body, source, author_user_id as author from work_item_comments where item_id = ${it.id} order by created_at, id`) as Array<{ body: string; source: string; author: string }>)
+  const label = (it: Planned) => ({ id: it.id, key: it.key, title: it.title })
+  const changesOf = async (list: Array<{ it: Planned; phase?: { id: string; name: string } | null; cancel?: true; duplicateOf?: Planned }>, summary = 'Plan the items'): Promise<ItemChanges> => ({
+    kind: 'work_item_changes',
+    summary,
+    changes: await Promise.all(
+      list.map(async (c) => ({
+        item: label(c.it),
+        version: (await rowOf(c.it)).version,
+        ...(c.phase !== undefined ? { phase: c.phase } : {}),
+        ...(c.cancel ? { cancel: true as const } : {}),
+        ...(c.duplicateOf ? { duplicateOf: label(c.duplicateOf) } : {}),
+        reason: `Because of ${c.it.key}.`,
+      })),
+    ),
+  })
+
+  test('WI-2: Apply changes sets the phases with the bulk edit, cancels, and merges with a note in both discussions, as the person, once', async () => {
+    const [found, core] = await phasesOf('Foundations', 'Core reading')
+    const a = await planned('Schema')
+    const b = await planned('Reader', found!.id)
+    const c2 = await planned('Old idea', core!.id)
+    const dup = await planned('Sign in with email')
+    const kept = await planned('Email sign-in')
+    const gone = await planned('Dark mode')
+    const p = await changesOf([{ it: a, phase: found! }, { it: b, phase: core! }, { it: c2, phase: null }, { it: dup, cancel: true, duplicateOf: kept }, { it: gone, cancel: true }])
+    const { chatId, messageId, message } = await proposed(P.plan, [p])
+    expect(message.proposals[0]).toMatchObject({ kind: 'work_item_changes', applied: null, changes: [{ item: label(a) }, { item: label(b) }, { item: label(c2) }, { item: label(dup) }, { item: label(gone) }] })
+    // nothing changed before Apply
+    expect((await rowOf(a)).phaseId).toBeNull()
+    expect((await rowOf(gone)).status).toBe('backlog')
+    const res = await apply(P.plan, chatId, messageId, 'p1')
+    expect(res.status).toBe(200)
+    expect(await appliedOf(P.plan, chatId, 'p1')).toEqual({ at: expect.any(String), changed: [a, b, c2, dup, gone].map((x) => ({ id: x.id, key: x.key })) })
+    expect(await rowOf(a)).toMatchObject({ phaseId: found!.id, status: 'backlog' })
+    expect(await rowOf(b)).toMatchObject({ phaseId: core!.id })
+    expect(await rowOf(c2)).toMatchObject({ phaseId: null })
+    expect(await rowOf(dup)).toMatchObject({ status: 'canceled' })
+    expect(await rowOf(gone)).toMatchObject({ status: 'canceled' })
+    expect(await rowOf(kept)).toMatchObject({ status: 'backlog' })
+    // the merge: a note in each discussion, by the person; a plain cancel has none
+    expect(await notesOf(dup)).toEqual([{ body: `Canceled as a duplicate of ${kept.key}: the work goes on there.`, source: 'person', author: P.plan.userId }])
+    expect(await notesOf(kept)).toEqual([{ body: `${dup.key} was canceled as a duplicate of this item.`, source: 'person', author: P.plan.userId }])
+    expect(await notesOf(gone)).toEqual([])
+    // the history names the person who pressed Apply
+    const events = (await w.t.admin`select item_id as item, actor_user_id as actor, source, field from work_item_events where item_id in (${a.id}, ${dup.id}) and field in ('phase', 'status') order by at, id`) as Array<Record<string, string>>
+    expect(events).toEqual([
+      { item: a.id, actor: P.plan.userId, source: 'person', field: 'phase' },
+      { item: dup.id, actor: P.plan.userId, source: 'person', field: 'status' },
+    ])
+    // pressed again: 409, nothing twice
+    expect((await apply(P.plan, chatId, messageId, 'p1')).status).toBe(409)
+    expect(await notesOf(kept)).toHaveLength(1)
+  })
+
+  test('WI-2: two presses at once apply once; a viewer is refused and nothing changes', async () => {
+    const [ph] = await phasesOf('Twice')
+    const it = await planned('Once', undefined)
+    const dup = await planned('Dup')
+    const kept = await planned('Kept')
+    const { chatId, messageId } = await proposed(P.plan, [await changesOf([{ it, phase: ph! }, { it: dup, cancel: true, duplicateOf: kept }])])
+    const both = await Promise.all([apply(P.plan, chatId, messageId, 'p1'), apply(P.plan, chatId, messageId, 'p1')])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    expect(await notesOf(kept)).toHaveLength(1)
+    expect((await rowOf(it)).phaseId).toBe(ph!.id)
+
+    const mine = await planned('Not for viewers')
+    const viewers = await proposed(P.viewer, [await changesOf([{ it: mine, cancel: true }])])
+    const refused = await apply(P.viewer, viewers.chatId, viewers.messageId, 'p1')
+    expect(refused.status).toBe(403)
+    expect((await rowOf(mine)).status).toBe('backlog')
+    expect(await appliedOf(P.viewer, viewers.chatId, 'p1')).toBeNull()
+  })
+
+  test('WI-2: an item changed since the proposal is 409 naming it, and nothing of the plan is applied (a phase set before the cancel is undone too)', async () => {
+    const [ph] = await phasesOf('Conflict')
+    const first = await planned('Phased first')
+    const later = await planned('Canceled later')
+    const p = await changesOf([{ it: first, phase: ph! }, { it: later, cancel: true }])
+    const { chatId, messageId } = await proposed(P.plan, [p])
+    // someone edits the item to cancel after the proposal
+    await inA((tx) => updateWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), later.id, { priority: 'high' }))
+    const res = await apply(P.plan, chatId, messageId, 'p1')
+    expect(res.status).toBe(409)
+    expect(res.body.error.code).toBe('version_conflict')
+    expect(res.body.error.details.item).toBe(later.key)
+    // the bulk edit of `first` ran first in the same transaction and was rolled back
+    expect((await rowOf(first)).phaseId).toBeNull()
+    expect((await rowOf(later)).status).toBe('backlog')
+    expect(await appliedOf(P.plan, chatId, 'p1')).toBeNull()
+
+    // a stale item of the bulk edit is named the same way
+    const stale = await planned('Stale phase')
+    const p2 = await changesOf([{ it: stale, phase: ph! }])
+    const two = await proposed(P.plan, [p2])
+    await inA((tx) => updateWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), stale.id, { priority: 'low' }))
+    const res2 = await apply(P.plan, two.chatId, two.messageId, 'p1')
+    expect([res2.status, res2.body.error.code, res2.body.error.details.item]).toEqual([409, 'version_conflict', stale.key])
+    expect(res2.body.error.message).toBe(`${stale.key} changed since the proposal, so nothing was changed.`)
+    expect((await rowOf(stale)).phaseId).toBeNull()
+  })
+
+  test('WI-2: what changed under the plan since: a phase deleted, the kept item canceled, an item deleted, an order now wrong; 409/404 and nothing applied', async () => {
+    const [early, late, doomed] = await phasesOf('Early', 'Late', 'Doomed')
+    // a deleted phase
+    const x = await planned('Into a doomed phase')
+    const gonePhase = await proposed(P.plan2, [await changesOf([{ it: x, phase: doomed! }])])
+    await w.t.admin`delete from spec_project_phases where id = ${doomed!.id}`
+    const r1 = await apply(P.plan2, gonePhase.chatId, gonePhase.messageId, 'p1')
+    expect([r1.status, r1.body.error.code, r1.body.error.details]).toEqual([409, 'conflict', { reason: 'phase_gone', item: x.key }])
+    expect(r1.body.error.message).toBe(`The phase ${doomed!.name} was deleted since the proposal, so nothing was changed.`)
+    // the kept item canceled since
+    const dup = await planned('A duplicate')
+    const kept = await planned('The kept one')
+    const keptGone = await proposed(P.plan2, [await changesOf([{ it: dup, cancel: true, duplicateOf: kept }])])
+    await w.t.admin`update work_items set status = 'canceled' where id = ${kept.id}`
+    const r2 = await apply(P.plan2, keptGone.chatId, keptGone.messageId, 'p1')
+    expect([r2.status, r2.body.error.code, r2.body.error.details]).toEqual([409, 'conflict', { reason: 'duplicate_canceled', item: dup.key }])
+    expect((await rowOf(dup)).status).toBe('backlog')
+    // an item deleted since
+    const del = await planned('Deleted since')
+    const delProposal = await proposed(P.plan2, [await changesOf([{ it: del, phase: early! }])])
+    await w.t.admin`delete from work_items where id = ${del.id}`
+    const r3 = await apply(P.plan2, delProposal.chatId, delProposal.messageId, 'p1')
+    expect([r3.status, r3.body.error.code, r3.body.error.details]).toEqual([404, 'not_found', { item: del.key }])
+    // a dependency added since makes the phase too early
+    const waiter = await planned('Waits')
+    const waited = await planned('Waited for', late!.id)
+    const order = await proposed(P.plan2, [await changesOf([{ it: waiter, phase: early! }])])
+    await waitsOn(waiter, waited)
+    const r4 = await apply(P.plan2, order.chatId, order.messageId, 'p1')
+    expect([r4.status, r4.body.error.code, r4.body.error.details.reason]).toEqual([409, 'conflict', 'phase_order'])
+    expect(r4.body.error.details.problems).toEqual([{ item: waiter.key, phase: early!.name, waitsFor: waited.key, waitsForPhase: late!.name }])
+    expect(r4.body.error.message).toContain(`${waiter.key} (${early!.name}) waits for ${waited.key} (${late!.name})`)
+    expect((await rowOf(waiter)).phaseId).toBeNull()
+    for (const t of [gonePhase, keptGone, delProposal, order]) expect(await appliedOf(P.plan2, t.chatId, 'p1')).toBeNull()
+    // once the order is mended (the dependency gone), the same proposal applies
+    await w.t.admin`delete from work_item_dependencies where item_id = ${waiter.id}`
+    expect((await apply(P.plan2, order.chatId, order.messageId, 'p1')).status).toBe(200)
+    expect((await rowOf(waiter)).phaseId).toBe(early!.id)
+  })
+
+  test('WI-2: a discussion at its comment limit skips its note; the merge itself is made', async () => {
+    const dup = await planned('Full discussion')
+    const kept = await planned('Kept with room')
+    await w.t.admin`
+      insert into work_item_comments (id, org_id, project_id, item_id, author_user_id, source, body)
+      select gen_random_uuid(), ${A}, ${projectId}, ${dup.id}, ${P.owner.userId}, 'person', 'Comment ' || n from generate_series(1, 200) as n`
+    const { chatId, messageId } = await proposed(P.plan2, [await changesOf([{ it: dup, cancel: true, duplicateOf: kept }])])
+    expect((await apply(P.plan2, chatId, messageId, 'p1')).status).toBe(200)
+    expect((await rowOf(dup)).status).toBe('canceled')
+    expect(await notesOf(dup)).toHaveLength(200)
+    expect(await notesOf(kept)).toEqual([{ body: `${dup.key} was canceled as a duplicate of this item.`, source: 'person', author: P.plan2.userId }])
   })
 })
 
@@ -2034,6 +2360,111 @@ describe('GRN-2: the Questions card', () => {
     await expect(w.t.admin`update spec_agent_chat_messages set questions = '[]'::jsonb where id = ${question}`).rejects.toThrow(/spec_agent_chat_messages_questions_role_check/)
     await expect(w.t.admin`update spec_agent_chat_messages set answers = '{}'::jsonb where id = ${cardId}`).rejects.toThrow(/spec_agent_chat_messages_answers_role_check/)
     await expect(w.t.admin`update spec_agent_chat_messages set questions = '{}'::jsonb where id = ${cardId}`).rejects.toThrow(/check/)
+  })
+})
+
+// ── GRN-7: Plan first ───────────────────────────────────────────────────────
+
+describe('GRN-7: Plan first', () => {
+  const planRows = async (chatId: string) =>
+    ((await w.t.admin`select role, plan_only as "planOnly" from spec_agent_chat_messages where chat_id = ${chatId} order by seq`) as Array<{ role: string; planOnly: boolean }>).map((r) => [r.role, r.planOnly])
+
+  test('a question with planOnly is stored as one with its answer; the API marks both, and a question without it marks neither', async () => {
+    const chatId = await newChat(P.planFirst)
+    const before = started.length
+    const res = await send(P.planFirst, chatId, 'Add a recovery code to sign-in.', undefined, api, { planOnly: true })
+    expect(res.status).toBe(202)
+    const s = SentAgentChatMessage.parse(res.body)
+    expect([s.question.planOnly, s.answer.planOnly]).toEqual([true, true])
+    expect(started.length).toBe(before + 1)
+    expect(await planRows(chatId)).toEqual([
+      ['person', true],
+      ['agent', true],
+    ])
+    await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'Two options.' })
+    const plain = await send(P.planFirst, chatId, 'Thanks.', undefined, api, { planOnly: false })
+    expect(plain.status).toBe(202)
+    const p = SentAgentChatMessage.parse(plain.body)
+    expect([p.question.planOnly, p.answer.planOnly]).toEqual([undefined, undefined])
+    await finishTurn(env, { orgId: A, messageId: p.messageId, status: 'done', text: 'Fine.' })
+    const got = await detail(P.planFirst, chatId)
+    expect(got.messages.map((m) => [m.role, m.planOnly ?? false])).toEqual([
+      ['person', true],
+      ['agent', true],
+      ['person', false],
+      ['agent', false],
+    ])
+    // the raw JSON carries the key only when true
+    const raw = await api.call(P.planFirst, 'GET', chatPath(chatId))
+    expect(raw.body.messages.map((m: Record<string, unknown>) => Object.hasOwn(m, 'planOnly'))).toEqual([true, true, false, false])
+  })
+
+  test('planOnly with answers, with a steer, or not a boolean is 400 naming body.planOnly or the delivery; nothing is stored', async () => {
+    const chatId = await newChat(P.planFirst)
+    const s = await sent(P.planFirst, chatId, 'Plan the lockout rules.')
+    await w.t.admin`update spec_agent_chat_messages set questions = ${JSON.stringify([{ id: 'q1', kind: 'choice', text: 'Which option should I carry out?', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommended: 'a', other: true }])}::text::jsonb where id = ${s.messageId}`
+    await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'Two options.' })
+    const count = async () => ((await w.t.admin`select count(*)::int as n from spec_agent_chat_messages where chat_id = ${chatId}`) as Array<{ n: number }>)[0]!.n
+    const n = await count()
+    const withAnswers = await api.call(P.planFirst, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] }, planOnly: true })
+    expect([withAnswers.status, withAnswers.body.error.code]).toEqual([400, 'validation_failed'])
+    expect(JSON.stringify(withAnswers.body.error.details)).toContain('planOnly')
+    for (const planOnly of ['yes', 1, null]) {
+      const res = await send(P.planFirst, chatId, 'Plan it.', undefined, api, { planOnly })
+      expect({ planOnly, status: res.status, code: res.body.error?.code }).toEqual({ planOnly, status: 400, code: 'validation_failed' })
+    }
+    expect(await count()).toBe(n)
+    // the card still takes its answers without planOnly (the pick runs with writes)
+    const picked = await api.call(P.planFirst, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] } })
+    expect(picked.status).toBe(202)
+    // while that answer streams, a steer cannot be Plan first; a queued Plan first question can wait
+    const steer = await send(P.planFirst, chatId, 'And keep it short.', undefined, api, { planOnly: true, delivery: 'steer' })
+    expect([steer.status, steer.body.error.code]).toEqual([400, 'validation_failed'])
+    expect(JSON.stringify(steer.body.error.details)).toContain('planOnly')
+    await finishTurn(env, { orgId: A, messageId: picked.body.messageId, status: 'done', text: 'Done.' })
+  })
+
+  test('with specs.agent_plan_first off, a Plan first question is 403 feature_disabled naming the flag and stores nothing; one without it goes', async () => {
+    const chatId = await newChat(P.planFirst)
+    configureAgentChat({ ...env, flagEnabled: (key, ctx) => (key === 'specs.agent_plan_first' ? false : env.flagEnabled(key, ctx)) })
+    try {
+      const res = await send(P.planFirst, chatId, 'Plan the recovery codes.', undefined, api, { planOnly: true })
+      expect([res.status, res.body.error.code, res.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'specs.agent_plan_first' }])
+      expect(await planRows(chatId)).toEqual([])
+      const plain = await send(P.planFirst, chatId, 'Plan the recovery codes.', undefined, api, { planOnly: false })
+      expect(plain.status).toBe(202)
+      await finishTurn(env, { orgId: A, messageId: plain.body.messageId, status: 'done', text: 'Fine.' })
+    } finally {
+      configureAgentChat(env)
+    }
+  })
+
+  test("a viewer may plan too (asking is specs.project.view); the person's export says which messages were Plan first", async () => {
+    const chatId = await newChat(P.viewer)
+    const s = await send(P.viewer, chatId, 'Plan the audit log.', undefined, api, { planOnly: true })
+    expect(s.status).toBe(202)
+    await finishTurn(env, { orgId: A, messageId: s.body.messageId, status: 'done', text: 'Options.' })
+    const files: Record<string, unknown> = {}
+    const ctx = {
+      exportId: Bun.randomUUIDv7(),
+      kind: 'personal',
+      orgId: null,
+      userId: P.viewer.userId,
+      db: w.t.db,
+      archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value), addJson: () => undefined, addText: () => undefined, addStream: () => undefined },
+      count: () => undefined,
+      note: () => undefined,
+      log: w.deps.logger,
+      signal: new AbortController().signal,
+      now: new Date(w.clock.now),
+      deps: {},
+    } as unknown as ExportPartContext
+    await agentChatsPersonalPart(ctx)
+    const chat = (files['agent-chats.json'] as Array<{ id: string; messages: Array<{ role: string; planOnly: boolean }> }>).find((c) => c.id === chatId)
+    expect(chat!.messages.map((m) => [m.role, m.planOnly])).toEqual([
+      ['person', true],
+      ['agent', true],
+    ])
   })
 })
 

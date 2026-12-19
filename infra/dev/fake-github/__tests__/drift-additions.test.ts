@@ -147,3 +147,37 @@ describe('_dev/pulls/…/rerequest', () => {
     })
   })
 })
+
+describe('SYNC-6: a comment on a pull request and the commenter permission', () => {
+  it('sends issue_comment created with the pull request, the commenter (a [bot] login as a bot), or as on an issue', async () => {
+    const opened = await post('/_dev/pulls/acme-dev/hello-world', { title: 'Comment me', head: 'sync6-comment' })
+    const n = opened.body.number as number
+    const sent = await post(`/_dev/pulls/acme-dev/hello-world/${n}/comment`, { body: '/nexgile drift', login: 'acme-admin' })
+    expect(sent.status).toBe(200)
+    expect(last().event).toBe('issue_comment')
+    expect(last().body).toMatchObject({ action: 'created', issue: { number: n, state: 'open', pull_request: { url: expect.stringContaining(`/pulls/${n}`) } }, comment: { body: '/nexgile drift', user: { login: 'acme-admin', type: 'User' } }, repository: { full_name: 'acme-dev/hello-world' } })
+    expect(last().body.installation?.id).toBeGreaterThan(0)
+    await post(`/_dev/pulls/acme-dev/hello-world/${n}/comment`, { body: 'hi', login: 'other-app[bot]' })
+    expect(last().body.comment.user).toEqual({ login: 'other-app[bot]', id: 0, type: 'Bot' })
+    await post(`/_dev/pulls/acme-dev/hello-world/${n}/comment`, { body: 'hi', onIssue: true })
+    expect(last().body.issue.pull_request).toBeUndefined()
+    expect((await post(`/_dev/pulls/acme-dev/hello-world/${n}/comment`, {})).status).toBe(400)
+  })
+
+  it('answers a role set by hand, none on a private repository otherwise, and 404 for an unknown login', async () => {
+    const t = await token()
+    const ask = async (login: string) => {
+      const res = await fetch(`${gh.apiUrl}/repos/acme-dev/hello-world/collaborators/${login}/permission`, { headers: { authorization: `token ${t}` } })
+      return { status: res.status, body: (await res.json()) as Record<string, any> }
+    }
+    expect(await ask('acme-editor')).toMatchObject({ status: 200, body: { permission: 'none', role_name: 'none', user: { login: 'acme-editor' } } })
+    expect((await ask('nobody-here')).status).toBe(404)
+    for (const [role, permission] of [['maintain', 'write'], ['triage', 'read'], ['admin', 'admin'], ['write', 'write'], ['read', 'read']] as const) {
+      expect((await post('/_dev/repos/acme-dev/hello-world/collaborators', { login: 'acme-editor', role })).status).toBe(200)
+      expect((await ask('acme-editor')).body).toMatchObject({ permission, role_name: role })
+    }
+    await post('/_dev/repos/acme-dev/hello-world/collaborators', { login: 'acme-editor', role: 'none' })
+    expect((await ask('acme-editor')).body.permission).toBe('none')
+    expect((await post('/_dev/repos/acme-dev/hello-world/collaborators', { login: 'acme-editor', role: 'owner' })).status).toBe(400)
+  })
+})

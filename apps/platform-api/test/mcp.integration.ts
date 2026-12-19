@@ -51,7 +51,7 @@ import { createIngestHandler } from '../src/knowledge/ingest.ts'
 import { INGEST_JOB } from '../src/knowledge/queue.ts'
 import { addQuote, createTheme, triageItem, updateTheme } from '../src/feedback/service.ts'
 import { createTestCase, deleteTestCase } from '../src/testing/service.ts'
-import { readItem as readFeedbackItem } from '../src/feedback/store.ts'
+import { readItem as readFeedbackItem, readTheme } from '../src/feedback/store.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -648,19 +648,24 @@ describe('limits and sizes', () => {
     })
   })
 
-  test('invalid input: a 2,001-character quote, a javascript: url, an unknown argument; a 1.1 MB body answers 413', async () => {
+  test('invalid input: a 2,001-character quote, a javascript: url, an unknown argument; a 1.1 MB body is read (a wireframe of 1 MB fits, UX-1) and refused by the tool; a 2.2 MB body answers 413', async () => {
     await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
       expect(codeOf(await call(c, 'suggest_spec_change', { document: doc('requirements').id, kind: 'replace', quote: { exact: 'x'.repeat(2001) }, text: 'y', note: 'n' }))).toBe('invalid_input')
       expect(codeOf(await call(c, 'link_pull_request', { item: K[1]!, url: 'javascript:alert(1)' }))).toBe('invalid_input')
       expect(codeOf(await call(c, 'get_work_item', { item: K[1]!, extra: true }))).toBe('invalid_input')
     })
     const grant = await tokenOf(P.dana)
-    const big = await app.fetch(`${BASE}/mcp`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_comment', arguments: { item: K[1], body: 'x'.repeat(1_150_000) } } }),
-    })
-    expect(big.status).toBe(413)
+    const post = (chars: number) =>
+      app.fetch(`${BASE}/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_comment', arguments: { item: K[1], body: 'x'.repeat(chars) } } }),
+      })
+    // under MCP_MAX_BODY_BYTES (2 MiB): read, then the comment's 4,000 characters refuse it
+    const read = await post(1_150_000)
+    expect(read.status).toBe(200)
+    expect(await read.text()).toContain('invalid_input')
+    expect((await post(2_200_000)).status).toBe(413)
   })
 })
 
@@ -1072,7 +1077,7 @@ describe('feedback (SAG-05)', () => {
       expect(sent.content[0]?.text).toContain(out.key)
       // the activity event SAG-04 reads, and the audit row (the person, ids only)
       const activity = (await w.t.admin`select source, actor_user_id, data from spec_activity where verb = 'specs.feedback.created' and object_id = ${out.id}`) as Array<{ source: string; actor_user_id: string; data: unknown }>
-      expect(activity).toEqual([{ source: 'mcp', actor_user_id: P.dana.userId, data: { itemId: out.id, projectId: f.project.id, source: 'mcp' } }])
+      expect(activity).toEqual([{ source: 'mcp', actor_user_id: P.dana.userId, data: { itemId: out.id, projectId: f.project.id, source: 'mcp', number: row!.number } }])
       const audit = (await w.t.admin`select actor_type, actor_id, details from audit_events where action = 'feedback.item_created' and target_id = ${out.id}`) as Array<{ actor_type: string; actor_id: string; details: unknown }>
       expect(audit).toEqual([{ actor_type: 'user', actor_id: P.dana.userId, details: { project_id: f.project.id, number: row!.number, source: 'mcp' } }])
       // the tool's own audit event names the project, never the text
@@ -1157,9 +1162,7 @@ describe('feedback (SAG-05)', () => {
       const body = 'I work at night. The white screen hurts my eyes. Dark please.'
       const quote = (themeId: string, words: string) =>
         f.inA(async (tx) => {
-          const theme = (await tx.named('test.theme')<{ id: string; orgId: string; projectId: string; number: number; title: string; description: string | null; status: 'open'; createdBy: string | null; createdAt: Date; updatedAt: Date }>`
-            select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy", created_at as "createdAt", updated_at as "updatedAt"
-            from feedback_themes where org_id = ${tx.orgId} and id = ${themeId}`)[0]!
+          const theme = (await readTheme(tx, themeId))!
           return addQuote(tx, env, { userId: P.owner.userId }, theme, { itemId: night.structuredContent.item.id, text: words, start: body.indexOf(words), end: body.indexOf(words) + words.length })
         }, P.owner.userId)
       await quote(ids.b, 'I work at night.')

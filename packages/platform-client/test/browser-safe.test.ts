@@ -346,6 +346,41 @@
  * assignee with the proposal's, which the project home and the agent drawer read, add 676 bytes minified and 130 gzip
  * (398,163 and 93,167 on Linux before them, with WI-1; 398,839 and 93,297 with them), past 389 KB by 503 bytes and
  * 91 KB gzip by 113. The budget is now 390 KB minified and 92 KB gzip.
+ *
+ * FB-2 (2026-12-19): a feedback theme's type, priority, feature, assignee, labels and brief in its schemas, the themes
+ * list's filters and sorts, and the change's body, which the Themes and theme pages read, add 1,435 bytes minified and
+ * 401 gzip (398,869 and 93,299 on Linux before them, with GRN-1.3; 400,304 and 93,700 with them), past 390 KB by 944
+ * bytes. The budget is now 391 KB minified; 92 KB gzip holds.
+ *
+ * WI-2 (2026-12-19): the chat's proposal of work item changes (its kind, the change with its phase, cancel, duplicate
+ * and reason, the applied `changed` list, its two limits) and the `specs.agent_work_item_changes` flag, which the
+ * chat's Apply changes card reads, add 810 bytes minified and 100 gzip (400,304 and 93,700 on Linux before them, with
+ * FB-2; 401,114 and 93,800 with them), past 391 KB by 730 bytes. The budget is now 392 KB minified; 92 KB gzip holds.
+ *
+ * UX-1 (2026-12-19): a prototype's `wireframe` answer (its version and the earlier ones), `WIREFRAME_LIMITS` and the
+ * `specs.agent_wireframes` flag, which the embed's "Version n" and its list of versions read, add 312 bytes minified
+ * and 88 gzip (401,114 and 93,800 on Linux before them, with WI-2; 401,426 and 93,888 with them), past 392 KB by 18
+ * bytes. The budget is now 393 KB minified; 92 KB gzip holds.
+ *
+ * FB-3 (2026-12-19): the project agent's five feedback tools (`get_feedback_item`, `get_feedback_theme`,
+ * `triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`: inputs, outputs and descriptions), the chat's
+ * `feedback` proposal and the `specs.feedback_agent` flag, which the agent drawer and the automation editor read, add
+ * 1,602 bytes minified and 291 gzip (401,537 and 93,919 on Linux before them, with UX-1 and SYNC-2.2; 403,139 and
+ * 94,210 with them), past 393 KB by 707 bytes and 92 KB gzip by 2. The budget is now 394 KB minified and 93 KB gzip.
+ *
+ * UX-3 (2026-12-19): `read_wireframe` in the automation editor's list of read tools adds 17 bytes minified and 9 gzip
+ * (403,537 and 94,306 on Linux before it, with SYNC-3, SYNC-4 and GRN-7, already past 394 KB by 81 bytes; 403,554 and
+ * 94,315 with it), past 394 KB by 98 bytes. The budget is now 395 KB minified; 93 KB gzip holds.
+ *
+ * SYNC-6 (2026-12-19): the drift check's `uncovered` count and its report's list of changed files no document covers
+ * (`DRIFT_UNCOVERED_LISTED_MAX`), which the "Drift checks" list reads, add 214 bytes minified and 50 gzip
+ * (403,554 and 94,315 on Linux before them, with UX-3; 403,768 and 94,365 with them). 395 KB minified and 93 KB gzip
+ * hold.
+ *
+ * SYNC-5 (2026-12-19): an agent prompt's `knowledgeFileId`, the Recommended list's `knowledgeFileRequired`, Add's
+ * `knowledgeFileId` and the `specs.architecture_standards` flag, which the Automations page and the automation editor
+ * read, add 135 bytes minified and 56 gzip (403,768 and 94,365 on Linux before them, with SYNC-6; 403,903 and 94,421
+ * with them). 395 KB minified and 93 KB gzip hold.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -361,7 +396,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 390 * 1024, gzipBytes: 92 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 395 * 1024, gzipBytes: 93 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

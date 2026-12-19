@@ -13,6 +13,12 @@
  *   review's, not a filter of every comment. `comment_on_document` applies it and answers with that thread
  *   (`existing: true`); the skill harness applies the same function.
  * - A review with nothing to report says `REVIEW_NOTHING_BLOCKS`.
+ * - SYNC-2.2: the same rule holds the disagreements of **Requirements and design in step**
+ *   (`builtin/requirements-and-design-in-step`), whose automation runs again on every edit: a body that starts with
+ *   its kind and the requirement or criterion it concerns (`**Contradicts criterion 1.2:**`, `**Not designed:
+ *   requirement 3**`, `**Goes beyond requirement 1:**`, `inStepFindingOf`) is the same finding as an open thread on the
+ *   same passage with a comment of the same kind about the same number. Two requirements that are not designed are two
+ *   findings on the whole design; a comment of another kind or number is written.
  */
 
 /** The kinds of finding, in the order a review lists them. */
@@ -34,6 +40,30 @@ export function reviewLabelOf(body: string): ReviewLabel | null {
   const word = m[1]!.toLowerCase();
   return REVIEW_LABELS.find((l) => l.toLowerCase() === word) ?? null;
 }
+
+/** SYNC-2.2: the kinds of disagreement of Requirements and design in step, in the order its skill lists them. */
+export const IN_STEP_KINDS = ['Contradicts', 'Not designed', 'Goes beyond'] as const;
+export type InStepKind = (typeof IN_STEP_KINDS)[number];
+
+const IN_STEP = new RegExp(
+  `^[\\s>*_]*(${IN_STEP_KINDS.join('|')})[*_]*\\s*(?:[:\u2013\u2014-]\\s*)?[*_]*\\s*(requirement|criterion)\\s+([0-9]{1,3}(?:\\.[0-9]{1,3})*)(?![0-9.]*[0-9])`,
+  'i',
+);
+
+/**
+ * The disagreement a comment's body starts with: its kind and the requirement or criterion it names by number
+ * (`**Contradicts criterion 1.2:** …` is `{ kind: 'Contradicts', ref: 'criterion 1.2' }`), or null.
+ */
+export function inStepFindingOf(body: string): { kind: InStepKind; ref: string } | null {
+  const m = IN_STEP.exec(body);
+  if (!m) return null;
+  const word = m[1]!.toLowerCase();
+  const kind = IN_STEP_KINDS.find((k) => k.toLowerCase() === word);
+  return kind ? { kind, ref: `${m[2]!.toLowerCase()} ${m[3]!}` } : null;
+}
+
+/** Whether a body is one the no-duplicate rule holds back when an open thread makes it: a review finding or a disagreement. */
+export const isFindingBody = (body: string): boolean => reviewLabelOf(body) !== null || inStepFindingOf(body) !== null;
 
 /** Spaces of any kind folded to one, trimmed. */
 export const foldSpaces = (text: string): string => text.replace(/\s+/g, ' ').trim();
@@ -63,10 +93,17 @@ export interface ReviewThread {
 /**
  * Whether the open thread `thread` already makes the finding a new comment `body` on `quote` (in `block`, when known)
  * would: the body starts with a review label, the thread is on the same passage, and one of its comments starts with
- * the same label.
+ * the same label; or (SYNC-2.2) the body starts with a disagreement's kind and number, and one of the thread's comments
+ * starts with the same kind and number, on the same passage.
  */
 export function sameFinding(comment: { quote: string | null; body: string; block?: string | null }, thread: ReviewThread): boolean {
   const label = reviewLabelOf(comment.body);
-  if (label === null || !samePassage(comment.quote, thread.quote, comment.block)) return false;
-  return thread.bodies.some((b) => reviewLabelOf(b) === label);
+  if (label !== null) return samePassage(comment.quote, thread.quote, comment.block) && thread.bodies.some((b) => reviewLabelOf(b) === label);
+  // SYNC-2.2: a disagreement of Requirements and design in step, by its kind and number
+  const step = inStepFindingOf(comment.body);
+  if (step === null || !samePassage(comment.quote, thread.quote, comment.block)) return false;
+  return thread.bodies.some((b) => {
+    const other = inStepFindingOf(b);
+    return other !== null && other.kind === step.kind && other.ref === step.ref;
+  });
 }

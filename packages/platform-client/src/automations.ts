@@ -115,8 +115,8 @@ export type AutomationEditField = (typeof AUTOMATION_EDIT_FIELDS)[number]
 export const AUTOMATION_PERMISSION_MODES = ['safe', 'ask', 'allow-all'] as const
 export type AutomationPermissionMode = (typeof AUTOMATION_PERMISSION_MODES)[number]
 
-/** The document kinds a document trigger can name (SPC-01's kinds). */
-export const AUTOMATION_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design'] as const
+/** The document kinds a document trigger can name (SPC-01's kinds; SYNC-2.2: and DOC-1's feature documents). */
+export const AUTOMATION_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'feature'] as const
 
 /** Work item statuses (SPC-10's names). */
 export const AUTOMATION_WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
@@ -331,11 +331,14 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'read_knowledge_file',
   'list_knowledge_folders',
   'view_knowledge_image',
+  'read_wireframe',
   'read_chat_attachment',
   'list_skills',
   'read_skill',
   'read_shared_chats',
   'list_feedback_themes',
+  'get_feedback_item',
+  'get_feedback_theme',
   'list_document_comments',
   'list_test_cases',
   'get_test_case',
@@ -343,8 +346,10 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'get_code_index_status',
   'get_push_changes',
   'list_linked_documents',
+  'get_document_changes',
+  'list_backlinks',
 ] as const
-export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment'] as const
+export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 
 /** The name of a Specs MCP tool (`suggest_spec_change`). */
 export const AgentToolName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'is not a tool name')
@@ -409,6 +414,13 @@ export const AutomationAction = z.discriminatedUnion('type', [
      * skill's text. Left out or null: none. A skill the project no longer has is named as missing.
      */
     skill: AgentPromptSkill.nullable().optional(),
+    /**
+     * SYNC-5: a knowledge file (of the project, or of its organisation) that the instructions check against, such as the
+     * team's architecture standards: the run's first message names it, for the agent to read with
+     * `read_knowledge_file`. Saved only when the person saving may read it; a file the run-as person can no longer read
+     * is named as missing. Left out or null: none.
+     */
+    knowledgeFileId: Uuid.nullable().optional(),
   }),
   z.strictObject({
     type: z.literal('webhook'),

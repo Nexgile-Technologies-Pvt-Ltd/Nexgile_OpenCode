@@ -22,10 +22,24 @@ import { knowledgePath, projectDocPath, specPath, SPEC_DOCUMENT_KINDS, workItemP
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
 
+/** A list: each item with the list nested under it (GRN-5.1: a feature tree's next level), if any. */
+export interface AnswerList {
+  type: 'list'
+  ordered: boolean
+  items: AnswerListItem[]
+}
+export interface AnswerListItem {
+  content: AnswerInline[]
+  list: AnswerList | null
+}
+
+/** The deepest a list nests: an item indented further stays at this depth (an answer is the model's text). */
+export const ANSWER_LIST_MAX_DEPTH = 8
+
 export type AnswerBlock =
   | { type: 'heading'; level: number; content: AnswerInline[] }
   | { type: 'paragraph'; content: AnswerInline[] }
-  | { type: 'list'; ordered: boolean; items: AnswerInline[][] }
+  | AnswerList
   /** A fenced block: its language (`mermaid`, …; null without one), and whether its closing fence came (a streaming answer's may not yet). */
   | { type: 'code'; text: string; lang: string | null; closed: boolean }
 
@@ -52,6 +66,38 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
 const BULLET = /^\s{0,3}[-*+]\s+(.*)$/
 const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/
+/** A list item at any indent: its indent, its marker and its text. */
+const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/
+
+/**
+ * The list that starts at `lines[start]` (an item indented at most 3 spaces) and the index after it. An item indented
+ * at least 2 more than the items of its level nests under the item before it (two spaces a level, as a feature tree is
+ * written; four work too); one indented less goes back to the level it lines up with. The list ends at the first line
+ * that is not an item, or at an item of the other kind (numbered or not) at the first level.
+ */
+function listFrom(lines: readonly string[], start: number): { list: AnswerList; next: number } {
+  const indentOf = (raw: string) => raw.replace(/\t/g, '    ').length
+  const first = ITEM.exec(lines[start]!)!
+  const root: AnswerList = { type: 'list', ordered: /\d/.test(first[2]!), items: [] }
+  const stack: Array<{ indent: number; list: AnswerList }> = [{ indent: indentOf(first[1]!), list: root }]
+  let i = start
+  for (; i < lines.length; i++) {
+    const m = ITEM.exec(lines[i]!)
+    if (!m) break
+    const indent = indentOf(m[1]!)
+    const ordered = /\d/.test(m[2]!)
+    while (stack.length > 1 && indent < stack.at(-1)!.indent - 1) stack.pop()
+    let level = stack.at(-1)!
+    const last = level.list.items.at(-1)
+    if (indent >= level.indent + 2 && last && stack.length < ANSWER_LIST_MAX_DEPTH) {
+      last.list ??= { type: 'list', ordered, items: [] }
+      level = { indent, list: last.list }
+      stack.push(level)
+    } else if (stack.length === 1 && ordered !== root.ordered) break
+    level.list.items.push({ content: inline(m[3]!), list: null })
+  }
+  return { list: root, next: i }
+}
 
 function inline(text: string): AnswerInline[] {
   const out: AnswerInline[] = []
@@ -111,17 +157,9 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
     const numbered = bullet ? null : NUMBERED.exec(line)
     if (bullet || numbered) {
       flush()
-      const ordered = numbered !== null
-      const items: AnswerInline[][] = []
-      let j = i
-      while (j < lines.length) {
-        const m = (ordered ? NUMBERED : BULLET).exec(lines[j]!)
-        if (!m) break
-        items.push(inline(m[1]!))
-        j++
-      }
-      blocks.push({ type: 'list', ordered, items })
-      i = j - 1
+      const { list, next } = listFrom(lines, i)
+      blocks.push(list)
+      i = next - 1
       continue
     }
     if (line.trim() === '') flush()

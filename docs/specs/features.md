@@ -64,7 +64,8 @@ groups:
 - **Code links** in the feature's text, with the status of their last check (**Found on the default branch**,
   **Not found on the default branch**, **Outside the repository** or **Not checked yet**);
 - **Test cases** that cover a criterion of those specs;
-- **Feedback themes** the feature mentions, or that are linked to one of its specs or their work items.
+- **Feedback themes** set to the feature (a theme's **Feature** field, FB-2: "set to this feature"), the feature
+  mentions, or that are linked to one of its specs or their work items ([Feedback](feedback.md#a-themes-details-fb-2)).
 
 Each row opens its item. Only the groups with something in them are shown; a group longer than the tab lists says
 **Showing 200 of 205.** The tab reads everything again when something in the project changes.
@@ -163,7 +164,12 @@ someone moves it.
   threads hold a comment you have not read yet. A thread counts until you open it, and again when someone else
   answers.
 - The agent can propose a move in the chat ("put Saved cards under Checkout"). Nothing moves until you confirm it, and
-  it is refused if the tree changed since in a way that no longer allows it.
+  it is refused, with a sentence saying why, if the tree changed since in a way that no longer allows it. A rename
+  applied first is followed: the move then names the feature by its new title
+  ([Applying a reorganisation](skills.md#applying-a-reorganisation)).
+- The agent knows the tree: its chat lists the project's features in the tree's order, each with the feature it sits
+  under. The built-in skill **Organise features** ([skills.md](skills.md#organise-features)) uses it to propose a
+  clearer tree: merges, nesting, splits and renames.
 - **Copy project** keeps the tree of the features it copies.
 
 The features a project had before the tree came were put in the order of their titles.

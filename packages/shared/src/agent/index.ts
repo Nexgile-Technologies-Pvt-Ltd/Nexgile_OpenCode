@@ -29,6 +29,8 @@ export {
   isThreadSession,
   setSessionUnwatched,
   isUnwatchedSession,
+  setSessionVerbatim,
+  isVerbatimSession,
   setDelegatedCompletionCallbacks,
   getDelegatedCompletionCallbacks,
   isDelegatedTaskSession,

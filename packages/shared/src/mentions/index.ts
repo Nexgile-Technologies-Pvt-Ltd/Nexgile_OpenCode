@@ -252,7 +252,10 @@ export function resolveSourceMentions(text: string): string {
  * this file/folder and it should be proactively read. This matches the
  * [Attached file: ...] pattern used by drag-and-drop attachments.
  *
- * Leaves other mention types ([skill:...], [source:...]) untouched.
+ * Leaves other mention types ([skill:...], [source:...]) untouched, and so the steering references
+ * `#[[file:path]]` and `#[[folder:path]]` (E6-3): they are links in a document's text (a design's code links,
+ * a skill's examples of them, BRN-1.3), not files the person mentioned, and a model shown them rewritten
+ * writes its own links in the rewritten form.
  */
 export function resolveFileMentions(
   text: string,
@@ -274,12 +277,12 @@ export function resolveFileMentions(
       : `[${label}: ${name} (at ${resolved})]`
   }
   return text
-    .replace(/\[file:([^\]]+)\]/g, (_match, filePath: string) => {
+    .replace(/(?<!#\[)\[file:([^\]]+)\]/g, (_match, filePath: string) => {
       const resolved = isOwnPath(filePath) ? filePath : joinPath(workingDirectory, filePath)
       const name = filePath.split(/[\\/]/).pop() || filePath
       return mark('file', name, resolved)
     })
-    .replace(/\[folder:([^\]]+)\]/g, (_match, folderPath: string) => {
+    .replace(/(?<!#\[)\[folder:([^\]]+)\]/g, (_match, folderPath: string) => {
       const resolved = isOwnPath(folderPath) ? folderPath : joinPath(workingDirectory, folderPath)
       const name = folderPath.split(/[\\/]/).pop() || folderPath
       return mark('folder', name, resolved)

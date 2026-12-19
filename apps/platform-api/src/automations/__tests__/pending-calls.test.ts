@@ -72,6 +72,8 @@ describe('the next turn of a run', () => {
     expect(reasonOf({ note: 'Thirty minutes is the policy' })).toBe('Thirty minutes is the policy')
     expect([reasonOf({ note: '   ' }), reasonOf({ body: 'x' }), reasonOf({ note: 3 })]).toEqual([null, null, null])
     expect([...(reasonOf({ note: '🔒'.repeat(5000) }) ?? '')].length).toBe(4000)
+    // FB-3: the feedback writes give theirs as `reason`; a note wins where both are given
+    expect([reasonOf({ reason: 'The payment step hangs' }), reasonOf({ note: 'n', reason: 'r' }), reasonOf({ note: ' ', reason: 'r' }), reasonOf({ reason: '' })]).toEqual(['The payment step hangs', 'n', 'r', null])
     expect(heldCallMessage('Design review', 'suggest_spec_change', 'c1')).toContain('It is kept as pending call c1;')
   })
 

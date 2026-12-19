@@ -89,12 +89,13 @@ export type GetStartedState = z.infer<typeof GetStartedState>
  * BRN-1: Reverse engineering's steps, in order: check that code is connected and indexed (`get_code_index_status`),
  * ask cooperative or autonomous, settle the scope and then the feature tree (cooperative mode shows each as a card and
  * writes nothing before both are confirmed), write the product and steering documents, then per feature its feature
- * document and design document; `done` once every feature of the tree is done.
+ * document and design document; BRN-2.2's `report` once every feature of the tree is proposed (the person creates the
+ * documents, then the run comments on them and proposes its report, a knowledge note); `done` once the report is.
  */
-export const REVERSE_ENGINEERING_STEPS = ['preconditions', 'mode', 'scope', 'feature_tree', 'steering', 'features', 'done'] as const
+export const REVERSE_ENGINEERING_STEPS = ['preconditions', 'mode', 'scope', 'feature_tree', 'steering', 'features', 'report', 'done'] as const
 export type ReverseEngineeringStep = (typeof REVERSE_ENGINEERING_STEPS)[number]
 /** The steps at which the run writes: only once its scope and feature tree are confirmed. */
-const WRITING_STEPS: readonly ReverseEngineeringStep[] = ['steering', 'features', 'done']
+const WRITING_STEPS: readonly ReverseEngineeringStep[] = ['steering', 'features', 'report', 'done']
 export const REVERSE_ENGINEERING_MODES = ['cooperative', 'autonomous'] as const
 export type ReverseEngineeringMode = (typeof REVERSE_ENGINEERING_MODES)[number]
 /** The product and steering documents a run writes (BRN-1). */
@@ -115,6 +116,12 @@ export const ReverseEngineeringArea = z.strictObject({
 })
 export type ReverseEngineeringArea = z.infer<typeof ReverseEngineeringArea>
 
+/** BRN-2.2: what a run leaves out, an area for a later run (one area a run) or what no run analyses. */
+export const ReverseEngineeringLeftOut = ReverseEngineeringArea.extend({
+  later: z.boolean().optional().describe('True for an area left for a later run (one area a run); false or absent for what no run analyses'),
+})
+export type ReverseEngineeringLeftOut = z.infer<typeof ReverseEngineeringLeftOut>
+
 export const ReverseEngineeringScope = z.strictObject({
   areas: z.array(ReverseEngineeringArea).max(WORKFLOW_STATE_LIMITS.areas).describe('The areas the run analyses'),
   covered: z
@@ -122,7 +129,7 @@ export const ReverseEngineeringScope = z.strictObject({
     .max(WORKFLOW_STATE_LIMITS.areas)
     .optional()
     .describe('What the project already covers, by the names of its documents'),
-  leftOut: z.array(ReverseEngineeringArea).max(WORKFLOW_STATE_LIMITS.areas).optional().describe('What the run leaves out'),
+  leftOut: z.array(ReverseEngineeringLeftOut).max(WORKFLOW_STATE_LIMITS.areas).optional().describe('What the run leaves out: areas for a later run, and what no run analyses'),
   budgetUsd: z.number().min(0).max(1000).optional().describe("The run's estimated cost in US dollars, from the scope's file counts"),
   confirmed: z.boolean().describe('True once the person confirmed the scope (cooperative), or the run settled it (autonomous)'),
 })
@@ -156,7 +163,7 @@ function treeProblem(features: readonly ReverseEngineeringFeature[]): string | n
 
 export const ReverseEngineeringState = z
   .strictObject({
-    step: z.enum(REVERSE_ENGINEERING_STEPS).describe('The step the run is at: preconditions, mode, scope, feature_tree, steering, features or done'),
+    step: z.enum(REVERSE_ENGINEERING_STEPS).describe('The step the run is at: preconditions, mode, scope, feature_tree, steering, features, report or done'),
     mode: z.enum(REVERSE_ENGINEERING_MODES).optional().describe('cooperative (the person confirms the scope and the feature tree) or autonomous (no cards; questions become comments)'),
     scope: ReverseEngineeringScope.optional().describe('The scope: the areas analysed, what is covered and what is left out'),
     featureTreeConfirmed: z.boolean().optional().describe('True once the person confirmed the feature tree (cooperative), or the run settled it (autonomous)'),
@@ -170,6 +177,7 @@ export const ReverseEngineeringState = z
       .max(REVERSE_ENGINEERING_STEERING.length)
       .optional()
       .describe('The product and steering documents proposed so far: product, tech, structure, problem, users'),
+    report: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("BRN-2.2: the name of the run's report, a knowledge note, once proposed"),
     note: z
       .string()
       .trim()
@@ -187,7 +195,7 @@ export const ReverseEngineeringState = z
   .refine((s) => new Set(s.steering ?? []).size === (s.steering ?? []).length, { message: 'each document is named once', path: ['steering'] })
   // BRN-1: nothing is written before the scope and the feature tree are confirmed
   .refine((s) => !WRITING_STEPS.includes(s.step) || (s.mode !== undefined && s.scope?.confirmed === true && s.featureTreeConfirmed === true), {
-    message: 'the steps steering, features and done need the mode, a confirmed scope and a confirmed feature tree',
+    message: 'the steps steering, features, report and done need the mode, a confirmed scope and a confirmed feature tree',
     path: ['step'],
   })
   .refine((s) => new TextEncoder().encode(JSON.stringify(s)).length <= WORKFLOW_STATE_LIMITS.bytes, { message: `is over ${WORKFLOW_STATE_LIMITS.bytes} bytes as JSON` })
@@ -229,4 +237,22 @@ export const SpecAgentWorkflowRun = z.strictObject({
   updatedAt: Timestamp,
 })
 export type SpecAgentWorkflowRun = z.infer<typeof SpecAgentWorkflowRun>
+
+/**
+ * BRN-2.2: where a document a saved Reverse engineering run names is now: `created` (a project document of that name,
+ * or the report's knowledge note), `proposed` (in an answer that finished or still streams, not created yet: the person
+ * presses Create on it), or `missing` (neither: its answer was stopped or failed, or the document was deleted).
+ */
+export const WORKFLOW_HELD_STATUSES = ['created', 'proposed', 'missing'] as const
+export const WorkflowHeldStatus = z.enum(WORKFLOW_HELD_STATUSES)
+export type WorkflowHeldStatus = z.infer<typeof WorkflowHeldStatus>
+
+export const WorkflowHeldDocuments = z.strictObject({
+  documents: z
+    .array(z.strictObject({ name: OneLine(WORKFLOW_STATE_LIMITS.nameChars), status: WorkflowHeldStatus }))
+    .max(WORKFLOW_STATE_LIMITS.features * 2)
+    .describe("Each feature and design document the run's features name, once, as the state spells it"),
+  report: WorkflowHeldStatus.nullable().describe("The run's report, a knowledge note; null when the run names none"),
+})
+export type WorkflowHeldDocuments = z.infer<typeof WorkflowHeldDocuments>
 

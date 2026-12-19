@@ -55,6 +55,15 @@
  * reorganisation with `propose_move`.
  * KB-4 adds `list_done_work_items` (the items done in a range of dates, with their pull requests), which the built-in
  * skill Release notes reads.
+ * SYNC-3 adds `get_document_changes` and `list_backlinks` (what changed in a document since a version, and the
+ * documents that link to it, mention its components or depend on them), which the built-in skill Check design references
+ * reads.
+ * WI-2 adds `propose_work_item_changes` (a phase or a cancel for several work items, which the person applies with
+ * Apply changes), chat-only like the other proposal tools, for the planning skills.
+ * UX-1 adds `propose_wireframe` (a clickable wireframe of a requirement, stored with the document and suggested as an
+ * embed the person accepts), chat-only like the proposal tools, for the Wireframe this requirement skill.
+ * UX-3 adds the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), which the Design
+ * system skill reads accepted wireframes with; coding agents have it too.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -62,7 +71,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -76,6 +85,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_knowledge_file',
   'list_knowledge_folders',
   'view_knowledge_image',
+  'read_wireframe',
   'read_chat_attachment',
   'list_skills',
   'read_skill',
@@ -83,6 +93,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'search_web',
   'read_web_page',
   'list_feedback_themes',
+  'get_feedback_item',
+  'get_feedback_theme',
   'list_document_comments',
   'list_test_cases',
   'get_test_case',
@@ -90,6 +102,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'get_code_index_status',
   'get_push_changes',
   'list_linked_documents',
+  'get_document_changes',
+  'list_backlinks',
   'ask_questions',
   'get_workflow_state',
 ] as const)
@@ -97,7 +111,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
 /**
  * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's and TST-2's proposals
  * the person applies; GRN-1.1's saved progress of a workflow; nothing that decides. TST-5: `file_bug` (an Unresolved
- * bug the team triages). TST-4's `record_test_result` is not here: a test agent turn's token lists
+ * bug the team triages). FB-3: the three feedback writes (a proposal in a chat turn, a change an automation's run makes
+ * once approved). TST-4's `record_test_result` is not here: a test agent turn's token lists
  * `SPECS_TEST_AGENT_TOOLS` instead of this list (tools/index.ts), and no other token lists it.
  */
 export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
@@ -110,8 +125,13 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_move',
   'propose_delete',
   'propose_test_cases',
+  'propose_work_item_changes',
+  'propose_wireframe',
   'set_workflow_state',
   'file_bug',
+  'triage_feedback',
+  'update_feedback_theme',
+  'merge_feedback_themes',
 ] as const)
 
 /**

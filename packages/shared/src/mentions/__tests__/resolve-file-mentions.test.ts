@@ -86,6 +86,18 @@ describe('resolveFileMentions', () => {
     })
   })
 
+  describe('steering references (BRN-1.3)', () => {
+    it('leaves #[[file:]] and #[[folder:]] as written: links in a document, not mentions', () => {
+      const text = 'Link the code: a #[[file:<path>]] for each main file and a #[[folder:<path>]] for a folder, as #[[file:src/todo.ts]] and #[[folder:src/billing]].'
+      expect(resolveFileMentions(text, WORK_DIR)).toBe(text)
+    })
+
+    it('still resolves a mention next to a reference, and a mention right after a #', () => {
+      expect(resolveFileMentions('#[[file:src/a.ts]] and [file:src/b.ts]', WORK_DIR)).toBe('#[[file:src/a.ts]] and [Mentioned file: b.ts (at /Users/me/project/src/b.ts)]')
+      expect(resolveFileMentions('#[folder:src] #[[folder:docs]]', WORK_DIR)).toBe('#[Mentioned folder: src (at /Users/me/project/src)] #[[folder:docs]]')
+    })
+  })
+
   describe('non-mention text is preserved', () => {
     it('does not modify text without mentions', () => {
       expect(resolveFileMentions('just a normal message', WORK_DIR))

@@ -54,6 +54,7 @@ function record(n: number, extra: Partial<Suggestion> = {}): Suggestion {
     decidedByName: null,
     decidedAt: null,
     decisionNote: null,
+    answersThreadId: null,
     createdAt: `2026-12-02T10:0${n % 10}:00.000Z`,
     updatedAt: `2026-12-02T10:0${n % 10}:00.000Z`,
     ...extra,

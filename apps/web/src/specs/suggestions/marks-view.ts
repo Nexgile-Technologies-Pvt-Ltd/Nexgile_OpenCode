@@ -13,7 +13,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Suggestion } from '@nexgile/platform-client'
-import { suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
+import { blockSuggestionOf, suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import type { SuggestionRecords } from './records'
 
@@ -72,11 +72,18 @@ export interface MarksState {
   ids: ReadonlySet<string>
 }
 
-/** The decorations of every suggestion in `doc`, and the ids found. */
+/**
+ * The decorations of every suggestion in `doc`, and the ids found: of the marks in its text, and of the blocks that are
+ * a suggestion whole (EDT-3's `suggestion` attribute, such as UX-1's wireframe embed), so that a block suggested by
+ * someone else while the page is open gets its record too (the Suggestions panel lists it). Such a block draws its own
+ * pending look.
+ */
 export function suggestionDecorations(doc: ProseMirrorNode, lookup: Lookup, t: Translate): MarksState {
   const decos: Decoration[] = []
   const ids = new Set<string>()
   doc.descendants((node, pos) => {
+    const block = blockSuggestionOf(node)
+    if (block) ids.add(block.id)
     if (!node.isTextblock) return true
     let marked = false
     node.forEach((child, offset) => {

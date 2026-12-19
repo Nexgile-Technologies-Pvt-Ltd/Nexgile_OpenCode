@@ -35,6 +35,7 @@ function record(n: number, extra: Partial<Suggestion> = {}): Suggestion {
     decidedByName: null,
     decidedAt: null,
     decisionNote: null,
+    answersThreadId: null,
     createdAt: `2026-12-02T10:0${n % 10}:00.000Z`,
     updatedAt: `2026-12-02T10:0${n % 10}:00.000Z`,
     ...extra,
@@ -403,5 +404,37 @@ describe("a suggestion of the person's own agent links back to its chat (AGT-2.4
     expect(items(markup).get(id(2))).not.toContain(t('specs.suggestions.panel.openChat'))
     // without the function (an older caller), no link
     expect(render(<SuggestionsPanelView {...props({ pending: [fromChat(1)], options: filterOptions([fromChat(1)], t) })} />)).not.toContain('data-suggestion-chat')
+  })
+})
+
+describe('a suggestion that answers a comment thread (SYNC-4)', () => {
+  const THREAD = '01a2273d-97a2-7000-9e62-0000000000c1'
+  test('says that accepting it resolves the comment, with Open the comment named after its author; others say nothing of it', () => {
+    const answering = record(1, { answersThreadId: THREAD, note: 'Matches src/rate-limit.ts' })
+    const plain = record(2)
+    const markup = render(<SuggestionsPanelView {...props({ pending: [answering, plain], options: filterOptions([answering, plain], t), onOpenThread: () => undefined })} />)
+    const shown = items(markup)
+    expect(shown.get(id(1))).toContain(`data-suggestion-answers="${THREAD}"`)
+    expect(textOf(shown.get(id(1))!)).toContain('Accepting it resolves the comment it answers. Open the comment')
+    expect(shown.get(id(1))).toContain(`aria-label="${en('specs.suggestions.panel.openCommentLabel', { name: 'Ben Editor' }).replace("'", '&#x27;')}"`)
+    // the button is a real button, reached by Tab
+    expect(/<button type="button"[^>]*data-suggestion-open-comment=""/.test(shown.get(id(1))!)).toBe(true)
+    expect(shown.get(id(2))).not.toContain('data-suggestion-answers')
+    expect(textOf(shown.get(id(2))!)).not.toContain('resolves the comment')
+  })
+
+  test('without a way to open comments (an older caller) the sentence stays and no button is drawn; a Viewer sees it too', () => {
+    const answering = record(1, { answersThreadId: THREAD })
+    const markup = render(<SuggestionsPanelView {...props({ pending: [answering], options: filterOptions([answering], t), canDecide: false })} />)
+    expect(textOf(markup)).toContain('Accepting it resolves the comment it answers.')
+    expect(markup).not.toContain('data-suggestion-open-comment')
+    expect(markup).not.toContain('data-suggestion-accept')
+  })
+
+  test('while specs.suggestion_answers is off the card says the comment stays open when it is accepted', () => {
+    const answering = record(1, { answersThreadId: THREAD })
+    const markup = render(<SuggestionsPanelView {...props({ pending: [answering], options: filterOptions([answering], t), onOpenThread: () => undefined, answersOn: false })} />)
+    expect(textOf(markup)).toContain('It answers a comment, which stays open when it is accepted: resolving comments this way is turned off for now. Open the comment')
+    expect(textOf(markup)).not.toContain('Accepting it resolves')
   })
 })

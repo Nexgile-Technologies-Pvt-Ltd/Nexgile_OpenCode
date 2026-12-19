@@ -27,6 +27,19 @@ export interface UpstreamResponse {
   /** A fetch failure (TLS, reset, DNS) or an error body, cut short */
   error?: string
   ms: number
+  /** Whether the reply was streamed (the agent's turns) or one JSON body (a judge's question) */
+  streamed: boolean
+  /** The tokens the provider counted (its `usage`): the prompt, the part of it read from its cache, and the reply */
+  usage?: TokenUsage
+}
+
+export interface TokenUsage { input: number; cached: number; output: number }
+
+/** The `usage` of an OpenAI-style reply or chunk: DeepSeek counts cache hits in `prompt_cache_hit_tokens`, OpenAI in `prompt_tokens_details.cached_tokens` */
+export function usageOf(u: any): TokenUsage | undefined {
+  if (!u || typeof u !== 'object' || typeof u.prompt_tokens !== 'number') return undefined
+  const cached = Number(u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0) || 0
+  return { input: u.prompt_tokens, cached, output: Number(u.completion_tokens) || 0 }
 }
 
 /** A tool call: its name and parsed arguments (the raw text when they are not JSON) */
@@ -45,13 +58,19 @@ export interface RealModelProxy extends FakeLlmServer {
   responses: UpstreamResponse[]
 }
 
-/** Reads an OpenAI-style SSE body for the reply's size, its tool calls and how it finished. */
-export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars' | 'toolCalls' | 'finish'> {
+/**
+ * Reads an OpenAI-style SSE body for the reply's size, its tool calls, how it finished and the tokens it used (the
+ * chunk with `usage` the agent asks for with `stream_options.include_usage`); a JSON body (not streamed) for its usage.
+ */
+export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars' | 'toolCalls' | 'finish' | 'streamed' | 'usage'> {
   let textChars = 0
   let toolCalls = 0
   let finish: string | undefined
+  let usage: TokenUsage | undefined
+  let streamed = false
   for (const line of body.split('\n')) {
     if (!line.startsWith('data:')) continue
+    streamed = true
     const data = line.slice(5).trim()
     if (!data || data === '[DONE]') continue
     try {
@@ -61,9 +80,13 @@ export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars
         for (const call of choice.delta?.tool_calls ?? []) if (call?.id) toolCalls++
         if (choice.finish_reason) finish = choice.finish_reason
       }
+      usage = usageOf(chunk.usage) ?? usage
     } catch { /* a cut line */ }
   }
-  return { textChars, toolCalls, ...(finish ? { finish } : {}) }
+  if (!streamed) {
+    try { usage = usageOf(JSON.parse(body)?.usage) } catch { /* not JSON */ }
+  }
+  return { textChars, toolCalls, ...(finish ? { finish } : {}), streamed, ...(usage ? { usage } : {}) }
 }
 
 /** The tool calls in an OpenAI-style SSE body, put together from their deltas (by `index`, else a new `id` starts one). */

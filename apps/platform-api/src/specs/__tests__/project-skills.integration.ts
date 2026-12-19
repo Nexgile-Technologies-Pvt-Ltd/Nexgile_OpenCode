@@ -127,33 +127,11 @@ describe('create', () => {
     expect(list.text).not.toContain('## Instructions')
     // SPC-08's list: product and steering documents by default, skills when asked for
     expect((await w.call(P.viewer, 'GET', docs(projectId))).body.items).toEqual([])
-    expect((await w.call(P.viewer, 'GET', `${docs(projectId)}?kind=skill`)).body.items.map((d: { name: string }) => d.name)).toEqual([
-      'agent-operating-guide',
-      'decision-log',
-      'design-writing-rules',
-      'detect-code-drift',
-      'draft-test-cases',
-      'extract-work-items',
-      'get-started',
-      'house-style',
-      'link-design-to-code',
-      'meeting-notes',
-      'plan',
-      'product-research',
-      'quick-design-qa',
-      'quick-requirements-qa',
-      'release-notes',
-      'requirements-and-design-in-step',
-      'requirements-writing-rules',
-      'reverse-engineering',
-      'review-a',
-      'review-b',
-      'review-design',
-      'review-requirements',
-      'run-tests',
-      'triage',
-      'work-item-writing-rules',
-    ])
+    // A new project holds a copy of every built-in skill (SSK-3.1; SSK-2.1's writing rules are among them) beside its
+    // own four. The names come from the catalogue, so a story that ships a skill does not have to add it here.
+    expect((await w.call(P.viewer, 'GET', `${docs(projectId)}?kind=skill`)).body.items.map((d: { name: string }) => d.name)).toEqual(
+      [...BUILTIN_SKILLS.map((s) => s.name), 'house-style', 'review-a', 'review-b', 'triage'].sort(),
+    )
   })
 
   test('uploads: three files make three skills named after them; front matter is kept; over 256 KB and front matter that is not YAML are refused', async () => {

@@ -158,6 +158,9 @@ export interface AttachmentRow {
   createdAt: Date
   readyAt: Date | null
   deletedAt: Date | null
+  /** UX-1: the wireframe a prototype the chat agent wrote is a version of (its first version's id), and its number. */
+  wireframeId: string | null
+  wireframeVersion: number | null
 }
 
 const COLUMNS = (tx: Tx) => tx.fragment`
@@ -165,7 +168,7 @@ const COLUMNS = (tx: Tx) => tx.fragment`
   a.document_id as "documentId", a.name, a.content_type as "contentType", a.size_bytes::int as "sizeBytes", a.sha256,
   a.object_id as "objectId", a.status, a.refuse_reason as "refuseReason", a.refuse_rule as "refuseRule", a.width, a.height,
   a.created_by as "createdBy", u.display_name as "createdByName", a.created_at as "createdAt", a.ready_at as "readyAt",
-  a.deleted_at as "deletedAt"`
+  a.deleted_at as "deletedAt", a.wireframe_id as "wireframeId", a.wireframe_version as "wireframeVersion"`
 
 async function readAttachment(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<AttachmentRow | null> {
   if (!UUID.test(id)) return null
@@ -471,6 +474,52 @@ export async function addServerEvidence(
     values (${a.id}, ${tx.orgId}, ${a.projectId}, 'test_execution', ${a.executionId}, null, ${a.name}, ${a.contentType}, ${a.sizeBytes}, ${a.sha256},
             ${a.objectId}, 'ready', ${actor.userId}, now(), now())`
   await recordAttachment(tx, audit, 'specs.attachment.added', (await readAttachment(tx, a.id))!, actor)
+}
+
+/**
+ * UX-1: a version of a wireframe the chat agent wrote (`propose_wireframe`, mcp/tools/propose-wireframe.ts): an HTML
+ * prototype of the document, checked as an upload is (UTF-8, the secret scan) and put with PLT-17's `putFromServer` by
+ * the caller, so it is `ready` at once (activity and audit `specs.attachment.added`, by the person whose chat it is,
+ * source `agent`). The caller holds the document's lock and checked the document's file count and the version number.
+ */
+export async function addServerWireframe(
+  tx: OrgTx,
+  audit: AuditSink,
+  a: { id: string; projectId: string; documentId: string; name: string; sizeBytes: number; sha256: string; objectId: string; wireframeId: string; wireframeVersion: number },
+  actor: { userId: string | null; source: SpecsEventSource },
+): Promise<AttachmentRow> {
+  await tx.named('specs.attachments.insert_wireframe')`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, object_id, status,
+                                  created_by, created_at, ready_at, wireframe_id, wireframe_version)
+    values (${a.id}, ${tx.orgId}, ${a.projectId}, 'document', ${a.documentId}, ${a.documentId}, ${a.name}, ${ATTACHMENT_HTML_TYPE}, ${a.sizeBytes}, ${a.sha256},
+            ${a.objectId}, 'ready', ${actor.userId}, now(), now(), ${a.wireframeId}, ${a.wireframeVersion})`
+  const row = (await readAttachment(tx, a.id))!
+  await recordAttachment(tx, audit, 'specs.attachment.added', row, actor)
+  return row
+}
+
+/** UX-1: a wireframe's versions in the document (not deleted, not refused), oldest first. */
+export async function wireframeVersionsOf(tx: OrgTx, documentId: string, wireframeId: string): Promise<Array<{ id: string; version: number }>> {
+  return tx.named('specs.attachments.wireframe_versions')<{ id: string; version: number }>`
+    select id, wireframe_version as version from spec_attachments
+    where org_id = ${tx.orgId} and document_id = ${documentId} and wireframe_id = ${wireframeId} and deleted_at is null and status = 'ready'
+    order by wireframe_version`
+}
+
+/** UX-1: the attachment of a document a wireframe reference names (any version's id), or null. */
+export async function wireframeOfAttachment(tx: OrgTx, documentId: string, attachmentId: string): Promise<{ wireframeId: string; latest: number } | null> {
+  if (!UUID.test(attachmentId)) return null
+  const rows = await tx.named('specs.attachments.wireframe_of')<{ wireframeId: string; latest: number }>`
+    select a.wireframe_id as "wireframeId",
+           (select max(b.wireframe_version) from spec_attachments b where b.org_id = a.org_id and b.wireframe_id = a.wireframe_id)::int as latest
+    from spec_attachments a
+    where a.org_id = ${tx.orgId} and a.id = ${attachmentId} and a.document_id = ${documentId} and a.wireframe_id is not null`
+  return rows[0] ?? null
+}
+
+/** UX-1: how many files of the document count toward `ATTACHMENT_LIMITS.imagesPerDocument` (not deleted, not refused). */
+export function documentFileCount(tx: OrgTx, documentId: string): Promise<number> {
+  return countOn(tx, 'document', documentId)
 }
 
 /** TST-4.2: the execution's evidence files that count toward `ATTACHMENT_LIMITS.perTestExecution` (not deleted, not refused). */
@@ -1067,7 +1116,28 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         // checked at upload (UTF-8, no NUL byte); a byte order mark is not part of the page
         const decoded = new TextDecoder('utf-8').decode(bytes)
         const html = decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded
-        return { id: a.id, html, reaches: reachesOf(a.objectId!, html) }
+        // UX-1: a version of the agent's wireframe says its number and the earlier versions still there
+        const wireframe =
+          a.wireframeId && a.wireframeVersion && a.documentId
+            ? await deps.db.withOrg(params.orgId, (tx) => wireframeVersionsOf(tx, a.documentId!, a.wireframeId!), { userId, name: 'specs.attachments.html.wireframe' })
+            : null
+        return {
+          id: a.id,
+          html,
+          reaches: reachesOf(a.objectId!, html),
+          ...(wireframe && a.wireframeId && a.wireframeVersion
+            ? {
+                wireframe: {
+                  id: a.wireframeId,
+                  version: a.wireframeVersion,
+                  earlier: wireframe
+                    .filter((v) => v.version < a.wireframeVersion!)
+                    .reverse()
+                    .map((v) => ({ version: v.version, attachmentId: v.id })),
+                },
+              }
+            : {}),
+        }
       },
     },
 

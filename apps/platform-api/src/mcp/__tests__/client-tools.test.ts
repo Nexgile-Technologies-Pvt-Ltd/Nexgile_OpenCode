@@ -17,19 +17,22 @@ const READ_WRITE = ['specs:read', 'specs:write']
 const READ = ['specs:read']
 const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
 /** AGT-2.2's proposal tools and TST-2's, the chat's alone. */
-const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_items'] as const
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state', 'file_bug']
+const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items'] as const
+/** FB-3's feedback writes: a proposal in a chat, a change an automation's run makes once a person approved it. */
+const FEEDBACK_WRITES = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state', 'file_bug', ...FEEDBACK_WRITES]
 /** The chat's own tools: the proposals, GRN-2's Questions card and AGT-8's web tools. */
 const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_web_page'].sort()
 /**
- * AGT-4.2's file tool, AGT-3.1's skill tools, GRN-1.1's workflow progress, TST-5's `file_bug` and TST-4's
- * `record_test_result`: the chat's own client's alone (the last for a test agent turn's token only).
+ * AGT-4.2's file tool, AGT-3.1's skill tools, GRN-1.1's workflow progress, TST-5's `file_bug`, TST-4's
+ * `record_test_result` and FB-3's feedback writes: the chat's own client's alone (`record_test_result` for a test agent
+ * turn's token only).
  */
-const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result']
+const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...FEEDBACK_WRITES]
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {
-  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment, the six proposal tools and set_workflow_state', () => {
+  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment, the six proposal tools, set_workflow_state, file_bug and the feedback writes', () => {
     const allowed = [...allowedToolsOf(SPECS_AGENT_CLIENT_ID, READ_WRITE)!].sort()
     expect(allowed).toEqual([...SPECS_MCP_READ_TOOLS, ...CHAT_WRITES].sort())
     expect(allowed.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual([...CHAT_WRITES].sort())

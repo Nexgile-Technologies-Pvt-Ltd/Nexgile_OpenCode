@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 2
+version: 3
 points: 20
 pass: 15
 ---
@@ -18,6 +18,9 @@ Version 2 (GRN-1.3, #673) saves the progress in the same answer as a step's card
 either way), and at the work items asks for the phases and who takes each, then proposes each phase's items with the
 phase and their assignees. That last step is past this scenario, which ends at the feature's documents; the browser
 test `apps/web/e2e/specs/specs-get-started.e2e.ts` runs it with a scripted model.
+
+Version 3 (GRN-1, #670) writes the answer's text before each card, the notes it read named by their titles: the first
+real-model run (DeepSeek) called every card with no text, and lost criteria 2, 3 and 12. The criteria are the same.
 
 ## Scenario
 

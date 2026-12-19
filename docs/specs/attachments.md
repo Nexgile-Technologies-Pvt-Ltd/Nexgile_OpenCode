@@ -64,6 +64,31 @@ A document can show an interactive HTML prototype or a video in place, as a bloc
   (a link, then `{embed}` right after it). The same line inside a list, a quote or a table, with text around it, or
   with two links, stays an ordinary link.
 
+## Wireframes
+
+The chat agent can draw a clickable wireframe of a requirement (UX-1, the skill
+[Wireframe this requirement](skills.md#wireframe-this-requirement)). It is a prototype like any other embed, with these
+differences:
+
+- The agent writes it: one self-contained HTML page of at most 1 MB, which the server stores as a prototype of the
+  document and suggests as an embed block after the requirement's criteria. The document changes only when a person
+  accepts the suggestion. A page that loads anything from another site or calls the network is refused before it is
+  stored (the frame would block it anyway), as are a credential and text that is no HTML page.
+- A change asked in the same chat is the **next version** of the same wireframe: another prototype, suggested in place
+  of the embed. Accepting it updates the embed; rejecting it keeps the version the document shows. Every version is
+  kept (at most 20 a wireframe), and counts toward the document's 200 files.
+- The embed's bar says **Wireframe** and **Version n**. When earlier versions are kept, **Versions of this wireframe**
+  lists them (the document's first, "(in the document)", then the earlier ones, newest first): choosing one shows it in
+  the frame for a while, with a line saying which version the document shows; the document does not change. Choosing
+  the document's version again, a reload or another version accepted shows the document's own. Everyone who reads the
+  document can look at the versions; the list works by keyboard (focus it, then the arrow keys).
+- `GET /api/v1/orgs/:orgId/attachments/:id/html` answers a wireframe's version with `wireframe: { id, version,
+  earlier }`: its wireframe (the id of its first version's attachment), its number and the earlier versions still
+  there (not deleted), newest first.
+- Only people whose role may edit the document get one (a Commenter's or a Viewer's chat is refused), as with any
+  prototype. The kill switch `specs.agent_wireframes` turns the agent's wireframes off; the embeds already in documents
+  stay.
+
 ## Files on comments
 
 - Under the reply box, **Attach** adds files to your reply: up to 5, each up to 10 MB, images, PDFs and text files

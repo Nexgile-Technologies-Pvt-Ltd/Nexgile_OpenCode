@@ -16,13 +16,13 @@
  * never to a log line of the platform.
  */
 import type { TestInfo } from '@playwright/test'
-import type { AgentChatAnswer, AgentChatMessage, AgentChatProposal, AgentChatQuestion } from '@nexgile/platform-client'
+import type { AgentChatAnswer, AgentChatMessage, AgentChatProposal, AgentChatQuestion, SpecsRole } from '@nexgile/platform-client'
 import { SPECS_MCP_ERROR_CODES } from '@nexgile/platform-client/mcp-tools'
 import type { RubricMark, RubricScore, SkillRubric } from '@nexgile/spec-model/skills/rubric'
 import type { SkillRun, SkillRunAnswer, SkillRunCall, SkillRunDocument, SkillRunMust, SkillRunProposal, SkillRunQuestion } from '@nexgile/spec-model/skills/rubric-checks'
 import type { RecordedRequest } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import type { RealModel } from '../../support/fixtures.ts'
-import type { BuiltSkillProject } from './skill-projects.ts'
+import { untilIndexed, type BuiltSkillProject } from './skill-projects.ts'
 import { clientOf, expect, type SpecsTeam } from './specs-fixtures.ts'
 
 /** How the scripted person answers one question of a card: by the question's words. */
@@ -59,11 +59,30 @@ export interface SkillScenario {
    * question again with what the first run wrote still in place (`again`, GRN-4.1: a review's comments; SYNC-2.1: the
    * first run's comment threads still open).
    */
-  second?: { apply: 'note' | 'work_items' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' } | { again: true }
+  second?: { apply: 'note' | 'work_items' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' } | { again: true } | SecondProject
+  /**
+   * BRN-1.3: a plain question asked first, in a chat of its own with no skill: it makes the project's agent workspace,
+   * and the run waits until that workspace has indexed the connected repository (a skill that reads the code index).
+   */
+  warmUp?: string
   /** GRN-4.1: the rubric's clean run, the same question in a chat on this document (one with nothing to report). */
   clean?: { spec: string; kind: string }
   /** Answers at most per run (default 5). */
   maxAnswers?: number
+  /** GRN-5.1: the person's role in the project (default an Editor; Organise features' person is an Admin, who may delete a feature). */
+  role?: SpecsRole
+}
+
+/**
+ * BRN-1.3: the second run in another fixture project, built and warmed up as the first: `question` with the skill
+ * chosen; then, while the run is not done and at most `rounds` times, the person creates every document it proposed
+ * and accepts their sections (`createProposed`), and asks `then` with the skill chosen in a new chat.
+ */
+export interface SecondProject {
+  fixture: string
+  question: string
+  then: string
+  rounds: number
 }
 
 const JUDGE_MARK = '# Rubric judge'
@@ -130,7 +149,7 @@ export function proposalOf(p: AgentChatProposal): SkillRunProposal {
     summary: p.summary,
     // WI-1: each item's description, and the document the items were extracted from
     ...(p.kind === 'work_items'
-      ? { workItems: p.items.map((i) => ({ title: i.title, purpose: i.purpose ?? null, acceptance: i.acceptance ?? [], outOfScope: i.outOfScope ?? null })), source: p.source?.documentId ?? null }
+      ? { workItems: p.items.map((i) => ({ title: i.title, purpose: i.purpose ?? null, acceptance: i.acceptance ?? [], outOfScope: i.outOfScope ?? null, ...(i.link ? { link: { url: i.link.url, title: i.link.title ?? null } } : {}) })), source: p.source?.documentId ?? null }
       : {}),
   }
 }
@@ -219,11 +238,41 @@ export function contextDocument(project: BuiltSkillProject, context: { spec: str
   return project.documentIds[d!.id]!
 }
 
-/** The project's documents on the stack as a run record names them (`SkillRun.documents`). */
+/** The project's documents on the stack as a run record names them (`SkillRun.documents`), with the text they started with. */
 export function runDocuments(project: BuiltSkillProject): Record<string, SkillRunDocument> {
   return Object.fromEntries(
-    project.fixture.documents.filter((d) => project.documentIds[d.id]).map((d) => [project.documentIds[d.id]!, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title }]),
+    project.fixture.documents
+      .filter((d) => project.documentIds[d.id])
+      .map((d) => [
+        project.documentIds[d.id]!,
+        // GRN-5.1: a feature's parent's id on the stack
+        { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name ?? null, markdown: d.markdown, ...(d.kind === 'feature' ? { parent: d.parentId ? (project.documentIds[d.parentId] ?? null) : null } : {}) },
+      ]),
   )
+}
+
+/** BRN-1.3: the feature documents the person created in the project since it was built, as a run record names them. */
+export async function createdFeatures(team: SpecsTeam, project: BuiltSkillProject): Promise<Record<string, SkillRunDocument>> {
+  const { items } = await clientOf(team).call('specs.features.tree', { params: { orgId: team.orgId, projectId: project.projectId } })
+  return Object.fromEntries(items.map((f) => [f.id, { kind: 'feature', spec: null, title: f.title, name: f.name }]))
+}
+
+/**
+ * BRN-1.3: a plain question as `as` in a chat of its own (no skill, no document), which makes the project's agent
+ * workspace; then waits until that workspace has indexed the connected repositories.
+ */
+export async function warmUp(team: SpecsTeam, project: BuiltSkillProject, question: string, options: { as: string }): Promise<void> {
+  const client = clientOf(team, team.people[options.as])
+  const { chat } = await client.call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: project.projectId }, body: {} })
+  const sent = await client.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: question } })
+  await expect
+    .poll(async () => (await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat.id } })).messages.find((m) => m.id === sent.messageId)?.status, {
+      message: 'the warm-up question is answered',
+      timeout: 600_000,
+      intervals: [3_000],
+    })
+    .not.toBe('streaming')
+  await untilIndexed(team, project.projectId)
 }
 
 /** Applies the last note the run proposed, as `as`, and waits until it is indexed; returns its file id. */
@@ -241,14 +290,17 @@ export async function applyNote(team: SpecsTeam, record: SkillChatRecord, option
 
 /**
  * GRN-1.2: the person creates what the run proposed, as the rubric's second run of Get started says it: each `document`
- * proposal (a feature document, a spec) is created as `as`, the suggestions its sections became are accepted, and the
- * requirements of each spec made are approved by the organisation's owner (an Editor may not approve by default).
+ * proposal (a feature document, a spec; BRN-1.3: a design document) is created as `as`, the suggestions its sections
+ * became are accepted, and the requirements of each spec made are approved by the organisation's owner (an Editor may
+ * not approve by default).
  */
 export async function createProposed(team: SpecsTeam, record: SkillChatRecord, options: { as: string }): Promise<void> {
   const client = clientOf(team, team.people[options.as])
   for (const message of record.messages) {
-    for (const proposal of message.proposals) {
+    for (const [i, proposal] of message.proposals.entries()) {
       if (proposal.kind !== 'document' || proposal.documentType === 'note' || proposal.applied) continue
+      // BRN-1.3: a document the answer proposed again under the same name (its corrected text) is created once, as the last
+      if (message.proposals.slice(i + 1).some((q) => q.kind === 'document' && q.documentType === proposal.documentType && q.name !== null && q.name === proposal.name)) continue
       const applied = (await client.call('specs.agentChats.apply', { params: { orgId: team.orgId, chatId: record.chatId, messageId: message.id }, body: { proposalId: proposal.id } })).proposal.applied
       expect(applied?.created, `"${proposal.title}" was created`).toBeTruthy()
       for (const suggestionId of applied!.suggestionIds ?? []) await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId } })

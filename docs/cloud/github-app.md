@@ -84,8 +84,11 @@ was not given.
 
 **Events** (subscribe to these; the App receives `installation` and `installation_repositories`
 without subscribing, "All GitHub Apps receive this event by default"): Repository, Pull request,
-Pull request review, Pull request review comment, Push, Check suite, Check run, Status. Each needs
-its permission above (for example `check_run` needs Checks read).
+Pull request review, Pull request review comment, Issue comment, Push, Check suite, Check run, Status. Each needs
+its permission above (for example `check_run` needs Checks read, `issue_comment` Issues read). Issue comment (SYNC-6)
+carries the `/nexgile drift` command of [drift checks](../specs/drift-checks.md#re-run-from-a-comment): an App
+registered before it lists the event only once an owner of the App ticks **Issue comment** under Permissions & events,
+Subscribe to events (no new permission, so installations need not accept anything).
 
 `infra/dev/github-app-manifest.json` holds the same permissions and events for a developer's own
 App (its URLs point at the local stack, and it is installable only on the developer's account);

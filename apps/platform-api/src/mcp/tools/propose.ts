@@ -33,22 +33,34 @@
  * design (its items go in that spec), a feature document or a system design document of the project the person can
  * read. An item whose title an item linked to the source already has, or another item of the proposal has, is refused
  * (`invalid_input` naming it), so a second extraction proposes only what is new.
+ *
+ * BRN-6 adds each item's `link`, the ticket outside Nexgile it comes from (an imported Jira issue): stored normalised as
+ * WI-7 stores a web address, and linked to the item as one when the person presses Create.
+ *
+ * WI-2 adds `propose_work_item_changes`: a phase or a cancel (a merge, with `duplicateOf`) for several items of the
+ * project, each at the version it has now, for the planning skills (work-items/planning.ts). A phase earlier than the
+ * phase of an item it waits for is refused (`invalid_input` naming the dependencies), as is a change that changes
+ * nothing. Like `propose_work_items` it needs `workItem.write`; while `specs.agent_work_item_changes` is off it is not
+ * listed and a call answers `feature_disabled`.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
   checkTestCaseFields,
   knowledgeNameProblem,
+  normalizeExternalUrl,
   PROJECT_DOC_NAME_PATTERN,
   TEST_BUG_KEY_PATTERN,
   TEST_CASE_KEY_PATTERN,
   TEST_LIMITS,
   WORK_ITEM_LIMITS,
+  type AgentChatItemChange,
   type AgentChatProposal,
   type AgentChatProposedTestCase,
 } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
@@ -60,6 +72,7 @@ import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } f
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
+import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { readBug } from '../../testing/bug-store.ts'
@@ -101,6 +114,8 @@ const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
   move: 'move',
   delete: 'deletion',
   test_cases: 'set of Draft test cases',
+  work_item_changes: 'set of work item changes',
+  feedback: 'feedback change',
 }
 
 /** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */
@@ -261,6 +276,8 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
         ...(i.outOfScope?.trim() ? { outOfScope: i.outOfScope.trim() } : {}),
         ...(i.type ? { type: i.type } : {}),
         ...(i.assignee !== undefined ? { assignee: assignees.get(i.assignee.toLowerCase())! } : {}),
+        // BRN-6: the ticket it comes from, stored as WI-7 stores a web address (the schema refused any other)
+        ...(i.link !== undefined ? { link: { url: normalizeExternalUrl(i.link.url)!, ...(i.link.title ? { title: i.link.title } : {}) } } : {}),
       }
     })
     // WI-1: no two items of one proposal with one title
@@ -449,6 +466,90 @@ export const proposeDeleteTool = defineSpecsTool('propose_delete', async (deps, 
       throw new McpToolFailure('invalid_input', `"${target.label}" is one of this project's writing-rules skills: it can be renamed and edited, but not deleted, so you cannot propose deleting it. Tell the person so in your answer.`)
     }
     return { kind: 'delete', summary: input.summary, target }
+  })
+})
+
+/** WI-2: what a call says while `specs.agent_work_item_changes` is off (the tool is not listed then). */
+export const ITEM_CHANGES_OFF =
+  'Proposing work item changes is turned off for now in this organisation: list the changes in your answer instead, for the person to make in the work item views.'
+
+/**
+ * WI-2: a phase or a cancel for several work items of the chat's project, resolved against the project now: each item
+ * live and named once, a phase of the project, a duplicate kept and not canceled, nothing that changes nothing, and no
+ * item in an earlier phase than an item it waits for once the changes are made (the dependencies of the changed items
+ * only: a project's older problems are Review current phase's). Every refusal is `invalid_input` (`not_found` for an
+ * item or a duplicate that is not in the project) naming the change, and nothing is proposed.
+ */
+export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_changes', async (deps, input, ctx) => {
+  const place = await turnPlace(deps, ctx, 'propose_work_item_changes')
+  if (!deps.app.flags.isEnabled('specs.agent_work_item_changes', { orgId: place.org.id, userId: ctx.principal.userId })) {
+    throw new McpToolFailure('feature_disabled', ITEM_CHANGES_OFF, { flag: 'specs.agent_work_item_changes' })
+  }
+  for (const [n, c] of input.changes.entries()) {
+    const cancel = c.cancel === true
+    if (c.phase === undefined && !cancel) throw new McpToolFailure('invalid_input', `changes[${n}]: give the phase it goes in, or cancel: true.`)
+    if (c.phase !== undefined && cancel) throw new McpToolFailure('invalid_input', `changes[${n}]: give phase or cancel, not both: a canceled item is in no plan.`)
+    if (c.duplicateOf !== undefined && !cancel) throw new McpToolFailure('invalid_input', `changes[${n}].duplicateOf: only with cancel: true (the duplicate is canceled and merged into the item kept).`)
+  }
+  return propose(deps, ctx, 'propose_work_item_changes', place, async (tx) => {
+    await checkRight(deps, tx, ctx, 'workItem.write', { projectId: place.projectId })
+    const [items, phases] = await Promise.all([planItems(tx, place.projectId), projectPhases(tx, place.projectId)])
+    const label = (i: { id: string; key: string; title: string }) => ({ id: i.id, key: i.key, title: i.title })
+    const seen = new Map<string, number>()
+    const changes: AgentChatItemChange[] = []
+    for (const [n, c] of input.changes.entries()) {
+      const item = itemByRef(items, c.item)
+      if (!item) throw notInProject(`changes[${n}]: the work item ${c.item}`)
+      const before = seen.get(item.id)
+      if (before !== undefined) throw new McpToolFailure('invalid_input', `changes[${n}].item: changes[${before}] changes ${item.key} already; give each item one change.`)
+      seen.set(item.id, n)
+      if (item.canceled) throw new McpToolFailure('invalid_input', `changes[${n}]: ${item.key} is canceled; a person restores it before it is planned or canceled again.`)
+      const change: AgentChatItemChange = { item: label(item), version: item.version, reason: c.reason }
+      if (c.phase !== undefined) {
+        if (c.phase === null) {
+          if (item.phaseId === null) throw new McpToolFailure('invalid_input', `changes[${n}]: ${item.key} is in no phase already.`)
+          change.phase = null
+        } else {
+          const phase = phaseByRef(phases, c.phase)
+          if (!phase) {
+            const names = phases.map((p) => p.name)
+            const listed = names.length === 0 ? 'it has no phases yet: a person adds them with Phases… on the roadmap' : `its phases are ${names.slice(0, 50).join(', ')}${names.length > 50 ? ', …' : ''}`
+            throw new McpToolFailure('invalid_input', `changes[${n}].phase: ${c.phase} is not a phase of this project (${listed}).`)
+          }
+          if (item.phaseId === phase.id) throw new McpToolFailure('invalid_input', `changes[${n}]: ${item.key} is in ${phase.name} already; leave it out.`)
+          change.phase = { id: phase.id, name: phase.name }
+        }
+      } else {
+        change.cancel = true
+        if (c.duplicateOf !== undefined) {
+          const kept = itemByRef(items, c.duplicateOf)
+          if (!kept) throw notInProject(`changes[${n}].duplicateOf: the work item ${c.duplicateOf}`)
+          if (kept.id === item.id) throw new McpToolFailure('invalid_input', `changes[${n}].duplicateOf: an item is not a duplicate of itself; name the item that is kept.`)
+          if (kept.canceled) throw new McpToolFailure('invalid_input', `changes[${n}].duplicateOf: ${kept.key} is canceled; merge into an item that is kept.`)
+          change.duplicateOf = label(kept)
+        }
+      }
+      changes.push(change)
+    }
+    // a duplicate is merged into an item the same proposal keeps
+    for (const [n, c] of changes.entries()) {
+      const at = c.duplicateOf ? changes.findIndex((o) => o.cancel === true && o.item.id === c.duplicateOf!.id) : -1
+      if (at >= 0) throw new McpToolFailure('invalid_input', `changes[${n}].duplicateOf: changes[${at}] cancels ${c.duplicateOf!.key}; merge into an item that is kept.`)
+    }
+    // the phase order: never earlier than an item it waits for (of the changed items' dependencies)
+    const problems = phaseOrderProblems(
+      items,
+      phases,
+      changes.map((c) => ({ itemId: c.item.id, ...(c.phase !== undefined ? { phaseId: c.phase?.id ?? null } : {}), ...(c.cancel ? { cancel: true } : {}) })),
+      new Set(changes.filter((c) => c.phase !== undefined).map((c) => c.item.id)),
+    )
+    if (problems.length > 0) {
+      throw new McpToolFailure(
+        'invalid_input',
+        `These phases put an item before an item it waits for: ${problems.slice(0, 20).map(phaseOrderProblemText).join('; ')}${problems.length > 20 ? '; …' : ''}. An item goes in the phase of the last item it waits for, or a later one: correct them and propose again; nothing was proposed.`,
+      )
+    }
+    return { kind: 'work_item_changes', summary: input.summary, changes }
   })
 })
 

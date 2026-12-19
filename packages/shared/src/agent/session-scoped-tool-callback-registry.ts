@@ -250,6 +250,24 @@ export function isUnwatchedSession(sessionId: string | undefined): boolean {
   return isThreadSession(sessionId) || (!!sessionId && unwatchedSessions.has(sessionId));
 }
 
+// AGT-4: sessions whose messages the platform writes (Ask the agent's chat turns and automations, the test agent's
+// runs): a message reaches the model as written. Its `[file:…]` and `[folder:…]` are the platform's own markers (an
+// attachment to cite, a code link such as `#[[file:src/a.ts]]` in a document or a skill), not files of the runner's
+// working folder, so they are not turned into "[Mentioned file: … (at <path>)]", and nothing in it is a mention, a
+// `[spec:…]` or a `/goal` of the person's.
+const verbatimSessions = new Set<string>();
+
+/** Marks a session as one whose messages reach the model as written (no mention is resolved), or clears the mark. */
+export function setSessionVerbatim(sessionId: string, verbatim: boolean): void {
+  if (verbatim) verbatimSessions.add(sessionId);
+  else verbatimSessions.delete(sessionId);
+}
+
+/** Whether the session's messages reach the model as written (`setSessionVerbatim`). */
+export function isVerbatimSession(sessionId: string | undefined): boolean {
+  return !!sessionId && verbatimSessions.has(sessionId);
+}
+
 // MSH-07: the sessions started by new_task / new_parallel_tasks, and how each hands its result
 // back (`attempt_completion`). Kept apart from the per-agent callbacks like the thread reports: the
 // tool list reads it before the child's first turn, and it outlives an agent restart.

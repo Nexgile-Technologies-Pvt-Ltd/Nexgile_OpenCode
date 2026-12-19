@@ -8,10 +8,13 @@
  * AGT-2.2 added the five proposal tools of an Ask the agent turn, which are registered only for a call with a turn's
  * token (`chatOnly`). GRN-2 added the turn's `ask_questions` (chat-only too, and not listed while `specs.agent_questions`
  * is off). BRN-2 added the read tool `get_code_coverage`. AGT-4.2 added `read_chat_attachment`, registered only for the
- * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`. AGT-3.1 added
+ * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`, SYNC-3
+ * `get_document_changes` and `list_backlinks`. AGT-3.1 added
  * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`. GRN-1.1 added the chat's `get_workflow_state`
  * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off). TST-2 added the turn's
- * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off). TST-5 added the write tool
+ * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off); WI-2 the turn's
+ * `propose_work_item_changes` (chat-only, and not listed while `specs.agent_work_item_changes` is off), and UX-1 the
+ * turn's `propose_wireframe` (chat-only, and not listed while `specs.agent_wireframes` is off). TST-5 added the write tool
  * `file_bug`, agent-only too (TST-4's test agent files bugs with it). AGT-6 added the read tool `read_shared_chats`
  * (the chats shared on a work item), for every client. BRN-1.1 added the read tool `get_code_index_status`, for every
  * client. TST-4 added `record_test_result`, registered only for a test agent turn's token (`testOnly`), which lists
@@ -22,10 +25,18 @@
  * switch `specs.coding_agent_writes` (coding-agent-writes.ts).
  * KB-4 added the read tool `list_done_work_items` (the items done in a range of dates, with their pull requests), for
  * every client, not listed while `specs.done_work_items` is off.
+ * FB-3 added the read tools `get_feedback_item` and `get_feedback_theme`, for every client, and the project agent's
+ * feedback writes `triage_feedback`, `update_feedback_theme` and `merge_feedback_themes` (agent-only, and not listed
+ * while `specs.feedback_agent` is off; feedback-writes.ts).
+ * GRN-7: in a Plan first turn (its token reads only), a write tool the chat's client would have with `specs:write`
+ * answers `insufficient_scope` with why, rather than `forbidden`.
+ * UX-3 added the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), for every client;
+ * a call answers `feature_disabled` while `specs.agent_wireframes` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { automationHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
+import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -33,15 +44,20 @@ import { createFeedbackThemeTool } from './create-feedback-theme.ts'
 import { createKnowledgeNoteTool } from './create-knowledge-note.ts'
 import { createWorkItemTool } from './create-work-item.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { FEEDBACK_AGENT_OFF, feedbackAgentOn, isFeedbackWriteTool, mergeFeedbackThemesTool, triageFeedbackTool, updateFeedbackThemeTool } from './feedback-writes.ts'
 import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
 import { getCodeIndexStatusTool } from './get-code-index-status.ts'
+import { getFeedbackItemTool } from './get-feedback-item.ts'
+import { getFeedbackThemeTool } from './get-feedback-theme.ts'
+import { getDocumentChangesTool } from './get-document-changes.ts'
 import { getPushChangesTool } from './get-push-changes.ts'
 import { getTestCaseTool } from './get-test-case.ts'
 import { getWorkItemTool } from './get-work-item.ts'
 import { linkPullRequestTool } from './link-pull-request.ts'
 import { listDocumentCommentsTool } from './list-document-comments.ts'
 import { listFeedbackThemesTool } from './list-feedback-themes.ts'
+import { listBacklinksTool } from './list-backlinks.ts'
 import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
@@ -50,12 +66,14 @@ import { listTestCasesTool } from './list-test-cases.ts'
 import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { DONE_WORK_ITEMS_OFF, doneWorkItemsOn, listDoneWorkItemsTool } from './list-done-work-items.ts'
-import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
+import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
+import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSharedChatsTool } from './read-shared-chats.ts'
 import { readSkillTool } from './read-skill.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
+import { readWireframeTool } from './read-wireframe.ts'
 import { recordTestResultTool } from './record-test-result.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
 import { searchSpecsTool } from './search-specs.ts'
@@ -73,9 +91,11 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * The ten tools of step 4, KB-4's done items, SPC-14's search, SAG-02's two knowledge tools, KB-2's knowledge folders, KB-1's image tool, AGT-4.2's chat file tool,
  * AGT-3.1's two skill tools,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
- * SYNC-1.1's two push tools,
+ * SYNC-1.1's two push tools, SYNC-3's two document change tools,
  * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools,
- * TST-5's `file_bug`, TST-4's `record_test_result` and CAG-1's five write tools, in the order `tools/list` names them.
+ * TST-5's `file_bug`, TST-4's `record_test_result`, CAG-1's five write tools, FB-3's two feedback reads (after
+ * `list_feedback_themes`) and its three feedback writes, and UX-3's `read_wireframe` (after `view_knowledge_image`), in
+ * the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -90,6 +110,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readKnowledgeFileTool,
   listKnowledgeFoldersTool,
   viewKnowledgeImageTool,
+  readWireframeTool,
   readChatAttachmentTool,
   listSkillsTool,
   readSkillTool,
@@ -97,6 +118,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   searchWebTool,
   readWebPageTool,
   listFeedbackThemesTool,
+  getFeedbackItemTool,
+  getFeedbackThemeTool,
   listDocumentCommentsTool,
   listTestCasesTool,
   getTestCaseTool,
@@ -104,6 +127,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getCodeIndexStatusTool,
   getPushChangesTool,
   listLinkedDocumentsTool,
+  getDocumentChangesTool,
+  listBacklinksTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
   addCommentTool,
@@ -114,6 +139,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeRenameTool,
   proposeMoveTool,
   proposeDeleteTool,
+  proposeWorkItemChangesTool,
+  proposeWireframeTool,
   proposeTestCasesTool,
   askQuestionsTool,
   getWorkflowStateTool,
@@ -126,6 +153,9 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   createKnowledgeNoteTool,
   suggestKnowledgeChangeTool,
   createFeedbackThemeTool,
+  triageFeedbackTool,
+  updateFeedbackThemeTool,
+  mergeFeedbackThemesTool,
 ]
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
@@ -139,6 +169,12 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const workflowsOff = (name: string) => isWorkflowTool(name) && !workflowsOn(deps, ctx, ctx.agentTurn?.orgId)
   // TST-2: Draft test cases only while their kill switch is on
   const testCasesOff = (name: string) => name === 'propose_test_cases' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_test_cases', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // WI-2: work item changes only while their kill switch is on
+  const itemChangesOff = (name: string) =>
+    name === 'propose_work_item_changes' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_work_item_changes', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // UX-1: wireframes only while their kill switch is on
+  const wireframesOff = (name: string) =>
+    name === 'propose_wireframe' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_wireframes', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
   const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
   // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
@@ -151,16 +187,45 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     !automationHidesTool(ctx.agentTurn ?? null, name)
   // KB-4: the items done in a range of dates only while its kill switch is on (for the turn's organisation when there is a turn)
   const doneOff = (name: string) => name === 'list_done_work_items' && !doneWorkItemsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !webOff(name) && !doneOff(name)
+  // FB-3: the agent's feedback writes only while their kill switch is on
+  const feedbackOff = (name: string) => isFeedbackWriteTool(name) && !feedbackAgentOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
-  // GRN-1.1, TST-2: a workflow tool or propose_test_cases the caller would have, while its switch is off, says so
-  // (`feature_disabled`)
+  // GRN-1.1, TST-2, WI-2, UX-1, FB-3: a workflow tool, propose_test_cases, propose_work_item_changes, propose_wireframe or
+  // a feedback write the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
-    !listedWhenOn(name) ? null : workflowsOff(name) ? WORKFLOWS_OFF : testCasesOff(name) ? TEST_CASES_OFF : webOff(name) ? WEB_OFF : doneOff(name) ? DONE_WORK_ITEMS_OFF : null
+    !listedWhenOn(name)
+      ? null
+      : workflowsOff(name)
+        ? WORKFLOWS_OFF
+        : testCasesOff(name)
+          ? TEST_CASES_OFF
+          : itemChangesOff(name)
+            ? ITEM_CHANGES_OFF
+            : wireframesOff(name)
+              ? WIREFRAMES_OFF
+              : webOff(name)
+                ? WEB_OFF
+                : doneOff(name)
+                  ? DONE_WORK_ITEMS_OFF
+                  : feedbackOff(name)
+                    ? FEEDBACK_AGENT_OFF
+                    : null
+  // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
+  const turn = ctx.agentTurn
+  const readsOnly = async (name: string) =>
+    turn && !turn.automation && !ctx.principal.scopes.includes('specs:write') && isSpecsMcpToolName(name) && SPECS_MCP_TOOLS[name].access === 'write' && clientMayCall(ctx.principal.clientId, name) && (await deps.store.turnPlanOnly?.(turn)) === true
+      ? PLAN_FIRST_READS_ONLY
+      : null
   installToolCalls(
     server,
     modules.map((m) => m.name),
     ctx,
     switchedOff,
+    readsOnly,
   )
 }
+
+/** GRN-7: what a write tool called in a Plan first turn answers (`insufficient_scope`). */
+export const PLAN_FIRST_READS_ONLY =
+  'Plan first is on: this turn reads only, so nothing was changed. Do not write now: end your answer with the options and ask which one to carry out (ask_questions). The turn that carries out the option the person picks may write.'

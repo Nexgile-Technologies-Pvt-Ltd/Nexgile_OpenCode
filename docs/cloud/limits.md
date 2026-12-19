@@ -521,6 +521,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.restore` (POST /api/v1/orgs/:orgId/work-items/:key/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.update` (PATCH /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workflows.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/workflows/:workflow) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.writingStandard.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.writingStandard.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `sso.auth.discover` (POST /api/v1/auth/sso/discover) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -648,7 +649,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `legal.subprocessors.confirm` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.subscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
-| A request body of `mcp.post` | request | 1 MiB | — | 413 `payload_too_large` | HND-01 |
+| A request body of `mcp.post` | request | 2 MiB | — | 413 `payload_too_large` | HND-01 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
@@ -976,6 +977,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
 | The images, prototypes and videos of one export or archive | export | 100 MiB in all (each image at most 10 MiB) | — | 422 `limit_reached` (`details.limit`: `export_asset_bytes`) | SPC-17 |
 | One prototype or video of a document (an embed) | attachment | an HTML prototype 5 MiB, an MP4 or WebM video 100 MiB (another file 10 MiB); 200 images, prototypes and videos a document | — | 413 `payload_too_large` (`details.maxBytes`); 422 `limit_reached` (`details.limit`: `images_per_document`) | EDT-3 |
+| A wireframe the chat agent proposes (propose_wireframe) | wireframe | 1 MiB of HTML a version, 20 versions (each counted in the document's 200 files) | — | the tool error `too_large` (HTML) or `limit_reached` (versions, files) | UX-1 |
 | An export left running | export | 15 minutes after its last step | the next export, or the hourly sweep | `failed` with `error: abandoned`, which frees the project and repository | SPC-13 |
 | Import previews from a repository | spec project | 10 | 1 hour | 429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After` | SPC-13 |
 | Applying an import | spec project and repository | 1 | at once, and none while an export runs | 409 `export_running` (`details.reason`: `import_running` for another apply) | SPC-13 |

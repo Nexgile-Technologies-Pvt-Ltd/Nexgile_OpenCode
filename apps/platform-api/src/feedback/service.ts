@@ -35,6 +35,8 @@ import type { AuditActorType, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventSource } from '../specs/activity.ts'
+import { labelIds } from '../specs/work-items/service.ts'
+import { mayOnFeedback } from './authz.ts'
 import {
   deleteQuote,
   duplicateLoop,
@@ -48,6 +50,8 @@ import {
   newFormToken,
   readItem,
   readTheme,
+  setThemeLabels,
+  themeExtras,
   writeForm,
   writeItemTriage,
   writeTheme,
@@ -148,7 +152,7 @@ export function checkItemFields(input: { title: string; body: string; metadata?:
 
 /**
  * Store a new item of the project with the next `FB` number, record `specs.feedback.created` (`{ itemId, projectId,
- * source }`, through SPC-01's `recordSpecsEvent`) and the audit row `feedback.item_created`. The fields must have
+ * source, number }`, through SPC-01's `recordSpecsEvent`) and the audit row `feedback.item_created`. The fields must have
  * passed `checkItemFields`. The title and body are stored trimmed.
  */
 export async function createFeedbackItem(
@@ -174,7 +178,8 @@ export async function createFeedbackItem(
     objectId: row.id,
     source: intake.eventSource,
     actorUserId: intake.actorUserId,
-    data: { itemId: row.id, projectId, source: intake.source },
+    // FB-3: the item's number, so an automation's run names it by its key (`feedback` FB-n of the trigger)
+    data: { itemId: row.id, projectId, source: intake.source, number: row.number },
     // never the sender's address or user agent: the request's id only
     meta: { requestId: env.requestId ?? null },
   })
@@ -291,7 +296,26 @@ export async function createTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
   return theme
 }
 
-/** Change a theme's title, description or status. Answers the theme as stored after the change. */
+/** FB-2: 422 unless `featureId` is a live feature document of the project. */
+async function checkThemeFeature(tx: OrgTx, projectId: string, featureId: string): Promise<void> {
+  const rows = await tx.named('feedback.theme_feature_check')<{ id: string }>`
+    select id from spec_documents
+    where org_id = ${tx.orgId} and id = ${featureId}::uuid and project_id = ${projectId} and kind = 'feature' and deleted_at is null`
+  if (!rows[0]) throw invalidRef('body.featureId', 'must be a feature of the same project')
+}
+
+/** FB-2: 422 unless `userId` is a member of the project who may triage its feedback (an Editor or above). */
+async function checkThemeAssignee(tx: OrgTx, projectId: string, userId: string): Promise<void> {
+  if (!(await mayOnFeedback(tx, userId, projectId, 'feedback.triage'))) throw invalidRef('body.assigneeId', 'must be a member of the project who may triage feedback')
+}
+
+type ThemeField = 'title' | 'description' | 'status' | 'type' | 'priority' | 'feature' | 'assignee' | 'labels' | 'brief'
+
+/**
+ * Change a theme's title, description, status and FB-2's type, priority, feature, assignee, labels and brief: only the
+ * fields given, and only when they differ. A label name the project does not have yet is added to its labels (as for a
+ * work item). Answers the theme as stored after the change. The audit row names the fields, never their text.
+ */
 export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, themeId: string, input: UpdateThemeBody): Promise<ThemeRow> {
   const problems = checkThemeFields(input)
   if (problems.length > 0) throw invalidFeedback(problems)
@@ -300,12 +324,39 @@ export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
   const title = input.title !== undefined ? input.title.trim() : row.title
   const description = input.description === undefined ? row.description : input.description?.trim() ? input.description.trim() : null
   const status: ThemeStatus = input.status ?? row.status
-  const fields: Array<'title' | 'description' | 'status'> = []
+  const type = input.type === undefined ? row.type : input.type
+  const priority = input.priority ?? row.priority
+  const featureId = input.featureId === undefined ? row.featureId : input.featureId
+  const assigneeId = input.assigneeId === undefined ? row.assigneeId : input.assigneeId
+  // a brief keeps its own line breaks; spaces around it and a blank brief go
+  const brief = input.brief === undefined ? row.brief : input.brief?.trim() ? input.brief.trim() : null
+  const fields: ThemeField[] = []
   if (title !== row.title) fields.push('title')
   if (description !== row.description) fields.push('description')
   if (status !== row.status) fields.push('status')
+  if (type !== row.type) fields.push('type')
+  if (priority !== row.priority) fields.push('priority')
+  if (featureId !== row.featureId) {
+    if (featureId) await checkThemeFeature(tx, row.projectId, featureId)
+    fields.push('feature')
+  }
+  if (assigneeId !== row.assigneeId) {
+    if (assigneeId) await checkThemeAssignee(tx, row.projectId, assigneeId)
+    fields.push('assignee')
+  }
+  let labels: string[] | undefined
+  if (input.labels !== undefined) {
+    const before = ((await themeExtras(tx, [row])).get(row.id)?.labels ?? []).map((l) => l.name.toLowerCase())
+    const after = input.labels.map((n) => n.toLowerCase())
+    if (before.length !== after.length || before.some((n) => !after.includes(n))) {
+      labels = await labelIds(tx, { audit: env.audit, now: env.now }, { userId: actor.userId }, row.projectId, input.labels)
+      fields.push('labels')
+    }
+  }
+  if (brief !== row.brief) fields.push('brief')
   if (fields.length === 0) return row
-  const next = await writeTheme(tx, row.id, { title, description, status }, new Date(env.now()))
+  if (labels) await setThemeLabels(tx, row.id, labels)
+  const next = await writeTheme(tx, row.id, { title, description, status, type, priority, featureId, assigneeId, brief }, new Date(env.now()))
   await env.audit.record(
     {
       action: 'feedback.theme_updated',
@@ -319,6 +370,21 @@ export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
   )
   env.log?.info('Feedback theme changed', { event: 'feedback.theme_updated', project_id: row.projectId, theme_id: row.id, fields: fields.join(',') })
   return next
+}
+
+/**
+ * FB-2: a person who may no longer triage the project's feedback (removed from the project, or given a role below
+ * Editor) stops being the assignee of its themes, as SPC-10 unassigns their work items. Organisation Owners and Admins
+ * keep theirs. Answers how many themes were unassigned.
+ */
+export async function unassignThemesUnlessTriager(tx: OrgTx, now: Date, projectId: string, userId: string): Promise<number> {
+  if (await mayOnFeedback(tx, userId, projectId, 'feedback.triage')) return 0
+  const rows = await tx.named('feedback.themes_unassign')<{ id: string }>`
+    update feedback_themes set assignee_id = null,
+      updated_at = greatest(${now}::timestamptz, date_trunc('milliseconds', updated_at) + interval '1 millisecond')
+    where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_id = ${userId}::uuid
+    returning id`
+  return rows.length
 }
 
 /** The audit row of a link added or removed. */

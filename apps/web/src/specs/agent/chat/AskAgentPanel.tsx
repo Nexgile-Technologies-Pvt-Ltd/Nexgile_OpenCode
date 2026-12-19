@@ -33,10 +33,13 @@
  * starts with, among the models the organisation's shared connections offer the project's agent (Default first). An
  * answer names the model it was made with, and says when the chat's model was no longer allowed and the default
  * answered. Hidden while `specs.agent_chat_models` is off.
+ * GRN-7: **Plan first** beside the question box's buttons: while it is checked, each question makes the agent read only,
+ * offer options and ask which one to carry out (a question sent so is marked "Plan first"); picking an option on its
+ * card lets the next answer write. Remembered per chat (store.ts). Hidden while `specs.agent_plan_first` is off.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_CHAT_LIMITS, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
@@ -45,7 +48,7 @@ import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
-import { automationRunPath } from '../../paths'
+import { automationRunPath, workItemPath } from '../../paths'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import type { SpecDocumentContext } from '../../editor/registries'
@@ -59,7 +62,7 @@ import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type 
 import { answerProblemKey, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
-import { appliedLine, applyLabel, confirmCopy, createdHref, mayApply, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
@@ -142,6 +145,8 @@ export interface AskAgentViewProps {
   queueOn?: boolean
   /** AGT-9: Remove on a message that waits for the answer, or one that could not start. */
   onRemoveQueued?(messageId: string): void
+  /** GRN-7: the **Plan first** switch; absent while `specs.agent_plan_first` is off. */
+  onPlanFirst?(on: boolean): void
 }
 
 /** AGT-7: what the Model picker needs. */
@@ -296,7 +301,8 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
 
 /**
  * The items of a Propose work items: each title, and (WI-1) the purpose, acceptance and out of scope it will be created
- * with, under a disclosure so a list of twenty stays short.
+ * with, under a disclosure so a list of twenty stays short. BRN-6: an item imported from a ticket shows the ticket it
+ * will link to (its title or address, and its host), opened in a new tab as WI-7's web addresses are.
  */
 function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'work_items' }> }) {
   const { t } = useTranslation()
@@ -310,6 +316,26 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
             {' '}
             {t('specs.agent.chat.proposal.assignee', { name: item.assignee.name })}
           </span>
+        )
+        const host = item.link ? externalUrlHost(item.link.url) : null
+        const ticket = item.link && (
+          // real spaces between the parts (not a flex gap), so that copied text and a screen reader keep the words apart
+          <p className="break-words text-foreground/70" data-proposal-item-link="">
+            {t('specs.agent.chat.proposal.itemLink')}{' '}
+            {host ? (
+              <a href={item.link.url} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-foreground underline underline-offset-2" data-proposal-item-link-url="">
+                {item.link.title ?? item.link.url}
+              </a>
+            ) : (
+              <span className="break-all">{item.link.title ?? item.link.url}</span>
+            )}
+            {host && (
+              <>
+                {' '}
+                <span data-proposal-item-link-host="">({host})</span>
+              </>
+            )}
+          </p>
         )
         return (
           <li key={i} className="min-w-0 break-words" data-proposal-item={i}>
@@ -350,6 +376,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 {assignee}
               </>
             )}
+            {ticket}
           </li>
         )
       })}
@@ -391,6 +418,74 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
         </li>
       ))}
     </ol>
+  )
+}
+
+/**
+ * WI-2: the changes of a planning proposal, one row per item: its key (a link to it) and title, what happens to it (the
+ * phase it goes in, out of its phase, canceled, or merged into the item kept) and the agent's reason.
+ */
+function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<AgentChatProposal, { kind: 'work_item_changes' }>; place: ChatPlace | null; onFollow?(): void }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="flex min-w-0 flex-col gap-1 text-label-sm" data-proposal-changes="">
+      {proposal.changes.map((c) => (
+        <li key={c.item.id} className="min-w-0 break-words" data-proposal-change={c.item.key}>
+          <span className="font-medium">
+            {place ? (
+              <ShellLink href={workItemPath(place.orgSlug, place.projectKey, c.item.key)} className="text-accent underline-offset-2 hover:underline" onClick={(event) => plainClick(event) && onFollow?.()}>
+                {c.item.key}
+              </ShellLink>
+            ) : (
+              c.item.key
+            )}
+          </span>{' '}
+          {c.item.title}{' '}
+          <span className={c.cancel ? 'font-medium text-destructive' : 'font-medium'} data-proposal-change-what="">
+            {itemChangeLine(c, t)}
+          </span>
+          <br />
+          <span className="text-foreground/70" data-proposal-change-reason="">
+            {c.reason}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * FB-3: what a feedback proposal adds to its line: the words it quotes from the item, the new brief, and the agent's
+ * reason. People outside the team may have written the quote: it is shown as text, never as Markdown.
+ */
+function ProposedFeedbackChange({ proposal, applied }: { proposal: FeedbackProposal; applied: boolean }) {
+  const { t } = useTranslation()
+  const c = proposal.change
+  return (
+    <>
+      {c.tool === 'triage_feedback' && c.quote && (
+        <figure className="flex min-w-0 flex-col gap-0.5 text-label-sm" data-proposal-quote="">
+          <figcaption className="text-foreground/70">{t('specs.agent.chat.proposal.feedback.quote')}</figcaption>
+          <blockquote className="whitespace-pre-wrap break-words border-l-2 border-border pl-2">{c.quote.text}</blockquote>
+        </figure>
+      )}
+      {c.tool === 'update_feedback_theme' && typeof c.brief === 'string' && !applied && (
+        <details className="text-label-sm" data-proposal-brief="">
+          <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.feedback.briefText')}</summary>
+          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{c.brief}</pre>
+        </details>
+      )}
+      {c.tool === 'merge_feedback_themes' && !applied && (
+        <p className="text-label-sm text-foreground/70" data-proposal-note="">
+          {t('specs.agent.chat.proposal.feedback.mergeNote', { theme: `THM-${c.into.number}` })}
+        </p>
+      )}
+      {proposal.reason && (
+        <p className="whitespace-pre-wrap break-words text-label-sm text-foreground/70" data-proposal-reason="">
+          {t('specs.agent.chat.proposal.feedback.reason', { reason: proposal.reason })}
+        </p>
+      )}
+    </>
   )
 }
 
@@ -436,6 +531,13 @@ function ProposalCard({
       )}
       {proposal.kind === 'work_items' && <ProposedWorkItems proposal={proposal} />}
       {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
+      {proposal.kind === 'work_item_changes' && <ProposedItemChanges proposal={proposal} place={place} {...(onFollow ? { onFollow } : {})} />}
+      {proposal.kind === 'work_item_changes' && !applied && (
+        <p className="text-label-sm text-foreground/70" data-proposal-note="">
+          {itemChangesNote(proposal, t)}
+        </p>
+      )}
+      {proposal.kind === 'feedback' && <ProposedFeedbackChange proposal={proposal} applied={applied !== null} />}
       {proposal.kind === 'test_cases' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
           {proposal.update
@@ -559,6 +661,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         {message.steeredInto && (
           <span className="text-label-sm text-foreground/70" data-chat-steered="">
             {t('specs.agent.chat.queue.steered')}
+          </span>
+        )}
+        {message.planOnly && (
+          <span className="text-label-sm text-foreground/70" data-chat-plan-first="">
+            {t('specs.agent.chat.planFirst.sent')}
           </span>
         )}
         <p className="whitespace-pre-wrap break-words text-label-sm">
@@ -949,6 +1056,11 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
             {offer && !tooLong && <span data-chat-skill-hint="">{` ${t('specs.agent.chat.skills.hint')}`}</span>}
           </p>
+          {props.onPlanFirst && state.planFirst && (
+            <p id={`${hintId}-plan`} className="text-label-sm text-foreground/70" data-chat-plan-first-hint="">
+              {t('specs.agent.chat.planFirst.hint')}
+            </p>
+          )}
           {queue.on && (
             <p id={`${ids.hintId}-queue`} className="text-label-sm text-foreground/70" data-chat-queue-hint="">
               {queue.full
@@ -997,6 +1109,20 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                   data-chat-file-input=""
                 />
               </>
+            )}
+            {props.onPlanFirst && (
+              <label htmlFor={`${questionId}-plan`} className="flex h-7 items-center gap-1.5 text-label-sm text-foreground/80">
+                <input
+                  id={`${questionId}-plan`}
+                  type="checkbox"
+                  checked={state.planFirst === true}
+                  onChange={(e) => props.onPlanFirst?.(e.target.checked)}
+                  className="size-4 accent-[var(--color-accent)]"
+                  {...(state.planFirst ? { 'aria-describedby': `${hintId}-plan` } : {})}
+                  data-chat-plan-first-switch=""
+                />
+                {t('specs.agent.chat.planFirst.label')}
+              </label>
             )}
             {props.models && props.onChooseModel && (
               <div className="ml-auto min-w-0 max-w-full">
@@ -1226,6 +1352,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const filesOn = useFlag('specs.agent_chat_attachments', pick?.orgId ?? null) && !!pick
   // AGT-9: Queue and Steer while an answer streams
   const queueOn = useFlag('specs.agent_chat_queue', readiness?.orgId ?? pick?.orgId ?? share?.orgId ?? null)
+  // GRN-7: the Plan first switch while its kill switch is on
+  const planOn = useFlag('specs.agent_plan_first', readiness?.orgId ?? pick?.orgId ?? share?.orgId ?? null)
   // AGT-6: Share, for a person whose role may comment, while sharing is on
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
@@ -1391,6 +1519,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           })
         }
         queueOn={queueOn}
+        {...(planOn ? { onPlanFirst: store.setPlanFirst } : {})}
         onRemoveQueued={(messageId) =>
           void store.removeQueued(messageId).then(() => {
             // the message (and its button) went away

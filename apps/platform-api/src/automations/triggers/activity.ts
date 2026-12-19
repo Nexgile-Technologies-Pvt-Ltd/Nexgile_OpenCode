@@ -300,7 +300,18 @@ function eventSummary(type: AutomationTriggerType, fired: { triggerIndex?: numbe
     ...(str(e.data.statusFrom) ? { statusFrom: str(e.data.statusFrom) } : {}),
     ...(str(e.data.statusTo) ? { statusTo: str(e.data.statusTo) } : {}),
     ...testsSummary(e),
+    ...feedbackSummary(e),
   }
+}
+
+/**
+ * FB-3: what a new feedback item adds to its run's summary: its key (`feedback` FB-n, what `get_feedback_item` and
+ * `triage_feedback` take). An event recorded before FB-3 has no number, and adds nothing.
+ */
+export function feedbackSummary(e: Pick<EventActivity, 'verb' | 'data'>): Summary {
+  if (e.verb !== 'specs.feedback.created') return {}
+  const n = count(e.data.number)
+  return n !== null && n >= 1 ? { feedback: `FB-${n}` } : {}
 }
 
 /** `automations.event`: one run of an automation for one activity row. */

@@ -145,11 +145,16 @@ async function selectBlock(page: Page, text: string): Promise<void> {
 async function selectBlockOnce(page: Page, text: string): Promise<void> {
   const found = await page.evaluate((text) => {
     const root = document.querySelector('[data-spec-editor-content]')!
-    const block = [...root.querySelectorAll('li, p')].find(b => b.querySelector('li, p') === null && b.textContent?.trim() === text)
+    // the document's own text: not what the editor draws in it (TST-1.3's "No test" after a criterion, a caret's name)
+    const textNodes = (el: Element): Node[] => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('[contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+      const out: Node[] = []
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n)
+      return out
+    }
+    const block = [...root.querySelectorAll('li, p')].find(b => b.querySelector('li, p') === null && textNodes(b).map(n => n.nodeValue ?? '').join('').trim() === text)
     if (!block) return false
-    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('[contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
-    const nodes: Node[] = []
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n)
+    const nodes = textNodes(block)
     if (nodes.length === 0) return false
     const range = document.createRange()
     range.setStart(nodes[0]!, 0)
@@ -183,7 +188,8 @@ async function recordSeen(page: Page, target: string): Promise<void> {
     const seen: Record<number, number> = {}
     ;(window as unknown as { __p4seen: Record<number, number> }).__p4seen = seen
     const textOf = (el: Element) => {
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('.collaboration-carets__caret') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+      // without a caret's name and what else the editor draws in the text (TST-1.3's "No test" after a criterion)
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('.collaboration-carets__caret, [contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
       let text = ''
       while (walker.nextNode()) text += walker.currentNode.nodeValue ?? ''
       return text

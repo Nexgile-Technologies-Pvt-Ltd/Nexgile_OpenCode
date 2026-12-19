@@ -19,7 +19,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { actionWords, addRecommendedProblem, triggersOf, triggersText } from './model'
+import { actionWords, addRecommendedProblem, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, triggersOf, triggersText, type KnowledgeFileOption } from './model'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
 import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState, type RecommendedSectionProps } from './RecommendedParts'
 
@@ -120,6 +120,17 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
   const [added, setAdded] = useState<RecommendedSectionProps['added']>(null)
   // SYNC-1.2: the entry whose first check is being confirmed
   const [confirming, setConfirming] = useState<RecommendedSectionProps['confirming']>(null)
+  // SYNC-5: the knowledge files an entry may check against, read once an entry the person may add asks for one
+  const [knowledgeFiles, setKnowledgeFiles] = useState<KnowledgeFileOption[] | null>(null)
+  const needsFiles = recommended.status === 'ready' && recommended.canManage && recommended.items.some((e) => entryNeedsKnowledgeFile(e) && e.added.length === 0)
+  useEffect(() => {
+    if (!needsFiles) return
+    let live = true
+    void loadKnowledgeFileOptions(client, org.orgId, project.id).then((files) => live && setKnowledgeFiles(files ?? []))
+    return () => {
+      live = false
+    }
+  }, [needsFiles, client, org.orgId, project.id])
   const load = useCallback(async () => {
     try {
       const answer = await client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } })
@@ -156,8 +167,15 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
   }, [client, org.orgId, project.id])
 
   // Add: one at a time; the new automation is off, and the page says where to turn it on
-  const add = async (entryId: string, repositoryId: string | null, firstRun = false) => {
+  const add = async (entryId: string, repositoryId: string | null, firstRun = false, knowledgeFileId: string | null = null) => {
     if (addingRef.current) return
+    // SYNC-5: an entry that checks against a knowledge file is not asked for without one
+    const entry = recommended.status === 'ready' ? recommended.items.find((e) => e.id === entryId) : undefined
+    if (entry && entryNeedsKnowledgeFile(entry) && !knowledgeFileId) {
+      setAdded(null)
+      setProblems((p) => ({ ...p, [entryId]: { key: 'specs.automations.recommended.errors.knowledgeFile', knowledgeFile: true, name: entry.name } }))
+      return
+    }
     addingRef.current = true
     setAdding(entryId)
     setAdded(null)
@@ -168,7 +186,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
     try {
       const answer = await client.call(
         'specs.automations.addRecommended',
-        { params: { orgId: org.orgId, projectId: project.id, entryId }, body: { ...(repositoryId ? { repositoryId } : {}), ...(firstRun ? { firstRun: true } : {}) } },
+        { params: { orgId: org.orgId, projectId: project.id, entryId }, body: { ...(repositoryId ? { repositoryId } : {}), ...(firstRun ? { firstRun: true } : {}), ...(knowledgeFileId ? { knowledgeFileId } : {}) } },
         { idempotencyKey: createIdempotencyKey() },
       )
       const run = answer.firstRun
@@ -205,11 +223,12 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
             state={recommended}
             automations={state.items}
             repositories={connected}
+            knowledgeFiles={knowledgeFiles}
             adding={adding}
             problems={problems}
             added={added}
             confirming={confirming}
-            onAdd={(entryId, repositoryId, firstRun) => void add(entryId, repositoryId, firstRun)}
+            onAdd={(entryId, repositoryId, firstRun, knowledgeFileId) => void add(entryId, repositoryId, firstRun, knowledgeFileId ?? null)}
             onConfirm={(entryId, repositoryId) => {
               setAdded(null)
               setConfirming({ entryId, repositoryId })

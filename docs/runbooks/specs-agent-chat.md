@@ -253,6 +253,23 @@ not start. Logs: `specs.agent_chat.waiting` (`delivery`), `specs.agent_chat.stee
   [`specs.agent_chat_queue`](kill-switches.md#specsagent_chat_queue) off. Sending while an answer streams is then 403,
   and messages that wait end `failed` / `feature_disabled` when their turn would start.
 
+### Plan first
+
+A question sent with **Plan first** (GRN-7) and its answer have `plan_only` true (migration
+`0143_agent_chat_plan_first.sql`). The answer's turn gets a token with `specs:read` alone, whatever
+`specs.agent_writes` says, and its prompt a `## Plan first` section (with the project's Plan skill, `skill_source`
+`builtin/plan`, when the question chose none); the answers to its card start a turn with a `## Carry out the plan`
+section (or `## The plan` for a skip) and the usual scopes. A write tool called in a Plan first turn answers the tool
+error `insufficient_scope` and is audited as a denied `mcp.tool_called` (`details.code` `insufficient_scope`).
+
+- **A plan wrote something**: it cannot through the Specs tools (the token has no `specs:write`). Check the answer:
+  `select plan_only from spec_agent_chat_messages where id = '<answer id>';`, and the token:
+  `select scopes from oauth_tokens where agent_chat_message_id = '<answer id>';`. A suggestion or proposal made by the
+  turn after the card is the pick being carried out, as designed.
+- **Plans keep hitting `insufficient_scope`**: the model ignores the section and tries to write; the answer still ends
+  and nothing changed. Look at the `mcp.tool_called` events of the answer's turn; if it keeps failing the person,
+  turn [`specs.agent_plan_first`](kill-switches.md#specsagent_plan_first) off.
+
 ### Answers without the Specs tools
 
 1. Check `/mcp` first: if `SpecsMcpToolFailures` fires too, follow [specs-mcp.md](specs-mcp.md).

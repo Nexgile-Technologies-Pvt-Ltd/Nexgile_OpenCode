@@ -8,6 +8,8 @@
  * - `list_spec_documents`: a project's live specs with their live documents, and whether each is approved (SPC-07's
  *   lock).
  *
+ * WI-2 adds each listed item's phase and the keys of the items it waits for (the planning skills' graph).
+ *
  * KB-4 adds `list_done_work_items`' page: a project's items that are Done and moved there in a range of dates, oldest
  * first, with their linked pull requests (`doneItemsOf`, `pullRequestsOf`).
  */
@@ -33,6 +35,11 @@ export interface McpItemRow {
   updatedAt: Date
   /** `updated_at` in microseconds since the epoch (the cursor's position). */
   us: string
+  /** WI-2: the item's phase (null: none). */
+  phaseId: string | null
+  phaseName: string | null
+  /** WI-2: the keys of the items it waits for, by number. */
+  waitsFor: string[]
 }
 
 export interface McpItemFilter {
@@ -59,13 +66,18 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
     select w.id, w.number, p.key as "projectKey", w.title, w.status, st.name as "statusName", w.priority, w.type,
            w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
            s.slug as "specSlug", s.title as "specTitle", w.updated_at as "updatedAt",
-           (extract(epoch from w.updated_at) * 1000000)::bigint::text as us
+           (extract(epoch from w.updated_at) * 1000000)::bigint::text as us,
+           ph.id as "phaseId", ph.name as "phaseName",
+           coalesce((select array_agg(p.key || '-' || wd.number order by wd.number)
+                     from work_item_dependencies d join work_items wd on wd.id = d.waits_for_id and wd.org_id = d.org_id
+                     where d.org_id = w.org_id and d.item_id = w.id), '{}') as "waitsFor"
     from work_items w
     join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     left join users ua on ua.id = w.assignee_user_id
     left join specs s on s.id = w.spec_id and s.org_id = w.org_id
     left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
+    left join spec_project_phases ph on ph.id = w.phase_id and ph.org_id = w.org_id
     where w.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)}
       and s.deleted_at is null
       and (${f.projectId ?? null}::uuid is null or w.project_id = ${f.projectId ?? null}::uuid)

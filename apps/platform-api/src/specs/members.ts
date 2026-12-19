@@ -6,7 +6,8 @@
  * owners demoting each other at once leave one). Giving or taking the `owner` role is for project owners only (403).
  * A change that leaves someone unable to approve withdraws their open approvals (SPC-07's `withdrawStaleApprovals`).
  * Removing a person unassigns them from their open work items in the project (SPC-10's `unassignRemovedMember`), and a
- * person who may no longer write test cases there stops being their default assignee (TST-1).
+ * person who may no longer write test cases there stops being their default assignee (TST-1). A person who may no
+ * longer triage the project's feedback stops being the assignee of its themes (FB-2).
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -19,6 +20,7 @@ import { putMember, removeMember } from './store.ts'
 import { workItemsContext } from './work-items/routes.ts'
 import { unassignRemovedMember } from './work-items/service.ts'
 import { clearDefaultAssigneeUnlessWriter } from '../testing/service.ts'
+import { unassignThemesUnlessTriager } from '../feedback/service.ts'
 
 type R = typeof SPECS_ROUTES
 type MemberRoutes = 'specs.members.list' | 'specs.members.put' | 'specs.members.remove'
@@ -47,6 +49,8 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
         await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, new Date(deps.now()))
         // TST-1: a person who may no longer write test cases stops being their default assignee
         await clearDefaultAssigneeUnlessWriter(tx, { now: deps.now }, params.projectId, params.userId)
+        // FB-2: a person who may no longer triage feedback stops owning its themes
+        await unassignThemesUnlessTriager(tx, new Date(deps.now()), params.projectId, params.userId)
         return memberJson((await getMember(tx, params.projectId, params.userId)) as MemberView)
       },
     },
@@ -63,6 +67,8 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
         await unassignRemovedMember(tx, workItemsContext(deps, ctx), params.projectId, params.userId)
         // TST-1: and stops being the default assignee of test cases, unless the organisation still gives them a writer's role
         await clearDefaultAssigneeUnlessWriter(tx, { now: deps.now }, params.projectId, params.userId)
+        // FB-2: and stops owning its feedback themes, unless the organisation still lets them triage
+        await unassignThemesUnlessTriager(tx, new Date(deps.now()), params.projectId, params.userId)
         // SPC-07: a person who left the project loses their open approvals
         await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, new Date(deps.now()))
         return undefined

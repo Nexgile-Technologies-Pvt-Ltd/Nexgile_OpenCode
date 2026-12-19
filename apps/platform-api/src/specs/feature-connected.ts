@@ -13,8 +13,9 @@
  * - **Code links**: the feature's own `code` links with the status of their last check.
  * - **Test cases**: the live test cases linked to a criterion of those specs (`test_case_criteria`, TST-1), only for a
  *   person with `tests.read` (a token's scopes count) while the Tests module is on (`specs.tests`); null otherwise.
- * - **Feedback themes**: the themes the feature's text mentions (`spec_document_mentions`, DOC-4) or that are linked to
- *   one of those specs or their work items (`feedback_links`), only with `feedback.read`; null otherwise.
+ * - **Feedback themes**: the themes set to the feature (FB-2's `feedback_themes.feature_id`), that the feature's text
+ *   mentions (`spec_document_mentions`, DOC-4) or that are linked to one of those specs or their work items
+ *   (`feedback_links`), only with `feedback.read`; null otherwise.
  *
  * The route checks `specs.document.read` on the feature without its shares, so a person with only a share of it gets
  * 404 (as for its links and backlinks): everything here is the project's. Each group lists at most
@@ -224,6 +225,9 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
       .map(Number)
     const itemIds = itemRows.map((i) => i.id)
     const rows = await tx.named('specs.features.connected.themes')<{ id: string; number: number; title: string; status: NonNullable<Connected['themes']>[number]['status']; via: string }>`
+      select t.id, t.number, t.title, t.status, 'feature' as via
+      from feedback_themes t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.feature_id = ${documentId}::uuid
+      union all
       select t.id, t.number, t.title, t.status, 'mention' as via
       from feedback_themes t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.number = any(${`{${mentioned.join(',')}}`}::int[])
       union all
@@ -231,7 +235,7 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
       from feedback_links fl join feedback_themes t on t.org_id = fl.org_id and t.id = fl.from_id and t.project_id = ${projectId}
       where fl.org_id = ${tx.orgId} and fl.from_kind = 'theme'
         and ((fl.to_kind = 'spec' and fl.to_id = any(${uuidArray(specIds)}::uuid[])) or (fl.to_kind = 'work_item' and fl.to_id = any(${uuidArray(itemIds)}::uuid[])))`
-    const order = ['mention', 'spec', 'work_item'] as const
+    const order = ['feature', 'mention', 'spec', 'work_item'] as const
     const byId = new Map<string, NonNullable<Connected['themes']>[number]>()
     for (const r of rows) {
       const via = order.find((v) => v === r.via)

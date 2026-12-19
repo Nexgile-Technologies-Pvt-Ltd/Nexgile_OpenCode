@@ -137,6 +137,12 @@ export const Suggestion = z.strictObject({
   decidedAt: Timestamp.nullable(),
   /** What the person who accepted or rejected it wrote. */
   decisionNote: z.string().max(SUGGESTION_LIMITS.noteChars).nullable(),
+  /**
+   * SYNC-4: the comment thread of the same document this suggestion answers (a drift comment it fixes): accepting the
+   * suggestion resolves that thread, with a note in it that names the suggestion. Null for every other suggestion, and
+   * once the thread is deleted.
+   */
+  answersThreadId: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -155,6 +161,12 @@ export const CreateSuggestionBody = z.strictObject({
   note: z.string().max(SUGGESTION_LIMITS.noteChars).optional(),
   /** The revision the caller read (`SpecDocument.revision`); an older one is accepted while the anchor still resolves. */
   baseRevision: z.number().int().min(1).optional(),
+  /**
+   * SYNC-4: an open comment thread of this document that the change answers; accepting the suggestion resolves it.
+   * 400 `validation_failed` (`body.answersThreadId`) when it is not an open thread of this document; 403
+   * `feature_disabled` while `specs.suggestion_answers` is off.
+   */
+  answersThreadId: Id.optional(),
 })
 export type CreateSuggestionBody = z.input<typeof CreateSuggestionBody>
 

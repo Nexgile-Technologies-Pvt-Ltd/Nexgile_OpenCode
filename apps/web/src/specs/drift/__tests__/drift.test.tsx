@@ -103,6 +103,14 @@ describe('the words of a check', () => {
     expect(countsWords(null)).toBeNull()
   })
 
+  test('SYNC-6: the changed files no document covers come last, only when there are some (older checks have no count)', () => {
+    const base = { items: 2, matches: 2, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 }
+    expect(countsWords({ ...base, uncovered: 3 })!.map(w => en(w.key, w.values))).toEqual(['2 of 2 items match', '3 changed files no document covers'])
+    expect(countsWords({ ...base, uncovered: 1 })!.map(w => en(w.key, w.values))).toEqual(['2 of 2 items match', '1 changed file no document covers'])
+    expect(countsWords({ ...base, uncovered: 0 })!.map(w => en(w.key, w.values))).toEqual(['2 of 2 items match'])
+    expect(countsWords(base)!.map(w => en(w.key, w.values))).toEqual(['2 of 2 items match'])
+  })
+
   test('the commit is shortened as GitHub does; only web links are drawn', () => {
     expect(shortSha(SHA)).toBe('0123456')
     expect(safeGitHubUrl('https://github.com/a/b/pull/1')).toBe('https://github.com/a/b/pull/1')

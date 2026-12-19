@@ -8,7 +8,9 @@
  * - the sentence of a refused call (`feedbackProblem`), with the form field it belongs under;
  * - Suggest themes' proposals grouped by the theme they put items in, and the counts of its report;
  * - quotes (FB-1): an item's text cut into the parts that are quoted and the parts that are not, and where words a
- *   person selected or typed are in the text.
+ *   person selected or typed are in the text;
+ * - the themes list's filters and sort in the address (FB-2: `?status=open&type=bug&priority=high&feature=<id>&
+ *   assignee=me&label=checkout&sort=priority`), and the words of a theme's type.
  *
  * Feedback is written by people outside the organisation: every title, text, name and metadata value is shown as text
  * (React escapes it), never as HTML.
@@ -18,6 +20,11 @@ import {
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
   THEME_KEY_PATTERN,
+  THEME_SORTS,
+  THEME_STATUSES,
+  THEME_TYPES,
+  WORK_ITEM_LIMITS,
+  WORK_ITEM_PRIORITIES,
   trimQuote,
   type AgentJob,
   type FeedbackFieldProblem,
@@ -28,11 +35,16 @@ import {
   type SpecProjectDetail,
   type ThemeProposal,
   type ThemeSort,
+  type ThemesQuery,
   type ThemeStatus,
+  type ThemeType,
+  type WorkItemPriority,
 } from '@nexgile/platform-client'
 import { codeOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { FEEDBACK_TRIAGERS } from '../permissions'
 import { specsProblem } from '../specs-errors'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const STATUS_KEYS: Readonly<Record<FeedbackStatus, string>> = {
   new: 'specs.feedback.status.new',
@@ -61,6 +73,89 @@ export const THEME_SORT_KEYS: Readonly<Record<ThemeSort, string>> = {
   number: 'specs.feedback.themes.sort.number',
   quotes: 'specs.feedback.themes.sort.quotes',
   items: 'specs.feedback.themes.sort.items',
+  priority: 'specs.feedback.themes.sort.priority',
+  type: 'specs.feedback.themes.sort.type',
+  feature: 'specs.feedback.themes.sort.feature',
+  assignee: 'specs.feedback.themes.sort.assignee',
+  labels: 'specs.feedback.themes.sort.labels',
+}
+
+/** FB-2: the words of a theme's type. */
+export const THEME_TYPE_KEYS: Readonly<Record<ThemeType, string>> = {
+  bug: 'specs.feedback.themes.type.bug',
+  feature_request: 'specs.feedback.themes.type.featureRequest',
+  enhancement: 'specs.feedback.themes.type.enhancement',
+  other: 'specs.feedback.themes.type.other',
+}
+
+// ── the themes list's filters (FB-2) ───────────────────────────────────────
+
+export interface ThemeFilters {
+  status: ThemeStatus | null
+  /** A type, `none` (not set), or null (any). */
+  type: ThemeType | 'none' | null
+  priority: WorkItemPriority | null
+  /** A feature document's id, `none`, or null. */
+  feature: string | null
+  /** A person's id, `me`, `none` (unassigned), or null. */
+  assignee: string | null
+  /** A label's name (any case), or null. */
+  label: string | null
+  sort: ThemeSort
+}
+
+export const NO_THEME_FILTERS: ThemeFilters = { status: null, type: null, priority: null, feature: null, assignee: null, label: null, sort: 'number' }
+
+const ONE_LINE = /^[^\p{Cc}]+$/u
+
+/** The themes list's filters of an address's query string; anything it does not know is left out. */
+export function themeFiltersOfSearch(search: string): ThemeFilters {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
+  const one = <T extends string>(name: string, values: readonly T[]): T | null => {
+    const v = params.get(name)
+    return v !== null && (values as readonly string[]).includes(v) ? (v as T) : null
+  }
+  const feature = params.get('feature')
+  const assignee = params.get('assignee')
+  const label = (params.get('label') ?? '').trim()
+  return {
+    status: one('status', THEME_STATUSES),
+    type: one('type', [...THEME_TYPES, 'none'] as const),
+    priority: one('priority', WORK_ITEM_PRIORITIES),
+    feature: feature && (feature === 'none' || UUID.test(feature)) ? feature : null,
+    assignee: assignee && (assignee === 'none' || assignee === 'me' || UUID.test(assignee)) ? assignee : null,
+    label: label && label.length <= WORK_ITEM_LIMITS.labelChars && ONE_LINE.test(label) ? label : null,
+    sort: one('sort', THEME_SORTS) ?? 'number',
+  }
+}
+
+/** The query string of the themes list's `filters` (`''` without any), in a fixed order. */
+export function searchOfThemeFilters(filters: ThemeFilters): string {
+  const params = new URLSearchParams()
+  for (const key of ['status', 'type', 'priority', 'feature', 'assignee', 'label'] as const) {
+    const value = filters[key]
+    if (value) params.set(key, value)
+  }
+  if (filters.sort !== 'number') params.set('sort', filters.sort)
+  const out = params.toString()
+  return out ? `?${out}` : ''
+}
+
+export function hasThemeFilters(filters: ThemeFilters): boolean {
+  return Boolean(filters.status || filters.type || filters.priority || filters.feature || filters.assignee || filters.label)
+}
+
+/** `specs.themes.list`'s query for `filters`. */
+export function themesQueryOf(filters: ThemeFilters): ThemesQuery {
+  return {
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.type ? { type: filters.type } : {}),
+    ...(filters.priority ? { priority: filters.priority } : {}),
+    ...(filters.feature ? { feature: filters.feature } : {}),
+    ...(filters.assignee ? { assignee: filters.assignee } : {}),
+    ...(filters.label ? { label: filters.label } : {}),
+    ...(filters.sort !== 'number' ? { sort: filters.sort } : {}),
+  }
 }
 
 /** The statuses a person sets by hand: Duplicate comes with "Mark as duplicate of", which names the other item. */
@@ -84,7 +179,6 @@ export interface InboxFilters {
 
 export const NO_FILTERS: InboxFilters = { status: null, theme: null, source: null, query: '' }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const QUERY_MAX = 200
 
 /** The filters of an address's query string; anything it does not know is left out. */
@@ -166,7 +260,7 @@ export function submitterWords(submitter: FeedbackSubmitter, t: T): string {
 
 // ── a refused call ─────────────────────────────────────────────────────────
 
-export type FeedbackField = 'title' | 'body' | 'name' | 'email' | 'metadata' | 'description' | 'intro' | 'text'
+export type FeedbackField = 'title' | 'body' | 'name' | 'email' | 'metadata' | 'description' | 'intro' | 'text' | 'brief'
 
 export interface FeedbackProblem {
   key: string
@@ -190,6 +284,7 @@ export interface FeedbackProblem {
 const FIELD_RULE_KEYS: Readonly<Record<FeedbackFieldProblem['rule'], string>> = {
   required: 'specs.feedback.errors.required',
   max_chars: 'specs.feedback.errors.maxChars',
+  max_bytes: 'specs.feedback.errors.maxBytes',
   control_characters: 'specs.feedback.errors.controlCharacters',
   single_line: 'specs.feedback.errors.singleLine',
   email: 'specs.feedback.errors.email',
@@ -199,7 +294,7 @@ const FIELD_RULE_KEYS: Readonly<Record<FeedbackFieldProblem['rule'], string>> = 
   not_in_item: 'specs.feedback.quotes.errors.notInItem',
 }
 
-const FIELDS: readonly FeedbackField[] = ['title', 'body', 'name', 'email', 'metadata', 'description', 'intro', 'text']
+const FIELDS: readonly FeedbackField[] = ['title', 'body', 'name', 'email', 'metadata', 'description', 'intro', 'text', 'brief']
 
 /** The sentence of one field's problem (`checkFeedbackFields`, or the server's 422 `invalid_feedback`). */
 export function fieldProblem(problem: Pick<FeedbackFieldProblem, 'field' | 'rule' | 'max'>): FeedbackProblem {
@@ -217,6 +312,13 @@ export function detailsOf(error: unknown): Record<string, unknown> | null {
   return details && typeof details === 'object' && !Array.isArray(details) ? (details as Record<string, unknown>) : null
 }
 
+/** The first field a 400 `validation_failed` names (`details: [{ path, message }]`). */
+function refusedPath(error: unknown): string | null {
+  const details = (error as { details?: unknown } | null | undefined)?.details
+  const first = Array.isArray(details) ? (details[0] as { path?: unknown } | undefined) : undefined
+  return typeof first?.path === 'string' ? first.path : null
+}
+
 /** The sentence of a failed feedback call. */
 export function feedbackProblem(error: unknown): FeedbackProblem {
   if (isHandledBySession(error)) return { key: 'specs.feedback.errors.unexpected', silent: true }
@@ -230,6 +332,10 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
     return { key: 'specs.feedback.errors.invalid' }
   }
   if (code === 'version_conflict') return { key: 'specs.feedback.errors.versionConflict', conflict: true }
+  // FB-2: a feature moved to the trash, or an assignee who lost the right to triage, since the page was read
+  const path = refusedPath(error)
+  if (code === 'validation_failed' && path === 'body.featureId') return { key: 'specs.feedback.theme.errors.feature', retryable: true }
+  if (code === 'validation_failed' && path === 'body.assigneeId') return { key: 'specs.feedback.theme.errors.assignee', retryable: true }
   if (code === 'stale') return { key: 'specs.feedback.proposals.errors.stale', stale: true }
   if (code === 'invalid_target' && (detailString(error, 'reason') ?? reasonOf(error)) === 'no_new_items') return { key: 'specs.feedback.suggest.errors.noNewItems' }
   if (code === 'limit_reached') return { key: 'specs.feedback.errors.limitReached' }

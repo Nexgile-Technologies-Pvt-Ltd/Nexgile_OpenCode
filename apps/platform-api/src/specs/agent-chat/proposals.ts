@@ -16,10 +16,12 @@
  *   a `delete` deletes a spec or a project document (restorable 30 days), a work item, or a comment the person's agent
  *   made. KB-2: a `move` also files a knowledge file or folder of the project in a knowledge folder (or takes it out of
  *   every folder), with `knowledge.manage` and while `specs.knowledge_folders` is on. `move` and `delete` need `confirm: true` (service.ts, 409 `confirmation_required`). TST-2's `test_cases` makes Draft test cases (`createProposedTestCases`).
+ *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
+import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { ApiError } from '../../http/errors.ts'
@@ -38,8 +40,10 @@ import { readBug } from '../../testing/bug-store.ts'
 import { linkBugCase } from '../../testing/regression.ts'
 import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
 import { criteriaTextOf, readCase } from '../../testing/store.ts'
+import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
+import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf } from '../work-items/records.ts'
-import { deleteWorkItem, updateWorkItem, type WorkItemsContext } from '../work-items/service.ts'
+import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { readMessage } from './store.ts'
 
 /** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
@@ -48,6 +52,7 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
 export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
 export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' }>
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
+export type ItemChangesProposal = Extract<AgentChatProposal, { kind: 'work_item_changes' }>
 
 /**
  * Adds a proposal to the turn's answer while it streams (its row locked): `p<n>` after the ones it holds. 403
@@ -64,6 +69,32 @@ export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: Ne
   await tx.named('specs.agent_chat.proposal_add')`
     update spec_agent_chat_messages set proposals = ${JSON.stringify([...message.proposals, made])}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
   return made
+}
+
+/**
+ * GRN-5.2: the answer's proposals once `renamed` is applied: every other rename, move or delete that names the same
+ * item (as its target, or a move's `to`, `before` or `after`) names it by its new title, so a reorganisation's move
+ * applied after its rename asks about the feature as it is called now. A work item keeps its key before the title.
+ */
+export function relabelRenamed(proposals: readonly AgentChatProposal[], renamed: Extract<AgentChatProposal, { kind: 'rename' }>): AgentChatProposal[] {
+  const { type, id } = renamed.target
+  const title = renamed.title
+  const relabel = <T extends AgentChatTarget | null | undefined>(t: T): T => {
+    if (!t || t.type !== type || t.id !== id) return t
+    const label = type === 'work_item' ? `${t.label.split(' ')[0]} ${title}` : title
+    return { ...t, label: cutLabel(label) }
+  }
+  return proposals.map((p) => {
+    if (p.id === renamed.id) return p
+    if (p.kind === 'rename' || p.kind === 'delete') return { ...p, target: relabel(p.target) }
+    if (p.kind === 'move') {
+      const moved = { ...p, target: relabel(p.target), to: relabel(p.to) }
+      if (p.before) moved.before = relabel(p.before)
+      if (p.after) moved.after = relabel(p.after)
+      return moved
+    }
+    return p
+  })
 }
 
 // ── what a proposal names ───────────────────────────────────────────────────
@@ -254,9 +285,17 @@ function firstDocumentKind(proposal: DocumentProposal): SpecDocKind {
 
 /**
  * A `document` proposal's spec or project document, created as the person in the caller's transaction (with the
- * proposal's mark). The suggestions follow in `suggestSections`, each in its own server change.
+ * proposal's mark). The suggestions follow in `suggestSections`, each in its own server change. `answer` is every
+ * proposal of the same answer (for a feature's children created before it).
  */
-export async function createProposedDocument(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, projectId: string, proposal: DocumentProposal): Promise<NonNullable<AgentChatApplied['created']>> {
+export async function createProposedDocument(
+  tx: OrgTx,
+  s: ProposalServices,
+  person: SpecsChangeActor,
+  projectId: string,
+  proposal: DocumentProposal,
+  answer: readonly AgentChatProposal[] = [],
+): Promise<NonNullable<AgentChatApplied['created']>> {
   if (proposal.documentType === 'spec') {
     await s.checkSpecs(tx, person, 'spec.create', { projectId })
     const kind = firstDocumentKind(proposal)
@@ -290,14 +329,31 @@ export async function createProposedDocument(tx: OrgTx, s: ProposalServices, per
     const [parent] = await tx.named('specs.agent_chat.feature_parent')<{ id: string }>`
       select id from spec_documents
       where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and name = ${proposal.parent} and deleted_at is null`
-    try {
-      if (parent) await moveFeature(tx, s.specs, person, doc.id, { parentId: parent.id })
-    } catch (err) {
-      // a parent already at the deepest level: the new feature stays at the top
-      if (!(err instanceof ApiError && err.code === 'tree_invalid')) throw err
+    if (parent) await placeUnder(tx, s, person, doc.id, parent.id)
+  }
+  if (proposal.documentType === 'feature') {
+    // BRN-1.3: the answer's features proposed under this one and created before it move under it now, when they are
+    // still at the top: an answer's proposals are in the order its tool calls ended, so Create may come child first
+    const early = answer.filter((p) => p.kind === 'document' && p.id !== proposal.id && p.documentType === 'feature' && p.parent === name && p.applied?.created?.type === 'feature')
+    const ids = early.map((p) => p.applied!.created!.id)
+    if (ids.length > 0) {
+      const orphans = await tx.named('specs.agent_chat.feature_early_children')<{ id: string }>`
+        select id from spec_documents
+        where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and spec_id is null and kind = 'feature' and parent_id is null and deleted_at is null`
+      const top = new Set(orphans.map((o) => o.id))
+      for (const id of ids) if (top.has(id)) await placeUnder(tx, s, person, id, doc.id)
     }
   }
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+/** Moves a feature under `parentId` at the end of its children; a parent already at the deepest level leaves it where it is. */
+async function placeUnder(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, featureId: string, parentId: string): Promise<void> {
+  try {
+    await moveFeature(tx, s.specs, person, featureId, { parentId })
+  } catch (err) {
+    if (!(err instanceof ApiError && err.code === 'tree_invalid')) throw err
+  }
 }
 
 /** A `document` proposal's knowledge note: its own transactions (PLT-17's server upload). 409 `name_taken` for a name in use. */
@@ -470,6 +526,97 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
     made.push({ id: row.id, number: row.number })
   }
   return made
+}
+
+/** WI-2: the note each discussion gets when a duplicate is merged (the person who applied it is its author). */
+export const mergedIntoNote = (kept: string) => `Canceled as a duplicate of ${kept}: the work goes on there.`
+export const mergedFromNote = (duplicate: string) => `${duplicate} was canceled as a duplicate of this item.`
+
+/**
+ * WI-2: a `work_item_changes` proposal's changes, as the person in the caller's transaction (with the proposal's mark,
+ * so all or none), each item at the version it had when proposed (409 `version_conflict` naming the items changed since,
+ * as the bulk edit answers it):
+ *
+ * - First the plan is checked against the project now: every item and every item kept is there (404 naming it), the
+ *   items kept are not canceled and the phases exist (409 `conflict`, `details.reason` `duplicate_canceled` or
+ *   `phase_gone`), and no item ends in an earlier phase than an item it waits for (409 `conflict`, `phase_order`,
+ *   naming the dependencies: a phase reordered or a dependency added since the proposal).
+ * - The phases go through the bulk edit of the work item views (`bulkUpdateWorkItems`, one edit per phase), so the
+ *   history, the activity entry and the write-back are a bulk edit's.
+ * - A cancel is the cancel of one item (`cancelWorkItem`: 409 `conflict` `has_children` when its task line has open
+ *   sub-tasks, nothing changed); a merge is a cancel, then a note in each item's discussion naming the other. The notes
+ *   are the person's comments, not limited by the 30 a minute (a proposal holds 100 changes at most); a discussion that
+ *   holds the most comments it may keeps its note out.
+ *
+ * Answers the items changed, by id and key, in the proposal's order.
+ */
+export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, proposal: ItemChangesProposal): Promise<NonNullable<AgentChatApplied['changed']>> {
+  const [items, phases] = await Promise.all([planItems(tx, projectId), projectPhases(tx, projectId)])
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const phaseIds = new Set(phases.map((p) => p.id))
+  for (const ch of proposal.changes) {
+    if (!byId.has(ch.item.id)) throw new ApiError('not_found', `${ch.item.key} is gone: it was deleted since the proposal, so nothing was changed.`, { details: { item: ch.item.key } })
+    if (ch.phase && !phaseIds.has(ch.phase.id)) throw new ApiError('conflict', `The phase ${ch.phase.name} was deleted since the proposal, so nothing was changed.`, { details: { reason: 'phase_gone', item: ch.item.key } })
+    if (ch.duplicateOf) {
+      const kept = byId.get(ch.duplicateOf.id)
+      if (!kept) throw new ApiError('not_found', `${ch.duplicateOf.key} is gone: it was deleted since the proposal, so nothing was changed.`, { details: { item: ch.duplicateOf.key } })
+      if (kept.canceled) throw new ApiError('conflict', `${kept.key} was canceled since the proposal, so ${ch.item.key} cannot be merged into it; nothing was changed.`, { details: { reason: 'duplicate_canceled', item: ch.item.key } })
+    }
+  }
+  const problems = phaseOrderProblems(
+    items,
+    phases,
+    proposal.changes.map((ch) => ({ itemId: ch.item.id, ...(ch.phase !== undefined ? { phaseId: ch.phase?.id ?? null } : {}), ...(ch.cancel ? { cancel: true } : {}) })),
+    new Set(proposal.changes.filter((ch) => ch.phase !== undefined).map((ch) => ch.item.id)),
+  )
+  if (problems.length > 0) {
+    throw new ApiError('conflict', `The phases or dependencies changed since the proposal: ${problems.slice(0, 5).map(phaseOrderProblemText).join('; ')}. Nothing was changed; ask the agent to plan again.`, {
+      details: { reason: 'phase_order', problems: problems.slice(0, 50) },
+    })
+  }
+  // the phases: one bulk edit per phase, all in this transaction
+  const byPhase = new Map<string | null, typeof proposal.changes>()
+  for (const ch of proposal.changes) {
+    if (ch.phase === undefined) continue
+    const key = ch.phase?.id ?? null
+    byPhase.set(key, [...(byPhase.get(key) ?? []), ch])
+  }
+  for (const [phase, list] of byPhase) {
+    try {
+      await bulkUpdateWorkItems(tx, c, actor, projectId, { items: list.map((ch) => ({ key: ch.item.key, version: ch.version })), set: { phase } })
+    } catch (err) {
+      // the bulk edit names its stale items: the first is the one the person reads about
+      if (!(err instanceof ApiError && err.code === 'version_conflict')) throw err
+      const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? (err.details as Record<string, unknown>) : {}
+      const stale = Array.isArray(details.stale) ? (details.stale as Array<{ key?: unknown }>) : []
+      const first = typeof stale[0]?.key === 'string' ? stale[0].key : list[0]!.item.key
+      throw new ApiError('version_conflict', `${first} changed since the proposal, so nothing was changed.`, { details: { ...details, item: first }, cause: err })
+    }
+  }
+  // the cancels and merges, one item at a time
+  const notes: WorkItemsContext = { ...c, rateLimits: undefined }
+  for (const ch of proposal.changes) {
+    if (!ch.cancel) continue
+    try {
+      await cancelWorkItem(tx, c, actor, ch.item.id, ch.version)
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err
+      const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
+      throw new ApiError(err.code, err.message, { details: { ...details, item: ch.item.key }, headers: err.headers, cause: err })
+    }
+    if (!ch.duplicateOf) continue
+    for (const [itemId, body] of [
+      [ch.item.id, mergedIntoNote(ch.duplicateOf.key)],
+      [ch.duplicateOf.id, mergedFromNote(ch.item.key)],
+    ] as const) {
+      try {
+        await addComment(tx, notes, actor, itemId, { body })
+      } catch (err) {
+        if (!(err instanceof ApiError && err.code === 'limit_reached')) throw err
+      }
+    }
+  }
+  return proposal.changes.map((ch) => ({ id: ch.item.id, key: ch.item.key }))
 }
 
 /** A work item of the project by id, or 404. */

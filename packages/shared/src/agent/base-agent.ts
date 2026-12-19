@@ -28,7 +28,7 @@ import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
-import { getSessionScopedToolCallbacks, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
+import { getSessionScopedToolCallbacks, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
 import type { ThinkingLevel } from './thinking-levels.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
@@ -2120,8 +2120,13 @@ ${formattedMessages}
       yield { type: 'complete' };
       return;
     }
-    const { skillPaths, cleanMessage: skillResolvedMessage, missingSkills } = this.extractSkillPaths(message);
-    const { message: cleanMessage, context: specContext } = this.resolveSpecContext(skillResolvedMessage);
+    // AGT-4: a message the platform wrote (`setSessionVerbatim`) reaches the model as written: its `[file:…]` are
+    // the platform's markers, not the working folder's files, and it names no skill, spec or goal of the person's
+    const verbatim = isVerbatimSession(this.config.session?.id);
+    const { skillPaths, cleanMessage: skillResolvedMessage, missingSkills } = verbatim
+      ? { skillPaths: new Map<string, string>(), cleanMessage: message, missingSkills: [] as string[] }
+      : this.extractSkillPaths(message);
+    const { message: cleanMessage, context: specContext } = verbatim ? { message, context: null } : this.resolveSpecContext(skillResolvedMessage);
     if (missingSkills.length > 0) {
       yield { type: 'error', message: `Skill(s) not found: ${missingSkills.join(', ')}` };
       yield { type: 'complete' };
@@ -2143,7 +2148,7 @@ ${formattedMessages}
     // `/goal <condition>` (MSH-09, Claude Code's /goal): the goal is set and the agent works on it at
     // once, the condition being its task. Any other message from the user picks a paused goal back up.
     let modelMessage = cleanMessage;
-    const goalCondition = this.goalHandler && !this.isMiniAgent() ? goalConditionOf(cleanMessage) : null;
+    const goalCondition = this.goalHandler && !this.isMiniAgent() && !verbatim ? goalConditionOf(cleanMessage) : null;
     if (goalCondition !== null) {
       const tooLong = goalConditionTooLong(goalCondition);
       if (tooLong) {

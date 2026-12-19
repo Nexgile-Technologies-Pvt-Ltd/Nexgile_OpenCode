@@ -112,6 +112,42 @@ grammar's `lintEars`. They do not always agree (FND-06 step 7 asks the owner whi
 show both findings, each with its code. `packages/spec-editor/src/__tests__/checks-corpus.test.ts` lists where they
 disagree on SPC-15's corpus, so the decision can be made with the cases in front of it.
 
+## Design against requirements
+
+The checks above read the form of each document; none of them reads whether a design still says what its requirements
+ask. That is the agent's (SYNC-2, the built-in skill [Requirements and design in step](skills.md#requirements-and-design-in-step)):
+it compares a design with the requirements criterion by criterion and comments on the design wherever the two
+disagree, so the team sees it before the code is written or reviewed. It never edits either document.
+
+| Disagreement | The comment starts | Where |
+|---|---|---|
+| The design **contradicts** a criterion: another number, limit, duration, role, order or result | `**Contradicts criterion 1.2:**` and the criterion quoted | On the design's passage |
+| A requirement is **not designed**: nothing in the design meets it | `**Not designed: requirement 3**` and its user story or criteria quoted | On the whole design, one for each requirement |
+| The design **goes beyond** the requirements without saying why | `**Goes beyond requirement 1:**` and that requirement quoted | On the design's passage |
+
+Each comment then says what the design says instead and what would bring the two in step (change the design, or the
+requirement if the design is what the team wants). A spec's sides are its requirements (or bug report) and its
+design; a feature document's are the designs of the specs that change it and the system design documents it names; a
+system design document's are the feature documents it links to or that link to it. With no design, or no requirement
+yet, it says so and comments nothing. At most 20 comments a run.
+
+- **On a design, by hand**: **Check design against requirements** in the toolbar of a spec's design or a system design
+  document (SYNC-2.2) opens the agent drawer on a new chat with "Check this design against the requirements and comment
+  wherever they disagree." and the project's copy of the skill chosen; nothing is sent until you send it, and you may
+  add what to look at first. It shows for the project's Commenters and up (a Viewer may not comment), not on a
+  document only shared with you, while Ask the agent, the agent's writes and skills are on (`specs.agent_chat`,
+  `specs.agent_writes`, `specs.agent_chat_skills`). A project without its copy of the skill gets the request alone;
+  **Add built-in skill** on the Skills tab brings it back.
+- **By itself, on every edit**: the Recommended automation **Requirements and design in step** on the Automations page
+  ([automations.md](automations.md#requirements-and-design-in-step-sync-22)) runs the same check when a spec's
+  requirements, bugfix or design document, or a feature document, was edited and then left alone for 10 minutes.
+- **Never twice while a thread is open**: the agent reads the design's open threads first and does not raise a
+  disagreement one of them already raises, whoever started it. The server holds the same line: a comment that starts
+  with the same kind and the same requirement or criterion number as a comment of an open thread on the same passage
+  (or, for a requirement that is not designed, on the whole design) is not written, and the agent is answered with
+  that thread (`existing`). Once a person resolves the thread, the next run may raise the disagreement again, in a new
+  thread. A comment of another kind or number on the same passage is written.
+
 ## The API
 
 `GET /api/v1/orgs/:orgId/specs/:specId/checks` (`specs.checks.get`) checks a spec's documents;

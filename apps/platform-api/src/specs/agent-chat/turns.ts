@@ -41,8 +41,10 @@ import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_PROMPT_SOURCE_CHARS,
   AGENT_CHAT_STEER_NOTE,
+  agentChatCarryOutPlanLines,
   agentChatContextLines,
   agentChatHeadingSlugs,
+  agentChatPlanFirstLines,
   agentChatReferenceLines,
   agentChatReferenceSummary,
   agentChatSkillSummary,
@@ -62,11 +64,12 @@ import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { inTreeOrder } from '../feature-tree.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { questionAttachments } from './attachments.ts'
 import { promptReferencesOf, referenceLabelsOf } from './references.ts'
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
-import { promptChosenSkill, promptSkillsOf, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
+import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
@@ -96,10 +99,11 @@ export interface AgentChatTurnsDeps {
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   /**
    * OPS-16's `specs.mcp` (the tools), `specs.knowledge` (SAG-02's tools in the prompt), AGT-2's `specs.agent_writes`
-   * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card), and
-   * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases).
+   * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card),
+   * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
+   * (the feedback writes in the prompt).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.tests' | 'specs.agent_web_search', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -208,20 +212,31 @@ interface DocumentRow {
   title: string
   specName: string | null
   chars: number
+  /** GRN-5.1: a feature document's name, parent (`parent_id`) and order key among its siblings (`position`). */
+  name: string
+  parentId: string | null
+  position: string | null
+  updatedAt: Date
 }
 
 /**
  * The project's documents for the prompt (the context document first), with text for those within the budget. The
  * project's skills come last: their text matters least without the tools, and the built-in copies alone fill the budget.
+ * GRN-5.1: feature documents come in the feature tree's order, each with its name and parent, so the agent reads the
+ * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
  */
 async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
-  const rows = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
-    select d.id, d.kind, d.title, s.title as "specName", char_length(d.markdown) as chars
+  const listed = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
+    select d.id, d.kind, d.title, s.title as "specName", char_length(d.markdown) as chars,
+           d.name, d.parent_id as "parentId", d.position, d.updated_at as "updatedAt"
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge'
     order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
     limit ${PROMPT_DOCUMENTS_MAX}`
+  // the context document stays first (its text first within the budget), with its place in the tree
+  const arranged = inTreeOrder(listed)
+  const rows = [...arranged.filter((r) => r.id === contextId), ...arranged.filter((r) => r.id !== contextId)]
   // text only for what the prompt can carry: the context document first, then the others in order
   // ids of documents only (uuids), so the array literal needs no quoting
   const withText: string[] = []
@@ -237,7 +252,14 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
       select id, left(markdown, ${AGENT_CHAT_PROMPT_DOCUMENT_CHARS}) as markdown from spec_documents where org_id = ${tx.orgId} and id = any(${`{${withText.join(',')}}`}::uuid[])`
     for (const f of found) texts.set(f.id, f.markdown)
   }
-  const docOf = (r: DocumentRow): AgentChatPromptDocument => ({ id: r.id, kind: r.kind, title: r.title, specName: r.specName, markdown: texts.get(r.id) ?? null })
+  const docOf = (r: DocumentRow & { treeParentId: string | null }): AgentChatPromptDocument => ({
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    specName: r.specName,
+    ...(r.kind === 'feature' ? { name: r.name, parent: r.treeParentId } : {}),
+    markdown: texts.get(r.id) ?? null,
+  })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined
   return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
 }
@@ -288,10 +310,17 @@ type Prepared =
 async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
   const tools = deps.toolFlag('specs.mcp', { orgId: turn.orgId, userId: turn.userId })
   const knowledge = tools && deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId })
-  const writes = tools && deps.toolFlag('specs.agent_writes', { orgId: turn.orgId, userId: turn.userId })
+  // GRN-7: a Plan first question's turn writes nothing, whatever these switches say (read with the question below)
+  const writesOn = tools && deps.toolFlag('specs.agent_writes', { orgId: turn.orgId, userId: turn.userId })
   const questionsOn = tools && deps.toolFlag('specs.agent_questions', { orgId: turn.orgId, userId: turn.userId })
   // TST-2: Draft test cases while their kill switch and TST-1's are on
-  const testCases = writes && deps.toolFlag('specs.agent_test_cases', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId })
+  const testCasesOn = writesOn && deps.toolFlag('specs.agent_test_cases', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId })
+  // WI-2: work item changes while their kill switch is on (the tool is not listed otherwise)
+  const itemChangesOn = writesOn && deps.toolFlag('specs.agent_work_item_changes', { orgId: turn.orgId, userId: turn.userId })
+  // UX-1: wireframes while their kill switch is on (the tool is not listed otherwise)
+  const wireframesOn = writesOn && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
+  // FB-3: the feedback writes while their kill switch is on
+  const feedbackOn = writesOn && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
   const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
   return env.db.withOrg(
@@ -320,6 +349,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const all = (await readMessages(tx, chat.id)).filter((m) => m.role === 'agent' || m.status === 'done')
       const question = all.find((m) => m.id === turn.questionId)
       if (!question) return { kind: 'gone', detail: 'question_gone' }
+      // GRN-7: a Plan first question's turn reads only (its token too: `specs:read`), whatever the skill
+      const planOnly = question.planOnly
+      const writes = writesOn && !planOnly
+      const testCases = testCasesOn && !planOnly
+      const itemChanges = itemChangesOn && !planOnly
+      const wireframes = wireframesOn && !planOnly
+      const feedbackAvailable = feedbackOn && !planOnly
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
       const asked = question.context === undefined ? chat.context : question.context
@@ -356,6 +392,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const skillsOn = env.flagEnabled('specs.agent_chat_skills', { orgId: turn.orgId, userId: turn.userId })
       const chosenId = skillsOn ? (question.skillIds[0] ?? null) : null
       const chosen = chosenId ? await readableSkill(tx, reader, chosenId) : null
+      // GRN-7: a Plan first turn without a skill of its own follows the project's Plan skill (its copy, as the person reads it)
+      const planSkill = planOnly && skillsOn && chosenId === null && allowed.includes('document.read') ? await readablePlanSkill(tx, reader) : null
       const skills = skillsOn && allowed.includes('document.read') ? promptSkillsOf(await skillFactsOf(tx, project.id)) : []
       // SSK-2.2: the skills tied to each kind of writing, and the whole text of those tied to the kind of the document
       // the question is about (read again as the person), unless a kill switch is off
@@ -423,19 +461,28 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
       // GRN-2: a person's turn may ask; an automation's run is read by nobody (its first message says to comment instead)
       const questions = questionsOn && chat.automationMessageId !== turn.messageId
+      // GRN-7: a Plan first turn ends with options and a card; the answers to that card carry the pick out (or, skipped,
+      // change nothing)
+      const planLines = (withTools: boolean) =>
+        planOnly ? agentChatPlanFirstLines({ toolsAvailable: withTools, questionsAvailable: questions, plan: planSkill ? { name: planSkill.name, title: planSkill.title, instructions: skillInstructionsOf(planSkill.markdown) } : null }) : []
+      const planned = question.answers ? all.find((m) => m.id === question.answers?.messageId && m.role === 'agent') : undefined
+      const carryOutLines = (withTools: boolean) =>
+        question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: question.answers.skipped }) : []
       // AGT-8: a person's turn searches the web while the kill switch and the organisation's setting are on (an
       // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
-        base: { ...base, webSearch },
+        base: { ...base, webSearch, feedbackAvailable },
         writes,
         writeLimits,
         questions,
         testCases,
+        itemChanges,
+        wireframes,
         messages,
-        skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
-        followUpSkill: followUpLines,
+        skill: (withTools) => [...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
+        followUpSkill: [...followUpLines, ...planLines(true), ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
@@ -468,7 +515,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ownerUserId: facts.ownerUserId,
         repositoryIds: facts.repositoryIds,
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
-        chosenSkillId: chosen?.id ?? null,
+        chosenSkillId: chosen?.id ?? planSkill?.id ?? null,
         skillReads,
       }
     },

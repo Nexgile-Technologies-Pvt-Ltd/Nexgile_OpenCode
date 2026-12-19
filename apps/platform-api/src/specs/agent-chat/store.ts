@@ -98,6 +98,8 @@ export interface AgentChatMessageRow {
   steeredInto: string | null
   /** AGT-9: when such a message was sent (`createdAt` is when its turn started). */
   queuedAt: Date | null
+  /** GRN-7: a question sent with Plan first, and the answer to it (that turn read only). */
+  planOnly: boolean
   createdAt: Date
   finishedAt: Date | null
 }
@@ -147,7 +149,7 @@ const messageColumns = (tx: OrgTx) =>
                                order by array_position(spec_agent_chat_messages.skill_ids, d.id))
               from spec_documents d
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
-    delivery, steered_into as "steeredInto", queued_at as "queuedAt",
+    delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly",
     created_at as "createdAt", finished_at as "finishedAt"`
 
 /**
@@ -374,6 +376,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
     ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),
+    ...(m.planOnly ? { planOnly: true as const } : {}),
     createdAt: iso(m.createdAt),
     finishedAt: m.finishedAt ? iso(m.finishedAt) : null,
   }

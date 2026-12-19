@@ -26,7 +26,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { isUnwatchedSession } from '@nexgile/shared/agent'
+import { isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
 import {
   SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES,
   specTestExecutionToolPatterns,
@@ -373,6 +373,8 @@ describe('specs:runTestExecution', () => {
       internal: { emitCreatedEvent: false },
     }])
     expect(isUnwatchedSession('s1')).toBe(true)
+    // AGT-4: the platform writes the run's messages: their `[file:…]` reach the model as written
+    expect(isVerbatimSession('s1')).toBe(true)
 
     const result = await h.ended(id.executionId)
     // the browser was open on the address and recording (WebM) before the turn's message went
@@ -425,6 +427,7 @@ describe('specs:runTestExecution', () => {
     // idle: the session, its browser, the source and the credential go
     await Bun.sleep(SHORT_IDLE + 200)
     expect(h.deleted).toEqual(['s1'])
+    expect([isUnwatchedSession('s1'), isVerbatimSession('s1')]).toEqual([false, false])
     expect(h.fb.calls.at(-1)).toEqual(['destroy', 's1'])
     expect(existsSync(h.fb.sessionDir('s1'))).toBe(false)
     expect(existsSync(sourceDir(id.runId))).toBe(false)

@@ -182,7 +182,7 @@ test.describe('drift checks with runner containers', () => {
     await expect.poll(async () => (await fakeGithub.checkRuns(repo, head)).filter(r => r.name === CHECK_NAME).length, { message: 'a check run on the head', timeout: 15_000, intervals: [250] }).toBe(1)
     const queuedMs = Date.now() - opened
     const check = await finalCheck(team, target.project.id, head)
-    expect(check).toMatchObject({ status: 'completed', conclusion: 'neutral', reason: null, counts: { items: 1, differs: 1, specUpdates: 1, suggestions: 1 } })
+    expect(check).toMatchObject({ status: 'completed', conclusion: 'neutral', reason: null, counts: { items: 1, differs: 1, specUpdates: 1, suggestions: 1, uncovered: 1 } })
     expect(asked.at(-1)).toEqual({ number, keys: [item.key] })
 
     // the fake's record: completed neutral, the item's key, verdict and evidence (as code), a link to review
@@ -195,6 +195,9 @@ test.describe('drift checks with runner containers', () => {
     expect(summary).toContain('`src/lockout.ts:1 <img src=x onerror="window.__sag06=1"> locks after 3 failures, the design says 5`')
     expect(summary).toContain('**Spec updates:** design.md (1 section)')
     expect(summary).not.toContain('After 5 failed sign-ins')
+    // SYNC-6: the changed file no document's code link covers, as information (the conclusion stays the verdict's)
+    expect(summary).toContain('; 1 changed file no document covers.')
+    expect(summary).toMatch(/\*\*Not covered by any document\*\* \(information only[^\n]*\n- `src\/lockout\.ts`/)
     const review = /\[Review the suggested spec changes\]\(([^)]+)\)/.exec(summary)?.[1]
     expect(review).toContain(`/s/${target.spec.slug}/design?drift=${check.id}`)
 
@@ -224,7 +227,7 @@ test.describe('drift checks with runner containers', () => {
     await expect(row).toContainText(`${repo}#${number}`)
     await expect(row).toContainText(head.slice(0, 7))
     await expect(row.locator('[data-drift-state]')).toHaveText('Neutral')
-    await expect(row.locator('[data-drift-counts]')).toHaveText('0 of 1 item matches · 1 differs · 1 suggestion to review')
+    await expect(row.locator('[data-drift-counts]')).toHaveText('0 of 1 item matches · 1 differs · 1 suggestion to review · 1 changed file no document covers')
     await expectNoSeriousViolations(owner)
     await driftTab(owner).locator('[data-drift-setting="comment"]').click()
     await driftTab(owner).locator('[data-drift-conclusion-option="failure"]').check()
@@ -243,6 +246,52 @@ test.describe('drift checks with runner containers', () => {
     await expectNoSeriousViolations(editor)
 
     console.log(`[sag-06] scripted: check run on the head ${queuedMs} ms after the pull request was opened; completed ${check.conclusion} in ${Date.parse(check.completedAt!) - Date.parse(check.createdAt)} ms; counts ${JSON.stringify(check.counts)}`)
+  })
+
+  test('SYNC-6: "/nexgile drift" by a writer checks the head again; a reader, a bot and a quote change nothing; the Drift checks list keeps one row', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+    test.setTimeout(600_000)
+    let turns = 0
+    const model = await scriptedModel(body => {
+      const job = driftAsked(body)
+      if (!job) return undefined
+      turns++
+      return { content: fencedJson({ items: [{ key: job.keys[0], verdict: 'matches', evidence: 'src/lockout.ts:1 locks after 5 failures' }], specUpdates: [], unexpected: [] }) }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [])
+    await shareConnection(team, model)
+    const { target, repo, item } = await lockoutProject(team, fakeGithub, 'DC')
+    const number = await fakeGithub.openPullRequest(repo, { title: `${item.key} Lock the account`, head: 'dc-lockout', body: 'Locks accounts.' })
+    const head = await fakeGithub.pushToPullRequest(repo, number, { 'src/lockout.ts': LOCKOUT_TS }, 'Lock after 5 failures')
+    const first = await finalCheck(team, target.project.id, head)
+    expect(first).toMatchObject({ status: 'completed', conclusion: 'success' })
+    await completedRun(fakeGithub, repo, head)
+    const runs = async () => (await fakeGithub.checkRuns(repo, head)).filter(r => r.name === CHECK_NAME).length
+    expect(await runs()).toBe(1)
+
+    // a reader, a bot, a quote of the command: nothing happens
+    await fakeGithub.setCollaboratorRole(repo, 'acme-viewer', 'read')
+    await fakeGithub.changePullRequest(repo, number, 'comment', { body: '/nexgile drift', login: 'acme-viewer' })
+    await fakeGithub.changePullRequest(repo, number, 'comment', { body: '/nexgile drift', login: 'helper-app[bot]' })
+    await fakeGithub.setCollaboratorRole(repo, 'acme-admin', 'write')
+    await fakeGithub.changePullRequest(repo, number, 'comment', { body: '> /nexgile drift', login: 'acme-admin' })
+    await new Promise(r => setTimeout(r, 8_000))
+    expect(await runs()).toBe(1)
+    expect(turns).toBe(1)
+
+    // a writer: the head's check starts over with a new check run, and the agent reads it again
+    await fakeGithub.changePullRequest(repo, number, 'comment', { body: '/nexgile drift\nafter the fix', login: 'acme-admin' })
+    await expect.poll(runs, { message: 'a second check run on the head', timeout: 30_000, intervals: [500] }).toBe(2)
+    await expect.poll(async () => (await checksOf(team, target.project.id)).find(c => c.headSha === head)?.completedAt !== first.completedAt && (await checksOf(team, target.project.id)).find(c => c.headSha === head)?.status === 'completed', { message: 'the check completes again', timeout: 300_000, intervals: [1_000] }).toBe(true)
+    expect(turns).toBe(2)
+    const checks = (await checksOf(team, target.project.id)).filter(c => c.headSha === head)
+    expect(checks).toHaveLength(1)
+    expect(checks[0]).toMatchObject({ id: first.id, status: 'completed', conclusion: 'success' })
+
+    const owner = team.owner.page
+    await owner.goto(specsPaths.settings(team.orgSlug, 'DC', 'drift-checks'))
+    await expect(driftTab(owner).locator('[data-drift-check]')).toHaveCount(1)
+    await expect(driftTab(owner).locator(`[data-drift-check="${first.id}"] [data-drift-state]`)).toHaveText('Success')
+    await expectNoSeriousViolations(owner)
   })
 
   /**

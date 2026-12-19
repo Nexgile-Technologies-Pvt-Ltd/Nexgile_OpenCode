@@ -19,6 +19,10 @@
  *   for the page and never written into the document.
  * - **Replace** (Editing only: hidden while the editor is read-only or Suggesting, see `extensions.ts`) uploads another
  *   prototype or video and points the block at it; a Viewer interacts but never replaces.
+ * - A wireframe the agent wrote (UX-1, `propose_wireframe`) is a prototype whose answer names its wireframe: the bar
+ *   says **Wireframe** and "Version n", and when earlier versions are kept a list of the versions shows another one in
+ *   the frame for a while, without changing the document (a sentence under it says which one the document has). Back,
+ *   a new version accepted or a reload shows the document's own again.
  *
  * Every placeholder is `role="img"` with its sentence as its name.
  */
@@ -123,6 +127,33 @@ export function forgetEmbedChecks(one?: { setup: Pick<EmbedViewSetup, 'orgId' | 
   }
 }
 
+/** UX-1: what an embed's bar says of a wireframe: the version in the frame, whether it is an earlier one, and the list's entries. */
+export interface WireframeVersions {
+  /** The wireframe's id (its first version's attachment). */
+  id: string
+  /** The version in the frame, and the one the document has. */
+  shown: number
+  inDocument: number
+  earlier: boolean
+  /** The list: the document's version first, then the earlier ones, newest first; empty when none is kept. */
+  options: Array<{ attachmentId: string; version: number; inDocument: boolean }>
+}
+
+/** What the bar shows for the document's version (`own`) and the one in the frame (`shown`); null for a prototype that is no wireframe. */
+export function wireframeVersions(own: AttachmentHtml, shown: AttachmentHtml): WireframeVersions | null {
+  const wireframe = own.wireframe
+  if (!wireframe) return null
+  const earlier = shown.id !== own.id
+  const listed = wireframe.earlier.find((e) => e.attachmentId === shown.id)?.version
+  return {
+    id: wireframe.id,
+    shown: earlier ? (listed ?? shown.wireframe?.version ?? wireframe.version) : wireframe.version,
+    inDocument: wireframe.version,
+    earlier,
+    options: wireframe.earlier.length === 0 ? [] : [{ attachmentId: own.id, version: wireframe.version, inDocument: true }, ...wireframe.earlier.map((e) => ({ attachmentId: e.attachmentId, version: e.version, inDocument: false }))],
+  }
+}
+
 /** The heights people gave embeds on this page, by destination. */
 const heights = new Map<string, number>()
 
@@ -142,6 +173,9 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
   let root: Root | null = null
   let interacting = false
   let replacing: AbortController | null = null
+  /** UX-1: the answer of the document's own version, and the requests of another version picked in the list. */
+  let documentPage: AttachmentHtml | null = null
+  let picking = 0
 
   const dom = doc.createElement('div')
   dom.className = 'spec-embed'
@@ -157,7 +191,16 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
   labelText.setAttribute('data-embed-label', '')
   const actions = doc.createElement('span')
   actions.className = 'spec-embed__actions'
-  bar.append(kindText, labelText, actions)
+  // UX-1: a wireframe's version, and the list of its versions when earlier ones are kept
+  const versionChip = doc.createElement('span')
+  versionChip.className = 'spec-embed__version'
+  versionChip.hidden = true
+  const versionPick = doc.createElement('select')
+  versionPick.className = 'spec-embed__versions'
+  versionPick.setAttribute('data-embed-versions', '')
+  versionPick.setAttribute('aria-label', t('specs.editor.embeds.versions'))
+  versionPick.hidden = true
+  bar.append(kindText, labelText, versionChip, versionPick, actions)
 
   const stage = doc.createElement('div')
   stage.className = 'spec-embed__stage'
@@ -182,12 +225,18 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
   note.setAttribute('data-embed-reaches', '')
   note.hidden = true
 
+  const versionNote = doc.createElement('p')
+  versionNote.className = 'spec-embed__note'
+  versionNote.setAttribute('data-embed-version-note', '')
+  versionNote.setAttribute('role', 'status')
+  versionNote.hidden = true
+
   const status = doc.createElement('p')
   status.className = 'spec-embed__status'
   status.setAttribute('data-embed-status', '')
   status.setAttribute('role', 'status')
 
-  dom.append(bar, stage, handle, note, status)
+  dom.append(bar, stage, handle, note, versionNote, status)
 
   const button = (label: string, data: string, onClick: () => void): HTMLButtonElement => {
     const b = doc.createElement('button')
@@ -307,6 +356,7 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
     const ready = shown === 'prototype' || shown === 'video'
     actions.replaceChildren(...(shown === 'prototype' ? [interact] : []), ...(ready ? [fullScreen] : []), replace)
     handle.hidden = !ready
+    if (shown !== 'prototype') showVersions(null, null)
     if (!ready) {
       unmountFrame()
       stage.replaceChildren()
@@ -315,6 +365,71 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
       setInteracting(false)
     }
   }
+
+  /** UX-1: the bar's version and list for the document's version (`own`) and the one in the frame (`shown`). */
+  function showVersions(own: AttachmentHtml | null, shown: AttachmentHtml | null): void {
+    const versions = own && shown ? wireframeVersions(own, shown) : null
+    if (!versions) {
+      documentPage = own
+      versionChip.hidden = true
+      versionChip.removeAttribute('data-embed-version')
+      versionChip.removeAttribute('data-embed-earlier')
+      versionPick.hidden = true
+      versionPick.replaceChildren()
+      versionNote.hidden = true
+      versionNote.textContent = ''
+      dom.removeAttribute('data-embed-wireframe')
+      return
+    }
+    documentPage = own
+    dom.setAttribute('data-embed-wireframe', versions.id)
+    kindText.textContent = t('specs.editor.embeds.wireframe')
+    versionChip.hidden = false
+    versionChip.textContent = t('specs.editor.embeds.version', { version: versions.shown })
+    versionChip.setAttribute('data-embed-version', String(versions.shown))
+    versionChip.toggleAttribute('data-embed-earlier', versions.earlier)
+    versionNote.hidden = !versions.earlier
+    versionNote.textContent = versions.earlier ? t('specs.editor.embeds.earlierShown', { shown: versions.shown, version: versions.inDocument }) : ''
+    versionPick.hidden = versions.options.length === 0
+    versionPick.replaceChildren(
+      ...versions.options.map((o) => {
+        const option = doc.createElement('option')
+        option.value = o.attachmentId
+        option.textContent = t(o.inDocument ? 'specs.editor.embeds.versionInDocument' : 'specs.editor.embeds.version', { version: o.version })
+        return option
+      }),
+    )
+    if (versions.options.length > 0) versionPick.value = shown!.id
+  }
+
+  versionPick.addEventListener('change', () => {
+    const own = documentPage
+    if (!own?.wireframe) return
+    const id = versionPick.value
+    const mine = (picking += 1)
+    const at = generation
+    if (id === own.id) {
+      drawFrame(own)
+      showVersions(own, own)
+      return
+    }
+    prototypeHtml(setup, id).then(
+      (page) => {
+        if (mine !== picking || at !== generation || documentPage !== own) return
+        drawFrame(page)
+        showVersions(own, page)
+      },
+      () => {
+        if (mine !== picking || at !== generation || documentPage !== own) return
+        forgetEmbedChecks({ setup, attachmentId: id })
+        versionPick.value = own.id
+        drawFrame(own)
+        showVersions(own, own)
+        versionNote.hidden = false
+        versionNote.textContent = t('specs.editor.embeds.versionFailed')
+      },
+    )
+  })
 
   const placeholder = (shown: Exclude<Shown, 'prototype' | 'video'>, key: string, retry?: () => void) => {
     show(shown)
@@ -350,6 +465,13 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
     if (!prototypeFramed(setup)) return placeholder('failed', 'specs.editor.embeds.loadFailed')
     show('prototype')
     setHeight(heightOf('prototype'))
+    picking += 1
+    drawFrame(page)
+    showVersions(page, page)
+  }
+
+  /** The frame with a prototype's page: the document's own, or another version of its wireframe (UX-1). */
+  const drawFrame = (page: AttachmentHtml) => {
     const host = doc.createElement('div')
     host.className = 'spec-embed__frame'
     stage.replaceChildren(host, shield)
@@ -483,7 +605,7 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
     stopEvent: (event) => {
       const target = event.target
       if (!(target instanceof doc.defaultView!.Node)) return false
-      return bar.contains(target) || handle.contains(target) || note.contains(target) || status.contains(target) || (stage.contains(target) && !shield.contains(target))
+      return bar.contains(target) || handle.contains(target) || note.contains(target) || versionNote.contains(target) || status.contains(target) || (stage.contains(target) && !shield.contains(target))
     },
     ignoreMutation: () => true,
     destroy() {

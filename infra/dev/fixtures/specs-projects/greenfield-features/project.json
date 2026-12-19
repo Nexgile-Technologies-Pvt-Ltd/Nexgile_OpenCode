@@ -1,0 +1,6 @@
+{
+  "name": "Event tickets",
+  "key": "TIX",
+  "description": "Tickets for concerts and plays at small venues: nine feature documents in a tree that grew one feature at a time. Two of them describe paying by card, two belong under checkout, and two only look alike.",
+  "kind": "greenfield"
+}

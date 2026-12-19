@@ -100,16 +100,17 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, Timestamp } from './common.ts'
+import { ExternalUrl, Id, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
-import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
 import { SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
@@ -135,6 +136,12 @@ export const AGENT_CHAT_LIMITS = {
   workItemsPerProposal: 20,
   /** TST-2: test cases of one Propose test cases. */
   testCasesPerProposal: 20,
+  /**
+   * WI-2: items one Propose work item changes changes (a plan of the project's open items fits; the bulk edit takes
+   * 200), and the characters of the reason given for each change.
+   */
+  itemChangesPerProposal: 100,
+  itemChangeReasonChars: 300,
   /**
    * TST-2: characters of one Propose test cases' text in all (its cases' titles, descriptions, preconditions, steps and
    * expected results); each field keeps TST-1's own limit (`TEST_LIMITS`).
@@ -330,6 +337,8 @@ export const AgentChatProposedItem = z.strictObject({
   type: z.enum(WORK_ITEM_TYPES).optional(),
   /** GRN-1.3: the project member the person chose to take it (their name as it was when proposed). */
   assignee: z.strictObject({ id: Id, name: z.string().max(200) }).optional(),
+  /** BRN-6: the ticket it comes from (an imported Jira issue), stored as WI-7 stores a web address; Create links it to the item. */
+  link: z.strictObject({ url: ExternalUrl, title: z.string().max(200).optional() }).optional(),
 })
 export type AgentChatProposedItem = z.infer<typeof AgentChatProposedItem>
 
@@ -360,8 +369,25 @@ export type AgentChatDocumentType = (typeof AGENT_CHAT_DOCUMENT_TYPES)[number]
 export const AGENT_CHAT_TARGET_TYPES = ['spec', 'document', 'work_item', 'comment', 'knowledge_file', 'knowledge_folder'] as const
 export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
 
+/**
+ * WI-2: one change of a Propose work item changes, about one item of the chat's project (its key and title when the
+ * agent proposed, and the version it had then: applying it once the item changed answers 409 `version_conflict`). It
+ * either moves the item to another phase (`phase`; null: no phase) or cancels it (`cancel`), never both; a cancel with
+ * `duplicateOf` merges the item into that one (it is canceled as its duplicate, and each item's discussion names the
+ * other). `reason` is the agent's one sentence on why.
+ */
+export const AgentChatItemChange = z.strictObject({
+  item: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }),
+  version: z.number().int().min(1),
+  phase: z.strictObject({ id: Id, name: z.string().max(100) }).nullable().optional(),
+  cancel: z.literal(true).optional(),
+  duplicateOf: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }).optional(),
+  reason: z.string().max(AGENT_CHAT_LIMITS.itemChangeReasonChars * 2),
+})
+export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>
+
 /** Every kind of proposal. */
-export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases'] as const
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback'] as const
 export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
 
 /** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
@@ -392,8 +418,17 @@ export const AgentChatApplied = z.strictObject({
    * same title by then (the item's key, and the title).
    */
   duplicates: z.array(z.strictObject({ key: z.string().max(40), title: z.string().max(WORK_ITEM_LIMITS.titleChars) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
+  /**
+   * WI-2: Apply changes: the items the changes were made to, by id and key, in the proposal's order (an item that
+   * already had the change counts too: nothing of it needed to change).
+   */
+  changed: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.itemChangesPerProposal).optional(),
   /** TST-2: Create drafts: the Draft test cases made, by id and number (`TC-<number>`), in the proposal's order. */
   testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
+  /** FB-3: the feedback theme a `feedback` proposal made or changed (a triage's theme, a merge's `into`), for its link. */
+  theme: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
+  /** FB-3: a merge: how many feedback items and quotes moved. */
+  moved: z.strictObject({ items: z.number().int().min(0), quotes: z.number().int().min(0) }).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
   created: z
     .strictObject({
@@ -410,6 +445,51 @@ export const AgentChatApplied = z.strictObject({
 export type AgentChatApplied = z.infer<typeof AgentChatApplied>
 
 const ProposalId = z.string().regex(/^p[0-9]{1,2}$/)
+
+/** FB-3: a feedback item or theme a `feedback` proposal names, as it was when the agent proposed. */
+const FeedbackRefOfProposal = z.strictObject({ id: Id, number: z.number().int().min(1), title: z.string().max(FEEDBACK_LIMITS.titleChars * 4) })
+/** FB-3: a feature document a theme concerns (FB-2), as it was when proposed. */
+const FeedbackFeatureOfProposal = z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(200) })
+
+/**
+ * FB-3: what a `feedback` proposal changes, by the tool the agent called (the same change an automation's call makes once
+ * a person approved it): one item triaged (into a theme or a new one, with a quote of its words and a work item that
+ * covers it), one theme's fields, or themes merged into one.
+ */
+export const AgentChatFeedbackChange = z.discriminatedUnion('tool', [
+  z.strictObject({
+    tool: z.literal('triage_feedback'),
+    /** The item, with its status and theme when proposed: applying once someone triaged it otherwise answers 409 `stale`. */
+    item: FeedbackRefOfProposal.extend({ status: z.enum(FEEDBACK_STATUSES), themeId: Id.nullable() }),
+    theme: FeedbackRefOfProposal.nullable(),
+    /** A theme to make, with the feature document it concerns (null: none). */
+    newTheme: z
+      .strictObject({
+        title: z.string().min(1).max(FEEDBACK_LIMITS.themeTitleChars * 4),
+        description: z.string().max(FEEDBACK_LIMITS.themeDescriptionChars * 4).nullable(),
+        feature: FeedbackFeatureOfProposal.nullable(),
+      })
+      .nullable(),
+    /** The words quoted, with their place in the item's text (UTF-16 code units, as FB-1 keeps them). */
+    quote: z.strictObject({ text: z.string().min(1).max(FEEDBACK_QUOTE_LIMITS.textChars * 4), start: z.number().int().min(0), end: z.number().int().min(1) }).nullable(),
+    coveredBy: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4) }).nullable(),
+  }),
+  z.strictObject({
+    tool: z.literal('update_feedback_theme'),
+    theme: FeedbackRefOfProposal,
+    brief: z.string().max(FEEDBACK_LIMITS.themeBriefBytes).nullable().optional(),
+    feature: FeedbackFeatureOfProposal.nullable().optional(),
+    type: z.enum(THEME_TYPES).nullable().optional(),
+    priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+    status: z.enum(THEME_STATUSES).optional(),
+  }),
+  z.strictObject({
+    tool: z.literal('merge_feedback_themes'),
+    into: FeedbackRefOfProposal,
+    themes: z.array(FeedbackRefOfProposal).min(1).max(10),
+  }),
+])
+export type AgentChatFeedbackChange = z.infer<typeof AgentChatFeedbackChange>
 
 export const AgentChatProposal = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -519,6 +599,31 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     update: z.strictObject({ caseId: Id, number: z.number().int().min(1), version: z.number().int().min(1), title: z.string().max(TEST_LIMITS.titleChars * 4) }).optional(),
     /** TST-7: the bug the cases guard against: applying links each case to it (the bug's page lists them). */
     bug: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * WI-2: changes of several work items of the chat's project, from the planning skills (Phase planning, Duplicate
+     * check): **Apply changes** makes them all or none, as the person, through the bulk edit of the work item views
+     * (a phase) and the cancel of one item (a cancel or a merge), each item at the version it had when proposed.
+     */
+    kind: z.literal('work_item_changes'),
+    summary: z.string().max(300),
+    changes: z.array(AgentChatItemChange).min(1).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * FB-3: a change to the project's feedback (Triage feedback, Groom themes): **Apply** makes it as the person, who
+     * needs the right to triage feedback.
+     */
+    kind: z.literal('feedback'),
+    summary: z.string().max(300),
+    change: AgentChatFeedbackChange,
+    /** Why the agent proposes it (its words), or null. */
+    reason: z.string().max(4000).nullable(),
     applied: AgentChatApplied.nullable(),
   }),
 ])
@@ -792,6 +897,11 @@ export const AgentChatMessage = z.strictObject({
    * made it. Absent otherwise (and on questions).
    */
   modelFallback: z.literal(true).optional(),
+  /**
+   * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
+   * (the answers to a plan's card are not: their turn may write).
+   */
+  planOnly: z.literal(true).optional(),
   /** AGT-9: on a person's message sent while an answer streamed, how it was to reach the agent. Absent on any other. */
   delivery: z.enum(AGENT_CHAT_DELIVERIES).optional(),
   /** AGT-9: a steer the agent read in that answer's turn. Absent otherwise. */
@@ -925,6 +1035,12 @@ export const SendAgentChatMessageBody = z
     /** AGT-3: a skill of the chat's project whose instructions the turn follows (the "/" menu). */
     skillId: Id.optional(),
     /**
+     * GRN-7: **Plan first**: the question's turn reads only (its token holds `specs:read`, whatever the skill), and its
+     * answer ends with options and a question card. The answers to that card run a turn that may write. With a question
+     * only (not with answers, not a steer); 403 `feature_disabled` while `specs.agent_plan_first` is off.
+     */
+    planOnly: z.boolean().optional(),
+    /**
      * AGT-9: while an answer streams, `queue` (wait for it) or `steer` (into it; text only). Absent: 409
      * `turn_in_progress` while one streams. Nothing streaming: the question starts as usual.
      */
@@ -936,9 +1052,11 @@ export const SendAgentChatMessageBody = z
     if (body.answers !== undefined && body.attachmentIds !== undefined) ctx.addIssue({ code: 'custom', path: ['attachmentIds'], message: 'send files with a question, not with answers' })
     if (body.answers !== undefined && body.skillId !== undefined) ctx.addIssue({ code: 'custom', path: ['skillId'], message: 'choose a skill with a question, not with answers' })
     if (body.answers !== undefined && body.delivery !== undefined) ctx.addIssue({ code: 'custom', path: ['delivery'], message: 'answers go to their card, not into an answer that streams' })
+    if (body.answers !== undefined && body.planOnly === true) ctx.addIssue({ code: 'custom', path: ['planOnly'], message: 'plan with a question, not with answers' })
     if (body.delivery === 'steer') {
-      for (const key of ['context', 'references', 'attachmentIds', 'skillId'] as const) {
-        if (body[key] !== undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'a steer is text only' })
+      // GRN-7: nor Plan first (a steer goes into a turn that runs); `planOnly: false` asks for no plan, so it may come
+      for (const key of ['context', 'references', 'attachmentIds', 'skillId', 'planOnly'] as const) {
+        if (body[key] !== undefined && body[key] !== false) ctx.addIssue({ code: 'custom', path: [key], message: 'a steer is text only' })
       }
     }
   })

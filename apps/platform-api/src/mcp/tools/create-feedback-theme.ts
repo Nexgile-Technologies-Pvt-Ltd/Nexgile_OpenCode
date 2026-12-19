@@ -19,8 +19,8 @@ import { requireCodingAgentWrites } from './coding-agent-writes.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl } from './lookup.ts'
 
-/** SAG-05's services' context for a change made through MCP. */
-function feedbackEnvOf(deps: McpToolDeps, ctx: McpToolContext): FeedbackEnv {
+/** SAG-05's services' context for a change made through MCP (FB-3's feedback writes use it too). */
+export function feedbackEnvOf(deps: McpToolDeps, ctx: McpToolContext): FeedbackEnv {
   const app = deps.app
   return {
     audit: app.auditSink,

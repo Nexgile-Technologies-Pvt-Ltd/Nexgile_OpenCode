@@ -290,7 +290,8 @@ test('AC1: checkout.html is inserted and drawn on the frames origin; its scripts
   await expect.poll(() => stageHeight(editor, 'prototype')).toBe(310)
   // the height is the person's own: the document did not change
   await holds(async () => embedIds(await untilStored(team, documentId, () => true, 'the document')).length, 1, 500, 'one embed')
-  expect((await untilStored(team, documentId, () => true, 'the document'))).not.toMatch(/height|310/)
+  // (the embed line's ids left out: a random id may hold the digits 310)
+  expect((await untilStored(team, documentId, () => true, 'the document')).replace(EMBED_LINK, '[embed]')).not.toMatch(/height|310/)
   await expectNoSeriousViolations(editor)
 })
 

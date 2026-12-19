@@ -18,11 +18,12 @@ import { createCollabProvider, proposeSuggestion, suggestionsIn, yjsAdapter, typ
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
+import { changeFlag } from '../../flags/store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../server.ts'
 import { applyServerChange, ServerChangeStoredError, startCollab, type CollabService } from '../collab/index.ts'
 import { setActiveCollabService } from '../collab/service.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
-import { createSuggestion, decideSuggestion, PAUSE_WINDOW_MS, registerLockedDecisionCheck, startSuggestions, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { answeredNote, createSuggestion, decideSuggestion, PAUSE_WINDOW_MS, registerLockedDecisionCheck, startSuggestions, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { commentsEnv, createThread, deleteComment } from '../comments.ts'
 import { createProjectDoc } from '../project-docs.ts'
 
@@ -1395,5 +1396,232 @@ describe("EDT-2: the documents with pending suggestions (the review bar's Next d
       const res = await w.call(P.viewer, 'GET', pendingPath(bad))
       expect({ bad, status: res.status, code: res.body?.error?.code }).toEqual({ bad, status: 400, code: 'validation_failed' })
     }
+  })
+})
+
+describe('SYNC-4: a suggestion that answers a comment thread', () => {
+  const threadsPath = (documentId: string, orgId = A) => `/api/v1/orgs/${orgId}/documents/${documentId}/comment-threads`
+  /** A thread on `exact` by `who`, over HTTP: its id. */
+  async function threadOn(doc: Doc, exact: string, body: string, who: Person = P.commenter): Promise<string> {
+    const res = await w.call(who, 'POST', threadsPath(doc.id), { anchor: { type: 'quote', quote: { exact } }, body })
+    expect({ status: res.status, error: res.body?.error }).toEqual({ status: 201, error: undefined })
+    return res.body.id as string
+  }
+  const threadOf = async (id: string) =>
+    ((await w.t.admin`select status, resolved_by::text as "resolvedBy" from spec_comment_threads where id = ${id}`) as Array<{ status: string; resolvedBy: string | null }>)[0]
+  const commentsOf = async (id: string) =>
+    (await w.t.admin`select author_user_id::text as author, source, body from spec_comments where thread_id = ${id} order by seq`) as Array<{ author: string | null; source: string; body: string }>
+  const answering = (doc: Doc, thread: string, exact: string, text: string, who: Person = P.commenter) =>
+    create(who, doc, { kind: 'replace', anchor: { quote: { exact } }, text, note: 'Matches the code', answersThreadId: thread })
+  const refusal = (res: { status: number; body: { error?: { code: string; details?: unknown } } }) => ({ status: res.status, code: res.body?.error?.code, details: res.body?.error?.details })
+  async function setFlag(on: boolean): Promise<void> {
+    await changeFlag(
+      w.t.db,
+      'specs.suggestion_answers',
+      (before) => {
+        const { denyOrgs, enabled: _enabled, ...rest } = before ?? { enabled: true }
+        const deny = (denyOrgs ?? []).filter((id) => id !== A)
+        if (!on) deny.push(A)
+        return { ...rest, enabled: true, ...(deny.length > 0 ? { denyOrgs: deny } : {}) }
+      },
+      { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `SYNC-4 test: specs.suggestion_answers ${on ? 'on' : 'off'}` },
+    )
+    await w.deps.flags.refresh()
+  }
+
+  test('two drift comments, two suggestions: accepting one resolves its thread with a note naming the suggestion; rejecting the other leaves its thread open (AC1, AC2)', async () => {
+    const doc = await newDoc('Each client may make 60 requests a minute. A refusal says `Retry-After: 60`.')
+    const rate = await threadOn(doc, '60 requests a minute', 'The code allows 120 requests a minute now.\n\nSource: commit 1a2b3c4, src/rate-limit.ts')
+    const retry = await threadOn(doc, 'Retry-After: 60', 'The code waits 30 seconds now.\n\nSource: src/rate-limit.ts', P.editor2)
+    const first = await answering(doc, rate, '60 requests', '120 requests')
+    const second = await answering(doc, retry, 'Retry-After: 60', 'Retry-After: 30')
+    expect([first.status, second.status]).toEqual([201, 201])
+    // the record names the thread it answers, in the answer, GET and the list
+    expect(Suggestion.parse(first.body).answersThreadId).toBe(rate)
+    expect((await w.call(P.viewer, 'GET', onePath(first.body.id))).body.answersThreadId).toBe(rate)
+    expect((await w.call(P.viewer, 'GET', listPath(doc.id))).body.items.map((i: { answersThreadId: string }) => i.answersThreadId)).toEqual([rate, retry])
+    // creating it changes nothing in the thread
+    expect(await threadOf(rate)).toEqual({ status: 'open', resolvedBy: null })
+    expect(await commentsOf(rate)).toHaveLength(1)
+
+    const accepted = await decide(P.editor, first.body.id, 'accept')
+    expect(accepted.status).toBe(200)
+    expect(accepted.body).toMatchObject({ status: 'accepted', answersThreadId: rate })
+    expect(await markdownOf(doc.id)).toContain('Each client may make 120 requests a minute.')
+    expect(await threadOf(rate)).toEqual({ status: 'resolved', resolvedBy: P.editor.userId })
+    const notes = await commentsOf(rate)
+    expect(notes).toHaveLength(2)
+    expect(notes[1]).toEqual({ author: P.editor.userId, source: 'person', body: 'Resolved: the suggestion that answers this comment was accepted (replace “60 requests” with “120 requests”).' })
+    // one reply and one resolve in the activity, by the person who accepted
+    const verbs = (await w.t.admin`select verb, actor_user_id::text as actor from spec_activity where data->>'thread_id' = ${rate} order by id`) as Array<{ verb: string; actor: string }>
+    expect(verbs.filter((v) => v.verb !== 'specs.comment.thread_created')).toEqual([
+      { verb: 'specs.comment.replied', actor: P.editor.userId },
+      { verb: 'specs.comment.resolved', actor: P.editor.userId },
+    ])
+    // the comment's starter is told it was resolved, as with a resolve by hand
+    const told = await notificationsOf('specs.comment.resolved', doc.id)
+    expect(told.map((n) => ({ userId: n.userId, threadId: n.payload.threadId }))).toEqual([{ userId: P.commenter.userId, threadId: rate }])
+
+    const rejected = await decide(P.editor, second.body.id, 'reject')
+    expect(rejected.status).toBe(200)
+    expect(await threadOf(retry)).toEqual({ status: 'open', resolvedBy: null })
+    expect(await commentsOf(retry)).toHaveLength(1)
+    // a withdrawn suggestion leaves its thread open too
+    const third = await answering(doc, retry, 'Retry-After: 60', 'Retry-After: 45')
+    expect((await decide(P.commenter, third.body.id, 'withdraw')).status).toBe(200)
+    expect(await threadOf(retry)).toEqual({ status: 'open', resolvedBy: null })
+  })
+
+  test('a bulk accept resolves each thread its suggestions answer; a bulk reject resolves none', async () => {
+    const doc = await newDoc('Bulk one. Bulk two. Bulk three.')
+    const t1 = await threadOn(doc, 'one', 'Drift one.\n\nSource: a.ts')
+    const t2 = await threadOn(doc, 'two', 'Drift two.\n\nSource: b.ts', P.editor2)
+    const t3 = await threadOn(doc, 'three', 'Drift three.\n\nSource: c.ts', P.owner)
+    const s1 = await answering(doc, t1, 'one', 'uno')
+    const s2 = await answering(doc, t2, 'two', 'dos')
+    const s3 = await answering(doc, t3, 'three', 'tres')
+    const accepted = await bulk(P.owner, doc, { decision: 'accept', ids: [s1.body.id, s2.body.id] })
+    expect(accepted.status).toBe(200)
+    expect(accepted.body.decided.map((s: { answersThreadId: string }) => s.answersThreadId).sort()).toEqual([t1, t2].sort())
+    expect({ t1: await threadOf(t1), t2: await threadOf(t2), t3: await threadOf(t3) }).toEqual({
+      t1: { status: 'resolved', resolvedBy: P.owner.userId },
+      t2: { status: 'resolved', resolvedBy: P.owner.userId },
+      t3: { status: 'open', resolvedBy: null },
+    })
+    expect((await commentsOf(t2))[1]?.body).toBe('Resolved: the suggestion that answers this comment was accepted (replace “two” with “dos”).')
+    expect((await bulk(P.owner, doc, { decision: 'reject', ids: [s3.body.id] })).status).toBe(200)
+    expect(await threadOf(t3)).toEqual({ status: 'open', resolvedBy: null })
+    expect(await commentsOf(t3)).toHaveLength(1)
+  })
+
+  test('the thread must be an open thread of the same document: another document, a resolved thread, an unknown id, another organisation, not an id: 400 and nothing written', async () => {
+    const doc = await newDoc('Only open threads here.')
+    const other = await newDoc('Another document.')
+    const elsewhere = await threadOn(other, 'Another', 'On the other document.')
+    const done = await threadOn(doc, 'open', 'Resolved already.')
+    expect((await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/comment-threads/${done}/resolve`, {})).status).toBe(200)
+    // a thread of the other organisation, on its own project's document
+    const B = c.orgB.id
+    const bOwner = { userId: P.outsider.userId, source: 'person' as const }
+    const bDoc = await w.t.db.withOrg(
+      B,
+      async (tx) => {
+        const project = await createProject(tx, sctx, bOwner, { name: 'Other org drift', key: 'SUGD', description: 'SYNC-4', visibility: 'private' })
+        const made = await createSpec(tx, sctx, bOwner, project.id, { name: 'B spec', type: 'feature', description: 'SYNC-4', markdown: { design: '# Design\n\nTheirs only.\n' } })
+        return (made.documents.find((x) => x.kind === 'design') ?? made.documents[0]!).id
+      },
+      { userId: P.outsider.userId },
+    )
+    const theirs = await w.call(P.outsider, 'POST', threadsPath(bDoc, B), { anchor: { type: 'quote', quote: { exact: 'Theirs' } }, body: 'Not yours.' })
+    expect(theirs.status).toBe(201)
+    const cases: Array<[string, string, string]> = [
+      ['another document', elsewhere, 'is not a comment thread of this document'],
+      ['a resolved thread', done, 'is a resolved thread: only an open thread can be answered'],
+      ['an unknown id', Bun.randomUUIDv7(), 'is not a comment thread of this document'],
+      ['another organisation', theirs.body.id, 'is not a comment thread of this document'],
+    ]
+    for (const [what, thread, message] of cases) {
+      const res = await answering(doc, thread, 'Only', 'Just')
+      expect({ what, ...refusal(res) }).toEqual({ what, status: 400, code: 'validation_failed', details: [{ path: 'body.answersThreadId', message }] })
+    }
+    const notId = await answering(doc, 'not-an-id', 'Only', 'Just')
+    expect({ status: notId.status, code: notId.body.error.code }).toEqual({ status: 400, code: 'validation_failed' })
+    expect(JSON.stringify(notId.body.error.details)).toContain('answersThreadId')
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${doc.id}`)).toBe(0)
+    // the other organisation's thread is as it was
+    expect(await threadOf(theirs.body.id)).toEqual({ status: 'open', resolvedBy: null })
+  })
+
+  test('who may: a Viewer 403 and someone of another organisation 404 with a thread id; a Commenter may suggest it but not accept it', async () => {
+    const doc = await newDoc('Roles decide this.')
+    const thread = await threadOn(doc, 'Roles', 'Drift.\n\nSource: roles.ts')
+    expect(refusal(await answering(doc, thread, 'Roles', 'People', P.viewer))).toMatchObject({ status: 403, code: 'forbidden' })
+    expect((await answering(doc, thread, 'Roles', 'People', P.outsider)).status).toBe(404)
+    expect((await w.call(null, 'POST', listPath(doc.id), { kind: 'replace', anchor: { quote: { exact: 'Roles' } }, text: 'People', answersThreadId: thread })).status).toBe(401)
+    const mine = await answering(doc, thread, 'Roles', 'People')
+    expect(mine.status).toBe(201)
+    expect(refusal(await decide(P.commenter, mine.body.id, 'accept'))).toMatchObject({ status: 403, code: 'forbidden' })
+    expect(refusal(await decide(P.viewer, mine.body.id, 'accept'))).toMatchObject({ status: 403, code: 'forbidden' })
+    expect(await threadOf(thread)).toEqual({ status: 'open', resolvedBy: null })
+    // an Editor, who is neither the thread's author nor a moderator of comments, resolves it by accepting
+    expect((await decide(P.editor2, mine.body.id, 'accept')).status).toBe(200)
+    expect(await threadOf(thread)).toEqual({ status: 'resolved', resolvedBy: P.editor2.userId })
+  })
+
+  test('a thread resolved by hand meanwhile, or by another suggestion, keeps its resolver and gets no second note; two accepts at once write one note', async () => {
+    const doc = await newDoc('First drift. Second drift. Third drift.')
+    const byHand = await threadOn(doc, 'First', 'Drift.\n\nSource: one.ts')
+    const s = await answering(doc, byHand, 'First', 'Initial')
+    expect((await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/comment-threads/${byHand}/resolve`, {})).status).toBe(200)
+    expect((await decide(P.editor, s.body.id, 'accept')).status).toBe(200)
+    expect(await threadOf(byHand)).toEqual({ status: 'resolved', resolvedBy: P.commenter.userId })
+    expect(await commentsOf(byHand)).toHaveLength(1)
+    // two suggestions for one thread: the first accepted resolves it; the second accepted adds nothing
+    const shared = await threadOn(doc, 'Second', 'Drift.\n\nSource: two.ts')
+    const a = await answering(doc, shared, 'Second', 'Next')
+    const b = await answering(doc, shared, 'drift. Third', 'drift! Third')
+    expect((await decide(P.editor, a.body.id, 'accept')).status).toBe(200)
+    expect((await decide(P.owner, b.body.id, 'accept')).status).toBe(200)
+    expect(await threadOf(shared)).toEqual({ status: 'resolved', resolvedBy: P.editor.userId })
+    expect(await commentsOf(shared)).toHaveLength(2)
+    // two people accepting the same suggestion at once: one 200, one 409, one note
+    const race = await threadOn(doc, 'Third', 'Drift.\n\nSource: three.ts')
+    const r = await answering(doc, race, 'Third', 'Last')
+    const both = await Promise.all([decide(P.editor, r.body.id, 'accept'), decide(P.owner, r.body.id, 'accept')])
+    expect(both.map((x) => x.status).sort()).toEqual([200, 409])
+    expect(await threadOf(race)).toMatchObject({ status: 'resolved' })
+    expect(await commentsOf(race)).toHaveLength(2)
+  })
+
+  test('a thread deleted meanwhile leaves the suggestion with no thread; accepting it then works and writes no comment', async () => {
+    const doc = await newDoc('Deleted thread here.')
+    const thread = await threadOn(doc, 'Deleted', 'Drift.\n\nSource: gone.ts')
+    const s = await answering(doc, thread, 'Deleted', 'Removed')
+    await w.t.admin`delete from spec_comment_threads where id = ${thread}`
+    expect((await w.call(P.viewer, 'GET', onePath(s.body.id))).body.answersThreadId).toBeNull()
+    const accepted = await decide(P.editor, s.body.id, 'accept')
+    expect(accepted.status).toBe(200)
+    expect(accepted.body).toMatchObject({ status: 'accepted', answersThreadId: null })
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_comments where thread_id = ${thread}`)).toBe(0)
+  })
+
+  test('the kill switch: off, a thread id is refused 403 feature_disabled and a plain suggestion is not; one made before is accepted without resolving its thread', async () => {
+    const doc = await newDoc('Kill switch one. Kill switch two.')
+    const thread = await threadOn(doc, 'one', 'Drift.\n\nSource: ks.ts')
+    const before = await answering(doc, thread, 'one', 'uno')
+    expect(before.status).toBe(201)
+    await setFlag(false)
+    try {
+      const refused = await answering(doc, thread, 'two', 'dos')
+      expect(refusal(refused)).toEqual({ status: 403, code: 'feature_disabled', details: { flag: 'specs.suggestion_answers' } })
+      expect((await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'two' } }, text: 'dos' })).status).toBe(201)
+      expect((await decide(P.editor, before.body.id, 'accept')).status).toBe(200)
+      expect(await threadOf(thread)).toEqual({ status: 'open', resolvedBy: null })
+      expect(await commentsOf(thread)).toHaveLength(1)
+    } finally {
+      await setFlag(true)
+    }
+    // on again: a new answer to the still open thread resolves it when accepted
+    const after = await answering(doc, thread, 'switch uno', 'switch eins')
+    expect(after.status).toBe(201)
+    expect((await decide(P.editor, after.body.id, 'accept')).status).toBe(200)
+    expect(await threadOf(thread)).toEqual({ status: 'resolved', resolvedBy: P.editor.userId })
+  })
+
+  test('long texts in other scripts and emoji: the note quotes each text whitespace-collapsed and cut at 120 characters', async () => {
+    const long = `${'日本語の説明 👩‍👩‍👧 '.repeat(20)}end`
+    const doc = await newDoc('Short שלום text.')
+    const thread = await threadOn(doc, 'שלום', 'Drift in another script.\n\nSource: i18n.ts')
+    const s = await answering(doc, thread, 'שלום', long)
+    expect((await decide(P.editor, s.body.id, 'accept')).status).toBe(200)
+    const note = (await commentsOf(thread))[1]!.body
+    expect(note).toBe(answeredNote({ kind: 'replace', beforeText: 'שלום', afterText: long }))
+    expect(note.startsWith('Resolved: the suggestion that answers this comment was accepted (replace “שלום” with “日本語の説明 👩‍👩‍👧')).toBe(true)
+    expect(note.endsWith('…”).')).toBe(true)
+    // the note is a comment people see in the thread, over HTTP
+    const listed = await w.call(P.viewer, 'GET', `${threadsPath(doc.id)}?status=resolved`)
+    expect(listed.status).toBe(200)
+    const shown = (listed.body.items as Array<{ id: string; comments: Array<{ body: string }> }>).find((t) => t.id === thread)
+    expect(shown?.comments.map((c) => c.body)).toEqual(['Drift in another script.\n\nSource: i18n.ts', note])
   })
 })

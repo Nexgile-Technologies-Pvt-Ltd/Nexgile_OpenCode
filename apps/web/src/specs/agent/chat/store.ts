@@ -49,6 +49,10 @@
  *   (`AGENT_CHAT_LIMITS.queuedPerChat`). When the answer ends and one waited, the chat is read again (the platform
  *   started the next turn as the answer ended), and every 5 s for a minute while one still waits and nothing streams.
  *   `removeQueued(messageId)` takes back one that waits, or one that could not start; its files go back to the box.
+ * - GRN-7: `setPlanFirst(on)` is the box's **Plan first** switch: while it is on (and `planOn`, the kill switch), each
+ *   question is sent with `planOnly` (queued ones too; never a steer, never the answers to a card). It is remembered per
+ *   chat: as set on this page, otherwise as the chat's last question was sent (so it survives a reload). A new chat
+ *   starts with it off; set before the first question, it goes with the chat that question starts.
  */
 import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { hashInWorker } from '../../../host/files/hash'
@@ -157,6 +161,8 @@ export interface ChatState {
   loadingMore?: boolean
   /** AGT-7: the model a new chat starts with (null or absent: the organisation's default); an open chat has its own. */
   model?: AgentChatModelChoice | null
+  /** GRN-7: the **Plan first** switch of the open chat (or of the new chat); absent: off. */
+  planFirst?: boolean
 }
 
 /** AGT-5: `download` saves the chat as Markdown (absent: Download is not offered). */
@@ -175,6 +181,8 @@ export interface ChatStoreOptions {
   filesOn?: () => boolean
   /** AGT-7: a model may be chosen (the kill switch's answer; absent: yes): a new chat starts with the one chosen. */
   modelsOn?: () => boolean
+  /** GRN-7: Plan first may be used (the kill switch's answer; absent: yes): a question is sent with `planOnly` only then. */
+  planOn?: () => boolean
   /** AGT-4.3: the upload's steps (tests). */
   hash?: (file: UploadFile) => Promise<string>
   put?: (url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => Promise<void>
@@ -196,6 +204,8 @@ export interface ChatStore {
   chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
   /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
   send(opts?: SendOptions, delivery?: AgentChatDelivery): Promise<boolean>
+  /** GRN-7: the **Plan first** switch of the open chat (or of the new chat). */
+  setPlanFirst(on: boolean): void
   /** AGT-9: takes back a message that waits for the answer, or one that could not start; false when refused. */
   removeQueued(messageId: string): Promise<boolean>
   /** GRN-2: the answers to the open Questions card, or its skip. */
@@ -264,6 +274,15 @@ export function streamingAnswer(messages: readonly AgentChatMessage[]): AgentCha
 /** AGT-9: the open chat's messages that wait for the answer, oldest first. */
 export function waitingMessages(messages: readonly AgentChatMessage[]): AgentChatMessage[] {
   return messages.filter((m) => m.role === 'person' && m.status === 'queued')
+}
+
+/**
+ * GRN-7: whether a chat's last question was sent with Plan first (the answers to a card and a steer are not questions):
+ * the switch as a chat opened again shows it.
+ */
+export function lastQuestionPlanned(messages: readonly AgentChatMessage[]): boolean {
+  const question = [...messages].reverse().find((m) => m.role === 'person' && !m.answers && m.delivery !== 'steer')
+  return question?.planOnly === true
 }
 
 /** AGT-9: a steer carries text only: nothing else may be in the box (chips, files, a skill). */
@@ -342,6 +361,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     nextCursor: null,
     loadingMore: false,
     model: null,
+    planFirst: false,
   }
   const hash = o.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = o.put ?? ((url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => xhrPut(url, headers, file, options))
@@ -369,6 +389,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   let listGen = 0
   let readSeq = 0
   const readAt = new Map<string, number>()
+  // GRN-7: the Plan first switch as set on this page, per chat; and the new chat's, until its first question starts it
+  const planByChat = new Map<string, boolean>()
+  let newChatPlan = false
+  const planFirstOf = (chatId: string, messages: readonly AgentChatMessage[]) => planByChat.get(chatId) ?? lastQuestionPlanned(messages)
 
   // TST-2: the person's tests rights, read once (the test case list's `allowed`). Without `tests.write` the card says
   // who can create the cases; a failed read (the Tests module switched off, the network) leaves Create drafts hidden
@@ -683,7 +707,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         const made = await o.client.call('specs.agentChats.create', { params: scope, body: { ...(startOn ? { context: startOn } : {}), ...(model ? { model } : {}) } }, { idempotencyKey: newKey() })
         if (stopped) return null
         generation++
-        set({ chatId: made.chat.id, current: made.chat, messages: [], files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)] })
+        // GRN-7: the switch set before the first question goes with the chat it starts; the next new chat starts off
+        planByChat.set(made.chat.id, newChatPlan)
+        newChatPlan = false
+        set({ chatId: made.chat.id, current: made.chat, messages: [], files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)], planFirst: planByChat.get(made.chat.id) ?? false })
         return made.chat.id
       } finally {
         creating = null
@@ -781,16 +808,22 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     lastEventId = null
     delay = RECONNECT_MS
     if (chatId === null) {
-      set({ chatId: null, current: null, messages: [], opening: false, problem: null, files: [], notices: [] })
+      set({ chatId: null, current: null, messages: [], opening: false, problem: null, files: [], notices: [], planFirst: newChatPlan })
       return
     }
     const listed = state.chats?.find((c) => c.id === chatId) ?? (state.current?.id === chatId ? state.current : null)
-    set({ chatId, current: listed, opening: state.chatId !== chatId || state.messages.length === 0, problem: null, ...(state.chatId !== chatId ? { messages: [], files: filesOf(chatId), notices: [] } : {}) })
+    set({
+      chatId,
+      current: listed,
+      opening: state.chatId !== chatId || state.messages.length === 0,
+      problem: null,
+      ...(state.chatId !== chatId ? { messages: [], files: filesOf(chatId), notices: [], planFirst: planByChat.get(chatId) ?? false } : {}),
+    })
     void loadFiles(chatId)
     try {
       const detail = await o.client.call('specs.agentChats.get', { params: { orgId: o.orgId, chatId } })
       if (stopped || gen !== generation) return
-      set({ messages: detail.messages, opening: false, current: detail.chat })
+      set({ messages: detail.messages, opening: false, current: detail.chat, planFirst: planFirstOf(chatId, detail.messages) })
       touchChat(detail.chat)
       // AGT-5: opened on screen: its answers are read
       if (detail.chat.unread && viewing()) void markRead(chatId)
@@ -842,6 +875,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ skill, problem: null })
     },
 
+    setPlanFirst(on) {
+      if (state.chatId) planByChat.set(state.chatId, on)
+      else newChatPlan = on
+      set({ planFirst: on })
+    },
+
     async send(opts = {}, delivery) {
       const text = state.draft
       // AGT-9: while an answer streams, a question waits for it or goes into it, at most 3 waiting
@@ -856,6 +895,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       let chatId = state.chatId
       const refs = state.references
       const skill = state.skill
+      // GRN-7: Plan first goes with a question (queued too) while the switch and its kill switch are on; never a steer
+      const planOnly = !steer && state.planFirst === true && o.planOn?.() !== false
       try {
         chatId = await ensureChat(opts)
         if (stopped || !chatId) return false
@@ -869,6 +910,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
               ...(ready.length > 0 ? { attachmentIds: ready.map((f) => f.attachmentId!) } : {}),
               ...(skill ? { skillId: skill.id } : {}),
               ...(streaming && delivery ? { delivery } : {}),
+              ...(planOnly ? { planOnly: true } : {}),
             }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
@@ -1208,6 +1250,8 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       filesOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_attachments'),
       // AGT-7: a new chat starts with the model chosen while choosing one is on
       modelsOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_models'),
+      // GRN-7: a question is Plan first only while the kill switch is on
+      planOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_plan_first'),
     })
     stores.set(key, store)
     void store.load()

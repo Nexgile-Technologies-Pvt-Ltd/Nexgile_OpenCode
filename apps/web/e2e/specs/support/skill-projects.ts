@@ -6,9 +6,11 @@
  *
  * - the project (its name, key and description), the person who asks added as its Editor;
  * - a brownfield project's repository: the fake GitHub App installed on the test organisation with its own copy of the
- *   fixture's repository (`hello-world`), connected to the project;
+ *   fixture's repository (`hello-world`), with the fixture's `repository/` files pushed on top (SYNC-4), connected to
+ *   the project;
  * - its product and steering documents (GRN-1.2: the starter set from its route, for a fixture made with it), and each
  *   spec with its documents, written with `seedDocument`;
+ * - GRN-5.1: its feature documents, each moved under its parent as `features/tree.json` says (parents first);
  * - the comments on the specs' documents (GRN-3.1), each a thread the team's owner starts on its passage, with its
  *   replies and resolved when the fixture's is (KB-4);
  * - its knowledge notes, waited for until they are indexed (Ready), so `search_knowledge` finds them;
@@ -18,7 +20,10 @@
  */
 import { loadSkillFixture, type SkillFixture } from '../../../../platform-api/test/skill-harness/fixtures.ts'
 import type { FakeGithubHelpers } from '../../support/fixtures.ts'
+import { literal, systemSql } from './chat-turns.ts'
 import { seedDocument } from './spec-editor.ts'
+import type { SpecsRole } from '@nexgile/platform-client'
+import type { SkillRunThread } from '@nexgile/spec-model/skills/rubric-checks'
 import { addProjectMember, clientOf, createProject, createSpec, expect, type SpecsTeam } from './specs-fixtures.ts'
 
 export interface BuiltSkillProject {
@@ -32,10 +37,15 @@ export interface BuiltSkillProject {
   noteIds: Record<string, string>
   /** The project's skills by name (the built-in copies). */
   skills: Record<string, { id: string; source: string | null }>
+  /** SYNC-4: the threads made from the fixture's comments, with the stack's ids (a run's `threads`). */
+  threads: SkillRunThread[]
 }
 
-/** Builds the fixture `folder` in the team's organisation, with `editor` (a member of the team) as an Editor. */
-export async function buildSkillProject(team: SpecsTeam, folder: string, options: { editor: string; fakeGithub: FakeGithubHelpers }): Promise<BuiltSkillProject> {
+/**
+ * Builds the fixture `folder` in the team's organisation, with `editor` (a member of the team) as an Editor of the
+ * project, or with `role` (GRN-5.1: an Admin, who may delete a feature).
+ */
+export async function buildSkillProject(team: SpecsTeam, folder: string, options: { editor: string; fakeGithub: FakeGithubHelpers; role?: SpecsRole }): Promise<BuiltSkillProject> {
   const fixture = loadSkillFixture(folder)
   const client = clientOf(team)
   let repository: { id: string; fullName: string } | null = null
@@ -44,10 +54,12 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     const installed = await options.fakeGithub.installApp(team.org, { repositories: [name] })
     repository = installed.repositories.find((r) => r.fullName.endsWith(`/${name}`)) ?? null
     expect(repository, `the fake GitHub installed ${name}`).not.toBeNull()
+    // SYNC-4: the fixture's own files (`repository/`) on top, in one commit, before the project's workspace clones it
+    if (Object.keys(fixture.repositoryOverlay).length > 0) await options.fakeGithub.pushCommit(repository!.fullName, fixture.repositoryOverlay, 'The fixture project\'s files')
   }
   const project = await createProject(team, { name: fixture.name, key: fixture.key, description: fixture.description, visibility: 'organisation' })
   const params = { orgId: team.orgId, projectId: project.id }
-  await addProjectMember(team, project.id, options.editor, 'editor')
+  await addProjectMember(team, project.id, options.editor, options.role ?? 'editor')
   if (repository) await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repository.id } })
 
   const documentIds: Record<string, string> = {}
@@ -63,12 +75,22 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     if (starter) {
       await seedDocument(team, starter, d.markdown)
       documentIds[d.id] = starter
-    } else if ((d.kind === 'product' || d.kind === 'steering') && d.name) {
+    } else if ((d.kind === 'product' || d.kind === 'steering' || d.kind === 'feature') && d.name) {
       const made = await client.call('specs.projectDocs.create', { params, body: { kind: d.kind, name: d.name, title: d.title } })
       await seedDocument(team, made.id, d.markdown)
       documentIds[d.id] = made.id
     }
   }
+  // GRN-5.1: the feature tree, parents first (a feature is made last at the top, so each move puts it last under its parent)
+  const placed = new Set<string>()
+  const place = async (d: (typeof fixture.documents)[number]): Promise<void> => {
+    if (!d.parentId || placed.has(d.id)) return
+    const parent = fixture.documents.find((x) => x.id === d.parentId)!
+    await place(parent)
+    await client.call('specs.features.move', { params: { orgId: team.orgId, documentId: documentIds[d.id]! }, body: { parentId: documentIds[parent.id]! } })
+    placed.add(d.id)
+  }
+  for (const d of fixture.documents.filter((x) => x.kind === 'feature')) await place(d)
   const specs = new Map(fixture.documents.filter((d) => d.spec).map((d) => [d.spec!.slug, d.spec!]))
   for (const spec of specs.values()) {
     const made = await createSpec(team, project.id, { name: spec.title, type: spec.type })
@@ -79,6 +101,7 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
       documentIds[d.id] = stored!.id
     }
   }
+  const threads: SkillRunThread[] = []
   for (const c of fixture.comments) {
     const documentId = documentIds[c.documentId]
     expect(documentId, 'the comment is on a document of the fixture').toBeTruthy()
@@ -87,6 +110,7 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     // KB-4: its replies, then resolved when the fixture's thread is (the dates are the stack's own)
     for (const r of c.replies) await client.call('specs.comments.reply', { params: { orgId: team.orgId, threadId: thread.id }, body: { body: r.body } })
     if (c.status === 'resolved') await client.call('specs.comments.resolve', { params: { orgId: team.orgId, threadId: thread.id } })
+    threads.push({ id: thread.id, documentId: documentId!, quote: c.quote, body: c.body, status: c.status })
   }
   const noteIds: Record<string, string> = {}
   for (const note of fixture.knowledge) {
@@ -104,5 +128,24 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
   }
   const listed = (await client.call('specs.skills.list', { params })).items
   const skills = Object.fromEntries(listed.map((s) => [s.name, { id: s.id, source: s.source }]))
-  return { fixture, projectId: project.id, key: project.key, repository: repository?.fullName ?? null, documentIds, noteIds, skills }
+  return { fixture, projectId: project.id, key: project.key, repository: repository?.fullName ?? null, documentIds, noteIds, skills, threads }
+}
+
+/**
+ * BRN-1.3: waits until the project's agent workspace (made by the project's first question to the agent) has indexed
+ * every connected repository. The workspace is read with the stack's own login (the API does not name a project's).
+ */
+export async function untilIndexed(team: SpecsTeam, projectId: string, timeout = 300_000): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const out = JSON.parse((await systemSql([`select agent_workspace_id as id from spec_projects where id = ${literal(projectId)}`])).trim().split('\n').at(-1)!) as Array<Array<{ id: string | null }>>
+        const workspaceId = out[0]?.[0]?.id
+        if (!workspaceId) return 'no agent workspace yet'
+        const index = await clientOf(team).call('workspaces.codeIndex.get', { params: { orgId: team.orgId, workspaceId } })
+        return index.repositories.length > 0 && index.repositories.every((r) => r.state === 'ready') ? 'ready' : index.repositories.map((r) => `${r.fullName}: ${r.state}`).join(', ') || 'no repository'
+      },
+      { message: "the project's agent workspace indexed its repositories", timeout, intervals: [3_000] },
+    )
+    .toBe('ready')
 }

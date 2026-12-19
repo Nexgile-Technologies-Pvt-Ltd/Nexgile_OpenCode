@@ -1,7 +1,8 @@
 /**
  * The feedback tables (SAG-05 step 1): numbers, items, themes, links and the form, read and written inside the
  * caller's `withOrg` transaction. Answers are built here too (`itemJson`, `themeJson`, `linkJson`). FB-1 adds quotes:
- * words of an item quoted in a theme (`feedback_quotes`, `quoteJson`).
+ * words of an item quoted in a theme (`feedback_quotes`, `quoteJson`). FB-2 adds a theme's type, priority, feature,
+ * assignee, labels (`feedback_theme_labels`) and brief, the themes list's filters by each and its sorts by each.
  *
  * Numbers: `FB-<n>` and `THM-<n>` come from `feedback_counters` with an upsert that returns the previous value in the
  * insert's transaction; the counter row is locked until the transaction ends, so concurrent inserts of a project
@@ -29,9 +30,17 @@ import {
   type FeedbackSubmitter,
   type FeedbackSummary,
   type Theme,
+  type ThemeAssignee,
   type ThemeCounts,
+  type ThemeFeature,
+  type ThemesQuery,
   type ThemeSort,
   type ThemeStatus,
+  type ThemeType,
+  type WorkItemLabel,
+  type WorkItemPriority,
+  WORK_ITEM_PRIORITIES,
+  THEME_TYPES,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { attachmentsOfItem } from './attachment-store.ts'
@@ -76,10 +85,18 @@ export interface ThemeRow {
   title: string
   description: string | null
   status: ThemeStatus
+  /** FB-2's fields. */
+  type: ThemeType | null
+  priority: WorkItemPriority
+  featureId: string | null
+  assigneeId: string | null
+  brief: string | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
 }
+
+
 
 export interface LinkRow {
   id: string
@@ -298,37 +315,129 @@ export async function submitterJson(tx: OrgTx, s: StoredSubmitter, canTriage: bo
 
 export async function insertTheme(tx: OrgTx, input: { projectId: string; title: string; description: string | null; createdBy: string | null; now: Date }): Promise<ThemeRow> {
   const number = await takeNumber(tx, input.projectId, 'theme')
-  const rows = await tx.named('feedback.theme_insert')<ThemeRow>`
+  const rows = await tx.named('feedback.theme_insert')<{ id: string }>`
     insert into feedback_themes (id, org_id, project_id, number, title, description, created_by, created_at, updated_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.projectId}, ${number}, ${input.title}, ${input.description}, ${input.createdBy}, ${input.now}, ${input.now})
-    returning id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
-      created_at as "createdAt", updated_at as "updatedAt"`
-  return rows[0]!
+    returning id`
+  return (await readTheme(tx, rows[0]!.id)) as ThemeRow
 }
 
 export async function readTheme(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<ThemeRow | null> {
   if (!UUID.test(id)) return null
   const rows = opts.forUpdate
     ? await tx.named('feedback.theme_lock')<ThemeRow>`
-        select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
-          created_at as "createdAt", updated_at as "updatedAt"
-        from feedback_themes where org_id = ${tx.orgId} and id = ${id} for update`
+        select id, org_id as "orgId", project_id as "projectId", number, title, description, status, type, priority,
+      feature_id as "featureId", assignee_id as "assigneeId", brief, created_by as "createdBy", created_at as "createdAt",
+      updated_at as "updatedAt" from feedback_themes where org_id = ${tx.orgId} and id = ${id} for update`
     : await tx.named('feedback.theme')<ThemeRow>`
-        select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
-          created_at as "createdAt", updated_at as "updatedAt"
-        from feedback_themes where org_id = ${tx.orgId} and id = ${id}`
+        select id, org_id as "orgId", project_id as "projectId", number, title, description, status, type, priority,
+      feature_id as "featureId", assignee_id as "assigneeId", brief, created_by as "createdBy", created_at as "createdAt",
+      updated_at as "updatedAt" from feedback_themes where org_id = ${tx.orgId} and id = ${id}`
   return rows[0] ?? null
 }
 
-export async function writeTheme(tx: OrgTx, id: string, next: { title: string; description: string | null; status: ThemeStatus }, now: Date): Promise<ThemeRow> {
+/** What a theme change writes: every field of the row a person may change (FB-2 adds type to brief). */
+export interface ThemeFields {
+  title: string
+  description: string | null
+  status: ThemeStatus
+  type: ThemeType | null
+  priority: WorkItemPriority
+  featureId: string | null
+  assigneeId: string | null
+  brief: string | null
+}
+
+export async function writeTheme(tx: OrgTx, id: string, next: ThemeFields, now: Date): Promise<ThemeRow> {
   const rows = await tx.named('feedback.theme_update')<ThemeRow>`
     update feedback_themes set title = ${next.title}, description = ${next.description}, status = ${next.status},
+      type = ${next.type}, priority = ${next.priority}, feature_id = ${next.featureId}::uuid, assignee_id = ${next.assigneeId}::uuid, brief = ${next.brief},
       updated_at = greatest(${now}::timestamptz, date_trunc('milliseconds', updated_at) + interval '1 millisecond')
     where org_id = ${tx.orgId} and id = ${id}
-    returning id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
-      created_at as "createdAt", updated_at as "updatedAt"`
+    returning id, org_id as "orgId", project_id as "projectId", number, title, description, status, type, priority,
+      feature_id as "featureId", assignee_id as "assigneeId", brief, created_by as "createdBy", created_at as "createdAt",
+      updated_at as "updatedAt"`
   if (!rows[0]) throw new ApiError('not_found')
   return rows[0]
+}
+
+/** FB-2: replace a theme's labels with these (the project's label ids, from `labelIds`). */
+export async function setThemeLabels(tx: OrgTx, themeId: string, labelIds: readonly string[]): Promise<void> {
+  await tx.named('feedback.theme_labels_clear')`delete from feedback_theme_labels where org_id = ${tx.orgId} and theme_id = ${themeId}`
+  if (labelIds.length > 0) {
+    await tx.named('feedback.theme_labels_set')`
+      insert into feedback_theme_labels (org_id, theme_id, label_id) select ${tx.orgId}, ${themeId}, unnest(${uuidArray(labelIds)}::uuid[]) on conflict do nothing`
+  }
+}
+
+/** FB-2: what a theme's answer shows of its feature, assignee and labels. */
+export interface ThemeExtras {
+  feature: ThemeFeature | null
+  assignee: ThemeAssignee | null
+  labels: WorkItemLabel[]
+}
+
+const NO_EXTRAS: ThemeExtras = { feature: null, assignee: null, labels: [] }
+
+/**
+ * Each theme's feature (only a live feature document: one in the trash shows as none), assignee (with their name and
+ * whether they left the organisation) and labels (by name), in three reads.
+ */
+export async function themeExtras(tx: OrgTx, rows: readonly ThemeRow[]): Promise<Map<string, ThemeExtras>> {
+  const out = new Map<string, ThemeExtras>(rows.map((r) => [r.id, { feature: null, assignee: null, labels: [] }]))
+  if (rows.length === 0) return out
+  const featureIds = [...new Set(rows.map((r) => r.featureId).filter((id): id is string => id !== null))]
+  const userIds = [...new Set(rows.map((r) => r.assigneeId).filter((id): id is string => id !== null))]
+  const features = new Map<string, ThemeFeature>()
+  if (featureIds.length > 0) {
+    const found = await tx.named('feedback.theme_features')<{ id: string; name: string | null; title: string }>`
+      select id, name, title from spec_documents
+      where org_id = ${tx.orgId} and id = any(${uuidArray(featureIds)}::uuid[]) and kind = 'feature' and deleted_at is null`
+    for (const f of found) features.set(f.id, { id: f.id, name: f.name ?? '', title: f.title })
+  }
+  const people = new Map<string, { name: string | null; former: boolean }>()
+  if (userIds.length > 0) {
+    const found = await tx.named('feedback.theme_assignees')<{ id: string; name: string | null; former: boolean }>`
+      select u.id, u.display_name as name,
+        not exists (select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = u.id) as former
+      from users u where u.id = any(${uuidArray(userIds)}::uuid[])`
+    for (const p of found) people.set(p.id, { name: p.name ? p.name.slice(0, 200) : null, former: p.former })
+  }
+  const labels = await tx.named('feedback.theme_labels')<{ themeId: string; id: string; name: string; colour: string }>`
+    select tl.theme_id as "themeId", l.id, l.name, l.colour
+    from feedback_theme_labels tl join work_item_labels l on l.org_id = tl.org_id and l.id = tl.label_id
+    where tl.org_id = ${tx.orgId} and tl.theme_id = any(${uuidArray(rows.map((r) => r.id))}::uuid[])
+    order by lower(l.name), l.id`
+  for (const r of rows) {
+    const e = out.get(r.id)!
+    e.feature = r.featureId ? (features.get(r.featureId) ?? null) : null
+    const person = r.assigneeId ? people.get(r.assigneeId) : undefined
+    e.assignee = r.assigneeId ? { userId: r.assigneeId, name: person?.name ?? null, former: person ? person.former : true } : null
+  }
+  for (const l of labels) out.get(l.themeId)?.labels.push({ id: l.id, name: l.name, colour: l.colour })
+  return out
+}
+
+/** FB-2: the first `chars` characters of each theme's brief, and whether it has more (MCP's `list_feedback_themes`). */
+export async function themeBriefs(tx: OrgTx, themeIds: readonly string[], chars: number): Promise<Map<string, { text: string; truncated: boolean }>> {
+  const out = new Map<string, { text: string; truncated: boolean }>()
+  if (themeIds.length === 0) return out
+  const rows = await tx.named('feedback.theme_briefs')<{ id: string; text: string; truncated: boolean }>`
+    select id, left(brief, ${chars}) as text, char_length(brief) > ${chars} as truncated
+    from feedback_themes where org_id = ${tx.orgId} and id = any(${uuidArray(themeIds)}::uuid[]) and brief is not null`
+  for (const r of rows) out.set(r.id, { text: r.text, truncated: r.truncated })
+  return out
+}
+
+/** FB-2: every label the project's themes have, by name (the themes list's Label filter offers these). */
+export async function themeLabelsOfProject(tx: OrgTx, projectId: string): Promise<WorkItemLabel[]> {
+  return await tx.named('feedback.project_theme_labels')<WorkItemLabel>`
+    select distinct l.id, l.name, l.colour, lower(l.name) as lname
+    from feedback_theme_labels tl
+    join feedback_themes t on t.org_id = tl.org_id and t.id = tl.theme_id and t.project_id = ${projectId}
+    join work_item_labels l on l.org_id = tl.org_id and l.id = tl.label_id
+    where tl.org_id = ${tx.orgId}
+    order by lname, l.id`.then((rows) => rows.map((r) => ({ id: r.id, name: r.name, colour: r.colour })))
 }
 
 const emptyCounts = (): ThemeCounts => ({ total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 })
@@ -350,7 +459,7 @@ export async function themeCounts(tx: OrgTx, themeIds: readonly string[]): Promi
   return out
 }
 
-export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0): Theme {
+export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0, extras: ThemeExtras = NO_EXTRAS): Theme {
   return {
     id: t.id,
     key: themeKey(t.number),
@@ -359,6 +468,12 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0): The
     title: t.title,
     description: t.description,
     status: t.status,
+    type: t.type,
+    priority: t.priority,
+    feature: extras.feature,
+    assignee: extras.assignee,
+    labels: extras.labels,
+    hasBrief: t.brief !== null,
     counts,
     quoteCount,
     createdAt: iso(t.createdAt),
@@ -366,25 +481,72 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0): The
   }
 }
 
+/** The themes list's filters (`ThemesQuery` without `sort`), with `assignee: 'me'` already made the person's id. */
+export type ThemeFilters = Omit<ThemesQuery, 'sort' | 'assignee'> & { assignee?: string | 'none' }
+
 /**
- * The project's themes, by number (oldest first); `status` filters. `sort` `quotes` or `items` puts the themes with the
- * most quotes, or the most items, first (then by number).
+ * The project's themes, by number (oldest first), filtered by status and FB-2's type, priority, feature, assignee and
+ * label (a name, any case). `sort` puts the themes with the most quotes or items first, or orders them by one of FB-2's
+ * fields (`sortThemes`).
  */
-export async function listThemes(tx: OrgTx, projectId: string, status?: ThemeStatus, sort: ThemeSort = 'number'): Promise<Theme[]> {
+export async function listThemes(tx: OrgTx, projectId: string, filters: ThemeFilters = {}, sort: ThemeSort = 'number'): Promise<Theme[]> {
+  const type = filters.type && filters.type !== 'none' ? filters.type : null
+  const feature = filters.feature && filters.feature !== 'none' ? filters.feature : null
+  const assignee = filters.assignee && filters.assignee !== 'none' ? filters.assignee : null
   const rows = await tx.named('feedback.themes_list')<ThemeRow>`
-    select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
-      created_at as "createdAt", updated_at as "updatedAt"
-    from feedback_themes
-    where org_id = ${tx.orgId} and project_id = ${projectId} and (${status ?? null}::text is null or status = ${status ?? null}::text)
+    select id, org_id as "orgId", project_id as "projectId", number, title, description, status, type, priority,
+      feature_id as "featureId", assignee_id as "assigneeId", brief, created_by as "createdBy", created_at as "createdAt",
+      updated_at as "updatedAt"
+    from feedback_themes t
+    where org_id = ${tx.orgId} and project_id = ${projectId}
+      and (${filters.status ?? null}::text is null or status = ${filters.status ?? null}::text)
+      and (${type}::text is null or type = ${type}::text)
+      and (not ${filters.type === 'none'}::boolean or type is null)
+      and (${filters.priority ?? null}::text is null or priority = ${filters.priority ?? null}::text)
+      and (${feature}::uuid is null or feature_id = ${feature}::uuid)
+      and (not ${filters.feature === 'none'}::boolean or feature_id is null
+        or not exists (select 1 from spec_documents d where d.org_id = t.org_id and d.id = t.feature_id and d.kind = 'feature' and d.deleted_at is null))
+      and (${assignee}::uuid is null or assignee_id = ${assignee}::uuid)
+      and (not ${filters.assignee === 'none'}::boolean or assignee_id is null)
+      and (${filters.label ?? null}::text is null or exists (
+        select 1 from feedback_theme_labels tl join work_item_labels l on l.org_id = tl.org_id and l.id = tl.label_id
+        where tl.org_id = t.org_id and tl.theme_id = t.id and lower(l.name) = lower(${filters.label ?? null}::text)))
     order by number
     limit 1000`
   const ids = rows.map((r) => r.id)
   const counts = await themeCounts(tx, ids)
   const quotes = await quoteCounts(tx, ids)
-  const themes = rows.map((r) => themeJson(r, counts.get(r.id) ?? emptyCounts(), quotes.get(r.id) ?? 0))
-  if (sort === 'quotes') themes.sort((a, b) => b.quoteCount - a.quoteCount || a.number - b.number)
-  else if (sort === 'items') themes.sort((a, b) => b.counts.total - a.counts.total || a.number - b.number)
-  return themes
+  const extras = await themeExtras(tx, rows)
+  return sortThemes(
+    rows.map((r) => themeJson(r, counts.get(r.id) ?? emptyCounts(), quotes.get(r.id) ?? 0, extras.get(r.id))),
+    sort,
+  )
+}
+
+const PRIORITY_ORDER = new Map<WorkItemPriority, number>(WORK_ITEM_PRIORITIES.map((p, i) => [p, i]))
+const TYPE_ORDER = new Map<ThemeType, number>(THEME_TYPES.map((p, i) => [p, i]))
+const byName = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
+
+/**
+ * The themes in the order `sort` names: by number; the most quotes or items first; by priority (Urgent first, None
+ * last); by type (Bug, Feature request, Enhancement, Other, then none); by the feature's title, the assignee's name or
+ * the first label's name (A first, then none). Ties go by number.
+ */
+export function sortThemes(themes: Theme[], sort: ThemeSort): Theme[] {
+  const last = Number.MAX_SAFE_INTEGER
+  const text = (value: string | null | undefined, other: string | null | undefined): number =>
+    value == null ? (other == null ? 0 : 1) : other == null ? -1 : byName.compare(value, other)
+  const compare: Record<ThemeSort, (a: Theme, b: Theme) => number> = {
+    number: () => 0,
+    quotes: (a, b) => b.quoteCount - a.quoteCount,
+    items: (a, b) => b.counts.total - a.counts.total,
+    priority: (a, b) => (PRIORITY_ORDER.get(a.priority) ?? last) - (PRIORITY_ORDER.get(b.priority) ?? last),
+    type: (a, b) => (a.type ? (TYPE_ORDER.get(a.type) ?? last) : last) - (b.type ? (TYPE_ORDER.get(b.type) ?? last) : last),
+    feature: (a, b) => text(a.feature?.title || a.feature?.name, b.feature?.title || b.feature?.name),
+    assignee: (a, b) => text(a.assignee ? (a.assignee.name ?? '') : null, b.assignee ? (b.assignee.name ?? '') : null),
+    labels: (a, b) => text(a.labels[0]?.name, b.labels[0]?.name),
+  }
+  return themes.sort((a, b) => compare[sort](a, b) || a.number - b.number)
 }
 
 // ---- quotes (FB-1) ----
@@ -809,4 +971,80 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
 
 export function formJson(f: FormRow) {
   return { enabled: f.enabled, allowAnonymous: f.allowAnonymous, intro: f.intro, token: f.token, updatedAt: iso(f.updatedAt) }
+}
+
+// ---- FB-3: what the project agent reads ----
+
+/** When each theme's newest feedback item was sent (themes without items are left out). */
+export async function themeLastItems(tx: OrgTx, themeIds: readonly string[]): Promise<Map<string, Date>> {
+  const ids = themeIds.filter((id) => UUID.test(id))
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('feedback.theme_last_items')<{ themeId: string; at: Date }>`
+    select theme_id as "themeId", max(created_at) as at from feedback_items
+    where org_id = ${tx.orgId} and theme_id = any(${uuidArray(ids)}::uuid[])
+    group by theme_id`
+  return new Map(rows.map((r) => [r.themeId, new Date(r.at)]))
+}
+
+/** A theme's newest feedback items (at most `limit`): key, title and status. */
+export async function themeItemsNewest(tx: OrgTx, themeId: string, limit: number): Promise<Array<{ key: string; title: string; status: FeedbackStatus }>> {
+  const rows = await tx.named('feedback.theme_items_newest')<{ number: number; title: string; status: FeedbackStatus }>`
+    select number, title, status from feedback_items
+    where org_id = ${tx.orgId} and theme_id = ${themeId}
+    order by created_at desc, number desc
+    limit ${limit}`
+  return rows.map((r) => ({ key: feedbackKey(r.number), title: r.title, status: r.status }))
+}
+
+/** The work items an item or a theme is linked to (at most `limit`, oldest link first): key, title and status. */
+export async function linkedWorkItems(tx: OrgTx, fromKind: FeedbackLinkFromKind, fromId: string, limit: number): Promise<Array<{ key: string; title: string; status: string }>> {
+  const rows = await tx.named('feedback.linked_work_items')<{ key: string; title: string; status: string }>`
+    select p.key || '-' || w.number::text as key, w.title, w.status
+    from feedback_links l
+    join work_items w on w.org_id = l.org_id and w.id = l.to_id
+    join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
+    where l.org_id = ${tx.orgId} and l.from_kind = ${fromKind} and l.from_id = ${fromId} and l.to_kind = 'work_item'
+    order by l.created_at, l.id
+    limit ${limit}`
+  return rows
+}
+
+/** The item of a project by its number (null when there is none). */
+export async function itemByNumber(tx: OrgTx, projectId: string, number: number, opts: { forUpdate?: boolean } = {}): Promise<ItemRow | null> {
+  const rows = await tx.named('feedback.item_by_number')<{ id: string }>`
+    select id from feedback_items where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${number}`
+  return rows[0] ? await readItem(tx, rows[0].id, opts) : null
+}
+
+/** The theme of a project by its number (null when there is none). */
+export async function themeByNumber(tx: OrgTx, projectId: string, number: number, opts: { forUpdate?: boolean } = {}): Promise<ThemeRow | null> {
+  const rows = await tx.named('feedback.theme_by_number')<{ id: string }>`
+    select id from feedback_themes where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${number}`
+  return rows[0] ? await readTheme(tx, rows[0].id, opts) : null
+}
+
+/**
+ * FB-3: moves a theme's feedback items, quotes and links (to specs, work items and addresses) to `intoId` (a quote or
+ * link `intoId` has already stays behind, on the merged theme). Answers how many items and quotes moved. The caller holds both themes' row locks.
+ */
+export async function moveThemeContents(tx: OrgTx, fromId: string, intoId: string, now: Date): Promise<{ items: number; quotes: number }> {
+  const items = await tx.named('feedback.merge_items')<{ id: string }>`
+    update feedback_items set theme_id = ${intoId}, updated_at = ${now}
+    where org_id = ${tx.orgId} and theme_id = ${fromId}
+    returning id`
+  const quotes = await tx.named('feedback.merge_quotes')<{ id: string }>`
+    update feedback_quotes q set theme_id = ${intoId}
+    where q.org_id = ${tx.orgId} and q.theme_id = ${fromId}
+      and not exists (
+        select 1 from feedback_quotes o
+        where o.org_id = q.org_id and o.theme_id = ${intoId} and o.item_id = q.item_id and o.start_offset = q.start_offset and o.end_offset = q.end_offset)
+    returning q.id`
+  await tx.named('feedback.merge_links')`
+    update feedback_links l set from_id = ${intoId}
+    where l.org_id = ${tx.orgId} and l.from_kind = 'theme' and l.from_id = ${fromId}
+      and not exists (
+        select 1 from feedback_links o
+        where o.org_id = l.org_id and o.from_kind = 'theme' and o.from_id = ${intoId} and o.to_kind = l.to_kind
+          and o.to_id is not distinct from l.to_id and o.url is not distinct from l.url)`
+  return { items: items.length, quotes: quotes.length }
 }

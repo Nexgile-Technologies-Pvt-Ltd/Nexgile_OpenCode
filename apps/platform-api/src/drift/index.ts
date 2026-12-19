@@ -3,12 +3,14 @@
  * (served with the specs routes), the resolver `spec_drift_check` too.
  *
  * - `drift.pull_request`: one pull request head commit (`pull-request-job.ts`).
+ * - `drift.command`: SYNC-6's `/nexgile drift` comment, the commenter's permission checked (`command.ts`).
  * - `drift.github_write`: one GitHub write of a check, `sync` or `comment` (`github-writes.ts`, `comment.ts`).
  * - the `drift_check` agent job kind (`drift-check-kind.ts`), on SAG-01's jobs.
  */
 import type { GitEventBus } from '../modules/git/event-bus.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { DriftEnv } from './env.ts'
+import { registerCommandJob } from './command.ts'
 import { afterDriftCompleted, writeDriftComment } from './comment.ts'
 import { cancelDriftJob, startDriftAgent, startDriftJob } from './drift-check-kind.ts'
 import { GITHUB_WRITE_JOB, GITHUB_WRITE_MAX_ATTEMPTS, setAfterCompleted, setCommentWriter, setVerdictOutput, writeToGitHub, type WriteOp } from './github-writes.ts'
@@ -25,6 +27,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function registerDriftJobs(registry: JobRegistry, envOf: () => DriftEnv | null): void {
   if (registry.has(PULL_REQUEST_JOB)) return
   registerPullRequestJob(registry, envOf)
+  registerCommandJob(registry, envOf)
   registry.register(GITHUB_WRITE_JOB, {
     maxAttempts: GITHUB_WRITE_MAX_ATTEMPTS,
     samplePayload: { driftCheckId: '01a2273d-97a2-7000-9e62-0000000000e1', op: 'sync' },

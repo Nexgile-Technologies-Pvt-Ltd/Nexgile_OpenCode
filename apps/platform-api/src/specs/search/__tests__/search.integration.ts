@@ -450,6 +450,10 @@ describe('the MCP tool and API tokens (AC9)', () => {
       expect(results.every((r) => r.organisation === c.orgA.slug)).toBe(true)
       expect(results.map(({ organisation: _, ...r }) => r)).toEqual(rest.items)
       expect(out.content[0]!.text).toContain(`(work item ${m.key}-1)`)
+      // BRN-1.3: a document's hit and a comment's name the document's id, so an agent can read it or comment on it
+      expect(out.content[0]!.text).toContain(`(requirements of spec ${rest.items.find((r) => r.objectType === 'document')!.specSlug} in ${m.key}, document \`${m.docs.requirements}\``)
+      expect(out.content[0]!.text).toContain(`(comment on requirements of spec`)
+      expect(out.content[0]!.text.match(new RegExp(`document \`${m.docs.requirements}\``, 'g'))!.length).toBe(results.filter((r) => r.documentId === m.docs.requirements).length)
       // a project the person cannot open is not_found, as for every tool
       const editorGrant = await issueTestGrant({ db: w.t.db, userId: c.members.A.editor.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
       const editorClient = await connectMcp(editorGrant.accessToken)

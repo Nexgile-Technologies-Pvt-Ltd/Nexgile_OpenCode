@@ -1,0 +1,7 @@
+{
+  "name": "Payments",
+  "key": "PAY",
+  "description": "Monthly billing for a service whose billing module already runs in the billing-demo repository: its design names five parts, two of which the code builds.",
+  "kind": "brownfield",
+  "repository": "billing-demo"
+}

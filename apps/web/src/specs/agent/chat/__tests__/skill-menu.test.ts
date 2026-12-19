@@ -17,6 +17,7 @@ import {
   skillTitles,
   slashQueryAt,
   suggestedSkills,
+  isWritingRules,
   withoutSlash,
   type ChatSkill,
   type SkillsClient,
@@ -129,6 +130,11 @@ describe('suggestions per page', () => {
 
   test("the chips are the page's categories' skills, in their order and by title, at most four", () => {
     expect(suggestedSkills(SKILLS, ['requirements']).map((s) => s.name)).toEqual(['requirements-writing-rules', 'review-requirements'])
+    // GRN-8: a copy of Nexgile's writing rules is no chip (the agent reads it by itself); a team's own skill of that name is
+    const copy = SKILLS.map((s) => (s.name === 'requirements-writing-rules' ? { ...s, source: 'writing-rules/requirements' } : s))
+    expect(suggestedSkills(copy, ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
+    expect(isWritingRules({ source: 'writing-rules/design' })).toBe(true)
+    expect([isWritingRules({ source: 'builtin/review-design' }), isWritingRules({ source: null }), isWritingRules({})]).toEqual([false, false, false])
     expect(suggestedSkills(SKILLS, ['work_items', 'tests']).map((s) => s.name)).toEqual(['split-into-work-items', 'write-tests'])
     expect(suggestedSkills(SKILLS, [])).toEqual([])
     const many = Array.from({ length: 9 }, (_, i) => skill(20 + i, `d-${i}`, `Design ${i}`, 'design'))

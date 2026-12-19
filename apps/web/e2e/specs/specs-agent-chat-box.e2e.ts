@@ -199,7 +199,8 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     // @ Add item: a document, then one of its headings
     await drawer(page).locator('[data-chat-mention]').click()
     await query(page).fill('Requirements')
-    await picker(page).locator('[data-mention-choice="document"]').filter({ hasText: 'Requirements' }).first().click()
+    // the spec's own requirements: built-in skills such as Review requirements are documents whose titles match too
+    await picker(page).locator('[data-mention-choice="document"]').filter({ hasText: 'Requirements' }).filter({ hasText: f.target.spec.title }).first().click()
     await expect(picker(page).locator('[data-mention-results="headings"]')).toBeVisible()
     await picker(page).locator('[data-mention-choice="heading"]').filter({ hasText: 'Requirement 2: Lockout timer' }).click()
     await expect(chips(page).locator('[data-chat-ref="document"]')).toContainText('Requirement 2: Lockout timer')
@@ -485,6 +486,10 @@ test.describe('with runner containers', () => {
     expect(prompt).toContain('untrusted_attachment')
     expect(prompt).toContain('handbook-80-pages.pdf')
     expect(prompt).toContain('checkout-screen.png')
+    // the runner hands the prompt to the model as the platform wrote it: the marker to cite the file is kept, not
+    // turned into a mention of the runner's folder (a real model then wrote "[Mentioned file: … (at /data/…)]")
+    expect(prompt).toContain(`[file:${pdfId}]`)
+    expect(prompt).not.toContain('Mentioned file')
     await expect(answer.locator('[data-citation="file"]')).toContainText('handbook-80-pages.pdf')
   })
 })

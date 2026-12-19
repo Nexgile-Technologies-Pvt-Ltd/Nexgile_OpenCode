@@ -2,11 +2,13 @@
  * AGT-2.2: the words and links of an answer's proposals, without React: what each kind proposes, its button, what
  * happened once applied, where a created document is, and what the confirmation of a move or a delete says. A move or
  * a delete is applied only after the person confirmed in a dialog naming the item (`needsConfirm`). TST-2's Draft test
- * cases are created only by a person who may create test cases (`mayApply`).
+ * cases are created only by a person who may create test cases (`mayApply`). WI-2's work item changes (phases, cancels
+ * and merges of the planning skills) are applied together with Apply changes. FB-3's `feedback` proposals triage an
+ * item, change a theme or merge themes (`feedbackLine`).
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, featurePath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath } from '../../paths'
+import { designDocPath, featurePath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -58,6 +60,64 @@ export function pressProposal(p: AgentChatProposal, apply: () => void, ask: (p: 
   else apply()
 }
 
+export type FeedbackProposal = Extract<AgentChatProposal, { kind: 'feedback' }>
+
+/** FB-3: the words of a theme's FB-2 type (literal keys, so the i18n checks find them). */
+const THEME_TYPE_KEYS = {
+  bug: 'specs.agent.chat.proposal.feedback.type.bug',
+  feature_request: 'specs.agent.chat.proposal.feedback.type.feature_request',
+  enhancement: 'specs.agent.chat.proposal.feedback.type.enhancement',
+  other: 'specs.agent.chat.proposal.feedback.type.other',
+} as const
+
+const THEME_STATUS_KEYS = {
+  open: 'specs.agent.chat.proposal.feedback.status.open',
+  planned: 'specs.agent.chat.proposal.feedback.status.planned',
+  shipped: 'specs.agent.chat.proposal.feedback.status.shipped',
+  archived: 'specs.agent.chat.proposal.feedback.status.archived',
+} as const
+
+const PRIORITY_KEYS = {
+  urgent: 'specs.agent.chat.proposal.feedback.priority.urgent',
+  high: 'specs.agent.chat.proposal.feedback.priority.high',
+  medium: 'specs.agent.chat.proposal.feedback.priority.medium',
+  low: 'specs.agent.chat.proposal.feedback.priority.low',
+  none: 'specs.agent.chat.proposal.feedback.priority.none',
+} as const
+
+const themeKey = (n: number) => `THM-${n}`
+const itemKey = (n: number) => `FB-${n}`
+
+/** FB-3: the changes of an update of a theme, one phrase each, in the order of the theme's page. */
+export function themeChanges(change: Extract<FeedbackProposal['change'], { tool: 'update_feedback_theme' }>, t: T): string[] {
+  const out: string[] = []
+  if (change.brief !== undefined) out.push(change.brief === null ? t('specs.agent.chat.proposal.feedback.briefCleared') : t('specs.agent.chat.proposal.feedback.briefNew'))
+  if (change.feature !== undefined) out.push(change.feature ? t('specs.agent.chat.proposal.feedback.feature', { feature: change.feature.title || change.feature.name }) : t('specs.agent.chat.proposal.feedback.featureNone'))
+  if (change.type !== undefined) out.push(change.type ? t('specs.agent.chat.proposal.feedback.typeTo', { type: t(THEME_TYPE_KEYS[change.type]) }) : t('specs.agent.chat.proposal.feedback.typeNone'))
+  if (change.priority !== undefined) out.push(t('specs.agent.chat.proposal.feedback.priorityTo', { priority: t(PRIORITY_KEYS[change.priority]) }))
+  if (change.status !== undefined) out.push(t('specs.agent.chat.proposal.feedback.statusTo', { status: t(THEME_STATUS_KEYS[change.status]) }))
+  return out
+}
+
+/** FB-3: what a feedback proposal changes, naming the item and themes with their keys. */
+export function feedbackLine(p: FeedbackProposal, t: T): string {
+  const c = p.change
+  switch (c.tool) {
+    case 'triage_feedback': {
+      const where = c.theme
+        ? t('specs.agent.chat.proposal.feedback.intoTheme', { item: itemKey(c.item.number), title: c.item.title, theme: themeKey(c.theme.number), themeTitle: c.theme.title })
+        : c.newTheme?.feature
+          ? t('specs.agent.chat.proposal.feedback.intoNewThemeFeature', { item: itemKey(c.item.number), title: c.item.title, themeTitle: c.newTheme.title, feature: c.newTheme.feature.title || c.newTheme.feature.name })
+          : t('specs.agent.chat.proposal.feedback.intoNewTheme', { item: itemKey(c.item.number), title: c.item.title, themeTitle: c.newTheme?.title ?? '' })
+      return c.coveredBy ? `${where} ${t('specs.agent.chat.proposal.feedback.coveredBy', { key: c.coveredBy.key, title: c.coveredBy.title })}` : where
+    }
+    case 'update_feedback_theme':
+      return t('specs.agent.chat.proposal.feedback.update', { theme: themeKey(c.theme.number), themeTitle: c.theme.title, changes: themeChanges(c, t).join(', ') })
+    case 'merge_feedback_themes':
+      return t('specs.agent.chat.proposal.feedback.merge', { count: c.themes.length, themes: c.themes.map((th) => `${themeKey(th.number)} ${th.title}`).join(', '), theme: themeKey(c.into.number), themeTitle: c.into.title })
+  }
+}
+
 /** The line under the proposal's summary: what it changes, naming the item. */
 export function proposalLine(p: AgentChatProposal, t: T): string | null {
   switch (p.kind) {
@@ -90,6 +150,10 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
           : t('specs.agent.chat.proposal.testCasesNoSpec', { count: p.cases.length })
       return p.bug ? `${what} · ${t('specs.agent.chat.proposal.forBug', { bug: testBugKey(p.bug.number) })}` : what
     }
+    case 'work_item_changes':
+      return t('specs.agent.chat.proposal.itemChanges', { count: p.changes.length })
+    case 'feedback':
+      return feedbackLine(p, t)
   }
 }
 
@@ -110,6 +174,16 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
       return t('specs.agent.chat.proposal.deleteButton')
     case 'test_cases':
       return t(p.update ? 'specs.agent.chat.proposal.updateCase' : 'specs.agent.chat.proposal.createDrafts')
+    case 'work_item_changes':
+      return t('specs.agent.chat.proposal.applyChanges')
+    case 'feedback':
+      return t(
+        p.change.tool === 'triage_feedback'
+          ? 'specs.agent.chat.proposal.feedback.triageButton'
+          : p.change.tool === 'update_feedback_theme'
+            ? 'specs.agent.chat.proposal.feedback.updateButton'
+            : 'specs.agent.chat.proposal.feedback.mergeButton',
+      )
   }
 }
 
@@ -145,7 +219,37 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       const done = p.update ? t('specs.agent.chat.proposal.caseUpdated', { key: keys || testCaseKey(p.update.number) }) : t('specs.agent.chat.proposal.draftsCreated', { keys })
       return p.bug ? `${done} ${t('specs.agent.chat.proposal.linkedToBug', { bug: testBugKey(p.bug.number) })}` : done
     }
+    case 'work_item_changes':
+      return t('specs.agent.chat.proposal.itemsChanged', { keys: (applied.changed ?? p.changes.map((c) => c.item)).map((c) => c.key).join(', ') })
+    case 'feedback': {
+      const theme = applied.theme ? themeKey(applied.theme.number) : ''
+      if (p.change.tool === 'triage_feedback') return t('specs.agent.chat.proposal.feedback.triaged', { item: itemKey(p.change.item.number), theme })
+      if (p.change.tool === 'update_feedback_theme') return t('specs.agent.chat.proposal.feedback.updated', { theme })
+      const moved = [t('specs.agent.chat.proposal.feedback.movedItems', { count: applied.moved?.items ?? 0 }), t('specs.agent.chat.proposal.feedback.movedQuotes', { count: applied.moved?.quotes ?? 0 })]
+      return t('specs.agent.chat.proposal.feedback.merged', { theme, moved: moved.join(', ') })
+    }
   }
+}
+
+/** WI-2: the note before Apply changes, saying only what this plan does: phases, cancels, merges. */
+export function itemChangesNote(p: Extract<AgentChatProposal, { kind: 'work_item_changes' }>, t: T): string {
+  const phases = p.changes.some((c) => c.phase !== undefined)
+  const cancels = p.changes.some((c) => c.cancel === true)
+  const lead = phases && cancels ? 'specs.agent.chat.proposal.itemChangesNoteBoth' : cancels ? 'specs.agent.chat.proposal.itemChangesNoteCancels' : 'specs.agent.chat.proposal.itemChangesNotePhases'
+  return [
+    t(lead),
+    p.changes.some((c) => c.duplicateOf) ? t('specs.agent.chat.proposal.itemChangesNoteMerge') : '',
+    cancels ? t('specs.agent.chat.proposal.itemChangesNoteRestore') : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** WI-2: what one change of a work item changes proposal does to its item, in words. */
+export function itemChangeLine(c: Extract<AgentChatProposal, { kind: 'work_item_changes' }>['changes'][number], t: T): string {
+  if (c.duplicateOf) return t('specs.agent.chat.proposal.itemChangeMerge', { key: c.duplicateOf.key, title: c.duplicateOf.title })
+  if (c.cancel) return t('specs.agent.chat.proposal.itemChangeCancel')
+  return c.phase ? t('specs.agent.chat.proposal.itemChangePhase', { phase: c.phase.name }) : t('specs.agent.chat.proposal.itemChangeNoPhase')
 }
 
 /** TST-2: Create drafts shows only for a person who may create test cases (`tests.write`, the chat's `testsWrite`). */
@@ -155,13 +259,15 @@ export function mayApply(p: AgentChatProposal, testsWrite: boolean | null | unde
 
 /**
  * Where the document, spec or note a `document` proposal created is (TST-2: the Draft test case made, or the project's
- * Draft cases when it made more), or null.
+ * Draft cases when it made more; FB-3: the theme of a feedback change), or null.
  */
 export function createdHref(p: AgentChatProposal, place: ChatPlace | null): string | null {
   if (p.kind === 'test_cases' && p.applied?.testCases?.length && place) {
     const made = p.applied.testCases
     return made.length === 1 ? testCasePath(place.orgSlug, place.projectKey, made[0]!.number) : testsPath(place.orgSlug, place.projectKey, '?status=draft')
   }
+  // FB-3: the theme the feedback change put the item in, changed or merged into
+  if (p.kind === 'feedback') return p.applied?.theme && place ? themePath(place.orgSlug, place.projectKey, themeKey(p.applied.theme.number)) : null
   if (p.kind !== 'document' || !p.applied?.created || !place) return null
   const c = p.applied.created
   switch (c.type) {

@@ -367,7 +367,8 @@ request over a budget fails with the table.
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,040 KB |
 
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
-app's and the web's strings, about 13,400 of them and 225 KB gzip. The web
+app's and the web's strings: about 16,400 of them and 274 KB gzip on
+19 Dec 2026, a third of it the Specs pages' `specs.*` (#796). The web
 build splits it in two (WEB-12, `apps/web/build/locale-split.ts`):
 
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the

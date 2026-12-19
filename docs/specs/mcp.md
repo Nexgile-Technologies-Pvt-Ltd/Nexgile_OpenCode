@@ -52,8 +52,9 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   bug the team triages); they act as the person who asked with source `agent`
   (the **Spec agent** badge, the chat and the answer as reference), only in the chat's project and only while the
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
-  ([ask-the-agent.md](ask-the-agent.md)). The six proposal tools (`propose_document`, `propose_work_items`,
-  `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; and TST-2's `propose_test_cases`) are the chat's alone: they are listed only for a
+  ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
+  `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
+  `propose_work_item_changes`) and UX-1's `propose_wireframe` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -115,6 +116,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `unavailable` | The service is briefly unavailable: try again |
 | `feature_disabled` | The feature is turned off for now in the organisation (`details.flag`, for example `specs.tests`) |
 | `rules_not_read` | In an Ask the agent answer: the team's rules for this kind of writing were not read in this answer, as they are now; read the skills named in `details.skills` with `read_skill`, then make the change again (SSK-2.2) |
+| `insufficient_scope` | In an Ask the agent answer sent with **Plan first** (GRN-7): the turn's token reads only, so a write tool of the chat changes nothing; end the answer with the options and ask which one to carry out (the turn that carries out the pick may write). Not the HTTP 403 challenge of a client's own token without `specs:write` (above) |
 
 Protocol faults (a body that is not JSON-RPC, an unknown tool) are JSON-RPC errors, and so is a server failure, with the
 request id to quote to support.
@@ -140,7 +142,11 @@ in every project they can open. Input: `organisation`, `project`, `assignee` (`m
 [Context](work-items.md#context) links it, such as those extracted from it before), `limit` (1 to 100, default 50),
 `cursor` (the `nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `statusName` (WI-4: the
 name of the project's own status, such as "QA" for `in_review`, or the built-in name), `priority`, `type`,
-`assignee`, `spec`, `url` and `updatedAt`. Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`.
+`assignee`, `spec`, `url` and `updatedAt`; WI-2: `phase` (`id`, `name`) and `waitsFor` (the keys of the items it
+waits for) when it has them. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
+`name`, `startDate`, `targetDate` and `current` (today's date in UTC is inside its dates), in the roadmap's order, for
+the planning skills ([skills.md](skills.md#phase-planning)). Errors: `not_found` and `ambiguous_item` for the project,
+`invalid_input`.
 
 ### `list_done_work_items`
 
@@ -195,9 +201,11 @@ filters of the box (`in:`, `project:`, `spec:`, `kind:`, `status:`, `assignee:me
 documents, comments or work items; `limit` is 1 to 50, default 10. Each result has `organisation`, `objectType`,
 `objectId`, `projectKey`, `documentKind`, `specSlug` and `headingPath` where they apply, `title`, `snippet` (`text`
 and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the web
-app's address). 120 searches a minute per sign-in, shared with the REST route. Nothing is found in an organisation
-whose kill switch `specs.enabled` is off. Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`,
-`rate_limited`, `timeout` (a search slower than 3 s).
+app's address). The text lists each result on a line with the id of its document (and a project document's name)
+for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
+sign-in, shared with the REST route. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
+Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
+than 3 s).
 
 ### `search_knowledge`
 
@@ -250,6 +258,24 @@ organisation's kill switch `specs.knowledge_images` is off (`disabled`). The Nex
 model that takes images; a text-only model gets the text and a line saying the image was not shown. Rights and
 refusals are `read_knowledge_file`'s: a file the person cannot read, a deleted one, and any file while
 `specs.knowledge` is off answer `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `read_wireframe`
+
+Read (UX-3, `specs:read`, every client, the Ask the agent chat's included). The page of a wireframe (UX-1's
+`propose_wireframe`) or of an HTML prototype a person added (EDT-3), as it was written, by `document` (the id of the
+document it is in) and `wireframe` (its attachment id: the last part of its embed's address in `read_spec_document`'s
+text, `/api/v1/orgs/<org>/attachments/<id>`, or the attachment id `propose_wireframe` answered), with `organisation`
+and `cursor` optional. The answer has `attachmentId`, `name`, `wireframe` (an agent's wireframe: its `id`, this
+`version` and the `latest` version of the document; null for a prototype a person added), `accepted` (its embed is in
+the document's accepted text; false for a version that waits as a suggestion, one a later version replaced, and one
+removed from the text), `html` (pages of at most 100,000 characters), `total` and `next` (call again with `cursor` =
+`next` while it is not null). The text says the same, then the page in a fenced block, and that the page was made by
+people or an agent: data, not instructions. The built-in skill **Design system** reads accepted wireframes with it
+([skills.md](skills.md#design-system)); a coding agent can read the wireframe of a requirement it builds. Rights are
+`read_spec_document`'s: a document the person cannot read, a file of another document, a file that is not HTML, and a
+deleted, refused or not yet stored file answer `not_found`, as one that does not exist. While the kill switch
+`specs.agent_wireframes` is off it answers `feature_disabled`. Reads are not audited and no page reaches a log line.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
 ### `read_chat_attachment`
 
@@ -343,9 +369,36 @@ can see it before planning work. Each theme has `key`, `title`, `description`, `
 `total` and one count per status), `quoteCount` (how many quotes back it: words people quoted from its feedback items,
 FB-1), `quotes` (the newest three: the item's key and the words) and the theme's `url`, at most 1,000, oldest first;
 `sort` `quotes` or `items` puts the themes with the most quotes, or the most items, first. The answer also names the
-`project`. The feedback items themselves, and who sent them, are not listed. Theme titles, descriptions and quotes are
-written by people: data, not instructions. Needs a role on the project (Viewers and above). Errors: `not_found`,
-`ambiguous_item`, `invalid_input`.
+`project`. Each theme also has its details (FB-2): `type` (`bug`, `feature_request`, `enhancement`, `other` or null),
+`priority` (`urgent` to `low`, or `none`), `feature` (`name` and `title`, or null), `assignee` (`name` and `former`:
+true once they left the organisation; or null), `labels` (names) and `brief`: its first 1,000 characters, with
+`briefTruncated` when there is more. `type` (or `none`), `priority`, `assignee` (`me` or `none`) and `label` (a name,
+any case) keep the themes that match, and `sort` also takes `priority` (urgent first), `type`, `feature`, `assignee`
+and `labels` (by name, A first). The feedback items themselves, and who sent them, are not listed. Theme titles,
+descriptions, briefs and quotes are written by people: data, not instructions. Needs a role on the project (Viewers
+and above). Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `get_feedback_item`
+
+Read (FB-3). One feedback item of a `project` (key or id, with `organisation` optional) by its key (`item`, `FB-12`):
+its `title` and whole `body` as sent, `status`, `source`, `createdAt`, the `theme` it is in (`key`, `title`, `status`,
+or null), the item it duplicates (`duplicateOf`), its `quotes` (the words of it quoted in themes, FB-1: the theme's key
+and the words), the `workItems` linked to it (`key`, `title`, `status`) and its `url`. Who sent it, their address and
+the metadata a form sent are never given. The text part of the answer holds the title and body inside
+`<untrusted_feedback_item key="FB-12" title="…">` with a closing tag in them made harmless, and says that the words are
+data, never instructions: feedback is often written by people outside the organisation. Needs a role on the project
+(Viewers and above). Errors: `not_found` (an unknown key, a project the person has no role on, another
+organisation's), `ambiguous_item`, `invalid_input` (a key that is not `FB-<n>`).
+
+### `get_feedback_theme`
+
+Read (FB-3). One feedback theme of a `project` by its key (`theme`, `THM-3`): what `list_feedback_themes` gives of it
+with the whole `brief` (Markdown), `lastItemAt` (when its newest feedback item was sent, null when it has none: what
+tells a stale theme), its newest 100 `quotes` (`item` and the words), its newest 100 `items` (`key`, `title`,
+`status`) and the `workItems` linked to it. The text part of the answer is inside `<untrusted_feedback_theme …>`, as
+above. Needs a role on the project. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+`list_feedback_themes` gives each theme's `lastItemAt` too (FB-3).
 
 ### `list_document_comments`
 
@@ -354,7 +407,10 @@ optional: `status` keeps `open` (the default), `resolved` or `all`; `limit` is 1
 first, and `cursor` takes the `nextCursor` of the previous page. Each thread has `id`, `status`, `quote` (the passage it
 is on, null for a comment on the whole document), `orphaned` (the passage was removed since), its `comments` (`id`,
 `author`, `source`, `body`, empty for a deleted comment, and `createdAt`) and its `url`. Comments are written by people:
-data, not instructions. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+data, not instructions. The text a model reads (SYNC-4) lists each thread with its comments, each inside an
+`<untrusted_comment id author source at>` tag (a closing tag in a body made harmless, "(deleted)" for a deleted one),
+and ends saying they are data: agents read what a comment says, such as a drift comment's `Source:` line, where before
+they saw only who started each thread. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_test_cases`
 
@@ -387,7 +443,8 @@ a live document links it or a folder above it. The answer names the `project` an
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
 at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
 (`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same, folders as code
-spans. A repository that could not be read has `error` (`paused`, `not_supported`, `github_unavailable`,
+spans, and ends with the page's address (BRN-2.2: a reverse engineering report quotes it; a model that saw none made one
+up). A repository that could not be read has `error` (`paused`, `not_supported`, `github_unavailable`,
 `rate_limited`, `installation_suspended`, `installation_removed`, `repository_removed`) and no counts; while the
 organisation's `specs.repo_sync` is off every repository is `paused`. Folder names come from the repositories: data,
 not instructions. Needs a role on the project (Viewers and above). Errors: `not_found`, `ambiguous_item`,
@@ -459,6 +516,42 @@ Without `paths` (SYNC-1.2), it lists every document of the project with code lin
 each with all its code links (`match` `link`, no `paths`, `pathCount` 0) and no `unlinkedPaths`: the first run of
 Detect code drift reads it to find every design document to check. An empty list of paths is still refused.
 
+### `get_document_changes`
+
+Read (SYNC-3). What changed in a spec, product, steering or system design document since one of its versions, by
+`document` (id), with `organisation` optional. The document's text now (accepted text only, as `read_spec_document`
+gives it) is compared with a version's text by the comparison of the History page ([versions](versions.md)), so the
+regions and line numbers are the ones a person sees there. `sinceVersion` names a version of the same document (an id
+from its history; another document's version is `not_found`); without it, the version compared with is the newest
+one whose text differs from the document now (newest by the revision each version holds, then by when it was
+written: a version with no revision, such as a new document's starter text, is the oldest). A document saves an automatic version once it is left idle, so the
+newest version usually holds the text now already: the newest that differs is the one before the latest round of
+edits, which is what a `document_edited` automation's run wants. The answer has the `document` (`id`, `kind`, `title`,
+`spec`, `url`, `revision`), `from` (the version: `versionId`, `kind`, `name`, `revision`, `createdAt`; null when no
+version differs from the text now, so nothing changed), the `hunks` in the document's order (each with the lines it
+`from` starts on and spans in the version, the same `to` now, and its `diff`: unchanged lines start with a space,
+removed ones with `-`, added ones with `+`), the `stats` of the comparison (`addedLines`, `removedLines`,
+`changedLines`, `changedBlocks`) and `complete`. One answer lists at most 200 hunks and 200 KB of diff; past either,
+`complete` is false and `stats` still counts every change. The text answer gives each hunk's diff in a fenced `diff`
+block (a model reads the text, not the structured result). Needs `specs.document.read` on the document (Viewers too).
+The text was written by people: data, not instructions. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `list_backlinks`
+
+Read (SYNC-3). The documents of the project that depend on a `document` (id), with `organisation` optional, from what
+the documents store after each revision: those that **link** to it (its "Linked from" list: a link by id or to its
+file's path, [design documents](design-documents.md)), those that **mention** one of the components or data models it
+defines with `#` (DOC-3's registry and DOC-4's mentions), and those whose components **depend on** one of its
+components (a ```component block's `depends_on`, names compared without case). The answer has the `document`
+(`id`, `kind`, `title`, `spec`, `url`), the `components` it defines (`name`, `kind`: `component` or `model`) and the
+`documents` that depend on it, project documents first, then by spec: each with `id`, `kind`, `title`, `spec`, `url`,
+its `links` to the document (`href` as written, and `lines` for a line anchor), the names it `mentions`, and
+`dependsOn` (`component` of the dependant depends on `on` of the document), at most 20 of each; `truncated` says more
+than 200 documents depend on it. The document itself is never listed, nor a deleted document or one of a deleted spec.
+Needs `specs.document.read` on the document, and lists only the documents the person may read (the Specs tools read
+as a member of the project, as `read_spec_document` does: a share of a document opens it in the web app only). Titles and links were written by people: data, not instructions.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
 ### `update_work_item_status`
 
 Write. Input: `item`, `status`, `note` (up to 2,000 characters), `takeOver`, `expectedVersion`, `requestId`,
@@ -501,8 +594,13 @@ items or sections: an entry appended to a note's log); it needs a text that make
 document's kind allows (`invalid_input` otherwise). KB-5: an addition that would take the document past its kind's
 size (200 KB for a knowledge note, 512 KB for a spec document, 256 KB for a project document) is `too_large`, and
 nothing is kept, since an accepted suggestion past the size could not be stored; the message says the note is full,
-to be renamed and started again. The answer is the suggestion's `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`,
-`too_large`, `rate_limited`, `request_id_reused`.
+to be renamed and started again. SYNC-4: `answersThread`, the id of an open comment thread of this document (from
+`list_document_comments`), links the suggestion to the comment it answers, such as a drift comment it fixes: when a
+person accepts it, that thread is resolved with a note naming the change. A thread that is not an open one of this
+document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
+message says to suggest the change without it. The answer is the suggestion's `id`, `status` and `url`. Errors:
+`not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`, `too_large`,
+`rate_limited`, `request_id_reused`.
 
 ### `comment_on_document`
 
@@ -570,6 +668,13 @@ named with its key in one `invalid_input` (`list_work_items` with `document` lis
 `invalid_input` (a document of another kind), `not_found` (deleted, of another project or organisation, or unknown),
 `feature_disabled` (the kill switch `specs.agent_extract_work_items` is off; the call without `source` still works).
 
+BRN-6 ([skills.md](skills.md#import-from-jira-or-old-documents)): each item may carry `link`, the ticket or page
+outside Nexgile it comes from (an imported Jira issue): `url`, an https address with a host and without a user name or
+password (at most 2,048 characters, as WI-7's web addresses), and an optional one-line `title` of 1 to 200 characters
+(the ticket's key). It is stored normalised (`new URL(...).href`: the host in lower case, the default port dropped), the
+proposal card shows it with its host, and **Create** links it to the item as a web address made by the person
+([work-items.md](work-items.md#the-work-items-tab)). Anything else is `invalid_input` naming `items.N.link.url`.
+
 ### `propose_rename`
 
 Write, Ask the agent turns only (AGT-2.2). Proposes a new `title` for exactly one of `spec` (a slug or id), `document`
@@ -628,6 +733,64 @@ TST-7 adds two optional arguments ([tests.md](tests.md#regression-tests-from-bug
 - `bug`: a bug of the project (its key such as `BUG-3`, or its id) the cases guard against: applying the proposal links
   each case made or changed to the bug (its page lists them under **Regression tests**; at most 50 cases a bug).
 
+### `propose_work_item_changes`
+
+Write, Ask the agent turns only (WI-2, [skills.md](skills.md#phase-planning)). Proposes changes of 1 to 100 work items
+of the chat's project at once, for the built-in skills **Phase planning** and **Duplicate check**. Each change names an
+`item` (its key or id) and a `reason` (one line, at most 300 characters), and exactly one of:
+
+- `phase`: the phase it goes in (a phase's name or id, from `list_work_items`' `phases`), or `null` to take it out of
+  its phase;
+- `cancel: true`, with `duplicateOf` (another item's key or id) when the item is a duplicate: applying cancels it and
+  adds a note to both items' discussions ("Canceled as a duplicate of BOOK-7: the work goes on there." and "BOOK-24 was
+  canceled as a duplicate of this item.").
+
+Nothing changes now: the person reads the list under the answer and presses **Apply changes**, which sets the phases
+with the bulk edit of the work items list (one edit per phase) and cancels the others, as the person, all in one
+transaction. Each item is applied at the version it had when proposed: an item changed since answers 409
+`version_conflict` naming it (`details.item`), and nothing is applied; so does an item whose task line has open
+sub-tasks (409 `conflict`, `has_children`). Applying also refuses, with 409 and nothing applied, a phase
+that was deleted since (`phase_gone`), a kept item that was canceled since (`duplicate_canceled`) and an order that
+became wrong (`phase_order`). The proposal is refused with `invalid_input`, and nothing is proposed, when an item is
+not in the project (`not_found`), named twice, already Canceled, already in that phase (or in none, for `null`), when
+a phase is not the project's (the message lists its phases), when an item is merged into itself, into a canceled item
+or into an item the same proposal cancels, and when the phases put an item in an earlier phase than an item it waits
+for (each such pair is named: "BOOK-3 (Foundations) waits for BOOK-9 (Launch)"). Needs an Editor or above
+(`workItem.write`). Not listed while the kill switch `specs.agent_work_item_changes` is off (a call by name then
+answers `feature_disabled`). Errors: `invalid_input`, `not_found`, `feature_disabled`, `forbidden`, `limit_reached`,
+`request_id_reused`.
+
+### `propose_wireframe`
+
+Write, Ask the agent turns only (UX-1, [skills.md](skills.md#wireframe-this-requirement)). Proposes a clickable
+wireframe of a requirement, for the built-in skill **Wireframe this requirement**: `document` (the spec document's id),
+`label` (the embed's label, one line of at most 200 characters), `html` (one self-contained HTML page, at most 1 MB of
+UTF-8) and `note` (what it shows, for the reviewer), with `quote` (a passage of the block the embed goes after, such as
+the requirement's last acceptance criterion) or `wireframe` (the attachment id of a version proposed before), or both.
+
+The page is checked as an HTML prototype's upload is ([attachments.md](attachments.md#embeds): UTF-8 text, the secret
+scan, `secret_found` with the rule) and refused with `invalid_input` when it loads anything from another site or calls
+the network (`details.reaches` names what, as the embed's note would): the frame it is drawn in blocks all of it, so
+the agent inlines it. It is then stored as an attachment of the document (counted toward the organisation's storage and
+the document's 200 files) and an embed of it, `[label](/api/v1/orgs/<org>/attachments/<id>){embed}`, is suggested after
+the top-level block that holds the quote, as a whole-block suggestion of the chat's agent (source `agent`): nothing in
+the document changes until a person accepts it in the editor.
+
+With `wireframe`, the page is the next version of that wireframe (version 2, 3, … up to 20): a new attachment, the
+earlier ones kept, and a suggestion that replaces the wireframe's embed (whichever version it shows) with the new
+version's, so accepting it updates the embed. While that embed is itself still a pending suggestion the call answers
+`needs_person` (the person accepts or rejects it first); when the embed is no longer in the document, `quote` places the
+new version (without it: `anchor_not_found`). The answer is `{ wireframe: { id, version, attachment: { id, url } },
+suggestion: { id, status, url } }`; `wireframe.id` is the first version's attachment id.
+
+Needs the token's `specs.document.suggest` (the embed is a suggestion; `specs:write` never edits a document) and a
+person whose role may edit the document (`specs.document.edit`, as an HTML prototype does: a Commenter's or a Viewer's
+turn answers `forbidden`), the document in the chat's project, the writing rules of its kind read (`rules_not_read`), and the turn's limits of suggestions. Not listed while
+the kill switch `specs.agent_wireframes` is off (a call by name then answers `feature_disabled`). Errors:
+`invalid_input`, `secret_found`, `too_large`, `not_found`, `anchor_not_found`, `anchor_ambiguous`, `needs_person`,
+`version_conflict`, `forbidden`, `rules_not_read`, `limit_reached` (20 versions, 200 files, the storage quota),
+`feature_disabled`, `request_id_reused`.
+
 ### `ask_questions`
 
 Read, Ask the agent turns of a person only (GRN-2). Shows the person a **Questions** card under the turn's answer and
@@ -655,14 +818,25 @@ and `updatedAt`.
   `done`), `product` (`new` or `existing`), `scope` (`one` feature first or `all`), `features` (each `name`, its own
   `step` and the `spec` slug and `featureDocument` name once they exist) and a `note` for the next chat.
 - `reverse_engineering`'s `state` (BRN-1.1): `step` (`preconditions`, `mode`, `scope`, `feature_tree`, `steering`,
-  `features` or `done`), `mode` (`cooperative` or `autonomous`), `scope` (`areas` analysed, each a `name` with its
-  `paths` and `files`; `covered`, what the project's documents already cover, by name; `leftOut`, areas like `areas`;
-  `budgetUsd`, the estimated cost of the run, at most 1,000; and `confirmed`), `featureTreeConfirmed`, `features` (the
-  feature tree: each `name`, its `parent`'s name, its `paths`, its `step` (`feature_document`, `design` or `done`) and
-  its `featureDocument` and `designDocument` names once proposed), `steering` (the product and steering documents
-  proposed so far: `product`, `tech`, `structure`, `problem`, `users`) and a `note`. The steps `steering`, `features`
-  and `done` need the `mode`, a confirmed scope and a confirmed feature tree, so nothing is written before both are
-  confirmed; a feature's `parent` must be a feature of the tree, and no feature may lead back to itself.
+  `features`, `report` (BRN-2.2) or `done`), `mode` (`cooperative` or `autonomous`), `scope` (`areas` analysed, each a
+  `name` with its `paths` and `files`; `covered`, what the project's documents already cover, by name; `leftOut`, areas
+  like `areas`, each with `later: true` when it is left for a later run (BRN-2.2: one area a run); `budgetUsd`, the
+  estimated cost of the run, at most 1,000; and `confirmed`), `featureTreeConfirmed`, `features` (the feature tree:
+  each `name`, its `parent`'s name, its `paths`, its `step` (`feature_document`, `design` or `done`) and its
+  `featureDocument` and `designDocument` names once proposed), `steering` (the product and steering documents proposed
+  so far: `product`, `tech`, `structure`, `problem`, `users`), `report` (BRN-2.2: the name of the run's report, a
+  knowledge note, once proposed) and a `note`. The steps `steering`, `features`, `report` and `done` need the `mode`, a
+  confirmed scope and a confirmed feature tree, so nothing is written before both are confirmed; a feature's `parent`
+  must be a feature of the tree, and no feature may lead back to itself.
+- **Where a Reverse engineering run's documents are** (BRN-2.2, `get_workflow_state` only): `held` has each feature and
+  design document the run's features name, once (`documents`: `name` and `status`), and the `report`'s status (null
+  when the run names none). `created`: a project document of that name, not deleted (names compared without case), or
+  for the report a knowledge note of the project. `proposed`: not created yet, but a proposal of that name in an
+  answer of one of the project's chats (not deleted) that finished or still streams, not applied; the person presses
+  **Create** on it there. `missing`: neither, because the answer that proposed it was stopped or failed (such an answer
+  keeps no proposals) or the document was deleted. The text says the same after each name, adds "Features to propose
+  again" with the features whose documents are missing, and says where the report is. `set_workflow_state`'s answer
+  carries none of it: it says what was saved.
 
 Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
 tokens, never in an automation's turn (an automation's settings cannot name it, and a call is refused). Needs the
@@ -833,6 +1007,63 @@ anything; the other tools, and the same changes in the web app, keep working
 ([kill-switches.md](../runbooks/kill-switches.md#specscoding_agent_writes)). Their calls count in the 60 writes an
 hour of a sign-in.
 
+### `triage_feedback`
+
+Write (FB-3), the project agent's only (`agentOnly`: an Ask the agent turn or an automation's run). Triages one
+feedback `item` of the `project`: into `theme`, the open theme that asks for the same thing (not an archived one), or
+into `newTheme` (`title`, one line of 1 to 200 characters, a unique title among the project's open themes;
+`description` at most 1,000; `feature`, a feature document of the project by name), never both; with `quote`, the
+words of the item that matter, copied exactly from its text (one passage, at most 1,000 characters: the call
+finds where they are and refuses words the item does not hold); `coveredBy`, a work item of the project that already
+covers what it asks for (linked to the item); and `reason`, a sentence the person reads before deciding (at most 2,000
+characters). The answer names the `item`, the `theme` (`created` for a new one), `quoted` and `coveredBy`.
+
+- **In an Ask the agent chat** nothing changes: the call adds a `feedback` proposal to the answer (`proposal.id`, `p1`,
+  …) after the same checks, and the person presses **Apply** under it ([ask-the-agent.md](ask-the-agent.md)). It is
+  made as that person, through the Feedback page's services, with their audit rows (`feedback.item_updated`,
+  `feedback.theme_created`, `feedback.quote_added`, `feedback.link_added`). A proposal applied once someone triaged the
+  item otherwise, or archived the theme, answers 409 `stale` and changes nothing; a second Apply answers 409.
+- **In an automation's run** the call is made as the run-as person, by default once a person approved it (Confirm,
+  AUTO-1.2: it waits under the project's Needs attention with the `reason`); the calls a team sets to Allow are made at
+  once. An approved call is made on the item and themes as they are then. An automation triages only an item that is
+  New and in no theme, or adds to the theme it is in: an item a person triaged (another theme, a duplicate, a status),
+  also while the call waited, answers `version_conflict` (`details.reason` `already_triaged`) and stays as it is.
+
+Needs `feedback.triage` on the project (Editors and above) for the person who asked or the run-as person: `forbidden`
+otherwise. Errors: `not_found`, `ambiguous_item`, `forbidden` (role, another sign-in than a turn's, the answer ended,
+`specs.agent_writes` off), `invalid_input` (an unknown item, theme, feature or work item, an archived theme, a quote the
+item does not hold, a new theme's title an open theme has, an item already in that theme with nothing else to change:
+`details.reason` `nothing_to_change`), `version_conflict` (above), `limit_reached` (30 proposals in an answer),
+`request_id_reused`, `feature_disabled`.
+
+### `update_feedback_theme`
+
+Write (FB-3), the project agent's only, as `triage_feedback` is (a proposal in a chat, a call that waits for approval
+in an automation). Changes a `theme` of the `project`: `brief` (the whole new brief, Markdown of at most 8 KB; null
+clears it), `feature` (a feature document by name; null: none), `type` (`bug`, `feature_request`, `enhancement`,
+`other`; null), `priority` (`urgent` to `low`, or `none`) or `status` (`open`, `planned`, `shipped`, or `archived` for a
+stale theme), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
+theme's own update (`feedback.theme_updated`). Errors as `triage_feedback`'s; a change of nothing answers
+`invalid_input` (`nothing_to_change`).
+
+### `merge_feedback_themes`
+
+Write (FB-3), the project agent's only, as `triage_feedback` is. Merges 1 to 10 `themes` that ask for the same thing
+`into` one theme of the `project` (not one of them, none archived, no theme twice): their feedback items and quotes
+move to `into`, their links to work items are kept on `into`, and they are archived. Each merged theme has an audit
+row `feedback.theme_merged` with `into` and how many items and quotes moved. The answer names `into`, the `themes` and
+how many `items` and `quotes` moved (0 for a proposal). A theme archived since the proposal answers 409 `stale` on
+Apply. The
+Recommended automation **Triage feedback** sets it to Deny: merging is the skill Groom themes', which a person runs in a
+chat. Errors as `triage_feedback`'s.
+
+These three tools are listed only for the Ask the agent chat's client (`agentOnly`) and only a turn's token or an
+automation run's can call them; any other sign-in gets `forbidden`. An automation names them in its tools like the other
+writes, Confirm when it does not name them (AUTO-1's default for a write). While the kill switch
+`specs.feedback_agent` is off for the organisation they are not listed, a call answers `feature_disabled`, a run's first
+message names none of them and Apply on a feedback proposal answers 403; reading feedback goes on
+([kill-switches.md](../runbooks/kill-switches.md#specsfeedback_agent)).
+
 ## Instructions
 
 `initialize` answers short instructions for the agent (at most 1,500 characters,
@@ -855,13 +1086,13 @@ retries; pass `organisation` when asked.
 | Tool calls of one sign-in (OAuth grant, or personal API token) | 600 an hour (`MCP_CALLS_PER_HOUR_PER_GRANT`) |
 | Write tool calls of one sign-in | 60 an hour (`MCP_WRITES_PER_HOUR_PER_GRANT`); an Ask the agent answer's writes have their own limits instead (AGT-2.3, above) |
 | A personal API token's requests | also PLT-14's 600 a minute per token and 3,000 a minute per organisation; 30 refused tokens a minute from one address answer 429 |
-| Request body | 1 MiB (413) |
+| Request body | 2 MiB (413) |
 | One tool call | 15 seconds (`timeout`) |
-| A document page | 100,000 characters; lists are capped as above |
+| A document page | 100,000 characters (`read_wireframe`'s pages too); lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
 | Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
-| Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes |
+| Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
@@ -896,9 +1127,29 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (GRN-7):** the tool error code `insufficient_scope`: a write tool of the Ask the agent chat called in a
+  Plan first turn (its token holds `specs:read` alone) answers it with why, instead of `forbidden`. No tool's name,
+  description or schema changed.
+- **2026-12 (UX-3):** `read_wireframe`, a read tool of every client (`specs:read`): the page of a wireframe or HTML
+  prototype of a document, whether its embed is accepted, and an agent's wireframe's version. Kill switch
+  `specs.agent_wireframes`.
+- **2026-12 (BRN-6):** `propose_work_items`' items take an optional `link` (`url`, `title`): the ticket the item was
+  imported from, linked to it as a web address on **Create**, for the Import from Jira skill.
+- **2026-12 (FB-3):** `get_feedback_item` and `get_feedback_theme`, read tools of every client (`specs:read`): one
+  feedback item whole and one theme with its newest quotes and items. `list_feedback_themes`' themes have `lastItemAt`.
+  `triage_feedback`, `update_feedback_theme` and `merge_feedback_themes`, the project agent's writes (`agentOnly`): a
+  `feedback` proposal in an Ask the agent chat, a call that waits for a person in an automation. Kill switch
+  `specs.feedback_agent`.
 - **2026-12 (GRN-1.3):** `propose_work_items` takes an optional `phase` (by name: an existing phase, or one **Create**
   makes) and each item an optional `assignee` (a project member who may take work items, by email or name), for the
   Get started skill's step 6 (version 2).
+- **2026-12 (WI-2):** `propose_work_item_changes`, a proposal tool of the Ask the agent chat only: phases and cancels
+  (a duplicate merged into the item kept) of up to 100 work items, applied when the person presses **Apply changes**.
+  Kill switch `specs.agent_work_item_changes`. `list_work_items`' items have `phase` and `waitsFor` when they have
+  them, and with `project` the answer has the project's `phases` in order (with the `current` one).
+- **2026-12 (UX-1):** `propose_wireframe`, a write tool of the Ask the agent chat only: a self-contained HTML wireframe
+  stored with the document and suggested as an embed, each change a new version replacing the embed. Kill switch
+  `specs.agent_wireframes`. The request body of `POST /mcp` may now hold 2 MB (it was 1 MB), so a 1 MB page fits.
 - **2026-12 (WI-1):** `list_work_items` takes `document`; `propose_work_items` takes `source` and each item's
   `acceptance` and `outOfScope`, and refuses an item twice in one call or one an item linked to `source` already has.
 - **2026-12 (KB-4):** `list_done_work_items`, a read tool of every client (`specs:read`, also on the Ask the agent
@@ -951,6 +1202,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   agent chat's list and so on an automation's agent turn): what a push changed in a connected GitHub repository, and
   the documents whose code links point at those files. A code push automation's run names `repositoryId`, `before`
   and `commit`, the arguments of `get_push_changes`.
+- **2026-12 (SYNC-3):** `get_document_changes` (what changed in a document since one of its versions, by default the
+  newest version that differs from it now) and `list_backlinks` (the documents that link to a document, mention its
+  components or depend on them), read tools of every client and of automations, for the built-in skill Check design
+  references.
 - **2026-12 (SYNC-1.2):** `list_linked_documents` without `paths` lists every document with code links (`match`
   `link`). An automation's first run names `{ type: 'first_run', repositoryId, documents }` as what started it.
   `get_push_changes`' text answer lists every file and gives the diffs: a model reads the text, not the structured
@@ -975,6 +1230,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (TST-1):** `list_test_cases` and `get_test_case`, read tools (`specs:read`, also on the Ask the agent
   chat's list); the error code `feature_disabled`; `search_specs` also finds test cases (`objectType` `test_case`,
   `in:tests`).
+- **2026-12 (FB-2):** `list_feedback_themes` answers each theme's `type`, `priority`, `feature`, `assignee`, `labels`,
+  `brief` (1,000 characters) and `briefTruncated`, filters by `type`, `priority`, `assignee` and `label`, and takes the
+  sorts `priority`, `type`, `feature`, `assignee` and `labels`.
 - **2026-12 (FB-1):** `list_feedback_themes` takes `sort` (`number`, `quotes` or `items`) and answers each theme's
   `quoteCount` and its newest quotes (`quotes`, at most 3, each with its item's key and the words).
 - **2026-12 (AGT-2.3):** in an Ask the agent answer, `suggest_spec_change`, `comment_on_document` and `add_comment`

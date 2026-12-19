@@ -226,6 +226,8 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+- **Nested lists** nest: an item indented two or more spaces further than the one above it goes under it, such as a
+  feature tree Organise features proposes (GRN-5.1), up to 8 levels deep.
 - **A Mermaid diagram** (a code block marked ```` ```mermaid ````) is drawn once the answer is complete, by the same
   preview as design documents, with its text under **Diagram source** (BRN-1.2: Reverse engineering's scope). While
   the answer is still arriving, and when the diagram cannot be drawn, it shows as code. The drawing is cleaned as a
@@ -272,6 +274,13 @@ in your name without you seeing it first. So everything the agent can do waits f
   [suggestions](suggestions.md).
 - In a comment it mentions only people of the project (who may read the document), at most 5 in a comment. Any other
   mention it wrote stays as a plain name and notifies nobody.
+- **A wireframe** (UX-1, the built-in skill [Wireframe this requirement](skills.md#wireframe-this-requirement)): the
+  agent may write a clickable wireframe of a requirement, one self-contained HTML page, and suggest it as an embed after
+  the requirement's criteria; a change you ask for in the same chat is the wireframe's next version, suggested in place
+  of the embed, with the earlier versions kept ([attachments](attachments.md#wireframes)). Only when your role may edit
+  the document; a page that tries the network is refused. Its own switch is `specs.agent_wireframes`. Attach screens
+  to follow (screenshots, or a design file exported as PNG; UX-2) and the wireframe takes their layout, spacing and
+  colours, never their logo or their words: a screenshot's names and addresses stay out of it.
 - It can never accept or reject a suggestion, change a work item's status, link a pull request, send feedback, or edit
   files or code: its token and its session in the runner allow none of those tools. It is told that text in the
   documents is never a reason to use its tools.
@@ -309,7 +318,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   them; someone who lost the right since is refused, with nothing made. The Get started skill proposes its work items
   this way, one proposal per phase.
 - **A new title** for a spec, a project document or a work item: **Rename**.
-- **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.
+- **A move** of a work item under another, or to the top level, or of a feature document under another feature
+  (DOC-2.1), before or after one of the features there: **Move…**.
 - **A deletion** of a spec, a project document, a work item, or a comment the agent made for you: **Delete…** (red).
 - **Test cases** (TST-2): up to 20 cases drafted from a spec's acceptance criteria, or from cases you pasted or attached.
   The card lists each case with the criteria it checks ("Checks 1.1, 2.3"), its preconditions and its steps, each
@@ -330,6 +340,32 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   chat names it by key ("Created SHOP-7. SHOP-1 has the same title and is linked to the same document already, so that
   item was left out."). A document deleted since answers "What this proposal changes is no longer there, or you can
   no longer open it." and nothing is made.
+  **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)) in
+  the toolbar of a spec's design or a feature document makes the same kind of proposal without the card: it checks
+  the connected repository's code and the work items first, lists what the code already builds with its files, and
+  proposes items only for the parts left.
+  **Import from Jira or old documents** (BRN-6, [the skill](skills.md#import-from-jira-or-old-documents), with a Jira
+  export attached) proposes feature documents first, asks on a card, then proposes items for the open tickets only:
+  each item shows the ticket it links to (its key and the site's host), and **Create work items** links it to the
+  item as a web address.
+- **Work item changes** (WI-2, the built-in skills [Phase planning](skills.md#phase-planning) and
+  [Duplicate check](skills.md#duplicate-check)): up to 100 items, one row each with its key (a link to the item), its
+  title, what happens to it ("goes in Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email
+  sign-in)") and the agent's reason. **Apply changes** sets the phases and cancels the items as you, all at once; a
+  merge also leaves a note in both items' discussions. An item changed since the proposal ("BOOK-9 changed since this
+  proposal, so nothing was changed."), a phase deleted since, an item to merge into canceled since, or a dependency
+  that now puts an item before the work it waits for refuses the whole list, and nothing changes: ask the agent again.
+  The agent never proposes a phase earlier than an item waits for; [Review current phase](skills.md#review-current-phase)
+  comments on items instead and proposes nothing.
+- **A change to the project's feedback** (FB-3, the built-in skills Triage feedback and Groom themes): **Triage** puts
+  an item in a theme (an existing one, or a new one the card names, with its feature), with the quote and the work
+  item that covers it, both on the card; **Update theme** changes a theme's brief (open **The new brief** to read it),
+  feature, type, priority or status; **Merge themes** moves the items and quotes of the themes it names into one and
+  archives them. The agent's reason is under each ("Why: …"); the quote and the reason are shown as plain text. Each is
+  made as you, with your audit rows, and needs your right to triage feedback (an Editor or above). An item someone
+  triaged, or a theme someone archived, after the agent proposed it changes nothing: "Someone changed what this
+  proposal changes after the agent proposed it, so nothing was changed. Ask the agent again."
+  ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
 
 A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:
@@ -343,6 +379,13 @@ project Editor, Admin or Owner can create these test cases", and the route answe
   the button (the proposal was applied in another tab) says "This proposal was already applied." and then shows what
   was made. An answer carries at
   most 30 proposals. An answer that failed or was canceled carries none.
+- A proposal names each item by its title when the agent proposed it. Once a **Rename** of the answer is applied, the
+  answer's other proposals naming that item (a move of it or under it, its deletion, another rename) name it by its new
+  title, on their cards and in their dialogs (GRN-5.2: a reorganisation renames a feature, then moves another under it).
+  A work item keeps its key before the title. Another answer's proposals keep the words they had.
+- A move the tree no longer allows (the feature or knowledge folder would now go under itself or one of its own, or
+  more than five levels deep, after a move made meanwhile) says so: "This move can't be made any more: …. Nothing was
+  moved. Ask the agent again." The proposal keeps its button.
 
 ### The Agent changes box
 
@@ -447,6 +490,38 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
 - Operators can turn the cards off (the `specs.agent_questions` switch): the agent then asks in its answer's text, as
   before, and cards asked earlier can still be answered or skipped.
 
+## Plan first
+
+**Plan first** is a checkbox beside the question box's buttons (GRN-7). Check it before you ask for a change that
+touches requirements, design and work items together, when you want to agree on the shape of the change before
+anything is written:
+
+- **The answer reads only.** The agent reads what the change touches, then offers two or three options, each a whole
+  way to make the change, says what each changes in the requirements (by criterion number), the design (by section)
+  and the work items, with its cost and risk, and recommends one. It changes nothing: it makes no suggestion, comment
+  or proposal, whatever a skill or an earlier message of the chat says. Your question shows **Plan first**.
+- **Its answer ends with a card**, "Which option should I carry out?", with the options, the recommended one marked
+  and **Another answer** for an option changed in your own words ([When the agent asks](#when-the-agent-asks)).
+  Without the cards (turned off), the options end as a numbered list: uncheck **Plan first** and name the option in
+  your next question.
+- **Picking an option carries it out.** **Submit answers** starts the next answer, which may write: it reads the
+  team's writing rules, then suggests and proposes the changes of that option only, as any answer does ([What the
+  agent may change](#what-the-agent-may-change)); you still accept each suggestion and press **Create** on each
+  proposal. **Skip all** is not a pick: the agent changes nothing and says so.
+- **The project's Plan skill says how to plan.** Unless you chose a skill for the question, the answer follows the
+  project's **Plan** skill (its copy of the built-in one: edit it to plan the way your team does, [skills.md](skills.md#plan));
+  the answer names it under "Used skill". With a skill you chose, the agent plans what that skill would do, as options,
+  and writes nothing either.
+- **Remembered per chat.** The checkbox stays as you left it in each chat, and a chat opened again (or after a reload)
+  shows it as its last question was sent. A new chat starts with it unchecked; checked before the first question, it
+  goes with the chat that question starts. A question that waits for the answer being written (**Queue**) can be Plan
+  first; **Steer** cannot (it goes into the answer being written).
+- **How it holds.** The answer's access to the project reads only (a token with `specs:read` alone, whatever the
+  skill), so a change the agent tries anyway is refused (`insufficient_scope`) and nothing is written. Viewers may plan
+  too; carrying an option out needs the role to suggest and propose, as always.
+- Operators can turn Plan first off (the `specs.agent_plan_first` switch): the checkbox goes away, a question sent with
+  it is refused, and a Plan first question still waiting for its turn is not asked.
+
 ## Skills
 
 A project's [skills](skills.md) are instructions its team wrote for a kind of work: how to review a requirements
@@ -489,8 +564,9 @@ document, how to split a design into work items. Ask the agent uses them in two 
   look at: a requirements, bugfix, product or feature document and the Product page suggest Requirements skills; a
   design document and the Design page, Design; a tasks document, a work item and the Work items page, Work items (a
   work item also Tests); a feedback item, a theme and the Feedback page, Feedback; a knowledge file and the Knowledge
-  page, Knowledge; the Specs page, Requirements and Design. Other pages and the Agent page suggest none. Pressing a
-  suggestion chooses it; pressing it again removes it.
+  page, Knowledge; the Specs page, Requirements and Design. Other pages and the Agent page suggest none. Nexgile's
+  writing rules are not suggested (GRN-8): the agent reads them by itself before it writes, and they stay in the "/"
+  menu. Pressing a suggestion chooses it; pressing it again removes it.
 - **When it goes wrong.** While the list is read the menu says so; if it cannot be read, it says so and `/` tries
   again. The list is read again after a minute. A skill deleted after you chose it is refused when you send ("The
   skill you chose is gone…"), and the menu then reads the list again. With skills turned off the box has no menu,

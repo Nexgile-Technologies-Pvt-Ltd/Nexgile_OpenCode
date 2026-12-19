@@ -150,6 +150,13 @@ date count; a phase with one date lasts that day:
 - **Previous** and **Next**: of those, the last past phase and the first upcoming one in the project's order of phases.
 - "My work" uses each project's own phases.
 
+**Planning with the agent** (WI-2). In Ask the agent, the built-in skill [Phase planning](skills.md#phase-planning)
+gives each item without a phase the earliest phase after the items it waits for, [Review current
+phase](skills.md#review-current-phase) comments on the current phase's items that are too big, too vague or wait for
+a later phase, and [Duplicate check](skills.md#duplicate-check) merges duplicates (canceled, never deleted). The
+phases and cancels are a list under the agent's answer: **Apply changes** makes them as you with the same bulk edit as
+the table's, all at once.
+
 The web app sends your browser's time zone with these filters (`tz=Asia/Kolkata`), so "today" changes at your
 midnight; without `tz` the service uses UTC. A saved view keeps the relative value, never the phase it named that day,
 and the time zone is not part of it. A relative value can be combined with phases named directly and with `none`.

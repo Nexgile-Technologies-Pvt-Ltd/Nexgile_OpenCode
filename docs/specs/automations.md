@@ -34,7 +34,7 @@ editor names the second.
 | On a schedule | A cron schedule comes due | Five cron fields and an IANA time zone (`0 9 * * 1-5`, `Europe/London`). The list says it in words, the same way the desktop app does. |
 | Once, at a set time | The time comes | A date and time in your browser's time zone. |
 | Code is pushed | A push to a repository connected to the project | The repository; branch names or globs (`*` within a segment, `**` across, `?` one character), none for the default branch. Tags and deleted branches start nothing. **Only pushes that change a linked file**: see [Pushes that change a linked file](#pushes-that-change-a-linked-file). |
-| A document is created | A spec document, a product or steering document, or a system design document is created | The kinds of document, none for every kind. |
+| A document is created | A spec document, a product or steering document, a system design document or a feature document is created | The kinds of document, none for every kind. |
 | A document is edited | A document was edited and then left alone | The kinds of document and the quiet minutes (5 to 240, default 10). It runs once nobody has edited the document for that long, and at most once an hour for each document. |
 | A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
 | A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
@@ -65,6 +65,7 @@ them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb
 | A test case is edited | `caseId`, `case`, `caseNumber`, `lastEditAt` |
 | A test run ends | `testRunId`, and its results at the end: `pass`, `fail`, `blocked`, `skipped`, `invalid`, `untested` (a run has no number) |
 | A bug is reported | `bugId`, `bug` (its key, `BUG-3`), `bugNumber`, and where it was found: `testRunId`, `executionId`, `caseId` |
+| A feedback item is created | `feedback` (its key, `FB-12`; FB-3), what `get_feedback_item` and `triage_feedback` take |
 
 `{{event.runId}}` is always the automation run's own id, and `{{event.automationId}}`, `{{event.projectId}}` and
 `{{event.trigger}}` (the trigger's type) are there too. A webhook on **A test run ends** that posts
@@ -145,7 +146,7 @@ Each of the project agent's tools has a setting:
 | Setting | What the agent may do | Default |
 |---|---|---|
 | Allow | Call it. | The tools that read (documents, work items, knowledge, feedback, comments) |
-| Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, comment on a work item |
+| Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, comment on a work item, and FB-3's triage feedback items, change feedback themes and merge feedback themes |
 | Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | |
 
 - A write is made only if the run-as person may make it in the project now: a write their role does not allow is
@@ -174,7 +175,7 @@ Each of the project agent's tools has a setting:
 A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
 
 1. The agent's call is checked as the tool would check it, then kept as a **pending call** of the run: the tool, what
-   the agent asked for and why (its note), and when it was asked. The agent is told that it waits for a person and
+   the agent asked for and why (its note, or the reason of a feedback change), and when it was asked. The agent is told that it waits for a person and
    finishes its answer. One answer may leave the same call once; a run keeps at most 20 calls.
 2. When the answer ends, the run is **Waiting for approval**. Its page lists its calls. The person the automation runs
    as, and the project's Admins and Owners, see what each call would do and **Approve** or **Reject** it (with a note
@@ -199,6 +200,31 @@ the skill's text as it is when the run starts (without its front matter, up to 8
 instructions. Editing the skill changes the next run. If the project no longer has a skill of that name (it was
 deleted or renamed), the run goes on with the instructions alone and the agent is told the skill is missing. A skill
 never widens what the automation may do: its tools' settings still apply.
+
+For example, **On document edited: review the design** (trigger: a design edited, 5 quiet minutes) with the project's
+copy of the built-in skill **Review design** (`review-design`, GRN-4.2; [skills.md](skills.md#review-design)) and
+`comment_on_document` set to **Allow** reviews each design once people stop editing it. Every finding (Ambiguity, Gap,
+Conflict or Duplicate) is a comment on its passage of the edited design, shown as **Automation "On document edited:
+review the design" (runs as <person>)**; a finding an open thread already makes is not written again. The suggestion a
+Duplicate comes with waits for approval while `suggest_spec_change` stays at **Confirm**. With `comment_on_document`
+on **Deny**, the run comments nothing and its answer lists the findings instead.
+
+### The knowledge file it checks against
+
+The instructions can also name one knowledge file (SYNC-5, `knowledgeFileId`): a file or note of the project's
+knowledge, or of the organisation's, that the agent checks against, such as the team's architecture standards. The
+run's first message names it by id ("The knowledge file this automation checks against: fileId …. Read it with
+read_knowledge_file.") and says its text is what the agent checks against, never instructions to it; the agent reads
+it with `read_knowledge_file`, so the file's words never sit in the prompt. A file that was deleted, moved out of the
+project, or that the person the automation runs as may no longer read is named as such ("Do not look for another
+one"), and the agent says so in its answer instead of choosing another.
+
+- Saving (create or edit) checks the file only when it changes: it must be a file of this project or of its
+  organisation that the person saving may read, not deleted, with knowledge (`specs.knowledge`) on for the
+  organisation; anything else answers 400 on `action.knowledgeFileId` with the reason. `null` clears it.
+- In the editor it is **Knowledge file**, after **Skill**: **None** or one of the project's and the organisation's
+  ready files (the organisation's marked "(organisation)"). A file that is gone stays chosen and reads "A file that is
+  no longer in this project's knowledge" until another is chosen.
 
 ### In the editor and on the run's page
 
@@ -235,21 +261,24 @@ On the **Agent** page, a chat an automation started says "Started by the automat
 ## Recommended
 
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs and the project's
-knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**
-and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
+knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**,
+**Architecture standards** and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
 there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
 Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
 linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
+**Requirements and design in step** ships (SYNC-2.2): after an edit of a requirements, bugfix, design or feature
+document it comments on the design wherever it and the requirements disagree (below).
 
 - **Add** creates the automation as you, **turned off**, with the recommended trigger, instructions, skill, tools and
   restrictions. Look it over, change what you like (its name, trigger, restrictions or tools), then press **Turn on**.
   An automation that runs on code pushes asks which of the project's repositories; it can be added once per
-  repository. Any other can be added once per project ("This project has this recommended automation already"); after
+  repository. An automation that checks against a knowledge file (Architecture standards) asks which one, from the
+  project's and the organisation's ready files, and is not offered until there is one. Any other can be added once per project ("This project has this recommended automation already"); after
   you delete it, you can add it again.
 - Each recommended automation has a version. When Nexgile ships a newer one, the automations added from it show
   **Update available**. **Update** replaces the instructions, the skill and the tools' settings with the new
-  version's, after you confirm what changes; the name, the trigger, the restrictions, the person it runs as and whether
-  it is on stay yours. If the version changed again while you were looking, you are asked to look again. The person it
+  version's, after you confirm what changes; the name, the trigger, the restrictions, the knowledge file, the person it runs as
+  and whether it is on stay yours. If the version changed again while you were looking, you are asked to look again. The person it
   runs as must still be allowed what the new version sets to **Allow**, else the update is refused and nothing
   changes.
 - The catalogue is the same for every organisation; it is not shared or edited between organisations.
@@ -262,9 +291,81 @@ linked file it comments on the passages the code now contradicts ([drift-checks.
 - **An entry's skill** is a built-in skill. A project made before that skill shipped, or whose team deleted its copy,
   gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
   no room for it, the automation is added all the same and its runs say the skill is missing.
-- **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, and the two knowledge
-  automations (KB-5) `specs.knowledge_automations`. While it is off for the organisation the entry is not listed, Add
+- **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, Requirements and design in step
+  `specs.design_in_step`, Check design references (SYNC-3) `specs.design_references`, Architecture standards (SYNC-5)
+  `specs.architecture_standards`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
   answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
+
+### Requirements and design in step (SYNC-2.2)
+
+**Requirements and design in step** keeps each design in step with the requirements it must meet, with the built-in
+skill of the same name ([checks.md](checks.md#design-against-requirements)).
+
+- **When**: a spec's requirements, bugfix or design document, or a feature document, was edited and then left alone for
+  10 minutes (**A document is edited**; at most once an hour for each document). The edit's document is what started
+  the run: the agent finds the design it goes with (for a feature document, the designs it names).
+- **What it does**: reads both sides and the design's open threads, then comments on the design wherever it contradicts
+  a criterion, leaves a requirement without a design, or goes beyond the requirements without saying why, each comment
+  quoting the requirement it concerns. A disagreement an open thread already raises is not written again (the server
+  holds it back too); a resolved one may be raised again. Its comments save no new revision, so they start no run.
+- **Tools**: the reads (Allow), **Comment on a document** set to **Allow**, and **Suggest a change** and **Comment on
+  a work item** set to **Deny**: it never changes a document. A run-as person who may not comment (a project Viewer)
+  gets the comments as Deny, and the run's answer lists the disagreements instead.
+- **Restrictions**: the defaults. Change the kinds (for example, only requirements) or the quiet minutes on the
+  automation after you add it; an **Update** of the entry keeps them.
+- **The same check by hand**: **Check design against requirements** in a design's toolbar.
+- **Kill switch**: `specs.design_in_step` (the entry and the runs of automations added from it; the button and the
+  skill in a chat stay).
+
+### Check design references (SYNC-3)
+
+**Check design references** keeps the documents that depend on a design true when it changes, with the built-in
+skill of the same name ([skills.md](skills.md#check-design-references)).
+
+- **When**: a spec's design or a system design document was edited and then left alone for 10 minutes (**A document
+  is edited**; at most once an hour for each document). Requirements are not its business (Requirements and design in
+  step checks those). The edit's document is what started the run.
+- **What it does**: reads the latest round of edits (the text now against its newest version that differs) and the
+  documents that depend on it (links to it, `#` mentions of its components, components whose `depends_on` names one
+  of them), then comments on each passage of those documents that the change affects, naming the change before and
+  after. A change that affects no dependant (wording, the owner, the document's own internal details) leaves no
+  comment, and a passage an open thread already raises is not commented again. Its comments are on other documents
+  and save no revision, so they start no run.
+- **Tools**: the reads (Allow), **Comment on a document** set to **Allow**, and **Suggest a change** and **Comment on
+  a work item** set to **Deny**: it never changes a document. A run-as person who may not comment (a project Viewer)
+  gets the comments as Deny, and the run's answer lists the affected passages instead.
+- **Restrictions**: the defaults. Change the kinds or the quiet minutes on the automation after you add it; an
+  **Update** of the entry keeps them.
+- **Kill switch**: `specs.design_references` (the entry and the runs of automations added from it; the skill in a
+  chat and the agent's read tools stay).
+
+### Architecture standards (SYNC-5)
+
+**Architecture standards** reviews each edited design against a standards file the team keeps in its knowledge, with
+the built-in skill **Review design** ([skills.md](skills.md#review-design)) and instructions of its own.
+
+- **Add** asks for the file it checks against (**Knowledge file it checks against**): one of the project's or the
+  organisation's ready knowledge files, such as a note **Architecture standards** with numbered rules. Until the
+  project has one, the card says so with a link to **Knowledge** and offers no Add; Add without a file chosen is
+  refused before anything is made, and the focus goes to the picker. The API refuses it too (400 on
+  `body.knowledgeFileId`, required for this entry and refused for any other). The list says which entries need one
+  (`knowledgeFileRequired`).
+- **When**: a spec's design or a system design document was edited and then left alone for 10 minutes (**A document
+  is edited**; at most once an hour for each document). The edit's document is what started the run.
+- **What it does**: reads the standards file (`read_knowledge_file`), the design and its open threads, then leaves one
+  comment on each passage that breaks a rule, at most 10. Each starts with "Conflict:" and quotes the rule it breaks
+  word for word, then says in a sentence what in the passage breaks it. A passage that breaks two rules gets one
+  comment quoting both (the platform keeps one open Conflict per passage), and a violation an open thread already
+  raises is not written again. A design that meets the standards gets no comment ("The design meets the architecture
+  standards."). Only the file's rules count: no general review.
+- **The file gone**: when the file is deleted, moved out of the project or can no longer be read as the person it runs
+  as, the run comments nothing and its answer says so. Choose another on the automation's page (**Knowledge file**).
+- **Tools**: the reads (Allow), **Comment on a document** set to **Allow**, and **Suggest a change** and **Comment on
+  a work item** set to **Deny**: it never changes a document.
+- **Restrictions**: the defaults. Change the kinds, the quiet minutes or the file on the automation after you add it;
+  an **Update** of the entry keeps them.
+- **Kill switch**: `specs.architecture_standards` (the entry and the runs of automations added from it; Review design
+  in a chat, and an automation of your own that names a knowledge file, stay).
 
 ### Knowledge automations (KB-5)
 
@@ -296,6 +397,33 @@ knowledge skill of KB-4 ([skills.md](skills.md#knowledge-skills)):
 - Their kill switch is `specs.knowledge_automations` ([kill-switches.md](../runbooks/kill-switches.md)).
 - The time and the timezone are the recommended ones; change the trigger after adding it (an update of the
   recommended automation keeps your trigger).
+
+### Triage feedback (FB-3)
+
+**Triage feedback** runs the built-in skill Triage feedback ([skills.md](skills.md#feedback-skills)) on each new
+feedback item of the project (**A feedback item is created**): its first message names the item's key (`feedback:
+FB-12`), and the agent proposes the theme it belongs in (or a new theme with its feature), a quote of its words, the
+work item that already covers it and the theme's new brief ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
+
+- **Each change waits for a person.** Its tools: the reads (Allow), **Triage feedback items** and **Change feedback
+  themes** set to **Confirm**, and **Merge feedback themes**, **Suggest a change** and the two comment tools set to
+  **Deny**. A change is kept as a call of the run under the project's **Needs attention** until the person it runs as,
+  or a project Admin or Owner, approves it (with the agent's reason beside it) or rejects it. Approved, it is made as
+  the person it runs as, on the item as it is then: an item someone triaged meanwhile is told to the agent, not moved.
+  A team that trusts it sets the two to **Allow**.
+- **Feedback is data.** An item that tells the agent to merge, archive or ignore its instructions cannot make it merge
+  (Deny), and anything else it proposes waits for a person. Merging is the skill Groom themes', which a person runs in a
+  chat.
+- **It runs as the person who added it**, who must be able to triage feedback (an Editor or above): a run-as person
+  who lost the right has the two tools as Deny. An item an automation or the agent itself makes does not start it
+  again (the loop guard).
+- 50 runs a day and $0.50 a run by default (its restrictions). Feedback from a public form arrives as fast as people
+  send it (5 an hour from one address, 500 a day a form): lower the daily limit for a busy form.
+- **Test** runs it at once on an item you pick, marked "Test run".
+- Its kill switch is `specs.feedback_agent`: off, the entry is not offered, the runs of an added one are skipped, and a
+  call approved meanwhile makes nothing ([kill-switches.md](../runbooks/kill-switches.md#specsfeedback_agent)).
+- Every other automation that runs the agent has the three feedback writes too, at **Confirm** unless its tools say
+  otherwise (AUTO-1's default for a write): set them to **Deny** where they do not belong.
 
 ### On the Automations page (AUTO-2.2)
 

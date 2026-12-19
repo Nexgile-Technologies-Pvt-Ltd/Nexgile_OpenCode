@@ -20,7 +20,8 @@ import {
   type SpecsMcpToolDefinition,
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
-import { ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
+import { REVERSE_ENGINEERING_STEPS, ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
+import { WIREFRAME_LIMITS } from '../src/schemas/specs-attachments.ts'
 
 const ITEM = 'NEX-2'
 const DOC = '01900000-0000-7000-8000-000000000001'
@@ -40,6 +41,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_knowledge_folders: { organisation: 'acme', project: 'NEX' },
   view_knowledge_image: { organisation: 'acme', fileId: DOC },
   read_chat_attachment: { organisation: 'acme', attachmentId: DOC, cursor: '50000' },
+  read_wireframe: { organisation: 'acme', document: DOC, wireframe: DOC, cursor: '100000' },
   list_skills: { organisation: 'acme', project: 'NEX' },
   read_skill: { organisation: 'acme', project: 'NEX', skill: 'review-requirements', cursor: '100000' },
   read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
@@ -58,12 +60,23 @@ const VALID: Record<string, Record<string, unknown>> = {
   get_code_index_status: { organisation: 'acme', project: 'NEX' },
   get_push_changes: { repository: 'acme/app', before: '6113728f27ae82c7b1a177c8d03f9e96e0adf246', after: '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c' },
   list_linked_documents: { project: 'NEX', repository: DOC, paths: ['src/api/limits.ts', 'README.md'] },
+  get_document_changes: { organisation: 'acme', document: DOC, sinceVersion: '01900000-0000-7000-8000-000000000002' },
+  list_backlinks: { organisation: 'acme', document: DOC },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
   propose_document: { type: 'system_design', title: 'Billing service', name: 'billing-service', scope: 'service', markdown: '## Overview\n\nCharges cards.', summary: 'A design document for billing' },
   propose_work_items: { spec: 'sign-in', items: [{ title: 'Lock after five tries', purpose: 'Stop guessing', type: 'feature' }], summary: 'Track the lockout' },
   propose_rename: { item: ITEM, title: 'Lock the account after five tries', summary: 'A clearer title' },
   propose_move: { item: ITEM, parent: null, summary: 'Make it a top-level item' },
   propose_delete: { comment: DOC, summary: 'My comment is answered' },
+  propose_work_item_changes: {
+    changes: [
+      { item: ITEM, phase: 'Foundations', reason: 'The sign-in page needs it first' },
+      { item: 'NEX-3', phase: null, reason: 'Not planned yet' },
+      { item: 'NEX-4', cancel: true, duplicateOf: 'NEX-5', reason: 'The same export as NEX-5 🙂' },
+    ],
+    summary: 'Plan the first phase',
+  },
+  propose_wireframe: { document: DOC, quote: { exact: 'at its top' }, label: 'Wireframe: sign-in 🔐', html: '<!doctype html><main><button disabled>Sign in</button></main>', note: 'The three states of Requirement 1' },
   propose_test_cases: {
     spec: 'sign-in',
     cases: [{ title: 'Locks after five wrong passwords', preconditions: 'An active account `user@acme.test`', steps: [{ action: 'Sign in five times with a wrong password', expected: 'The fifth answer says the account is locked' }], criteria: ['2.1', '2.3'] }],
@@ -79,10 +92,15 @@ const VALID: Record<string, Record<string, unknown>> = {
   create_knowledge_note: { project: 'NEX', name: 'Deploy runbook', markdown: '# Deploy\n\n## Before\n\nFreeze merges.' },
   suggest_knowledge_change: { file: DOC, kind: 'replace', quote: { exact: 'within 15 minutes' }, text: 'within 5 minutes', note: 'The policy changed' },
   create_feedback_theme: { project: 'NEX', title: 'Dark mode 🌙', description: 'People read at night.', items: ['FB-1', 'FB-2'] },
+  get_feedback_item: { project: 'NEX', item: 'FB-12' },
+  get_feedback_theme: { organisation: 'acme', project: 'NEX', theme: 'THM-3' },
+  triage_feedback: { project: 'NEX', item: 'FB-12', theme: 'THM-3', quote: 'the spinner keeps going 🌀', coveredBy: 'NEX-7', reason: 'It asks what THM-3 asks.' },
+  update_feedback_theme: { project: 'NEX', theme: 'THM-3', brief: '## What people say\n\nPaying is slow.', priority: 'high', reason: 'Five people say so.' },
+  merge_feedback_themes: { project: 'NEX', themes: ['THM-4'], into: 'THM-1', reason: 'Both ask for a faster checkout.' },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("forty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five and KB-4's one), snake_case, each read or write, with a title and a description", () => {
+  test("fifty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, FB-3's five and UX-3's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -96,6 +114,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_knowledge_file',
       'list_knowledge_folders',
       'view_knowledge_image',
+      'read_wireframe',
       'read_chat_attachment',
       'list_skills',
       'read_skill',
@@ -103,6 +122,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'search_web',
       'read_web_page',
       'list_feedback_themes',
+      'get_feedback_item',
+      'get_feedback_theme',
       'list_document_comments',
       'list_test_cases',
       'get_test_case',
@@ -110,6 +131,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_code_index_status',
       'get_push_changes',
       'list_linked_documents',
+      'get_document_changes',
+      'list_backlinks',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
@@ -120,6 +143,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_rename',
       'propose_move',
       'propose_delete',
+      'propose_work_item_changes',
+      'propose_wireframe',
       'propose_test_cases',
       'ask_questions',
       'get_workflow_state',
@@ -132,8 +157,11 @@ describe('SPECS_MCP_TOOLS', () => {
       'create_knowledge_note',
       'suggest_knowledge_change',
       'create_feedback_theme',
+      'triage_feedback',
+      'update_feedback_theme',
+      'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(48)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(58)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -388,7 +416,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -404,6 +432,37 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(output.safeParse({ ...image, contentType: 'text/markdown', width: null, height: null, text: 'x'.repeat(50_000), total: 60_000, next: '50000', shown: false }).success).toBe(true)
     expect(output.safeParse({ ...image, text: 'x'.repeat(50_001) }).success).toBe(false)
     expect(output.safeParse({ ...image, contentType: 'application/x-msdownload' }).success).toBe(false)
+  })
+
+  test('SYNC-3: get_document_changes takes a document and an optional version; list_backlinks a document; both read', () => {
+    const changes = SPECS_MCP_TOOLS.get_document_changes
+    const backlinks = SPECS_MCP_TOOLS.list_backlinks
+    expect([changes.access, backlinks.access]).toEqual(['read', 'read'])
+    expect(changes.input.safeParse({ document: DOC }).success).toBe(true)
+    expect(backlinks.input.safeParse({ document: DOC }).success).toBe(true)
+    for (const bad of ['NEX-1', 'design', '', 'x'.repeat(37)]) {
+      expect(changes.input.safeParse({ document: bad }).success).toBe(false)
+      expect(changes.input.safeParse({ document: DOC, sinceVersion: bad }).success).toBe(false)
+      expect(backlinks.input.safeParse({ document: bad }).success).toBe(false)
+    }
+    expect(changes.input.safeParse({}).success).toBe(false)
+    expect(backlinks.input.safeParse({ organisation: 'acme' }).success).toBe(false)
+    // a diff of the whole budget passes; a hunk with an empty side (text added at the end) starts on a line
+    const doc = { id: DOC, kind: 'system_design', title: 'Billing', spec: null, url: 'https://x.test/o/acme/specs/NEX', revision: 3 }
+    const out = {
+      document: doc,
+      from: { versionId: DOC, kind: 'auto', name: null, revision: 2, createdAt: '2026-12-19T10:00:00.000Z' },
+      hunks: [{ from: { startLine: 4, lineCount: 0 }, to: { startLine: 4, lineCount: 1 }, diff: '+'.repeat(SPECS_MCP_LIMITS.documentChangesBytes) }],
+      stats: { addedLines: 1, removedLines: 0, changedLines: 0, changedBlocks: 1 },
+      complete: true,
+    }
+    expect(changes.output.safeParse(out).success).toBe(true)
+    expect(changes.output.safeParse({ ...out, from: null, hunks: [] }).success).toBe(true)
+    expect(changes.output.safeParse({ ...out, hunks: [{ ...out.hunks[0], from: { startLine: 0, lineCount: 0 } }] }).success).toBe(false)
+    const { revision: _r, ...plain } = doc
+    const dependant = { ...plain, id: '01900000-0000-7000-8000-000000000003', links: [{ href: '../billing.md', lines: { from: 3, to: null } }], mentions: ['BillingService'], dependsOn: [{ component: 'Checkout', on: 'BillingService' }] }
+    expect(backlinks.output.safeParse({ document: plain, components: [{ name: 'BillingService', kind: 'component' }], documents: [dependant], truncated: false }).success).toBe(true)
+    expect(backlinks.output.safeParse({ document: plain, components: [{ name: 'Billing', kind: 'service' }], documents: [], truncated: false }).success).toBe(false)
   })
 
   test('SYNC-1.1: get_push_changes takes a repository and two commits; list_linked_documents a project and 1 to 500 paths', () => {
@@ -462,7 +521,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_test_cases', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -552,6 +611,100 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(input.safeParse({ ...base, cases: [{ ...one, steps: Array.from({ length: 101 }, () => ({ action: 'a', expected: 'b' })) }] }).success).toBe(false)
     expect(input.safeParse({ ...base, summary: '' }).success).toBe(false)
     expect(SPECS_MCP_TOOLS.propose_test_cases.output.safeParse({ proposal: { id: 'p1', kind: 'test_cases' } }).success).toBe(true)
+  })
+
+  test('WI-2: propose_work_item_changes takes 1 to 100 changes, each of one item with a one-line reason', () => {
+    const input = SPECS_MCP_TOOLS.propose_work_item_changes.input
+    const base = VALID.propose_work_item_changes as { changes: Array<Record<string, unknown>>; summary: string }
+    const one = base.changes[0]!
+    expect(SPECS_MCP_LIMITS.proposalItemChanges).toBe(100)
+    expect(SPECS_MCP_LIMITS.proposalItemChangeReasonChars).toBe(300)
+    expect(SPECS_MCP_TOOLS.propose_work_item_changes.access).toBe('write')
+    expect(input.safeParse({ ...base, changes: [] }).success).toBe(false)
+    expect(input.safeParse({ ...base, changes: Array.from({ length: 100 }, () => one) }).success).toBe(true)
+    expect(input.safeParse({ ...base, changes: Array.from({ length: 101 }, () => one) }).success).toBe(false)
+    // the reason: one line, 1 to 300 characters
+    for (const reason of ['', '   ', 'x'.repeat(301), 'two\nlines', 'bell\u0007']) expect({ reason, ok: input.safeParse({ ...base, changes: [{ ...one, reason }] }).success }).toEqual({ reason, ok: false })
+    expect(input.safeParse({ ...base, changes: [{ ...one, reason: 'x'.repeat(300) }] }).success).toBe(true)
+    const { reason: _reason, ...noReason } = one
+    expect(input.safeParse({ ...base, changes: [noReason] }).success).toBe(false)
+    // the item: a key in capitals or an id; the phase: a name or id of one line, or null
+    expect(input.safeParse({ ...base, changes: [{ ...one, item: 'nex-2' }] }).success).toBe(false)
+    expect(input.safeParse({ ...base, changes: [{ ...one, item: DOC }] }).success).toBe(true)
+    for (const phase of ['', '   ', 'x'.repeat(101), 'a\nb']) expect({ phase, ok: input.safeParse({ ...base, changes: [{ ...one, phase }] }).success }).toEqual({ phase, ok: false })
+    expect(input.safeParse({ ...base, changes: [{ ...one, phase: DOC }] }).success).toBe(true)
+    expect(input.safeParse({ ...base, changes: [{ ...one, duplicateOf: 'nex-5' }] }).success).toBe(false)
+    // phase and cancel together, or neither, pass the schema: the tool answers invalid_input naming the change
+    expect(input.safeParse({ ...base, changes: [{ item: ITEM, reason: 'r' }] }).success).toBe(true)
+    expect(input.safeParse({ ...base, changes: [{ ...one, cancel: true }] }).success).toBe(true)
+    // strict: no status, title or other field of the item
+    expect(input.safeParse({ ...base, changes: [{ ...one, status: 'done' }] }).success).toBe(false)
+    expect(input.safeParse({ ...base, summary: '' }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.propose_work_item_changes.output.safeParse({ proposal: { id: 'p1', kind: 'work_item_changes' } }).success).toBe(true)
+  })
+
+  test('UX-1: propose_wireframe takes a page of at most 1 MB, a one-line label of at most 200 characters, and where it goes or which wireframe it changes', () => {
+    const def = SPECS_MCP_TOOLS.propose_wireframe
+    const input = def.input
+    const base = VALID.propose_wireframe as Record<string, unknown>
+    expect(WIREFRAME_LIMITS).toEqual({ htmlBytes: 1024 * 1024, versions: 20, labelChars: 200 })
+    expect(def.access).toBe('write')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain('propose_wireframe')
+    // the page: 1 to 1,048,576 characters (the tool counts its UTF-8 bytes)
+    expect(input.safeParse({ ...base, html: '' }).success).toBe(false)
+    expect(input.safeParse({ ...base, html: 'x'.repeat(WIREFRAME_LIMITS.htmlBytes) }).success).toBe(true)
+    expect(input.safeParse({ ...base, html: 'x'.repeat(WIREFRAME_LIMITS.htmlBytes + 1) }).success).toBe(false)
+    // the label: trimmed, 1 to 200 characters of one line, any script
+    for (const label of ['', '   ', 'x'.repeat(201), 'two\nlines', 'tab\there', 'bell\u0007']) expect({ label, ok: input.safeParse({ ...base, label }).success }).toEqual({ label, ok: false })
+    for (const label of ['x'.repeat(200), 'ログイン画面 🔐', `  ${'é'.repeat(200)}  `]) expect({ label, ok: input.safeParse({ ...base, label }).success }).toEqual({ label, ok: true })
+    // quote, wireframe, or both; never neither; the wireframe is an attachment id
+    const { quote: _quote, ...noQuote } = base
+    expect(input.safeParse(noQuote).success).toBe(false)
+    expect(input.safeParse({ ...noQuote, wireframe: DOC }).success).toBe(true)
+    expect(input.safeParse({ ...base, wireframe: DOC }).success).toBe(true)
+    expect(input.safeParse({ ...noQuote, wireframe: 'sign-in.html' }).success).toBe(false)
+    // strict: no version or address of the caller's own
+    expect(input.safeParse({ ...base, version: 2 }).success).toBe(false)
+    expect(input.safeParse({ ...base, note: '' }).success).toBe(false)
+    const answer = { wireframe: { id: DOC, version: 2, attachment: { id: DOC, url: `/api/v1/orgs/${DOC}/attachments/${DOC}` } }, suggestion: { id: DOC, status: 'pending', url: 'https://app.example.test/o/acme/specs/NEX/s/sign-in/requirements?suggestion=x' } }
+    expect(def.output.safeParse(answer).success).toBe(true)
+    expect(def.output.safeParse({ ...answer, wireframe: { ...answer.wireframe, version: 21 } }).success).toBe(false)
+  })
+
+  test('UX-3: read_wireframe is a read of every client, by a document, an attachment id and a cursor; it answers a page of at most 100,000 characters', () => {
+    const def = SPECS_MCP_TOOLS.read_wireframe
+    expect(def.access).toBe('read')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_wireframe')
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).not.toContain('read_wireframe')
+    expect(SPECS_MCP_LIMITS.wireframePageChars).toBe(100_000)
+    const input = def.input
+    expect(input.safeParse({ document: DOC, wireframe: DOC }).success).toBe(true)
+    // both ids, never a file name or an address; a cursor is digits
+    expect(input.safeParse({ wireframe: DOC }).success).toBe(false)
+    expect(input.safeParse({ document: DOC }).success).toBe(false)
+    expect(input.safeParse({ document: DOC, wireframe: 'sign-in-page.html' }).success).toBe(false)
+    expect(input.safeParse({ document: DOC, wireframe: `/api/v1/orgs/${DOC}/attachments/${DOC}` }).success).toBe(false)
+    for (const cursor of ['-1', '1234567890', 'abc', '']) expect({ cursor, ok: input.safeParse({ document: DOC, wireframe: DOC, cursor }).success }).toEqual({ cursor, ok: false })
+    expect(input.safeParse({ document: DOC, wireframe: DOC, version: 2 }).success).toBe(false)
+    const output = def.output
+    const page = { attachmentId: DOC, name: 'wireframe-sign-in.html', wireframe: { id: DOC, version: 2, latest: 3 }, accepted: false, html: '<!doctype html>', total: 15, next: null }
+    expect(output.safeParse(page).success).toBe(true)
+    // a prototype a person added: no wireframe
+    expect(output.safeParse({ ...page, wireframe: null, accepted: true }).success).toBe(true)
+    expect(output.safeParse({ ...page, html: 'x'.repeat(100_000), total: 250_000, next: '100000' }).success).toBe(true)
+    expect(output.safeParse({ ...page, html: 'x'.repeat(100_001) }).success).toBe(false)
+    expect(output.safeParse({ ...page, wireframe: { id: DOC, version: 21, latest: 21 } }).success).toBe(false)
+    expect(output.safeParse({ ...page, accepted: undefined }).success).toBe(false)
+  })
+
+  test('WI-2: list_work_items answers each item\'s phase and waitsFor, and the project\'s phases', () => {
+    const output = SPECS_MCP_TOOLS.list_work_items.output
+    const item = { organisation: 'acme', key: 'NEX-2', title: 'Lock', status: 'ready', statusName: 'Ready', priority: 'none', type: 'feature', assignee: null, spec: null, url: 'https://x.test/i', updatedAt: '2026-12-19T00:00:00.000Z' }
+    const phase = { id: DOC, name: 'Foundations', startDate: '2026-12-07', targetDate: null, current: true }
+    expect(output.safeParse({ items: [item], nextCursor: null }).success).toBe(true)
+    expect(output.safeParse({ items: [{ ...item, phase: { id: DOC, name: 'Foundations' }, waitsFor: ['NEX-1'] }], nextCursor: null, phases: [phase] }).success).toBe(true)
+    expect(output.safeParse({ items: [{ ...item, waitsFor: 'NEX-1' }], nextCursor: null }).success).toBe(false)
+    expect(output.safeParse({ items: [item], nextCursor: null, phases: [{ ...phase, current: 'yes' }] }).success).toBe(false)
   })
 
   test('keys, ids, projects and documents', () => {
@@ -685,6 +838,56 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(SPECS_MCP_TOOLS.create_feedback_theme.output.safeParse({ theme: { id: DOC, key: 'TH-4', url: 'https://x' }, items: [] }).success).toBe(false)
   })
 
+  test("FB-3: the feedback reads are every client's; the three writes are the project agent's, with their rules and limits", () => {
+    for (const name of ['get_feedback_item', 'get_feedback_theme'] as const) {
+      const def = SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition
+      expect({ name, access: def.access, chatOnly: def.chatOnly, agentOnly: def.agentOnly }).toEqual({ name, access: 'read', chatOnly: undefined, agentOnly: undefined })
+    }
+    for (const name of ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const) {
+      const def = SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition
+      expect({ name, access: def.access, agentOnly: def.agentOnly }).toEqual({ name, access: 'write', agentOnly: true })
+    }
+    const read = SPECS_MCP_TOOLS.get_feedback_item.input
+    for (const key of ['fb-1', 'FB-0x', 'THM-1', 'FB-', '12']) expect({ key, ok: read.safeParse({ project: 'NEX', item: key }).success }).toEqual({ key, ok: false })
+    expect(SPECS_MCP_TOOLS.get_feedback_theme.input.safeParse({ project: 'NEX', theme: 'FB-1' }).success).toBe(false)
+    const triage = SPECS_MCP_TOOLS.triage_feedback.input
+    // a theme or a new theme, never both nor neither
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1' }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', newTheme: { title: 'Dark mode' } }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', newTheme: { title: 'Dark mode 🌙', description: 'At night.', feature: 'settings' } }).success).toBe(true)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', newTheme: { title: 'two\nlines' } }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', newTheme: { title: 'T', colour: 'red' } }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', quote: '' }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', reason: '   ' }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', reason: 'bell \u0007' }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', reason: 'x'.repeat(SPECS_MCP_LIMITS.noteChars + 1) }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', coveredBy: 'not a key' }).success).toBe(false)
+    const update = SPECS_MCP_TOOLS.update_feedback_theme.input
+    // something must change; null clears the brief, the feature and the type
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', reason: 'r' }).success).toBe(false)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', brief: null, feature: null, type: null }).success).toBe(true)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', status: 'archived' }).success).toBe(true)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', status: 'closed' }).success).toBe(false)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', priority: null }).success).toBe(false)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', title: 'Renamed' }).success).toBe(false)
+    const merge = SPECS_MCP_TOOLS.merge_feedback_themes.input
+    expect(merge.safeParse({ project: 'NEX', themes: [], into: 'THM-1' }).success).toBe(false)
+    expect(merge.safeParse({ project: 'NEX', themes: ['THM-1'], into: 'THM-1' }).success).toBe(false)
+    expect(merge.safeParse({ project: 'NEX', themes: ['THM-2', 'THM-2'], into: 'THM-1' }).success).toBe(false)
+    expect(merge.safeParse({ project: 'NEX', themes: Array.from({ length: SPECS_MCP_LIMITS.mergeThemes }, (_, i) => `THM-${i + 2}`), into: 'THM-1' }).success).toBe(true)
+    expect(merge.safeParse({ project: 'NEX', themes: Array.from({ length: SPECS_MCP_LIMITS.mergeThemes + 1 }, (_, i) => `THM-${i + 2}`), into: 'THM-1' }).success).toBe(false)
+    // the answers: a chat's proposal has an id and changes nothing yet; an automation's has none
+    const url = 'https://app.example.com/o/acme/specs/NEX/feedback/FB-12'
+    const triaged = SPECS_MCP_TOOLS.triage_feedback.output
+    expect(triaged.safeParse({ proposal: { id: 'p1' }, item: { key: 'FB-12', status: 'new', url }, theme: { key: null, title: 'Dark mode', created: true }, quoted: true, coveredBy: 'NEX-7' }).success).toBe(true)
+    expect(triaged.safeParse({ proposal: null, item: { key: 'FB-12', status: 'triaged', url }, theme: { key: 'THM-3', title: 'Slow', created: false }, quoted: false, coveredBy: null }).success).toBe(true)
+    expect(triaged.safeParse({ proposal: { id: 'x1' }, item: { key: 'FB-12', status: 'new', url }, theme: { key: null, title: 'T', created: true }, quoted: true, coveredBy: null }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.update_feedback_theme.output.safeParse({ proposal: null, theme: { key: 'THM-3', url }, fields: ['brief', 'status'] }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.update_feedback_theme.output.safeParse({ proposal: null, theme: { key: 'THM-3', url }, fields: ['title'] }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.merge_feedback_themes.output.safeParse({ proposal: null, into: { key: 'THM-1', url }, themes: ['THM-4'], items: 4, quotes: 3 }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.merge_feedback_themes.output.safeParse({ proposal: null, into: { key: 'THM-1', url }, themes: ['THM-4'], items: -1, quotes: 0 }).success).toBe(false)
+  })
+
   test('a tool error is { code, message, details? } with a known code', () => {
     expect(SpecsMcpToolError.safeParse({ code: 'not_found', message: 'Not found.' }).success).toBe(true)
     expect(SpecsMcpToolError.safeParse({ code: 'ambiguous_item', message: 'm', details: { organisations: ['acme', 'globex'] } }).success).toBe(true)
@@ -758,7 +961,7 @@ describe('BRN-1.1: a reverse engineering run\'s progress', () => {
     // a refused reverse engineering state says why once, not again for the workflow named
     const early = set.safeParse({ project: 'NEX', workflow: 'reverse_engineering', state: { step: 'steering', mode: 'cooperative' } })
     expect(early.success).toBe(false)
-    expect(early.error!.issues.map((i) => i.message)).toEqual(['the steps steering, features and done need the mode, a confirmed scope and a confirmed feature tree'])
+    expect(early.error!.issues.map((i) => i.message)).toEqual(['the steps steering, features, report and done need the mode, a confirmed scope and a confirmed feature tree'])
   })
 
   test('the state: the writing steps need a mode, a confirmed scope and a confirmed tree; the tree has no stray parent or cycle', () => {
@@ -796,5 +999,23 @@ describe('BRN-1.1: a reverse engineering run\'s progress', () => {
     // under each field's limit, over 16 KB as a whole
     const heavy = Array.from({ length: 30 }, (_, i) => ({ name: `${i} ${'💳'.repeat(90)}`, paths: paths(20).map((p) => p + '/x'.repeat(10)) }))
     expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: heavy } }).success).toBe(false)
+  })
+
+  test('BRN-2.2: one area a run (the others left for a later run), the report step after the features, and the name of the report', () => {
+    const later = { name: 'Accounts', paths: ['src/accounts'], files: 2, later: true }
+    const oneArea = { ...scope, leftOut: [later, { name: 'Its own specs', paths: ['.nexgile'], later: false }] }
+    const reported = { ...state, scope: oneArea, step: 'report' as const, report: 'Reverse engineering report 2026-12-19, Catalogue' }
+    expect(ReverseEngineeringState.parse(reported) as unknown).toEqual(reported)
+    expect(ReverseEngineeringState.parse({ ...reported, step: 'done' }).step).toBe('done')
+    // the report step writes: it needs what the other writing steps need
+    expect(ReverseEngineeringState.safeParse({ ...reported, featureTreeConfirmed: false }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, scope: { ...oneArea, leftOut: [{ ...later, later: 'yes' }] } }).success).toBe(false)
+    // an area the run analyses is not left for later: only what is left out has `later`
+    expect(ReverseEngineeringState.safeParse({ ...reported, scope: { ...oneArea, areas: [{ ...area, later: true }] } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, scope: { ...oneArea, leftOut: [{ ...later, extra: 1 }] } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, report: '' }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, report: 'r'.repeat(WORKFLOW_STATE_LIMITS.nameChars + 1) }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, report: 'Report\nSecond line' }).success).toBe(false)
+    expect(REVERSE_ENGINEERING_STEPS.indexOf('report')).toBe(REVERSE_ENGINEERING_STEPS.indexOf('features') + 1)
   })
 })

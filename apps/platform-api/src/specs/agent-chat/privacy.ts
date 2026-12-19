@@ -186,6 +186,7 @@ interface MessageExportRow {
   delivery: string | null
   steered_into: string | null
   queued_at: Date | null
+  plan_only: boolean
   created_at: Date
   finished_at: Date | null
 }
@@ -236,7 +237,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
                  m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids,
-                 m.delivery, m.steered_into, m.queued_at, m.created_at, m.finished_at
+                 m.delivery, m.steered_into, m.queued_at, m.plan_only, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by m.created_at, m.id`
@@ -302,6 +303,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           delivery: m.delivery,
           steeredInto: m.steered_into,
           queuedAt: m.queued_at ? iso(m.queued_at) : null,
+          // GRN-7: a question sent with Plan first, and its answer (that turn read only)
+          planOnly: m.plan_only,
           createdAt: iso(m.created_at),
           finishedAt: iso(m.finished_at),
         })),

@@ -10,7 +10,7 @@ import { createElement } from 'react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { render } from '../../../__tests__/fixtures'
 import { AnswerMarkdown } from '../AnswerMarkdown'
-import { answerBlocks, citationHref, citationLabel, sentencesOf, visibleAnswerText } from '../answer'
+import { ANSWER_LIST_MAX_DEPTH, answerBlocks, citationHref, citationLabel, sentencesOf, visibleAnswerText, type AnswerList } from '../answer'
 
 const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
 const SPEC = '01a2273d-97a2-7000-9e62-0000000000c1'
@@ -60,6 +60,23 @@ describe('the Markdown of an answer', () => {
     ])
     const html = render(createElement(AnswerMarkdown, { text: '## Lockout', citations: [], place }))
     expect(html).toContain('role="heading" aria-level="5"')
+  })
+
+  test('GRN-5.1: a nested list nests, two or four spaces a level, back to the level it lines up with; a numbered list with bullets under its items; at most 8 levels', () => {
+    const tree = (list: AnswerList): unknown[] => list.items.map((item) => [item.content.map((p) => ('text' in p ? p.text : '')).join(''), ...(item.list ? [tree(item.list)] : [])])
+    const [proposed] = answerBlocks('- **Checkout**\n  - **Card payments**\n    - **Saved cards** 💳\n  - **Promo codes**\n- **Event page**\n    - **Seat map**\n- **Refunds** (払い戻し)') as AnswerList[]
+    expect(tree(proposed!)).toEqual([['Checkout', [['Card payments', [['Saved cards 💳']]], ['Promo codes']]], ['Event page', [['Seat map']]], ['Refunds (払い戻し)']])
+    // numbered changes with a bullet under one; a bullet list after them at the first level is a list of its own
+    const blocks = answerBlocks('1. Merge **A** into **B**\n   - why: the same\n2. Move **C** under **B**\n- Keep **D** and **E** apart\n\ntext')
+    expect(blocks.map((b): Array<string | boolean | null> => [b.type, b.type === 'list' ? b.ordered : null])).toEqual([['list', true], ['list', false], ['paragraph', null]])
+    expect(tree(blocks[0] as AnswerList)).toEqual([['Merge A into B', [['why: the same']]], ['Move C under B']])
+    // an item further in than one level is one level further in, never more than 8
+    const deep = answerBlocks(Array.from({ length: 12 }, (_, n) => `${' '.repeat(n * 2)}- level ${n + 1}`).join('\n'))[0] as AnswerList
+    let depth = 1
+    for (let list = deep; list.items[0]!.list; list = list.items[0]!.list!) depth++
+    expect(depth).toBe(ANSWER_LIST_MAX_DEPTH)
+    const html = render(createElement(AnswerMarkdown, { text: '- **Checkout**\n  - **Card payments**\n    - **Saved cards**', citations: [], place }))
+    expect(html).toContain('<li><strong>Checkout</strong><ul class="list-[circle] pl-4" data-answer-list-depth="2"><li><strong>Card payments</strong><ul class="list-disc pl-4" data-answer-list-depth="3"><li><strong>Saved cards</strong></li></ul></li></ul></li>')
   })
 })
 

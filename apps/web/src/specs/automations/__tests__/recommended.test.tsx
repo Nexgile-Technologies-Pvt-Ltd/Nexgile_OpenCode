@@ -20,6 +20,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { AutomationsListView } from '../AutomationsPage'
 import {
   addRecommendedProblem,
+  entryNeedsKnowledgeFile,
   entryNeedsRepository,
   firstRunPlan,
   mayAdd,
@@ -122,6 +123,16 @@ const DRIFT = (over: Partial<RecommendedAutomation> = {}) =>
     ...over,
   })
 
+const FILE1 = '00000000-0000-4000-8000-00000000f001'
+const FILE2 = '00000000-0000-4000-8000-00000000f002'
+const FILES = [
+  { id: FILE1, name: 'Architecture standards', origin: 'project' as const },
+  { id: FILE2, name: `Company standards ${SCRIPT}`, origin: 'organisation' as const },
+]
+/** SYNC-5: Architecture standards, which checks designs against a knowledge file the person picks. */
+const STANDARDS = (over: Partial<RecommendedAutomation> = {}) =>
+  entry({ id: 'architecture-standards', name: 'Architecture standards', description: 'Checks each edited design against your standards.', skill: 'review-design', knowledgeFileRequired: true, ...over })
+
 function section(over: Partial<RecommendedSectionProps> = {}) {
   const props: RecommendedSectionProps = {
     orgSlug: ORG_SLUG,
@@ -197,6 +208,13 @@ describe('a Recommended entry in words', () => {
     expect(addRecommendedProblem(err(403, 'forbidden')).notAllowed).toBe(true)
   })
 
+  test('SYNC-5: an entry that checks against a knowledge file asks for one; a refused file is said under its picker', () => {
+    expect(entryNeedsKnowledgeFile(STANDARDS())).toBe(true)
+    expect(entryNeedsKnowledgeFile(entry())).toBe(false)
+    expect(entryNeedsKnowledgeFile(PUSH())).toBe(false)
+    expect(addRecommendedProblem(err(400, 'validation_failed', [{ path: 'body.knowledgeFileId', message: 'is required' }]))).toEqual({ key: 'specs.automations.recommended.errors.knowledgeFile', knowledgeFile: true })
+  })
+
   test('what an update changes: the instructions, the skill, each tool whose setting moves; nothing else', () => {
     const now = automation().action
     expect(updateChanges(now, now)).toEqual({ actionType: false, instructions: false, skill: null, tools: [], nothing: true })
@@ -255,6 +273,53 @@ describe('the Recommended section', () => {
     const labelled = [...html.matchAll(/<li [^>]*aria-labelledby="([^"]+)"[^>]*data-recommended="/g)].map((m) => m[1]!)
     expect(labelled).toHaveLength(2)
     for (const id of labelled) expect(html).toContain(`<h3 id="${id}"`)
+  })
+
+  test('SYNC-5: an entry that checks against a knowledge file: a labelled picker of the files, nothing chosen for the person, the organisation\'s marked, with its hint; Add', () => {
+    const html = section({ state: { status: 'ready', items: [STANDARDS()], canManage: true }, knowledgeFiles: FILES })
+    const card = cardOf(html, 'architecture-standards')
+    const select = /<select[^>]*id="([^"]+)"[^>]*data-recommended-knowledge-file=""/.exec(card)
+    expect(select).not.toBeNull()
+    expect(card).toContain(`<label for="${select![1]}"`)
+    expect(card).toContain('required=""')
+    expect(card).toMatch(new RegExp(`<option value="" selected="">${en('specs.automations.recommended.knowledgeFileChoose')}</option>`))
+    expect(card).toContain(`<option value="${FILE1}">Architecture standards</option>`)
+    // a file's name is text: the script tag is escaped, never run
+    expect(card).toContain(`<option value="${FILE2}">Company standards &lt;script&gt;alert(1)&lt;/script&gt; (organisation)</option>`)
+    expect(card).not.toContain(SCRIPT)
+    expect(textOf(card)).toContain(en('specs.automations.recommended.knowledgeFile'))
+    expect(textOf(card)).toContain(en('specs.automations.recommended.knowledgeFileHint'))
+    expect(card).toContain('data-recommended-add=""')
+    expect(card).not.toContain('data-recommended-no-knowledge-file')
+  })
+
+  test('SYNC-5: no knowledge file yet: it says to add one first, with a link to the project\'s Knowledge, and offers no Add; nothing while the files are read; a Viewer sees no picker', () => {
+    const none = cardOf(section({ state: { status: 'ready', items: [STANDARDS()], canManage: true }, knowledgeFiles: [] }), 'architecture-standards')
+    expect(none).toContain('data-recommended-no-knowledge-file')
+    expect(textOf(none)).toContain(en('specs.automations.recommended.noKnowledgeFile'))
+    expect(none).toContain(`href="/o/${ORG_SLUG}/specs/NEX/knowledge"`)
+    expect(none).not.toContain('data-recommended-add=""')
+    expect(none).not.toContain('data-recommended-knowledge-file=""')
+    const reading = cardOf(section({ state: { status: 'ready', items: [STANDARDS()], canManage: true }, knowledgeFiles: null }), 'architecture-standards')
+    expect(reading).not.toContain('data-recommended-no-knowledge-file')
+    expect(reading).not.toContain('data-recommended-add=""')
+    const viewer = cardOf(section({ state: { status: 'ready', items: [STANDARDS()], canManage: false }, knowledgeFiles: FILES }), 'architecture-standards')
+    expect(viewer).not.toContain('data-recommended-knowledge-file=""')
+    expect(viewer).not.toContain('data-recommended-no-knowledge-file')
+    // added already: neither the picker nor the notice
+    const added = cardOf(section({ state: { status: 'ready', items: [STANDARDS({ added: [{ automationId: A1, name: 'Architecture standards', version: 1, updateAvailable: false }] })], canManage: true }, knowledgeFiles: [] }), 'architecture-standards')
+    expect(added).not.toContain('data-recommended-no-knowledge-file')
+    expect(added).not.toContain('data-recommended-knowledge-file=""')
+  })
+
+  test('SYNC-5: a refused file: the picker is marked invalid and points at the sentence under the entry', () => {
+    const html = section({ state: { status: 'ready', items: [STANDARDS()], canManage: true }, knowledgeFiles: FILES, problems: { 'architecture-standards': { key: 'specs.automations.recommended.errors.knowledgeFile', knowledgeFile: true } } })
+    const card = cardOf(html, 'architecture-standards')
+    const select = /<select([^>]*)data-recommended-knowledge-file=""/.exec(card)![1]!
+    expect(select).toContain('aria-invalid="true"')
+    const describedBy = /aria-describedby="([^"]+)"/.exec(select)![1]!
+    expect(card).toContain(`id="${describedBy}"`)
+    expect(textOf(card)).toContain(en('specs.automations.recommended.errors.knowledgeFile'))
   })
 
   test('a code push: a labelled picker of the repositories left, the first chosen', () => {

@@ -6,8 +6,9 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
 import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../mcp/client-tools.ts'
-import { agentTurnEnd, triggerContextOf, triggerDocumentOf } from '../actions/run.ts'
+import { agentTurnEnd, runAgentTools, triggerContextOf, triggerDocumentOf } from '../actions/run.ts'
 import {
+  AGENT_FEEDBACK_WRITE_TOOLS,
   AGENT_PROMPT_READ_TOOLS,
   AGENT_PROMPT_TOOLS,
   AGENT_PROMPT_WRITE_TOOLS,
@@ -34,7 +35,8 @@ describe('the tools of an agent_prompt action', () => {
     expect(AGENT_PROMPT_READ_TOOLS).toContain('list_done_work_items')
     expect(unknownAgentTools({ ask_questions: 'allow' })).toEqual(['ask_questions'])
     for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'ask_questions')).toBe(false)
-    expect(Object.keys(AGENT_WRITE_ACTIONS).sort()).toEqual([...AGENT_PROMPT_WRITE_TOOLS].sort())
+    // FB-3: the feedback writes need feedback.triage (SAG-05's feedback rights), not a specs action
+    expect([...Object.keys(AGENT_WRITE_ACTIONS), ...AGENT_FEEDBACK_WRITE_TOOLS].sort()).toEqual([...AGENT_PROMPT_WRITE_TOOLS].sort())
     expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', add_comment: 'document.comment' })
     expect(unknownAgentTools({ comment_on_document: 'allow', update_work_item_status: 'allow', submit_feedback: 'deny' })).toEqual(['update_work_item_status', 'submit_feedback'])
     expect(unknownAgentTools({})).toEqual([])
@@ -56,8 +58,8 @@ describe('the tools of an agent_prompt action', () => {
     expect<string[]>([...AGENT_PROMPT_WRITE_TOOL_NAMES]).toEqual([...AGENT_PROMPT_WRITE_TOOLS])
   })
 
-  test("the chat's proposal tools (AGT-2.2, TST-2) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
-    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases'] as const
+  test("the chat's proposal tools (AGT-2.2, TST-2, WI-2, UX-1) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
+    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe'] as const
     // GRN-1.1's workflow progress and TST-5's file_bug (the test agent's, in a person's chat) are not an automation's either
     expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'set_workflow_state', 'file_bug'])
     for (const t of [...proposals, 'file_bug']) expect(AGENT_PROMPT_TOOLS).not.toContain(t)
@@ -107,6 +109,30 @@ describe('the tools of an agent_prompt action', () => {
     // Confirm and Deny are never refused
     expect(toolsTheRoleMayNotAllow(action({ suggest_spec_change: 'confirm', comment_on_document: 'deny' }), 'viewer')).toEqual([])
     expect(toolsTheRoleMayNotAllow(action(), 'viewer')).toEqual([])
+  })
+})
+
+describe("FB-3: the project agent's feedback writes in an automation", () => {
+  test('they wait for a person by default, need feedback.triage (an Editor or above), and leave the message while specs.feedback_agent is off', () => {
+    expect(AGENT_FEEDBACK_WRITE_TOOLS).toEqual(['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    for (const t of AGENT_FEEDBACK_WRITE_TOOLS) {
+      expect(agentToolPolicy({}, t)).toBe('confirm')
+      expect(AGENT_PROMPT_WRITE_TOOLS).toContain(t)
+      expect(agentToolWords(t)).not.toBe(t)
+    }
+    // a Viewer, a Commenter and nobody may not triage: their run denies the writes, and Allow is refused at save
+    for (const role of SPECS_ROLES) expect([role, effectiveAgentTools(action(), role).triage_feedback]).toEqual([role, ['owner', 'admin', 'editor'].includes(role) ? 'confirm' : 'deny'])
+    expect(effectiveAgentTools(action(), null).merge_feedback_themes).toBe('deny')
+    expect(toolsTheRoleMayNotAllow(action({ triage_feedback: 'allow', update_feedback_theme: 'confirm' }), 'viewer')).toEqual(['triage_feedback'])
+    expect(toolsTheRoleMayNotAllow(action({ triage_feedback: 'allow' }), 'editor')).toEqual([])
+    const tools = effectiveAgentTools(action({ triage_feedback: 'allow' }), 'editor')
+    expect(runAgentTools(tools, true)).toEqual(tools)
+    const off = runAgentTools(tools, false)
+    expect(Object.keys(off).filter((t) => AGENT_FEEDBACK_WRITE_TOOLS.includes(t))).toEqual([])
+    expect(off.suggest_spec_change).toBe('confirm')
+    const message = agentPromptMessage({ automationName: 'Triage feedback', runAsName: 'Dana Editor', projectKey: 'NEX', instructions: 'Triage it.', triggerSummary: { type: 'activity', verb: 'specs.feedback.created', objectType: 'feedback_item', objectId: '0190a1b2-0000-7000-8000-0000000000f1', feedback: 'FB-17' }, tools: off })
+    expect(message).toContain('feedback: FB-17')
+    expect(message).not.toContain('triage_feedback')
   })
 })
 
@@ -206,7 +232,7 @@ describe('the first message of a run', () => {
       '',
       'These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: add_comment.',
       '',
-      "These tools wait for a person's approval in this automation: call them as usual, and each call is kept for the person the automation runs as, or a project admin, to approve or reject; once they decided, this conversation continues with what happened. After such a call, finish your answer: suggest_spec_change.",
+      "These tools wait for a person's approval in this automation: call them as usual, and each call is kept for the person the automation runs as, or a project admin, to approve or reject; once they decided, this conversation continues with what happened. After such a call, finish your answer: suggest_spec_change, triage_feedback, update_feedback_theme, merge_feedback_themes.",
       '',
       'Where you would ask a person a question, leave it as a comment on the document or work item it is about, if you may comment; otherwise put it in your answer.',
     ])
@@ -214,7 +240,8 @@ describe('the first message of a run', () => {
   })
 
   test('by hand, with every tool allowed and no run-as name: no tool lists; names are one line', () => {
-    const text = agentPromptMessage({ ...base, automationName: 'Design\nreview\u0000 nightly', runAsName: null, tools: effectiveAgentTools(action({ suggest_spec_change: 'allow', comment_on_document: 'allow', add_comment: 'allow' }), 'editor') })
+    const everyWrite = Object.fromEntries(AGENT_PROMPT_WRITE_TOOLS.map((t) => [t, 'allow' as const]))
+    const text = agentPromptMessage({ ...base, automationName: 'Design\nreview\u0000 nightly', runAsName: null, tools: effectiveAgentTools(action(everyWrite), 'editor') })
     expect(text.split('\n')[0]).toBe('This message comes from the automation "Design review nightly" of project NEX, which runs. Nobody reads this conversation while you work, and nobody answers questions in it.')
     expect(text).toContain('This run was started by hand or on a schedule.')
     expect(text).not.toContain('not allowed in this automation')

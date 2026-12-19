@@ -2,8 +2,9 @@
  * EDT-3: prototypes and videos in a spec document, the editor's side, as state and data: which files become embeds
  * (`../embed-files.ts`), where a ready one goes, the refusals before any request (`../upload.ts`), the upload
  * placeholders of embeds in Editing and Suggesting (`../image-uploads.ts`), and what the embed's node view asks before it
- * shows anything (`../embed-view.ts`). The frame, Interact, resize, full screen and the video player are tested in the
- * browser (`apps/web/e2e/specs/specs-embeds.e2e.ts`).
+ * shows anything (`../embed-view.ts`), with what its bar says of a wireframe's versions (UX-1). The frame, Interact,
+ * resize, full screen and the video player are tested in the browser (`apps/web/e2e/specs/specs-embeds.e2e.ts`; a
+ * wireframe's versions in `specs-agent-wireframe.e2e.ts`).
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
@@ -18,7 +19,7 @@ import { fakeEditor } from '../../../suggestions/__tests__/fake-editor'
 import { canEditEmbeds } from '../../extensions'
 import { documentFilesOf, EMBED_ACCEPT, embedLabelOf, insertEmbedAt, isEmbedFile } from '../embed-files'
 import { setIsolatedFrameHost } from '@nexgile/ui/frames'
-import { checkEmbed, clampEmbedHeight, EMBED_HEIGHT, embedPlan, forgetEmbedChecks, PROTOTYPE_SANDBOX, prototypeFramed, prototypeHtml, type EmbedViewSetup } from '../embed-view'
+import { checkEmbed, clampEmbedHeight, EMBED_HEIGHT, embedPlan, forgetEmbedChecks, PROTOTYPE_SANDBOX, prototypeFramed, prototypeHtml, wireframeVersions, type EmbedViewSetup } from '../embed-view'
 import { smartPasteSlice } from '../../smart-paste'
 import { imageUploadsKey, imageUploadsOf, imageUploadsPlugin, placeholderPositions } from '../image-uploads'
 import { AttachmentUploadError, uploadAttachment, uploadFailureKey, type AttachmentUploadDeps, type UploadTarget } from '../upload'
@@ -650,5 +651,54 @@ describe('the transaction a placement makes', () => {
     const after = state.apply(tr)
     expect(after.doc.child(2).type.name).toBe(N.specEmbed)
     expect(after.apply(after.tr.setSelection(TextSelection.create(after.doc, 1))).doc.child(2).type.name).toBe(N.specEmbed)
+  })
+})
+
+describe("UX-1: what an embed's bar says of a wireframe's versions", () => {
+  const V1 = '66666666-6666-4666-8666-666666666661'
+  const V2 = '66666666-6666-4666-8666-666666666662'
+  const V3 = '66666666-6666-4666-8666-666666666663'
+  const page = (id: string, wireframe?: { version: number; earlier: Array<{ version: number; attachmentId: string }> }) => ({
+    id,
+    html: '<p>hi</p>',
+    reaches: [],
+    ...(wireframe ? { wireframe: { id: V1, ...wireframe } } : {}),
+  })
+
+  test('a prototype someone uploaded is no wireframe: no version, no list', () => {
+    expect(wireframeVersions(page(ATT), page(ATT))).toBeNull()
+  })
+
+  test('the first version: "Version 1" and no list (nothing earlier is kept)', () => {
+    const own = page(V1, { version: 1, earlier: [] })
+    expect(wireframeVersions(own, own)).toEqual({ id: V1, shown: 1, inDocument: 1, earlier: false, options: [] })
+  })
+
+  test("version 3 with two earlier ones: the document's first, then newest first; one picked is shown as earlier", () => {
+    const own = page(V3, { version: 3, earlier: [{ version: 2, attachmentId: V2 }, { version: 1, attachmentId: V1 }] })
+    const options = [
+      { attachmentId: V3, version: 3, inDocument: true },
+      { attachmentId: V2, version: 2, inDocument: false },
+      { attachmentId: V1, version: 1, inDocument: false },
+    ]
+    expect(wireframeVersions(own, own)).toEqual({ id: V1, shown: 3, inDocument: 3, earlier: false, options })
+    // the earlier page answers with its own number (and its own, shorter, list): the document's list is kept
+    expect(wireframeVersions(own, page(V1, { version: 1, earlier: [] }))).toEqual({ id: V1, shown: 1, inDocument: 3, earlier: true, options })
+    expect(wireframeVersions(own, page(V2))).toMatchObject({ shown: 2, earlier: true })
+  })
+
+  test('a page that is no longer in the list (deleted meanwhile) says its own number, or the document\'s', () => {
+    const own = page(V3, { version: 3, earlier: [{ version: 2, attachmentId: V2 }] })
+    expect(wireframeVersions(own, page(V1, { version: 1, earlier: [] }))).toMatchObject({ shown: 1, earlier: true })
+    expect(wireframeVersions(own, page(ATT))).toMatchObject({ shown: 3, earlier: true })
+  })
+
+  test('the strings say the version, which one the document has, and a failure', () => {
+    expect(t('specs.editor.embeds.version', { version: 2 })).toBe('Version 2')
+    expect(t('specs.editor.embeds.versionInDocument', { version: 3 })).toBe('Version 3 (in the document)')
+    expect(t('specs.editor.embeds.earlierShown', { shown: 1, version: 3 })).toBe('This is version 1, an earlier one. The document shows version 3.')
+    expect(t('specs.editor.embeds.wireframe')).toBe('Wireframe')
+    expect(t('specs.editor.embeds.versions')).toBe('Versions of this wireframe')
+    expect(t('specs.editor.embeds.versionFailed')).not.toBe('specs.editor.embeds.versionFailed')
   })
 })

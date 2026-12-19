@@ -83,6 +83,7 @@ export {
   type SuggestionTargetReason,
 } from './suggestions.ts'
 export {
+  findQuoteInDoc,
   SPEC_COLLAB_FIELD,
   SPEC_QUOTE_LIMITS,
   yjsAdapter,

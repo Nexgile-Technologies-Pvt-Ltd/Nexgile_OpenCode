@@ -442,6 +442,27 @@ export class GitLabHostClient implements GitHostClient {
     if (!state || typeof mr.source_branch !== 'string') throw new GitLabHostRequestError('merge_requests.get', 200, 'GitLab gave the merge request no state or branch.', false)
     return { state, branch: mr.source_branch, mergeCommitSha: state === 'merged' ? mergedAs(mr) : null }
   }
+
+  // ── SYNC-6: drift checks on merge requests ──────────────────────────────
+
+  /**
+   * The files a merge request changes (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or later, pages of 100), at most
+   * `max`; `truncated` when it changes more.
+   */
+  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean }>; truncated: boolean }> {
+    const files: Array<{ path: string; removed: boolean }> = []
+    for (let page = 1; files.length < max; page++) {
+      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
+      const entries = Array.isArray(list) ? list : []
+      for (const d of entries) {
+        const removed = d.deleted_file === true
+        const path = removed ? d.old_path : d.new_path
+        if (typeof path === 'string' && path) files.push({ path, removed })
+      }
+      if (entries.length < 100) return { files: files.slice(0, max), truncated: files.length > max }
+    }
+    return { files: files.slice(0, max), truncated: true }
+  }
 }
 
 export interface GitLabMergeRequestState {

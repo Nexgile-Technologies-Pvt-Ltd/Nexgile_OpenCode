@@ -266,6 +266,26 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/propose.ts (each call with a source)',
   },
   {
+    key: 'specs.agent_work_item_changes',
+    description:
+      "Work item changes proposed from Ask the agent (WI-2): while off, the Specs tool propose_work_item_changes is not listed to the chat and a call answers feature_disabled (saying to list the changes in the answer instead), so the built-in skills Phase planning and Duplicate check stop at their list. Review current phase's comments, list_work_items with its phases and dependencies, and Apply changes on proposals made earlier keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/index.ts (tools/list), mcp/tools/propose.ts (each call)',
+  },  {
+    key: 'specs.agent_wireframes',
+    description:
+      "Wireframes proposed from Ask the agent (UX-1): while off, the Specs tool propose_wireframe is not listed to the chat and a call answers feature_disabled (saying to describe the screens in the answer instead), so the built-in skill Wireframe this requirement stops at its description. Wireframes already in documents, their embeds, their earlier versions and the suggestions made before keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/index.ts (tools/list), mcp/tools/propose-wireframe.ts (each call)',
+  },
+
+  {
     key: 'specs.agent_chat_attachments',
     description:
       "Files attached to Ask the agent questions (AGT-4.2): while off, a new upload and a question that sends files answer 403 feature_disabled, a turn that starts leaves the files of its question out of the prompt, and the agent's read_chat_attachment finds nothing. Files already attached can still be listed, opened and deleted; the chat itself keeps working.",
@@ -316,6 +336,16 @@ export const FLAGS = [
     created: '2026-12-19',
     gates: { routes: ['specs.agentModels.list'] },
     enforcedIn: 'specs/agent-chat/models.ts (the list, a chat\'s model, and the turn in turns.ts)',
+  },
+  {
+    key: 'specs.agent_plan_first',
+    description:
+      "Plan first in Ask the agent (GRN-7): while off, the question box has no Plan first switch, and a question sent with planOnly answers 403 feature_disabled (rather than being answered with writes the person did not want). Questions sent with it before keep their read-only answers; an answer to their cards still carries out the pick.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/service.ts (the send), specs/agent-chat/queue.ts (a waiting question when it starts)',
   },
   {
     key: 'specs.agent_web_search',
@@ -524,6 +554,46 @@ export const FLAGS = [
     enforcedIn: "automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)",
   },
   {
+    key: 'specs.design_in_step',
+    description:
+      'The Recommended automation Requirements and design in step (SYNC-2.2): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. The skill in a chat and its toolbar action Check design against requirements are not affected (specs.agent_chat_skills turns those off).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)',
+  },
+  {
+    key: 'specs.design_references',
+    description:
+      'The Recommended automation Check design references (SYNC-3): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. The skill in a chat and the read tools get_document_changes and list_backlinks are not affected (specs.agent_chat_skills turns the skill off).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)',
+  },
+  {
+    key: 'specs.suggestion_answers',
+    description:
+      'A suggestion that answers a comment thread (SYNC-4): while off, a suggestion that names a thread (answersThreadId, and suggest_spec_change\'s answersThread) is refused feature_disabled, and accepting a suggestion that answers a thread leaves the thread as it is. Suggestions without a thread, comments and the skill Fix design from drift in a chat are not affected (specs.agent_chat_skills turns the skill off).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/suggestions.ts (checkCreate: a create that names a thread; resolveAnswered: the resolve when a suggestion is accepted)',
+  },
+  {
+    key: 'specs.architecture_standards',
+    description:
+      'The Recommended automation Architecture standards (SYNC-5): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. Review design in a chat, and an automation of its own that names a knowledge file, are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)',
+  },
+  {
     key: 'specs.knowledge_automations',
     description:
       'The Recommended automations Weekly decision log and Release notes each Friday (KB-5): while off, neither is listed, added (404) or updated, and the runs of automations added from them are skipped feature_disabled. The knowledge skills in a chat (KB-4), the notes and the suggestions already made are not affected.',
@@ -542,6 +612,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-03',
     gates: { routes: ['specs.feedback.publicForm', 'specs.feedback.publicSubmit'] },
+  },
+  {
+    key: 'specs.feedback_agent',
+    description:
+      "The project agent's feedback changes (FB-3): while off, triage_feedback, update_feedback_theme and merge_feedback_themes are not listed and a call answers feature_disabled, an Ask the agent chat's feedback proposal is not applied (feature_disabled), and the Recommended automation Triage feedback is not listed, added (404) or updated, its runs skipped feature_disabled. Reading feedback (get_feedback_item, get_feedback_theme) and people's own triage keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn:
+      'mcp/tools/index.ts (tools/list), mcp/tools/feedback-writes.ts (each call), specs/agent-chat/service.ts (applying a feedback proposal), automations/recommended.ts (the list, Add and the update), automations/service.ts (startRun: a run of an automation added from the entry) and automations/actions/run.ts (the first message of a run leaves the writes out)',
   },
   {
     key: 'specs.skills_library',

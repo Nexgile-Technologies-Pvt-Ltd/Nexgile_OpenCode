@@ -3,10 +3,14 @@
  * organisation or in all of theirs, newest change first. By default the person's own (`assignee: 'me'`) that are not
  * Done or Canceled; `unassigned` and `anyone` widen it. Pages of 1 to 100 (default 50) with a cursor. WI-1:
  * `document` keeps the items whose Context links that document (the items Extract work items made from it before).
+ * WI-2: each item names its phase and the keys of the items it waits for (when it has them), and with `project` the
+ * answer lists the project's phases in their order, the current one marked (today in UTC), for the planning skills.
  */
 import { workItemKey, type WorkItemStatus } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { OPEN_STATUSES } from '../../specs/work-items/rules.ts'
+import { relativePhaseIds } from '../../specs/work-items/phase-filters.ts'
+import { projectPhases } from '../../specs/work-items/planning.ts'
 import { listItemsForPerson, mergePages, type McpItemRow } from '../reads.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool } from './define.ts'
@@ -56,9 +60,13 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
     ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
   }
   const pages: Array<Array<McpItemRow & { org: McpOrganisation }>> = []
+  let phases: Awaited<ReturnType<typeof projectPhases>> = []
   for (const org of orgs) {
     try {
-      const rows = await inOrg(deps, ctx, org, 'list_work_items', (tx) => listItemsForPerson(tx, ctx.principal.userId, org.role, filter))
+      const rows = await inOrg(deps, ctx, org, 'list_work_items', async (tx) => {
+        if (projectId) phases = await projectPhases(tx, projectId)
+        return listItemsForPerson(tx, ctx.principal.userId, org.role, filter)
+      })
       pages.push(rows.map((r) => ({ ...r, org })))
     } catch (err) {
       if (err instanceof OrgRefused && orgs.length > 1) continue
@@ -80,10 +88,21 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
       spec: r.specSlug && r.specTitle !== null ? { slug: r.specSlug, title: r.specTitle } : null,
       url: itemUrl(deps, r.org.slug, r.projectKey, key),
       updatedAt: r.updatedAt.toISOString(),
+      ...(r.phaseId && r.phaseName !== null ? { phase: { id: r.phaseId, name: r.phaseName } } : {}),
+      ...(r.waitsFor.length > 0 ? { waitsFor: r.waitsFor } : {}),
     }
   })
-  const lines = items.map((i) => `- **${i.key}** ${i.title} (${statusText(i)}${i.assignee ? `, ${i.assignee.name ?? 'assigned'}` : ', unassigned'})`)
+  const plan = (i: (typeof items)[number]) => `${i.phase ? `, phase ${i.phase.name}` : ''}${i.waitsFor ? `, waits for ${i.waitsFor.join(', ')}` : ''}`
+  const lines = items.map((i) => `- **${i.key}** ${i.title} (${statusText(i)}${i.assignee ? `, ${i.assignee.name ?? 'assigned'}` : ', unassigned'}${plan(i)})`)
   const head = items.length === 0 ? 'No work items match.' : `${items.length} work item${items.length === 1 ? '' : 's'}, newest change first:`
   const more = page.nextCursor ? '\n\nMore items follow: call again with `cursor`.' : ''
-  return { result: { items, nextCursor: page.nextCursor }, text: `${[head, ...lines].join('\n')}${more}` }
+  // WI-2: the project's phases, the current ones by today's date in UTC (as the views' "Current phase" without a time zone)
+  const current = new Set(relativePhaseIds(phases.map((p) => ({ ...p, projectId: projectId ?? '' })), new Date(deps.app.now()).toISOString().slice(0, 10), ['current']))
+  const listedPhases = phases.map((p) => ({ id: p.id, name: p.name, startDate: p.startDate, targetDate: p.targetDate, current: current.has(p.id) }))
+  const dates = (p: (typeof listedPhases)[number]) => (p.startDate || p.targetDate ? ` (${p.startDate ?? '…'} to ${p.targetDate ?? '…'})` : '')
+  const phaseLines = listedPhases.length > 0 ? `\n\nPhases, in order: ${listedPhases.map((p) => `${p.name}${dates(p)}${p.current ? ', current' : ''}`).join('; ')}.` : ''
+  return {
+    result: { items, nextCursor: page.nextCursor, ...(listedPhases.length > 0 ? { phases: listedPhases } : {}) },
+    text: `${[head, ...lines].join('\n')}${more}${phaseLines}`,
+  }
 })

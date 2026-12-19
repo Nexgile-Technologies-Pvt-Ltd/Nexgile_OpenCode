@@ -160,7 +160,12 @@ const toolbarAction = (page: Page, id: string) => page.locator(`[data-document-t
  * is left out: it shows to everyone who may suggest, in every mode (`analyzeActionShown`, specs-agent-checks.e2e.ts);
  * so is AGT-1.2's Ask the agent (`agent.chat`), which opens the agent drawer for everyone, in every mode.
  */
-const agentActions = (page: Page) => page.locator('[data-document-action^="agent."]:not([data-document-action="agent.analyze"]):not([data-document-action="agent.chat"])')
+/**
+ * The agent job buttons of the toolbar: Draft with agent and Refine with agent (Ask agent is in the selection menu). The
+ * chat's ways in are not among them: Ask the agent shows to everyone in every mode, and Ask me questions (GRN-3.2) and
+ * Review with agent (GRN-4.3) to a Commenter too, as they only open the drawer; Analyze requirements has its own rule.
+ */
+const agentActions = (page: Page) => page.locator('[data-document-toolbar] :is([data-document-action="agent.draft"], [data-document-action="agent.refine"])')
 const statusLine = (kind: 'Draft' | 'Refine', state: string, count?: number) =>
   count === undefined
     ? en('specs.agent.panel.statusLine', { kind, status: state })

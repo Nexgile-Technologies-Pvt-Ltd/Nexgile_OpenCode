@@ -3,6 +3,9 @@
  * its quotes (FB-1: the words people quoted from items, newest first, each linking back to its item), the items it
  * groups (newest first), and the specs and work items linked to it.
  *
+ * FB-2: its Details: type, priority, feature, assignee, labels and brief (`theme-fields.tsx`), changed in place by
+ * people who may triage, read by everyone else.
+ *
  * People who may triage edit its title, description and status, and turn it into work: **Create work item** makes an
  * SPC-10 work item whose description lists the theme's item keys and a link back, **Create spec** a feature spec; the
  * theme then links to what was made (the server also needs the person's right to make it). Each create sends one
@@ -10,7 +13,7 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus } from '@nexgile/platform-client'
+import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -26,6 +29,7 @@ import { findThemeByKey } from './lookups'
 import { feedbackProblem, mayTriage, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge, ThemeStatusBadge } from './parts'
 import { QuoteList } from './quotes'
+import { ThemeDetails, useThemeChoices, type ThemeChoices } from './theme-fields'
 import { countsWords, ThemeForm } from './ThemesPage'
 import { useAgentContext } from '../agent/chat/drawer-state'
 
@@ -45,6 +49,11 @@ export interface ThemeViewProps {
   made?: Made | null
   editing?: ReactNode
   addLink?: ReactNode
+  /** FB-2: what the Details' selects offer (none: the theme's own values only). */
+  choices?: ThemeChoices
+  /** FB-2: the brief editor's refusal. */
+  briefProblem?: FeedbackProblem | null
+  onFields?(body: UpdateThemeBody, then?: () => void): void
   /** The theme's quotes, newest first (null while they load), and how many it has. */
   quotes?: readonly FeedbackQuote[] | null
   quoteTotal?: number
@@ -89,6 +98,17 @@ export function ThemeView(props: ThemeViewProps) {
         )}
         <FeedbackProblemNotice problem={props.problem ?? null} />
       </div>
+
+      <ThemeDetails
+        theme={theme}
+        orgSlug={orgSlug}
+        projectKey={projectKey}
+        canTriage={canTriage}
+        choices={props.choices ?? { people: [], features: [] }}
+        busy={props.busy === 'fields'}
+        briefProblem={props.briefProblem ?? null}
+        onChange={(body, then) => props.onFields?.(body, then)}
+      />
 
       {canTriage && (
         <section className="flex flex-col gap-3" aria-label={t('specs.feedback.theme.actions')} data-theme-actions="">
@@ -167,7 +187,11 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
   const [made, setMade] = useState<Made | null>(null)
   const [editing, setEditing] = useState(false)
   const [editProblem, setEditProblem] = useState<FeedbackProblem | null>(null)
+  const [briefProblem, setBriefProblem] = useState<FeedbackProblem | null>(null)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  // read again after a refused feature or assignee: the lists may still offer one that is gone
+  const [choicesRound, setChoicesRound] = useState(0)
+  const choices = useThemeChoices(client, org.orgId, project.id, choicesRound)
 
   const read = useCallback(async () => {
     try {
@@ -232,6 +256,29 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
         problem={problem}
         made={made}
         quotes={quotes?.quotes ?? null}
+        choices={choices}
+        briefProblem={briefProblem}
+        onFields={(body, then) => {
+          if (busy) return
+          setBusy('fields')
+          setProblem(null)
+          setBriefProblem(null)
+          void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body }).then(
+            (answer) => {
+              setBusy(null)
+              setLoad({ status: 'ready', theme: answer.theme })
+              then?.()
+            },
+            (error: unknown) => {
+              setBusy(null)
+              const found = feedbackProblem(error)
+              // the brief's own refusal goes under its editor; the rest above the page's actions
+              if (body.brief !== undefined && found.field === 'brief') setBriefProblem(found)
+              else setProblem(found)
+              if (found.key === 'specs.feedback.theme.errors.feature' || found.key === 'specs.feedback.theme.errors.assignee') setChoicesRound((n) => n + 1)
+            },
+          )
+        }}
         {...(quotes ? { quoteTotal: quotes.total } : {})}
         onRemoveQuote={(quoteId) =>
           void run(quoteId, async () => {

@@ -38,6 +38,14 @@ describe('coverageText', () => {
     expect(text).toContain('  Not covered: `src/b`, `src/c`.')
     expect(text).toContain('  - `src`: 2 of 6\n    - `src/a`: 2 of 2\n    - `src/b`: 0 of 3')
     expect(text).toContain('In all: 2 of 6 files covered by 1 document.')
+    expect(text).not.toContain('Code coverage page')
+  })
+
+  test('BRN-2.2: the Code coverage page\'s address ends the counts; paused and no repository have none', () => {
+    const url = 'https://app.test/o/acme/specs/NEX/design'
+    expect(coverageText('NEX', coverage([REPO]), url).split('\n').at(-1)).toBe(`The Code coverage page (on the project's Design page): ${url}`)
+    expect(coverageText('NEX', coverage([]), url)).toBe('NEX has no connected repository, so there is no code to cover.')
+    expect(coverageText('NEX', coverage([REPO], true), url)).not.toContain(url)
   })
 
   test('a repository that could not be read says why; paused and no repository say so', () => {

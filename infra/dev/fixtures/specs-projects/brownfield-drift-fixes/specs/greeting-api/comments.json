@@ -1,0 +1,35 @@
+[
+  {
+    "document": "design",
+    "quote": "Each client, by its IP address, may make 60 requests a minute",
+    "author": "Eddie Editor",
+    "source": "automation",
+    "at": "2026-12-18T09:00:00.000Z",
+    "body": "The rate limit is now 120 requests a minute, not 60.\n\nThe design says each client may make 60 requests a minute; `REQUESTS_PER_MINUTE` in src/rate-limit.ts is now 120.\n\nSource: commit 7c2e9a4, src/rate-limit.ts (line 2)"
+  },
+  {
+    "document": "design",
+    "quote": "Retry-After: 60",
+    "author": "Eddie Editor",
+    "source": "automation",
+    "at": "2026-12-18T09:00:01.000Z",
+    "body": "A client over the limit now waits 30 seconds, not 60.\n\nThe design says the answer carries `Retry-After: 60`; `RETRY_AFTER_SECONDS` in src/rate-limit.ts is now 30.\n\nSource: commit 7c2e9a4, src/rate-limit.ts (line 5)"
+  },
+  {
+    "document": "design",
+    "quote": "Each answer is logged as one JSON line",
+    "author": "Mia Member",
+    "at": "2026-12-18T10:00:00.000Z",
+    "body": "Should the log line also hold the client's IP address, so that we can see who hits the rate limit?"
+  },
+  {
+    "document": "design",
+    "quote": "Log lines are",
+    "author": "Eddie Editor",
+    "source": "automation",
+    "status": "resolved",
+    "at": "2026-12-10T09:00:00.000Z",
+    "body": "Log lines are kept for 7 days, not 30.\n\nThe design said log lines are kept for 30 days; `RETENTION_DAYS` in src/log.ts is 7.\n\nSource: src/log.ts",
+    "replies": [{ "author": "Mia Member", "body": "Fixed in the design: it says 7 days now.", "at": "2026-12-11T09:00:00.000Z" }]
+  }
+]

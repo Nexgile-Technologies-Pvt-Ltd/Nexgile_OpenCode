@@ -20,11 +20,11 @@
  * design document links is queued.
  *
  * - AUTO-1 (#780, AUTO-1.3): the owner makes "On document edited: review the design" in the editor (Run the agent with
- *   a prompt, its instructions, the project's design writing rules skill (GRN-4's Review design skill does not ship
- *   yet), `comment_on_document` set to Allow and `suggest_spec_change` left at Confirm; axe on the tool table). An edit
- *   of the design (a paragraph written from outside the page) fires it once the 5 quiet minutes pass. The scripted
- *   model, in the run's chat, comments on the design and asks to suggest a change: the comment is the automation's
- *   ("Automation" with its name, by the person it runs as) and the run waits. The run page lists the call (axe), the
+ *   a prompt, its instructions, the project's copy of the Review design skill (GRN-4.2), `comment_on_document` set to
+ *   Allow and `suggest_spec_change` left at Confirm; axe on the tool table). An edit of the design (a paragraph written
+ *   from outside the page) fires it once the 5 quiet minutes pass. The scripted model gets the skill in the run's first
+ *   message and, in the run's chat, leaves a Gap finding on the design and asks to suggest a change: the comment is the
+ *   automation's (**Automation "<name>" (runs as <person>)** in the design's comments panel, axe) and the run waits. The run page lists the call (axe), the
  *   owner presses **Approve**: the suggestion is made as the automation's and the run goes on to Succeeded. The run's
  *   conversation opens from the run page; **Continue** opens it on the Agent page, marked as the automation's, where
  *   the owner asks one more question and gets the answer. Then the owner sets `comment_on_document` to Deny and presses
@@ -222,7 +222,7 @@ test.describe('automations with runner containers', () => {
     // a cold agent workspace starts its runner container, and the edit fires once the 5 quiet minutes pass
     test.setTimeout(1_080_000)
     const AP_NAME = 'On document edited: review the design'
-    const COMMENT = 'The design does not say what an idle session answers. Name the status code.'
+    const COMMENT = 'Gap: The design does not say what an idle session answers. Name the status code.'
     const ASKED = 'Which part of the design is still open?'
     const ANSWERED = 'The idle timeout section still needs its status code.'
     // the line of a run's first message that names its tools on Deny (apps/platform-api/src/automations/agent-prompt.ts)
@@ -233,6 +233,7 @@ test.describe('automations with runner containers', () => {
     let commentTool: string | undefined
     let suggestTool: string | undefined
     let turns = 0
+    let skillInFirstMessage = false
     let deniedTurns = 0
     let offeredWhenDenied: string | undefined
     const model = await scriptedModel(body => {
@@ -270,6 +271,8 @@ test.describe('automations with runner containers', () => {
       suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
       if (lastMessageRole(body) !== 'user' || !commentTool || !suggestTool || !ids.design) return undefined
       turns++
+      // the run's first message carries the project's copy of Review design (its text, not its front matter)
+      skillInFirstMessage = last.includes('The instructions follow the project\'s skill "review-design".') && last.includes('# Review design') && !last.includes('name: review-design')
       return {
         toolCalls: [
           { name: commentTool, arguments: { document: ids.design, body: COMMENT, requestId: 'auto1-comment-1' } },
@@ -298,7 +301,7 @@ test.describe('automations with runner containers', () => {
     await expect(page.locator('[data-agent-tool]')).toHaveCount(AGENT_PROMPT_READ_TOOL_NAMES.length + AGENT_PROMPT_WRITE_TOOL_NAMES.length)
     await expect(page.locator('[data-agent-tools-group="writes"] [data-agent-tool-policy="confirm"]')).toHaveCount(AGENT_PROMPT_WRITE_TOOL_NAMES.length)
     await field(page, 'agentInstructions').fill('Review the design that was edited. Comment on what is missing, and suggest the change it needs.')
-    await field(page, 'agentSkill').selectOption('design-writing-rules')
+    await field(page, 'agentSkill').selectOption('review-design')
     await page.locator('[data-agent-tool="comment_on_document"] [data-agent-tool-option="allow"]').check()
     await expectNoSeriousViolations(page)
     await page.locator('[data-automation-save]').click()
@@ -306,7 +309,7 @@ test.describe('automations with runner containers', () => {
     const automationId = page.url().split('/').at(-1)!
     const client = clientOf(team)
     const saved = await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId } })
-    expect(saved.automation.action).toEqual({ type: 'agent_prompt', instructions: 'Review the design that was edited. Comment on what is missing, and suggest the change it needs.', tools: { comment_on_document: 'allow' }, skill: 'design-writing-rules' })
+    expect(saved.automation.action).toEqual({ type: 'agent_prompt', instructions: 'Review the design that was edited. Comment on what is missing, and suggest the change it needs.', tools: { comment_on_document: 'allow' }, skill: 'review-design' })
 
     // an edit of the design fires it once nobody edited it for 5 minutes
     const edited = await writeFromOutside(team, target, 'design', team.owner.email, 'Locked accounts unlock after an hour.')
@@ -320,6 +323,7 @@ test.describe('automations with runner containers', () => {
     }).toPass({ timeout: 780_000, intervals: [5_000] })
     const waitingMs = Date.now() - editedAt
     expect(turns, 'the run reached the model once').toBe(1)
+    expect(skillInFirstMessage, "the run's first message carries the Review design skill").toBe(true)
 
     // the comment is the automation's, by the person it runs as
     const threads = await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })
@@ -327,6 +331,16 @@ test.describe('automations with runner containers', () => {
     expect(made).toHaveLength(1)
     expect(made[0]).toMatchObject({ source: 'automation', authorUserId: team.owner.userId, sourceRef: { automationId, automationName: AP_NAME } })
     expect(await pending(team, ids.design)).toHaveLength(0)
+    // the design's comments panel names the automation and the person it runs as
+    await page.goto(specsPaths.spec(team.orgSlug, project.key, target.spec.slug, 'design'))
+    await page.locator('[data-side-panel-tab="comments"]').click()
+    const authorLabel = `Automation "${AP_NAME}" (runs as ${made[0]!.authorName})`
+    const listedAuthor = page.locator('[data-comment-thread-author]').filter({ hasText: AP_NAME })
+    await expect(listedAuthor).toHaveCount(1)
+    await expect(listedAuthor).toHaveText(authorLabel)
+    await listedAuthor.click()
+    await expect(page.locator('[data-comment-author]').first()).toHaveText(authorLabel)
+    await expectNoSeriousViolations(page)
 
     // the run page: the call waiting, the conversation; Approve
     await page.goto(`${automationsPath(team.orgSlug, project.key)}/runs/${runId}`)

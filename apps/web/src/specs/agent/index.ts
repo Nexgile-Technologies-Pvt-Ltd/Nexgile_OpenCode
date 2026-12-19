@@ -17,6 +17,13 @@
  * SAG-08 adds **Analyze requirements** in the toolbar of a spec's requirements and bugfix documents, with its own
  * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
  *
+ * GRN-4.3 adds **Review with agent** after it, on requirements, bugfix, feature, design and system design documents
+ * (`chat/review-with-agent.ts`): the drawer opens on a new chat with the review request and the document's review skill.
+ *
+ * BRN-5 adds **What is left to build** after Link to code with agent, on a spec's design and a feature document, for
+ * those who may write work items (`chat/left-to-build.ts`): the drawer opens on a new chat with its request and the
+ * skill What is left to build.
+ *
  * Draft with agent, Refine with agent and Ask agent open the box in the Agent tab (Ask agent with the selected
  * passage), where the person may pick the sources the agent works from (GRN-6.2's "Use these sources") and write an
  * instruction; its button starts the job. While the project's agent is known to have no AI connection it can use
@@ -43,7 +50,10 @@ import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
 import { draftActionShown, draftTestCasesWithAgent, openChatWithSkill, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
 import { askMeQuestionsShown, qaKindOf, QA_SKILLS } from './chat/ask-me-questions'
+import { REVIEW_ACTION_KEY, REVIEW_REQUEST_KEY, REVIEW_SKILLS, reviewKindOf, reviewWithAgentShown } from './chat/review-with-agent'
 import { LINK_CODE_ACTION_KEY, LINK_CODE_REQUEST_KEY, LINK_DESIGN_TO_CODE_SOURCE, linkToCodeShown } from './chat/link-to-code'
+import { LEFT_TO_BUILD_ACTION_KEY, LEFT_TO_BUILD_REQUEST_KEY, leftToBuildShown, WHAT_IS_LEFT_TO_BUILD_SOURCE } from './chat/left-to-build'
+import { CHECK_DESIGN_ACTION_KEY, CHECK_DESIGN_REQUEST_KEY, checkDesignShown, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE } from './chat/check-design'
 
 const deps = { client: platform }
 
@@ -146,6 +156,19 @@ function askMeQuestions(ctx: SpecDocumentContext): void {
 }
 
 /**
+ * GRN-4.3: Review with agent opens the drawer on a new chat with the review request and the project's copy of the
+ * document's review skill (Review requirements or Review design) chosen; nothing is sent.
+ */
+function reviewWithAgent(ctx: SpecDocumentContext): void {
+  const review = reviewKindOf(ctx.kind)
+  if (!review) return
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the skills are read keeps the drawer closed
+  const watch = watchDrawerClose()
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(REVIEW_REQUEST_KEY), source: REVIEW_SKILLS[review].source, from, watch }).finally(() => watch.stop())
+}
+
+/**
  * BRN-3.3: Link to code with agent opens the drawer on a new chat with the request of Link design to code and the
  * project's copy of the skill chosen; nothing is sent.
  */
@@ -154,6 +177,28 @@ function linkToCode(ctx: SpecDocumentContext): void {
   // Escape pressed while the skills are read keeps the drawer closed
   const watch = watchDrawerClose()
   void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(LINK_CODE_REQUEST_KEY), source: LINK_DESIGN_TO_CODE_SOURCE, from, watch }).finally(() => watch.stop())
+}
+
+/**
+ * BRN-5: What is left to build opens the drawer on a new chat with the skill's request and the project's copy of What
+ * is left to build chosen; nothing is sent.
+ */
+function leftToBuild(ctx: SpecDocumentContext): void {
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the skills are read keeps the drawer closed
+  const watch = watchDrawerClose()
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(LEFT_TO_BUILD_REQUEST_KEY), source: WHAT_IS_LEFT_TO_BUILD_SOURCE, from, watch }).finally(() => watch.stop())
+}
+
+/**
+ * SYNC-2.2: Check design against requirements opens the drawer on a new chat with the request of Requirements and
+ * design in step and the project's copy of the skill chosen; nothing is sent.
+ */
+function checkDesign(ctx: SpecDocumentContext): void {
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the skills are read keeps the drawer closed
+  const watch = watchDrawerClose()
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(CHECK_DESIGN_REQUEST_KEY), source: REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, from, watch }).finally(() => watch.stop())
 }
 
 if (typeof window !== 'undefined') {
@@ -165,6 +210,10 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.add-to-chat', labelKey: 'specs.agent.chat.addToChat', placement: 'selection', visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
     // SAG-08, after Draft and Refine with agent
     registerSpecDocumentAction({ id: 'agent.analyze', labelKey: 'specs.agent.analyze.run', placement: 'toolbar', visible: analyzeActionShown, run: analyze }),
+    // GRN-4.3: beside Analyze requirements, on the documents a review skill reviews, for those who may comment
+    registerSpecDocumentAction({ id: 'agent.review', labelKey: REVIEW_ACTION_KEY, placement: 'toolbar', visible: (ctx) => reviewWithAgentShown(ctx), run: reviewWithAgent }),
+    // SYNC-2.2: after Review with agent, on a design, for those who may comment
+    registerSpecDocumentAction({ id: 'agent.check-design', labelKey: CHECK_DESIGN_ACTION_KEY, placement: 'toolbar', visible: (ctx) => checkDesignShown(ctx), run: checkDesign }),
     registerSpecSidePanel({
       id: ANALYZE_PANEL_ID,
       titleKey: 'specs.agent.analyze.tab',
@@ -195,6 +244,8 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.qa', labelKey: 'specs.agent.qa.action', placement: 'toolbar', visible: (ctx) => askMeQuestionsShown(ctx), run: askMeQuestions }),
     // BRN-3.3: after Ask me questions, on the documents Link design to code links, for those who may suggest changes
     registerSpecDocumentAction({ id: 'agent.link-code', labelKey: LINK_CODE_ACTION_KEY, placement: 'toolbar', visible: (ctx) => linkToCodeShown(ctx), run: linkToCode }),
+    // BRN-5: after Link to code with agent, on a spec's design and a feature document, for those who may write work items
+    registerSpecDocumentAction({ id: 'agent.left-to-build', labelKey: LEFT_TO_BUILD_ACTION_KEY, placement: 'toolbar', visible: (ctx) => leftToBuildShown(ctx), run: leftToBuild }),
     // TST-2.2: on a spec's requirements or bugfix document, for those who may write test cases
     registerSpecDocumentAction({ id: 'tests.draft', labelKey: 'specs.tests.draft.action', placement: 'toolbar', visible: (ctx) => draftActionShown(ctx), run: draftTestCases }),
   ]

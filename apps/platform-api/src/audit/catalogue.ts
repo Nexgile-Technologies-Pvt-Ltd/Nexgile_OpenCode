@@ -1948,7 +1948,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_agent_chat',
     details: AgentChatDetails,
     description:
-      'Someone applied a proposal of an Ask the agent answer: suggestions (Suggest this change), work items or a new document (Create; count is how many suggestions or items were made), a rename, move or deletion (target_type and target_id name the item), or Draft test cases (Create drafts, TST-2; count is how many cases were made, target_id their spec).',
+      'Someone applied a proposal of an Ask the agent answer: suggestions (Suggest this change), work items or a new document (Create; count is how many suggestions or items were made), a rename, move or deletion (target_type and target_id name the item), or Draft test cases (Create drafts, TST-2; count is how many cases were made, target_id their spec), or a change to the project\'s feedback (Apply, FB-3: kind feedback; the theme, item, quote and link changes have their own feedback.* rows).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'suggestion', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2, skipped_count: 0 },
   },
   'specs.agent_chat.deleted': {
@@ -2029,9 +2029,10 @@ export const AUDIT_ACTIONS = {
   // name or email, or an address). Keys avoid "key" and "token", which the audit writer would replace with [REDACTED].
   'specs.feedback.created': {
     targetType: 'feedback_item',
-    details: z.strictObject({ itemId: Uuid, projectId: Uuid, source: z.enum(FEEDBACK_SOURCES) }),
-    description: "A feedback item arrived in a project's inbox (the activity event SAG-04's `feedback_created` trigger reads): its id and source only.",
-    sample: { itemId: '01a2273d-97a2-7000-9e62-918f72541c97', projectId: '01a2273d-97a2-7000-9e62-918f72541c90', source: 'web_form' },
+    details: z.strictObject({ itemId: Uuid, projectId: Uuid, source: z.enum(FEEDBACK_SOURCES), number: Count.optional() }),
+    description:
+      "A feedback item arrived in a project's inbox (the activity event SAG-04's `feedback_created` trigger reads): its id, source and number (`FB-<number>`, FB-3: an automation's run names the item by its key).",
+    sample: { itemId: '01a2273d-97a2-7000-9e62-918f72541c97', projectId: '01a2273d-97a2-7000-9e62-918f72541c90', source: 'web_form', number: 12 },
   },
   'feedback.item_created': {
     targetType: 'feedback_item',
@@ -2053,9 +2054,21 @@ export const AUDIT_ACTIONS = {
   },
   'feedback.theme_updated': {
     targetType: 'feedback_theme',
-    details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['title', 'description', 'status'])).min(1).max(3), status: z.enum(THEME_STATUSES) }),
-    description: "A feedback theme changed: the names of the fields that changed and the theme's status after the change.",
+    details: z.strictObject({
+      project_id: Uuid,
+      number: Count,
+      fields: z.array(z.enum(['title', 'description', 'status', 'type', 'priority', 'feature', 'assignee', 'labels', 'brief'])).min(1).max(9),
+      status: z.enum(THEME_STATUSES),
+    }),
+    description: "A feedback theme changed: the names of the fields that changed (FB-2 adds type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
+  },
+  'feedback.theme_merged': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, into_id: Uuid, into_number: Count, items: Count, quotes: Count }),
+    description:
+      'A feedback theme was merged into another (FB-3, the project agent\'s Groom themes, applied or approved by a person): how many of its feedback items and quotes moved to `into`. The theme itself is archived (its own `feedback.theme_updated` row).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 4, into_id: '01a2273d-97a2-7000-9e62-918f72541c91', into_number: 1, items: 5, quotes: 3 },
   },
   'feedback.proposals_accepted': {
     targetType: 'spec_agent_job',

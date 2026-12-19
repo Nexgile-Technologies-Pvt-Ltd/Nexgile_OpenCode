@@ -59,6 +59,10 @@ by colour alone. Above it, the number of lines added, removed and changed. From 
 changed the document since, Compare shows what that version changed. Anyone who can read the document can compare its versions (60 compares a minute per
 person).
 
+The agent compares the same way with `get_document_changes` (SYNC-3, [mcp.md](mcp.md#get_document_changes)): the text
+now against a version it names, or against the newest version whose text differs (by the revision each version holds,
+then by when it was written), so it sees the latest round of edits as regions with their lines and a diff.
+
 ## Restore
 
 Admins and Owners can **Restore** an older version of a document. The document's text becomes that version's text for

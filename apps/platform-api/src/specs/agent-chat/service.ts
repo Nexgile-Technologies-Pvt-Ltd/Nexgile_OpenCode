@@ -22,7 +22,8 @@
  *   document with the agent's text as suggestions, a new title, a work item's new parent, a deletion; a `move` or
  *   `delete` only with `confirm: true` (409 `confirmation_required`), and each with the right its route checks.
  *   TST-2's `test_cases`: Draft test cases with source `agent`, made by a person with `tests.write` (403 otherwise; 403
- *   `feature_disabled` while `specs.tests` is off), all or none.
+ *   `feature_disabled` while `specs.tests` is off), all or none. WI-2's `work_item_changes`: phases through the bulk
+ *   edit and cancels or merges of single items, as the person with `specs.workItem.write`, all or none.
  *
  * Chats are personal: every function reads the chat through `ownChat` (404 for anyone but its owner).
  */
@@ -56,6 +57,8 @@ import {
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
+import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
+import { mayOnFeedback } from '../../feedback/authz.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
@@ -71,7 +74,7 @@ import type { CommentsEnv } from '../comments.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
-import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
+import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
 import { extractSourceOf, linkedTitles, lockExtraction, titleKey } from '../work-items/extract.ts'
 import { createPhase } from '../work-items/views.ts'
@@ -86,6 +89,7 @@ import { requireReadableSkill } from './skills.ts'
 import { decideTurnCaps, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
+  applyItemChanges,
   applyTargetChange,
   createProposedDocument,
   createProposedNote,
@@ -94,6 +98,7 @@ import {
   knowledgeNameTaken,
   mayManageKnowledge,
   phaseNamed,
+  relabelRenamed,
   suggestSections,
   type DocumentProposal,
   type ProposalServices,
@@ -160,7 +165,8 @@ export interface AgentChatEnv {
    * OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts; AGT-9's
-   * `specs.agent_chat_queue` for a message sent while an answer streams.
+   * `specs.agent_chat_queue` for a message sent while an answer streams; FB-3's `specs.feedback_agent` for applying a
+   * feedback proposal.
    */
   flagEnabled: (
     key:
@@ -176,7 +182,9 @@ export interface AgentChatEnv {
       | 'specs.agent_chat_models'
       | 'specs.knowledge_folders'
       | 'specs.agent_chat_queue'
-      | 'specs.knowledge_documents',
+      | 'specs.knowledge_documents'
+      | 'specs.feedback_agent'
+      | 'specs.agent_plan_first',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -309,6 +317,11 @@ export interface SendOptions {
   skillId?: string | undefined
   /** AGT-9: while an answer streams, wait for it (`queue`) or go into it (`steer`, text only); queue.ts. */
   delivery?: AgentChatDelivery | undefined
+  /**
+   * GRN-7: Plan first: the turn reads only (a `specs:read` token whatever the skill) and ends with options and a
+   * Questions card (turns.ts); with a question only, behind `specs.agent_plan_first`.
+   */
+  planOnly?: boolean | undefined
 }
 
 /** SAG-01: 429 `rate_limited` once the person asked for their answers of the day (`waiting`: AGT-9's queued ones too). */
@@ -365,11 +378,12 @@ export async function turnRoom(
 }
 
 /** Stores a turn's answer `streaming` and, with a runner, its watchdog (in the transaction of `turnRoom`). */
-export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number): Promise<void> {
-  // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts)
+export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number, planOnly = false): Promise<void> {
+  // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts); GRN-7:
+  // a Plan first answer says so, for its MCP calls (mcp/store.ts) and for the turn that carries out the pick
   await tx.named('specs.agent_chat.insert_answer')`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
-    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${new Date(nowMs)})`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, plan_only, created_at)
+    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${planOnly}, ${new Date(nowMs)})`
   if (env.startTurn) {
     // ends the answer `lost` if the instance that holds the turn goes away before it ends it
     await IN_TX.enqueue(
@@ -447,10 +461,16 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_skills' } })
       }
       const skillIds = opts.skillId !== undefined ? [(await requireReadableSkill(tx, reader, opts.skillId)).id] : []
+      // GRN-7: Plan first is a question's, behind its own kill switch (the answers to its card carry the pick out)
+      const planOnly = opts.planOnly === true
+      if (planOnly && opts.answers) throw invalid('body.planOnly', 'plan with a question, not with answers')
+      if (planOnly && !env.flagEnabled('specs.agent_plan_first', { orgId, userId: actor.userId })) {
+        throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_plan_first' } })
+      }
       if (chat.streaming) {
         // AGT-9: while an answer streams, a message waits for it or goes into it; without a delivery, as before
         if (!opts.delivery || opts.answers) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
-        const waiting = await storeWaiting(env, tx, { userId: actor.userId, chat, delivery: opts.delivery, text: typed, context, references, attachments, skillIds })
+        const waiting = await storeWaiting(env, tx, { userId: actor.userId, chat, delivery: opts.delivery, text: typed, context, references, attachments, skillIds, planOnly })
         return { kind: 'waiting', delivery: opts.delivery, ...waiting }
       }
       // GRN-2: answers go to the card that is the chat's last message, once (the chat's lock orders the sends: the
@@ -470,11 +490,11 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const at = new Date(nowMs)
       try {
         await tx.named('specs.agent_chat.insert_question')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, skill_ids, created_at, finished_at)
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, skill_ids, plan_only, created_at, finished_at)
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
                   ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb,
-                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${at}, ${at})`
-        await storeAnswer(env, tx, chatId, answerId, caps, nowMs)
+                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${planOnly}, ${at}, ${at})`
+        await storeAnswer(env, tx, chatId, answerId, caps, nowMs, planOnly)
       } catch (err) {
         // the partial unique index: one streaming answer per chat (the chat's lock above orders sends of this chat)
         if (sqlState(err) === '23505') throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
@@ -1142,10 +1162,21 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
               await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: proposal.source.documentId }, { knowledgeEnabled: false })
               linked.set(titleKey(item.title), keyOf(row))
             }
+            // BRN-6: the ticket it comes from, as a web address of the item (WI-7), added by the person
+            if (item.link) await addLink(tx, input.workItems, changer, row.id, { kind: 'external', url: item.link.url, ...(item.link.title ? { title: item.link.title } : {}) })
             made.push({ id: row.id, key: keyOf(row) })
           }
           const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}) })
           await auditApplied(env, tx, input, chat, proposal, made.length, duplicates.length)
+          return { kind: 'done', message: row }
+        }
+        case 'work_item_changes': {
+          // WI-2: the phases, cancels and merges of the planning skills, as the person, all or none
+          await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
+          const changed = await applyItemChanges(tx, input.workItems, changer, chat.projectId, proposal)
+          const applied: AgentChatApplied = { at, changed }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          await auditApplied(env, tx, input, chat, proposal, changed.length, 0, applied)
           return { kind: 'done', message: row }
         }
         case 'test_cases': {
@@ -1175,9 +1206,23 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             await setApplied(tx, message, proposal.id, { at })
             return { kind: 'note', chat, proposal: { ...proposal, markdown } }
           }
-          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal)
+          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal, message.proposals)
           await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
           return { kind: 'sections', chat, proposal, created }
+        }
+        case 'feedback': {
+          // FB-3: the change as the person, who needs the right to triage the project's feedback; one proposed on an item
+          // someone triaged since, or a theme archived since, answers 409 `stale` (feedback/agent-changes.ts)
+          if (!env.flagEnabled('specs.feedback_agent', { orgId: tx.orgId, userId: person.userId })) {
+            throw new ApiError('feature_disabled', "The agent's changes to feedback are turned off for now: make the change on the Feedback page.", { details: { flag: 'specs.feedback_agent' } })
+          }
+          if (!(await mayOnFeedback(tx, person.userId, chat.projectId, 'feedback.triage'))) throw new ApiError('forbidden', 'Your role does not allow triaging feedback in this project.')
+          const feedbackEnv = { audit: env.audit, now: env.now, requestId: input.actor.meta?.requestId ?? null, log: env.logger }
+          const done = await applyFeedbackChange(tx, feedbackEnv, { userId: person.userId, userAgent: input.actor.meta?.userAgent ?? null }, chat.projectId, proposal.change, { stale: true })
+          const applied: AgentChatApplied = { at, theme: { id: done.theme.id, number: done.theme.number }, ...(proposal.change.tool === 'merge_feedback_themes' ? { moved: done.moved } : {}) }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          await auditApplied(env, tx, input, chat, proposal, 1, 0, applied)
+          return { kind: 'done', message: row }
         }
         case 'rename':
         case 'move':
@@ -1188,7 +1233,8 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
           }
           await applyTargetChange(tx, services, changer, chat.projectId, proposal)
           const applied: AgentChatApplied = { at }
-          const row = await setApplied(tx, message, proposal.id, applied)
+          // GRN-5.2: the answer's other proposals naming the renamed item name it by its new title
+          const row = await setApplied(tx, proposal.kind === 'rename' ? { ...message, proposals: relabelRenamed(message.proposals, proposal) } : message, proposal.id, applied)
           await auditApplied(env, tx, input, chat, proposal, 1, 0, applied)
           return { kind: 'done', message: row }
         }

@@ -49,11 +49,13 @@ import {
   RUN_STATUS_KEYS,
   runIsGoing,
   RUNS_PAGE_SIZE,
+  loadKnowledgeFileOptions,
   triggersOf,
   triggersText,
   updateRecommendedProblem,
   type AutomationDraft,
   type FieldKey,
+  type KnowledgeFileOption,
 } from './model'
 import { PauseBanner, RunReason, RunStatusBadge, StateBadge, TestRunBadge } from './parts'
 import { RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
@@ -206,6 +208,8 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([])
   // AUTO-1.3: the skills an agent prompt may follow (null until read, and when they cannot be)
   const [skills, setSkills] = useState<Array<{ name: string; title: string }> | null>(null)
+  // SYNC-5: the knowledge files an agent prompt may check against (null until read, and when they cannot be)
+  const [knowledgeFiles, setKnowledgeFiles] = useState<KnowledgeFileOption[] | null>(null)
   useEffect(() => {
     let live = true
     const params = { orgId, projectId }
@@ -225,11 +229,12 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title })).sort((a, b) => a.name.localeCompare(b.name))),
       () => undefined,
     )
+    void loadKnowledgeFileOptions(client, orgId, projectId).then((files) => live && setKnowledgeFiles(files))
     return () => {
       live = false
     }
   }, [client, orgId, projectId])
-  return { members, specs, repositories, skills }
+  return { members, specs, repositories, skills, knowledgeFiles }
 }
 
 function AutomationScreen({ org, project, automationId, client }: { org: CurrentOrg; project: SpecProjectDetail; automationId: string | null; client: SpecsClient }) {
@@ -536,6 +541,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 specs={choices.specs}
                 repositories={choices.repositories}
                 skills={choices.skills}
+                knowledgeFiles={choices.knowledgeFiles}
                 toolProblem={toolProblem}
                 busy={busy}
                 isNew={automation === null}

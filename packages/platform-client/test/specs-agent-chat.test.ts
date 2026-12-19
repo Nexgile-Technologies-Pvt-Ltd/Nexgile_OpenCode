@@ -635,3 +635,33 @@ describe('AGT-9: a message sent while the agent answers', () => {
     expect(route.params.safeParse({ orgId: ID, chatId: ID }).success).toBe(false)
   })
 })
+
+describe('GRN-7: Plan first', () => {
+  const ok = (body: Record<string, unknown>) => SendAgentChatMessageBody.safeParse(body).success
+
+  test('a question may be Plan first, queued too; planOnly is a boolean', () => {
+    expect(ok({ text: 'Plan the recovery codes', planOnly: true })).toBe(true)
+    expect(ok({ text: 'Plan the recovery codes', planOnly: false })).toBe(true)
+    expect(ok({ text: 'Plan the recovery codes', planOnly: true, delivery: 'queue', skillId: ID, references: [{ kind: 'workItem', id: ID }] })).toBe(true)
+    for (const planOnly of ['true', 1, null]) expect(ok({ text: 'Plan it', planOnly })).toBe(false)
+  })
+
+  test('never with answers (the answers to a plan carry the pick out), never in a steer; false is no plan', () => {
+    const answers = { messageId: ID, answers: [{ questionId: 'q1', optionId: 'a' }] }
+    const withAnswers = SendAgentChatMessageBody.safeParse({ answers, planOnly: true })
+    expect(withAnswers.success).toBe(false)
+    expect(withAnswers.error?.issues.map((i) => i.path.join('.'))).toEqual(['planOnly'])
+    expect(ok({ answers, planOnly: false })).toBe(true)
+    const steer = SendAgentChatMessageBody.safeParse({ text: 'Keep it short', delivery: 'steer', planOnly: true })
+    expect(steer.success).toBe(false)
+    expect(steer.error?.issues.map((i) => [i.path.join('.'), i.message])).toEqual([['planOnly', 'a steer is text only']])
+    expect(ok({ text: 'Keep it short', delivery: 'steer', planOnly: false })).toBe(true)
+  })
+
+  test('a message is marked planOnly: true or not at all', () => {
+    const base = { id: ID, chatId: ID, role: 'person', text: 'Plan it', status: 'done', errorCode: null, seq: 1, citations: [], proposals: [], toolsUnreachable: false, costUsd: null, model: null, createdAt: AT, finishedAt: AT }
+    expect(AgentChatMessage.safeParse({ ...base, planOnly: true }).success).toBe(true)
+    expect(AgentChatMessage.safeParse(base).success).toBe(true)
+    expect(AgentChatMessage.safeParse({ ...base, planOnly: false }).success).toBe(false)
+  })
+})

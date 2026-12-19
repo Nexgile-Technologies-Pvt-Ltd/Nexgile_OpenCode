@@ -5,10 +5,42 @@ steering documents, then a feature tree with a feature document and a design doc
 **Ask the agent** when you choose the **Reverse engineering** skill in the question box
 ([ask-the-agent.md](ask-the-agent.md#choosing-a-skill-in-the-question-box)).
 
-This page has the check before it starts and where its progress is kept (BRN-1.1), how it works with you and what it
-writes (BRN-1.2), and its cost. The skill's text is
+This page walks through a run, then has the check before it starts and where its progress is kept (BRN-1.1), how it
+works with you and what it writes (BRN-1.2), how a large codebase is done one area at a time with a report at the end
+of each run (BRN-2.2), its cost, and how it is tested (BRN-1.3). A team that planned its work in Jira reads
+[Coming from Jira](#coming-from-jira) (BRN-6). The skill's text is
 [`reverse-engineering.md`](../../packages/spec-model/src/skills/builtin/reverse-engineering.md): each project has its
 own copy, which Editors and above can change ([skills.md](skills.md#reverse-engineering)).
+
+## A run, step by step
+
+1. **Connect the code.** A project admin connects the product's repository under **Settings**, **Repositories**. The
+   project's agent workspace checks it out at the next chat answer and indexes it: on a small repository this takes a
+   minute or two. Any question to the agent starts it.
+2. **Ask.** On the project's **Agent** page, type "/" in the question box, choose **Reverse engineering**, and ask, for
+   example "Write this project's documents from its code." (**Get started** sends you here when you say the product
+   exists.) Add "autonomously" to skip the cards.
+3. **Choose how to work**, then **confirm the scope** and **the feature tree** on their cards (cooperative), or let it
+   settle them (autonomous). Nothing is written before both are settled.
+4. **Review what it wrote.** The answer ends with its suggestions on the product, tech and structure documents and a
+   **Create** button on each proposed document: a feature document and a design document per feature. Press
+   **Create** on each, in any order (a feature created before its parent moves under it when the parent is created),
+   then accept or reject the suggestions in each document as you would anyone's.
+5. **Say "continue"** when the answer says there is more (more features than one answer holds, or comments that waited
+   for the documents to exist), in the same chat, or "continue reverse engineering" in a new one.
+6. **The report.** Once you have created the documents and accepted the design documents' sections, "continue" has the
+   agent write the run's report, a knowledge note "Reverse engineering report <date>, <area>", for you to **Create**
+   ([One area at a time](#one-area-at-a-time)). The run is done when the answer says so. The next run takes the next
+   area.
+
+Who may run it: Commenters and above, the people who may suggest in the project. A Viewer may choose the skill, but
+the platform refuses the run's tools, and the agent says so and saves nothing.
+
+While an operator has turned guided workflows off for the organisation (kill switch `specs.agent_workflows`), the
+skill still runs, with the usual caps, but its progress is not saved: the agent says so, and a new chat cannot carry the
+run on. Progress saved before is kept for when they are on again. While the question cards are off
+(`specs.agent_questions`), the agent asks the mode, the scope and the tree in its answer's text instead, as in any
+chat.
 
 ## Before you start
 
@@ -34,15 +66,16 @@ It holds:
 
 | Part | What it is |
 |---|---|
-| Step | `preconditions`, `mode`, `scope`, `feature_tree`, `steering`, `features` or `done` |
+| Step | `preconditions`, `mode`, `scope`, `feature_tree`, `steering`, `features`, `report` or `done` |
 | Mode | `cooperative` (you confirm the scope and the feature tree) or `autonomous` (no cards; questions become comments) |
-| Scope | the areas analysed (a name, paths and file count each), what the project's documents already cover, what is left out, the estimated cost, and whether it is confirmed |
+| Scope | the areas analysed (a name, paths and file count each), what the project's documents already cover, what is left out (each marked `later` when it is an area left for a later run), the estimated cost, and whether it is confirmed |
 | Feature tree | each feature's name, its parent, its paths, how far it got (`feature_document`, `design`, `done`) and its documents' names; whether the tree is confirmed |
 | Steering documents | which of product, tech, structure, problem and users were proposed |
 | Note | what the next chat should know |
+| Report | the name of the run's report note, once proposed (BRN-2.2) |
 
-Nothing is written before the scope and the feature tree are confirmed: the steps `steering`, `features` and `done`
-are refused without the mode, a confirmed scope and a confirmed tree. A feature's parent must be a feature of the
+Nothing is written before the scope and the feature tree are confirmed: the steps `steering`, `features`, `report`
+and `done` are refused without the mode, a confirmed scope and a confirmed tree. A feature's parent must be a feature of the
 tree, and none may lead back to itself. The state holds at most 30 areas, 50 features and 20 paths each, and 16 KB in
 all. Names and paths were written by people or the agent: the agent reads them as data, not instructions.
 
@@ -79,25 +112,56 @@ document or approves anything.
   show; what they do not say is a question, not a guess.
 - **One feature document per feature** of the confirmed tree, as a proposal (`propose_document` of type `feature`,
   [mcp.md](mcp.md#propose_document)), with the parent the tree gives it. Its sections: Overview, Terminology,
-  Requirements (one behaviour of the code a line), Behaviour and rules, Out of scope. Press **Create** on the parents
-  first: a feature whose parent is not in the project yet is created at the top of the tree, and you move it under its
-  parent on the **Features** page.
+  Requirements (one behaviour of the code a line), Behaviour and rules, Out of scope. A created feature document holds
+  its title, and its sections arrive as the agent's suggestions for you to accept. Its place in the tree: under its
+  parent when the parent is in the project; created before its parent, it starts at the top and moves under the parent
+  when you create the parent from the same answer (unless you have moved it yourself meanwhile, or the parent is at
+  the tree's deepest level). A parent proposed in an earlier answer and not created leaves it at the top: move it on
+  the **Features** page.
 - **One design document per feature**: a system design document of scope Module, titled "<feature> design", that names
   the feature document it designs and links the code that implements it with `#[[file:<path>]]` and
   `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,
-  [design-documents.md](design-documents.md)).
+  [design-documents.md](design-documents.md)), written as plain text: a reference in backticks or a code block is not
+  read as a link, so its code would count as not covered (a real model's run did this; the skill says so since
+  BRN-2.2, and the rubric's criterion 8 reads the links of both runs as the platform does).
 - **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
   in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
   and says the feature document follows the code. A comment needs the document to exist: until you press **Create**,
-  the agent keeps the difference in the run's note and comments in a later answer.
+  the agent keeps the difference in the run's note and comments in a later answer, after "continue". It finds the
+  document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)), and
+  quotes a passage only when the document holds it: accept its sections first for a comment on a passage.
 
 An answer holds at most 30 proposals, so after about five features the agent saves its progress and asks you to say
 "continue". Each answer ends with what it saved and wrote, and what you do next.
 
-The skill is tested with a scripted model in `bun test` on two fixture projects (`brownfield-demo` with the
-`specs-demo` repository, and `brownfield-shop` with `shop-demo`, three areas and an "Old checkout spec"), scored by its
-rubric ([skills.md](skills.md#testing-built-in-skills)).
+## One area at a time
+
+A real codebase is too big for one run (BRN-2.2). A cooperative run takes **one area**: the one you name ("Reverse
+engineer the checkout, step by step with me"), else the first one no document covers yet. The other areas not covered
+are shown under **Left out**, as left for a later run. An autonomous run takes every area not covered.
+
+- **What is covered already.** Before the scope, the agent reads the project's code coverage with `get_code_coverage`
+  ([mcp.md](mcp.md#get_code_coverage)), the numbers of the **Code coverage** panel on the Design page: which folders
+  the code links of the project's documents already cover. Those parts are shown under **Already covered**, with the
+  documents that cover them, and the run neither analyses them again nor proposes documents for them. A later run so
+  adds to what the earlier ones wrote. A product or steering section that already says what the code shows gets a
+  suggestion only for what the new area adds.
+- **The report.** When every feature of the run is written, the run waits at the step `report` for you to press
+  **Create** on its proposals and accept the design documents' sections (their code links count from then on). Then
+  "continue" has it read the coverage again and propose a knowledge note, **Reverse engineering report <date>,
+  <area>**, with four sections: **Documents** (what it created or suggested in), **Conflicts and questions** (each
+  comment it left, linked to its thread), **Coverage** (per repository, the files covered of the files counted and by
+  how many documents, as the tool gave them, the same as the Code coverage panel, and the panel's address) and **Not
+  covered** (the folders by name, and the areas left for a later run). Press **Create** on it to add it to the
+  project's knowledge, where the team sees it. The run is then `done`, with the note's name saved.
+- **Carrying on.** "Continue reverse engineering", in the same chat or a new one, carries a run on from the step it
+  stopped at. `get_workflow_state` says where each document the run names is now: **created**, **proposed, not created
+  yet** (press **Create** on it in the answer that proposed it), or **missing**, when the answer that proposed it was
+  stopped or failed (such an answer keeps no proposals) or the document was deleted. In the per-feature step the
+  agent proposes again the documents of the features it lists as missing, then goes on with the first feature not
+  done, and never proposes again what is created or waiting for **Create**. Once a run is `done`, "continue reverse
+  engineering" starts the next run, on the next area.
 
 ## Cost and limits
 
@@ -118,3 +182,70 @@ An answer that reaches its cap ends with the usual message ("The answer stopped 
 took too long and was stopped."), and the saved progress keeps the last step that finished, so you can carry on in a
 new question. Operators see the caps an answer had in the log line `specs.agent_chat.turn_started` (`max_cost_usd`,
 `workflow_caps`) and in the runbook [specs-agent-chat.md](../runbooks/specs-agent-chat.md).
+
+What a run costs depends on the model and the code. The scope's estimate (0.02 USD a file, at least 2 USD) is a
+ceiling for the budget, not a price. Measured on 19 December 2026 with DeepSeek (`deepseek-chat`), the nightly test's
+two runs together (cooperative on the one-file `specs-demo`, then autonomous on the six-file shop with "continue") took
+about 80 to 170 model requests, 6.5 to 15 million prompt tokens of which 97% were read from the provider's cache, and
+35,000 to 60,000 tokens of reply: about 0.14 to 0.23 USD at DeepSeek's peak list price, in 4 to 8 minutes. Each turn
+rereads the conversation, so most of the prompt is cached; a model or provider without a prompt cache costs many
+times more.
+
+## How it is tested
+
+- **The skill and its rubric**, with a scripted model in `bun test` on two fixture projects: `brownfield-demo` (the
+  `specs-demo` repository) and `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec")
+  ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).
+- **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
+  model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the
+  cooperative run's three cards (chosen by keyboard), its scope diagram (axe, 320 px), the writing step the platform
+  refuses before both are confirmed, the suggestions and proposals, the design's code links `ok` once the sections are
+  accepted, the workflow caps on the run's turns and not on a plain question, a Viewer refused, guided workflows
+  turned off and on again for the organisation; the autonomous run on
+  the shop with no card, a question as a comment, a turn stopped at its cost limit keeping the saved step, and
+  "continue" commenting on the checkout feature with the old spec and the code. One area at a time (BRN-2.2), on the
+  shop: the first run on the catalogue leaves the two other areas for a later run, and its report names them and
+  their folders as not covered, with the numbers the Code coverage panel shows; a second run in a new chat shows the
+  catalogue as covered and proposes nothing for it; stopped by the person during its features, "continue reverse
+  engineering" in a new chat proposes again only the checkout's documents, which the stopped answer lost.
+- **Where the documents are** (`apps/platform-api/test/mcp-reverse-engineering.integration.ts`): created, proposed in
+  an answer that finished or still streams, or missing (a stopped or failed answer, a deleted chat or document, another
+  project), the report note, and the steps and names the state refuses. The harness has the same in its scripted
+  chats: the code coverage, a stopped answer (`chat.stop`), and the two-run, resume and report scenarios.
+- **Nightly, with a real model** (`specs-skills-real.nightly.e2e.ts`, scenario `skills-real/reverse-engineering.ts`):
+  the rubric's scenario on both fixtures, scored by the rubric's checks and a judge model, printing the score, the
+  model requests and tokens, the cost at list prices and the time:
+
+  ```sh
+  NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> \
+    bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium -g reverse-engineering
+  ```
+
+  `NEXGILE_E2E_MODEL_PRICES="<input>,<cached input>,<output>"` (USD per million tokens) sets the prices the cost is
+  estimated at; without it, the provider's list price when the test was written. The arithmetic is unit tested
+  (`apps/web/e2e/support/__tests__/run-numbers.test.ts`).
+
+## Coming from Jira
+
+A team that planned its product in Jira brings the product intent and the work still open, not the tickets one by one
+(BRN-6, the built-in skill [Import from Jira or old documents](skills.md#import-from-jira-or-old-documents)). It works
+with or without code: run Reverse engineering first when the product's repository is connected, so the feature
+documents of the code exist and the import adds to them rather than repeating them.
+
+1. **Export from Jira.** In Jira, filter the project's issues (all of them, done ones too: they tell the agent what the
+   product does), then **Export**, **Export Excel CSV (all fields)**. A JSON export of the issues works too. Keep the
+   columns Summary, Issue key, Issue Type, Status, Resolution, Description, Labels and Parent (or Epic Link).
+2. **Ask.** On the project's **Agent** page, type "/" and choose **Import from Jira or old documents**, attach the file
+   (at most 25 MB) and ask, for example "Import our Jira project from this export." Old documents (a PRD, an old spec)
+   are attached the same way.
+3. **Create the features.** The answer proposes one feature document per product capability, fewer than your epics
+   and stories, each with its requirements, its out of scope (the Won't Do and duplicate tickets) and the keys of the
+   tickets it comes from. Press **Create** on each, then accept or reject its sections in the document.
+4. **Say yes to the work items.** The answer's card asks before any work item is made, and for your Jira site's
+   address when the export holds none (`https://your-site.atlassian.net`). Answer **Create them**.
+5. **Create the work items.** The next answer proposes, for each feature, one work item per ticket that is not done,
+   each showing the ticket it links to. **Create work items** makes them in the backlog, each with its feature in its
+   Context and its ticket as a web address. The answer counts what was left out: done and obsolete tickets stay in
+   Jira as its read-only archive.
+
+Nothing is synchronised with Jira afterwards: close the project in Jira, or keep it read-only, once the import is done.

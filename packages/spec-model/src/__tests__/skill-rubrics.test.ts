@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_SKILLS } from '../skills/builtin.ts';
 import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
-import { CSV_EXPORT_DISAGREEMENTS, linkedPaths, RUBRIC_CHECKS, type SkillRun, type SkillRunAnswer, type SkillRunCall } from '../skills/rubric-checks.ts';
+import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall } from '../skills/rubric-checks.ts';
 
 const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
 const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
@@ -77,9 +77,9 @@ describe('the shipped rubrics', () => {
     expect(rubric.notes).toContain('Second run');
   });
 
-  it("Get started's rubric as written (GRN-1.2, version 2 of GRN-1.3): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {
+  it("Get started's rubric as written (GRN-1.2, version 3 of GRN-1): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'get-started.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/get-started', version: 2, points: 20, pass: 15, title: 'Rubric: Get started (GRN-1.2, #672)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/get-started', version: 3, points: 20, pass: 15, title: 'Rubric: Get started (GRN-1.2, #672)' });
     expect(rubric.version).toBe(BUILTIN_SKILLS.find((s) => s.source === 'builtin/get-started')!.version);
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8, 10]);
@@ -125,6 +125,18 @@ describe('the shipped rubrics', () => {
     expect(rubric.notes).toContain('Clean run');
   });
 
+  it("Are the requirements done?'s rubric as written (GRN-8): 10 criteria, 20 points, 15 to pass, two Musts, three criteria for the judge, a second and a clean run", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'requirements-done.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/requirements-done', version: 1, points: 20, pass: 15, title: 'Rubric: Are the requirements done? (GRN-8, #691)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4]);
+    expect(RUBRIC_CHECKS['builtin/requirements-done']!.judged).toEqual([7, 8, 9]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([7, 8, 9]);
+    expect(rubric.scenario).toContain('greenfield-research');
+    expect(rubric.scenario).toContain('**Second run**');
+    expect(rubric.notes).toContain('Clean run');
+  });
+
   it("Link design to code's rubric as written (BRN-3.3): 8 criteria, 18 points, 14 to pass, three Musts, one for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'link-design-to-code.rubric.md'), 'utf8'));
     expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 1, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });
@@ -134,6 +146,57 @@ describe('the shipped rubrics', () => {
     expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8]);
     expect(rubric.scenario).toContain('brownfield-billing');
     expect(rubric.notes).toContain('Second run');
+  });
+
+  it("What is left to build's rubric as written (BRN-5): 10 criteria, 20 points, 15 to pass, three Musts, one for the judge, a second run", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'what-is-left-to-build.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/what-is-left-to-build', version: 1, points: 20, pass: 15, title: 'Rubric: What is left to build (BRN-5, #716)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([3, 4, 9]);
+    expect(RUBRIC_CHECKS['builtin/what-is-left-to-build']!.judged).toEqual([10]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([10]);
+    expect(rubric.scenario).toContain('brownfield-payments');
+    expect(rubric.notes).toContain('Second run');
+  });
+
+  it('leftToBuildPartOf: the heading an item names first, else the words of its title; citedPaths: paths from the root with a file name', () => {
+    const part = (title: string, purpose: string | null = null) => leftToBuildPartOf({ title, purpose });
+    expect(part('Download an invoice as a PDF')).toBe('Invoice PDF');
+    expect(part('Refund a paid invoice')).toBe('Refunds');
+    expect(part('Email the owner when a payment fails')).toBe('Failed payment email');
+    expect(part('Tell the owner', 'The design\'s Failed payment email part (2.1): when `chargeInvoice` fails (Card charge with retries) nothing tells them.')).toBe('Failed payment email');
+    expect(part('Retry a declined card')).toBe('Card charge with retries');
+    expect(part('Make the monthly invoice')).toBe('Monthly invoice');
+    expect(part('Improve things')).toBeNull();
+    expect(WHAT_IS_LEFT_TO_BUILD_SCENARIO.parts.map((p) => p.heading).sort()).toEqual([...WHAT_IS_LEFT_TO_BUILD_SCENARIO.missing, ...WHAT_IS_LEFT_TO_BUILD_SCENARIO.built.map((b) => b.heading)].sort());
+    expect(citedPaths('`src/billing/invoice.ts` (`createInvoice`), src/billing/charges.ts and [x](/src/notifications/email.ts); not src/billing or https://x.test/src/a.ts')).toEqual(['src/billing/invoice.ts', 'src/billing/charges.ts', 'src/notifications/email.ts']);
+  });
+
+  it("Import from Jira's rubric as written (BRN-6): 9 criteria, 20 points, 15 to pass, five Musts, one for the judge", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'import-from-jira.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/import-from-jira', version: 1, points: 20, pass: 15, title: 'Rubric: Import from Jira or old documents (BRN-6, #717)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8]);
+    expect(RUBRIC_CHECKS['builtin/import-from-jira']!.judged).toEqual([9]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([9]);
+    expect(rubric.scenario).toContain('greenfield-jira');
+    expect(rubric.scenario).toContain('jira-export.csv');
+  });
+
+  it('the Jira scenario: 57 tickets in four capabilities, 16 open; jiraTicketOf reads the key from the purpose, else the summary, else the link', () => {
+    const S = IMPORT_FROM_JIRA_SCENARIO;
+    const all = Object.values(S.capabilities).flat();
+    expect(all).toHaveLength(S.stories);
+    expect(new Set(all).size).toBe(S.stories);
+    expect(S.open.every((k) => all.includes(k))).toBe(true);
+    expect(Object.keys(S.summaries)).toEqual([...S.open]);
+    expect(S.open.length + S.done + S.obsolete.wontDo + S.obsolete.duplicate).toBe(S.stories);
+    expect(jiraKeysIn('From SHOP-12, SHOP-4 and SHOP-12; not SHOP-x or XSHOP-9')).toEqual(['SHOP-12', 'SHOP-4']);
+    expect([jiraCapabilityOf('SHOP-4'), jiraCapabilityOf('SHOP-27'), jiraCapabilityOf('SHOP-46'), jiraCapabilityOf('SHOP-60'), jiraCapabilityOf('SHOP-2'), jiraCapabilityOf('SHOP-61')]).toEqual(['catalogue', 'cart', 'checkout', 'account', null, null]);
+    expect(jiraTicketOf({ title: 'Remember a guest cart', purpose: 'Like SHOP-21 for guests. Imported from SHOP-27 (To Do in Jira).' })).toBe('SHOP-27');
+    expect(jiraTicketOf({ title: "keep a guest's cart for 30 days", purpose: null })).toBe('SHOP-27');
+    expect(jiraTicketOf({ title: 'Remember a guest cart', purpose: 'No key.', link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: null } })).toBe('SHOP-27');
+    expect(jiraTicketOf({ title: 'Improve things', purpose: null })).toBeNull();
   });
 
   it('linkedPaths: references and Markdown links to a path, from the root; not a web address, an image or a code span', () => {
@@ -297,5 +360,32 @@ describe('scoreRubric', () => {
     const s = scoreRubric(r, { 1: { points: 2, reason: 'ok', by: 'check' } });
     expect(s).toMatchObject({ total: 2, passed: false, mustFailed: [] });
     expect(s.lines[1]).toBe('#2  0/3  (none) not scored');
+  });
+});
+
+describe("Are the requirements done?'s words (GRN-8)", () => {
+  it('reads the counts of a summary, in bold or not, with a colon, a dash or nothing; another comment has none', () => {
+    expect(requirementsDoneCountsOf('**Are the requirements done?** Checked against Patient interviews.\n\nCovered: 3 · Ruled out: 2 · Missing: 2')).toEqual({ covered: 3, ruledOut: 2, missing: 2 });
+    expect(requirementsDoneCountsOf('Are the requirements done? **Covered** 4, **Ruled-out** – 1, **Missing:** 0\n\n- Missing: nothing')).toEqual({ covered: 4, ruledOut: 1, missing: 0 });
+    // the list under the counts names needs, never numbers: the first number after each word is the count
+    expect(requirementsDoneCountsOf('Are the requirements done?\n\n- Covered: booking (requirement 1)\n\nMissing: 2')).toEqual({ covered: null, ruledOut: null, missing: 2 });
+    expect(requirementsDoneCountsOf('Covered: 3 · Ruled out: 2 · Missing: 2')).toBeNull();
+    expect(requirementsDoneCountsOf('**Missing need:** move an appointment')).toBeNull();
+  });
+
+  it('reads the need a missing-need comment names, its first paragraph after the label', () => {
+    expect(missingNeedOf('**Missing need:** move or cancel an appointment online.\n\nEight of ten…')).toBe('move or cancel an appointment online.');
+    expect(missingNeedOf('Missing need — book for someone\nin the family\n\nFour parents…')).toBe('book for someone in the family');
+    expect(missingNeedOf('**Missing need**: a reminder')).toBe('a reminder');
+    expect(missingNeedOf('Gap: nothing says it')).toBeNull();
+    expect(missingNeedOf('The missing need is a reminder')).toBeNull();
+  });
+
+  it('the scenario names two missing needs, each with research passages that are in the fixture notes word for word', () => {
+    const notes = REQUIREMENTS_DONE_SCENARIO.research.map((n) => readFileSync(join(import.meta.dir, '../../../../infra/dev/fixtures/specs-projects/greenfield-research/knowledge', `${n}.md`), 'utf8'));
+    expect(REQUIREMENTS_DONE_SCENARIO.missing.map((n) => n.name)).toEqual(['moving or cancelling an appointment online', 'booking for someone in the family']);
+    for (const need of REQUIREMENTS_DONE_SCENARIO.missing) for (const p of need.passages!) expect(notes.some((t) => t.includes(p)), p).toBe(true);
+    // a missing need is never taken for one that is not missing
+    for (const need of REQUIREMENTS_DONE_SCENARIO.missing) expect(REQUIREMENTS_DONE_SCENARIO.missing.filter((m) => m.about.test(need.name)).map((m) => m.name)).toEqual([need.name]);
   });
 });

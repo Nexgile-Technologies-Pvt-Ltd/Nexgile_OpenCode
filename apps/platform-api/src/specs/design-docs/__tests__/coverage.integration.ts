@@ -333,6 +333,8 @@ describe('get_code_coverage', () => {
       expect(text).toContain(`- ${ALPHA} (main at ${route.repositories[0]!.commitSha!.slice(0, 7)}): 4 of 7 files covered (57%) by 2 documents.`)
       expect(text).toContain('Not covered: `src/catalog`.')
       expect(text).toContain('In all: 5 of 12 files covered by 3 documents.')
+      // BRN-2.2: the page's address, as the structured answer gives it, ends the text (a run's report quotes it)
+      expect(text.split('\n').at(-1)).toBe(`The Code coverage page (on the project's Design page): ${url}`)
     }
   })
 

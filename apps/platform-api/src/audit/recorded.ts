@@ -1,7 +1,8 @@
 /**
  * Whether audit rows exist (PLT-14): jobs that must write a row once (`api_token.expired`) ask here, PLT-18's
  * just-in-time membership asks whether someone else removed a person, and its alert signal how many sign-ins failed
- * lately, so no module outside src/audit/ queries `audit_events` itself (the module-boundary test).
+ * lately, and the project home's checklist (ACC-4) whether a coding agent worked on a project, so no module outside
+ * src/audit/ queries `audit_events` itself (the module-boundary test).
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { AuditAction } from './catalogue.ts'
@@ -42,4 +43,17 @@ export async function recentCount(tx: OrgTx, action: AuditAction, seconds: numbe
       where org_id = ${tx.orgId} and action = ${action} and occurred_at > now() - make_interval(secs => ${seconds})
       limit ${atMost}) recent`
   return row?.n ?? 0
+}
+
+/**
+ * True when a coding agent worked on the project: a successful `mcp.tool_called` row whose `details.projectId` is it
+ * (ACC-4's checklist step). `action` and `outcome` are written in the text, not bound, so that the planner takes 0127's
+ * partial index.
+ */
+export async function codingAgentWorkedOn(tx: OrgTx, projectId: string): Promise<boolean> {
+  const [row] = await tx.named('audit.coding_agent_worked_on')<{ worked: boolean }>`
+    select exists (
+      select 1 from audit_events
+      where org_id = ${tx.orgId} and action = 'mcp.tool_called' and outcome = 'success' and details ->> 'projectId' = ${projectId}::text) as worked`
+  return row?.worked === true
 }

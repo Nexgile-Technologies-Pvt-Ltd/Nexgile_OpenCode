@@ -38,6 +38,7 @@ import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automation
 import type { z } from 'zod'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
+import { mayOnKnowledgeFile } from '../knowledge/authz.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
@@ -169,10 +170,39 @@ async function checkTriggers(
   return triggers
 }
 
-async function checkAction(tx: OrgTx, projectId: string, action: AutomationAction): Promise<void> {
+/**
+ * SYNC-5: the knowledge file an `agent_prompt` action checks against (`knowledgeFileId`), or Add of a Recommended entry
+ * names: a file of the project, or of its organisation, not deleted, that the caller may read, while knowledge is on
+ * for the organisation; else 400 at `path`.
+ */
+export async function checkKnowledgeFile(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, callerId: string, projectId: string, fileId: string, path: string): Promise<void> {
+  if (env.flagEnabled?.('specs.knowledge', tx.orgId) === false) throw invalid(path, 'cannot be used: knowledge is turned off for this organisation')
+  if (!(await knowledgeFileReadable(tx, env, callerId, projectId, fileId))) throw invalid(path, 'is not a knowledge file of this project or its organisation that you may read')
+}
+
+/**
+ * SYNC-5: whether a person may read a knowledge file for an automation of a project: a file of the project or of its
+ * organisation, not deleted, theirs to read, while knowledge is on for the organisation. A run checks it as the run-as
+ * person when it starts.
+ */
+export async function knowledgeFileReadable(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, userId: string, projectId: string, fileId: string): Promise<boolean> {
+  if (env.flagEnabled?.('specs.knowledge', tx.orgId) === false) return false
+  const [file] = await tx.named('automations.knowledge_file')<{ projectId: string | null }>`
+    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
+  if (!file || (file.projectId !== null && file.projectId !== projectId)) return false
+  return mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read')
+}
+
+/**
+ * An action's checks. `previous`: the action it replaces (an edit), whose knowledge file is not checked again when it
+ * stays (another Editor may change the instructions of an automation whose file only its maker may read).
+ */
+async function checkAction(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, callerId: string, projectId: string, action: AutomationAction, previous: AutomationAction | null = null): Promise<void> {
   if (action.type === 'agent_prompt') {
     const unknown = unknownAgentTools(action.tools)
     if (unknown.length > 0) throw invalid(`body.action.tools.${unknown[0]}`, 'is not a tool of the project agent')
+    const before = previous?.type === 'agent_prompt' ? (previous.knowledgeFileId ?? null) : null
+    if (action.knowledgeFileId && action.knowledgeFileId !== before) await checkKnowledgeFile(tx, env, callerId, projectId, action.knowledgeFileId, 'body.action.knowledgeFileId')
     return
   }
   if (action.type !== 'agent_job') return
@@ -444,7 +474,7 @@ export async function createAutomation(
   }
   const triggers = await checkTriggers(tx, env, projectId, body)
   if (!triggers) throw invalid('body.triggers', 'needs either trigger or triggers')
-  await checkAction(tx, projectId, body.action)
+  await checkAction(tx, env, callerId, projectId, body.action)
   checkJobOnTestsTrigger(triggers, body.action)
   checkRestrictions(env, body.restrictions)
   await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions: body.restrictions })
@@ -514,7 +544,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     fields.push('trigger')
   }
   if (body.action !== undefined && !sameJson(body.action, row.action)) {
-    await checkAction(tx, row.projectId, body.action)
+    await checkAction(tx, env, callerId, row.projectId, body.action, row.action)
     next.action = body.action
     fields.push('action')
   }

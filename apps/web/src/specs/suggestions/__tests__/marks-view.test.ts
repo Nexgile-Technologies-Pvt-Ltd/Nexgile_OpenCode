@@ -43,6 +43,7 @@ function record(id: string, extra: Partial<Suggestion> = {}): Suggestion {
     decidedByName: null,
     decidedAt: null,
     decisionNote: null,
+    answersThreadId: null,
     createdAt: '2026-12-02T10:00:00.000Z',
     updatedAt: '2026-12-02T10:00:00.000Z',
     ...extra,
@@ -108,6 +109,31 @@ describe('suggestionDecorations', () => {
     const blocks = found.filter((d) => (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs.class === 'spec-suggest-block')
     expect(blocks).toHaveLength(1)
     expect(suggestionDecorations(EditorState.create({ schema }).doc, lookup, t).decorations.find()).toEqual([])
+  })
+
+  test('UX-1: a block that is a suggestion whole (a wireframe embed proposed or replaced) gives its id, so its record is read; it draws its own look', async () => {
+    const markdown = '# Design\n\nThe sign-in page.\n\n[Sign-in page](/api/v1/orgs/o/attachments/a1){embed}\n\n[Sign-in page](/api/v1/orgs/o/attachments/a2){embed}\n'
+    const doc = schema.nodeFromJSON(parseSpecMarkdown(markdown, KIND).doc)
+    const tr = EditorState.create({ schema, doc }).tr
+    const embeds: number[] = []
+    tr.doc.descendants((node, pos) => {
+      if (node.type.name === 'specEmbed') embeds.push(pos)
+      return true
+    })
+    expect(embeds).toHaveLength(2)
+    tr.setNodeAttribute(embeds[0]!, 'suggestion', 'delete:wf1').setNodeAttribute(embeds[1]!, 'suggestion', 'insert:wf1')
+    const { decorations, ids } = suggestionDecorations(tr.doc, () => undefined, t)
+    expect([...ids]).toEqual(['wf1'])
+    expect(decorations.find()).toEqual([])
+    // the plugin's state holds it, which the view asks the records for (as for a mark): its record is read
+    let reads = 0
+    const records = createSuggestionRecords({ list: async () => (reads++, [record('wf1', { source: 'agent' })]), now: () => 10_000 })
+    const { editor, view } = fakeEditor(EditorState.create({ schema, doc: tr.doc }))
+    installSuggestionMarks(editor as never, { records, t })
+    expect([...suggestionMarksKey.getState(view.state)!.ids]).toEqual(['wf1'])
+    records.want(suggestionMarksKey.getState(view.state)!.ids)
+    await settle()
+    expect([reads, records.get('wf1')?.source]).toEqual([1, 'agent'])
   })
 })
 

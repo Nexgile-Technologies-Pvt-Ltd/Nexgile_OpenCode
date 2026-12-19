@@ -28,8 +28,12 @@
  *   agent's: an earlier chat's given as `openThreads` and this chat's, GRN-4.1, and those of the store's other chats,
  *   open or resolved, SYNC-2.1), `list_knowledge_folders`, GRN-1.2's
  *   `get_workflow_state` and `set_workflow_state` (the guided workflows' saved progress, refused to a role that may
- *   not suggest), BRN-1.2's `get_code_index_status` (the fixture's repository, ready or still indexing: `codeIndex`),
- *   `read_chat_attachment` (a file of the fixture's `attachments/` a question attached, KB-4),
+ *   not suggest; BRN-2.2: where the documents a saved Reverse engineering run names are, `held`), BRN-1.2's
+ *   `get_code_index_status` (the fixture's repository, ready or still indexing: `codeIndex`), BRN-2.1's
+ *   `get_code_coverage` (the fixture's repository covered by the code links of the project's documents, as
+ *   coverage.ts' `coverageOf` counts it),
+ *   `read_chat_attachment` (a file of the fixture's `attachments/` a question attached, KB-4; an image answers its
+ *   facts, shown unless it is larger than a model is shown, UX-2),
  *   `list_done_work_items` (the fixture's work items done in the range, with their pull requests, at the chat's
  *   `now`: KB-4), `get_push_changes` (a push of the fixture's `pushes.json`) and `list_linked_documents` (the
  *   documents' Markdown links into the repository, SYNC-1.2). `comment_on_document` holds back a review finding an
@@ -44,14 +48,15 @@
  *   spec's three documents, a feature, product or steering document, each starting with its title, its sections as
  *   the server suggests them), the phases marked approved (`approved`) and the comment threads its chats started
  *   (`threads`, SYNC-2.1: open until `resolveSkillThread`), so a second chat resumes what the first one saved and
- *   reads the first one's threads. Any other offered tool is checked against its schema
+ *   reads the first one's threads; BRN-2.2: the notes applied (`notes`) and the document proposals of the answers
+ *   that stand (`proposals`: `chat.stop` stops the last answer, which then keeps none, as the platform does). Any other offered tool is checked against its schema
  *   and answered as accepted without being simulated (`simulated: false`).
  *
  * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, checkTestCaseFields, knowledgeNameProblem, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -71,24 +76,43 @@ import {
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
 import { sameFinding } from '@nexgile/spec-model/skills/review'
-import type { SkillRunAnswer, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
+import type { SkillRun, SkillRunAnswer, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
+import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
+import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
+import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
 import { titleKey } from '../../src/specs/work-items/extract.ts'
+import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
+import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
+import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
-import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureNote, type FixtureSkill, type FixtureSpec, type SkillFixture } from './fixtures.ts'
+import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
+import { itemMentionsOfLinks } from '../../src/specs/design-docs/mentions.ts'
+import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.ts'
+import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '../../src/specs/store.ts'
+import { changesHunks } from '../../src/specs/versions/changes.ts'
+import { compareMarkdown } from '../../src/specs/versions/compare.ts'
+import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
+import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
+import { coverageOf } from '../../src/specs/design-docs/coverage.ts'
+import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
+import { feedbackActionsOf } from '../../src/feedback/authz.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
 
@@ -104,15 +128,21 @@ export interface SkillChatSwitches {
   questions: boolean
   /** `specs.agent_test_cases` with `specs.tests`. */
   testCases: boolean
+  /** WI-2: `specs.agent_work_item_changes`, `propose_work_item_changes`. */
+  itemChanges: boolean
+  /** UX-1: `specs.agent_wireframes`, `propose_wireframe` (UX-3: and `read_wireframe`, which answers `feature_disabled`). */
+  wireframes?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
   rules: boolean
   /** `specs.agent_workflows`: GRN-1.1's `get_workflow_state` and `set_workflow_state`. */
   workflows: boolean
+  /** FB-3's `specs.feedback_agent`: the feedback writes (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`). */
+  feedback: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, skills: true, rules: true, workflows: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, skills: true, rules: true, workflows: true, feedback: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -128,6 +158,20 @@ export interface SkillProjectStore {
    * (`resolveSkillThread`), which `list_document_comments` lists after the fixture's own.
    */
   threads: SkillStoreThread[]
+  /** BRN-2.2: the knowledge notes people made from a proposal (`chat.apply`), which every chat on the store reads. */
+  notes: FixtureNote[]
+  /**
+   * BRN-2.2: the document proposals of the answers on the store that stand, by type and name (lower case), as
+   * `get_workflow_state` finds a saved run's documents: an answer the person stopped (`chat.stop`) carries none.
+   */
+  proposals: SkillStoreProposal[]
+}
+
+/** BRN-2.2: a document proposal of an answer on the store (a note by its title, a project document by its name). */
+export interface SkillStoreProposal {
+  turn: SkillTurn
+  type: string
+  name: string
 }
 
 /** A comment thread a chat started: the person's agent's comment (source `agent`), on a passage or the whole document. */
@@ -141,7 +185,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [] }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [] }
 }
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
@@ -168,6 +212,15 @@ export interface ExtractedWorkItem {
   purpose: string | null
   acceptance: string[]
   outOfScope: string | null
+  /** WI-2: its phase (the phase's id; absent or null: none), the ids of the items it waits for, and its version. */
+  phaseId?: string | null
+  waitsFor?: string[]
+  version?: number
+  type?: 'feature' | 'bug' | 'chore' | 'test' | 'docs'
+  /** WI-2: the comments of its discussion made in this chat (`add_comment`, and the notes of a merge), oldest first. */
+  comments?: string[]
+  /** BRN-6: the web address it links (WI-7), the ticket it was imported from, as the proposal stored it. */
+  link?: { url: string; title: string | null }
 }
 
 export interface SkillChatOptions {
@@ -190,7 +243,25 @@ export interface SkillChatOptions {
    * them as the agent's threads, and `comment_on_document` holds a finding back against them.
    */
   openThreads?: readonly SkillComment[]
+  /**
+   * UX-3: wireframes and HTML prototypes of the project's documents that `read_wireframe` reads, beside those this chat
+   * proposes: accepted when their document's text holds their embed.
+   */
+  wireframes?: readonly SkillDocumentWireframe[]
 }
+
+/** UX-3: a wireframe or HTML prototype of a document (`read_wireframe`): its attachment, label and page. */
+export interface SkillDocumentWireframe {
+  attachment: string
+  documentId: string
+  label: string
+  html: string
+  /** An agent's wireframe: its id, this version and the latest; absent for a prototype a person added. */
+  wireframe?: { id: string; version: number; latest: number }
+}
+
+/** UX-3: whether a document's text holds the embed of an attachment (read-wireframe.ts `embedsAttachment`). */
+export const embedsWireframe = (markdown: string, attachment: string): boolean => markdown.includes(`/attachments/${attachment})`)
 
 /** KB-4: the moment a chat of the harness runs at, unless it says another. */
 export const SKILL_CHAT_NOW = '2026-12-19T12:00:00.000Z'
@@ -242,7 +313,7 @@ export interface SkillToolCall {
 export interface SkillProposal {
   /** `p1`, `p2`, … in the answer. */
   id: string
-  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases'
+  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases' | 'propose_work_item_changes' | FeedbackWriteTool
   input: Record<string, unknown>
   turn: number
 }
@@ -261,6 +332,28 @@ export interface SkillComment {
   turn: number
   /** GRN-4.1: the passage it is on, as the document's text holds it (no Markdown marks); null: the whole document. */
   quote: string | null
+}
+
+/** UX-1: a version of a wireframe a turn proposed (`propose_wireframe`): its wireframe, number, attachment and page. */
+export interface SkillWireframe {
+  wireframe: string
+  version: number
+  attachment: string
+  documentId: string
+  label: string
+  html: string
+  /** The quote it went after (a new embed), or null (a version in place of the earlier one's embed). */
+  quote: string | null
+  turn: number
+}
+
+/** WI-2: a comment in a work item's discussion (`add_comment`). */
+export interface SkillItemComment {
+  id: string
+  /** The item's key. */
+  item: string
+  body: string
+  turn: number
 }
 
 /** One answer of the chat. */
@@ -283,10 +376,14 @@ export interface SkillTurn {
   proposals: SkillProposal[]
   suggestions: SkillSuggestion[]
   comments: SkillComment[]
+  /** WI-2: comments in work items' discussions. */
+  itemComments: SkillItemComment[]
+  /** UX-1: the wireframe versions it proposed (`propose_wireframe`), in order. */
+  wireframes: SkillWireframe[]
   /** The skills it held as read: carried whole in the prompt, then read with `read_skill` (names, in order). */
   reads: string[]
-  /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit. */
-  endedBy: 'answer' | 'questions' | 'steps'
+  /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit; `stopped`: the person stopped it (BRN-2.2). */
+  endedBy: 'answer' | 'questions' | 'steps' | 'stopped'
 }
 
 /**
@@ -306,8 +403,11 @@ export interface SkillAskOptions {
   chosen?: string | null
   /** Steps of the model at most (default 40). */
   maxSteps?: number
-  /** KB-4: files of the fixture's `attachments/` the question attaches, by name. */
-  attachments?: readonly string[]
+  /**
+   * KB-4: files of the fixture's `attachments/` the question attaches, by name; UX-2: or a file of the test's own (such
+   * as an image larger than a model is shown, which the fixture does not hold).
+   */
+  attachments?: ReadonlyArray<string | FixtureAttachment>
 }
 
 export interface SkillChat {
@@ -324,6 +424,11 @@ export interface SkillChat {
   /** The person applies a proposal: a note proposed with `propose_document` becomes a knowledge note of the project. */
   apply(proposalId: string, turn?: number): FixtureNote
   /**
+   * BRN-2.2: the person stops the last answer (AGT-2.2: an answer that did not finish carries no proposals): its
+   * proposals are dropped, what it saved and wrote by then stays.
+   */
+  stop(): void
+  /**
    * GRN-1.2: the person presses Create on a spec, feature, product, steering or system design proposal and accepts every
    * suggestion it brings: the documents it makes (a spec's three, the first holding the proposed text) are the
    * project's from then on, in every chat on the same store.
@@ -338,20 +443,30 @@ export interface SkillChat {
    * `source`), less those an item linked to the source has the title of by now (their keys in `duplicates`).
    */
   applyWorkItems(proposalId: string, turn?: number): { created: ExtractedWorkItem[]; duplicates: string[] }
+  /**
+   * WI-2: the person presses Apply changes under a work item changes proposal: the phases are set, the items canceled,
+   * each merge's two notes written (as applyItemChanges does), all or none. Answers the keys changed, or the refusal.
+   */
+  applyItemChanges(proposalId: string, turn?: number): { changed: string[] } | { refused: string }
+  /** WI-2: the project's items as this chat sees them now (the fixture's, those given, those made). */
+  items(): ExtractedWorkItem[]
 }
+
+/** A step of a script, or one made from what the answer's calls so far answered (BRN-2.2: a report from the coverage read). */
+export type SkillScriptStep = SkillModelStep | ((view: SkillModelView) => SkillModelStep)
 
 /**
  * A model that plays `turns[t][s]` at step `s` of its `t`-th answer (counted from the first answer it gives, so a chat
  * may use one model per answer), and fails the test when the script has no such step.
  */
-export function scriptedSkillModel(turns: ReadonlyArray<ReadonlyArray<SkillModelStep>>): SkillModel {
+export function scriptedSkillModel(turns: ReadonlyArray<ReadonlyArray<SkillScriptStep>>): SkillModel {
   let first: number | null = null
   return (view) => {
     first ??= view.turn
     const t = view.turn - first
     const step = turns[t]?.[view.step]
     if (!step) throw new Error(`the script has no step ${view.step + 1} of answer ${t + 1}`)
-    return step
+    return typeof step === 'function' ? step(view) : step
   }
 }
 
@@ -372,6 +487,8 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       code: c.code,
       // GRN-4.1: a comment an open thread already makes
       ...(c.name === 'comment_on_document' && (c.result as { existing?: boolean } | null)?.existing === true ? { existing: true } : {}),
+      // UX-1: the version a wireframe proposal stored
+      ...(c.name === 'propose_wireframe' && c.result ? { wireframe: { version: (c.result as { wireframe: { version: number } }).wireframe.version, attachment: (c.result as { wireframe: { attachment: { id: string } } }).wireframe.attachment.id } } : {}),
     })),
     card: t.card
       ? t.card.map((q) => ({
@@ -390,24 +507,55 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       const described =
         p.tool === 'propose_work_items'
           ? {
-              workItems: (listed as Array<{ title?: unknown; purpose?: unknown; acceptance?: unknown; outOfScope?: unknown }>).map((i) => ({
+              workItems: (listed as Array<{ title?: unknown; purpose?: unknown; acceptance?: unknown; outOfScope?: unknown; link?: { url?: unknown; title?: unknown } }>).map((i) => ({
                 title: String(i.title ?? ''),
                 purpose: typeof i.purpose === 'string' ? i.purpose : null,
                 acceptance: Array.isArray(i.acceptance) ? i.acceptance.map(String) : [],
                 outOfScope: typeof i.outOfScope === 'string' ? i.outOfScope : null,
+                // BRN-6: the ticket it links, as given
+                ...(i.link && typeof i.link.url === 'string' ? { link: { url: i.link.url, title: typeof i.link.title === 'string' ? i.link.title : null } } : {}),
               })),
               source: text('source'),
             }
-          : {}
-      return { kind: p.tool === 'propose_document' ? 'document' : p.tool.replace(/^propose_/, ''), documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '', ...described }
+          : p.tool === 'propose_work_item_changes'
+            ? {
+                // WI-2: each change as the model gave it (the item's and the kept item's keys in capitals)
+                changes: (Array.isArray(p.input.changes) ? (p.input.changes as Array<Record<string, unknown>>) : []).map((c) => ({
+                  item: String(c.item ?? '').toUpperCase(),
+                  ...(c.phase !== undefined ? { phase: typeof c.phase === 'string' ? c.phase : null } : {}),
+                  cancel: c.cancel === true,
+                  duplicateOf: typeof c.duplicateOf === 'string' ? c.duplicateOf.toUpperCase() : null,
+                  reason: String(c.reason ?? ''),
+                })),
+              }
+            : {}
+      // FB-3: a feedback write is a `feedback` proposal, whichever tool made it
+      const kind = p.tool === 'propose_document' ? 'document' : FEEDBACK_WRITE_TOOLS.includes(p.tool as FeedbackWriteTool) ? 'feedback' : p.tool.replace(/^propose_/, '')
+      return { kind, documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '', ...described }
     }),
   }))
+}
+
+/**
+ * WI-2: the fixture's work items and phases as a run record names them (`SkillRun.workItems` and `phases`), on `now`:
+ * the current phases as list_work_items marks them, and those whose last date is before today as ended.
+ */
+export function skillRunPlan(fixture: SkillFixture, now: string = SKILL_CHAT_NOW): Pick<SkillRun, 'workItems' | 'phases'> {
+  const today = now.slice(0, 10)
+  const current = new Set(relativePhaseIds(fixture.phases.map((p) => ({ ...p, projectId: fixture.projectId })), today, ['current']))
+  return {
+    workItems: fixture.workItems.map((i) => ({ key: i.key, title: i.title, status: i.status === 'todo' ? 'ready' : i.status, phase: i.phase, waitsFor: [...i.waitsFor] })),
+    phases: fixture.phases.map((p) => {
+      const last = p.targetDate ?? p.startDate
+      return { name: p.name, current: current.has(p.id), ended: last !== null && last < today }
+    }),
+  }
 }
 
 /** The fixture's documents as a run record names them (`SkillRun.documents`), with those made in the store's chats. */
 export function skillRunDocuments(fixture: SkillFixture, store?: SkillProjectStore): Record<string, SkillRunDocument> {
   return Object.fromEntries([
-    ...[...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name, markdown: d.markdown }] as const),
+    ...[...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name, markdown: d.markdown, ...(d.kind === 'feature' ? { parent: d.parentId ?? null } : {}) }] as const),
     // KB-4: a note's document, by its document id
     ...fixture.knowledge.map((n) => [n.documentId, { kind: 'knowledge', spec: null, title: n.name, markdown: n.markdown }] as const),
   ])
@@ -419,6 +567,10 @@ const STAMP = '2026-12-01T00:00:00.000Z'
 /** The commit a fixture repository's index answers from. */
 export const FIXTURE_COMMIT = '0123456789abcdef0123456789abcdef01234567'
 const KNOWLEDGE_TOOLS = ['search_knowledge', 'read_knowledge_file', 'view_knowledge_image']
+
+/** FB-3's feedback writes: off with `specs.feedback_agent`; in a chat, each is a `feedback` proposal. */
+const FEEDBACK_WRITE_TOOLS = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
+type FeedbackWriteTool = (typeof FEEDBACK_WRITE_TOOLS)[number]
 const SKILL_TOOLS = ['list_skills', 'read_skill']
 
 class Refusal extends Error {
@@ -460,8 +612,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const skillOf = (ref: string): FixtureSkill | undefined => fixture.skills.find((k) => k.name === ref || k.id === ref)
   const isProject = (ref: string) => ref === fixture.key || ref === fixture.projectId
   const isRepository = (ref: string) => fixture.repository !== null && (ref === fixture.repositoryId || ref.toLowerCase() === fixture.repository.toLowerCase())
-  const allNotes = () => [...fixture.knowledge, ...notes]
-  // KB-4's fixture items (`todo` as Ready), then those given, then those made here
+  const allNotes = () => [...fixture.knowledge, ...store.notes]
+  // KB-4's fixture items (`todo` as Ready), then those given, then those made here; WI-2: with their plan
+  const itemIdOf = new Map(fixture.workItems.map((i) => [i.key, i.id]))
   const fixtureItems: ExtractedWorkItem[] = fixture.workItems.map((i) => ({
     id: i.id,
     key: i.key,
@@ -469,9 +622,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     status: i.status === 'todo' ? 'ready' : i.status,
     spec: i.spec,
     documentIds: [],
-    purpose: null,
-    acceptance: [],
-    outOfScope: null,
+    purpose: i.purpose,
+    acceptance: [...i.acceptance],
+    outOfScope: i.outOfScope,
+    phaseId: i.phase === null ? null : (fixture.phases.find((p) => p.name === i.phase)?.id ?? null),
+    waitsFor: i.waitsFor.map((k) => itemIdOf.get(k)!),
+    version: 1,
+    type: i.type,
+    comments: [],
   }))
   const givenItems = [...(options.workItems ?? [])]
   const allItems = () => [...fixtureItems, ...givenItems, ...workItems]
@@ -486,14 +644,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
   // a chat's comment ids, apart from those of the earlier chats it is given (each chat after one that wrote has more)
   const generation = String(options.openThreads?.length ?? 0)
-  type HarnessThread = { id: string; status: 'open' | 'resolved'; quote: string | null; source: 'person' | 'agent'; author: { id: string; name: string }; body: string; at: string; replies: Array<{ author: { id: string; name: string }; body: string; at: string }> }
+  type HarnessThread = { id: string; status: 'open' | 'resolved'; quote: string | null; source: 'person' | 'automation' | 'agent'; author: { id: string; name: string }; body: string; at: string; replies: Array<{ author: { id: string; name: string }; body: string; at: string }> }
   /**
    * A document's threads: the fixture's (a person's, open or resolved, with their replies: GRN-3.1, KB-4), then the
    * agent's: an earlier chat's (`openThreads`, open: GRN-4.1), and those of this chat and of the store's other chats
    * (SYNC-2.1: open until `resolveSkillThread`).
    */
   const threadsOf = (documentId: string): HarnessThread[] => [
-    ...fixture.comments.filter((c) => c.documentId === documentId).map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'person' as const, author: c.author, body: c.body, at: c.at, replies: c.replies })),
+    ...fixture.comments.filter((c) => c.documentId === documentId).map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: c.source, author: c.author, body: c.body, at: c.at, replies: c.replies })),
     ...[...(options.openThreads ?? []).map((c) => ({ id: c.id, documentId: c.documentId, status: 'open' as const, quote: c.quote, body: String(c.input.body ?? '') })), ...store.threads]
       .filter((c) => c.documentId === documentId)
       .map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'agent' as const, author: { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }, body: c.body, at: STAMP, replies: [] })),
@@ -526,17 +684,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         attachmentsAvailable: messages.some((m) => m.role === 'person' && m.attachments.length > 0),
         skills: switches.skills ? promptSkills(fixture.skills) : [],
         writingRules: rulesOn ? chatWritingRules(fixture.skills) : [],
+        // FB-3: the feedback writes, with the writes (turns.ts)
+        feedbackAvailable: switches.tools && switches.writes && switches.feedback,
       },
       writes: switches.tools && switches.writes,
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
       questions: switches.tools && switches.questions,
       testCases: switches.tools && switches.writes && switches.testCases,
+      itemChanges: switches.tools && switches.writes && switches.itemChanges,
+      wireframes: switches.tools && switches.writes && switches.wireframes !== false,
       messages: conversation(),
       skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
       followUpSkill: agentChatTurnSkillLines(skillInput, true).lines,
       references: (withTools, budget) =>
         agentChatReferenceLines(
-          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: null, height: null, text: a.text } })),
+          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text } })),
           { toolsAvailable: withTools, knowledgeAvailable: withTools && switches.knowledge, budget },
         ),
       contextNow: null,
@@ -554,6 +716,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       proposals: [],
       suggestions: [],
       comments: [],
+      itemComments: [],
+      wireframes: [],
       reads: contextRules.filter((k) => included.has(k.id)).map((k) => k.name),
       endedBy: 'steps',
     }
@@ -609,10 +773,25 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     if (unread.length > 0) throw new Refusal('rules_not_read', rulesNotRead(action, unread).message)
   }
 
+  /** GRN-5.1: a feature document of the project, by its id (null: none). */
+  function featureDocument(id: string): FixtureDocument | null {
+    return docs().find((d) => d.id === id && d.kind === 'feature' && !d.spec) ?? null
+  }
+
+  /** GRN-5.1: the project's feature tree as it is (the fixture's, and the features a chat created), as feature-tree.ts arranges it. */
+  function featureTree() {
+    return arrangeFeatures(docs().filter((d) => d.kind === 'feature' && !d.spec).map((d) => ({ id: d.id, name: d.name ?? '', title: d.title, parentId: d.parentId ?? null, position: null, updatedAt: new Date(0) })))
+  }
+
   function documentOf(id: string): FixtureDocument {
     const d = docs().find((x) => x.id === id) ?? noteDocuments().find((x) => x.id === id)
     if (!d) throw new Refusal('not_found', `The document ${id} was not found, or you cannot open it.`)
     return d
+  }
+
+  /** SYNC-3: a document as `get_document_changes` and `list_backlinks` answer it. */
+  function documentOut(d: FixtureDocument) {
+    return { id: d.id, kind: d.kind, title: d.title, spec: d.spec ? { slug: d.spec.slug, title: d.spec.title } : null, url: `https://app.test/documents/${d.id}` }
   }
 
   /** KB-3: the notes' documents, which `read_spec_document` reads and `suggest_spec_change` suggests on. */
@@ -652,6 +831,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     }
     const id = `p${turn.proposals.length + 1}`
     turn.proposals.push({ id, tool, input, turn: turn.index })
+    // BRN-2.2: a document proposal, by the name the document or note would have (propose.ts, createProposedNote)
+    if (tool === 'propose_document') {
+      const type = String(input.type)
+      const name = type === 'note' ? String(input.title) : type === 'spec' ? '' : String(input.name ?? docNameOf(String(input.title)) ?? '')
+      if (name) store.proposals.push({ turn, type, name: name.toLowerCase() })
+    }
     return { proposal: { id, kind } }
   }
 
@@ -748,6 +933,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
           workflow,
           run: run ? { state: run.state, startedBy: person, startedAt: run.startedAt, updatedBy: person, updatedAt: run.updatedAt } : null,
+          ...(name === 'get_workflow_state' && run && workflow === 'reverse_engineering' ? { held: heldOf(run.state) } : {}),
         }
       }
       case 'ask_questions': {
@@ -761,11 +947,45 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const doc = documentOf(str('document')!)
         if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
         requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        // SYNC-4: the thread it answers is an open thread of this document (suggestions.ts `checkAnsweredThread`, in the
+        // words of mcp/tools/suggest-spec-change.ts)
+        const answers = str('answersThread')
+        if (answers !== undefined) {
+          const thread = threadsOf(doc.id).find((t) => t.id === answers)
+          const problem = !thread ? 'is not a comment thread of this document' : thread.status !== 'open' ? 'is a resolved thread: only an open thread can be answered' : null
+          if (problem) throw new Refusal('invalid_input', `answersThread: ${problem}. Use the id of an open thread of this document from list_document_comments, or suggest the change without answersThread.`)
+        }
         // KB-4: `at: 'end'` adds blocks after the last one (no quote to anchor)
         if (input.at !== 'end') anchor(doc, input.quote as QuotedPassage, input.kind === 'replace' ? str('text') : undefined)
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
+      }
+      case 'propose_wireframe': {
+        // UX-1: as the tool checks it (mcp/tools/propose-wireframe.ts): the person may edit the document, the rules were
+        // read, the page is self-contained; a change is the next version of a wireframe this chat proposed
+        const doc = documentOf(str('document')!)
+        if (!may('document.edit')) throw new Refusal('forbidden', 'Only people who may edit this document add a wireframe to it: describe the screens and their states in your answer instead.')
+        requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        try {
+          checkWireframeHtml(str('html')!)
+        } catch (err) {
+          if (err instanceof McpToolFailure) throw new Refusal(err.code, err.message)
+          throw err
+        }
+        const all = turns.flatMap((t) => t.wireframes)
+        const ref = str('wireframe')
+        const earlier = ref ? all.find((w) => w.attachment === ref && w.documentId === doc.id) : undefined
+        if (ref && !earlier) throw new Refusal('not_found', `wireframe: ${ref} is not a wireframe of this document; leave it out to propose a new one.`)
+        const quote = input.quote as QuotedPassage | undefined
+        if (!earlier) anchor(doc, quote!)
+        const wireframe = earlier?.wireframe ?? fixtureId(fixture.folder, 'wireframe', String(turn.index), String(turn.wireframes.length))
+        const version = earlier ? Math.max(...all.filter((w) => w.wireframe === wireframe).map((w) => w.version)) + 1 : 1
+        const attachment = version === 1 ? wireframe : fixtureId(fixture.folder, 'wireframe', wireframe, String(version))
+        turn.wireframes.push({ wireframe, version, attachment, documentId: doc.id, label: str('label')!, html: str('html')!, quote: earlier ? null : (quote?.exact ?? null), turn: turn.index })
+        const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
+        turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
+        return { wireframe: { id: wireframe, version, attachment: { id: attachment, url: `/api/v1/orgs/${fixtureId(fixture.folder, 'org')}/attachments/${attachment}` } }, suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
       }
       case 'comment_on_document': {
         const doc = documentOf(str('document')!)
@@ -775,7 +995,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           anchor(doc, input.quote as QuotedPassage)
           passage = foundPassage(doc.markdown, input.quote as QuotedPassage)
         }
-        // GRN-4.1: the no-duplicate rule, as comment_on_document applies it (comments.ts `sameOpenThread`)
+        // GRN-4.1 (SYNC-2.2: and the disagreements of Requirements and design in step): the no-duplicate rule, as
+        // comment_on_document applies it (comments.ts `sameOpenThread`)
         const same = threadsOf(doc.id)
           .filter((t) => t.status === 'open')
           .find((t) => sameFinding({ quote: passage?.text ?? null, block: passage?.block ?? null, body: str('body')! }, { quote: t.quote === null ? null : markdownTextLevels(t.quote)[2], bodies: [t.body, ...t.replies.map((r) => r.body)] }))
@@ -822,11 +1043,48 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? null)
         return propose(turn, 'propose_document', input, 'document')
       }
+      // GRN-5.1: a feature document renamed, moved in the feature tree or deleted, checked as propose.ts does (another
+      // target is accepted without being simulated)
+      case 'propose_rename':
+      case 'propose_delete': {
+        const target = str('document') !== undefined ? featureDocument(str('document')!) : null
+        if (!target) return NOT_SIMULATED
+        const action: SpecsAction = name === 'propose_rename' ? 'document.edit' : 'spec.delete'
+        if (!may(action)) throw new Refusal('forbidden', `The person's role in this project does not allow them to ${action === 'document.edit' ? 'rename specs or documents' : 'delete specs or documents (a project Admin or Owner may)'}, so you cannot propose it. Tell them so in your answer.`)
+        return propose(turn, name, input, name === 'propose_rename' ? 'rename' : 'delete')
+      }
+      case 'propose_move': {
+        if (str('feature') === undefined) return NOT_SIMULATED
+        const notFound = (what: string) => new Refusal('not_found', `${what} was not found in the project of this chat, or you cannot open it.`)
+        const target = featureDocument(str('feature')!)
+        if (!target) {
+          if (docs().some((d) => d.id === str('feature') && !d.spec)) throw new Refusal('invalid_input', `feature: ${str('feature')} is not a feature document; only work items and feature documents move.`)
+          throw notFound(`The feature document ${str('feature')}`)
+        }
+        if (!may('document.edit')) throw new Refusal('forbidden', "The person's role in this project does not allow them to rename specs or documents, so you cannot propose it. Tell them so in your answer.")
+        const parent = input.parent === null ? null : featureDocument(str('parent')!)
+        if (input.parent !== null && !parent) throw notFound(`parent: the feature document ${str('parent')}`)
+        for (const k of ['before', 'after'] as const) if (str(k) !== undefined && !featureDocument(str(k)!)) throw notFound(`${k}: the feature document ${str(k)}`)
+        // the tree as it is now (planFeatureMove): no cycle, at most 5 levels, before/after under the same parent
+        const tree = featureTree()
+        const parentOf = new Map(tree.map((f) => [f.id, f.treeParentId]))
+        for (let at: string | null = parent?.id ?? null; at !== null; at = parentOf.get(at) ?? null) {
+          if (at === target.id) throw new Refusal('invalid_input', `parent: ${str('parent')} is ${str('feature')} itself or one of its own sub-features; a feature cannot go under itself.`)
+        }
+        const heightOf = (id: string): number => 1 + Math.max(0, ...tree.filter((f) => f.treeParentId === id).map((f) => heightOf(f.id)))
+        const parentLevel = parent ? tree.find((f) => f.id === parent.id)!.level : 0
+        if (parentLevel + heightOf(target.id) > FEATURE_TREE_MAX_DEPTH) throw new Refusal('invalid_input', `parent: there the feature and its sub-features would be more than ${FEATURE_TREE_MAX_DEPTH} levels deep.`)
+        const anchor = str('before') ?? str('after')
+        if (anchor !== undefined && (anchor === target.id || (parentOf.get(anchor) ?? null) !== (parent?.id ?? null))) {
+          throw new Refusal('invalid_input', `${str('before') !== undefined ? 'before' : 'after'}: ${anchor} is not under the same parent as where the feature goes.`)
+        }
+        return propose(turn, 'propose_move', input, 'move')
+      }
       case 'propose_work_items': {
         if (!may('workItem.write')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.")
         const spec = str('spec')
         if (spec !== undefined && !specOf(spec)) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
-        // WI-1, as propose.ts: one title once a proposal, the source a spec's design, no item linked to it with the title
+        // WI-1, as propose.ts: one title once a proposal, the source a document items come from, no item linked to it with the title
         const items = input.items as Array<{ title: string }>
         const seen = new Map<string, number>()
         for (const [n, item] of items.entries()) {
@@ -838,8 +1096,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (source !== undefined) {
           const doc = docs().find((d) => d.id === source)
           if (!doc) throw new Refusal('not_found', `The document ${source} was not found in the project of this chat, or you cannot open it.`)
-          if (doc.kind !== 'design' || !doc.spec) throw new Refusal('invalid_input', "source: work items are extracted from a spec's design, a feature document or a system design document; this document is none of them.")
-          if (spec !== undefined && specOf(spec)!.slug !== doc.spec.slug) throw new Refusal('invalid_input', 'spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.')
+          // as extract.ts: a spec's design, a feature document (BRN-6's imports) or a system design document
+          if (!(doc.kind === 'design' ? doc.spec : doc.kind === 'feature' || doc.kind === 'system_design')) throw new Refusal('invalid_input', "source: work items are extracted from a spec's design, a feature document or a system design document; this document is none of them.")
+          if (spec !== undefined && doc.spec && specOf(spec)!.slug !== doc.spec.slug) throw new Refusal('invalid_input', 'spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.')
           const linked = linkedTitlesOf(source)
           const taken = items.flatMap((item, n) => {
             const key = linked.get(titleKey(item.title))
@@ -892,6 +1151,49 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           truncated: grouped.truncated,
         }
       }
+      case 'get_document_changes': {
+        // SYNC-3: the document now against a version of its history (the fixture's `versions/`), as changes.ts compares
+        const doc = documentOf(str('document')!)
+        const history = fixture.versions.filter((v) => v.documentId === doc.id)
+        const since = str('sinceVersion')
+        const from = since !== undefined ? history.find((v) => v.id === since) : history.filter((v) => v.markdown !== doc.markdown).at(-1)
+        if (since !== undefined && !from) throw new Refusal('not_found', `The version ${since} is not a version of this document.`)
+        const compared = from ? compareMarkdown(from.markdown, doc.markdown, doc.kind) : null
+        const cut = compared ? changesHunks(compared) : { hunks: [], complete: true }
+        return {
+          document: { ...documentOut(doc), revision: doc.revision },
+          from: from ? { versionId: from.id, kind: from.kind, name: from.name, revision: from.revision, createdAt: from.createdAt } : null,
+          hunks: cut.hunks,
+          stats: compared?.stats ?? { addedLines: 0, removedLines: 0, changedLines: 0, changedBlocks: 0 },
+          complete: cut.complete,
+        }
+      }
+      case 'list_backlinks': {
+        // SYNC-3: the documents that link to it, mention its components or depend on them (dependants.ts), from the
+        // fixture's text as SPC-09 and DOC-3 store it after each revision
+        const doc = documentOf(str('document')!)
+        const defined = registryBlocksOfMarkdown(doc.markdown)
+        const nameOf = new Map(defined.map((b) => [b.nameKey, b.name]))
+        const pathOf = (d: FixtureDocument) => documentFilePath({ specsRoot: DEFAULT_SPECS_ROOT, steeringRoot: DEFAULT_STEERING_ROOT }, { kind: d.kind, name: d.name, specSlug: d.spec?.slug ?? null, exportPath: null })
+        const project = docs().filter((d) => d.kind !== 'skill')
+        const files = new Map(project.flatMap((d) => (pathOf(d) ? [[pathOf(d)!, d.id] as const] : [])))
+        const dependants = project
+          .map((d, i) => ({ d, i }))
+          .filter(({ d }) => d.id !== doc.id)
+          .sort((a, b) => Number(a.d.spec !== null) - Number(b.d.spec !== null) || (a.d.spec?.slug ?? '').localeCompare(b.d.spec?.slug ?? '') || a.d.kind.localeCompare(b.d.kind) || (a.d.name ?? '').localeCompare(b.d.name ?? '') || a.i - b.i)
+          .flatMap(({ d }) => {
+            const found = linksOfMarkdown(d.markdown, d.kind)
+            const path = pathOf(d)
+            const links = path ? found.map((l) => resolveLink(l, path, files)).filter((r) => r !== null && r.targetDocumentId === doc.id) : []
+            const mentions = [...new Set(itemMentionsOfLinks(found, new Set([fixture.org.slug]), fixture.key).filter((m) => m.kind === 'component' && nameOf.has(m.ref)).map((m) => nameOf.get(m.ref)!))]
+            const dependsOn = registryBlocksOfMarkdown(d.markdown).flatMap((b) =>
+              b.details.kind === 'component' ? b.details.dependsOn.filter((on) => nameOf.has(designBlockNameKey(on.trim()))).map((on) => ({ component: b.name, on: nameOf.get(designBlockNameKey(on.trim()))! })) : [],
+            )
+            if (links.length === 0 && mentions.length === 0 && dependsOn.length === 0) return []
+            return [{ ...documentOut(d), links: links.map((l) => ({ href: l!.href, lines: l!.lineFrom === null ? null : { from: l!.lineFrom, to: l!.lineTo } })), mentions, dependsOn }]
+          })
+        return { document: documentOut(doc), components: defined.map((b) => ({ name: b.name, kind: b.kind })), documents: dependants, truncated: false }
+      }
       case 'list_work_items': {
         // WI-1: the project's items (the fixture's and the chat's), as list-work-items.ts filters them; nobody is assigned
         project(str('project'))
@@ -899,9 +1201,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const spec = str('spec')
         const doc = str('document')?.toLowerCase()
         const listed = (str('assignee') ?? 'me') === 'me' ? [] : allItems().filter((i) => statuses.includes(i.status) && (spec === undefined || (i.spec !== null && i.spec === specOf(spec)?.slug)) && (doc === undefined || i.documentIds.includes(doc)))
+        // WI-2: each item's phase and the keys it waits for, and with the project its phases, the current one by today
+        const keyOfId = new Map(allItems().map((i) => [i.id, i.key]))
+        const current = new Set(relativePhaseIds(fixture.phases.map((p) => ({ ...p, projectId: fixture.projectId })), now.toISOString().slice(0, 10), ['current']))
+        const phases = str('project') !== undefined ? fixture.phases.map((p) => ({ id: p.id, name: p.name, startDate: p.startDate, targetDate: p.targetDate, current: current.has(p.id) })) : []
         return {
           items: listed.slice(0, typeof input.limit === 'number' ? input.limit : 50).map((i) => {
             const itemSpec = i.spec ? specOf(i.spec) : null
+            const phase = i.phaseId ? fixture.phases.find((p) => p.id === i.phaseId) : undefined
             return {
               organisation: fixture.org.slug,
               key: i.key,
@@ -909,15 +1216,122 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
               status: i.status,
               statusName: WORK_ITEM_STATUS_NAMES[i.status],
               priority: 'none',
-              type: 'feature',
+              type: i.type ?? 'feature',
               assignee: null,
               spec: itemSpec ? { slug: itemSpec.slug, title: itemSpec.title } : null,
               url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${i.key}`,
               updatedAt: STAMP,
+              ...(phase ? { phase: { id: phase.id, name: phase.name } } : {}),
+              ...(i.waitsFor && i.waitsFor.length > 0 ? { waitsFor: i.waitsFor.map((id) => keyOfId.get(id)!) } : {}),
             }
           }),
           nextCursor: null,
+          ...(phases.length > 0 ? { phases } : {}),
         }
+      }
+      case 'get_work_item': {
+        // WI-2: an item of the project with its description's three parts and the items it waits for
+        const item = itemByRef(allItems(), str('item')!)
+        if (!item) throw new Refusal('not_found', `The work item ${str('item')} was not found, or you cannot open it.`)
+        const byId = new Map(allItems().map((i) => [i.id, i]))
+        const itemSpec = item.spec ? specOf(item.spec) : null
+        const brief = [
+          `# ${item.key}: ${item.title}`,
+          item.purpose ? `## Purpose\n\n${item.purpose}` : null,
+          item.acceptance.length > 0 ? `## Acceptance\n\n${item.acceptance.map((a) => `- ${a}`).join('\n')}` : null,
+          item.outOfScope ? `## Out of scope\n\n${item.outOfScope}` : null,
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+        return {
+          organisation: fixture.org.slug,
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          id: item.id,
+          key: item.key,
+          title: item.title,
+          status: item.status,
+          statusName: WORK_ITEM_STATUS_NAMES[item.status],
+          priority: 'none',
+          type: item.type ?? 'feature',
+          assignee: null,
+          blockedReason: null,
+          labels: [],
+          startDate: null,
+          dueDate: null,
+          brief,
+          acceptance: item.acceptance,
+          dependencies: (item.waitsFor ?? []).map((id) => byId.get(id)!).map((d) => ({ key: d.key, title: d.title, status: d.status, statusName: WORK_ITEM_STATUS_NAMES[d.status] })),
+          links: [],
+          context: [],
+          spec: itemSpec ? { slug: itemSpec.slug, title: itemSpec.title, repository: fixture.repository, documents: docs().filter((d) => d.spec?.slug === itemSpec.slug).map((d) => ({ id: d.id, kind: d.kind as never, revision: d.revision })) } : null,
+          repositories: fixture.repository ? [{ fullName: fixture.repository, defaultBranch: 'main' }] : [],
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${item.key}`,
+          version: item.version ?? 1,
+        }
+      }
+      case 'add_comment': {
+        // WI-2: a comment in an item's discussion, as add-comment.ts makes it: a Commenter or above, 20 an answer
+        const item = itemByRef(allItems(), str('item')!)
+        if (!item) throw new Refusal('not_found', `The work item ${str('item')} was not found, or you cannot open it.`)
+        if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
+        const made = turn.comments.length + turn.itemComments.length
+        if (made >= AGENT_CHAT_WRITE_LIMITS.comments) throw new Refusal('limit_reached', `One answer writes at most ${AGENT_CHAT_WRITE_LIMITS.comments} comments.`)
+        const id = fixtureId(fixture.folder, 'item-comment', String(turn.index), String(turn.itemComments.length))
+        turn.itemComments.push({ id, item: item.key, body: str('body')!, turn: turn.index })
+        item.comments = [...(item.comments ?? []), str('body')!]
+        return { comment: { id, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${item.key}#comment-${id}` } }
+      }
+      case 'propose_work_item_changes': {
+        // WI-2, as propose.ts: the right, each item once and live, a phase of the project, no change that changes nothing,
+        // a duplicate merged into an item kept, and no phase before the phase of an item it waits for
+        if (!may('workItem.write')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.")
+        const items = allItems()
+        const changes = input.changes as Array<{ item: string; phase?: string | null; cancel?: boolean; duplicateOf?: string; reason: string }>
+        const seen = new Map<string, number>()
+        const planned: Array<{ itemId: string; phaseId?: string | null; cancel?: boolean; kept?: string }> = []
+        for (const [n, c] of changes.entries()) {
+          const cancel = c.cancel === true
+          if (c.phase === undefined && !cancel) throw new Refusal('invalid_input', `changes[${n}]: give the phase it goes in, or cancel: true.`)
+          if (c.phase !== undefined && cancel) throw new Refusal('invalid_input', `changes[${n}]: give phase or cancel, not both: a canceled item is in no plan.`)
+          if (c.duplicateOf !== undefined && !cancel) throw new Refusal('invalid_input', `changes[${n}].duplicateOf: only with cancel: true (the duplicate is canceled and merged into the item kept).`)
+          const item = itemByRef(items, c.item)
+          if (!item) throw new Refusal('not_found', `changes[${n}]: the work item ${c.item} was not found in the project of this chat, or you cannot open it.`)
+          const before = seen.get(item.id)
+          if (before !== undefined) throw new Refusal('invalid_input', `changes[${n}].item: changes[${before}] changes ${item.key} already; give each item one change.`)
+          seen.set(item.id, n)
+          if (item.status === 'canceled') throw new Refusal('invalid_input', `changes[${n}]: ${item.key} is canceled; a person restores it before it is planned or canceled again.`)
+          if (c.phase === null) {
+            if (!item.phaseId) throw new Refusal('invalid_input', `changes[${n}]: ${item.key} is in no phase already.`)
+            planned.push({ itemId: item.id, phaseId: null })
+          } else if (c.phase !== undefined) {
+            const phase = phaseByRef(fixture.phases, c.phase)
+            if (!phase) throw new Refusal('invalid_input', `changes[${n}].phase: ${c.phase} is not a phase of this project (${fixture.phases.length === 0 ? 'it has no phases yet: a person adds them with Phases… on the roadmap' : `its phases are ${fixture.phases.map((p) => p.name).join(', ')}`}).`)
+            if (item.phaseId === phase.id) throw new Refusal('invalid_input', `changes[${n}]: ${item.key} is in ${phase.name} already; leave it out.`)
+            planned.push({ itemId: item.id, phaseId: phase.id })
+          } else {
+            const kept = c.duplicateOf !== undefined ? itemByRef(items, c.duplicateOf) : null
+            if (c.duplicateOf !== undefined) {
+              if (!kept) throw new Refusal('not_found', `changes[${n}].duplicateOf: the work item ${c.duplicateOf} was not found in the project of this chat, or you cannot open it.`)
+              if (kept.id === item.id) throw new Refusal('invalid_input', `changes[${n}].duplicateOf: an item is not a duplicate of itself; name the item that is kept.`)
+              if (kept.status === 'canceled') throw new Refusal('invalid_input', `changes[${n}].duplicateOf: ${kept.key} is canceled; merge into an item that is kept.`)
+            }
+            planned.push({ itemId: item.id, cancel: true, ...(kept ? { kept: kept.id } : {}) })
+          }
+        }
+        for (const [n, c] of planned.entries()) {
+          const at = c.kept ? planned.findIndex((o) => o.cancel && o.itemId === c.kept) : -1
+          if (at >= 0) throw new Refusal('invalid_input', `changes[${n}].duplicateOf: changes[${at}] cancels ${items.find((i) => i.id === c.kept)!.key}; merge into an item that is kept.`)
+        }
+        const problems = phaseOrderProblems(
+          items.map((i) => ({ id: i.id, key: i.key, phaseId: i.phaseId ?? null, waitsFor: i.waitsFor ?? [], canceled: i.status === 'canceled' })),
+          fixture.phases,
+          planned,
+          new Set(planned.filter((c) => c.phaseId !== undefined).map((c) => c.itemId)),
+        )
+        if (problems.length > 0) {
+          throw new Refusal('invalid_input', `These phases put an item before an item it waits for: ${problems.map(phaseOrderProblemText).join('; ')}. An item goes in the phase of the last item it waits for, or a later one: correct them and propose again; nothing was proposed.`)
+        }
+        return propose(turn, 'propose_work_item_changes', input, 'work_item_changes')
       }
       case 'list_document_comments': {
         // GRN-3.1 and KB-4: the fixture's threads by a person, open (the default) or resolved, with their replies;
@@ -941,10 +1355,32 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           nextCursor: null,
         }
       }
+      case 'read_wireframe': {
+        // UX-3 (mcp/tools/read-wireframe.ts): a wireframe of a document the person reads, given or proposed in this chat;
+        // accepted when the document's text holds its embed (a proposed one waits as a suggestion here)
+        const doc = documentOf(str('document')!)
+        if (!switches.wireframes) throw new Refusal('feature_disabled', WIREFRAME_READS_OFF)
+        const id = str('wireframe')!
+        const given = (options.wireframes ?? []).find((w) => w.attachment === id && w.documentId === doc.id)
+        const proposed = turns.flatMap((t) => t.wireframes).find((w) => w.attachment === id && w.documentId === doc.id)
+        if (!given && !proposed) throw new Refusal('not_found', `The wireframe ${id} of the document ${doc.id} was not found, or you cannot open it: give the document's id and the attachment id from the embed's address in read_spec_document.`)
+        const html = given?.html ?? proposed!.html
+        const wireframe = given ? (given.wireframe ?? null) : { id: proposed!.wireframe, version: proposed!.version, latest: Math.max(...turns.flatMap((t) => t.wireframes).filter((w) => w.wireframe === proposed!.wireframe).map((w) => w.version)) }
+        const from = str('cursor') ? Number(str('cursor')) : 0
+        const page = html.slice(from, from + SPECS_MCP_LIMITS.wireframePageChars)
+        const next = from + page.length < html.length ? String(from + page.length) : null
+        const name = `${(given?.label ?? proposed!.label).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'wireframe'}.html`
+        return { attachmentId: id, name, wireframe, accepted: embedsWireframe(doc.markdown, id), html: page, total: html.length, next }
+      }
       case 'read_chat_attachment': {
         // AGT-4.2: a file a question of this chat attached
         const file = messages.flatMap((m) => (m.role === 'person' ? m.attachments : [])).find((a) => a.id === str('attachmentId'))
         if (!file) throw new Refusal('not_found', `The attachment ${str('attachmentId')} was not found in this chat.`)
+        if (file.text === null) {
+          // UX-2: an image is shown to the model in the answer's content (read-chat-attachment.ts), unless it is larger than a model is shown
+          const fits = file.sizeBytes <= SPECS_MCP_LIMITS.imageModelBytes && (file.width ?? 0) <= SPECS_MCP_LIMITS.imageModelPixels && (file.height ?? 0) <= SPECS_MCP_LIMITS.imageModelPixels
+          return { attachmentId: file.id, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, width: file.width, height: file.height, text: null, total: null, next: null, shown: fits, notShown: fits ? null : 'too_large' }
+        }
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = file.text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < file.text.length ? String(from + page.length) : null
@@ -1036,6 +1472,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         requireRulesRead(turn, 'tests.write')
         return propose(turn, 'propose_test_cases', input, 'test_cases')
       }
+      case 'get_code_coverage': {
+        // BRN-2.1's tool: the fixture's repository at FIXTURE_COMMIT, counted as coverage.ts counts it (`coverageOf`)
+        // over its files, covered by the code links of the project's documents (those made from proposals too)
+        project(str('project'))
+        return { project: projectOut(), ...coverage(), url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design` }
+      }
       case 'get_code_index_status': {
         // BRN-1.1's tool: the fixture's one repository (ready, or still indexing), or none connected
         project(str('project'))
@@ -1059,13 +1501,272 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           : []
         return { project: projectOut(), ready: repositories.length > 0 && !indexing, paused: false, cached: false, repositories }
       }
+      // FB-3: the fixture's feedback inbox (feedback/feedback.json), read as the server's tools answer it
+      case 'list_feedback_themes': {
+        project(str('project'))
+        const status = str('status')
+        const listed = fixture.themes.filter((t) => status === undefined || t.status === status)
+        return { project: projectOut(), themes: listed.map((t) => themeListed(t)) }
+      }
+      case 'get_feedback_item': {
+        project(str('project'))
+        const item = feedbackItemOf(str('item')!)
+        const theme = item.theme ? themeOf(item.theme) : null
+        return {
+          project: projectOut(),
+          item: {
+            id: item.id,
+            key: item.key,
+            title: item.title,
+            body: item.body,
+            status: item.status,
+            source: 'web_form',
+            createdAt: new Date(item.createdAt).toISOString(),
+            theme: theme ? { key: theme.key, title: theme.title, status: theme.status } : null,
+            duplicateOf: null,
+            quotes: item.quote && item.theme ? [{ theme: item.theme, text: item.quote }] : [],
+            workItems: [],
+            url: `${feedbackBase()}/${item.key}`,
+          },
+        }
+      }
+      case 'get_feedback_theme': {
+        project(str('project'))
+        const theme = themeOf(str('theme')!)
+        const items = themeItems(theme)
+        return {
+          project: projectOut(),
+          theme: {
+            id: theme.id,
+            ...themeFields(theme),
+            brief: theme.brief,
+            counts: countsOf(items),
+            quoteCount: items.filter((i) => i.quote).length,
+            lastItemAt: lastItemAt(items),
+            quotes: newestQuotes(items, SPECS_MCP_LIMITS.themeQuotesRead),
+            items: [...items].reverse().map((i) => ({ key: i.key, title: i.title, status: i.status })),
+            workItems: [],
+            url: `${feedbackBase()}/themes/${theme.key}`,
+          },
+        }
+      }
+      case 'triage_feedback': {
+        project(str('project'))
+        mayTriage()
+        const item = feedbackItemOf(str('item')!, 'item')
+        const theme = str('theme') !== undefined ? openTheme(str('theme')!, 'theme') : null
+        const fresh = input.newTheme as { title: string; description?: string; feature?: string } | undefined
+        if (fresh) {
+          const problems = checkThemeFields({ title: fresh.title, ...(fresh.description !== undefined ? { description: fresh.description } : {}) }, 'input.newTheme')
+          if (problems.length > 0) throw new Refusal('invalid_input', `${problems[0]!.field.replace(/^input\./, '')}: ${problems[0]!.rule.replace(/_/g, ' ')}.`)
+          const same = fixture.themes.find((t) => t.status !== 'archived' && t.title.toLowerCase() === fresh.title.trim().toLowerCase())
+          if (same) throw new Refusal('invalid_input', `${same.key} already has this title: pass theme ${same.key} instead of a new theme.`)
+          if (fresh.feature !== undefined) featureOf(fresh.feature, 'newTheme.feature')
+        }
+        if (input.quote !== undefined) {
+          const words = String(input.quote)
+          const at = [words, words.trim()].map((w) => (w ? item.body.indexOf(w) : -1)).find((i) => i >= 0)
+          const text = at === undefined ? '' : item.body.indexOf(words) >= 0 ? words : words.trim()
+          if (at === undefined || checkQuoteFields({ text, start: at, end: at + text.length }, item.body, 'input')) {
+            throw new Refusal('invalid_input', `quote: copy the words exactly from ${item.key}'s text (get_feedback_item gives it), one passage.`)
+          }
+        }
+        if (str('coveredBy') !== undefined && !allItems().some((w) => w.key === str('coveredBy') || w.id === str('coveredBy'))) {
+          throw new Refusal('invalid_input', `${str('coveredBy')} is not a work item of ${fixture.key}.`)
+        }
+        if (theme && item.theme === theme.key && (input.quote === undefined || String(input.quote).trim() === item.quote) && str('coveredBy') === undefined) {
+          throw new Refusal('invalid_input', `${item.key} is in ${theme.key} already: nothing to change.`)
+        }
+        return feedbackProposal(turn, 'triage_feedback', input, {
+          item: { key: item.key, status: item.status, url: `${feedbackBase()}/${item.key}` },
+          theme: { key: theme?.key ?? null, title: theme?.title ?? fresh!.title, created: theme === null },
+          quoted: input.quote !== undefined,
+          coveredBy: str('coveredBy') ?? null,
+        })
+      }
+      case 'update_feedback_theme': {
+        project(str('project'))
+        mayTriage()
+        const theme = themeOf(str('theme')!, 'theme')
+        const fields: string[] = []
+        if (input.brief !== undefined && ((input.brief as string | null)?.trim() || null) !== theme.brief) fields.push('brief')
+        if (input.feature !== undefined) {
+          if (input.feature !== null) featureOf(String(input.feature), 'feature')
+          if (input.feature !== theme.feature) fields.push('feature')
+        }
+        if (input.type !== undefined && input.type !== theme.type) fields.push('type')
+        if (input.priority !== undefined && input.priority !== theme.priority) fields.push('priority')
+        if (input.status !== undefined && input.status !== theme.status) fields.push('status')
+        if (fields.length === 0) throw new Refusal('invalid_input', `${theme.key} has these values already: nothing to change.`)
+        return feedbackProposal(turn, 'update_feedback_theme', input, { theme: { key: theme.key, url: `${feedbackBase()}/themes/${theme.key}` }, fields })
+      }
+      case 'merge_feedback_themes': {
+        project(str('project'))
+        mayTriage()
+        const into = openTheme(str('into')!, 'into')
+        const themes = (input.themes as string[]).map((k) => openTheme(k, 'themes'))
+        return feedbackProposal(turn, 'merge_feedback_themes', input, { into: { key: into.key, url: `${feedbackBase()}/themes/${into.key}` }, themes: themes.map((t) => t.key), items: 0, quotes: 0 })
+      }
       default:
         return NOT_SIMULATED
     }
   }
 
+  // ── FB-3: the feedback inbox ──
+
+  function feedbackBase(): string {
+    return `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/feedback`
+  }
+
+  function feedbackItemOf(key: string, field?: string): FixtureFeedbackItem {
+    const item = fixture.feedback.find((f) => f.key === key)
+    if (!item) throw new Refusal(field ? 'invalid_input' : 'not_found', `${key} is not a feedback item of ${fixture.key}.`)
+    return item
+  }
+
+  function themeOf(key: string, field?: string): FixtureTheme {
+    const theme = fixture.themes.find((t) => t.key === key)
+    if (!theme) throw new Refusal(field ? 'invalid_input' : 'not_found', `${key} is not a feedback theme of ${fixture.key}${field ? ': list_feedback_themes lists them' : ''}.`)
+    return theme
+  }
+
+  function openTheme(key: string, field: string): FixtureTheme {
+    const theme = themeOf(key, field)
+    if (theme.status === 'archived') throw new Refusal('invalid_input', `${key} is archived: name a theme that is not, or a new theme.`)
+    return theme
+  }
+
+  function featureOf(name: string, field: string): FixtureDocument {
+    const doc = docs().find((d) => d.kind === 'feature' && d.name === name)
+    if (!doc) throw new Refusal('invalid_input', `${name} is not a feature of ${fixture.key}: list_spec_documents lists them by name (${field}).`)
+    return doc
+  }
+
+  /** feedback.triage (feedback/authz.ts): a project Editor or above. */
+  function mayTriage(): void {
+    if (!feedbackActionsOf(role)?.has('feedback.triage')) throw new Refusal('forbidden', `Your role in ${fixture.key} does not allow triaging feedback (an Editor, Admin or Owner can): say in your answer what you would change.`)
+  }
+
+  /** A theme's items, oldest first. */
+  function themeItems(theme: FixtureTheme): FixtureFeedbackItem[] {
+    return fixture.feedback.filter((f) => f.theme === theme.key)
+  }
+
+  function countsOf(items: readonly FixtureFeedbackItem[]) {
+    const triaged = items.filter((i) => i.status === 'triaged').length
+    return { total: items.length, new: items.length - triaged, triaged, planned: 0, done: 0, declined: 0, duplicate: 0 }
+  }
+
+  function lastItemAt(items: readonly FixtureFeedbackItem[]): string | null {
+    const last = items.at(-1)
+    return last ? new Date(last.createdAt).toISOString() : null
+  }
+
+  /** The newest quotes first, with their item's key. */
+  function newestQuotes(items: readonly FixtureFeedbackItem[], max: number) {
+    return items
+      .filter((i) => i.quote)
+      .reverse()
+      .slice(0, max)
+      .map((i) => ({ item: i.key, text: i.quote! }))
+  }
+
+  function themeFields(t: FixtureTheme) {
+    const feature = t.feature ? docs().find((d) => d.kind === 'feature' && d.name === t.feature) : null
+    return {
+      key: t.key,
+      title: t.title,
+      description: t.description,
+      status: t.status,
+      type: t.type,
+      priority: t.priority,
+      feature: feature ? { name: feature.name!, title: feature.title } : null,
+      assignee: null,
+      labels: [],
+    }
+  }
+
+  /** A theme as `list_feedback_themes` lists it (FB-1's three newest quotes, FB-2's first characters of its brief). */
+  function themeListed(t: FixtureTheme) {
+    const items = themeItems(t)
+    const brief = t.brief === null ? null : t.brief.slice(0, SPECS_MCP_LIMITS.themeBriefChars)
+    return {
+      ...themeFields(t),
+      counts: countsOf(items),
+      quoteCount: items.filter((i) => i.quote).length,
+      quotes: newestQuotes(items, FEEDBACK_QUOTE_LIMITS.perThemeInTools),
+      brief,
+      briefTruncated: t.brief !== null && t.brief.length > SPECS_MCP_LIMITS.themeBriefChars,
+      lastItemAt: lastItemAt(items),
+      url: `${feedbackBase()}/themes/${t.key}`,
+    }
+  }
+
+  /** A feedback write in a chat: a `feedback` proposal of the answer (nothing changes until a person applies it). */
+  function feedbackProposal(turn: SkillTurn, tool: FeedbackWriteTool, input: Record<string, unknown>, out: Record<string, unknown>): unknown {
+    const made = propose(turn, tool, input, 'feedback') as { proposal: { id: string } }
+    return { proposal: { id: made.proposal.id }, ...out }
+  }
+
   function projectOut() {
     return { id: fixture.projectId, key: fixture.key, name: fixture.name }
+  }
+
+  /**
+   * BRN-2.2: where each document a saved Reverse engineering run names is now, as workflow-state.ts finds it: a project
+   * document of that name (any case), else a proposal of an answer that stands, else missing; the report is a note.
+   */
+  function heldOf(state: Record<string, unknown>) {
+    const features = Array.isArray(state.features) ? (state.features as Array<Record<string, unknown>>) : []
+    const has = (name: string, note: boolean) => store.proposals.some((p) => p.name === name.toLowerCase() && (p.type === 'note') === note)
+    const seen = new Set<string>()
+    const documents: Array<{ name: string; status: 'created' | 'proposed' | 'missing' }> = []
+    for (const name of features.flatMap((f) => [f.featureDocument, f.designDocument]).filter((n): n is string => typeof n === 'string')) {
+      if (seen.has(name.toLowerCase())) continue
+      seen.add(name.toLowerCase())
+      const created = docs().some((d) => !d.spec && d.name?.toLowerCase() === name.toLowerCase())
+      documents.push({ name, status: created ? 'created' : has(name, false) ? 'proposed' : 'missing' })
+    }
+    const report = typeof state.report === 'string' ? state.report : null
+    const reportStatus = report === null ? null : allNotes().some((n) => n.name.toLowerCase() === report.toLowerCase()) ? 'created' : has(report, true) ? 'proposed' : 'missing'
+    return { documents, report: reportStatus }
+  }
+
+  /**
+   * BRN-2.1's code coverage of the fixture's repository: its files as a tree, the code links of the project's documents
+   * (`#[[file:…]]`, `#[[folder:…]]` and links from the repository's root), the project's own document folders not counted.
+   */
+  function coverage() {
+    if (!fixture.repository || !fixture.repositoryId) return { repositories: [], totals: { files: 0, covered: 0, documents: 0 }, paused: false }
+    const files = new Map(fixture.repositoryFiles.map((p) => [p, { sha: FIXTURE_COMMIT, size: null, type: 'blob' as const }]))
+    const folders = new Set(fixture.repositoryFiles.flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
+    const links = docs()
+      .filter((d) => d.kind !== 'skill')
+      .flatMap((d) =>
+        linksOfMarkdown(d.markdown, d.kind as SpecDocumentKind)
+          .map((l) => resolveLink(l, '', new Map()))
+          .filter((r) => r !== null && r.kind === 'code' && r.targetPath !== null)
+          .map((r) => ({ documentId: d.id, targetPath: r!.targetPath! })),
+      )
+    const n = coverageOf({ files, folders, truncated: false }, links, { folders: ['.nexgile/specs', '.nexgile/steering'], files: new Set() })
+    const repository = {
+      repositoryId: fixture.repositoryId,
+      fullName: fixture.repository,
+      defaultBranch: 'main',
+      commitSha: FIXTURE_COMMIT,
+      files: n.files,
+      covered: n.covered,
+      rootFiles: n.rootFiles,
+      documents: n.documents.size,
+      links: links.length,
+      folders: n.folders,
+      foldersTruncated: n.foldersTruncated,
+      uncovered: n.uncovered,
+      uncoveredTruncated: n.uncoveredTruncated,
+      truncated: false,
+      error: null,
+    }
+    return { repositories: [repository], totals: { files: n.files, covered: n.covered, documents: n.documents.size }, paused: false }
   }
 
   function anchor(doc: FixtureDocument, quote: QuotedPassage, replacement?: string): void {
@@ -1084,6 +1785,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const chosen = opts.chosen ? skillOf(opts.chosen) : null
       if (opts.chosen && !chosen) throw new Error(`no skill ${opts.chosen} in the fixture ${fixture.folder}`)
       const attachments = (opts.attachments ?? []).map((name) => {
+        if (typeof name !== 'string') return name
         const a = fixture.attachments.find((x) => x.name === name)
         if (!a) throw new Error(`no attachment ${name} in the fixture ${fixture.folder}`)
         return a
@@ -1123,7 +1825,15 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const id = fixtureId(fixture.folder, 'applied-note', String(turn!.index), proposalId)
       const note: FixtureNote = { id, name: String(proposal.input.title), markdown: String(proposal.input.markdown), documentId: fixtureId(fixture.folder, 'applied-note-document', id) }
       notes.push(note)
+      store.notes.push(note)
       return note
+    },
+    stop() {
+      const turn = turns.at(-1)
+      if (!turn) throw new Error('no answer to stop')
+      turn.proposals = []
+      turn.endedBy = 'stopped'
+      store.proposals = store.proposals.filter((p) => p.turn !== turn)
     },
     store,
     create(proposalId, turnIndex) {
@@ -1132,10 +1842,47 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (!proposal) throw new Error(`no proposal ${proposalId}`)
       if (proposal.tool !== 'propose_document' || proposal.input.type === 'note') throw new Error('chat.create makes a proposed spec or project document (a note is chat.apply)')
       const made = createdDocuments(fixture, proposal, turn!.index)
+      // GRN-5.1: a feature lands under the feature its proposal names (by name; one gone puts it at the top)
+      const parentName = proposal.input.type === 'feature' && typeof proposal.input.parent === 'string' ? proposal.input.parent : null
+      for (const d of made) if (parentName) d.parentId = docs().find((x) => x.kind === 'feature' && !x.spec && x.name === parentName)?.id ?? null
       store.documents.push(...made)
       return made
     },
     workItems,
+    items: allItems,
+    applyItemChanges(proposalId, turnIndex) {
+      const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
+      const proposal = turn?.proposals.find((p) => p.id === proposalId)
+      if (!proposal) throw new Error(`no proposal ${proposalId}`)
+      if (proposal.tool !== 'propose_work_item_changes') throw new Error(`${proposalId} is not a work item changes proposal`)
+      if (!may('workItem.write')) return { refused: 'forbidden' }
+      const items = allItems()
+      const changes = (proposal.input.changes as Array<{ item: string; phase?: string | null; cancel?: boolean; duplicateOf?: string }>).map((c) => ({
+        item: itemByRef(items, c.item)!,
+        phaseId: c.phase === undefined ? undefined : c.phase === null ? null : phaseByRef(fixture.phases, c.phase)!.id,
+        cancel: c.cancel === true,
+        kept: c.duplicateOf !== undefined ? itemByRef(items, c.duplicateOf) : null,
+      }))
+      // as applyItemChanges: checked again against the items now, then all made
+      const problems = phaseOrderProblems(
+        items.map((i) => ({ id: i.id, key: i.key, phaseId: i.phaseId ?? null, waitsFor: i.waitsFor ?? [], canceled: i.status === 'canceled' })),
+        fixture.phases,
+        changes.map((c) => ({ itemId: c.item.id, ...(c.phaseId !== undefined ? { phaseId: c.phaseId } : {}), ...(c.cancel ? { cancel: true } : {}) })),
+        new Set(changes.filter((c) => c.phaseId !== undefined).map((c) => c.item.id)),
+      )
+      if (problems.length > 0) return { refused: `phase_order: ${problems.map(phaseOrderProblemText).join('; ')}` }
+      if (changes.some((c) => c.kept && c.kept.status === 'canceled')) return { refused: 'duplicate_canceled' }
+      for (const c of changes) {
+        if (c.phaseId !== undefined) c.item.phaseId = c.phaseId
+        if (c.cancel) c.item.status = 'canceled'
+        c.item.version = (c.item.version ?? 1) + 1
+        if (c.kept) {
+          c.item.comments = [...(c.item.comments ?? []), mergedIntoNote(c.kept.key)]
+          c.kept.comments = [...(c.kept.comments ?? []), mergedFromNote(c.item.key)]
+        }
+      }
+      return { changed: changes.map((c) => c.item.key) }
+    },
     applyWorkItems(proposalId, turnIndex) {
       const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
       const proposal = turn?.proposals.find((p) => p.id === proposalId)
@@ -1147,7 +1894,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const linked = source ? linkedTitlesOf(source) : new Map<string, string>()
       const created: ExtractedWorkItem[] = []
       const duplicates: string[] = []
-      for (const given of proposal.input.items as Array<{ title: string; purpose?: string; acceptance?: string[]; outOfScope?: string }>) {
+      for (const given of proposal.input.items as Array<{ title: string; purpose?: string; acceptance?: string[]; outOfScope?: string; link?: { url: string; title?: string } }>) {
         const duplicate = linked.get(titleKey(given.title))
         if (duplicate) {
           duplicates.push(duplicate)
@@ -1164,6 +1911,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           purpose: given.purpose?.trim() || null,
           acceptance: given.acceptance ?? [],
           outOfScope: given.outOfScope?.trim() || null,
+          // BRN-6: stored normalised, as the tool and WI-7 store it
+          ...(given.link ? { link: { url: normalizeExternalUrl(given.link.url)!, title: given.link.title?.trim() || null } } : {}),
         }
         workItems.push(item)
         created.push(item)
@@ -1255,7 +2004,10 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.questions || t !== 'ask_questions') &&
       (switches.skills || !SKILL_TOOLS.includes(t)) &&
       (switches.testCases || t !== 'propose_test_cases') &&
-      (switches.workflows || !WORKFLOW_TOOLS.includes(t)),
+      (switches.itemChanges || t !== 'propose_work_item_changes') &&
+      (switches.wireframes !== false || t !== 'propose_wireframe') &&
+      (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
+      (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)),
   )
 }
 
@@ -1273,9 +2025,10 @@ function promptSkills(skills: readonly FixtureSkill[]) {
 /**
  * The documents of the prompt as turns.ts `promptDocuments` reads them: the context document first, then the project's
  * own documents, then the specs' (by spec title, kind, title), then the skills, with text for those within the budget.
+ * GRN-5.1: the feature documents in the feature tree's order (`inTreeOrder`), each with its name and parent.
  */
 export function promptDocuments(documents: readonly FixtureDocument[], contextId: string | null): { context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] } {
-  const rows = [...documents].sort(
+  const sorted = [...documents].sort(
     (a, b) =>
       Number(b.id === contextId) - Number(a.id === contextId) ||
       Number(a.kind === 'skill') - Number(b.kind === 'skill') ||
@@ -1285,6 +2038,9 @@ export function promptDocuments(documents: readonly FixtureDocument[], contextId
       a.title.localeCompare(b.title, 'en') ||
       (a.id < b.id ? -1 : 1),
   )
+  // a fixture's features have no order keys: siblings by title, as the tree shows features without one
+  const arranged = inTreeOrder(sorted.map((d) => ({ ...d, name: d.name ?? '', parentId: d.parentId ?? null, position: null, updatedAt: new Date(0), doc: d })))
+  const rows = [...arranged.filter((r) => r.id === contextId), ...arranged.filter((r) => r.id !== contextId)]
   let budget = AGENT_CHAT_PROMPT_DOCUMENT_CHARS
   const withText = new Set<string>()
   for (const r of rows) {
@@ -1292,7 +2048,14 @@ export function promptDocuments(documents: readonly FixtureDocument[], contextId
     withText.add(r.id)
     budget -= r.markdown.length
   }
-  const docOf = (r: FixtureDocument): AgentChatPromptDocument => ({ id: r.id, kind: r.kind, title: r.title, specName: r.spec?.title ?? null, markdown: withText.has(r.id) ? r.markdown.slice(0, AGENT_CHAT_PROMPT_DOCUMENT_CHARS) : null })
+  const docOf = ({ doc: r, treeParentId }: (typeof rows)[number]): AgentChatPromptDocument => ({
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    specName: r.spec?.title ?? null,
+    ...(r.kind === 'feature' ? { name: r.name, parent: treeParentId } : {}),
+    markdown: withText.has(r.id) ? r.markdown.slice(0, AGENT_CHAT_PROMPT_DOCUMENT_CHARS) : null,
+  })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined
   return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
 }

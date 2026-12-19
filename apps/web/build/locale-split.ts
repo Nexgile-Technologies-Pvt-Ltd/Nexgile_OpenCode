@@ -1,8 +1,8 @@
 /**
  * The web build's English strings in two chunks (WEB-12, the 160 KB locale budget).
  *
- * `en.json` holds the words of the desktop app, the shared app and the web shell, about 225 KB gzipped. The web
- * shell, which every page loads first, shows few of them. So the build splits the file in two:
+ * `en.json` holds the words of the desktop app, the shared app and the web shell, 274 KB gzipped on 19 Dec 2026.
+ * The web shell, which every page loads first, shows few of them. So the build splits the file in two:
  *
  * - `locale-en-<hash>.js`, loaded at start (FND-08's chunk, a modulepreload of the entry): every key a module of the
  *   shell names. The shell is everything the entry reaches, by static or lazy imports, before the shared app's mount

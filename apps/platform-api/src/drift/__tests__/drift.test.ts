@@ -10,6 +10,7 @@ import { registerDriftJobs } from '../index.ts'
 import { cancelledOutput, reasonCode, reasonOutput } from '../output.ts'
 import { chooseProject, parsePullRequestJobPayload, PULL_REQUEST_JOB, pullRequestDataOf } from '../pull-request-job.ts'
 import { DRIFT_PULL_REQUEST_ACTIONS, pullRequestHeadsOf, repositoryPrivateOf } from '../webhooks.ts'
+import { COMMAND_JOB, driftCommandOf, isDriftCommand, mayWrite, parseCommandJobPayload } from '../command.ts'
 
 const SHA = 'a'.repeat(40)
 const SHA2 = 'b'.repeat(40)
@@ -136,5 +137,61 @@ describe('the job kinds', () => {
     expect(registry.has(PULL_REQUEST_JOB)).toBe(true)
     expect(registry.get(GITHUB_WRITE_JOB)?.maxAttempts).toBe(4)
     expect(Object.keys(registry.get(PULL_REQUEST_JOB)!.samplePayload).sort()).toEqual(['deliveryId', 'headSha', 'prNumber', 'repositoryId', 'repositoryPrivate', 'trigger'])
+    // SYNC-6: drift.command, with ids and the commenter's login only (never the comment's text)
+    expect(registry.get(COMMAND_JOB)?.maxAttempts).toBe(6)
+    expect(Object.keys(registry.get(COMMAND_JOB)!.samplePayload).sort()).toEqual(['deliveryId', 'login', 'prNumber', 'repositoryId', 'repositoryPrivate'])
+  })
+})
+
+describe('SYNC-6: /nexgile drift in a pull request comment', () => {
+  const comment = (body: unknown, over: { action?: string; user?: unknown; issue?: unknown } = {}) => ({
+    event: 'issue_comment',
+    action: over.action ?? 'created',
+    payload: { issue: over.issue ?? { number: 7, pull_request: { url: 'https://api.github.test/repos/o/r/pulls/7' } }, comment: { body, user: over.user ?? { login: 'octo-cat', type: 'User' } } },
+  })
+
+  test('the first non-empty line is the command, in any case, with spaces around it; text after it is fine', () => {
+    for (const body of ['/nexgile drift', '  /NEXGILE   Drift  ', '\n\n/nexgile drift\nplease, after the fix', '/nexgile drift\r\nthanks']) {
+      expect(isDriftCommand(body)).toBe(true)
+      expect(driftCommandOf(comment(body))).toEqual({ prNumber: 7, login: 'octo-cat' })
+    }
+  })
+
+  test('anything else is no command: another line first, a quote, a code span, another word, an empty or huge body', () => {
+    for (const body of ['please run /nexgile drift', '> /nexgile drift', '`/nexgile drift`', '/nexgile drifts', '/nexgile', '/nexgile drift now', '', '   ', null, 42, `${'x'.repeat(3000)}\n/nexgile drift`]) {
+      expect(isDriftCommand(body)).toBe(false)
+    }
+  })
+
+  test('only a new comment, on a pull request, by a person', () => {
+    expect(driftCommandOf(comment('/nexgile drift', { action: 'edited' }))).toBeNull()
+    expect(driftCommandOf(comment('/nexgile drift', { action: 'deleted' }))).toBeNull()
+    expect(driftCommandOf(comment('/nexgile drift', { issue: { number: 7 } }))).toBeNull()
+    expect(driftCommandOf(comment('/nexgile drift', { issue: { number: 0, pull_request: {} } }))).toBeNull()
+    expect(driftCommandOf(comment('/nexgile drift', { user: { login: 'nexgile[bot]', type: 'Bot' } }))).toBeNull()
+    expect(driftCommandOf(comment('/nexgile drift', { user: { login: 'bad login', type: 'User' } }))).toBeNull()
+    expect(driftCommandOf(comment('/nexgile drift', { user: { login: 'a'.repeat(40), type: 'User' } }))).toBeNull()
+    expect(driftCommandOf({ event: 'pull_request', action: 'opened', payload: {} })).toBeNull()
+  })
+
+  test('who may re-run: admin, maintain and write; triage, read and none may not', () => {
+    expect(mayWrite({ permission: 'admin', role_name: 'admin' })).toBe(true)
+    expect(mayWrite({ permission: 'write', role_name: 'maintain' })).toBe(true)
+    expect(mayWrite({ permission: 'write', role_name: 'write' })).toBe(true)
+    expect(mayWrite({ permission: 'read', role_name: 'triage' })).toBe(false)
+    expect(mayWrite({ permission: 'read', role_name: 'read' })).toBe(false)
+    expect(mayWrite({ permission: 'none' })).toBe(false)
+    expect(mayWrite(null)).toBe(false)
+  })
+
+  test('the payload: ids, the login and the delivery; anything else is refused', () => {
+    const ok = { repositoryId: '01a2273d-97a2-7000-9e62-0000000000d1', prNumber: 3, login: 'octo-cat', deliveryId: 'd-1', repositoryPrivate: true }
+    expect(parseCommandJobPayload(ok)).toEqual(ok)
+    expect(parseCommandJobPayload({ ...ok, repositoryPrivate: 'yes' })).toEqual({ ...ok, repositoryPrivate: false })
+    for (const bad of [{ repositoryId: 'x' }, { prNumber: 0 }, { prNumber: 1.5 }, { login: '-x' }, { login: '' }, { deliveryId: '' }]) expect(parseCommandJobPayload({ ...ok, ...bad })).toBeNull()
+  })
+
+  test('a command trigger is kept in the pull request job payload', () => {
+    expect(parsePullRequestJobPayload({ repositoryId: 'r', prNumber: 1, headSha: SHA, deliveryId: 'd', trigger: 'command' })?.trigger).toBe('command')
   })
 })

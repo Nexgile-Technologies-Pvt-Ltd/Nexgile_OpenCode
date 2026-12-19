@@ -1,18 +1,20 @@
 /**
  * The drift checks' subscriber of PLT-05's Git event bus (SAG-06 step 3, worker role, where the `github.webhook` job
- * runs): `pull_request` `opened`, `synchronize`, `reopened` and `ready_for_review`, and `check_run` `rerequested` of
- * our check ("Nexgile drift check"). It only enqueues `drift.pull_request` (ids, the head commit and whether the
+ * runs): `pull_request` `opened`, `synchronize`, `reopened` and `ready_for_review`, `check_run` `rerequested` of
+ * our check ("Nexgile drift check"), and SYNC-6's `issue_comment` `created` whose first line is `/nexgile drift`
+ * (`drift.command`, `command.ts`, which checks the commenter may write). It only enqueues `drift.pull_request` (ids, the head commit and whether the
  * repository is private), so the delivery's job ends at once; everything else is that job's work. A second run of
  * the same delivery enqueues nothing (the job's `dedupeKey` holds the delivery id).
  */
 import type { Db } from '@nexgile/db'
 import type { GitEvent, GitEventBus } from '../modules/git/event-bus.ts'
 import type { DriftEnv } from './env.ts'
+import { driftCommandOf, enqueueCommandJob } from './command.ts'
 import { CHECK_NAME } from './github-writes.ts'
 import { enqueuePullRequestJob, type PullRequestJobPayload } from './pull-request-job.ts'
 
 export const DRIFT_SUBSCRIBER = 'sag-06.drift'
-export const DRIFT_EVENTS = ['pull_request', 'check_run'] as const
+export const DRIFT_EVENTS = ['pull_request', 'check_run', 'issue_comment'] as const
 export const DRIFT_PULL_REQUEST_ACTIONS: ReadonlySet<string> = new Set(['opened', 'synchronize', 'reopened', 'ready_for_review'])
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/
@@ -62,6 +64,12 @@ export const repositoryPrivateOf = (payload: unknown): boolean => (payload as { 
 export async function handleDriftDelivery(env: Pick<DriftEnv, 'db' | 'queue' | 'logger'>, e: GitEvent): Promise<number> {
   if (e.provider !== 'github' || !e.repositoryId) return 0
   const repositoryId = e.repositoryId
+  // SYNC-6: `/nexgile drift` on a pull request (its job checks who wrote it)
+  const command = driftCommandOf(e)
+  if (command) {
+    await enqueueCommandJob(env, e.orgId, { repositoryId, prNumber: command.prNumber, login: command.login, deliveryId: e.deliveryId, repositoryPrivate: repositoryPrivateOf(e.payload) })
+    return 1
+  }
   const heads = await pullRequestHeadsOf(e, (id) => rowOf(env.db, e.orgId, repositoryId, id))
   const repositoryPrivate = repositoryPrivateOf(e.payload)
   for (const h of heads) {

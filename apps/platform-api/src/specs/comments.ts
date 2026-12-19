@@ -28,7 +28,8 @@
  *
  * - GRN-4.1: `createThread` with `unlessSame` (MCP's `comment_on_document`) writes no review finding an open thread
  *   already makes (`sameOpenThread`, `sameFinding` of `@nexgile/spec-model/skills/review`): it answers that thread with
- *   `existing: true`, under the document's lock so two calls at once make one thread.
+ *   `existing: true`, under the document's lock so two calls at once make one thread. SYNC-2.2: nor a disagreement of
+ *   Requirements and design in step (its kind and the requirement's number) an open thread on the passage raises.
  *
  * - Attachments (SPC-17, attachments.ts): each comment lists its ready attachments; a deleted comment lists none, and the
  *   daily attachments sweep deletes them.
@@ -57,7 +58,7 @@ import {
   type AttachmentSummary,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
-import { reviewLabelOf, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
+import { isFindingBody, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -447,7 +448,7 @@ type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | '
  * Tells each recipient once per thread per 5-minute window (the dedupe key holds the person), mentions first. Never
  * the actor; PLT-12 leaves out anyone who cannot read the document.
  */
-async function notify(env: CommentsEnv, tx: OrgTx, actor: CommentActor, thread: Pick<ThreadRow, 'id' | 'documentId'>, notices: ReadonlyArray<{ type: CommentNoticeType; to: readonly string[] }>): Promise<void> {
+async function notify(env: Pick<CommentsEnv, 'notifier' | 'now'>, tx: OrgTx, actor: CommentActor, thread: Pick<ThreadRow, 'id' | 'documentId'>, notices: ReadonlyArray<{ type: CommentNoticeType; to: readonly string[] }>): Promise<void> {
   if (!env.notifier) return
   const told = new Set<string>([actor.userId])
   const sends: Array<{ type: CommentNoticeType; userId: string }> = []
@@ -523,10 +524,11 @@ async function specIdOf(tx: OrgTx, documentId: string): Promise<string | null> {
 /**
  * GRN-4.1: the open thread of the document (not orphaned, oldest first) that already makes the finding of a comment
  * `body` on `anchor`, by the review skills' no-duplicate rule (`sameFinding`: the body starts with a review label, and
- * the thread is on the same passage, or in the same `block` of the document, with a comment of that label), or null.
+ * the thread is on the same passage, or in the same `block` of the document, with a comment of that label; SYNC-2.2: or
+ * a disagreement of Requirements and design in step, with a comment of the same kind and number), or null.
  */
 async function sameOpenThread(tx: OrgTx, documentId: string, anchor: CommentAnchor, block: string | null, body: string): Promise<string | null> {
-  if (reviewLabelOf(body) === null) return null
+  if (!isFindingBody(body)) return null
   const quoteOf = (a: CommentAnchor) => (a.type === 'range' ? a.quote.exact : null)
   const quote = quoteOf(anchor)
   const open = await tx.named('specs.comments.open_anchors')<{ id: string; anchor: CommentAnchor }>`
@@ -619,7 +621,7 @@ async function checkAuthorOrModerator(tx: OrgTx, actor: CommentActor, authorId: 
   if (!allowed.includes('comment.moderate')) throw new ApiError('forbidden')
 }
 
-async function setStatus(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus, rating?: CommentAgentRating): Promise<boolean> {
+async function setStatus(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus, rating?: CommentAgentRating): Promise<boolean> {
   const rated = rating !== undefined && to === 'resolved' && (await rate(env, tx, actor, t, rating))
   if (t.status === to) {
     // resolved already (another tab, a double click): a rating given now is still the thread's
@@ -646,7 +648,7 @@ async function setStatus(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: Th
  * EDT-8: stores a rating on a thread an agent started (400 on any other), with the skills of the chat answer that
  * wrote its first comment. False when the thread already holds this rating from this person.
  */
-async function rate(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow, rating: CommentAgentRating): Promise<boolean> {
+async function rate(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, actor: CommentActor, t: ThreadRow, rating: CommentAgentRating): Promise<boolean> {
   const first = await tx.named('specs.comments.first_comment')<Pick<CommentRow, 'source' | 'sourceRef'>>`
     select source, source_ref as "sourceRef" from spec_comments where org_id = ${tx.orgId} and thread_id = ${t.id} order by seq limit 1`
   if (!writtenByAgent(first[0])) {
@@ -788,6 +790,44 @@ export async function setThreadStatus(env: CommentsEnv, actor: CommentActor, org
     },
     { userId: actor.userId, name: to === 'resolved' ? 'specs.comments.resolve' : 'specs.comments.reopen' },
   )
+}
+
+/**
+ * SYNC-4: a suggestion that answers this thread was accepted (suggestions.ts, in the transaction that accepted it): the
+ * thread gets `note` as a comment of the person who accepted it, naming the suggestion, and is resolved by them; its
+ * starter is told it was resolved, as with a resolve by hand. The person needs no right on comments for it: accepting
+ * the suggestion is the decision, and the suggestion was made for this thread of the same document. False, and
+ * nothing written, when the thread is gone, on another document or no longer open (resolved meanwhile, by hand or by
+ * another suggestion). The note is left out when the thread holds as many comments as it may; it is still resolved.
+ */
+export async function resolveAnsweredThread(
+  env: Pick<CommentsEnv, 'events' | 'now' | 'notifier'>,
+  tx: OrgTx,
+  actor: CommentActor,
+  input: { threadId: string; documentId: string; note: string },
+): Promise<boolean> {
+  const locked = await tx.named('specs.comments.lock_answered')<{ id: string }>`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+  if (!locked[0]) return false
+  const t = await readThread(tx, input.threadId)
+  if (!t) return false
+  const thread = { ...t, specId: await specIdOf(tx, t.documentId) }
+  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${t.id}`
+  if ((count[0]?.n ?? 0) < COMMENT_LIMITS.commentsPerThread) {
+    const body = input.note.slice(0, COMMENT_LIMITS.bodyChars)
+    const commentId = Bun.randomUUIDv7()
+    await tx.named('specs.comments.insert')`
+      insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
+      values (${commentId}, ${tx.orgId}, ${t.id}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray([])}::uuid[], ${new Date(env.now())})`
+    await recordSpecsEvent(tx, env.events, {
+      ...commentEvent('specs.comment.replied', { thread, specId: thread.specId, comment: { id: commentId, source: actor.source, body, mentions: [] } }),
+      ...eventActor(actor),
+      meta: actor.meta,
+    })
+  }
+  await setStatus(env, tx, actor, thread, 'resolved')
+  if (t.createdBy) await notify(env, tx, actor, thread, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])
+  return true
 }
 
 /** The caller opened the thread: its unread dot clears. */

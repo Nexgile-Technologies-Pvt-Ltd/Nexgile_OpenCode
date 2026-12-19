@@ -50,6 +50,23 @@ export interface ArrangedFeature extends TreeFeatureRow {
   level: number
 }
 
+/**
+ * GRN-5.1: `rows` with the feature documents among them (kind `feature`) in the feature tree's order (`arrangeFeatures`,
+ * as the Features page shows them: depth first, siblings by position), each with the parent the tree shows
+ * (`treeParentId`: null at the top, also for a stored parent that is not among the rows). The features take the place
+ * of the first of them; the other rows keep their order. The Ask the agent prompt lists a project's documents so
+ * (agent-chat/turns.ts `promptDocuments`). Pure.
+ */
+export function inTreeOrder<T extends TreeFeatureRow & { kind: string }>(rows: readonly T[]): Array<T & { treeParentId: string | null }> {
+  const first = rows.findIndex((r) => r.kind === 'feature')
+  const others = rows.filter((r) => r.kind !== 'feature').map((r) => ({ ...r, treeParentId: null }))
+  if (first < 0) return others
+  const features = new Map(rows.filter((r) => r.kind === 'feature').map((f) => [f.id, f]))
+  const arranged = arrangeFeatures([...features.values()]).map((a) => ({ ...features.get(a.id)!, treeParentId: a.treeParentId }))
+  // the rows before the first feature are none of them
+  return [...others.slice(0, first), ...arranged, ...others.slice(first)]
+}
+
 /** Siblings in their order: by key (none last), then title, name and id. */
 export function compareSiblings(a: Pick<TreeFeatureRow, 'position' | 'title' | 'name' | 'id'>, b: Pick<TreeFeatureRow, 'position' | 'title' | 'name' | 'id'>): number {
   if (a.position !== b.position) {

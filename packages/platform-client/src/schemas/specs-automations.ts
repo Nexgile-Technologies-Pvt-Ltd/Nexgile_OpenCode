@@ -204,6 +204,11 @@ export const RecommendedAutomation = z.strictObject({
   added: z.array(z.strictObject({ automationId: Id, name: z.string(), version: z.number().int().positive(), updateAvailable: z.boolean() })).max(100),
   /** SYNC-1.2: the first run Add may start, with its estimate for this project (null: the entry has none). */
   firstRun: RecommendedFirstRun.nullable(),
+  /**
+   * SYNC-5: Add needs a knowledge file of the project or its organisation (`knowledgeFileId`), which the added
+   * automation checks against (Architecture standards: the team's standards).
+   */
+  knowledgeFileRequired: z.boolean(),
 })
 export type RecommendedAutomation = z.infer<typeof RecommendedAutomation>
 
@@ -216,9 +221,10 @@ export const RecommendedAutomationList = z.strictObject({
 /**
  * AUTO-2: what Add takes: the project's repository, for an entry that runs on code pushes (only then). SYNC-1.2:
  * `firstRun: true` starts the entry's first run at once (only for an entry with one; nothing starts when the project
- * has nothing for it to check).
+ * has nothing for it to check). SYNC-5: `knowledgeFileId`, a knowledge file of the project or its organisation that the
+ * caller may read, for an entry that checks against one (`knowledgeFileRequired`; only then).
  */
-export const AddRecommendedBody = z.strictObject({ repositoryId: Id.optional(), firstRun: z.boolean().optional() })
+export const AddRecommendedBody = z.strictObject({ repositoryId: Id.optional(), firstRun: z.boolean().optional(), knowledgeFileId: Id.optional() })
 
 /** AUTO-2: update an automation to its entry's version, which the person saw and confirmed. */
 export const UpdateRecommendedBody = z.strictObject({ version: z.number().int().positive() })
