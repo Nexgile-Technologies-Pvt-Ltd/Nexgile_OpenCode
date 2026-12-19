@@ -37,11 +37,23 @@ export const PLATFORM_SERVICES = {
   /**
    * Specs agent jobs (SAG-01): platform-api reads the runner's one local workspace id (`workspaces:get`), starts one
    * hidden Explore turn per job and stops it on cancel; the answer comes back as `specs:agentJobFinished`. SAG-08 and
-   * SAG-09 extend this entry.
+   * SAG-09 extend this entry, and TST-4's test agent runs a run's executions through it (one turn each, its evidence
+   * read in parts, then released).
    */
   'specs-agent': {
-    channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob', 'specs:agentChatSend', 'specs:agentChatCancel'],
-    pushes: ['specs:agentJobFinished', 'specs:agentChatEvent'],
+    channels: [
+      'workspaces:get',
+      'specs:runAgentJob',
+      'specs:cancelAgentJob',
+      'specs:agentChatSend',
+      'specs:agentChatCancel',
+      'specs:runTestExecution',
+      'specs:cancelTestExecution',
+      'specs:testExecutionEvidence',
+      'specs:releaseTestExecutionEvidence',
+      'specs:closeTestRun',
+    ],
+    pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
   },
   /**
    * The hosted code index (SAG-07): platform-api reads the runner's one local workspace id (`workspaces:get`), each

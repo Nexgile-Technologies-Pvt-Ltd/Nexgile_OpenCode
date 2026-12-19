@@ -632,6 +632,20 @@ export const RPC_CHANNELS = {
     AGENT_CHAT_CANCEL: 'specs:agentChatCancel',
     // Push: (workspaceId, SpecAgentChatEvent) to the connection that asked: the turn's text, then done or error
     AGENT_CHAT_EVENT: 'specs:agentChatEvent',
+    // The test agent (TST-4), called only by platform-api's specs-agent service on a project's agent runner:
+    // (workspaceId, SpecTestExecutionRequest) → SpecTestExecutionStart: one execution of a test run in a hidden safe
+    // session kept for the run, in its browser, recorded
+    RUN_TEST_EXECUTION: 'specs:runTestExecution',
+    // (workspaceId, runId) → { stopped }: stop the run's running turn
+    CANCEL_TEST_EXECUTION: 'specs:cancelTestExecution',
+    // Push: (workspaceId, SpecTestExecutionResult) to the connection that asked, when the execution's turn ended
+    TEST_EXECUTION_FINISHED: 'specs:testExecutionFinished',
+    // (workspaceId, SpecTestExecutionEvidenceRead) → SpecTestExecutionEvidenceChunk: a part of an evidence file
+    TEST_EXECUTION_EVIDENCE: 'specs:testExecutionEvidence',
+    // (workspaceId, { runId, executionId }) → { released }: delete an execution's evidence files
+    RELEASE_TEST_EXECUTION_EVIDENCE: 'specs:releaseTestExecutionEvidence',
+    // (workspaceId, runId) → { closed }: end the run's session (its browser, source and files) now
+    CLOSE_TEST_RUN: 'specs:closeTestRun',
   },
   // Steering files (E6-1): .nexgile/steering (workspace) and ~/.nexgile-opencode/steering (global)
   steering: {

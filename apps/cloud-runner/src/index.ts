@@ -1153,6 +1153,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sessionManager,
     platform,
     oauthFlowStore,
+    // TST-4: a test execution opens, records and photographs the session's browser on the same host its tools drive
+    browserPaneManager: browserHost.manager,
     // SAG-03: the Skills Library entry is the runner's own (library-skills.ts), never the desktop's cloud account's
     skillsLibrary: 'host',
     ...(github

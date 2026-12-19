@@ -378,6 +378,8 @@ export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.specs.RUN_AGENT_JOB]: args => folderValue(record(args[1]).workingDirectory),
   // SAG-09: an Ask the agent turn's session reads the project's checkouts
   [RPC_CHANNELS.specs.AGENT_CHAT_SEND]: args => folderValue(record(args[1]).workingDirectory),
+  // TST-4: a test execution's session reads the project's checkouts (its .nexgile/browser.json)
+  [RPC_CHANNELS.specs.RUN_TEST_EXECUTION]: args => folderValue(record(args[1]).workingDirectory),
   // HND-02: a work item's thread works in a project for the repository's checkout (one is made when there is none)
   [RPC_CHANNELS.threads.START_WORK_ITEM_THREAD]: args => folderValue(record(args[1]).folder),
   [RPC_CHANNELS.projects.UPDATE]: args => folderValue(record(args[2]).workingDirectory),
