@@ -86,6 +86,23 @@ to everyone with a role on the project while the organisation's Tests are on.
   **Delete** the case after a confirmation; to keep it with its history, set it to **Deprecated** instead.
 - Text from a case (titles, Markdown, comments, label names) is drawn as text and elements, never as HTML.
 
+**On a spec's requirements page** (and a bugfix spec's `bugfix.md`; `TestCountsInDocument.tsx`,
+`criterion-counts.ts`): each acceptance criterion ends with the number of **Active** cases that check it, such as
+**1 test** or **3 tests**, a link to the Tests list of those cases (`?status=active&criterion=cart:2.3`), or with
+**No test** when none does, so a reviewer sees which criteria nothing checks. Above the document a line says how many
+of its criteria have an Active case ("Tests: 4 of 6 acceptance criteria have an Active test case.").
+
+- A Draft or Deprecated case does not count, nor a deleted one. The counts follow a case's change (made on its page,
+  in bulk, through the API or by the agent) without a reload, through the project's event stream.
+- The criteria are read from the document as it is being written (with the grammar the API reads the stored document
+  with, so `2.3` is the id a case links to): a criterion typed anew shows **No test** within about a second, and a
+  count moves with its criterion while people type.
+- A count is drawn by the page, not written into the document: it is no part of the Markdown, the document's history,
+  a download or what a repository receives. Everyone with a role on the project sees the counts, Viewers included; a
+  person who reads a document shared with them alone (without a project role) does not.
+- While Tests are off for the organisation, or the counts cannot be read, the document shows none and is otherwise
+  unchanged.
+
 ## API
 
 Routes under `/api/v1/orgs/:orgId` (schemas in `packages/platform-client/src/schemas/specs-tests.ts`):
@@ -124,4 +141,5 @@ keeps only test cases). Coding agents and Ask the agent read cases with the MCP 
 
 `specs.tests` ([kill-switches.md](../runbooks/kill-switches.md#specstests)): while it is off for an organisation, the
 Tests tab is hidden, every test case route answers 403 `feature_disabled`, the two MCP tools answer
-`feature_disabled`, search finds no test case and no file can be attached to a case. No case is deleted.
+`feature_disabled`, search finds no test case, no file can be attached to a case and the requirements page shows no
+counts. No case is deleted.

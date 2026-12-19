@@ -392,7 +392,7 @@ address):
 | `/new` | `NewProjectPage.tsx`: name, key (suggested from the name, checked as typed), description, visibility | the view-only role is told to ask an admin |
 | `/:KEY` | `ProjectHomePage.tsx`: the specs with type and phase filters (`data-ready` once every page is in, 500 at most), recent activity; read again on SPC-02's project events and on focus | New spec with `spec.create` |
 | `/:KEY/settings/:tab` | `ProjectSettingsPage.tsx`: `general` (`project.manage`), `members` (everyone; controls with `members.manage`), `repositories` (`repositories.manage`); `/settings` opens the first one the person may see | a tab the person may not see is the not-found page |
-| `/:KEY/s/:specSlug[/:kind]` | `SpecPage.tsx`: the spec's documents read-only until SPC-03's editor; `?thread=` keeps a comment link's thread for SPC-05 | |
+| `/:KEY/s/:specSlug[/:kind]` | `SpecPage.tsx`: the spec's documents read-only until SPC-03's editor; `?thread=` keeps a comment link's thread for SPC-05; on `requirements` and `bugfix`, each acceptance criterion's count of Active test cases (TST-1.3, `tests/TestCountsInDocument.tsx`) | the counts for every project role while `specs.tests` is on |
 | `/:KEY/history` | `versions/ProjectHistoryPage.tsx` (SPC-06): the project's versions by day, filtered by spec, document (`?documentId=`), person, kind and dates; Open shows a version on its document | the server lists only documents the person can read |
 | `/:KEY/items/:itemKey` | WEB-01's placeholder naming SPC-10, once the project resolves | |
 | `/:KEY/tests` | `tests/TestCasesPage.tsx` (TST-1.2): the project's test cases with search, filters and grouping in the address, folding groups, bulk changes and the create dialog (`NewTestCaseDialog.tsx`); the tab shows while `specs.tests` is on | ticks and changes with `tests.write`, Delete with `tests.manage` |
@@ -415,7 +415,7 @@ address):
 - **Organisation switch:** from a Specs page, the switcher goes to the other organisation's Specs home
   (`src/shell/org-switch.ts`).
 - **Tests:** `src/specs/__tests__/` (unit, with `react-dom/server`; `platform-calls.test.ts` on the real platform client
-  against a recorded `fetch`), `src/specs/tests/__tests__/` (the Tests tab), `e2e/specs/specs-projects.e2e.ts` and
+  against a recorded `fetch`), `src/specs/tests/__tests__/` (the Tests tab and the requirements page's counts), `e2e/specs/specs-projects.e2e.ts` and
   `e2e/specs/specs-tests.e2e.ts`. Specs journeys build their data with
   `e2e/specs/support/specs-fixtures.ts`: `specsTeam(browser, members)` (a fresh organisation with seeded people, each in
   a browser context of their own), `createProject`, `addProjectMember`, `createSpec`, `openSpec` and `specsPaths`.

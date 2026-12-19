@@ -125,6 +125,15 @@ export function placeFindings(findings: readonly SpecCheckFinding[], input: Plac
   })
 }
 
+/**
+ * The textblock that each 1-based Markdown line names, by the same rule as a finding without a column: TST-1.3 puts a
+ * criterion's test count at the end of the textblock its first line names. Null where no block holds the line.
+ */
+export function placeLines(lines: readonly number[], input: PlacementInput): Array<{ from: number; to: number } | null> {
+  const probes = lines.map((line) => ({ code: 'LINE', source: 'grammar', severity: 'info', file: 'requirements', line, message: '' }) as SpecCheckFinding)
+  return placeFindings(probes, input).map((placed) => (placed.from === null || placed.to === null ? null : { from: placed.from, to: placed.to }))
+}
+
 /** Document positions of the characters `at` to `at + length` of a textblock's text (inline atoms count one). */
 function textRange(block: Textblock, at: number, length: number): { from: number; to: number } {
   let from = -1

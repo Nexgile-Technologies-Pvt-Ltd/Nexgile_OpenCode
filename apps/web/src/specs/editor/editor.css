@@ -123,6 +123,26 @@
 .spec-editor .spec-duplicate-fix { text-decoration: underline; color: var(--foreground); }
 .spec-editor .spec-duplicate-fix[aria-disabled="true"] { display: none; }
 
+/* TST-1.3: the Active test cases of an acceptance criterion, at the end of its line */
+.spec-editor .spec-criterion-tests {
+  display: inline-block;
+  margin-inline-start: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  user-select: none;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+.spec-editor .spec-criterion-tests[data-test-count="0"] { border-style: dashed; }
+/* the words come from `data-text`, so the document's text on the page stays its own (the name is in aria-label) */
+.spec-editor .spec-criterion-tests [data-text]::after { content: attr(data-text); }
+.spec-editor .spec-criterion-tests a { color: var(--accent-text); text-decoration: none; }
+.spec-editor .spec-criterion-tests a:hover { text-decoration: underline; }
+.spec-editor .spec-criterion-tests a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; border-radius: 999px; }
+
 /* Remote carets (TipTap's CollaborationCaret) */
 .spec-editor .collaboration-carets__caret {
   position: relative;

@@ -59,6 +59,8 @@ import { SidePanel } from './SidePanel'
 import { isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
+import { isCriteriaDocument } from '../tests/criterion-counts'
+import { TestCountsInDocument } from '../tests/TestCountsInDocument'
 import { useCollabDocument } from './useCollabDocument'
 import { RestoreNotice } from '../versions/RestoreNotice'
 import { setVersionView, useVersionView } from '../versions/store'
@@ -84,6 +86,8 @@ export interface SpecDocumentEditorProps {
   user: { id: string; name: string }
   /** The organisation's slug, for links out of the document (SPC-10's work item chips); without it they are not shown. */
   orgSlug?: string
+  /** The project's key, for TST-1.3's test counts on the criteria (links to the Tests list); without it they are not shown. */
+  projectKey?: string
   /**
    * The server changed what this person may do here (a role change, access lost or given): the page reads the
    * project's `allowed` again, so the modes follow the new role and not only the socket's read-only.
@@ -97,7 +101,7 @@ export interface SpecDocumentEditorProps {
 const SELECTION_TEXT_MAX = 20_000
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, onRightsChanged, shared = false, agentLabel } = props
+  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const flagOn = useFlag('specs.coediting', orgId)
@@ -268,6 +272,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         <div className={view.kind === 'live' ? 'contents' : 'hidden'} data-live-editor-area="">
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
         {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
+        {orgSlug && projectKey && !shared && isCriteriaDocument(documentInfo.kind) && specId && (
+          <TestCountsInDocument orgId={orgId} projectId={projectId} specId={specId} kind={documentInfo.kind} editor={editor} orgSlug={orgSlug} projectKey={projectKey} />
+        )}
         {collab.provider && collab.doc ? (
           <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />}>
           <LiveEditor

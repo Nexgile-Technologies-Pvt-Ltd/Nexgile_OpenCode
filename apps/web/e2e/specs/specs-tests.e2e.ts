@@ -15,15 +15,21 @@
  *   change made meanwhile answers 409, the page keeps the person's change and "Reload and apply my change again" saves
  *   it over the other; a case deleted meanwhile turns the page into not found. With `specs.tests` off for the
  *   organisation the tab is gone and the list says Tests are off; on again, it is back.
+ * - TST-1.3, the requirements page: each acceptance criterion shows how many Active cases check it, "No test" where
+ *   none does; a Draft, a Deprecated and a deleted case do not count. The counts follow a case's changes without a
+ *   reload, stay with their criterion while the document is typed in, are no part of the stored document, and open
+ *   the list of the criterion's Active cases (Back returns). A Viewer sees them; axe finds nothing serious; with
+ *   `specs.tests` off they are gone.
  */
 import type { Page } from '@playwright/test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
+import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
-import { editorSpec, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, editorSpec, openDocument, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -47,7 +53,7 @@ const caseUrl = (team: SpecsTeam, key: string, n: number) => `${specsPaths.proje
 const row = (page: Page, key: string) => page.locator(`[data-case-row="${key}"]`)
 const rows = (page: Page) => page.locator('[data-case-row]')
 
-async function newCase(team: SpecsTeam, target: EditorSpec, body: { title: string; status?: 'draft' | 'active' | 'deprecated'; labels?: string[] }): Promise<TestCase> {
+async function newCase(team: SpecsTeam, target: EditorSpec, body: { title: string; status?: 'draft' | 'active' | 'deprecated'; labels?: string[]; criteria?: string[] }): Promise<TestCase> {
   const answer = await clientOf(team).call('specs.testCases.create', {
     params: { orgId: team.orgId, projectId: target.project.id },
     body: { steps: [{ action: 'Open the page', expected: 'It shows' }], ...body },
@@ -387,4 +393,117 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
   }, { timeout: 30_000, message: 'the list is back' }).toBe(1)
   await expect(row(page, 'TC-1')).toBeVisible()
   await expect(page.locator('[data-project-tab="tests"]')).toBeVisible()
+})
+
+const COUNTED = `# Requirements: ${SPEC_NAME}
+
+## Requirement 1: Switch the theme
+
+**User Story:** As a reader, I want a dark theme, so that the page is easy on my eyes at night.
+
+### Acceptance Criteria
+
+1. WHEN the reader presses the toggle THE SYSTEM SHALL switch to the dark theme
+2. THE SYSTEM SHALL remember the choice for 30 days
+
+## Requirement 2: Follow the system
+
+### Acceptance Criteria
+
+1. WHEN the system theme changes THE SYSTEM SHALL follow it
+2. THE SYSTEM SHALL remember the choice for 30 days
+3. WHEN the reader chose a theme THE SYSTEM SHALL keep it over the system's
+`
+
+test('the requirements page: a count of Active cases on each criterion, "No test" where none; Draft, Deprecated and deleted cases do not count; live, kept off the document, linked to the list; a Viewer sees them; the kill switch hides them', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: VIEWER, orgRole: 'viewer' },
+  ])
+  const target = await editorSpec(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' }, 'CR')
+  await seedDocument(team, target.documents.requirements!, COUNTED)
+  const ref = (id: string) => `${target.spec.slug}:${id}`
+  const draft = await newCase(team, target, { title: 'Keep the reader\'s theme', criteria: [ref('2.3')] })
+  const editor = team.people[EDITOR]!.page
+  const count = (page: Page, id: string) => page.locator(`[data-criterion-tests="${id}"]`)
+  const words = async (page: Page, id: string) => (await count(page, id).locator('[data-text]').getAttribute('data-text')) ?? ''
+  const shown = async (page: Page) => Object.fromEntries(await Promise.all(['1.1', '1.2', '2.1', '2.2', '2.3'].map(async (id) => [id, await words(page, id)] as const)))
+  const none = en('specs.tests.counts.none')
+
+  // a Draft case counts for nothing: every criterion says "No test"
+  await openDocument(editor, team, target, 'requirements')
+  await expect(editor.locator('[data-criterion-tests]')).toHaveCount(5, { timeout: 15_000 })
+  expect(await shown(editor)).toEqual({ '1.1': none, '1.2': none, '2.1': none, '2.2': none, '2.3': none })
+  await expect(editor.locator('[data-criteria-tests-summary]')).toHaveText(en('specs.tests.counts.summary_other', { count: 5, covered: 0 }))
+  await expect(count(editor, '2.3').getByRole('img', { name: en('specs.tests.counts.noneLabel', { id: '2.3' }) })).toBeVisible()
+  // each count sits on its criterion's own line
+  await expect(editor.locator('li', { has: count(editor, '2.3') })).toContainText('keep it over the system')
+
+  // made Active elsewhere: "1 test" without a reload (the project's events)
+  await clientOf(team).call('specs.testCases.update', { params: { orgId: team.orgId, caseId: draft.id }, body: { version: draft.version, status: 'active' } })
+  await expect.poll(() => words(editor, '2.3'), { timeout: 15_000 }).toBe('1 test')
+  await expect(count(editor, '2.3')).toHaveAttribute('data-test-count', '1')
+  await expect(count(editor, '2.3').getByRole('link', { name: en('specs.tests.counts.label_one', { count: 1, id: '2.3' }) })).toBeVisible()
+  await expect(editor.locator('[data-criteria-tests-summary]')).toHaveText(en('specs.tests.counts.summary_other', { count: 5, covered: 1 }))
+
+  // a second Active case on 2.3 (and 1.1); a Deprecated one on 1.2 does not count; nor does a Draft
+  const second = await newCase(team, target, { title: 'Follow the system theme', status: 'active', criteria: [ref('2.3'), ref('1.1')] })
+  await newCase(team, target, { title: 'Old toggle', status: 'deprecated', criteria: [ref('1.2')] })
+  await newCase(team, target, { title: 'Not ready', criteria: [ref('2.1')] })
+  await expect.poll(() => shown(editor), { timeout: 15_000 }).toEqual({ '1.1': '1 test', '1.2': none, '2.1': none, '2.2': none, '2.3': '2 tests' })
+
+  // typing above a criterion carries its count along; a criterion typed anew gets its own "No test"; neither is stored
+  await caretAtEndOf(editor, 'keep it over the system\'s')
+  await editor.keyboard.press('Enter')
+  await editor.keyboard.type('THE SYSTEM SHALL say which theme is on')
+  await expect(count(editor, '2.4')).toHaveAttribute('data-test-count', '0', { timeout: 10_000 })
+  await caretAtEndOf(editor, 'Follow the system')
+  await editor.keyboard.type(' theme')
+  await expect(editor.locator('li', { has: count(editor, '2.3') })).toContainText('keep it over the system')
+  expect(await words(editor, '2.3')).toBe('2 tests')
+  const stored = await untilStored(team, target.documents.requirements!, (md) => md.includes('say which theme is on') && md.includes('Follow the system theme'), 'the typed criterion')
+  expect(stored).not.toContain(none)
+  expect(stored).not.toContain('2 tests')
+  // the page's text is the document's own (the words are drawn by the style sheet)
+  expect(await editor.locator('[data-spec-editor-content]').textContent()).not.toContain(none)
+
+  // the link: the list of the criterion's Active cases; Back returns to the document
+  await count(editor, '2.3').getByRole('link').click()
+  await expect(editor).toHaveURL(new RegExp(`/specs/${target.project.key}/tests\\?status=active&criterion=${encodeURIComponent(ref('2.3'))}$`))
+  await expect(rows(editor)).toHaveCount(2)
+  await expect(row(editor, 'TC-1')).toBeVisible()
+  await expect(row(editor, 'TC-2')).toBeVisible()
+  await expect(editor.locator('[data-filter-chip="criterion"]')).toBeVisible()
+  await editor.goBack()
+  await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => words(editor, '2.3'), { timeout: 15_000 }).toBe('2 tests')
+
+  // a deleted case no longer counts
+  await clientOf(team).call('specs.testCases.delete', { params: { orgId: team.orgId, caseId: second.id } })
+  await expect.poll(() => shown(editor), { timeout: 15_000 }).toEqual({ '1.1': none, '1.2': none, '2.1': none, '2.2': none, '2.3': '1 test' })
+  await expectNoSeriousViolations(editor)
+
+  // a Viewer reads the same counts on a document they cannot change
+  const viewer = team.people[VIEWER]!.page
+  await openDocument(viewer, team, target, 'requirements')
+  await expect.poll(() => shown(viewer), { timeout: 15_000 }).toEqual({ '1.1': none, '1.2': none, '2.1': none, '2.2': none, '2.3': '1 test' })
+  await expect(viewer.locator('[data-criterion-tests]')).toHaveCount(6)
+  await expectNoSeriousViolations(viewer)
+
+  // the kill switch, for this organisation only: the counts go (the page answers the routes' 403 by showing none)
+  team.people[EDITOR]!.consoleGuard.allow(/\/test-criteria\?specId=/)
+  await setFlag('specs.tests', '--deny-org', team.orgSlug)
+  try {
+    await expect.poll(async () => {
+      await editor.reload()
+      await editor.locator('[data-editor-ready="true"]').waitFor({ timeout: 30_000 })
+      // the counts come within a second or two of the document, or not at all
+      return await editor.locator('[data-criterion-tests]').first().waitFor({ timeout: 4_000 }).then(() => 'shown', () => 'none')
+    }, { timeout: 60_000, message: 'the counts are gone' }).toBe('none')
+    await holds(() => editor.locator('[data-criterion-tests]').count(), 0, 2_000, 'the counts while Tests are off')
+    await expect(editor.locator('[data-criteria-tests-summary]')).toHaveCount(0)
+    await expect(editor.locator('[data-spec-editor-content]')).toContainText('keep it over the system')
+  } finally {
+    await setFlag('specs.tests', '--remove-deny-org', team.orgSlug)
+  }
 })
