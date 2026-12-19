@@ -598,6 +598,12 @@ The base tables:
   folder a file is in, with a foreign key added `not valid` and then validated (`on delete set null (folder_id)`) and
   an index. Depth (5), the count of a place (500) and cycles are checked by platform-api under the organisation's
   knowledge lock. Expand only.
+- `0138_test_bug_cases.sql` (TST-7) adds `test_bug_cases` on the tenant convention: the test cases that guard
+  against a bug coming back ([docs/specs/tests.md](../specs/tests.md#regression-tests-from-bugs)), one row per bug
+  and case, `origin` `created` (**Create regression test** on the bug's page) or `agent` (an Ask the agent proposal
+  that named the bug, applied), with `linked_by` (set to null when the person is deleted) and `linked_at`. It goes
+  with the bug, the case and the project; a soft-deleted bug or case keeps its row. An index on `(org_id, case_id)`
+  lists the bugs a case guards. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

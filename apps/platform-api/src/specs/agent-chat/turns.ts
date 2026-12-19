@@ -287,7 +287,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const question = all.find((m) => m.id === turn.questionId)
       if (!question) return { kind: 'gone', detail: 'question_gone' }
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
-      const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }) }
+      const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
       const asked = question.context === undefined ? chat.context : question.context
       const loaded = asked ? await promptContextOf(tx, reader, asked) : null
       const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null) : { context: null, others: [] }

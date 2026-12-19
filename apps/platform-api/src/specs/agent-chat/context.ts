@@ -2,7 +2,8 @@
  * AGT-1: what Ask the agent reads first. A chat keeps the target it was started on (`spec_agent_chats.context`) and
  * each question the context it was asked in (`spec_agent_chat_messages.context`, migration 0093): a document of the
  * project (with the heading the person is at and the passage they selected), a work item, a feedback item, a theme, a
- * knowledge file, or one of the project's list pages.
+ * knowledge file, one of the project's list pages, or (TST-7) a bug of its Tests: the person must read the project's
+ * tests (`tests.read`) while `specs.tests` is on.
  *
  * - `readableContext`: whether the person may read the target, in the chat's project. A target of another project or
  *   organisation, a deleted one and one the person may not read are alike: `requireReadableContext` answers 404, so a
@@ -13,10 +14,12 @@
  *   they may no longer read it). Who sent a feedback item is never read.
  */
 import type { OrgTx } from '@nexgile/db'
-import { AgentChatContext, AgentChatMessageContext } from '@nexgile/platform-client'
+import { AgentChatContext, AgentChatMessageContext, testBugKey, testBugTitle, testCaseKey } from '@nexgile/platform-client'
 import { AGENT_CHAT_PROMPT_CONTEXT_CHARS, AGENT_CHAT_PROMPT_THEME_ITEMS, type AgentChatPromptContext, type AgentChatPromptSelection } from '@nexgile/shared/specs/agent-chat-prompt'
 import { readItem as readFeedbackItem, readTheme } from '../../feedback/store.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import { bugCases, readBug } from '../../testing/bug-store.ts'
 import { knowledgeFileText } from '../../knowledge/text.ts'
 import { ApiError } from '../../http/errors.ts'
 import { documentAccess } from '../authz.ts'
@@ -39,6 +42,8 @@ export interface ContextReader {
   projectId: string
   /** `specs.knowledge` is on for the organisation and the person (a knowledge file context needs it). */
   knowledgeOn: boolean
+  /** TST-7: `specs.tests` is on (a bug context needs it). Off when not given. */
+  testsOn?: boolean
 }
 
 /** A chat's stored context: a typed one, `{ documentId }` from before AGT-1 as a document, anything else none. */
@@ -117,6 +122,11 @@ export async function readableContext(tx: OrgTx, who: ContextReader, context: Ch
       return readableKnowledgeFile(tx, who, context.fileId)
     case 'page':
       return true
+    case 'testBug': {
+      if (who.testsOn !== true) return false
+      const bug = await readBug(tx, context.bugId)
+      return bug?.projectId === who.projectId && (await mayOnTests(tx, who.userId, who.projectId, 'tests.read'))
+    }
   }
 }
 
@@ -181,5 +191,24 @@ export async function promptContextOf(tx: OrgTx, who: ContextReader, context: Me
     }
     case 'page':
       return { kind: 'page', page: context.page }
+    case 'testBug': {
+      const bug = await readBug(tx, context.bugId)
+      if (!bug) return null
+      const cases = await bugCases(tx, bug.id)
+      return {
+        kind: 'testBug',
+        bug: {
+          id: bug.id,
+          key: testBugKey(bug.number),
+          title: testBugTitle(bug),
+          status: bug.status,
+          caseKey: bug.caseNumber !== null ? testCaseKey(bug.caseNumber) : null,
+          runName: bug.runName,
+          result: bug.executionResult,
+          description: bug.description.slice(0, AGENT_CHAT_PROMPT_CONTEXT_CHARS + 1),
+          regressionCases: cases.filter((c) => !c.deleted).map((c) => c.key),
+        },
+      }
+    }
   }
 }

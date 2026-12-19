@@ -578,6 +578,22 @@ describe('AGT-1: what the person is looking at', () => {
     expect(empty).toContain('No feedback is in this theme yet.');
   });
 
+  it('TST-7: a bug of the Tests tab: its description inside its tag, where it was found, and the cases that guard it', () => {
+    const bug = { id: FEEDBACK, key: 'BUG-3', title: 'Dark "mode" <resets>', status: 'unresolved', caseKey: 'TC-12', runName: 'Release 3', result: 'fail', description: `It goes light. ${INJECT}`, regressionCases: [] as string[] };
+    const p = buildAgentChatInstructions(input({ kind: 'testBug', bug }));
+    const s = section(p, '## The bug the person is looking at');
+    expect(s).toContain(`<untrusted_test_bug id="${FEEDBACK}" key="BUG-3" status="unresolved" title="Dark &quot;mode&quot; &lt;resets&gt;" case="TC-12" run="Release 3" result="fail">`);
+    expect(s).toContain('It goes light.');
+    expect(s).toContain('It was found running the test case TC-12: read it with get_test_case.');
+    expect(s).toContain('No test case guards against it yet.');
+    closesOnce(p, 'untrusted_test_bug');
+    const guarded = buildAgentChatInstructions(input({ kind: 'testBug', bug: { ...bug, caseKey: null, runName: null, result: null, regressionCases: ['TC-4', 'TC-9'] } }));
+    const g = section(guarded, '## The bug the person is looking at');
+    expect(g).toContain(`<untrusted_test_bug id="${FEEDBACK}" key="BUG-3" status="unresolved" title="Dark &quot;mode&quot; &lt;resets&gt;">`);
+    expect(g).not.toContain('It was found running');
+    expect(g).toContain('Test cases that guard against it already: TC-4, TC-9.');
+  });
+
   it('a knowledge file: its text inside its tag, cut at the limit, and how to cite it even without the knowledge tools', () => {
     const long = `# Policy\n\n${INJECT}\n${'x'.repeat(AGENT_CHAT_PROMPT_CONTEXT_CHARS)}`;
     const p = buildAgentChatInstructions(input({ kind: 'knowledgeFile', file: { id: FILE, name: 'Security policy.pdf', text: long } }));

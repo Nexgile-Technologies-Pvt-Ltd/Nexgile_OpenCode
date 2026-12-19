@@ -547,6 +547,8 @@ export const FLAGS = [
         'specs.testBugs.comments',
         'specs.testBugs.comment',
         'specs.testBugs.attachments',
+        // TST-7: Create regression test
+        'specs.testBugs.regressionCase',
       ],
     },
     enforcedIn: 'mcp/tools/list-test-cases.ts, get-test-case.ts and file-bug.ts (feature_disabled), specs/attachments.ts (an upload to a test case, an execution or a bug answers 403 feature_disabled), testing/bugs.ts (the resolution job skips while off) and the web app (the Tests tab)',

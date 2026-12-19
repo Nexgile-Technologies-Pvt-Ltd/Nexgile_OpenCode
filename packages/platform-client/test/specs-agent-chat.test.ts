@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import {
+  AGENT_CHAT_CONTEXT_KINDS,
   AGENT_CHAT_DECIDE_CODES,
   AGENT_CHAT_ERROR_CODES,
   AGENT_CHAT_LIMITS,
@@ -550,5 +551,37 @@ describe('AGT-7: the model of a chat', () => {
     const route = SPECS_AGENT_CHAT_ROUTES['specs.agentModels.list']
     expect(route.params.safeParse({ orgId: ID, projectId: ID }).success).toBe(true)
     expect(route.params.safeParse({ orgId: ID, projectId: 'p' }).success).toBe(false)
+  })
+})
+
+describe('TST-7: a chat on a bug, and a proposal that updates a case or names the bug', () => {
+  const one = { title: 'Dark mode stays fixed', steps: [{ action: 'Reload', expected: 'It stays dark' }], criteria: [] }
+  const base = { id: 'p1', kind: 'test_cases', summary: 'Covers BUG-4', specId: null, specTitle: null, cases: [one], applied: null }
+
+  test("a bug of the project's Tests is a context of its own", () => {
+    expect(AGENT_CHAT_CONTEXT_KINDS).toContain('testBug')
+    expect(CreateAgentChatBody.safeParse({ context: { kind: 'testBug', bugId: ID } }).success).toBe(true)
+    expect(CreateAgentChatBody.safeParse({ context: { kind: 'testBug', bugId: 'BUG-4' } }).success).toBe(false)
+    expect(CreateAgentChatBody.safeParse({ context: { kind: 'testBug', bugId: ID, caseId: ID } }).success).toBe(false)
+  })
+
+  test('update names the case as it was when proposed; bug names the bug; both are optional and strict', () => {
+    expect(AgentChatProposal.safeParse(base).success).toBe(true)
+    const update = { caseId: ID, number: 7, version: 3, title: 'Dark mode 🌙' }
+    const bug = { id: ID, number: 4 }
+    expect(AgentChatProposal.parse({ ...base, update, bug })).toMatchObject({ update, bug })
+    expect(AgentChatProposal.safeParse({ ...base, update: { ...update, version: 0 } }).success).toBe(false)
+    expect(AgentChatProposal.safeParse({ ...base, update: { ...update, extra: 1 } }).success).toBe(false)
+    expect(AgentChatProposal.safeParse({ ...base, bug: { id: 'BUG-4', number: 4 } }).success).toBe(false)
+    expect(AgentChatProposal.safeParse({ ...base, bug: { id: ID, number: 0 } }).success).toBe(false)
+  })
+
+  test("propose_test_cases takes update and bug by key or id, and refuses other keys", () => {
+    const input = SPECS_MCP_TOOLS.propose_test_cases.input
+    const args = { cases: [{ title: 'x', steps: [{ action: 'a', expected: 'b' }], criteria: [] }], summary: 'One case' }
+    for (const extra of [{}, { update: 'TC-7' }, { update: 'tc-7' }, { update: ID }, { bug: 'BUG-4' }, { bug: ID }, { update: 'TC-7', bug: 'BUG-4' }]) {
+      expect(input.safeParse({ ...args, ...extra }).success).toBe(true)
+    }
+    for (const extra of [{ update: 'BUG-4' }, { update: 'TC-0' }, { bug: 'TC-4' }, { bug: 'BUG-' }]) expect(input.safeParse({ ...args, ...extra }).success).toBe(false)
   })
 })

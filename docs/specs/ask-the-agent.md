@@ -112,7 +112,7 @@ the question box's **Model**, beside **Ask**:
   minutes and is revoked when the answer ends. The token reads (`specs:read`) and, while the agent may suggest and
   comment (below), writes suggestions and comments for this answer only (`specs:write`).
 - **What you are looking at comes first.** A chat is started on something of the project (AGT-1): a document (with the
-  heading you are at), a work item, a feedback item, a theme, a knowledge file, or one of the project's lists (specs,
+  heading you are at), a work item, a feedback item, a theme, a knowledge file, a bug, or one of the project's lists (specs,
   work items, feedback, and so on). Each question can carry its own, since you move between pages during a chat, and a
   question asked about a passage you selected in a document carries that passage. The agent reads it first, before the
   rest of the project:
@@ -124,6 +124,7 @@ the question box's **Model**, beside **Ask**:
   | A feedback item | its number, status, title, theme and text; never who sent it |
   | A theme | its title, status and description, and the titles of its newest 20 feedback items with their count |
   | A knowledge file | its text (as much as fits), while knowledge files are on for you |
+  | A bug of the Tests tab | its key, status and title, its description, the run and case it was found in, and the cases that guard against it already (TST-7), while Tests are on and you may read them |
   | A list page | only which page it is; the agent reads what the page lists with its tools when the question needs it |
 
   The platform checks that you may read it, when you ask and again when the agent starts answering: something of

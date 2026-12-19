@@ -163,6 +163,8 @@ export function contextSkillCategories(context: AgentChatMessageContext | null |
       return ['feedback']
     case 'knowledgeFile':
       return ['knowledge']
+    case 'testBug':
+      return ['tests']
     case 'document':
       return []
     case 'page':

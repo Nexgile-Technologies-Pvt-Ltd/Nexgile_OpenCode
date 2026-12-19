@@ -2399,6 +2399,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testBugs.delete': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.testBugs.linkWorkItem': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId }, body: { create: true } })),
   'specs.testBugs.unlinkWorkItem': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId, workItemId: b.workItemId } })),
+  'specs.testBugs.regressionCase': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.testBugs.history': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.testBugs.comments': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.testBugs.comment': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId }, body: { body: 'Written by B' } })),

@@ -104,6 +104,8 @@ describe('suggestions per page', () => {
     expect(contextSkillCategories({ kind: 'feedbackItem', itemId: ID(9) })).toEqual(['feedback'])
     expect(contextSkillCategories({ kind: 'theme', themeId: ID(9) })).toEqual(['feedback'])
     expect(contextSkillCategories({ kind: 'knowledgeFile', fileId: ID(9) })).toEqual(['knowledge'])
+    // TST-7: a bug's page suggests the test skills (Draft test cases finds the covering case)
+    expect(contextSkillCategories({ kind: 'testBug', bugId: ID(9) })).toEqual(['tests'])
     expect(contextSkillCategories({ kind: 'page', page: 'items' })).toEqual(['work_items'])
     expect(contextSkillCategories({ kind: 'page', page: 'specs' })).toEqual(['requirements', 'design'])
     expect(contextSkillCategories({ kind: 'page', page: 'design' })).toEqual(['design'])

@@ -36,7 +36,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
@@ -370,7 +370,9 @@ function ProposalCard({
       {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
       {proposal.kind === 'test_cases' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
-          {t(testsWrite === false ? 'specs.agent.chat.proposal.testCasesNotAllowed' : 'specs.agent.chat.proposal.testCasesNote')}
+          {proposal.update
+            ? t(testsWrite === false ? 'specs.agent.chat.proposal.testCaseUpdateNotAllowed' : 'specs.agent.chat.proposal.testCaseUpdateNote', { key: testCaseKey(proposal.update.number) })
+            : t(testsWrite === false ? 'specs.agent.chat.proposal.testCasesNotAllowed' : 'specs.agent.chat.proposal.testCasesNote')}
         </p>
       )}
       {proposal.kind === 'document' && proposal.markdown.trim() !== '' && !applied && (

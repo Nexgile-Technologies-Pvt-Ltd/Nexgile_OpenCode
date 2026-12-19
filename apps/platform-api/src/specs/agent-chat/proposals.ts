@@ -18,7 +18,7 @@
  *   every folder), with `knowledge.manage` and while `specs.knowledge_folders` is on. `move` and `delete` need `confirm: true` (service.ts, 409 `confirmation_required`). TST-2's `test_cases` makes Draft test cases (`createProposedTestCases`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { ApiError } from '../../http/errors.ts'
 import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
@@ -32,8 +32,10 @@ import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
-import { createTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
-import { criteriaTextOf } from '../../testing/store.ts'
+import { readBug } from '../../testing/bug-store.ts'
+import { linkBugCase } from '../../testing/regression.ts'
+import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
+import { criteriaTextOf, readCase } from '../../testing/store.ts'
 import { findItem, keyOf } from '../work-items/records.ts'
 import { deleteWorkItem, updateWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { readMessage } from './store.ts'
@@ -343,8 +345,25 @@ async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsC
  * person as creator, linked to their criteria of the proposal's spec by its slug now. 404 when the spec is gone; 422
  * `invalid_test_case` (rule `not_a_criterion`) when one of the criteria is no longer in it; TST-1's own refusals as they
  * are (422 `limit_reached` past 5,000 cases a project). All or none: the caller's transaction.
+ *
+ * TST-7: with `update`, the one case changes the existing case instead (`updateTestCase`: a new version with the
+ * actor's source, its history keeping the old one; 404 when the case is gone, 409 `version_conflict` when it changed
+ * since the agent read it) and nothing is created: its title and steps, its description and preconditions when given,
+ * and its criteria added to the case's own. With `bug`, every case is then linked to that bug (404 when it is gone; 422
+ * `limit_reached` past 50 cases a bug).
  */
 export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
+  const bug = proposal.bug ? await readBug(tx, proposal.bug.id, { forUpdate: true }) : null
+  if (proposal.bug && (!bug || bug.projectId !== projectId)) throw new ApiError('not_found', 'The bug this proposal names is gone.')
+  const made = await proposedCases(tx, env, actor, projectId, proposal)
+  if (bug) {
+    const at = new Date(env.now())
+    for (const c of made) await linkBugCase(tx, bug, c.id, 'agent', actor, at)
+  }
+  return made
+}
+
+async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
   let slug: string | null = null
   if (proposal.specId) {
     const spec = await getSpecRow(tx, proposal.specId)
@@ -362,6 +381,26 @@ export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: T
     }
   }
   const specSlug = slug
+  if (proposal.update) {
+    const [c] = proposal.cases
+    if (!c) throw new ApiError('invalid_test_case', 'The proposal names no case.')
+    const row = await readCase(tx, proposal.update.caseId)
+    if (!row || row.projectId !== projectId) throw new ApiError('not_found', 'The test case this proposal names is gone.')
+    const own = (await linksNow(tx, row.id)).criteria
+    const added = specSlug ? c.criteria.map((id) => criterionRef(specSlug, id)).filter((ref) => !own.includes(ref)) : []
+    if (own.length + added.length > TEST_LIMITS.criteriaPerCase) {
+      throw new ApiError('invalid_test_case', `A test case checks at most ${TEST_LIMITS.criteriaPerCase} criteria: nothing was changed.`, { details: { field: 'cases.0.criteria', rule: 'max_items', max: TEST_LIMITS.criteriaPerCase } })
+    }
+    const { row: changed } = await updateTestCase(tx, env, actor, row.id, {
+      version: proposal.update.version,
+      title: c.title,
+      ...(c.description !== undefined ? { description: c.description } : {}),
+      ...(c.preconditions !== undefined ? { preconditions: c.preconditions } : {}),
+      steps: c.steps,
+      ...(added.length > 0 ? { criteria: [...own, ...added] } : {}),
+    })
+    return [{ id: changed.id, number: changed.number }]
+  }
   const made: NonNullable<AgentChatApplied['testCases']> = []
   for (const c of proposal.cases) {
     const row = await createTestCase(tx, env, actor, projectId, {

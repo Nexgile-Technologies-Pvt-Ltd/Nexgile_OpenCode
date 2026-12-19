@@ -490,10 +490,27 @@ export interface AgentChatPromptKnowledgeFile {
   text: string | null;
 }
 
+/** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
+export interface AgentChatPromptTestBug {
+  id: string;
+  /** `BUG-3`. */
+  key: string;
+  title: string;
+  status: string;
+  /** The test case it was found in (`TC-4`), the run and the result, when it was filed from an execution. */
+  caseKey: string | null;
+  runName: string | null;
+  result: string | null;
+  /** What went wrong, in the reporter's words. */
+  description: string;
+  /** The cases that guard against it already (`TC-9`). */
+  regressionCases: readonly string[];
+}
+
 /**
  * AGT-1: what the person is looking at, first in the prompt inside its `<untrusted_…>` tag: a document (with the
- * heading they are at and the passage they selected), a work item, a feedback item, a theme, a knowledge file, or a
- * list page of the project (its name only).
+ * heading they are at and the passage they selected), a work item, a feedback item, a theme, a knowledge file, a
+ * list page of the project (its name only), or (TST-7) a bug of its Tests.
  */
 export type AgentChatPromptContext =
   | { kind: 'document'; document: AgentChatPromptDocument; headingId?: string | null; selection?: AgentChatPromptSelection | null }
@@ -501,7 +518,8 @@ export type AgentChatPromptContext =
   | { kind: 'feedbackItem'; item: AgentChatPromptFeedbackItem }
   | { kind: 'theme'; theme: AgentChatPromptTheme }
   | { kind: 'knowledgeFile'; file: AgentChatPromptKnowledgeFile }
-  | { kind: 'page'; page: AgentChatPromptPage };
+  | { kind: 'page'; page: AgentChatPromptPage }
+  | { kind: 'testBug'; bug: AgentChatPromptTestBug };
 
 /** The project's list pages a context names (`AGENT_CHAT_CONTEXT_PAGES` of the API), and how the prompt calls them. */
 export const AGENT_CHAT_PROMPT_PAGES = {
@@ -995,6 +1013,14 @@ function themeBody(t: AgentChatPromptTheme): string {
   ].join('\n');
 }
 
+function testBugAttrs(b: AgentChatPromptTestBug): string[] {
+  const attrs = [`id="${untrustedAttr(b.id)}"`, `key="${untrustedAttr(b.key)}"`, `status="${untrustedAttr(b.status)}"`, `title="${untrustedAttr(oneLine(b.title))}"`];
+  if (b.caseKey) attrs.push(`case="${untrustedAttr(b.caseKey)}"`);
+  if (b.runName) attrs.push(`run="${untrustedAttr(oneLine(b.runName))}"`);
+  if (b.result) attrs.push(`result="${untrustedAttr(b.result)}"`);
+  return attrs;
+}
+
 function knowledgeFileAttrs(k: AgentChatPromptKnowledgeFile): string[] {
   return [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`];
 }
@@ -1060,6 +1086,13 @@ export function agentChatContextLines(context: AgentChatPromptContext, opts: { d
     }
     case 'page':
       return ['## Where the person is', '', `The person is on the project's ${AGENT_CHAT_PROMPT_PAGES[context.page] ?? 'pages'} page. Read what it lists with your tools when the question needs it.`, ''];
+    case 'testBug': {
+      const b = context.bug;
+      const lines = ['## The bug the person is looking at', '', `<untrusted_test_bug ${testBugAttrs(b).join(' ')}>`, escapeUntrustedData(within(b.description, max)), '</untrusted_test_bug>', ''];
+      if (b.caseKey) lines.push(`It was found running the test case ${b.caseKey}: read it with get_test_case.`);
+      lines.push(b.regressionCases.length > 0 ? `Test cases that guard against it already: ${b.regressionCases.join(', ')}.` : 'No test case guards against it yet.', '');
+      return lines;
+    }
   }
 }
 

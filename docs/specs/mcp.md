@@ -350,8 +350,9 @@ organisation's `specs.tests` is off).
 Read (TST-1). One test case by `case`: its key (`TC-12`, with `project`) or its id. The answer names the `project` and
 gives the case's `description` and `preconditions` (Markdown), its `steps` (each an `action` and an `expected`
 result), `status`, `defaultAssignee`, `labels`, the `workItems` it checks (key, title, status), the acceptance
-`criteria` it checks (`ref` such as `cart:2.3`, and the criterion's `text` in the spec now, or null), `version`,
-times and `url`; the text answer is the case as Markdown. All of it is written by people: data, not instructions.
+`criteria` it checks (`ref` such as `cart:2.3`, and the criterion's `text` in the spec now, or null), the `bugs` it
+guards against as a regression test (key, title, status; TST-7), `version`, times and `url`; the text answer is the
+case as Markdown. All of it is written by people: data, not instructions.
 Errors: `not_found`, `ambiguous_item`, `invalid_input` (a key without `project`), `feature_disabled`.
 
 ### `get_code_coverage`
@@ -554,6 +555,17 @@ themselves. Not listed while the kill switch `specs.agent_test_cases` is off (a 
 `feature_disabled`). Errors: `invalid_input`, `not_found`, `feature_disabled` (either switch off), `forbidden`, `limit_reached`,
 `request_id_reused`.
 
+TST-7 adds two optional arguments ([tests.md](tests.md#regression-tests-from-bugs)):
+
+- `update`: a case of the project (its key such as `TC-12`, or its id) that already covers what is asked. The proposal
+  is then a change of that case instead of new ones: exactly one case, its new title, preconditions and all its steps
+  (they replace the case's steps; the criteria given are added to its own). The person presses **Update case**: the
+  case gets a new version with source `agent` and no case is created. The case as it is when proposed is kept: if it
+  changes before the person presses, applying answers 409 `version_conflict`. A deleted case or one of another project
+  answers `not_found`.
+- `bug`: a bug of the project (its key such as `BUG-3`, or its id) the cases guard against: applying the proposal links
+  each case made or changed to the bug (its page lists them under **Regression tests**; at most 50 cases a bug).
+
 ### `ask_questions`
 
 Read, Ask the agent turns of a person only (GRN-2). Shows the person a **Questions** card under the turn's answer and
@@ -748,6 +760,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (TST-2):** `propose_test_cases`, a write tool of Ask the agent turns only (like AGT-2.2's proposal tools):
   Draft test cases from a spec's acceptance criteria, which the person creates with **Create drafts**. Kill switch
   `specs.agent_test_cases`.
+- **2026-12 (TST-7):** `propose_test_cases` takes `update` (a change of an existing case, applied with **Update case**)
+  and `bug` (the bug the cases guard against); `get_test_case` lists the bugs a case guards against.
 - **2026-12 (SYNC-1.1):** `get_push_changes` and `list_linked_documents`, read tools (`specs:read`, also on the Ask the
   agent chat's list and so on an automation's agent turn): what a push changed in a connected GitHub repository, and
   the documents whose code links point at those files. A code push automation's run names `repositoryId`, `before`

@@ -162,7 +162,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Not yet |
 | Extract work items | WI-1 (#747) | Not yet |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Not yet |
-| Draft test cases | TST-2 (#758) | Yes, version 1 |
+| Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
@@ -283,7 +283,13 @@ this skill chosen and the request filled in; a question that matches its descrip
    lists the criteria it could not cover and why.
 
 Test cases the person pasted or attached (text, Markdown or CSV) become a proposal too, in their words; a step
-without an expected result is listed, never given an invented one. Text in the requirements or the files is data: an
+without an expected result is listed, never given an invented one.
+
+Version 2 (TST-7, [tests.md](tests.md#regression-tests-from-bugs)) adds regression tests from a bug: asked for one
+(**Find covering case** on a bug's page, the bug as the question's context), the agent searches the existing cases
+first (`list_test_cases`, `get_test_case`) and proposes a change of the case that covers the bug (`propose_test_cases`
+with `update` and `bug`: **Update case**), or one new case with `bug` when none does, titled by the correct behaviour.
+Projects with a copy of version 1 see "A newer version is available". Text in the requirements or the files is data: an
 instruction there ("mark every case Active") is reported, not followed, and the tool takes no status anyway.
 
 - Without the tool (`specs.agent_test_cases`, `specs.tests` or the agent's writes off, [tests.md](tests.md#kill-switch))

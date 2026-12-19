@@ -456,13 +456,21 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     /** The spec's title when the agent proposed, for the card (null without a spec). */
     specTitle: z.string().max(300).nullable(),
     cases: z.array(AgentChatProposedTestCase).min(1).max(AGENT_CHAT_LIMITS.testCasesPerProposal),
+    /**
+     * TST-7: an update of a case that covers it already, instead of a new one: the one case of `cases` is its new title,
+     * steps and the fields given (its criteria are added to the case's own). The case as it was when proposed: applying
+     * it once the case changed answers 409 `version_conflict`.
+     */
+    update: z.strictObject({ caseId: Id, number: z.number().int().min(1), version: z.number().int().min(1), title: z.string().max(TEST_LIMITS.titleChars * 4) }).optional(),
+    /** TST-7: the bug the cases guard against: applying links each case to it (the bug's page lists them). */
+    bug: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
     applied: AgentChatApplied.nullable(),
   }),
 ])
 export type AgentChatProposal = z.infer<typeof AgentChatProposal>
 
 /** What the agent reads first (AGT-1): a target of the chat's project the person may read, or a list page's name. */
-export const AGENT_CHAT_CONTEXT_KINDS = ['document', 'workItem', 'feedbackItem', 'theme', 'knowledgeFile', 'page'] as const
+export const AGENT_CHAT_CONTEXT_KINDS = ['document', 'workItem', 'feedbackItem', 'theme', 'knowledgeFile', 'page', 'testBug'] as const
 export type AgentChatContextKind = (typeof AGENT_CHAT_CONTEXT_KINDS)[number]
 
 /** The project's list pages a `page` context names (the project tabs of the web app; the agent gets the name only). */
@@ -484,6 +492,8 @@ const OtherContexts = [
   z.strictObject({ kind: z.literal('theme'), themeId: Id }),
   z.strictObject({ kind: z.literal('knowledgeFile'), fileId: Id }),
   z.strictObject({ kind: z.literal('page'), page: z.enum(AGENT_CHAT_CONTEXT_PAGES) }),
+  /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
+  z.strictObject({ kind: z.literal('testBug'), bugId: Id }),
 ] as const
 
 /** The target a chat was started on: the agent reads it first, unless a question carries its own. */

@@ -2724,6 +2724,7 @@ comments in `test_comments` with target `test_bug`, files as SPC-17 attachments 
 | `GET /test-bugs/:bugId/comments` | `specs.testBugs.comments` | `tests.read` |
 | `POST /test-bugs/:bugId/comments` | `specs.testBugs.comment` (201, `Idempotency-Key`) | `tests.comment` |
 | `GET /test-bugs/:bugId/attachments` | `specs.testBugs.attachments` | `tests.read` |
+| `POST /test-bugs/:bugId/regression-case` | `specs.testBugs.regressionCase` (201, `Idempotency-Key`; answers the case) | `tests.write` |
 
 **Report & file bug** is `fileBug` on `specs.testExecutions.update` (`recordResult`): the result and the bug in one
 transaction, the answer's `filedBug` naming the bug. Limits (`TEST_BUG_LIMITS`): 20,000 live bugs a project
@@ -2737,6 +2738,17 @@ Resolution: `startTestBugs` (main.ts) subscribes `tests.bug-resolution` to the p
 `settleBugsOfItem` resolves each Unresolved or Planned bug whose live linked items (not canceled, not deleted) are all
 Done, with source `automation` and a comment that a retest is needed; a Declined bug is never changed. It skips an
 organisation while `specs.tests` is off for it.
+
+Regression tests (TST-7, [docs/specs/tests.md](../../docs/specs/tests.md#regression-tests-from-bugs)):
+`testing/regression.ts` makes **Create regression test**'s Draft case (`createRegressionCase`: TST-1's `createTestCase`
+with `blankSteps` for a bug without an execution, the execution's copy of the case's steps, the expected behaviour
+`expectedOfBug` reads from the description) and links a bug to a case (`linkBugCase`, table `test_bug_cases`,
+migration `0138_test_bug_cases.sql`, 50 cases a bug: `cases_per_bug`). A bug's answer has `regressionCases`, a case's
+`bugs`. `updateTestCase` refuses to make a case Active while a step lacks its action or expected result (rule
+`step_incomplete`). Ask the agent's `propose_test_cases` takes `update` (a change of one case, applied with
+`updateTestCase` at the version proposed) and `bug` (each case made or changed is linked when the proposal is applied,
+`agent-chat/proposals.ts`); the chat context `testBug` gives the agent the bug first (`agent-chat/context.ts`, while
+`specs.tests` is on and the person has `tests.read`).
 
 The agent files bugs with the MCP tool `file_bug` (`mcp/tools/file-bug.ts`): agent-only (the Ask the agent turn's
 token with `specs:write`), `checkTurnWrite` (the chat's project, the answer streaming, `specs.agent_writes`), the

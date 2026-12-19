@@ -212,7 +212,7 @@ function refused(env: AgentChatEnv, orgId: string, limit: AgentLimit): void {
 
 /** Who reads a chat's context: its owner, in its project. */
 function readerOf(env: AgentChatEnv, orgId: string, userId: string, projectId: string): ContextReader {
-  return { userId, projectId, knowledgeOn: env.flagEnabled('specs.knowledge', { orgId, userId }) }
+  return { userId, projectId, knowledgeOn: env.flagEnabled('specs.knowledge', { orgId, userId }), testsOn: env.flagEnabled('specs.tests', { orgId, userId }) }
 }
 
 /** A create body's context: a typed one, or `{ documentId }` as chats were made before AGT-1. */

@@ -345,6 +345,8 @@ Retention not named in a row is "as long as the organisation, person or workspac
 | `test_bugs` | `assignee_id`, `reporter_id`, `created_by` | Who works on the bug, who filed it and who made the row | personal | instructions | as the bug | job, org, person (set to null) | no |
 | `test_bug_work_items` | `org_id`, `project_id`, `bug_id`, `work_item_id`, `work_item_number`, `origin`, `linked_at` | The work items a bug is planned in (linked, or made from the bug) | customer-content | instructions | as the bug | job, org | no |
 | `test_bug_work_items` | `linked_by` | Who linked the work item | personal | instructions | as the bug | job, org, person (set to null) | no |
+| `test_bug_cases` | `org_id`, `project_id`, `bug_id`, `case_id`, `origin`, `linked_at` | The test cases that guard against a bug coming back (made from the bug, or linked by an applied Ask the agent proposal) | customer-content | instructions | as the bug | job, org | no |
+| `test_bug_cases` | `linked_by` | Who made or linked the regression case | personal | instructions | as the bug | job, org, person (set to null) | no |
 | `test_bug_events` | `id`, `org_id`, `project_id`, `bug_id`, `source`, `field`, `old`, `new`, `at` | The history of a bug: status, assignee, title and description by their length, work items | customer-content | instructions | as the bug | job, org | no |
 | `test_bug_events` | `source_ref` | For a change of source `mcp`, the MCP client's registered name | customer-content | instructions | as the bug | job, org | no |
 | `test_bug_events` | `actor_user_id` | Who made each change (or the person a program acted for); null for the system | personal | instructions | as the bug | job, org, person (set to null) | no |

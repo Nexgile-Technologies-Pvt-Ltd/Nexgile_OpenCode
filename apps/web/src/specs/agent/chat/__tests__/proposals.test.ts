@@ -132,6 +132,22 @@ describe('TST-2.1: a set of Draft test cases', () => {
     // an applied record without its cases (never written so, but read defensively) links nowhere
     expect(createdHref(cases({ applied: { at: AT } }), place)).toBeNull()
   })
+
+  test('TST-7: a change of the case that covers a bug says which case and which bug, with Update case; once applied, Updated and linked', () => {
+    const update = cases({ cases: [{ title: 'A locked account cannot sign in', steps: [step], criteria: [] }], update: { caseId: ID, number: 4, version: 3, title: 'Sign in after a lock' }, bug: { id: ID, number: 7 } })
+    expect(proposalLine(update, en)).toBe('A change of TC-4 "Sign in after a lock" · Guards against BUG-7')
+    expect(applyLabel(update, en)).toBe('Update case')
+    expect(needsConfirm(update)).toBe(false)
+    expect(mayApply(update, true)).toBe(true)
+    expect(mayApply(update, false)).toBe(false)
+    const one = { at: AT, testCases: [{ id: ID, number: 4 }] }
+    expect(appliedLine(update, one, en)).toBe('Updated TC-4. Linked to BUG-7.')
+    expect(createdHref({ ...update, applied: one }, place)).toBe('/o/acme/specs/AGT/tests/cases/4')
+    // new cases for a bug name it too; without one, as before
+    expect(proposalLine(cases({ bug: { id: ID, number: 7 } }), en)).toBe('2 test cases for Sign-in · Guards against BUG-7')
+    expect(appliedLine(cases({ bug: { id: ID, number: 7 } }), { at: AT, testCases: [{ id: ID, number: 12 }] }, en)).toBe('Created Draft test cases TC-12. Linked to BUG-7.')
+    expect(proposalLine(cases({ update: { caseId: ID, number: 4, version: 3, title: 'Sign in after a lock' } }), en)).toBe('A change of TC-4 "Sign in after a lock"')
+  })
 })
 
 describe('the confirmation', () => {

@@ -198,6 +198,7 @@ function testCase(extra: Partial<TestCase> = {}): TestCase {
     source: 'person',
     sourceRef: null,
     createdBy: { id: ID(1), name: 'Olivia Owner' },
+    bugs: [],
     ...extra,
   }
 }
@@ -334,6 +335,31 @@ describe('the words of failed calls', () => {
     expect(testsProblem({ code: 'mention_not_member', status: 422 }).key).toBe('specs.tests.errors.mentionNotMember')
     expect(testsProblem({ code: 'feature_disabled', status: 403 }).key).toBe('specs.tests.errors.disabled')
     expect(testsProblem({ code: 'forbidden', status: 403 })).toMatchObject({ notAllowed: true })
+    // TST-7: a regression case made Active with a blank step; the 51st case of a bug
+    expect(testsProblem({ code: 'invalid_test_case', status: 422, details: { field: 'steps.0.action', rule: 'step_incomplete', caseId: ID(4) } })).toMatchObject({ key: 'specs.tests.errors.stepIncomplete', faults: [{ field: 'steps.0.action' }] })
+    expect(testsProblem({ code: 'limit_reached', status: 422, details: { limit: 'cases_per_bug', max: 50 } })).toMatchObject({ key: 'specs.tests.bugs.errors.casesPerBug', values: { max: 50 } })
+  })
+})
+
+describe('TST-7: the bugs a case guards against', () => {
+  test('none: no section; some: each bug linked with its status, a deleted one struck through, names as text', () => {
+    expect(casePage()).not.toContain('data-case-bugs')
+    const bugs = [
+      { id: ID(90), key: 'BUG-3', title: 'Dark <b>mode</b> resets', status: 'planned' as const, deleted: false },
+      { id: ID(91), key: 'BUG-4', title: 'Gone', status: 'unresolved' as const, deleted: true },
+    ]
+    const html = casePage({ testCase: testCase({ bugs }) })
+    expect(html).toContain('data-case-bugs=""')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/tests/bugs/3"')
+    expect(html).toContain('data-case-bug-status="planned"')
+    expect(html).toContain('data-case-bug-status="deleted"')
+    expect(html).not.toContain('href="/o/acme-dev/specs/NEX/tests/bugs/4"')
+    expect(html).toContain('Dark &lt;b&gt;mode&lt;/b&gt; resets')
+    const text = textOf(html)
+    expect(text).toContain(en('specs.tests.page.guardsAgainst'))
+    expect(text).toContain(en('specs.tests.page.guardsAgainstHint'))
+    // a viewer reads it too
+    expect(casePage({ testCase: testCase({ bugs }), allowed: ['tests.read'] })).toContain('data-case-bug="BUG-3"')
   })
 })
 

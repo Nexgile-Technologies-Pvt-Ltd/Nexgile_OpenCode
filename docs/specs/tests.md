@@ -397,19 +397,69 @@ The Tests tab has a third sub-tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`),
 | `GET /test-bugs/:bugId/history` | `tests.read` | The history, oldest first (`limit`, `cursor`) |
 | `GET /test-bugs/:bugId/comments`, `POST` | `tests.read`; `tests.comment` to post | The discussion |
 | `GET /test-bugs/:bugId/attachments` | `tests.read` | The bug's files (upload and delete through [the attachments routes](attachments.md), target `test_bug`) |
+| `POST /test-bugs/:bugId/regression-case` | `tests.write` | **Create regression test** (201; `Idempotency-Key` supported): a Draft case prefilled from the bug, linked to it; the answer is the case ([Regression tests from bugs](#regression-tests-from-bugs)) |
 | `PATCH /test-executions/:executionId` | as for a result | `fileBug` with a result: **Report & file bug**; the answer's `filedBug` names the bug |
 
 Refusals: 422 `invalid_test_bug` names the field and the rule (`required`, `max_chars`, `control_characters`,
 `single_line`, `not_a_writer` for an assignee who may not write tests, `not_in_project` for a run, execution or work
 item of another project, `result` for a bug with Pass or Untested); 422 `limit_reached` (`bugs_per_project`,
-`work_items_per_bug`, `comments_per_bug`, `attachments_per_test_bug`); 409 `version_conflict`; 403 to make a work item
-without `specs.workItem.write`.
+`work_items_per_bug`, `comments_per_bug`, `attachments_per_test_bug`, `cases_per_bug`); 409 `version_conflict`; 403 to
+make a work item without `specs.workItem.write`.
+
+A bug's answer lists its `regressionCases` (key, title, status, `origin` `created` or `agent`, `deleted`, `linkedAt`),
+and a case's answer the `bugs` it guards against (key, title, status, `deleted`).
+
+### Regression tests from bugs
+
+Once a bug is fixed, a test case that would have caught it keeps it from coming back (TST-7). The bug's page has a
+**Regression tests** section: the cases that guard against the bug, each with its key, title, status and how it came
+(**Made from this bug** or **Linked from Ask the agent**), a deleted case struck through. A case's page lists the bugs
+it guards under **Guards against bugs**. For people who may write tests (`tests.write`), the section has two buttons:
+
+- **Create regression test** makes a new **Draft** case from the bug and opens it:
+  - its title is the bug's title followed by "stays fixed" (at most 300 characters, the bug's title cut, never the
+    ending): rewrite it as the behaviour the case checks ("Keeps dark mode after a reload");
+  - its description links back to the bug and quotes the bug's description;
+  - a bug filed from an execution gets the preconditions and steps of the case **as they were run** (the execution's
+    copy, not the case as it is now) and the criteria the case checks now (of specs that still exist). The last step's
+    expected result becomes the bug's **expected behaviour**, read from its description: the text under an "Expected"
+    heading or bold line (`## Expected result`, `**Expected**`), or after an "Expected:" label (also `**Expected
+    result:**` and `- Expected: …` in a list), up to the next heading, label or blank line, at most 4,000 characters.
+    A description that says nothing of the kind keeps the step's own expected result. "Expected the page to…" in a
+    sentence is not a label and is not read;
+  - a bug with no execution (filed with **+ Bug**) gets **one empty step**, its expected result filled in when the
+    description has one. Such a case stays Draft until every step has its action and expected result: making it
+    Active (on its page or in a bulk change) answers 422 `invalid_test_case` with the rule `step_incomplete` ("Fill
+    in every step's action and expected result before you make the case Active");
+  - the case is made by the person who pressed it, with the same limits, history and activity as any new case, and
+    linked to the bug (`origin` `created`).
+- **Find covering case** opens the agent drawer on a new chat with the skill **Draft test cases** and a request to
+  search the existing cases for one that covers the bug and propose a change of it, instead of a new case. The bug is
+  the question's context ([what the agent reads first](ask-the-agent.md#what-the-agent-can-see)). The agent searches
+  with `list_test_cases` and reads with `get_test_case`, then proposes either:
+  - **a change of the covering case** (`propose_test_cases` with `update`): its new title, preconditions and steps,
+    shown under the answer as "A change of TC-4 …" with **Update case**. Pressing it saves them as a new version of
+    that case with the agent as the source and the chat as the reference (its history keeps the old version, and
+    criteria the agent named are added to the case's own); no case is created. If someone changed the case since the
+    agent read it, Update case answers 409 `version_conflict`: ask the agent again. A case deleted meanwhile answers
+    404;
+  - or, when no case covers it, **a new case** (Create drafts, as above).
+
+  Either way the proposal names the bug ("Guards against BUG-3"), and applying it links the case to the bug (`origin`
+  `agent`). It shows while Ask the agent, its writes, the Tests tab and drafting test cases are on.
+
+A bug is guarded by at most 50 cases (422 `limit_reached`, `cases_per_bug`; the buttons are off then). A link stays
+when its case or bug is deleted (the lists show it as deleted) and goes with the bug, the case or the project
+(`test_bug_cases`, migration `0138_test_bug_cases.sql`). Viewers and Commenters see the lists without the buttons. Ask
+the agent can be asked for a regression test of a bug from anywhere in the project too ("write a regression test for
+BUG-3"); the proposal is the same.
 
 ## Search and MCP
 
 Specs search finds a case by its title or its key (`TC-2`), as the person may see it ([search.md](search.md); `in:tests`
 keeps only test cases). Coding agents and Ask the agent read cases with the MCP tools `list_test_cases` and
-`get_test_case` ([mcp.md](mcp.md)); the text of a case reaches a model only as data.
+`get_test_case` ([mcp.md](mcp.md); `get_test_case` lists the bugs a case guards against); the text of a case reaches a
+model only as data.
 
 Ask the agent files bugs with `file_bug` ([mcp.md](mcp.md#file_bug)): from an execution of a run of the chat's project,
 as the person it acts for (who needs `tests.write`), with source `agent` and the chat's answer as its reference; at most

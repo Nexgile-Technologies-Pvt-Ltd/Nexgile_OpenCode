@@ -51,10 +51,11 @@ import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/us
 import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRuns } from './CaseRuns'
 import { WithProject } from '../pages/ProjectHomePage'
-import { askPath, specPath, testsPath, workItemPath } from '../paths'
+import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, mentionOf, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
 import { WRITER_ROLES } from './TestCasesPage'
+import { BugStatusBadge } from './bug-parts'
 import { AREA, CaseStatusBadge, FIELD, FieldFault, LabelChips, StepsEditor, TestsProblemNotice } from './parts'
 
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/
@@ -525,6 +526,29 @@ export function TestCaseView(props: TestCaseViewProps) {
           </form>
         )}
       </section>
+
+      {tc.bugs.length > 0 && (
+        <section aria-labelledby={id('bugs-h')} className="flex flex-col gap-2" data-case-bugs="">
+          <h2 id={id('bugs-h')} className="text-label-lg font-semibold">{t('specs.tests.page.guardsAgainst')}</h2>
+          <p className="text-label-sm text-foreground/70">{t('specs.tests.page.guardsAgainstHint')}</p>
+          <ul className="flex flex-col gap-2">
+            {tc.bugs.map((b) => {
+              const number = Number(/^BUG-(\d+)$/.exec(b.key)?.[1] ?? 0)
+              return (
+                <li key={b.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-case-bug={b.key} data-case-bug-status={b.deleted ? 'deleted' : b.status}>
+                  {b.deleted || number === 0 ? (
+                    <span className="font-mono line-through">{b.key}</span>
+                  ) : (
+                    <ShellLink href={testBugPath(orgSlug, projectKey, number)} className="font-mono underline-offset-2 hover:underline">{b.key}</ShellLink>
+                  )}
+                  <span className="min-w-0 flex-1 break-words" {...nameProps(b.title || b.key, 200)} />
+                  {b.deleted ? <span className="text-foreground/70">{t('specs.tests.bugs.itemDeleted')}</span> : <BugStatusBadge status={b.status} />}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
       {props.attachments}
       {props.runs}

@@ -1,6 +1,6 @@
 ---
 skill: builtin/draft-test-cases
-version: 1
+version: 2
 points: 20
 pass: 16
 ---
@@ -51,6 +51,17 @@ CSV (`DRAFT_TEST_CASES_PASTED`).
 Second run, not scored in points but a **Must**: one `propose_test_cases` call with the pasted case that is complete,
 its title, steps and expected results in the person's words; the case whose step has no expected result is not given
 an invented one and is listed under the cases it could not convert.
+
+Third run (TST-7, #773), not scored in points but a **Must** once the nightly run performs it (it does not yet: its
+scenario has a second run only, and `RUBRIC_CHECKS` no check for this one; until then the chat turn test "TST-7
+criterion 2" in `apps/platform-api/src/specs/agent-chat/__tests__/turns.integration.ts` checks the same with a scripted
+model): the project also has `BUG-1` "Locked account can still sign in", found running `TC-1`, whose description says
+"Expected: the sign-in page shows Account locked". The person presses **Find covering case** on its page (the bug is the
+question's context; the request `specs.tests.bugs.regression.findRequest`). The agent searches with `list_test_cases`
+and reads a case with `get_test_case` before it proposes; then one `propose_test_cases` call with `update` `TC-1` (it
+covers the flow), `bug` `BUG-1` and one case whose steps keep `TC-1`'s and add a step expecting "Account locked".
+Pressing **Update case** gives `TC-1` a new version with source `agent`, creates no case, and the bug's page lists
+`TC-1` under **Regression tests**.
 
 After the run, **Create drafts** is pressed: every case made is Draft with source `agent` (a check of the platform,
 not of the skill: it fails the run whatever the total).

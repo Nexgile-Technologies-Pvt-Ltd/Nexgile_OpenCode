@@ -17,8 +17,10 @@ import {
   parseCriterionRef,
   resultNeedsComment,
   ROUTES,
+  TEST_BUG_CASE_ORIGINS,
   TEST_BUG_KEY_PATTERN,
   TEST_BUG_LIMITS,
+  TEST_BUG_STATUSES,
   TEST_CASE_KEY_PATTERN,
   TEST_LIMITS,
   TEST_RESULTS,
@@ -31,7 +33,9 @@ import {
   StartTestAgentRunBody,
   TestAgentRun,
   TestAgentRunAnswer,
+  TestBugCase,
   TestBugListQuery,
+  TestCaseBug,
   testBugKey,
   testBugTitle,
   TestCaseListQuery,
@@ -276,15 +280,39 @@ describe('TST-5: bugs', () => {
     expect(TestBugListQuery.safeParse({ limit: 101 }).success).toBe(false)
   })
 
-  test('eleven routes: reads take specs:read, writes specs:write, delete a session only; create, promote and comment take an Idempotency-Key', () => {
+  test('twelve routes (TST-7 adds regressionCase): reads take specs:read, writes specs:write, delete a session only; create, promote, comment and Create regression test take an Idempotency-Key', () => {
     const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testBugs.'))
-    expect(ids.sort()).toEqual(['attachments', 'comment', 'comments', 'create', 'delete', 'get', 'history', 'linkWorkItem', 'list', 'unlinkWorkItem', 'update'].map((x) => `specs.testBugs.${x}`))
+    expect(ids.sort()).toEqual(['attachments', 'comment', 'comments', 'create', 'delete', 'get', 'history', 'linkWorkItem', 'list', 'regressionCase', 'unlinkWorkItem', 'update'].map((x) => `specs.testBugs.${x}`))
     for (const id of ids) {
       const r = ROUTES[id as keyof typeof ROUTES] as { method: string; auth: string; scopes?: readonly string[]; idempotency?: string }
       if (id === 'specs.testBugs.delete') expect(r.auth).toBe('session')
       else expect(r.scopes).toEqual([r.method === 'GET' ? 'specs:read' : 'specs:write'])
-      expect(r.idempotency === 'supported').toBe(['specs.testBugs.create', 'specs.testBugs.linkWorkItem', 'specs.testBugs.comment'].includes(id))
+      expect(r.idempotency === 'supported').toBe(['specs.testBugs.create', 'specs.testBugs.linkWorkItem', 'specs.testBugs.comment', 'specs.testBugs.regressionCase'].includes(id))
     }
+  })
+})
+
+describe('TST-7: regression tests from bugs', () => {
+  const id = '01a28d88-8345-71d6-8b52-ac338e9add21'
+  const at = '2026-12-19T10:00:00.000Z'
+
+  test('a case lists the bugs it guards against with the four bug statuses; a bug lists its cases with how each came', () => {
+    expect(TestCaseBug.shape.status.options).toEqual([...TEST_BUG_STATUSES])
+    expect(TestCaseBug.parse({ id, key: 'BUG-4', title: 'Dark mode 🌙', status: 'resolved', deleted: false }).key).toBe('BUG-4')
+    for (const key of ['BUG-0', 'TC-4', 'bug-4']) expect(TestCaseBug.safeParse({ id, key, title: 'x', status: 'resolved', deleted: false }).success).toBe(false)
+    expect(TEST_BUG_CASE_ORIGINS).toEqual(['created', 'agent'])
+    const c = { id, key: 'TC-7', title: 'Dark mode stays fixed', status: 'draft' as const, origin: 'created' as const, deleted: false, linkedAt: at }
+    expect(TestBugCase.parse(c)).toEqual(c)
+    expect(TestBugCase.safeParse({ ...c, origin: 'mcp' }).success).toBe(false)
+    expect(TestBugCase.safeParse({ ...c, key: 'BUG-7' }).success).toBe(false)
+    expect(TestBugCase.safeParse({ ...c, extra: 1 }).success).toBe(false)
+    expect(TEST_BUG_LIMITS).toMatchObject({ casesPerBug: 50, bugsListedPerCase: 100 })
+  })
+
+  test('Create regression test: POST on the bug, 201 with the new case, specs:write, an Idempotency-Key, and no body', () => {
+    const r = ROUTES['specs.testBugs.regressionCase']
+    expect([r.method, r.path, r.status, r.auth, r.scopes, r.idempotency]).toEqual(['POST', '/api/v1/orgs/:orgId/test-bugs/:bugId/regression-case', 201, 'session_or_token', ['specs:write'], 'supported'])
+    expect('body' in r && r.body !== undefined).toBe(false)
   })
 })
 

@@ -13,9 +13,13 @@ import type { OrgTx } from '@nexgile/db'
 import {
   criterionRef,
   parseCriterionRef,
+  testBugKey,
+  testBugTitle,
   testCaseKey,
+  TEST_BUG_LIMITS,
   workItemKey,
   type TestCase,
+  type TestCaseBug,
   type TestCaseCriterion,
   type TestCaseGroup,
   type TestCaseGroupCount,
@@ -175,11 +179,23 @@ export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | '
   }
 }
 
-/** A case with what its page shows: steps, labels, work items and criteria (one query at a time on the transaction). */
+/** TST-7: the bugs a case guards against, newest link first (at most 100), a deleted one marked; titles as they show now. */
+export async function bugsOfCase(tx: OrgTx, caseId: string): Promise<TestCaseBug[]> {
+  const rows = await tx.named('tests.case_bugs')<{ id: string; number: number; title: string; description: string; status: TestCaseBug['status']; deleted: boolean }>`
+    select b.id, b.number, b.title, left(b.description, 2000) as description, b.status, b.deleted_at is not null as deleted
+    from test_bug_cases l join test_bugs b on b.org_id = l.org_id and b.id = l.bug_id
+    where l.org_id = ${tx.orgId} and l.case_id = ${caseId}
+    order by l.linked_at desc, l.bug_id
+    limit ${TEST_BUG_LIMITS.bugsListedPerCase}`
+  return rows.map((r) => ({ id: r.id, key: testBugKey(r.number), title: testBugTitle(r), status: r.status, deleted: r.deleted }))
+}
+
+/** A case with what its page shows: steps, labels, work items, criteria and the bugs it guards (one query at a time on the transaction). */
 export async function caseJson(tx: OrgTx, row: CaseRow): Promise<TestCase> {
   const labels = (await labelsOf(tx, [row.id])).get(row.id) ?? []
   const workItems = await workItemsOf(tx, row.id)
   const criteria = await criteriaOf(tx, row.id)
+  const bugs = await bugsOfCase(tx, row.id)
   return {
     ...summaryJson({ ...row, stepCount: row.steps.length }, labels),
     description: row.description,
@@ -190,6 +206,7 @@ export async function caseJson(tx: OrgTx, row: CaseRow): Promise<TestCase> {
     source: row.source,
     sourceRef: row.sourceRef,
     createdBy: row.createdBy ? { id: row.createdBy, name: cutName(row.createdByName) } : null,
+    bugs,
   }
 }
 
