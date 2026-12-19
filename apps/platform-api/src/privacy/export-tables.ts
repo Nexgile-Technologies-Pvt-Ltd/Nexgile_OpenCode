@@ -344,10 +344,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
-    // specs/<project key>/feedback.json, themes.json and feedback-links.json (SAG-05's part, feedback/privacy.ts)
+    // specs/<project key>/feedback.json, themes.json, feedback-links.json and feedback-quotes.json (SAG-05's part, FB-1's quotes, feedback/privacy.ts)
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of'],
     feedback_themes: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'created_at', 'updated_at', 'created_by'],
     feedback_links: ['id', 'org_id', 'project_id', 'from_kind', 'from_id', 'to_kind', 'to_id', 'created_at', 'created_by'],
+    feedback_quotes: ['id', 'org_id', 'project_id', 'theme_id', 'item_id', 'text', 'start_offset', 'end_offset', 'created_at', 'created_by'],
     // specs/<project key>/automations.json (SAG-04's part, automations/privacy.ts)
     automations: [
       'id',

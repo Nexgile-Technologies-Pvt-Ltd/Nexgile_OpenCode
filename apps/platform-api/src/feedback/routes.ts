@@ -2,7 +2,8 @@
  * The feedback routes (SAG-05 step 3, `packages/platform-client/src/schemas/specs-feedback.ts`): intake by members and
  * PLT-14 tokens, the inbox, an item and its triage, themes (and the work item or spec made from one), links, and the
  * form's settings. The public form's two routes are in public-form.ts, an item's files in attachments.ts, Suggest
- * themes and its proposals in theme-proposal-routes.ts.
+ * themes and its proposals in theme-proposal-routes.ts. Quotes (FB-1): a theme's quotes, quoting an item's words in a
+ * theme, and removing a quote.
  *
  * Who may do what is PLT-04's `feedback.read`, `feedback.triage` and `feedback.submit`, given by the resolvers of
  * authz.ts from the caller's role on the project (404 without one). Create work item and Create spec also need the
@@ -12,7 +13,7 @@
  * after an idempotent replay, which counts nothing), triage, theme, link and form writes 120 a minute per person,
  * reads 600 a minute.
  */
-import { FEEDBACK_LIMITS, normalizeExternalUrl, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -25,17 +26,28 @@ import { actorOf, specsContext, traceProject } from '../specs/http.ts'
 import { createSpec } from '../specs/store.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { createWorkItem } from '../specs/work-items/service.ts'
-import { feedbackActionsOn, feedbackItemResource, feedbackLinkResource, feedbackProjectResource, feedbackThemeResource, FEEDBACK_ITEM_RESOURCE, FEEDBACK_THEME_RESOURCE } from './authz.ts'
+import {
+  feedbackActionsOn,
+  feedbackItemResource,
+  feedbackLinkResource,
+  feedbackProjectResource,
+  feedbackQuoteResource,
+  feedbackThemeResource,
+  FEEDBACK_ITEM_RESOURCE,
+  FEEDBACK_THEME_RESOURCE,
+} from './authz.ts'
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
 import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
 import { themeProposalHandlers } from './theme-proposal-routes.ts'
 import {
+  addQuote,
   auditLink,
   checkItemFields,
   createFeedbackItem,
   createTheme,
   memberIntake,
+  removeQuote,
   rotateForm,
   themeWorkItemPurpose,
   tokenIntake,
@@ -57,8 +69,12 @@ import {
   listItems,
   listThemes,
   projectOfTarget,
+  quoteCounts,
+  quotesOfTheme,
+  quoteView,
   readItem,
   readLink,
+  readQuote,
   readTheme,
   themeCounts,
   themeItemNumbers,
@@ -98,7 +114,8 @@ async function canTriage(ctx: RequestContext, tx: OrgTx, projectId: string): Pro
 
 async function themeDetail(tx: OrgTx, theme: ThemeRow) {
   const counts = await themeCounts(tx, [theme.id])
-  const base = themeJson(theme, counts.get(theme.id) ?? { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 })
+  const quotes = await quoteCounts(tx, [theme.id])
+  const base = themeJson(theme, counts.get(theme.id) ?? { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 }, quotes.get(theme.id) ?? 0)
   return { ...base, links: await linksOf(tx, 'theme', theme.id) }
 }
 
@@ -233,7 +250,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { params, query }) {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
-        return { items: await listThemes(tx, params.projectId, query.status) }
+        return { items: await listThemes(tx, params.projectId, query.status, query.sort) }
       },
     },
 
@@ -370,6 +387,47 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const link = await linkView(tx, row.id)
         if (!link) throw new Error('feedback: the new link was not found')
         return { link }
+      },
+    },
+
+    'specs.themeQuotes.list': {
+      authz: { action: 'feedback.read', orgFrom: 'params.orgId', resource: feedbackThemeResource },
+      rateLimit: FEEDBACK_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const theme = await liveTheme(ctx, tx, params.themeId)
+        return quotesOfTheme(tx, theme.id, FEEDBACK_QUOTE_LIMITS.themePage)
+      },
+    },
+
+    'specs.themeQuotes.create': {
+      authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackThemeResource },
+      rateLimit: TRIAGE_WRITES,
+      audit: { none: FEEDBACK_OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const person = personOf(ctx)
+        const theme = await liveTheme(ctx, tx, params.themeId)
+        const { row } = await addQuote(tx, feedbackEnv(deps, ctx), person, theme, body)
+        const quote = await quoteView(tx, row.id)
+        if (!quote) throw new Error('feedback: the new quote was not found')
+        return { quote }
+      },
+    },
+
+    'specs.themeQuotes.delete': {
+      authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackQuoteResource },
+      rateLimit: TRIAGE_WRITES,
+      audit: { none: FEEDBACK_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const person = personOf(ctx)
+        const row = await readQuote(tx, params.quoteId)
+        if (!row) throw new ApiError('not_found')
+        traceProject(ctx, row.projectId)
+        await removeQuote(tx, feedbackEnv(deps, ctx), person, row)
+        return { deleted: true as const }
       },
     },
 

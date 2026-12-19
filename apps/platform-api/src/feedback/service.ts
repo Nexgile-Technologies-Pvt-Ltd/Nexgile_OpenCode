@@ -8,11 +8,17 @@
  * item otherwise). Giving a `new` item a theme makes it `triaged`; naming the item it repeats (`duplicateOf`, an item
  * of the same project that does not lead back to this one) makes it `duplicate`; clearing that makes it `triaged`;
  * moving a duplicate to another status clears `duplicateOf`. A status given with the change wins where it fits.
+ *
+ * Quotes (FB-1, `addQuote`): the words must be what the item's body holds at the offsets given (422 `invalid_feedback`
+ * naming `body.text` otherwise), the item and the theme in the same project, and the item under its 100 quotes (422
+ * `limit_reached`). The same words quoted again in the same theme are the quote that is there.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
   checkFeedbackFields,
   checkFormIntro,
+  checkQuoteFields,
+  FEEDBACK_QUOTE_LIMITS,
   checkThemeFields,
   feedbackKey,
   type FeedbackFieldProblem,
@@ -22,6 +28,7 @@ import {
   type ThemeStatus,
   type UpdateFeedbackBody,
   type UpdateFeedbackFormBody,
+  type CreateThemeQuoteBody,
   type UpdateThemeBody,
 } from '@nexgile/platform-client'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
@@ -29,11 +36,15 @@ import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventSource } from '../specs/activity.ts'
 import {
+  deleteQuote,
   duplicateLoop,
   ensureForm,
+  findQuote,
   insertItem,
+  insertQuote,
   insertTheme,
   itemJson,
+  itemQuoteCount,
   newFormToken,
   readItem,
   readTheme,
@@ -42,6 +53,7 @@ import {
   writeTheme,
   type FormRow,
   type ItemRow,
+  type QuoteRow,
   type StoredSubmitter,
   type ThemeRow,
 } from './store.ts'
@@ -329,6 +341,53 @@ export async function auditLink(
     tx,
   )
   env.log?.info(action === 'feedback.link_added' ? 'Feedback link added' : 'Feedback link removed', { event: action, project_id: link.projectId, link_id: link.id })
+}
+
+/** The audit row of a quote added or removed: ids and offsets, never the words. */
+async function auditQuote(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, action: 'feedback.quote_added' | 'feedback.quote_removed', q: QuoteRow): Promise<void> {
+  await env.audit.record(
+    {
+      action,
+      orgId: tx.orgId,
+      target: { type: 'feedback_quote', id: q.id },
+      outcome: 'success',
+      details: { project_id: q.projectId, theme_id: q.themeId, item_id: q.itemId, start: q.startOffset, end: q.endOffset },
+      ...personAudit(env, actor),
+    },
+    tx,
+  )
+  env.log?.info(action === 'feedback.quote_added' ? 'Feedback quote added' : 'Feedback quote removed', { event: action, project_id: q.projectId, quote_id: q.id })
+}
+
+/**
+ * Quote words of an item in a theme (FB-1). The theme must be readable to the caller already (the route's check); the
+ * item must be of the theme's project (422 naming `body.itemId` otherwise, so another project's item says nothing).
+ * Answers the quote and whether it is new.
+ */
+export async function addQuote(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, theme: ThemeRow, input: CreateThemeQuoteBody): Promise<{ row: QuoteRow; created: boolean }> {
+  const shape = checkQuoteFields(input)
+  if (shape) throw invalidFeedback([shape])
+  const item = await readItem(tx, input.itemId, { forUpdate: true })
+  if (!item || item.projectId !== theme.projectId) throw invalidRef('body.itemId', 'must be an item of the theme’s project')
+  const problem = checkQuoteFields(input, item.body)
+  if (problem) throw invalidFeedback([problem])
+  const at = { projectId: theme.projectId, themeId: theme.id, itemId: item.id, text: input.text, startOffset: input.start, endOffset: input.end, createdBy: actor.userId, now: new Date(env.now()) }
+  // the item's row is locked: concurrent quotes of one item are counted one at a time
+  const count = await itemQuoteCount(tx, item.id)
+  if (count >= FEEDBACK_QUOTE_LIMITS.perItem) {
+    const existing = await findQuote(tx, at)
+    if (!existing) throw new ApiError('limit_reached', `An item may have at most ${FEEDBACK_QUOTE_LIMITS.perItem} quotes.`, { details: { limit: FEEDBACK_QUOTE_LIMITS.perItem } })
+    return { row: existing, created: false }
+  }
+  const made = await insertQuote(tx, at)
+  if (made.created) await auditQuote(tx, env, actor, 'feedback.quote_added', made.row)
+  return made
+}
+
+/** Remove a quote (its audit row names the quote's theme, item and place). */
+export async function removeQuote(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, quote: QuoteRow): Promise<void> {
+  if (!(await deleteQuote(tx, quote.id))) throw new ApiError('not_found')
+  await auditQuote(tx, env, actor, 'feedback.quote_removed', quote)
 }
 
 /** Turn the form on or off, allow or refuse anonymous posts, change its intro. Answers the form as stored. */

@@ -610,6 +610,25 @@ An item triaged meanwhile, or a theme gone, makes the proposal `stale` (409 `sta
 Audit: `feedback.proposals_accepted` (`{ project_id, jobId, count }`, once per call) and `feedback.proposal_rejected`,
 besides the theme's and the item's own rows. Route rules: decisions 120 and accept-all 30 a minute per person.
 
+**Quotes (FB-1, `src/feedback/routes.ts`, `service.ts` `addQuote` and `removeQuote`, `store.ts`)**: words of a feedback
+item quoted in a theme, one `feedback_quotes` row each (the exact text, 1 to 1,000 characters, and its `start` and
+`end` in the item's body in UTF-16 code units).
+
+| Route | Id | Action |
+|---|---|---|
+| `GET /themes/:themeId/quotes` | `specs.themeQuotes.list` (`{ quotes, total }`, newest first, at most 500) | `feedback.read` |
+| `POST /themes/:themeId/quotes` | `specs.themeQuotes.create` (`{ itemId, text, start, end }`, 201 `{ quote }`, `Idempotency-Key`) | `feedback.triage` |
+| `DELETE /feedback-quotes/:quoteId` | `specs.themeQuotes.delete` | `feedback.triage` |
+
+The create checks the words with `checkQuoteFields` against the item's body (422 `invalid_feedback`, `body.text`,
+rule `required`, `max_chars` or `not_in_item`, also for offsets that split an emoji) and that the item is of the
+theme's project (400 `validation_failed` naming `body.itemId`), under the item's row lock so an item holds at most 100
+quotes (422 `limit_reached`). The same theme, item and place answers the quote that is there. The delete resolves
+`feedback_quote`. An item's answer lists its `quotes` (with their themes, in body order), a theme's answer and the
+themes list hold `quoteCount`, and `specs.themes.list` takes `sort` (`number`, `quotes`, `items`). Audit:
+`feedback.quote_added` and `feedback.quote_removed` (`{ project_id, theme_id, item_id, start, end }`, never the words).
+Route rules: reads 600 and writes 120 a minute per person, as the other feedback routes.
+
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
 document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"

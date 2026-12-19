@@ -1,11 +1,12 @@
 /**
  * A project's themes, `/o/:orgSlug/specs/:projectKey/feedback/themes` (SAG-05 step 6): each theme with its status and
- * how many items it groups by status (how many people asked for the same thing), newest number first, filtered by
- * status. People who may triage make a theme (a title and a description). A theme's page is `ThemePage.tsx`.
+ * how many items it groups by status (how many people asked for the same thing) and how many quotes back it (FB-1),
+ * by number, or with the most quotes or the most items first; filtered by status. People who may triage make a theme
+ * (a title and a description). A theme's page is `ThemePage.tsx`.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { checkThemeFields, createIdempotencyKey, FEEDBACK_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, type SpecProjectDetail, type Theme, type ThemeCounts, type ThemeStatus } from '@nexgile/platform-client'
+import { checkThemeFields, createIdempotencyKey, FEEDBACK_LIMITS, FEEDBACK_STATUSES, THEME_SORTS, THEME_STATUSES, type SpecProjectDetail, type Theme, type ThemeCounts, type ThemeSort, type ThemeStatus } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -14,7 +15,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { themePath } from '../paths'
-import { feedbackProblem, fieldProblem, mayTriage, STATUS_KEYS, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
+import { feedbackProblem, fieldProblem, mayTriage, STATUS_KEYS, THEME_SORT_KEYS, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, TEXTAREA, ThemeStatusBadge } from './parts'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -31,16 +32,19 @@ export interface ThemesViewProps {
   projectKey: string
   themes: readonly Theme[] | null
   status: ThemeStatus | null
+  /** The order: by number (the default), most quotes or most items first. */
+  sort?: ThemeSort
   problem: FeedbackProblem | null
   canTriage: boolean
   created?: Theme | null
   newTheme?: ReactNode
   onStatus(status: ThemeStatus | null): void
+  onSort?(sort: ThemeSort): void
   onNewTheme(): void
   onRetry(): void
 }
 
-export function ThemesView({ orgSlug, projectKey, themes, status, problem, canTriage, created, newTheme, onStatus, onNewTheme, onRetry }: ThemesViewProps) {
+export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number', problem, canTriage, created, newTheme, onStatus, onSort, onNewTheme, onRetry }: ThemesViewProps) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -56,6 +60,9 @@ export function ThemesView({ orgSlug, projectKey, themes, status, problem, canTr
           <option value="">{t('specs.feedback.filters.any')}</option>
           {THEME_STATUSES.map((s) => <option key={s} value={s}>{t(THEME_STATUS_KEYS[s])}</option>)}
         </LabelledSelect>
+        <LabelledSelect id={`${id}-sort`} label={t('specs.feedback.themes.sortBy')} value={sort} onChange={(event) => onSort?.(event.target.value as ThemeSort)} data-filter="theme-sort">
+          {THEME_SORTS.map((s) => <option key={s} value={s}>{t(THEME_SORT_KEYS[s])}</option>)}
+        </LabelledSelect>
       </div>
       {themes === null ? (
         problem ? <FeedbackProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} />
@@ -70,7 +77,11 @@ export function ThemesView({ orgSlug, projectKey, themes, status, problem, canTr
                 <ShellLink href={themePath(orgSlug, projectKey, theme.key)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline">{theme.title}</ShellLink>
                 <ThemeStatusBadge status={theme.status} />
               </div>
-              <p className="text-label-sm text-foreground/70" data-theme-counts="">{countsWords(theme.counts, t)}</p>
+              <p className="text-label-sm text-foreground/70">
+                <span data-theme-counts="">{countsWords(theme.counts, t)}</span>
+                {' · '}
+                <span data-theme-quote-count="">{t('specs.feedback.quotes.count', { count: theme.quoteCount })}</span>
+              </p>
             </li>
           ))}
         </ul>
@@ -132,6 +143,7 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
 function ThemesController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [status, setStatus] = useState<ThemeStatus | null>(null)
+  const [sort, setSort] = useState<ThemeSort>('number')
   const [themes, setThemes] = useState<readonly Theme[] | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [composing, setComposing] = useState(false)
@@ -144,14 +156,14 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
     const n = ++read.current
     setProblem(null)
     try {
-      const answer = await client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: status ? { status } : {} })
+      const answer = await client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(status ? { status } : {}), ...(sort !== 'number' ? { sort } : {}) } })
       if (n === read.current) setThemes(answer.items)
     } catch (error) {
       if (n !== read.current) return
       setThemes(null)
       setProblem(feedbackProblem(error))
     }
-  }, [client, org.orgId, project.id, status])
+  }, [client, org.orgId, project.id, status, sort])
 
   useEffect(() => {
     void load()
@@ -179,6 +191,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
         projectKey={project.key}
         themes={themes}
         status={status}
+        sort={sort}
         problem={problem}
         canTriage={mayTriage(project)}
         created={created}
@@ -186,6 +199,10 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
         onStatus={(next) => {
           setThemes(null)
           setStatus(next)
+        }}
+        onSort={(next) => {
+          setThemes(null)
+          setSort(next)
         }}
         onNewTheme={() => {
           setCreated(null)

@@ -40,7 +40,7 @@ import { createNote, createUploads, deleteFile } from '../src/knowledge/files.ts
 import { processExtractor } from '../src/knowledge/extractor.ts'
 import { createIngestHandler } from '../src/knowledge/ingest.ts'
 import { INGEST_JOB } from '../src/knowledge/queue.ts'
-import { createTheme, triageItem, updateTheme } from '../src/feedback/service.ts'
+import { addQuote, createTheme, triageItem, updateTheme } from '../src/feedback/service.ts'
 import { readItem as readFeedbackItem } from '../src/feedback/store.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
@@ -1081,6 +1081,20 @@ describe('feedback (SAG-05)', () => {
       w.clock.now += 1000
       const item = await f.inA((tx) => readFeedbackItem(tx, sent.structuredContent.item.id), P.owner.userId)
       await f.inA((tx) => triageItem(tx, env, { userId: P.owner.userId }, item!.id, { themeId: ids.a, status: 'triaged', updatedAt: item!.updatedAt.toISOString() }), P.owner.userId)
+      // FB-1: words of another item quoted in Dark mode, twice (two places), and once in Export problems
+      const night = await call(c, 'submit_feedback', { project: f.project.key, title: 'Please add dark mode', body: 'I work at night. The white screen hurts my eyes. Dark please.' })
+      const body = 'I work at night. The white screen hurts my eyes. Dark please.'
+      const quote = (themeId: string, words: string) =>
+        f.inA(async (tx) => {
+          const theme = (await tx.named('test.theme')<{ id: string; orgId: string; projectId: string; number: number; title: string; description: string | null; status: 'open'; createdBy: string | null; createdAt: Date; updatedAt: Date }>`
+            select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy", created_at as "createdAt", updated_at as "updatedAt"
+            from feedback_themes where org_id = ${tx.orgId} and id = ${themeId}`)[0]!
+          return addQuote(tx, env, { userId: P.owner.userId }, theme, { itemId: night.structuredContent.item.id, text: words, start: body.indexOf(words), end: body.indexOf(words) + words.length })
+        }, P.owner.userId)
+      await quote(ids.b, 'I work at night.')
+      w.clock.now += 1000
+      await quote(ids.b, 'The white screen hurts my eyes.')
+      await quote(ids.a, 'Dark please.')
     })
     await withClient(await clientOf(P.viktor), async (c) => {
       const all = await call(c, 'list_feedback_themes', { project: f.project.key })
@@ -1088,7 +1102,15 @@ describe('feedback (SAG-05)', () => {
       expect(all.structuredContent.project).toEqual({ id: f.project.id, key: f.project.key, name: f.project.name })
       const themes = all.structuredContent.themes as Array<{ key: string; title: string; status: string; counts: Record<string, number>; url: string }>
       const exportTheme = themes.find((t) => t.key === `THM-${ids.aNumber}`)
-      expect(exportTheme).toMatchObject({ title: 'Export problems', description: 'Exports that fail', status: 'open', counts: { total: 1, triaged: 1, new: 0 } })
+      expect(exportTheme).toMatchObject({ title: 'Export problems', description: 'Exports that fail', status: 'open', counts: { total: 1, triaged: 1, new: 0 }, quoteCount: 1 })
+      // FB-1: the quote counts and the newest quotes with their items' keys, newest first; sort by quotes
+      const dark = themes.find((t) => t.key === `THM-${ids.bNumber}`) as unknown as { quoteCount: number; quotes: Array<{ item: string; text: string }> }
+      expect(dark.quoteCount).toBe(2)
+      expect(dark.quotes.map((q) => q.text)).toEqual(['The white screen hurts my eyes.', 'I work at night.'])
+      expect(dark.quotes[0]?.item).toMatch(/^FB-[0-9]+$/)
+      expect(all.content[0]?.text).toContain('2 quotes')
+      const byQuotes = await call(c, 'list_feedback_themes', { project: f.project.key, sort: 'quotes' })
+      expect(byQuotes.structuredContent.themes.map((t: { key: string }) => t.key).slice(0, 2)).toEqual([`THM-${ids.bNumber}`, `THM-${ids.aNumber}`])
       expect(exportTheme?.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/themes/${ids.aNumber}`)
       expect(all.content[0]?.text).toContain(`THM-${ids.aNumber}`)
       const planned = await call(c, 'list_feedback_themes', { project: f.project.key, status: 'planned' })

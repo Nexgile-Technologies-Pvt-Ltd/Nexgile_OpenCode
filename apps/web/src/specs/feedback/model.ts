@@ -6,7 +6,9 @@
  *   and written back without a history entry;
  * - the words of a status, a source, a theme status and of who sent an item;
  * - the sentence of a refused call (`feedbackProblem`), with the form field it belongs under;
- * - Suggest themes' proposals grouped by the theme they put items in, and the counts of its report.
+ * - Suggest themes' proposals grouped by the theme they put items in, and the counts of its report;
+ * - quotes (FB-1): an item's text cut into the parts that are quoted and the parts that are not, and where words a
+ *   person selected or typed are in the text.
  *
  * Feedback is written by people outside the organisation: every title, text, name and metadata value is shown as text
  * (React escapes it), never as HTML.
@@ -16,13 +18,16 @@ import {
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
   THEME_KEY_PATTERN,
+  trimQuote,
   type AgentJob,
   type FeedbackFieldProblem,
+  type FeedbackQuote,
   type FeedbackSource,
   type FeedbackStatus,
   type FeedbackSubmitter,
   type SpecProjectDetail,
   type ThemeProposal,
+  type ThemeSort,
   type ThemeStatus,
 } from '@nexgile/platform-client'
 import { codeOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
@@ -50,6 +55,12 @@ export const THEME_STATUS_KEYS: Readonly<Record<ThemeStatus, string>> = {
   planned: 'specs.feedback.themes.status.planned',
   shipped: 'specs.feedback.themes.status.shipped',
   archived: 'specs.feedback.themes.status.archived',
+}
+
+export const THEME_SORT_KEYS: Readonly<Record<ThemeSort, string>> = {
+  number: 'specs.feedback.themes.sort.number',
+  quotes: 'specs.feedback.themes.sort.quotes',
+  items: 'specs.feedback.themes.sort.items',
 }
 
 /** The statuses a person sets by hand: Duplicate comes with "Mark as duplicate of", which names the other item. */
@@ -155,7 +166,7 @@ export function submitterWords(submitter: FeedbackSubmitter, t: T): string {
 
 // ── a refused call ─────────────────────────────────────────────────────────
 
-export type FeedbackField = 'title' | 'body' | 'name' | 'email' | 'metadata' | 'description' | 'intro'
+export type FeedbackField = 'title' | 'body' | 'name' | 'email' | 'metadata' | 'description' | 'intro' | 'text'
 
 export interface FeedbackProblem {
   key: string
@@ -185,9 +196,10 @@ const FIELD_RULE_KEYS: Readonly<Record<FeedbackFieldProblem['rule'], string>> = 
   metadata_size: 'specs.feedback.errors.metadata',
   metadata_value: 'specs.feedback.errors.metadata',
   metadata_key: 'specs.feedback.errors.metadata',
+  not_in_item: 'specs.feedback.quotes.errors.notInItem',
 }
 
-const FIELDS: readonly FeedbackField[] = ['title', 'body', 'name', 'email', 'metadata', 'description', 'intro']
+const FIELDS: readonly FeedbackField[] = ['title', 'body', 'name', 'email', 'metadata', 'description', 'intro', 'text']
 
 /** The sentence of one field's problem (`checkFeedbackFields`, or the server's 422 `invalid_feedback`). */
 export function fieldProblem(problem: Pick<FeedbackFieldProblem, 'field' | 'rule' | 'max'>): FeedbackProblem {
@@ -234,6 +246,12 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
   }
 }
 
+/** The sentence of a refused quote: as `feedbackProblem`, with the item's 100 quotes for `limit_reached`. */
+export function quoteProblem(error: unknown): FeedbackProblem {
+  const found = feedbackProblem(error)
+  return codeOf(error) === 'limit_reached' ? { ...found, key: 'specs.feedback.quotes.errors.limit' } : found
+}
+
 /** The sentence of a failed post of the public form (signed out: the words never name a project or a team). */
 export function publicFormProblem(error: unknown): FeedbackProblem {
   const code = codeOf(error)
@@ -246,6 +264,43 @@ export function publicFormProblem(error: unknown): FeedbackProblem {
   if (code === 'rate_limited' || status === 429) return { key: 'specs.feedback.public.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
   if (code === 'network' || code === 'timeout') return { key: 'specs.feedback.public.offline', retryable: true }
   return { key: 'specs.feedback.public.failed', retryable: true }
+}
+
+// ── quotes (FB-1) ──────────────────────────────────────────────────────────
+
+/** A part of an item's text: quoted (by the quotes in `quoteIds`) or not. */
+export interface BodyPart {
+  text: string
+  start: number
+  quoteIds: string[]
+}
+
+/** The item's text cut where quotes start and end, so the quoted parts can be marked (overlapping quotes too). */
+export function bodyParts(body: string, quotes: readonly Pick<FeedbackQuote, 'id' | 'start' | 'end'>[]): BodyPart[] {
+  const cuts = new Set<number>([0, body.length])
+  for (const q of quotes) if (q.start >= 0 && q.end <= body.length && q.start < q.end) cuts.add(q.start).add(q.end)
+  const points = [...cuts].sort((a, b) => a - b)
+  const parts: BodyPart[] = []
+  for (let i = 0; i + 1 < points.length; i++) {
+    const start = points[i] as number
+    const end = points[i + 1] as number
+    if (end <= start) continue
+    const quoteIds = quotes.filter((q) => q.start <= start && q.end >= end).map((q) => q.id)
+    parts.push({ text: body.slice(start, end), start, quoteIds })
+  }
+  return parts
+}
+
+/**
+ * Where the words to quote are in the item's text: the place the person selected (`picked`) while the words are still
+ * those, else the first place the typed words are (trimmed); null when the text does not hold them.
+ */
+export function quotePlace(body: string, words: string, picked: { start: number; end: number } | null): { text: string; start: number; end: number } | null {
+  if (picked && body.slice(picked.start, picked.end) === words) return trimQuote(body, picked.start, picked.end)
+  const wanted = words.trim()
+  if (!wanted) return null
+  const start = body.indexOf(wanted)
+  return start < 0 ? null : { text: wanted, start, end: start + wanted.length }
 }
 
 // ── Suggest themes ─────────────────────────────────────────────────────────

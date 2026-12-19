@@ -8,10 +8,13 @@
  * meanwhile the page shows it as it is now and says so, and nothing of theirs was changed.
  *
  * An outsider's name and email reach only people who may triage (the server leaves them out for the others).
+ *
+ * Quotes (FB-1): the quoted parts of the text are marked, and the item's quotes are listed with their themes. People
+ * who may triage select words in the text (or type them) and **Quote in theme**; they remove a quote from the list.
  */
-import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FEEDBACK_ATTACHMENT_IMAGE_TYPES, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type Spec, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
+import { createIdempotencyKey, FEEDBACK_ATTACHMENT_IMAGE_TYPES, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type Spec, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -24,8 +27,9 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { findItemByKey } from './lookups'
-import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
+import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
+import { QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
 
 export interface FeedbackItemViewProps {
   orgSlug: string
@@ -40,6 +44,14 @@ export interface FeedbackItemViewProps {
   conflict?: boolean
   linkBusy?: string | null
   addLink?: ReactNode
+  /** The text's element, where a selection becomes the words to quote. */
+  bodyRef?: RefObject<HTMLParagraphElement>
+  /** **Quote in theme**, for people who may triage. */
+  quoteForm?: ReactNode
+  /** The quote just made (its theme's key), or the quote being removed. */
+  quoted?: string | null
+  quoteBusy?: string | null
+  onRemoveQuote?(quoteId: string): void
   onStatus(status: FeedbackStatus): void
   onTheme(themeId: string | null): void
   onDuplicate(key: string): void
@@ -108,8 +120,16 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
         {props.conflict && <Notice tone="info">{t('specs.feedback.errors.versionConflict')}</Notice>}
         <FeedbackProblemNotice problem={props.problem && !props.problem.conflict ? props.problem : null} />
       </div>
-      {/* the text an outsider wrote: plain text, its line breaks kept */}
-      <p className="whitespace-pre-wrap break-words rounded-md border border-border bg-foreground/[0.02] p-4 text-label" data-feedback-body="">{item.body}</p>
+      {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
+      <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
+
+      {(item.quotes.length > 0 || props.quoteForm) && (
+        <Section title={t('specs.feedback.quotes.itemQuotes')} name="quotes">
+          <div aria-live="polite">{props.quoted && <Notice tone="info">{t('specs.feedback.quotes.quoted', { key: props.quoted })}</Notice>}</div>
+          {item.quotes.length > 0 && <QuoteList orgSlug={orgSlug} projectKey={projectKey} quotes={item.quotes} of="item" canTriage={canTriage} busy={props.quoteBusy ?? null} onRemove={(quoteId) => props.onRemoveQuote?.(quoteId)} />}
+          {props.quoteForm}
+        </Section>
+      )}
 
       {canTriage && (
         <Section title={t('specs.feedback.item.triage')} name="triage">
@@ -195,7 +215,13 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [conflict, setConflict] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [quoteBusy, setQuoteBusy] = useState<string | null>(null)
+  const [quoteFailure, setQuoteFailure] = useState<FeedbackProblem | null>(null)
+  const [quoted, setQuoted] = useState<string | null>(null)
+  const [quoteForms, setQuoteForms] = useState(0)
+  const bodyRef = useRef<HTMLParagraphElement>(null)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const { picked, clear: clearPicked } = useBodySelection(bodyRef, load.status === 'ready' ? load.item.body : '')
 
   const read = useCallback(async () => {
     try {
@@ -264,6 +290,46 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
 
   const withLinks = (links: readonly FeedbackLink[]) => setLoad({ status: 'ready', item: { ...item, links: [...links] } })
 
+  async function quote(input: { themeId: string; text: string; start: number; end: number }) {
+    if (quoteBusy) return
+    setQuoteBusy('new')
+    setQuoteFailure(null)
+    setQuoted(null)
+    try {
+      const { themeId, ...words } = input
+      const answer = await client.call('specs.themeQuotes.create', { params: { orgId: org.orgId, themeId }, body: { itemId: item.id, ...words } }, { idempotencyKey: createIdempotencyKey() })
+      const others = item.quotes.filter((q) => q.id !== answer.quote.id)
+      const quotes = [...others, answer.quote].sort((a, b) => a.start - b.start || a.end - b.end || a.theme.key.localeCompare(b.theme.key))
+      setLoad({ status: 'ready', item: { ...item, quotes } })
+      setQuoted(answer.quote.theme.key)
+      clearPicked()
+      setQuoteForms((n) => n + 1)
+      document.getSelection?.()?.removeAllRanges()
+    } catch (error) {
+      setQuoteFailure(quoteProblem(error))
+    } finally {
+      setQuoteBusy(null)
+    }
+  }
+
+  async function unquote(quoteId: string) {
+    if (quoteBusy) return
+    setQuoteBusy(quoteId)
+    setQuoteFailure(null)
+    setQuoted(null)
+    try {
+      await client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } })
+      setLoad({ status: 'ready', item: { ...item, quotes: item.quotes.filter((q) => q.id !== quoteId) } })
+    } catch (error) {
+      const found = feedbackProblem(error)
+      // already removed by someone else: it is gone either way
+      if (found.gone) setLoad({ status: 'ready', item: { ...item, quotes: item.quotes.filter((q) => q.id !== quoteId) } })
+      else setQuoteFailure(found)
+    } finally {
+      setQuoteBusy(null)
+    }
+  }
+
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={item.title}>
       <FeedbackItemView
@@ -278,6 +344,11 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         conflict={conflict}
         linkBusy={linkBusy}
         addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
+        bodyRef={bodyRef}
+        quoteForm={canTriage ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
+        quoted={quoted}
+        quoteBusy={quoteBusy}
+        onRemoveQuote={(quoteId) => void unquote(quoteId)}
         onStatus={(status) => void change({ status })}
         onTheme={(themeId) => void change({ themeId })}
         onDuplicate={(key) => void duplicate(key)}

@@ -21,6 +21,9 @@
  * POST   /api/v1/orgs/:orgId/themes/:themeId/specs                            specs.themes.createSpec      feedback.triage (and specs.spec.create)
  * POST   /api/v1/orgs/:orgId/feedback-links                                   specs.feedbackLinks.create   feedback.triage
  * DELETE /api/v1/orgs/:orgId/feedback-links/:linkId                           specs.feedbackLinks.delete   feedback.triage
+ * GET    /api/v1/orgs/:orgId/themes/:themeId/quotes                           specs.themeQuotes.list       feedback.read
+ * POST   /api/v1/orgs/:orgId/themes/:themeId/quotes                           specs.themeQuotes.create     feedback.triage
+ * DELETE /api/v1/orgs/:orgId/feedback-quotes/:quoteId                         specs.themeQuotes.delete     feedback.triage
  * POST   /api/v1/orgs/:orgId/feedback/:itemId/attachments                     specs.feedback.addAttachment       the submitter within 1 hour, or feedback.triage
  * POST   /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete
  *                                                                             specs.feedback.completeAttachment  the attachment's uploader (after the PUT)
@@ -41,6 +44,11 @@
  * Suggest themes (M3) asks the project's agent to group the New items without a theme (SAG-01's pipeline, kind
  * `group_feedback`): each item it places becomes a theme proposal (an existing theme, or a new one it names), and
  * nothing changes until someone who may triage accepts. A proposal whose item was triaged meanwhile is `stale` (409).
+ *
+ * Quotes (FB-1): someone who may triage selects the words that matter in an item's text and quotes them in a theme
+ * (`specs.themeQuotes.create`, the exact text and where it is in the body). A theme's page lists its quotes with links
+ * back to their items, an item's answer lists its quotes with their themes, and the themes list sorts by how many
+ * quotes back each theme (`sort=quotes`) or by its items (`sort=items`). An item may have quotes in several themes.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -81,6 +89,27 @@ export const FEEDBACK_LIMITS = {
   /** WI-7: the `external` links of one item or one theme. */
   externalLinks: 20,
 } as const
+
+/**
+ * Quotes (FB-1): words of an item quoted in a theme. `start` and `end` are where the text is in the item's body, in
+ * UTF-16 code units (what JavaScript's `String.prototype.slice` and the browser's selection count).
+ */
+export const FEEDBACK_QUOTE_LIMITS = {
+  /** The quoted text, in characters (Unicode code points). */
+  textChars: 1000,
+  /** Quotes one item may have, across its themes (a 101st answers 422 `limit_reached`). */
+  perItem: 100,
+  /** Quotes a theme's list answers, newest first (`total` says how many it has). */
+  themePage: 500,
+  /** The newest quotes of each theme in the answer of MCP's `list_feedback_themes`. */
+  perThemeInTools: 3,
+  /** The largest offset: a body of 10,000 code points is at most 20,000 UTF-16 code units. */
+  maxOffset: FEEDBACK_LIMITS.bodyChars * 2,
+} as const
+
+/** How the themes list is ordered: by number (oldest first), by quotes or by items (most first, then by number). */
+export const THEME_SORTS = ['number', 'quotes', 'items'] as const
+export type ThemeSort = (typeof THEME_SORTS)[number]
 
 /** The keys people read: `FB-12`, `THM-3`. */
 export const FEEDBACK_KEY_PATTERN = /^FB-[1-9][0-9]{0,8}$/
@@ -133,7 +162,7 @@ const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length
 /** What `checkFeedbackFields` finds wrong with one field: its path (`body.title`) and the rule it breaks. */
 export interface FeedbackFieldProblem {
   field: string
-  rule: 'required' | 'max_chars' | 'control_characters' | 'single_line' | 'email' | 'metadata_size' | 'metadata_value' | 'metadata_key'
+  rule: 'required' | 'max_chars' | 'control_characters' | 'single_line' | 'email' | 'metadata_size' | 'metadata_value' | 'metadata_key' | 'not_in_item'
   max?: number
 }
 
@@ -204,6 +233,38 @@ export function checkThemeFields(input: { title?: string; description?: string |
     if (p) out.push(p)
   }
   return out
+}
+
+/** Half of a character written with two UTF-16 code units (an emoji): offsets that split one are not the item's text. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+
+/**
+ * A quote's problem, or null: the text is blank or longer than 1,000 characters, or (given the item's body) it is not
+ * what the body holds between `start` and `end` (`not_in_item`, also for offsets that split an emoji in half). Leading
+ * and trailing spaces count: send them trimmed, with the offsets moved to match (`trimQuote`).
+ */
+export function checkQuoteFields(input: { text: string; start: number; end: number }, body?: string, prefix = 'body'): FeedbackFieldProblem | null {
+  const field = `${prefix}.text`
+  if (input.text.trim().length === 0) return { field, rule: 'required' }
+  if (codePoints(input.text) > FEEDBACK_QUOTE_LIMITS.textChars) return { field, rule: 'max_chars', max: FEEDBACK_QUOTE_LIMITS.textChars }
+  if (input.text.trim() !== input.text || LONE_SURROGATE.test(input.text)) return { field, rule: 'not_in_item' }
+  const shapeOk = Number.isInteger(input.start) && Number.isInteger(input.end) && input.start >= 0 && input.end > input.start && input.end - input.start === input.text.length
+  if (!shapeOk) return { field, rule: 'not_in_item' }
+  if (body !== undefined && body.slice(input.start, input.end) !== input.text) return { field, rule: 'not_in_item' }
+  return null
+}
+
+/** The part of `body` between `start` and `end` without its leading and trailing white space, with its offsets (null when blank). */
+export function trimQuote(body: string, start: number, end: number): { text: string; start: number; end: number } | null {
+  let s = Math.max(0, Math.min(start, end))
+  let e = Math.min(body.length, Math.max(start, end))
+  while (s < e && /\s/.test(body[s] as string)) s++
+  while (e > s && /\s/.test(body[e - 1] as string)) e--
+  if (e <= s) return null
+  // never split a surrogate pair at either end
+  if (s > 0 && /[\uDC00-\uDFFF]/.test(body[s] as string) && /[\uD800-\uDBFF]/.test(body[s - 1] as string)) s--
+  if (e < body.length && /[\uDC00-\uDFFF]/.test(body[e] as string) && /[\uD800-\uDBFF]/.test(body[e - 1] as string)) e++
+  return { text: body.slice(s, e), start: s, end: e }
 }
 
 /** The public form's intro text (at most 2,000 characters, no control characters). */
@@ -356,6 +417,21 @@ export const FeedbackAttachment = z.strictObject({
 })
 export type FeedbackAttachment = z.infer<typeof FeedbackAttachment>
 
+/** Words of an item quoted in a theme (FB-1): the exact text and where it is in the item's body. */
+export const FeedbackQuote = z.strictObject({
+  id: Id,
+  projectId: Id,
+  theme: ThemeRef,
+  item: FeedbackRef,
+  text: z.string().max(FEEDBACK_QUOTE_LIMITS.textChars * 4),
+  /** Where the text starts and ends in the item's body, in UTF-16 code units. */
+  start: z.number().int().min(0),
+  end: z.number().int().min(1),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+})
+export type FeedbackQuote = z.infer<typeof FeedbackQuote>
+
 export const FeedbackItem = FeedbackSummary.extend({
   body: z.string().max(FEEDBACK_LIMITS.bodyChars * 4),
   submitter: FeedbackSubmitter,
@@ -363,6 +439,8 @@ export const FeedbackItem = FeedbackSummary.extend({
   duplicateOf: FeedbackRef.nullable(),
   links: z.array(FeedbackLink).max(200),
   attachments: z.array(FeedbackAttachment).max(FEEDBACK_ATTACHMENT_LIMITS.perItem * 4),
+  /** The item's quotes in every theme, in the order they appear in the body (FB-1). */
+  quotes: z.array(FeedbackQuote).max(FEEDBACK_QUOTE_LIMITS.perItem),
 })
 export type FeedbackItem = z.infer<typeof FeedbackItem>
 
@@ -389,6 +467,8 @@ export const Theme = z.strictObject({
   status: z.enum(THEME_STATUSES),
   /** The theme's items by status. */
   counts: ThemeCounts,
+  /** How many quotes back the theme (FB-1). */
+  quoteCount: z.number().int().min(0),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -397,7 +477,7 @@ export type Theme = z.infer<typeof Theme>
 export const ThemeDetail = Theme.extend({ links: z.array(FeedbackLink).max(200) })
 export type ThemeDetail = z.infer<typeof ThemeDetail>
 
-export const ThemesQuery = z.strictObject({ status: z.enum(THEME_STATUSES).optional() })
+export const ThemesQuery = z.strictObject({ status: z.enum(THEME_STATUSES).optional(), sort: z.enum(THEME_SORTS).optional() })
 export const ThemeList = z.strictObject({ items: z.array(Theme).max(1000) })
 export type ThemeList = z.infer<typeof ThemeList>
 export const ThemeAnswer = z.strictObject({ theme: ThemeDetail })
@@ -437,6 +517,20 @@ export const CreateFeedbackLinkBody = z.discriminatedUnion('toKind', [
 ])
 export type CreateFeedbackLinkBody = z.infer<typeof CreateFeedbackLinkBody>
 export const FeedbackLinkAnswer = z.strictObject({ link: FeedbackLink })
+
+/** A quote to add: the item, the exact words and where they are in its body (checked by the handler with `checkQuoteFields`). */
+export const CreateThemeQuoteBody = z.strictObject({
+  itemId: Id,
+  text: Loose(FEEDBACK_QUOTE_LIMITS.textChars),
+  start: z.number().int().min(0).max(FEEDBACK_QUOTE_LIMITS.maxOffset),
+  end: z.number().int().min(1).max(FEEDBACK_QUOTE_LIMITS.maxOffset),
+})
+export type CreateThemeQuoteBody = z.infer<typeof CreateThemeQuoteBody>
+export const FeedbackQuoteAnswer = z.strictObject({ quote: FeedbackQuote })
+export type FeedbackQuoteAnswer = z.infer<typeof FeedbackQuoteAnswer>
+/** A theme's quotes, newest first (at most `FEEDBACK_QUOTE_LIMITS.themePage`), and how many it has. */
+export const ThemeQuoteList = z.strictObject({ quotes: z.array(FeedbackQuote).max(FEEDBACK_QUOTE_LIMITS.themePage), total: z.number().int().min(0) })
+export type ThemeQuoteList = z.infer<typeof ThemeQuoteList>
 
 // ---- the form ----
 
@@ -724,6 +818,36 @@ export const SPECS_FEEDBACK_ROUTES = {
     method: 'DELETE',
     path: '/api/v1/orgs/:orgId/feedback-links/:linkId',
     params: z.strictObject({ orgId: Id, linkId: Id }),
+    response: z.strictObject({ deleted: z.literal(true) }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themeQuotes.list': defineRoute({
+    id: 'specs.themeQuotes.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/themes/:themeId/quotes',
+    params: ThemeParams,
+    response: ThemeQuoteList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themeQuotes.create': defineRoute({
+    id: 'specs.themeQuotes.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/themes/:themeId/quotes',
+    params: ThemeParams,
+    body: CreateThemeQuoteBody,
+    response: FeedbackQuoteAnswer,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.themeQuotes.delete': defineRoute({
+    id: 'specs.themeQuotes.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/feedback-quotes/:quoteId',
+    params: z.strictObject({ orgId: Id, quoteId: Id }),
     response: z.strictObject({ deleted: z.literal(true) }),
     auth: 'session',
     scope: 'org',

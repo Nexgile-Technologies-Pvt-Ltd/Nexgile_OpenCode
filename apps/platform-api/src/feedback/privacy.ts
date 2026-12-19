@@ -12,8 +12,8 @@
  * When OPS-07 deletes a person's account, the deletion step `feedback.person` keeps their items (they belong to the
  * organisation) and sets the submitter's `userId` to null, so the item shows "Deleted user".
  *
- * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json` and `feedback-links.json`
- * of every project with feedback (part `feedback`); a person's export gets `feedback.json`, the items they sent
+ * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json`, `feedback-links.json` and
+ * `feedback-quotes.json` (FB-1) of every project with feedback (part `feedback`); a person's export gets `feedback.json`, the items they sent
  * themselves, through the app, a token or an MCP client (part `feedback`). The columns are
  * `EXPORTED_COLUMNS.org.feedback_*` and `.personal.feedback_items` (privacy/export-tables.ts).
  */
@@ -236,6 +236,9 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         links: await tx.named('feedback.export_links')<Record<string, unknown>>`
           select id, org_id, project_id, from_kind, from_id, to_kind, to_id, url, title, created_by, created_at
           from feedback_links where org_id = ${orgId} and project_id = ${p.id} order by created_at, id`,
+        quotes: await tx.named('feedback.export_quotes')<Record<string, unknown>>`
+          select id, org_id, project_id, theme_id, item_id, text, start_offset, end_offset, created_by, created_at
+          from feedback_quotes where org_id = ${orgId} and project_id = ${p.id} order by created_at, id`,
       }),
       { name: 'feedback.export_project' },
     )
@@ -271,6 +274,21 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         title: l.title ?? null,
         createdBy: l.created_by,
         createdAt: iso(l.created_at as Date),
+      })),
+    )
+    ctx.archive.addRedactedJson(
+      `${dir}/feedback-quotes.json`,
+      out.quotes.map((q) => ({
+        id: q.id,
+        orgId: q.org_id,
+        projectId: q.project_id,
+        themeId: q.theme_id,
+        itemId: q.item_id,
+        text: q.text,
+        start: q.start_offset,
+        end: q.end_offset,
+        createdBy: q.created_by,
+        createdAt: iso(q.created_at as Date),
       })),
     )
     items += out.items.length

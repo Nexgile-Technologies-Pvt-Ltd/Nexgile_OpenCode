@@ -531,6 +531,7 @@ describe('triage (A4, A11, C5)', () => {
       ':itemId': id,
       ':themeId': Bun.randomUUIDv7(),
       ':linkId': Bun.randomUUIDv7(),
+      ':quoteId': Bun.randomUUIDv7(),
       ':orgId': A,
       ':token': p.token,
     }

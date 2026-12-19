@@ -386,6 +386,10 @@ The base tables:
   `external` with no `to_id` and new columns `url` (`https://…`, 9 to 2,048 characters) and `title` (1 to 200), a check
   keeping them null on the other kinds. The routes bound the count (20 each) under the row lock of the item or theme.
   Expand only (`to_id` loses `not null`).
+- `0088_feedback_quotes.sql` (FB-1) adds `feedback_quotes` on the tenant convention with the key `(org_id, id)`: words
+  of a feedback item quoted in a theme (the exact text, 1 to 1,000 characters, and its start and end in the item's
+  body in UTF-16 code units), one per theme, item and place, with who quoted it and when. A quote goes with its item,
+  theme, project and organisation; the person is set to null when they are deleted. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

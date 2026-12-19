@@ -31,7 +31,7 @@ import { AiSettingsService } from '../src/modules/ai-settings/service.ts'
 import { createUploads } from '../src/knowledge/files.ts'
 import { createLink } from '../src/knowledge/links.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
-import { createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
+import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
@@ -471,7 +471,7 @@ function agentChatFixture(make: (r: { chatId: string; messageId: string }, ctx: 
  * SAG-05: feedback of A's project: an item from an outsider (with a name and an email of A's), a theme linked to a work
  * item, and the project's form, on.
  */
-async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemId: string; themeId: string; linkId: string; workItemId: string; ids: string[] }> {
+async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemId: string; themeId: string; linkId: string; workItemId: string; quoteId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const env: FeedbackEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
@@ -485,8 +485,10 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
       const made = await createWorkItem(tx, wctx, { userId: owner, source: 'person' }, p.projectId, { title: 'A secret themed item' })
       const { row: link } = await insertLink(tx, { projectId: p.projectId, fromKind: 'theme', fromId: theme.id, toKind: 'work_item', toId: made.id, createdBy: owner, now: new Date(ctx.world.clock.now) })
       const form = await updateForm(tx, env, { userId: owner }, p.projectId, { enabled: true, intro: 'A secret intro' })
-      const ids = [...p.ids, item.id, theme.id, link.id, made.id, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro']
-      return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, ids }
+      // FB-1: words of A's item quoted in A's theme
+      const { row: quote } = await addQuote(tx, env, { userId: owner }, theme, { itemId: item.id, text: 'secret feedback body', start: 2, end: 22 })
+      const ids = [...p.ids, item.id, theme.id, link.id, made.id, quote.id, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro']
+      return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, quoteId: quote.id, ids }
     },
     { userId: owner },
   )
@@ -1901,6 +1903,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.themes.createSpec': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { type: 'feature' } })),
   'specs.feedbackLinks.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx) }, body: { fromKind: 'item', fromId: f.itemId, toKind: 'work_item', toId: f.workItemId } })),
   'specs.feedbackLinks.delete': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), linkId: f.linkId } })),
+  // FB-1: A's theme's quotes, quoting A's item in A's theme, removing A's quote, by B's members: 404, nothing made or removed
+  'specs.themeQuotes.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
+  'specs.themeQuotes.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { itemId: f.itemId, text: 'A secret', start: 0, end: 8 } })),
+  'specs.themeQuotes.delete': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), quoteId: f.quoteId } })),
   // SAG-05 M2: attaching a file to A's item, completing and reading A's file, by B's members: 404
   'specs.feedback.addAttachment': feedbackFixture((f, ctx) => ({
     params: { orgId: A(ctx), itemId: f.itemId },

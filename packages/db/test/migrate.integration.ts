@@ -67,6 +67,7 @@ describe('bun run db:migrate', () => {
       'feedback_forms',
       'feedback_items',
       'feedback_links',
+      'feedback_quotes',
       'feedback_themes',
       'file_transfers',
       'gateway_connections',

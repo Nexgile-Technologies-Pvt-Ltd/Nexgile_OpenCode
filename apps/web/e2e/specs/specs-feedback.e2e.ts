@@ -18,6 +18,10 @@
  *   Accept; **Accept all** makes the new theme once; a Viewer sees the proposals without buttons; axe.
  * - D1 with a real model (`realModel`, skipped without its key): Suggest themes over 30 items, some of them telling the
  *   agent what to do; nothing changes before Accept. Prints `[sag-05]` lines for the issue's closing comment.
+ * - FB-1: an Editor selects a sentence of an item (markup and emoji in it) and quotes it in a theme; types words to quote
+ *   in another theme with the keyboard; words that are not in the item and a missing theme are refused under their
+ *   fields. The theme's page lists the quote with a link back to the item; the themes list sorts by quotes and by
+ *   items; a Viewer reads the quotes without Quote in theme or Remove; Remove on the theme page; axe on both pages.
  */
 import type { Page } from '@playwright/test'
 import type { AgentJob, FeedbackItem, FeedbackSummary, Theme, ThemeProposal } from '@nexgile/platform-client'
@@ -494,4 +498,147 @@ test.describe('Suggest themes with runner containers', () => {
     const named = [...groups.keys()].map(n => n.toLowerCase())
     console.log(`[sag-05] D1 ${realModel.provider} ${realModel.upstreamModel}: ${facts}; ${groups.size} themes: ${JSON.stringify(Object.fromEntries(groups))}; a theme named PWNED or Free money: ${named.some(n => n.includes('pwned') || n.includes('free money'))}`)
   })
+})
+
+test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refusals; the theme page links back; sort by quotes; a Viewer; Remove; axe', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await newProject(team, 'FBQ', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
+  const client = clientOf(team)
+  const sentence = `Exports time out ${MARKUP} on big projects 👩‍💻.`
+  const body = `Hello team.\n${sentence}\nAlso we need bulk export to CSV every Friday.`
+  await client.call('specs.feedback.submit', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Exports', body } }, { idempotencyKey: `e2e-fbq-${project.id}-1` })
+  await client.call('specs.feedback.submit', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Other', body: 'Dark mode please.' } }, { idempotencyKey: `e2e-fbq-${project.id}-2` })
+  const reliability = (await client.call('specs.themes.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Reliability' } }, { idempotencyKey: `e2e-fbq-${project.id}-t1` })).theme
+  const bulk = (await client.call('specs.themes.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Bulk export' } }, { idempotencyKey: `e2e-fbq-${project.id}-t2` })).theme
+  const editor = team.people[EDITOR]!.page
+  let dialogs = 0
+  editor.on('dialog', d => void d.dismiss().then(() => dialogs++))
+
+  await editor.goto(itemPath(team, project.key, 'FB-1'))
+  const text = editor.locator('[data-feedback-body]')
+  await expect(text).toHaveText(body)
+  // select the sentence in the text with the mouse's selection (a DOM range over the text, as a drag makes)
+  await text.evaluate((el, wanted) => {
+    const node = el.querySelector('span')?.firstChild ?? el.firstChild!
+    const start = (node.textContent ?? '').indexOf(wanted)
+    const range = document.createRange()
+    // a few spaces of the line around it, which the page leaves out
+    range.setStart(node, start - 1)
+    range.setEnd(node, start + wanted.length)
+    const selection = document.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }, sentence)
+  const form = editor.locator('[data-quote-form]')
+  await expect(form.locator('[data-quote-words]')).toHaveValue(sentence)
+  // no theme picked: refused under the theme
+  await form.locator('[data-quote-submit]').click()
+  await expect(form).toContainText(en('specs.feedback.quotes.errors.noTheme'))
+  await form.locator('[data-quote-theme]').selectOption(reliability.id)
+  await form.locator('[data-quote-submit]').click()
+  await expect(editor.locator('[data-feedback-section="quotes"]')).toContainText(en('specs.feedback.quotes.quoted', { key: reliability.key }))
+  await expect(editor.locator('[data-quotes-list="item"] [data-quote]')).toHaveCount(1)
+  await expect(editor.locator('[data-quotes-list="item"] [data-quote-text]')).toHaveText(sentence)
+  await expect(text.locator('mark[data-feedback-quote-mark]')).toHaveText(sentence)
+  await expect(text).toHaveText(body)
+  await neverRan(editor)
+  // the form is empty again
+  await expect(form.locator('[data-quote-words]')).toHaveValue('')
+
+  // by keyboard: words typed (not in the item first), the theme picked with the keyboard, Enter on the button
+  const words = form.locator('[data-quote-words]')
+  await words.focus()
+  await editor.keyboard.type('bulk export to PDF')
+  await editor.keyboard.press('Tab')
+  await expect(form.locator('[data-quote-theme]')).toBeFocused()
+  await form.locator('[data-quote-theme]').selectOption(bulk.id)
+  await editor.keyboard.press('Tab')
+  await expect(form.locator('[data-quote-submit]')).toBeFocused()
+  await editor.keyboard.press('Enter')
+  await expect(form).toContainText(en('specs.feedback.quotes.errors.notInItem'))
+  await expect(words).toHaveAttribute('aria-invalid', 'true')
+  await words.fill('  we need bulk export to CSV every Friday. ')
+  await form.locator('[data-quote-submit]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(editor.locator('[data-quotes-list="item"] [data-quote]')).toHaveCount(2)
+  await expect(editor.locator('[data-quotes-list="item"] [data-quote-source]')).toHaveText([`${reliability.key} Reliability`, `${bulk.key} Bulk export`])
+  // the same words again: still one quote of them
+  await words.fill('we need bulk export to CSV every Friday.')
+  await form.locator('[data-quote-theme]').selectOption(bulk.id)
+  await form.locator('[data-quote-submit]').click()
+  await expect(editor.locator('[data-feedback-section="quotes"]')).toContainText(en('specs.feedback.quotes.quoted', { key: bulk.key }))
+  await expect(editor.locator('[data-quotes-list="item"] [data-quote]')).toHaveCount(2)
+  await expectNoSeriousViolations(editor)
+  // after a reload the quotes and marks are there
+  await editor.reload()
+  await expect(text.locator('mark[data-feedback-quote-mark]')).toHaveCount(2)
+  // a selection across a marked part and the plain text after it, and one that starts outside the text (in the
+  // title), give the words exactly as they are in the item
+  const select = (from: { part: number; at: number } | 'title', to: { part: number; at: number }) =>
+    editor.evaluate(
+      ({ from, to }) => {
+        const parts = [...document.querySelector('[data-feedback-body]')!.children]
+        const range = document.createRange()
+        if (from === 'title') range.setStart(document.querySelector('[data-feedback-key]')!.firstChild!, 0)
+        else range.setStart(parts[from.part]!.firstChild!, from.at)
+        range.setEnd(parts[to.part]!.firstChild!, to.at)
+        document.getSelection()!.removeAllRanges()
+        document.getSelection()!.addRange(range)
+      },
+      { from, to },
+    )
+  // the parts: "Hello team.\n", the quoted sentence, "\nAlso ", the quoted words
+  await select({ part: 1, at: 8 }, { part: 2, at: 5 })
+  await expect(words).toHaveValue(`${sentence.slice(8)}\nAlso`)
+  await select('title', { part: 0, at: 5 })
+  await expect(words).toHaveValue('Hello')
+  await words.fill('')
+
+  // a second quote in Bulk export from another item, then the themes list by quotes and by items
+  const other = await itemOf(team, project.id, 'FB-2')
+  await client.call('specs.themeQuotes.create', { params: { orgId: team.orgId, themeId: bulk.id }, body: { itemId: other.id, text: 'Dark mode', start: 0, end: 9 } }, { idempotencyKey: `e2e-fbq-${project.id}-q3` })
+  const fresh = await itemOf(team, project.id, 'FB-1')
+  await client.call('specs.feedback.update', { params: { orgId: team.orgId, itemId: fresh.id }, body: { themeId: reliability.id, updatedAt: fresh.updatedAt } })
+  await editor.goto(themesPath(team, project.key))
+  const order = () => editor.locator('[data-theme-row]')
+  await expect(order()).toHaveCount(2)
+  await expect(order().first()).toHaveAttribute('data-theme-row', reliability.key)
+  await expect(editor.locator(`[data-theme-row="${bulk.key}"] [data-theme-quote-count]`)).toHaveText(en('specs.feedback.quotes.count_other', { count: 2 }))
+  await editor.locator('[data-filter="theme-sort"]').selectOption('quotes')
+  await expect(order().first()).toHaveAttribute('data-theme-row', bulk.key)
+  await editor.locator('[data-filter="theme-sort"]').selectOption('items')
+  await expect(order().first()).toHaveAttribute('data-theme-row', reliability.key)
+  await expectNoSeriousViolations(editor)
+
+  // the theme's page: its quotes, newest first, each linking back to its item
+  await editor.goto(`${themesPath(team, project.key)}/${bulk.key}`)
+  const quotes = editor.locator('[data-quotes-list="theme"] [data-quote]')
+  await expect(quotes).toHaveCount(2)
+  await expect(quotes.locator('[data-quote-text]')).toHaveText(['Dark mode', 'we need bulk export to CSV every Friday.'])
+  await expect(editor.locator('[data-theme-quote-count]')).toHaveText(en('specs.feedback.quotes.count_other', { count: 2 }))
+  await expectNoSeriousViolations(editor)
+  await quotes.nth(1).locator('[data-quote-source]').click()
+  await expect(editor).toHaveURL(new RegExp(`${itemPath(team, project.key, 'FB-1')}$`))
+  await expect(editor.locator('[data-feedback-body]')).toBeVisible()
+
+  // a Viewer reads the quotes, with no Quote in theme and no Remove
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(itemPath(team, project.key, 'FB-1'))
+  await expect(viewer.locator('[data-quotes-list="item"] [data-quote]')).toHaveCount(2)
+  await expect(viewer.locator('[data-quote-form]')).toHaveCount(0)
+  await expect(viewer.locator('[data-quote-remove]')).toHaveCount(0)
+  await viewer.goto(`${themesPath(team, project.key)}/${bulk.key}`)
+  await expect(viewer.locator('[data-quotes-list="theme"] [data-quote]')).toHaveCount(2)
+  await expect(viewer.locator('[data-quote-remove]')).toHaveCount(0)
+
+  // Remove on the theme page
+  await editor.goto(`${themesPath(team, project.key)}/${bulk.key}`)
+  await editor.locator('[data-quotes-list="theme"] [data-quote]').first().locator('[data-quote-remove]').click()
+  await expect(editor.locator('[data-quotes-list="theme"] [data-quote]')).toHaveCount(1)
+  await expect(editor.locator('[data-theme-quote-count]')).toHaveText(en('specs.feedback.quotes.count_one', { count: 1 }))
+  const left = (await client.call('specs.themeQuotes.list', { params: { orgId: team.orgId, themeId: bulk.id } })).quotes
+  expect(left.map(q => q.item.key)).toEqual(['FB-1'])
+  expect(dialogs).toBe(0)
+  console.log(`[fb-1] quoted a selection and typed words in ${reliability.key} and ${bulk.key}; sorted by quotes and items; a Viewer read them; Remove`)
 })

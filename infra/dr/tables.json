@@ -90,6 +90,9 @@
   "feedback_links": {
     "optional": true
   },
+  "feedback_quotes": {
+    "optional": true
+  },
   "feedback_themes": {
     "optional": true
   },

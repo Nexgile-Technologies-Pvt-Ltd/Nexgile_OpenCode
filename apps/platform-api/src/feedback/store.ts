@@ -1,6 +1,7 @@
 /**
  * The feedback tables (SAG-05 step 1): numbers, items, themes, links and the form, read and written inside the
- * caller's `withOrg` transaction. Answers are built here too (`itemJson`, `themeJson`, `linkJson`).
+ * caller's `withOrg` transaction. Answers are built here too (`itemJson`, `themeJson`, `linkJson`). FB-1 adds quotes:
+ * words of an item quoted in a theme (`feedback_quotes`, `quoteJson`).
  *
  * Numbers: `FB-<n>` and `THM-<n>` come from `feedback_counters` with an upsert that returns the previous value in the
  * insert's transaction; the counter row is locked until the transaction ends, so concurrent inserts of a project
@@ -14,6 +15,7 @@ import {
   feedbackKey,
   FEEDBACK_FORM_TOKEN_PATTERN,
   FEEDBACK_LIMITS,
+  FEEDBACK_QUOTE_LIMITS,
   themeKey,
   type FeedbackItem,
   type FeedbackLink,
@@ -21,12 +23,14 @@ import {
   type FeedbackLinkToKind,
   type FeedbackListQuery,
   type FeedbackMetadata,
+  type FeedbackQuote,
   type FeedbackSource,
   type FeedbackStatus,
   type FeedbackSubmitter,
   type FeedbackSummary,
   type Theme,
   type ThemeCounts,
+  type ThemeSort,
   type ThemeStatus,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
@@ -346,7 +350,7 @@ export async function themeCounts(tx: OrgTx, themeIds: readonly string[]): Promi
   return out
 }
 
-export function themeJson(t: ThemeRow, counts: ThemeCounts): Theme {
+export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0): Theme {
   return {
     id: t.id,
     key: themeKey(t.number),
@@ -356,13 +360,17 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts): Theme {
     description: t.description,
     status: t.status,
     counts,
+    quoteCount,
     createdAt: iso(t.createdAt),
     updatedAt: iso(t.updatedAt),
   }
 }
 
-/** The project's themes, by number; `status` filters. */
-export async function listThemes(tx: OrgTx, projectId: string, status?: ThemeStatus): Promise<Theme[]> {
+/**
+ * The project's themes, by number (oldest first); `status` filters. `sort` `quotes` or `items` puts the themes with the
+ * most quotes, or the most items, first (then by number).
+ */
+export async function listThemes(tx: OrgTx, projectId: string, status?: ThemeStatus, sort: ThemeSort = 'number'): Promise<Theme[]> {
   const rows = await tx.named('feedback.themes_list')<ThemeRow>`
     select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy",
       created_at as "createdAt", updated_at as "updatedAt"
@@ -370,11 +378,167 @@ export async function listThemes(tx: OrgTx, projectId: string, status?: ThemeSta
     where org_id = ${tx.orgId} and project_id = ${projectId} and (${status ?? null}::text is null or status = ${status ?? null}::text)
     order by number
     limit 1000`
-  const counts = await themeCounts(
-    tx,
-    rows.map((r) => r.id),
-  )
-  return rows.map((r) => themeJson(r, counts.get(r.id) ?? emptyCounts()))
+  const ids = rows.map((r) => r.id)
+  const counts = await themeCounts(tx, ids)
+  const quotes = await quoteCounts(tx, ids)
+  const themes = rows.map((r) => themeJson(r, counts.get(r.id) ?? emptyCounts(), quotes.get(r.id) ?? 0))
+  if (sort === 'quotes') themes.sort((a, b) => b.quoteCount - a.quoteCount || a.number - b.number)
+  else if (sort === 'items') themes.sort((a, b) => b.counts.total - a.counts.total || a.number - b.number)
+  return themes
+}
+
+// ---- quotes (FB-1) ----
+
+export interface QuoteRow {
+  id: string
+  projectId: string
+  themeId: string
+  itemId: string
+  text: string
+  startOffset: number
+  endOffset: number
+  createdBy: string | null
+  createdAt: Date
+}
+
+interface QuoteViewRow extends QuoteRow {
+  themeNumber: number
+  themeTitle: string
+  itemNumber: number
+  itemTitle: string
+}
+
+export function quoteJson(r: QuoteViewRow): FeedbackQuote {
+  return {
+    id: r.id,
+    projectId: r.projectId,
+    theme: { id: r.themeId, key: themeKey(r.themeNumber), title: r.themeTitle },
+    item: { id: r.itemId, key: feedbackKey(r.itemNumber), title: r.itemTitle },
+    text: r.text,
+    start: r.startOffset,
+    end: r.endOffset,
+    createdBy: r.createdBy,
+    createdAt: iso(r.createdAt),
+  }
+}
+
+/** A new quote; the same theme, item and place a second time answers the quote that is there (`created` false). */
+export async function insertQuote(tx: OrgTx, input: Omit<QuoteRow, 'id' | 'createdAt'> & { now: Date }): Promise<{ row: QuoteRow; created: boolean }> {
+  const rows = await tx.named('feedback.quote_insert')<QuoteRow>`
+    insert into feedback_quotes (id, org_id, project_id, theme_id, item_id, text, start_offset, end_offset, created_by, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.projectId}, ${input.themeId}, ${input.itemId}, ${input.text}, ${input.startOffset}, ${input.endOffset},
+      ${input.createdBy}, ${input.now})
+    on conflict (org_id, theme_id, item_id, start_offset, end_offset) do nothing
+    returning id, project_id as "projectId", theme_id as "themeId", item_id as "itemId", text, start_offset as "startOffset",
+      end_offset as "endOffset", created_by as "createdBy", created_at as "createdAt"`
+  if (rows[0]) return { row: rows[0], created: true }
+  const existing = await findQuote(tx, input)
+  if (!existing) throw new Error('feedback: the quote that is there was not found')
+  return { row: existing, created: false }
+}
+
+/** The quote of a theme, an item and a place, if there is one. */
+export async function findQuote(tx: OrgTx, at: Pick<QuoteRow, 'themeId' | 'itemId' | 'startOffset' | 'endOffset'>): Promise<QuoteRow | null> {
+  const rows = await tx.named('feedback.quote_existing')<QuoteRow>`
+    select id, project_id as "projectId", theme_id as "themeId", item_id as "itemId", text, start_offset as "startOffset",
+      end_offset as "endOffset", created_by as "createdBy", created_at as "createdAt"
+    from feedback_quotes where org_id = ${tx.orgId} and theme_id = ${at.themeId} and item_id = ${at.itemId}
+      and start_offset = ${at.startOffset} and end_offset = ${at.endOffset}`
+  return rows[0] ?? null
+}
+
+export async function readQuote(tx: OrgTx, id: string): Promise<QuoteRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = await tx.named('feedback.quote')<QuoteRow>`
+    select id, project_id as "projectId", theme_id as "themeId", item_id as "itemId", text, start_offset as "startOffset",
+      end_offset as "endOffset", created_by as "createdBy", created_at as "createdAt"
+    from feedback_quotes where org_id = ${tx.orgId} and id = ${id}`
+  return rows[0] ?? null
+}
+
+export async function deleteQuote(tx: OrgTx, id: string): Promise<boolean> {
+  const rows = await tx.named('feedback.quote_delete')<{ id: string }>`delete from feedback_quotes where org_id = ${tx.orgId} and id = ${id} returning id`
+  return rows.length > 0
+}
+
+/** How many quotes an item has, in every theme (the 100 of `FEEDBACK_QUOTE_LIMITS.perItem`). */
+export async function itemQuoteCount(tx: OrgTx, itemId: string): Promise<number> {
+  const rows = await tx.named('feedback.item_quote_count')<{ n: number }>`
+    select count(*)::int as n from feedback_quotes where org_id = ${tx.orgId} and item_id = ${itemId}`
+  return rows[0]?.n ?? 0
+}
+
+/** One quote with its theme's and item's keys and titles (null when there is no such quote). */
+export async function quoteView(tx: OrgTx, id: string): Promise<FeedbackQuote | null> {
+  if (!UUID.test(id)) return null
+  const rows = await tx.named('feedback.quote_view')<QuoteViewRow>`
+    select q.id, q.project_id as "projectId", q.theme_id as "themeId", q.item_id as "itemId", q.text, q.start_offset as "startOffset",
+      q.end_offset as "endOffset", q.created_by as "createdBy", q.created_at as "createdAt",
+      t.number as "themeNumber", t.title as "themeTitle", i.number as "itemNumber", i.title as "itemTitle"
+    from feedback_quotes q
+    join feedback_themes t on t.org_id = q.org_id and t.id = q.theme_id
+    join feedback_items i on i.org_id = q.org_id and i.id = q.item_id
+    where q.org_id = ${tx.orgId} and q.id = ${id}`
+  return rows[0] ? quoteJson(rows[0]) : null
+}
+
+/** A theme's quotes, newest first (at most `limit`), and how many it has. */
+export async function quotesOfTheme(tx: OrgTx, themeId: string, limit: number): Promise<{ quotes: FeedbackQuote[]; total: number }> {
+  const rows = await tx.named('feedback.theme_quotes')<QuoteViewRow & { total: number }>`
+    select q.id, q.project_id as "projectId", q.theme_id as "themeId", q.item_id as "itemId", q.text, q.start_offset as "startOffset",
+      q.end_offset as "endOffset", q.created_by as "createdBy", q.created_at as "createdAt",
+      t.number as "themeNumber", t.title as "themeTitle", i.number as "itemNumber", i.title as "itemTitle", count(*) over ()::int as total
+    from feedback_quotes q
+    join feedback_themes t on t.org_id = q.org_id and t.id = q.theme_id
+    join feedback_items i on i.org_id = q.org_id and i.id = q.item_id
+    where q.org_id = ${tx.orgId} and q.theme_id = ${themeId}
+    order by q.created_at desc, q.id desc
+    limit ${limit}`
+  return { quotes: rows.map(quoteJson), total: rows[0]?.total ?? 0 }
+}
+
+/** An item's quotes in every theme, in the order they appear in its body. */
+export async function quotesOfItem(tx: OrgTx, itemId: string): Promise<FeedbackQuote[]> {
+  const rows = await tx.named('feedback.item_quotes')<QuoteViewRow>`
+    select q.id, q.project_id as "projectId", q.theme_id as "themeId", q.item_id as "itemId", q.text, q.start_offset as "startOffset",
+      q.end_offset as "endOffset", q.created_by as "createdBy", q.created_at as "createdAt",
+      t.number as "themeNumber", t.title as "themeTitle", i.number as "itemNumber", i.title as "itemTitle"
+    from feedback_quotes q
+    join feedback_themes t on t.org_id = q.org_id and t.id = q.theme_id
+    join feedback_items i on i.org_id = q.org_id and i.id = q.item_id
+    where q.org_id = ${tx.orgId} and q.item_id = ${itemId}
+    order by q.start_offset, q.end_offset, t.number, q.id
+    limit ${FEEDBACK_QUOTE_LIMITS.perItem}`
+  return rows.map(quoteJson)
+}
+
+/** How many quotes back each theme (themes without quotes have 0). */
+export async function quoteCounts(tx: OrgTx, themeIds: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>(themeIds.map((id) => [id, 0]))
+  if (themeIds.length === 0) return out
+  const rows = await tx.named('feedback.quote_counts')<{ themeId: string; n: number }>`
+    select theme_id as "themeId", count(*)::int as n from feedback_quotes
+    where org_id = ${tx.orgId} and theme_id = any(${uuidArray(themeIds)}::uuid[])
+    group by theme_id`
+  for (const r of rows) out.set(r.themeId, r.n)
+  return out
+}
+
+/** The newest `perTheme` quotes of each theme: the item's key and the words (for MCP's `list_feedback_themes`). */
+export async function latestQuotes(tx: OrgTx, themeIds: readonly string[], perTheme: number): Promise<Map<string, Array<{ item: string; text: string }>>> {
+  const out = new Map<string, Array<{ item: string; text: string }>>(themeIds.map((id) => [id, []]))
+  if (themeIds.length === 0 || perTheme < 1) return out
+  const rows = await tx.named('feedback.latest_quotes')<{ themeId: string; itemNumber: number; text: string }>`
+    select theme_id as "themeId", "itemNumber", text from (
+      select q.theme_id, i.number as "itemNumber", q.text,
+        row_number() over (partition by q.theme_id order by q.created_at desc, q.id desc) as n
+      from feedback_quotes q join feedback_items i on i.org_id = q.org_id and i.id = q.item_id
+      where q.org_id = ${tx.orgId} and q.theme_id = any(${uuidArray(themeIds)}::uuid[])
+    ) ranked
+    where n <= ${perTheme}
+    order by theme_id, n`
+  for (const r of rows) out.get(r.themeId)?.push({ item: feedbackKey(r.itemNumber), text: r.text })
+  return out
 }
 
 // ---- links ----
@@ -563,6 +727,7 @@ export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, view
     duplicateOf: dup ? { id: dup.id, key: feedbackKey(dup.number), title: dup.title } : null,
     links: await linksOf(tx, 'item', row.id),
     attachments: await attachmentsOfItem(tx, row.id, viewerUserId),
+    quotes: await quotesOfItem(tx, row.id),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   }

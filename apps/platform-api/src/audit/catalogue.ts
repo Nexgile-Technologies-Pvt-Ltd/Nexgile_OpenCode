@@ -1645,6 +1645,18 @@ export const AUDIT_ACTIONS = {
     description: 'A link of a feedback item or theme to a spec, a work item or an external address was removed.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_kind: 'item', from_id: '01a2273d-97a2-7000-9e62-918f72541c97', to_kind: 'spec', to_id: '01a2273d-97a2-7000-9e62-918f72541c98' },
   },
+  'feedback.quote_added': {
+    targetType: 'feedback_quote',
+    details: z.strictObject({ project_id: Uuid, theme_id: Uuid, item_id: Uuid, start: Count, end: Count }),
+    description: "Words of a feedback item were quoted in a theme (FB-1): the theme, the item and where the words are in the item's text (never the words).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', theme_id: '01a2273d-97a2-7000-9e62-918f72541c97', item_id: '01a2273d-97a2-7000-9e62-918f72541c98', start: 12, end: 64 },
+  },
+  'feedback.quote_removed': {
+    targetType: 'feedback_quote',
+    details: z.strictObject({ project_id: Uuid, theme_id: Uuid, item_id: Uuid, start: Count, end: Count }),
+    description: 'A quote of a feedback item was removed from its theme (FB-1).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', theme_id: '01a2273d-97a2-7000-9e62-918f72541c97', item_id: '01a2273d-97a2-7000-9e62-918f72541c98', start: 12, end: 64 },
+  },
   'feedback.form_changed': {
     targetType: 'spec_project',
     details: z.strictObject({ project_id: Uuid, enabled: z.boolean(), allowAnonymous: z.boolean(), introChanged: z.boolean() }),

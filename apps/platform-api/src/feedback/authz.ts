@@ -7,8 +7,8 @@
  *   member for an organisation-wide project, organisation owners and admins as the project's admin);
  * - `feedback.triage`: the project's Editors and above (status, theme, duplicates, links, themes, the form).
  *
- * The resolvers: `feedback_project` (a project's id), `feedback_item`, `feedback_theme` and `feedback_link` (the
- * project of the row), and for Suggest themes (M3) `feedback_job` (a `group_feedback` agent job's project; a job of
+ * The resolvers: `feedback_project` (a project's id), `feedback_item`, `feedback_theme`, `feedback_link` and
+ * `feedback_quote` (FB-1) (the project of the row), and for Suggest themes (M3) `feedback_job` (a `group_feedback` agent job's project; a job of
  * another kind is not found) and `feedback_theme_proposal` (a proposal's project, its item's). A caller without a role there, an archived project or an id the organisation does not have gets
  * null (404), so nothing's existence leaks. API token and OAuth scopes only narrow the actions (a `feedback:write`
  * token keeps `feedback.submit`).
@@ -27,10 +27,11 @@ export const FEEDBACK_PROJECT_RESOURCE = 'feedback_project'
 export const FEEDBACK_ITEM_RESOURCE = 'feedback_item'
 export const FEEDBACK_THEME_RESOURCE = 'feedback_theme'
 export const FEEDBACK_LINK_RESOURCE = 'feedback_link'
+export const FEEDBACK_QUOTE_RESOURCE = 'feedback_quote'
 export const FEEDBACK_JOB_RESOURCE = 'feedback_job'
 export const THEME_PROPOSAL_RESOURCE = 'feedback_theme_proposal'
 
-type FeedbackRowTable = 'feedback_items' | 'feedback_themes' | 'feedback_links' | 'group_feedback_jobs' | 'theme_proposals'
+type FeedbackRowTable = 'feedback_items' | 'feedback_themes' | 'feedback_links' | 'feedback_quotes' | 'group_feedback_jobs' | 'theme_proposals'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TRIAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
@@ -66,6 +67,9 @@ async function projectOfRow(tx: OrgTx, table: FeedbackRowTable, id: string): Pro
       break
     case 'feedback_links':
       rows = await tx.named('feedback.authz.link')<Row>`select project_id as "projectId" from feedback_links where org_id = ${tx.orgId} and id = ${id}`
+      break
+    case 'feedback_quotes':
+      rows = await tx.named('feedback.authz.quote')<Row>`select project_id as "projectId" from feedback_quotes where org_id = ${tx.orgId} and id = ${id}`
       break
     case 'group_feedback_jobs':
       rows = await tx.named('feedback.authz.job')<Row>`select project_id as "projectId" from agent_jobs where org_id = ${tx.orgId} and id = ${id} and kind = 'group_feedback'`
@@ -116,6 +120,7 @@ export function feedbackResolvers(): ResourceGrantResolver[] {
     rowResolver(FEEDBACK_ITEM_RESOURCE, 'feedback_items'),
     rowResolver(FEEDBACK_THEME_RESOURCE, 'feedback_themes'),
     rowResolver(FEEDBACK_LINK_RESOURCE, 'feedback_links'),
+    rowResolver(FEEDBACK_QUOTE_RESOURCE, 'feedback_quotes'),
     rowResolver(FEEDBACK_JOB_RESOURCE, 'group_feedback_jobs'),
     rowResolver(THEME_PROPOSAL_RESOURCE, 'theme_proposals'),
   ]
@@ -132,5 +137,6 @@ export const feedbackProjectResource = (i: Params<'projectId'>): ResourceRef => 
 export const feedbackItemResource = (i: Params<'itemId'>): ResourceRef => ({ type: FEEDBACK_ITEM_RESOURCE, id: i.params.itemId, orgId: i.params.orgId })
 export const feedbackThemeResource = (i: Params<'themeId'>): ResourceRef => ({ type: FEEDBACK_THEME_RESOURCE, id: i.params.themeId, orgId: i.params.orgId })
 export const feedbackLinkResource = (i: Params<'linkId'>): ResourceRef => ({ type: FEEDBACK_LINK_RESOURCE, id: i.params.linkId, orgId: i.params.orgId })
+export const feedbackQuoteResource = (i: Params<'quoteId'>): ResourceRef => ({ type: FEEDBACK_QUOTE_RESOURCE, id: i.params.quoteId, orgId: i.params.orgId })
 export const feedbackJobResource = (i: Params<'jobId'>): ResourceRef => ({ type: FEEDBACK_JOB_RESOURCE, id: i.params.jobId, orgId: i.params.orgId })
 export const themeProposalResource = (i: Params<'proposalId'>): ResourceRef => ({ type: THEME_PROPOSAL_RESOURCE, id: i.params.proposalId, orgId: i.params.orgId })

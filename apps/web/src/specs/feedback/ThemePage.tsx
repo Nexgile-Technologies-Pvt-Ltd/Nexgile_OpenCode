@@ -1,6 +1,7 @@
 /**
  * One theme, `/o/:orgSlug/specs/:projectKey/feedback/themes/THM-3` (SAG-05 step 6): its description, status and counts,
- * the items it groups (newest first), and the specs and work items linked to it.
+ * its quotes (FB-1: the words people quoted from items, newest first, each linking back to its item), the items it
+ * groups (newest first), and the specs and work items linked to it.
  *
  * People who may triage edit its title, description and status, and turn it into work: **Create work item** makes an
  * SPC-10 work item whose description lists the theme's item keys and a link back, **Create spec** a feature spec; the
@@ -9,7 +10,7 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus } from '@nexgile/platform-client'
+import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -23,6 +24,7 @@ import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from
 import { findThemeByKey } from './lookups'
 import { feedbackProblem, mayTriage, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge, ThemeStatusBadge } from './parts'
+import { QuoteList } from './quotes'
 import { countsWords, ThemeForm } from './ThemesPage'
 
 export const THEME_ITEMS_PAGE = 100
@@ -41,6 +43,10 @@ export interface ThemeViewProps {
   made?: Made | null
   editing?: ReactNode
   addLink?: ReactNode
+  /** The theme's quotes, newest first (null while they load), and how many it has. */
+  quotes?: readonly FeedbackQuote[] | null
+  quoteTotal?: number
+  onRemoveQuote?(quoteId: string): void
   onEdit(): void
   onStatus(status: ThemeStatus): void
   onCreateWorkItem(): void
@@ -100,6 +106,22 @@ export function ThemeView(props: ThemeViewProps) {
         </section>
       )}
 
+      <section className="flex flex-col gap-2" aria-label={t('specs.feedback.quotes.themeQuotes')} data-theme-quotes="">
+        <h3 className="text-label font-semibold">
+          {t('specs.feedback.quotes.themeQuotes')} <span className="font-normal text-foreground/70" data-theme-quote-count="">{t('specs.feedback.quotes.count', { count: props.quoteTotal ?? theme.quoteCount })}</span>
+        </h3>
+        {props.quotes === undefined || props.quotes === null ? (
+          <SkeletonRows rows={2} label={t('specs.feedback.quotes.loading')} />
+        ) : props.quotes.length === 0 ? (
+          <p className="text-label-sm text-foreground/70" data-theme-quotes-empty="">{t('specs.feedback.quotes.empty')}</p>
+        ) : (
+          <QuoteList orgSlug={orgSlug} projectKey={projectKey} quotes={props.quotes} of="theme" canTriage={canTriage} busy={props.busy ?? null} onRemove={(quoteId) => props.onRemoveQuote?.(quoteId)} />
+        )}
+        {props.quotes && props.quoteTotal !== undefined && props.quoteTotal > props.quotes.length && (
+          <p className="text-label-sm text-foreground/70">{t('specs.feedback.quotes.more', { count: props.quotes.length, total: props.quoteTotal })}</p>
+        )}
+      </section>
+
       <section className="flex flex-col gap-2" aria-label={t('specs.feedback.theme.items')} data-theme-items="">
         <h3 className="text-label font-semibold">{t('specs.feedback.theme.items')}</h3>
         {items === null ? (
@@ -137,6 +159,7 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [items, setItems] = useState<readonly FeedbackSummary[] | null>(null)
   const [moreItems, setMoreItems] = useState(false)
+  const [quotes, setQuotes] = useState<{ quotes: readonly FeedbackQuote[]; total: number } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [made, setMade] = useState<Made | null>(null)
@@ -150,9 +173,13 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
       if (!found) return setLoad({ status: 'notFound' })
       const answer = await client.call('specs.themes.get', { params: { orgId: org.orgId, themeId: found.id } })
       setLoad({ status: 'ready', theme: answer.theme })
-      const page = await client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: { theme: found.id, limit: THEME_ITEMS_PAGE } })
+      const [page, quoted] = await Promise.all([
+        client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: { theme: found.id, limit: THEME_ITEMS_PAGE } }),
+        client.call('specs.themeQuotes.list', { params: { orgId: org.orgId, themeId: found.id } }),
+      ])
       setItems(page.items)
       setMoreItems(page.nextCursor !== null)
+      setQuotes(quoted)
     } catch (error) {
       const found = feedbackProblem(error)
       setLoad((current) => (current.status === 'ready' ? current : found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found }))
@@ -200,6 +227,19 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
         busy={busy}
         problem={problem}
         made={made}
+        quotes={quotes?.quotes ?? null}
+        {...(quotes ? { quoteTotal: quotes.total } : {})}
+        onRemoveQuote={(quoteId) =>
+          void run(quoteId, async () => {
+            try {
+              await client.call('specs.themeQuotes.delete', { params: { orgId: org.orgId, quoteId } })
+            } catch (error) {
+              // removed by someone else meanwhile: gone either way
+              if (!feedbackProblem(error).gone) throw error
+            }
+            setQuotes((current) => (current ? { quotes: current.quotes.filter((q) => q.id !== quoteId), total: Math.max(0, current.total - 1) } : current))
+          })
+        }
         editing={
           editing ? (
             <ThemeForm

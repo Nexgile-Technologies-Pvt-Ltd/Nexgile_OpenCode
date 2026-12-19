@@ -17,6 +17,8 @@ text, never as a link or markup, and is never run.
 | Send feedback as a member (**New feedback**) | yes | yes |
 | See an outsider's name and email | no ("Someone outside the organisation") | yes |
 | Change status and theme, mark duplicates, add and remove links | no | yes |
+| Read quotes on items and themes | yes | yes |
+| Quote words of an item in a theme, remove a quote | no | yes |
 | Make and edit themes, create a work item or spec from a theme | no | yes |
 | Run **Suggest themes**, accept or reject its proposals | no | yes |
 | The **Feedback form** settings (on or off, sign-in, intro, link) | no | yes |
@@ -59,17 +61,44 @@ each.
 start with `https://`; it shows with its host and opens in a new tab, and Nexgile never opens it itself. An item and a
 theme each take at most 20 web addresses.
 
+**Quotes**: the parts of the text quoted in a theme are underlined, and the item's quotes are listed with their themes
+([Quotes](#quotes)).
+
 ## Themes
 
 The **Themes** page lists the project's themes (`THM-3`) with their status (**Open**, **Planned**, **Shipped**,
-**Archived**) and how many items each groups, by status: how many people asked for the same thing. A theme's page lists
-its items (the newest 100; filter the inbox by the theme for all of them) and its links.
+**Archived**), how many items each groups, by status (how many people asked for the same thing), and how many quotes
+back it. **Sort by** orders them by number, with the **Most quotes** first, or with the **Most items** first. A theme's
+page lists its quotes (the newest 500, each with a link to its item), its items (the newest 100; filter the inbox by
+the theme for all of them) and its links.
 
 - **Create work item** makes a work item in the project whose description lists the theme's item keys and links back
   to the theme ([Work items](work-items.md)).
 - **Create spec** makes a feature spec named after the theme, linked to it.
 - **Edit** changes the title and description; the status select changes the status. Archived themes are not offered
   when triaging items.
+
+## Quotes
+
+"Customers want bulk export" is stronger with the customers' own words attached. On an item's page, Editors and above
+select the words that matter in its text (or type or paste them into **Words to quote**), pick a theme and press
+**Quote in theme**. The quote keeps the exact words and where they are in the item's text; the theme's page lists it
+with a link back to the item, and the item's page underlines the words and lists the quote with its theme.
+
+- An item belongs to at most one theme as a whole, but it may have quotes in several themes, and a quote does not
+  change the item's theme or status.
+- The words must be in the item's text exactly as written: "These words are not in the item's text" means they are
+  not (typed words are looked for in the text; spaces at either end are left out). A quote holds at most 1,000
+  characters, and an item at most 100 quotes ("This item has as many quotes as it can hold").
+- The same words quoted twice in the same theme are one quote. Archived themes are not offered.
+- **Remove** (on the item's or the theme's page) takes a quote out of its theme. Deleting an item or a theme removes
+  its quotes.
+- The audit log records who quoted or removed which item's words in which theme, never the words themselves. Coding
+  agents and the project's agent read each theme's quote count and newest quotes with `list_feedback_themes`
+  ([MCP](mcp.md#list_feedback_themes)).
+- The API: `GET` and `POST /api/v1/orgs/:orgId/themes/:themeId/quotes` (`{ itemId, text, start, end }`, where `start`
+  and `end` count UTF-16 code units, as JavaScript does) and `DELETE /api/v1/orgs/:orgId/feedback-quotes/:quoteId`;
+  `GET .../spec-projects/:projectId/themes?sort=quotes`.
 
 ## Suggest themes
 
@@ -123,6 +152,8 @@ project.
 | "Someone changed this item while you were looking at it…" | Another person saved the item first. | Check their change; make yours again if it still applies. |
 | "This item was triaged after the agent read it, so its proposal is stale." | The item changed after Suggest themes ran. | Nothing; triage the item by hand if needed. |
 | "Too many changes at once. Try again in N min." | More than 120 changes a minute from you. | Wait, then try again. |
+| "These words are not in the item's text…" (Quote in theme) | The words typed are not in the item, or not exactly as written. | Select them in the text, or copy them exactly. |
+| "This item has as many quotes as it can hold (100)…" | The item already has 100 quotes. | Remove a quote it no longer needs. |
 | "Feedback is switched off for your organisation for now." | Support switched Specs off for the organisation. | Ask your administrator. |
 | "This form is closed for now." (public form) | Support switched public forms off (`specs.feedback_form`). | Ask support; the API, MCP and members still send feedback. |
 | "This form does not exist, or its link has changed." (public form) | Wrong link, a rotated link, a form that is off, or (for a form that needs a sign-in) a person without a role on the project. | Share the current link from project settings, and check the form is on. |
