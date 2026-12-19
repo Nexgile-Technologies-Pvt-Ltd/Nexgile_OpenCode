@@ -12,6 +12,10 @@
  *   runs with no source and `promptWithoutTools` (the documents inline, and the note that the tools were not reachable),
  *   and its events say `toolsUnreachable`.
  * - `specs:agentChatCancel(workspaceId, chatId)` → `{ stopped }`.
+ * - AGT-9: `specs:agentChatSteer(workspaceId, SpecAgentChatSteer)` → `{ steered }`: a message the person sent while the
+ *   answer `messageId` streams, given to that turn's session (the engine's `steer`: delivered into the running turn,
+ *   or, when the turn cannot take it now, read in the same session right after, within the same answer). `steered` is
+ *   false when this runner runs no turn for that answer, or the turn is ending; the platform then keeps it waiting.
  * - The push `specs:agentChatEvent(workspaceId, SpecAgentChatEvent)` goes to the connection that asked only: `delta`
  *   (text to append, at most every 100 ms), then one `done` (the whole final answer) or `error`.
  *
@@ -96,6 +100,20 @@ export interface SpecAgentChatEvent {
   commits?: Record<string, string>;
 }
 
+/** AGT-9: the longest steer message (the person's 4,000 characters and the words platform-api puts around them). */
+export const SPEC_AGENT_CHAT_STEER_MAX_CHARS = 10_000;
+
+/** AGT-9: a message for the running turn of answer `messageId` (made by platform-api, `renderAgentChatSteer`). */
+export interface SpecAgentChatSteer {
+  chatId: string;
+  messageId: string;
+  text: string;
+}
+
+export interface SpecAgentChatSteered {
+  steered: boolean;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'llmConnection', 'model', 'idleMs']);
@@ -103,6 +121,17 @@ const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'f
 function text(v: unknown, name: string, max: number): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
   return v;
+}
+
+/** AGT-9: the steer after checking each field; throws a `TypeError` naming the first bad one (never its value). */
+export function checkSpecAgentChatSteer(value: unknown): SpecAgentChatSteer {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent chat steer must be an object');
+  const v = value as Record<string, unknown>;
+  const extra = Object.keys(v).find((k) => k !== 'chatId' && k !== 'messageId' && k !== 'text');
+  if (extra) throw new TypeError(`agent chat steer has an unknown field: ${extra.slice(0, 40)}`);
+  if (typeof v.chatId !== 'string' || !UUID.test(v.chatId)) throw new TypeError('chatId must be a UUID');
+  if (typeof v.messageId !== 'string' || !UUID.test(v.messageId)) throw new TypeError('messageId must be a UUID');
+  return { chatId: v.chatId.toLowerCase(), messageId: v.messageId.toLowerCase(), text: text(v.text, 'text', SPEC_AGENT_CHAT_STEER_MAX_CHARS) };
 }
 
 /** The request after checking each field; throws a `TypeError` naming the first bad one (never its value). */

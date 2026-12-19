@@ -1223,8 +1223,9 @@ the same as a chat that is not there, to project members, admins and other organ
 | `POST /spec-projects/:projectId/agent-chats` `{ context?, model? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read; AGT-7's `model` `{ connection, model }` or null (below) |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
-| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; a body of 512 KiB |
+| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId?, delivery? }` | `specs.agentChats.send` (202 `{ messageId, question, answer, delivered }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; AGT-9's `delivery` `queue` or `steer` while an answer streams (below; `delivered` `started`, `queued` or `steered`); a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
+| `DELETE /agent-chats/:chatId/queued/:messageId` | `specs.agentChats.removeQueued` (204) | AGT-9; 60 a minute with the other chat changes; a message of the chat sent with `delivery` that waits or was not asked; 409 `not_queued` once it started; its files go back to the chat's unsent files |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
 | `PATCH /agent-chats/:chatId` `{ title?, pinned?, archived?, model? }` | `specs.agentChats.update` (`{ chat }`) | AGT-5; 60 a minute; a title of 1 to 200 characters (400); 10 pinned a person and project (422 `limit_reached`, `details.limit` `pinned_chats`); not `pinned` and `archived` both true; AGT-7's `model` (below); a body of 4 KiB |
 | `POST /agent-chats/:chatId/read` | `specs.agentChats.read` (204) | AGT-5; 120 a minute; the chat's finished answers are read |
@@ -1378,6 +1379,30 @@ the same as a chat that is not there, to project members, admins and other organ
   `org.specs_web_search_changed` once per change, `settings.specs.webSearch`, absent is on), and the kill switch
   `specs.agent_web_search` answer `feature_disabled`; a turn's prompt then says web search is turned off here. No query,
   address or page text is logged or audited.
+- **Queue and steer** (AGT-9, queue.ts, migration `0140_agent_chat_queue.sql`): a send while an answer streams needs
+  `delivery` (409 `turn_in_progress` without it, 400 with `answers`) and the kill switch `specs.agent_chat_queue` (403
+  `feature_disabled`). In the chat's lock it checks that at most `AGENT_CHAT_LIMITS.queuedPerChat` (3) messages wait
+  (422 `limit_reached`, `details.limit` `queued_messages`), the chat's 200 messages counting the waiting ones (409
+  `chat_full`) and, for `queue`, the person's answers of the day counting the waiting ones (429 `rate_limited`); it
+  stores the message `queued` (or `steering`) with `delivery` and `queued_at`, and attaches its files and passages as a
+  question does. **Queue** answers `delivered: 'queued'`. **Steer** is text only (400 on `context`, `references`,
+  `attachmentIds` or `skillId`); after the commit it asks the turn's runner `specs:agentChatSteer`
+  (`[runnerWorkspaceId, { chatId, messageId, text }]`, no wake, 15 s): the runner hands the text
+  (`renderAgentChatSteer`) to the session that processes the chat's turn (the engine's `steer`), which reads it before
+  its next model request. Taken: the message is `done` with `steered_into` the answer (`delivered: 'steered'`; the
+  next turns and the copies show it above that answer with `AGENT_CHAT_STEER_NOTE`). Not taken (the turn was ending,
+  the runner could not be reached): it waits as a queued one does (`delivered: 'queued'`), or starts at once when the
+  answer ended meanwhile (`started`). A job `agent_chat.start_queued` 65 s later backs it up. **The next one**: the
+  transaction that ends an answer (`finishTurnIn`, done, failed, canceled, the kill switch, the watchdog) starts the
+  first waiting message in order of `queued_at` (`startQueuedIn`: the same checks as a send, then its `streaming`
+  answer and watchdog) and the holder hands it to the runner after the commit; one that cannot start (a kill switch,
+  the chat full, the day's answers or cost, the project gone) ends `failed` with `limit_reached`,
+  `feature_disabled` or `runner_unavailable` and the next is tried. An instance that shuts down, or a failed start,
+  leaves it to the job `agent_chat.start_queued`. `specs:agentChatCancel` names its answer (`[runnerWorkspaceId,
+  chatId, messageId]`), so a late stop never ends the next turn, and a send the runner refuses because the turn before
+  is still ending ("still running") is made again for up to 8 s. **Remove** deletes a waiting or not-asked message
+  (its files' `message_id` set back to null); not audited, as the chat's other changes. Waiting messages are left out
+  of `lastMessage`, `needsInput`, the prompt's conversation and shared copies; the Markdown download marks them.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's

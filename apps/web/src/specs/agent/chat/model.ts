@@ -55,7 +55,12 @@ export function sendProblem(error: unknown): AgentProblem {
     const flag = detailString(error, 'flag')
     if (flag === 'specs.agent_chat_references') return { key: 'specs.agent.chat.errors.referencesDisabled' }
     if (flag === 'specs.agent_chat_attachments') return { key: 'specs.agent.chat.errors.attachmentsDisabled' }
+    // AGT-9: Queue and Steer turned off while the answer streams
+    if (flag === 'specs.agent_chat_queue') return { key: 'specs.agent.chat.errors.queueDisabled' }
   }
+  // AGT-9: the chat holds as many waiting messages as it may (another tab queued too)
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'queued_messages') return { key: 'specs.agent.chat.errors.queueFull', values: { max: AGENT_CHAT_LIMITS.queuedPerChat } }
+  if (code === 'not_queued') return { key: 'specs.agent.chat.errors.notQueued' }
   return chatProblem(error)
 }
 
@@ -122,6 +127,14 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
     default:
       return 'specs.agent.errors.turnFailed'
   }
+}
+
+/** AGT-9: why a message that waited for an answer could not start (its `errorCode`), or null for any other message. */
+export function waitingProblemKey(message: Pick<AgentChatMessage, 'role' | 'status' | 'errorCode'>): string | null {
+  if (message.role !== 'person' || message.status !== 'failed') return null
+  if (message.errorCode === 'feature_disabled') return 'specs.agent.chat.queue.failed.featureDisabled'
+  if (message.errorCode === 'limit_reached') return 'specs.agent.chat.queue.failed.limitReached'
+  return 'specs.agent.chat.queue.failed.runnerUnavailable'
 }
 
 /** The note under an answer made without the Specs tools (from the documents in the prompt only), or null. */

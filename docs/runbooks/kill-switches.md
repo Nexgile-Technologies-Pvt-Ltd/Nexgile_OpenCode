@@ -377,6 +377,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.agent_web_search --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#web-search).
 
+### specs.agent_chat_queue
+
+- **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers
+  that derail answers, or a runner that keeps refusing steers.
+- **What people see**: while an answer is written, the question box shows **Ask**, turned off, as before AGT-9; a send
+  with Queue or Steer answers 403 `feature_disabled` ("Queue and Steer are turned off for now."). Messages already
+  waiting are not asked: when the answer ends they show "Not asked: Ask the agent, or Queue and Steer, were turned
+  off." and can be removed. **Keeps working**: asking once the answer ended, the answer being written, Cancel, the
+  chat's history and its steers already taken.
+- **Command and back on**: `kill specs.agent_chat_queue` (or `set specs.agent_chat_queue --deny-org <slug>` for one
+  organisation), then `set specs.agent_chat_queue --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#queued-and-steered-messages).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

@@ -308,6 +308,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/web.ts (search_web, read_web_page), mcp/tools/index.ts (their listing) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
   },
   {
+    key: 'specs.agent_chat_queue',
+    description:
+      'Queue or steer a message while the Ask the agent answer streams (AGT-9): while off, a send with delivery while an answer streams answers 403 feature_disabled (the box shows Ask only, turned off, as before). Messages already waiting are not asked: when their turn would start they end failed / feature_disabled, and can be removed.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/queue.ts (storeWaiting, startQueuedIn)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

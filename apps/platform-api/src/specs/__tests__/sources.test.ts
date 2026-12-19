@@ -115,6 +115,7 @@ describe('the specs module sources', () => {
         'specs.agentChats.list specs.project.view spec_project',
         'specs.agentChats.read specs.project.view spec_agent_chat',
         'specs.agentChats.readAttachment specs.project.view spec_agent_chat',
+        'specs.agentChats.removeQueued specs.project.view spec_agent_chat',
         'specs.agentChats.send specs.project.view spec_agent_chat',
         'specs.agentChats.share specs.project.view spec_agent_chat',
         'specs.agentChats.shares specs.project.view spec_agent_chat',

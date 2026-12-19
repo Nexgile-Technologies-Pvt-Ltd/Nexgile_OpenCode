@@ -43,8 +43,13 @@
  * - AGT-7: `chooseModel(choice)` is the question box's Model: for the open chat it is a change of the chat
  *   (`update(chatId, { model })`); before the first question it is kept (`model`) and the chat starts with it, while
  *   choosing a model is on (`modelsOn`). It stays for the next new chat. Null is the organisation's default.
+ * - AGT-9: while an answer streams, `send(opts, 'queue')` keeps the question waiting for it (with its chips, files and
+ *   skill) and `send(opts, 'steer')` adds text only to the answer being written; at most 3 wait
+ *   (`AGENT_CHAT_LIMITS.queuedPerChat`). When the answer ends and one waited, the chat is read again (the platform
+ *   started the next turn as the answer ended), and every 5 s for a minute while one still waits and nothing streams.
+ *   `removeQueued(messageId)` takes back one that waits, or one that could not start; its files go back to the box.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
 import { readSse, type SseEvent } from '../../../notifications/sse'
@@ -68,6 +73,9 @@ export const FILE_POLL_MAX_MS = 5_000
 export const FILE_POLL_GIVE_UP_MS = 10 * 60_000
 /** AGT-5: how often the list is read again while a view shows it and an answer of another chat is being written. */
 export const LIST_POLL_MS = 5_000
+/** AGT-9: a message still waits while nothing streams (another instance starts it): the chat is read again this often, this many times. */
+export const QUEUE_FOLLOW_MS = 5_000
+export const QUEUE_FOLLOW_TRIES = 12
 /** The list's first page, and at most what a list read again keeps. */
 const LIST_PAGE = 30
 
@@ -185,7 +193,10 @@ export interface ChatStore {
   chooseSkill(skill: ChatSkill | null): void
   /** AGT-7: the open chat's model, or the one a new chat starts with (null: the default); a refusal's sentence is the caller's. */
   chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
-  send(opts?: SendOptions): Promise<boolean>
+  /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
+  send(opts?: SendOptions, delivery?: AgentChatDelivery): Promise<boolean>
+  /** AGT-9: takes back a message that waits for the answer, or one that could not start; false when refused. */
+  removeQueued(messageId: string): Promise<boolean>
   /** GRN-2: the answers to the open Questions card, or its skip. */
   answer(answers: CardAnswers): Promise<boolean>
   cancel(): Promise<void>
@@ -247,6 +258,16 @@ export function chatTitleOf(question: string): string {
 /** The answer of the open chat that streams now, or null. */
 export function streamingAnswer(messages: readonly AgentChatMessage[]): AgentChatMessage | null {
   return messages.find((m) => m.role === 'agent' && m.status === 'streaming') ?? null
+}
+
+/** AGT-9: the open chat's messages that wait for the answer, oldest first. */
+export function waitingMessages(messages: readonly AgentChatMessage[]): AgentChatMessage[] {
+  return messages.filter((m) => m.role === 'person' && m.status === 'queued')
+}
+
+/** AGT-9: a steer carries text only: nothing else may be in the box (chips, files, a skill). */
+export function steerable(state: Pick<ChatState, 'references' | 'files' | 'skill'>): boolean {
+  return state.references.length === 0 && state.files.length === 0 && state.skill === null
 }
 
 interface DeltaData {
@@ -337,6 +358,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   let lastEventId: string | null = null
   let retry: unknown = null
   let delay = RECONNECT_MS
+  // AGT-9: the chat is read again while a message waits and nothing streams
+  let queueFollow: unknown = null
   // AGT-5: the views that show the store now, the list's own reads, and the chats this page marked read
   let viewers = 0
   const visible = o.visible ?? (() => typeof document === 'undefined' || document.visibilityState !== 'hidden')
@@ -437,8 +460,28 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           else touchChat({ id: chatId, unread: true })
         }
         closeStream()
+        // AGT-9: the message that waited for it started as the answer ended
+        if (waitingMessages(state.messages).length > 0) followQueue(chatId)
       }
     }
+  }
+
+  /** AGT-9: reads the chat again (its next answer, or why a waiting message could not start), and again while one still waits. */
+  const followQueue = (chatId: string, tries = 0) => {
+    if (queueFollow !== null) clearTimer(queueFollow)
+    queueFollow = null
+    void (async () => {
+      if (stopped || state.chatId !== chatId) return
+      const problem = state.problem
+      await open(chatId)
+      if (stopped || state.chatId !== chatId) return
+      if (problem && !state.problem) set({ problem })
+      if (streamingAnswer(state.messages) || waitingMessages(state.messages).length === 0 || tries + 1 >= QUEUE_FOLLOW_TRIES) return
+      queueFollow = setTimer(() => {
+        queueFollow = null
+        followQueue(chatId, tries + 1)
+      }, QUEUE_FOLLOW_MS)
+    })()
   }
 
   const connect = (chatId: string) => {
@@ -540,21 +583,38 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (stopped || filesByChat.has(chatId)) return
       setFiles(
         chatId,
-        out.attachments.map((a) => ({
-          key: `f${++fileSeq}`,
-          chatId,
-          attachmentId: a.id,
-          name: a.name,
-          sizeBytes: a.sizeBytes,
-          contentType: a.contentType,
-          status: a.status === 'uploading' ? 'interrupted' : a.status,
-          percent: a.status === 'uploading' ? 0 : 100,
-          reason: a.status === 'refused' || a.status === 'failed' ? reasonCode(a.reason) : null,
-        })),
+        out.attachments.map((a) => draftOf(chatId, a)),
       )
       if (filesOf(chatId).some((f) => f.status === 'processing')) poll(chatId)
     } catch {
       // the box shows no earlier files; a question still takes what is attached now
+    }
+  }
+
+  /** A chat's file that no question took, as the box shows it. */
+  const draftOf = (chatId: string, a: AgentChatAttachment): DraftFile => ({
+    key: `f${++fileSeq}`,
+    chatId,
+    attachmentId: a.id,
+    name: a.name,
+    sizeBytes: a.sizeBytes,
+    contentType: a.contentType,
+    status: a.status === 'uploading' ? 'interrupted' : a.status,
+    percent: a.status === 'uploading' ? 0 : 100,
+    reason: a.status === 'refused' || a.status === 'failed' ? reasonCode(a.reason) : null,
+  })
+
+  /** AGT-9: the files of a removed waiting message are the box's again. */
+  const returnFiles = async (chatId: string, ids: readonly string[]) => {
+    if (!o.filesOn?.() || ids.length === 0) return
+    try {
+      const out = await o.client.call('specs.agentChats.attachments', { params: { orgId: o.orgId, chatId } })
+      if (stopped) return
+      const known = new Set(filesOf(chatId).map((f) => f.attachmentId))
+      const back = out.attachments.filter((a) => ids.includes(a.id) && !known.has(a.id))
+      if (back.length > 0) setFiles(chatId, [...filesOf(chatId), ...back.map((a) => draftOf(chatId, a))])
+    } catch {
+      // the chat's next opening shows them
     }
   }
 
@@ -712,6 +772,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 
   const open = async (chatId: string | null) => {
     const gen = ++generation
+    if (queueFollow !== null && chatId !== state.chatId) {
+      clearTimer(queueFollow)
+      queueFollow = null
+    }
     closeStream()
     lastEventId = null
     delay = RECONNECT_MS
@@ -777,9 +841,14 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ skill, problem: null })
     },
 
-    async send(opts = {}) {
+    async send(opts = {}, delivery) {
       const text = state.draft
-      if (state.busy || stopped || !text.trim() || streamingAnswer(state.messages)) return false
+      // AGT-9: while an answer streams, a question waits for it or goes into it, at most 3 waiting
+      const streaming = streamingAnswer(state.messages) !== null
+      if (state.busy || stopped || !text.trim() || (streaming && !delivery)) return false
+      if (streaming && waitingMessages(state.messages).length >= AGENT_CHAT_LIMITS.queuedPerChat) return false
+      const steer = streaming && delivery === 'steer'
+      if (steer && !steerable(state)) return false
       // AGT-4.3: the files go when they are ready, and an item the platform said is gone is removed first
       if (filesBusy(state.files) || state.references.some((r) => r.gone)) return false
       set({ busy: true, problem: null })
@@ -790,13 +859,16 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         chatId = await ensureChat(opts)
         if (stopped || !chatId) return false
         const ready = filesOf(chatId).filter((f) => f.status === 'ready' && f.attachmentId !== null)
-        const body = {
-          text,
-          ...(opts.context !== undefined ? { context: opts.context } : {}),
-          ...(refs.length > 0 ? { references: refs.map((r) => r.ref) } : {}),
-          ...(ready.length > 0 ? { attachmentIds: ready.map((f) => f.attachmentId!) } : {}),
-          ...(skill ? { skillId: skill.id } : {}),
-        }
+        const body = steer
+          ? { text, delivery: 'steer' as const }
+          : {
+              text,
+              ...(opts.context !== undefined ? { context: opts.context } : {}),
+              ...(refs.length > 0 ? { references: refs.map((r) => r.ref) } : {}),
+              ...(ready.length > 0 ? { attachmentIds: ready.map((f) => f.attachmentId!) } : {}),
+              ...(skill ? { skillId: skill.id } : {}),
+              ...(streaming && delivery ? { delivery } : {}),
+            }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
         // the chips went with the question (a refused or failed file goes too: it can no longer be sent)
@@ -856,10 +928,36 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (!streamingAnswer(state.messages)) {
           touchChat({ id: chatId, streaming: false })
           closeStream()
+          // AGT-9: the message that waited for the canceled answer starts now
+          if (state.chatId === chatId && waitingMessages(state.messages).length > 0) followQueue(chatId)
         }
       } catch (error) {
         if (stopped) return
         set({ busy: false, problem: problemOf(error) })
+      }
+    },
+
+    async removeQueued(messageId) {
+      const chatId = state.chatId
+      const message = state.messages.find((m) => m.id === messageId)
+      if (!chatId || state.busy || stopped || !message) return false
+      set({ busy: true, problem: null })
+      try {
+        await o.client.call('specs.agentChats.removeQueued', { params: { orgId: o.orgId, chatId, messageId } })
+        if (stopped) return false
+        set({ busy: false, ...(state.chatId === chatId ? { messages: state.messages.filter((m) => m.id !== messageId) } : {}) })
+        void returnFiles(chatId, (message.attachments ?? []).map((a) => a.id))
+        return true
+      } catch (error) {
+        if (stopped) return false
+        set({ busy: false })
+        const code = codeOf(error)
+        // it started meanwhile, or is gone (another tab): the chat as it is now, with why
+        if (code === 'not_queued' || code === 'not_found' || statusOf(error) === 404) {
+          if (state.chatId === chatId) await open(chatId)
+          if (!stopped) set({ problem: { key: 'specs.agent.chat.errors.notQueued' } })
+        } else set({ problem: problemOf(error, sendProblem) })
+        return false
       }
     },
 
@@ -1073,6 +1171,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       stopped = true
       if (listPoll !== null) clearTimer(listPoll)
       listPoll = null
+      if (queueFollow !== null) clearTimer(queueFollow)
+      queueFollow = null
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
       closeStream()
       for (const a of aborts.values()) a.abort()

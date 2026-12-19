@@ -1230,7 +1230,8 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     await expect(drawer.locator('[data-agent-chip="workItem"]')).toContainText(item.key)
     await expect(drawer.locator('[data-chat-question]')).toBeFocused()
     await owner.keyboard.type(SHARE_QUESTION)
-    await owner.keyboard.press('Enter')
+    // Ctrl+Enter sends (Enter is a new line in the question box)
+    await owner.keyboard.press('Control+Enter')
     await expect(answer(owner)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
     const [mine] = (await client.call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: target.project.id } })).items
     const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
@@ -1390,5 +1391,113 @@ test.describe("AGT-1: the drawer's context reaches the model, with runner contai
     await docChip.click()
     await expect(editorContent(ana).getByRole('heading', { name: HEADING })).toBeInViewport()
     await expectNoSeriousViolations(ana)
+  })
+})
+
+/** AGT-9: the question whose answer the model holds open, the steer, and the questions that wait. */
+const LONG_QUESTION = 'Review every requirement of this spec, one at a time.'
+const STEER_TEXT = 'Only look at the lockout requirement, please.'
+const STEERED_ANSWER = 'Only the lockout: requirement 2 locks the account for 15 minutes.'
+const QUEUED = ['Which requirement covers the password reset?', 'Does the lockout apply on the phone too?', 'Who reviews the lockout timer?']
+const queuedAnswer = (n: number) => `Queued question ${n} answered.`
+
+test.describe('AGT-9: queue and steer while the agent answers, with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test("while an answer is written, Steer goes into that turn (its next model request reads it) and Queue waits greyed with Remove; a fourth is refused; the waiting ones are asked in order once the answer ends", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    const held = gate()
+    let projectKey = ''
+    let firstStep = ''
+    let steeredStep = ''
+    const askedInOrder: number[] = []
+    const model = await scriptedModel(body => {
+      const last = lastUserText(body)
+      const queued = QUEUED.findIndex(q => last.includes(q))
+      if (queued >= 0 && lastMessageRole(body) === 'user') {
+        askedInOrder.push(queued + 1)
+        return { content: queuedAnswer(queued + 1) }
+      }
+      const all = JSON.stringify(body?.messages ?? [])
+      if (!all.includes(LONG_QUESTION)) return undefined
+      // the turn's second request, after its tool call: the steer is in it
+      if (all.includes(STEER_TEXT)) {
+        steeredStep ||= all
+        return { content: STEERED_ANSWER }
+      }
+      // the turn's first request: a tool call whose stream stays open until the test has steered and queued
+      firstStep ||= all
+      const list = offeredToolName(body, /list_skills$/)
+      return list ? { toolCalls: [{ name: list, arguments: { project: projectKey } }], holdUntil: held.promise } : { content: 'list_skills was not offered.', holdUntil: held.promise }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'QS')
+    projectKey = target.project.key
+    await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    const box = chat(ana).locator('[data-chat-question]')
+    await ask(ana, LONG_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'streaming', { timeout: 300_000 })
+    await expect.poll(() => firstStep, { timeout: 300_000 }).toContain(LONG_QUESTION)
+
+    // the box stays open: Queue (Enter) and Steer, with the hint
+    await expect(chat(ana).locator('[data-chat-send]')).toHaveCount(0)
+    await expect(chat(ana).locator('[data-chat-queue-hint]')).toHaveText(en('specs.agent.chat.queue.hint'))
+    await expectNoSeriousViolations(ana, { include: '[data-agent-chat]' })
+
+    // Steer: into the running turn, shown before the answer it went into
+    await box.fill(STEER_TEXT)
+    await chat(ana).locator('[data-chat-steer]').click()
+    const steer = chat(ana).locator('[data-chat-delivery="steer"]')
+    await expect(steer).toContainText(STEER_TEXT)
+    await expect(steer.locator('[data-chat-steered]')).toHaveText(en('specs.agent.chat.queue.steered'))
+    await expect(chat(ana).locator('[data-chat-queue-live]')).toHaveText(en('specs.agent.chat.queue.steeredLive'))
+    await expect(box).toBeFocused()
+
+    // Queue three by keyboard (Ctrl+Enter is Queue while an answer is written): each waits greyed with its Remove; then Queue is full
+    for (const text of QUEUED) {
+      await box.fill(text)
+      await box.press('Control+Enter')
+      await expect(chat(ana).locator('[data-chat-waiting]').filter({ hasText: text })).toBeVisible()
+    }
+    const waiting = chat(ana).locator('[data-chat-waiting]')
+    await expect(waiting).toHaveCount(3)
+    await expect(waiting.first().locator('[data-chat-waiting-label]')).toHaveText(en('specs.agent.chat.queue.waiting'))
+    await expect(waiting.first().locator('[data-chat-remove-queued]')).toHaveAccessibleName(en('specs.agent.chat.queue.removeLabel', { text: QUEUED[0]! }))
+    await box.fill('One question too many while the agent answers.')
+    await expect(chat(ana).locator('[data-chat-queue]')).toBeDisabled()
+    await expect(chat(ana).locator('[data-chat-queue-hint]')).toHaveText(en('specs.agent.chat.queue.full', { max: '3' }))
+    // the server refuses a fourth too
+    const client = clientOf(team, team.people[ANA]!)
+    const [mine] = await chatsOf(team, ANA, target.project.id)
+    const fourth = await statusAs(team, ANA, c => c.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: mine!.id }, body: { text: 'A fourth one.', delivery: 'queue' } }, { idempotencyKey: randomUUID() }))
+    expect(fourth).toBe(422)
+    await expectNoSeriousViolations(ana, { include: '[data-agent-chat]' })
+
+    // Remove the third: it goes, and is never asked
+    await waiting.filter({ hasText: QUEUED[2]! }).locator('[data-chat-remove-queued]').click()
+    await expect(waiting).toHaveCount(2)
+    await expect(box).toBeFocused()
+
+    // the model's stream ends: the answer read the steer in its next request, then the two waiting ones are asked in order
+    held.open()
+    await expect(chat(ana).locator('[data-chat-message="agent"]').filter({ hasText: STEERED_ANSWER })).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    expect(steeredStep).toContain(STEER_TEXT)
+    expect(steeredStep).toContain('The person adds, while you answer')
+    await expect(chat(ana).locator('[data-chat-message="agent"]').filter({ hasText: queuedAnswer(2) })).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    await expect(waiting).toHaveCount(0)
+    await expect(chat(ana).locator('[data-chat-send]')).toBeVisible()
+    expect(askedInOrder).toEqual([1, 2])
+    // the chat reads: question, steer, its answer, then each queued question with its answer
+    const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
+    const people = detail.messages.filter(m => m.role === 'person').map(m => [m.text, m.status, m.delivery ?? null])
+    expect(people).toEqual([[LONG_QUESTION, 'done', null], [STEER_TEXT, 'done', 'steer'], [QUEUED[0], 'done', 'queue'], [QUEUED[1], 'done', 'queue']])
+    console.log(`[agt-9] steer read in the same turn: ${steeredStep.includes(STEER_TEXT)}; model requests: ${model.requests.length}`)
   })
 })

@@ -36,7 +36,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_CHAT_LIMITS, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
@@ -55,14 +55,14 @@ import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
-import { answerProblemKey, toolsNoteKey } from './model'
+import { answerProblemKey, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, mayApply, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
-import { filesBusy, streamingAnswer, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
+import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
@@ -81,7 +81,8 @@ export interface AskAgentViewProps {
   confirmingDelete: string | null
   onOpen(chatId: string | null): void
   onDraft(text: string): void
-  onSend(): void
+  /** AGT-9: `delivery` while an answer streams (Queue, Steer). */
+  onSend(delivery?: AgentChatDelivery): void
   onCancel(): void
   onAskDelete(chatId: string | null): void
   onDelete(chatId: string): void
@@ -136,6 +137,10 @@ export interface AskAgentViewProps {
   /** AGT-7: the Model picker's list and what it shows; absent while choosing a model is off. */
   models?: ModelOffer | null
   onChooseModel?(choice: AgentChatModelChoice | null): void
+  /** AGT-9: the kill switch's answer: on, a question may be queued or steered while an answer streams. */
+  queueOn?: boolean
+  /** AGT-9: Remove on a message that waits for the answer, or one that could not start. */
+  onRemoveQueued?(messageId: string): void
 }
 
 /** AGT-7: what the Model picker needs. */
@@ -449,14 +454,44 @@ function AnswerChanges({ message, place, onFollow }: { message: AgentChatMessage
   )
 }
 
+/**
+ * AGT-9: the chat as the person reads it: a steer right before the answer that read it (it was sent while that answer
+ * was written, so it comes after the answer began), as the export and the agent's own conversation have it.
+ */
+export function inChatOrder(messages: readonly AgentChatMessage[]): AgentChatMessage[] {
+  const present = new Set(messages.map((m) => m.id))
+  const steers = new Map<string, AgentChatMessage[]>()
+  for (const m of messages) if (m.steeredInto && present.has(m.steeredInto)) steers.set(m.steeredInto, [...(steers.get(m.steeredInto) ?? []), m])
+  const out: AgentChatMessage[] = []
+  for (const m of messages) {
+    if (m.steeredInto && present.has(m.steeredInto)) continue
+    out.push(...(steers.get(m.id) ?? []), m)
+  }
+  return out
+}
+
 function Message({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
   const { t } = useTranslation()
   if (message.role === 'person') {
     // GRN-2: answers to a card show above, in the card; here only what was sent
     const answers = message.answers
+    // AGT-9: a message that waits for the answer (greyed), one that could not start, and a steer the answer read
+    const waiting = message.status === 'queued'
+    const notAsked = waitingProblemKey(message)
     return (
-      <li className="flex min-w-0 max-w-full flex-col gap-0.5 self-end rounded-md bg-accent/10 px-2 py-1.5" data-chat-message="person" {...(answers ? { 'data-chat-answers': answers.skipped ? 'skipped' : 'answered' } : {})}>
+      <li
+        className={`flex min-w-0 max-w-full flex-col gap-0.5 self-end rounded-md px-2 py-1.5 ${waiting ? 'border border-dashed border-border bg-muted/40 text-foreground/80' : 'bg-accent/10'}`}
+        data-chat-message="person"
+        {...(answers ? { 'data-chat-answers': answers.skipped ? 'skipped' : 'answered' } : {})}
+        {...(message.delivery ? { 'data-chat-delivery': message.delivery } : {})}
+        {...(waiting ? { 'data-chat-waiting': '' } : {})}
+      >
         <span className="sr-only">{t('specs.agent.chat.you')}</span>
+        {message.steeredInto && (
+          <span className="text-label-sm text-foreground/70" data-chat-steered="">
+            {t('specs.agent.chat.queue.steered')}
+          </span>
+        )}
         <p className="whitespace-pre-wrap break-words text-label-sm">
           {!answers
             ? message.text
@@ -471,6 +506,30 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           <p className="text-label-sm text-foreground/70" data-chat-message-skill="">
             {t('specs.agent.chat.skills.chosen')} {skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ')}
           </p>
+        )}
+        {(waiting || notAsked) && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {waiting ? (
+              <span className="text-label-sm text-foreground/80" data-chat-waiting-label="">
+                {t(message.delivery === 'steer' ? 'specs.agent.chat.queue.waitingSteer' : 'specs.agent.chat.queue.waiting')}
+              </span>
+            ) : (
+              <span className="text-label-sm text-destructive" data-chat-not-asked={message.errorCode ?? ''}>
+                {t(notAsked!)}
+              </span>
+            )}
+            {props.onRemoveQueued && (
+              <SecondaryButton
+                className="h-7 px-2 text-label-sm"
+                disabled={props.state.busy}
+                aria-label={t('specs.agent.chat.queue.removeLabel', { text: oneLineOf(message.text) })}
+                onClick={() => props.onRemoveQueued?.(message.id)}
+                data-chat-remove-queued=""
+              >
+                {t('specs.agent.chat.queue.remove')}
+              </SecondaryButton>
+            )}
+          </div>
         )}
       </li>
     )
@@ -541,6 +600,20 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   )
 }
 
+/** AGT-9: a message's text on one line, at most 60 characters (the Remove button's name). */
+function oneLineOf(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 60 ? `${line.slice(0, 59)}…` : line
+}
+
+/** AGT-9: the second live region's words: that a message waits, or went into the answer being written. */
+export function queueWords(messages: readonly AgentChatMessage[], t: (key: string, values?: Record<string, unknown>) => string): string {
+  const streaming = streamingAnswer(messages)
+  if (!streaming) return ''
+  if (waitingMessages(messages).length > 0) return t('specs.agent.chat.queue.queuedLive')
+  return messages.some((m) => m.steeredInto === streaming.id) ? t('specs.agent.chat.queue.steeredLive') : ''
+}
+
 /** The live region's words: the last whole sentence of the streaming answer, then that it ended. */
 export function liveWords(messages: readonly AgentChatMessage[], t: (key: string, values?: Record<string, unknown>) => string): string {
   const last = [...messages].reverse().find((m) => m.role === 'agent')
@@ -563,7 +636,11 @@ export function AskAgentView(props: AskAgentViewProps) {
   // AGT-4.3: the files go once they are ready; an item the platform said is gone is removed first
   const waiting = filesBusy(state.files)
   const gone = state.references.some((r) => r.gone)
-  const canSend = !state.busy && !streaming && state.draft.trim().length > 0 && !tooLong && !waiting && !gone
+  // AGT-9: while an answer streams, Queue (the default) and Steer, while they are on and fewer than 3 wait
+  const queuing = !!streaming && props.queueOn === true
+  const queueFull = queuing && waitingMessages(state.messages).length >= AGENT_CHAT_LIMITS.queuedPerChat
+  const canSend = !state.busy && (!streaming || (queuing && !queueFull)) && state.draft.trim().length > 0 && !tooLong && !waiting && !gone
+  const canSteer = canSend && queuing && steerable(state)
   // AGT-4.3: files dropped anywhere on the chat (not only on the box): a drop beside it would open the file instead
   const [dropping, setDropping] = useState(false)
   const takesFiles = !!props.onAddFiles && props.filesOn !== false && !props.setup
@@ -589,7 +666,7 @@ export function AskAgentView(props: AskAgentViewProps) {
   }
   const submit = (e: SyntheticEvent) => {
     e.preventDefault()
-    if (canSend) props.onSend()
+    if (canSend) props.onSend(streaming ? 'queue' : undefined)
   }
   const open = (state.current?.id === state.chatId ? state.current : null) ?? state.chats?.find((c) => c.id === state.chatId) ?? null
   // the drawer and a page may both show the view: ids of their own
@@ -598,7 +675,22 @@ export function AskAgentView(props: AskAgentViewProps) {
   const questionId = `${id}-question`
   const hintId = `${id}-hint`
   const split = props.layout === 'split'
-  const chat = <ChatBody props={props} streaming={streaming} open={open} canSend={canSend} chars={chars} tooLong={tooLong} waiting={waiting} gone={gone} dropping={dropping} submit={submit} ids={{ questionId, hintId }} />
+  const chat = (
+    <ChatBody
+      props={props}
+      streaming={streaming}
+      open={open}
+      canSend={canSend}
+      queue={{ on: queuing, full: queueFull, canSteer }}
+      chars={chars}
+      tooLong={tooLong}
+      waiting={waiting}
+      gone={gone}
+      dropping={dropping}
+      submit={submit}
+      ids={{ questionId, hintId }}
+    />
+  )
   return (
     <section className="flex min-w-0 flex-col gap-2" aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
       <h2 id={headingId} className="text-label-lg font-semibold">
@@ -626,11 +718,13 @@ export function AskAgentView(props: AskAgentViewProps) {
 }
 
 /** The open chat: its setup card or problem, its title and Delete, its messages, Cancel, the chip and the question box. */
-function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, gone, dropping, submit, ids }: {
+function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, waiting, gone, dropping, submit, ids }: {
   props: AskAgentViewProps
   streaming: AgentChatMessage | null
   open: AgentChat | null
   canSend: boolean
+  /** AGT-9: Queue and Steer while the answer streams; the queue full; Steer possible (text only). */
+  queue: { on: boolean; full: boolean; canSteer: boolean }
   chars: number
   tooLong: boolean
   waiting: boolean
@@ -727,13 +821,16 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
         <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.loading')}</p>
       ) : (
         <ol className="flex flex-col gap-2" aria-label={t('specs.agent.chat.messages')} data-chat-messages="">
-          {state.messages.map((m) => (
+          {inChatOrder(state.messages).map((m) => (
             <Message key={m.id} message={m} props={props} />
           ))}
         </ol>
       )}
       <p className="sr-only" aria-live="polite" data-chat-live="">
         {liveWords(state.messages, t)}
+      </p>
+      <p className="sr-only" aria-live="polite" data-chat-queue-live="">
+        {queueWords(state.messages, t)}
       </p>
       {streaming && (
         <div className="flex items-center gap-2" data-chat-streaming="">
@@ -783,10 +880,28 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
             {offer && !tooLong && <span data-chat-skill-hint="">{` ${t('specs.agent.chat.skills.hint')}`}</span>}
           </p>
+          {queue.on && (
+            <p id={`${ids.hintId}-queue`} className="text-label-sm text-foreground/70" data-chat-queue-hint="">
+              {queue.full
+                ? t('specs.agent.chat.queue.full', { max: formatNumber(AGENT_CHAT_LIMITS.queuedPerChat, { locale: props.locale }) })
+                : `${t('specs.agent.chat.queue.hint')}${!steerable(state) ? ` ${t('specs.agent.chat.queue.steerTextOnly')}` : ''}`}
+            </p>
+          )}
           <div className="flex flex-wrap items-start gap-1.5">
-            <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} data-chat-send="">
-              {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
-            </PrimaryButton>
+            {queue.on ? (
+              <>
+                <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} aria-describedby={`${ids.hintId}-queue`} data-chat-queue="">
+                  {t('specs.agent.chat.queue.queue')}
+                </PrimaryButton>
+                <SecondaryButton className="h-7 px-2 text-label-sm" disabled={!queue.canSteer} aria-describedby={`${ids.hintId}-queue`} onClick={() => props.onSend('steer')} data-chat-steer="">
+                  {t('specs.agent.chat.queue.steer')}
+                </SecondaryButton>
+              </>
+            ) : (
+              <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} data-chat-send="">
+                {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
+              </PrimaryButton>
+            )}
             {refsOn && (
               <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" onClick={() => props.onOpenPicker?.(null)} data-chat-mention="">
                 {t('specs.agent.chat.refs.add')}
@@ -1040,6 +1155,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // AGT-4.3: the picker, the files and the box's own hold of the question (the focus goes back to it)
   const referencesOn = useFlag('specs.agent_chat_references', pick?.orgId ?? null) && !!pick
   const filesOn = useFlag('specs.agent_chat_attachments', pick?.orgId ?? null) && !!pick
+  // AGT-9: Queue and Steer while an answer streams
+  const queueOn = useFlag('specs.agent_chat_queue', readiness?.orgId ?? pick?.orgId ?? share?.orgId ?? null)
   // AGT-6: Share, for a person whose role may comment, while sharing is on
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
@@ -1198,7 +1315,19 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           void store.open(id)
         }}
         onDraft={store.setDraft}
-        onSend={() => void store.send(sendOptions?.())}
+        onSend={(delivery) =>
+          void store.send(sendOptions?.(), delivery).then((sent) => {
+            // AGT-9: Queue and Steer are disabled once the box is empty: the focus goes back to the box
+            if (sent && delivery) question.current?.focus()
+          })
+        }
+        queueOn={queueOn}
+        onRemoveQueued={(messageId) =>
+          void store.removeQueued(messageId).then(() => {
+            // the message (and its button) went away
+            question.current?.focus()
+          })
+        }
         onCancel={() => void store.cancel()}
         onAskDelete={setConfirmingDelete}
         onDelete={onDelete}

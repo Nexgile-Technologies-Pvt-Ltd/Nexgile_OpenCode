@@ -328,6 +328,13 @@
  * Skills tab and the Skills Library page read, add 2,286 bytes minified and 548 gzip (393,581 and 92,095 on Linux
  * before them, with TST-7; 395,867 and 92,643 with them), past 385 KB by 1,627 bytes and 90 KB gzip by 483. The
  * budget is now 387 KB minified and 91 KB gzip.
+ *
+ * AGT-9 (2026-12-19): a message sent while the agent answers (the send body's `delivery`, a message's `delivery`,
+ * `steeredInto` and `queuedAt`, the `queued` status, the answer's `delivered`, the `limit_reached` code, the
+ * `specs.agentChats.removeQueued` route, the `not_queued` error and the `specs.agent_chat_queue` flag), which the
+ * question box's Queue and Steer and the waiting messages use, add 984 bytes minified and 228 gzip (395,867 and 92,643
+ * on Linux before them, with SSK-4; 396,851 and 92,871 with them), past 387 KB by 563 bytes. The budget is now 388 KB
+ * minified; 91 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -343,7 +350,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 387 * 1024, gzipBytes: 91 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 388 * 1024, gzipBytes: 91 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

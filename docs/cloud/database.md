@@ -609,6 +609,15 @@ The base tables:
   other projects add as a copy ([docs/specs/skills.md](../specs/skills.md#shared-through-the-skills-library)); desktop
   apps and workspaces never load it. The unique key on `(org_id, name)` stays, so a name is the organisation's once
   whatever the target. The check is added `not valid` and validated afterwards. Expand only.
+- `0140_agent_chat_queue.sql` (AGT-9) lets a person's Ask the agent message wait for the answer that streams:
+  `spec_agent_chat_messages.delivery` (`queue` or `steer`, only on a person's message, with `queued_at`), `steered_into`
+  (the answer whose turn read a steer; only on a `done` steer) and `queued_at` (when it was sent; `created_at` becomes
+  when its turn started, so the chat stays in order). A person's message may now be `queued`, `steering` or `failed`
+  (with a delivery only); an answer's four statuses are unchanged (the unnamed check that tied a person's message to
+  `done` is replaced by `spec_agent_chat_messages_person_check` and `_agent_status_check`, which allow more). The
+  partial index `spec_agent_chat_messages_waiting_idx` finds a chat's waiting messages, oldest first. Checks are added
+  `not valid` and validated afterwards. Expand only: the release before it reads a waiting message as an unknown
+  status, so during the deploy only a chat with one waiting answers 500 to that release.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

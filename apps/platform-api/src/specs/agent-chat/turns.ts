@@ -23,7 +23,14 @@
  *   the model is still offered; otherwise the default, and the answer is marked `model_fallback`.
  * - The PLT-02 job `agent_chat.watchdog`, enqueued with the answer (service.ts), ends an answer still streaming two
  *   minutes after the turn's timeout `failed` / `lost`: the instance that held it went away. An instance that shuts
- *   down ends the turns it holds `lost` itself (`stopAgentChatTurns`), so a deploy does not leave answers waiting.
+ *   down ends the turns it holds `lost` itself (`stopAgentChatTurns`), so a deploy does not leave answers waiting; the
+ *   messages that waited for them (AGT-9) are started by another instance (queue.ts `agent_chat.start_queued`).
+ * - AGT-9: `steer` gives a message the person sent while the answer streams to the running turn
+ *   (`specs:agentChatSteer`; any instance may, as `stop` does), and `specs:agentChatCancel` names the answer it stops,
+ *   so that a stop sent late never ends the turn of the message that waited. A send the runner refuses because the
+ *   chat's turn before is still ending (stopped a moment ago) is sent again for a few seconds.
+ * - AGT-9: in the conversation a new session gets, a message that waits or could not start is left out, and a steer
+ *   comes right before the answer that read it.
  */
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
@@ -33,6 +40,7 @@ import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_PROMPT_SOURCE_CHARS,
+  AGENT_CHAT_STEER_NOTE,
   agentChatContextLines,
   agentChatHeadingSlugs,
   agentChatReferenceLines,
@@ -45,7 +53,7 @@ import {
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
-import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -61,10 +69,11 @@ import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts
 import { promptChosenSkill, promptSkillsOf, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
-import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
-import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
+import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
+import { notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
+import { registerAgentChatQueueJob } from './queue.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
@@ -73,6 +82,12 @@ export const TURN_GRACE_MS = 30_000
 export const PROMPT_DOCUMENTS_MAX = 200
 /** How long `specs:agentChatSend` may take: the runner checks `/mcp` (5 s) and makes the session first. */
 const SEND_CALL_TIMEOUT_MS = 60_000
+/** AGT-9: a send refused because the chat's turn before is still ending is sent again this often, this many times. */
+const SEND_BUSY_RETRY_MS = 1_000
+const SEND_BUSY_TRIES = 8
+const SEND_BUSY = /turn of this chat is still running/i
+/** AGT-9: how long `specs:agentChatSteer` may take (the engine answers once it took the message). */
+const STEER_CALL_TIMEOUT_MS = 15_000
 const SERVICE = 'specs-agent'
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
@@ -101,6 +116,8 @@ export interface AgentChatTurnsDeps {
   /** The model the runner's session uses (default the workspace's). */
   llmConnection?: string
   model?: string
+  /** AGT-9: how long before a send the runner refused as busy is sent again (default 1 s; tests lower it). */
+  busyRetryMs?: number
 }
 
 interface HeldTurn {
@@ -114,6 +131,13 @@ interface HeldTurn {
 
 const held = new Map<string, HeldTurn>()
 const tracked = new Set<Promise<void>>()
+/** This instance shuts down (`stopAgentChatTurns`): it starts no more turns. */
+let shuttingDown = false
+
+/** Whether this instance shuts down (queue.ts's job leaves the work to another one). */
+export function agentChatTurnsShuttingDown(): boolean {
+  return shuttingDown
+}
 
 /** Turns this instance holds now (tests, shutdown). */
 export function heldAgentChatTurns(): number {
@@ -130,6 +154,7 @@ export async function agentChatTurnsIdle(): Promise<void> {
  * watchdog ends what is left). Resolves once they ended.
  */
 export async function stopAgentChatTurns(): Promise<void> {
+  shuttingDown = true
   for (const h of held.values()) {
     h.lost = true
     h.stop()
@@ -137,11 +162,16 @@ export async function stopAgentChatTurns(): Promise<void> {
   await agentChatTurnsIdle()
 }
 
-/** `env` with the runner side of this module as its `startTurn` and `stopTurn` (main.ts; tests). */
+/** `env` with the runner side of this module as its `startTurn`, `stopTurn` and `steerTurn` (main.ts; tests). */
 export function withAgentChatTurns(env: AgentChatEnv, deps: AgentChatTurnsDeps): AgentChatEnv {
   const turns = agentChatTurns(deps)
-  const out: AgentChatEnv = { ...env, startTurn: (turn) => turns.start(out, turn), stopTurn: (turn) => turns.stop(out, turn) }
+  const out: AgentChatEnv = { ...env, startTurn: (turn) => turns.start(out, turn), stopTurn: (turn) => turns.stop(out, turn), steerTurn: (turn) => turns.steer(out, turn) }
   return out
+}
+
+/** Tests: an instance that starts turns again after `stopAgentChatTurns`. */
+export function resetAgentChatTurnsForTests(): void {
+  shuttingDown = false
 }
 
 /**
@@ -283,7 +313,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         await tx.named('specs.agent_chat.model_fallback')`
           update spec_agent_chat_messages set model_fallback = true where id = ${turn.messageId} and org_id = ${tx.orgId}`
       }
-      const all = await readMessages(tx, chat.id)
+      // AGT-9: a message that waits or could not start is not part of the conversation (yet)
+      const all = (await readMessages(tx, chat.id)).filter((m) => m.role === 'agent' || m.status === 'done')
       const question = all.find((m) => m.id === turn.questionId)
       if (!question) return { kind: 'gone', detail: 'question_gone' }
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
@@ -294,7 +325,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const context = promptContext(loaded, docs.context)
       // a session that holds the chat gets what the person looks at now when it changed since their last question, or
       // when they may no longer read it
-      const before = [...all].reverse().find((m) => m.role === 'person' && m.createdAt < question.createdAt && m.id !== question.id)
+      // (AGT-9: a steer is not a question: it has no context of its own)
+      const before = [...all].reverse().find((m) => m.role === 'person' && !m.steeredInto && m.createdAt < question.createdAt && m.id !== question.id)
       const askedBefore = before ? (before.context === undefined ? chat.context : before.context) : null
       const changed = !sameContext(askedBefore, asked) || (asked !== null && context === null)
       const contextNow = before && changed ? contextChange(context, askedBefore) : null
@@ -351,13 +383,14 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, budget })
       // GRN-2: an answer that asked shows its Questions card after its text, so a new session knows what it asked
-      const messages: AgentChatTurnMessage[] = all
-        .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
-        .map((m) => {
+      const messages: AgentChatTurnMessage[] = steersBeforeTheirAnswers(
+        all.filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled')),
+      ).map((m) => {
           const labels = [...(referencesOn ? referenceLabelsOf(m.references) : []), ...(attachmentsOn ? m.attachments.map((a) => ({ kind: 'attachment', id: a.id, label: a.name })) : [])]
           // AGT-3: an earlier question's skill by name (a new session does not get its text again)
           const chose = m.role === 'person' && skillsOn ? m.skills.map((k) => agentChatSkillSummary(k)) : []
-          const notes = [...(labels.length > 0 ? [agentChatReferenceSummary(labels)] : []), ...chose]
+          // AGT-9: a steer says it was read by the answer that follows
+          const notes = [...(labels.length > 0 ? [agentChatReferenceSummary(labels)] : []), ...chose, ...(m.steeredInto ? [AGENT_CHAT_STEER_NOTE] : [])]
           return {
             role: m.role,
             text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
@@ -444,9 +477,38 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
  * What `AgentChatEnv.startTurn` and `stopTurn` are with a runner: `start` holds the turn in the background (it never
  * throws; the answer ends with a code when something fails), `stop` tells the runner to stop the chat's turn.
  */
-export function agentChatTurns(deps: AgentChatTurnsDeps): { start: (env: AgentChatEnv, turn: AgentChatTurnStart) => void; stop: (env: AgentChatEnv, turn: Pick<AgentChatTurnStart, 'orgId' | 'chatId' | 'messageId' | 'userId'>) => Promise<void> } {
+type TurnRef = Pick<AgentChatTurnStart, 'orgId' | 'chatId' | 'messageId' | 'userId'>
+
+export function agentChatTurns(deps: AgentChatTurnsDeps): {
+  start: (env: AgentChatEnv, turn: AgentChatTurnStart) => void
+  stop: (env: AgentChatEnv, turn: TurnRef) => Promise<void>
+  steer: (env: AgentChatEnv, turn: TurnRef & { text: string }) => Promise<boolean>
+} {
+  /** The chat's agent workspace on its runner (any instance may reach it), or null when the project has none. */
+  const runnerOf = async (env: AgentChatEnv, turn: TurnRef, timeoutMs: number): Promise<{ target: RunnerCallTarget; runnerWsId: string } | null> => {
+    const workspaceId = await env.db.withOrg(
+      turn.orgId,
+      async (tx) => {
+        const [row] = await tx.named('specs.agent_chat.workspace')<{ workspaceId: string | null }>`
+          select p.agent_workspace_id as "workspaceId" from spec_agent_chats c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
+          where c.id = ${turn.chatId} and c.org_id = ${tx.orgId}`
+        return row?.workspaceId ?? null
+      },
+      { name: 'specs.agent_chat.workspace' },
+    )
+    if (!workspaceId) return null
+    const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
+    const ws = await runnerWorkspaceId(deps.runnerCalls, target, { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs })
+    return { target, runnerWsId: ws.id }
+  }
   return {
     start(env, turn) {
+      // an instance that shuts down holds no new turn: the answer ends `lost` and another instance starts what waits
+      if (shuttingDown) {
+        env.logger.warn('Ask the agent turn not started: this instance shuts down', { event: 'specs.agent_chat.lost', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
+        track(finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, status: 'failed', errorCode: 'lost', queue: 'later' }).then(() => undefined, () => undefined))
+        return
+      }
       track(runTurn(env, deps, turn))
     },
     async stop(env, turn) {
@@ -454,27 +516,28 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): { start: (env: AgentCh
       here?.stop()
       // the runner is told here too: the instance that holds the turn may be another one (it also sees the answer
       // end at its next status read, within 2 s), or gone
-      const workspaceId = await env.db.withOrg(
-        turn.orgId,
-        async (tx) => {
-          const [row] = await tx.named('specs.agent_chat.workspace')<{ workspaceId: string | null }>`
-            select p.agent_workspace_id as "workspaceId" from spec_agent_chats c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
-            where c.id = ${turn.chatId} and c.org_id = ${tx.orgId}`
-          return row?.workspaceId ?? null
-        },
-        { name: 'specs.agent_chat.workspace' },
-      )
-      if (!workspaceId) return
-      const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
-      const ws = await runnerWorkspaceId(deps.runnerCalls, target, { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
-      await cancelOnRunner(env, deps, target, ws.id, turn)
+      const runner = await runnerOf(env, turn, 10_000)
+      if (runner) await cancelOnRunner(env, deps, runner.target, runner.runnerWsId, turn)
+    },
+    async steer(env, turn) {
+      // AGT-9: any instance may give the turn a message, wherever the turn is held; a runner asleep has no turn
+      const runner = await runnerOf(env, turn, 10_000)
+      if (!runner) return false
+      const out = await deps.runnerCalls.callRunner<SpecAgentChatSteered>(runner.target, 'specs:agentChatSteer', [runner.runnerWsId, { chatId: turn.chatId, messageId: turn.messageId, text: turn.text }], {
+        service: SERVICE,
+        actingFor: actingForOf(turn),
+        wake: false,
+        timeoutMs: STEER_CALL_TIMEOUT_MS,
+      })
+      return out?.steered === true
     },
   }
 }
 
-async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: Pick<AgentChatTurnStart, 'orgId' | 'chatId' | 'userId'>): Promise<void> {
+async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: TurnRef): Promise<void> {
   try {
-    await deps.runnerCalls.callRunner(target, 'specs:agentChatCancel', [runnerWsId, turn.chatId], { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
+    // AGT-9: the answer is named, so a stop that comes late never ends the chat's next turn
+    await deps.runnerCalls.callRunner(target, 'specs:agentChatCancel', [runnerWsId, turn.chatId, turn.messageId], { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
   } catch (err) {
     env.logger.info('Ask the agent: the runner was not told to stop', { event: 'specs.agent_chat.cancel_unsent', org_id: turn.orgId, chat_id: turn.chatId, reason: detailOf(err) })
   }
@@ -482,6 +545,7 @@ async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, targe
 
 /** BRN-1.1: the turn's wall time: a workflow skill's turn has its own (workflow-caps.ts), any other the chat's. */
 const turnTimeoutMs = (env: AgentChatEnv, turn: Pick<AgentChatTurnStart, 'timeoutMs'>): number => turn.timeoutMs ?? env.config.chatTimeoutMs
+
 
 async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<void> {
   const deadline = Date.now() + turnTimeoutMs(env, turn) + (deps.graceMs ?? TURN_GRACE_MS)
@@ -557,7 +621,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     first.catch(() => {})
     let start: SpecAgentChatStart
     try {
-      start = await deps.runnerCalls.callRunner<SpecAgentChatStart>(target, 'specs:agentChatSend', [runnerWsId, request], { service: SERVICE, actingFor: actingForOf(turn), timeoutMs: SEND_CALL_TIMEOUT_MS })
+      start = await sendToRunner(deps, target, runnerWsId, request, turn, self)
     } catch (err) {
       abort.abort()
       if (self.stopped) return
@@ -598,12 +662,29 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     held.delete(turn.messageId)
     if (self.lost) {
       env.logger.warn('Ask the agent turn ended: this instance shuts down', { event: 'specs.agent_chat.lost', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
-      await end({ status: 'failed', errorCode: 'lost' }).catch(() => {})
+      // AGT-9: a message that waited for this answer is started by an instance that stays
+      await end({ status: 'failed', errorCode: 'lost', queue: 'later' }).catch(() => {})
     }
     if (token) {
       await revokeInternalAgentToken(env.db, token, new Date(env.now())).catch((err: unknown) => {
         env.logger.warn('Ask the agent: the turn token was not revoked (it expires by itself)', { event: 'specs.agent_chat.token_not_revoked', org_id: turn.orgId, chat_id: turn.chatId, error: err instanceof Error ? err.name : 'error' })
       })
+    }
+  }
+}
+
+/**
+ * `specs:agentChatSend`; AGT-9: sent again while the runner says the chat's turn before is still ending (it was stopped
+ * a moment ago, and the message that waited for it starts now), at most `SEND_BUSY_TRIES` times.
+ */
+async function sendToRunner(deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, request: SpecAgentChatRequest, turn: AgentChatTurnStart, self: HeldTurn): Promise<SpecAgentChatStart> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await deps.runnerCalls.callRunner<SpecAgentChatStart>(target, 'specs:agentChatSend', [runnerWsId, request], { service: SERVICE, actingFor: actingForOf(turn), timeoutMs: SEND_CALL_TIMEOUT_MS })
+    } catch (err) {
+      if (!(err instanceof RunnerCallError) || err.reason !== 'runner_error' || !SEND_BUSY.test(err.message) || attempt >= SEND_BUSY_TRIES || self.stopped) throw err
+      await sleep(deps.busyRetryMs ?? SEND_BUSY_RETRY_MS)
+      if (self.stopped) throw err
     }
   }
 }
@@ -767,8 +848,12 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The worker's `agent_chat.watchdog`: an answer still streaming at its time is ended `failed` / `lost`. */
+/**
+ * The worker's `agent_chat.watchdog`: an answer still streaming at its time is ended `failed` / `lost` (and AGT-9's
+ * message that waited for it starts); and queue.ts's `agent_chat.start_queued`.
+ */
 export function registerAgentChatTurnJobs(registry: JobRegistry): void {
+  registerAgentChatQueueJob(registry, agentChatTurnsShuttingDown)
   if (registry.has(AGENT_CHAT_WATCHDOG_JOB)) return
   registry.register(AGENT_CHAT_WATCHDOG_JOB, {
     samplePayload: { messageId: '01a2273d-97a2-7000-9e62-918f72541c99' },
@@ -788,6 +873,7 @@ export function registerAgentChatTurnJobs(registry: JobRegistry): void {
       )
       if (!ended) return
       ended.observe()
+      startNext(env, ended.next)
       ctx.log.warn('Ask the agent answer ended by the watchdog: the instance that held it went away', { event: 'specs.agent_chat.lost', org_id: ctx.orgId, chat_id: ended.chat.id, message_id: messageId })
     },
   })

@@ -13,6 +13,9 @@
  *   then the metrics and the log line once committed. Never the question, the answer or a citation in a log or audit row.
  * - `cancelTurn`, `deleteChat`: the owner ends a streaming answer (`canceled`), or deletes the chat (`deleted_at`;
  *   `agent_chat.purge` removes the rows 24 hours later; AGT-4.2: its attached files are deleted at once).
+ * - AGT-9 (queue.ts): a message sent with `delivery` while an answer streams waits for it (`queue`) or goes into it
+ *   (`steer`); when an answer ends (`finishTurnIn`, except for a deleted chat), the oldest waiting message starts its
+ *   own turn in the same transaction, after the same checks as a question (`turnRoom`).
  * - `applyProposal`: the owner turns one proposal into SPC-04 suggestions with source `agent` and the chat as source
  *   reference (`specs.document.suggest` checked as the person), or SPC-10 work items made by the person
  *   (`specs.workItem.write`), each proposal at most once (409 `proposal_applied`). AGT-2.2's kinds (proposals.ts): a new
@@ -31,6 +34,8 @@ import {
   WORK_ITEM_LIMITS,
   type AgentChatAnswers,
   type AgentChatApplied,
+  type AgentChatDelivered,
+  type AgentChatDelivery,
   type AgentChatDocumentType,
   type AgentChatTargetType,
   type AgentChatErrorCode,
@@ -73,7 +78,7 @@ import { readableContext, requireReadableContext, storedChatContext, type ChatCo
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
-import { decideTurnCaps, workflowOfTurn } from './workflow-caps.ts'
+import { decideTurnCaps, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
   applyTargetChange,
@@ -89,6 +94,7 @@ import {
   type TargetProposal,
 } from './proposals.ts'
 import { checkedAnswers } from './questions.ts'
+import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
 import { lastMessage, notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
@@ -147,9 +153,25 @@ export interface AgentChatEnv {
   /**
    * OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
-   * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts.
+   * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts; AGT-9's
+   * `specs.agent_chat_queue` for a message sent while an answer streams.
    */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing' | 'specs.agent_workflows' | 'specs.agent_chat_models' | 'specs.knowledge_folders', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (
+    key:
+      | 'specs.agent_chat'
+      | 'specs.knowledge'
+      | 'specs.agent_chat_references'
+      | 'specs.agent_chat_attachments'
+      | 'specs.agent_chat_skills'
+      | 'specs.tests'
+      | 'specs.skill_rules'
+      | 'specs.agent_chat_sharing'
+      | 'specs.agent_workflows'
+      | 'specs.agent_chat_models'
+      | 'specs.knowledge_folders'
+      | 'specs.agent_chat_queue',
+    ctx: { orgId: string; userId?: string },
+  ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** PLT-11's quotas: ACC-5's monthly cost of platform usage on Nexgile's own model. */
@@ -171,6 +193,11 @@ export interface AgentChatEnv {
   startTurn?: (turn: AgentChatTurnStart) => void
   /** Tells the runner to stop a chat's turn (cancel, delete). Best effort. */
   stopTurn?: (turn: { orgId: string; chatId: string; messageId: string; userId: string }) => Promise<void>
+  /**
+   * AGT-9: gives a steer to the running turn of the answer `messageId` (turns.ts → `specs:agentChatSteer`); true once
+   * the turn took it. Without it a steer waits as a queued message does.
+   */
+  steerTurn?: (turn: { orgId: string; chatId: string; messageId: string; userId: string; text: string }) => Promise<boolean>
 }
 
 export interface ChatActor {
@@ -181,7 +208,7 @@ export interface ChatActor {
 const roundUsd = (n: number) => Math.round(n * 10_000) / 10_000
 const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
 
-function invalid(path: string, message: string): ApiError {
+export function invalid(path: string, message: string): ApiError {
   return new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 }
 
@@ -202,7 +229,7 @@ async function turnOnHostedModel(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRo
   return turn.llmConnection === undefined
 }
 
-function refused(env: AgentChatEnv, orgId: string, limit: AgentLimit): void {
+export function refused(env: AgentChatEnv, orgId: string, limit: AgentLimit): void {
   env.metrics.limitRefusals.inc({ limit })
   if (limit === 'chat_daily_cost') noteDailyCostRefusal(orgId, env.now())
   env.logger.info('Ask the agent message refused at a limit', { event: 'specs.agent_chat.refused', org_id: orgId, limit })
@@ -253,7 +280,10 @@ export async function startChat(env: AgentChatEnv, tx: OrgTx, actor: ChatActor, 
 export interface SentMessage {
   chat: AgentChatRow
   question: AgentChatMessageRow
+  /** The answer the question started; AGT-9: for a message that waits or steers, the answer that streams now. */
   answer: AgentChatMessageRow
+  /** AGT-9: what the send did (queue.ts). */
+  delivered: AgentChatDelivered
 }
 
 export interface SendOptions {
@@ -270,11 +300,104 @@ export interface SendOptions {
   attachmentIds?: readonly string[] | undefined
   /** AGT-3: a skill of the chat's project whose instructions the turn follows (skills.ts). */
   skillId?: string | undefined
+  /** AGT-9: while an answer streams, wait for it (`queue`) or go into it (`steer`, text only); queue.ts. */
+  delivery?: AgentChatDelivery | undefined
+}
+
+/** SAG-01: 429 `rate_limited` once the person asked for their answers of the day (`waiting`: AGT-9's queued ones too). */
+export async function refuseDailyTurns(env: AgentChatEnv, tx: OrgTx, userId: string, nowMs: number, waiting = 0): Promise<void> {
+  const turns = dailyTurnsDecision((await personTurnsToday(tx, userId, nowMs)) + waiting, env.config.chatTurnsPerPersonPerDay, nowMs)
+  if (turns.allowed) return
+  refused(env, tx.orgId, 'chat_turns_daily')
+  throw new ApiError('rate_limited', undefined, {
+    headers: { 'Retry-After': String(turns.retryAfterSeconds) },
+    details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString() },
+  })
+}
+
+/** 422 `chat_full`: the chat has no room for `more` messages. */
+export function chatFull(): ApiError {
+  return new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
 }
 
 /**
+ * The checks of step 7 a turn passes before it starts (in the transaction that stores its answer, under the chat's
+ * lock), and what it may spend: ACC-2's readiness, room in the chat for the answer (`stored`: the question is a row
+ * already, AGT-9's queued one), the person's answers of the day and the organisation's cost of the day under SAG-01's
+ * organisation lock, with BRN-1.1's raised caps for a workflow skill. Throws the refusal.
+ */
+export async function turnRoom(
+  env: AgentChatEnv,
+  tx: OrgTx,
+  chat: AgentChatRow,
+  userId: string,
+  skillId: string | null,
+  nowMs: number,
+  stored = 0,
+): Promise<{ caps: TurnCaps; fellBack: boolean }> {
+  // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
+  // (ACC-5: or on Nexgile's own model, with its own daily cap and the plan's monthly cap of platform usage)
+  const ready = await refuseWhenNotReady(tx, chat.projectId, env.hostedModel)
+  const hosted = await turnOnHostedModel(env, tx, chat, userId, ready.hostedModel)
+  if (!chatRoomDecision(chat.messageCount - stored)) throw chatFull()
+  await lockOrgAgentJobs(tx)
+  await refuseDailyTurns(env, tx, userId, nowMs)
+  // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
+  const workflowsOn = env.flagEnabled('specs.agent_chat_skills', { orgId: tx.orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId: tx.orgId, userId })
+  const workflow = workflowsOn ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId) : null
+  const limits = { ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }
+  const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, tx.orgId, nowMs), nowMs)
+  if (!spend.allowed) {
+    refused(env, tx.orgId, 'chat_daily_cost')
+    throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
+      details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
+    })
+  }
+  if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
+  return { caps, fellBack }
+}
+
+/** Stores a turn's answer `streaming` and, with a runner, its watchdog (in the transaction of `turnRoom`). */
+export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number): Promise<void> {
+  // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts)
+  await tx.named('specs.agent_chat.insert_answer')`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
+    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${new Date(nowMs)})`
+  if (env.startTurn) {
+    // ends the answer `lost` if the instance that holds the turn goes away before it ends it
+    await IN_TX.enqueue(
+      { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + caps.timeoutMs + WATCHDOG_GRACE_MS) },
+      tx,
+    )
+  }
+}
+
+/** The turn `startTurn` gets for a stored question and answer. */
+export function turnStartOf(orgId: string, chat: Pick<AgentChatRow, 'id' | 'projectId'>, userId: string, questionId: string, answerId: string, caps: TurnCaps, startedAt: number): AgentChatTurnStart {
+  return { orgId, projectId: chat.projectId, chatId: chat.id, userId, questionId, messageId: answerId, maxCostUsd: caps.maxCostUsd, ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}), startedAt }
+}
+
+/** The `specs.agent_chat.turn_started` log line (BRN-1.1: the workflow whose raised caps the turn has, or why not). */
+function logTurnStarted(env: AgentChatEnv, turn: AgentChatTurnStart, caps: TurnCaps, fellBack: boolean): void {
+  env.logger.info('Ask the agent turn started', {
+    event: 'specs.agent_chat.turn_started',
+    org_id: turn.orgId,
+    chat_id: turn.chatId,
+    message_id: turn.messageId,
+    max_cost_usd: caps.maxCostUsd,
+    // `daily_cost` when it runs one but the day had no room
+    workflow_caps: caps.workflow ?? (fellBack ? 'daily_cost' : 'none'),
+  })
+}
+
+type StoredSend =
+  | { kind: 'started'; chat: AgentChatRow; question: AgentChatMessageRow; answer: AgentChatMessageRow; turn: AgentChatTurnStart; caps: TurnCaps; fellBack: boolean }
+  | { kind: 'waiting'; delivery: AgentChatDelivery; chat: AgentChatRow; question: AgentChatMessageRow; answer: AgentChatMessageRow }
+
+/**
  * Stores the question and a streaming answer in the chat (every check of step 7), then starts the turn. Answers the
- * question and the answer as they are once the turn started (or ended, without a runner).
+ * question and the answer as they are once the turn started (or ended, without a runner). AGT-9: while an answer
+ * streams, a message with `delivery` waits for it or goes into it instead (queue.ts).
  */
 export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string, text: string, opts: SendOptions = {}): Promise<SentMessage> {
   const typed = text.replace(/\r\n?/g, '\n')
@@ -284,7 +407,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
   }
   const stored = await env.db.withOrg(
     orgId,
-    async (tx) => {
+    async (tx): Promise<StoredSend> => {
       const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
       if (featureOff(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
@@ -317,7 +440,12 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_skills' } })
       }
       const skillIds = opts.skillId !== undefined ? [(await requireReadableSkill(tx, reader, opts.skillId)).id] : []
-      if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
+      if (chat.streaming) {
+        // AGT-9: while an answer streams, a message waits for it or goes into it; without a delivery, as before
+        if (!opts.delivery || opts.answers) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
+        const waiting = await storeWaiting(env, tx, { userId: actor.userId, chat, delivery: opts.delivery, text: typed, context, references, attachments, skillIds })
+        return { kind: 'waiting', delivery: opts.delivery, ...waiting }
+      }
       // GRN-2: answers go to the card that is the chat's last message, once (the chat's lock orders the sends: the
       // first one's message is the last one after it); the platform writes them as the person's words
       let question = typed
@@ -328,34 +456,8 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         answers = checkedAnswers(card.questions, opts.answers)
         question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
       }
-      // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
-      // (ACC-5: or on Nexgile's own model, with its own daily cap and the plan's monthly cap of platform usage)
-      const ready = await refuseWhenNotReady(tx, chat.projectId, env.hostedModel)
-      const hosted = await turnOnHostedModel(env, tx, chat, actor.userId, ready.hostedModel)
-      if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
       const nowMs = env.now()
-      await lockOrgAgentJobs(tx)
-      const turns = dailyTurnsDecision(await personTurnsToday(tx, actor.userId, nowMs), env.config.chatTurnsPerPersonPerDay, nowMs)
-      if (!turns.allowed) {
-        refused(env, orgId, 'chat_turns_daily')
-        throw new ApiError('rate_limited', undefined, {
-          headers: { 'Retry-After': String(turns.retryAfterSeconds) },
-          details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString() },
-        })
-      }
-      // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
-      const workflowsOn = env.flagEnabled('specs.agent_chat_skills', { orgId, userId: actor.userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId: actor.userId })
-      const workflow = workflowsOn ? await workflowOfTurn(tx, { userId: actor.userId, projectId: chat.projectId, chatId }, skillIds[0] ?? null) : null
-      const limits = { ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }
-      const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, orgId, nowMs), nowMs)
-      if (!spend.allowed) {
-        refused(env, orgId, 'chat_daily_cost')
-        throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
-          details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
-        })
-      }
-      const cap = caps.maxCostUsd
-      if (hosted) await refusePastHostedPlanCap(env, tx, cap, null)
+      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs)
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)
@@ -365,67 +467,51 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
                   ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb,
                   ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${at}, ${at})`
-        // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts)
-        await tx.named('specs.agent_chat.insert_answer')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
-          values (${answerId}, ${orgId}, ${chatId}, 'agent', '', 'streaming', ${cap}, ${at})`
+        await storeAnswer(env, tx, chatId, answerId, caps, nowMs)
       } catch (err) {
         // the partial unique index: one streaming answer per chat (the chat's lock above orders sends of this chat)
         if (sqlState(err) === '23505') throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
         throw err
       }
       await attachToQuestion(tx, questionId, attachments)
-      if (env.startTurn) {
-        // ends the answer `lost` if the instance that holds the turn goes away before it ends it
-        await IN_TX.enqueue(
-          { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + caps.timeoutMs + WATCHDOG_GRACE_MS) },
-          tx,
-        )
-      }
       const title = chat.title || fitText(oneLine(question), AGENT_CHAT_LIMITS.titleChars)
       // AGT-5: the person who asks has read the answers before this one (the new answer is still streaming, so it has
       // no finished_at yet and its end can still be unread, whatever the clock), and a question brings an archived
       // chat back to the list
-      await tx.named('specs.agent_chat.touch')`
-        update spec_agent_chats c set updated_at = ${at}, title = ${title}, archived_at = null,
-          last_read_at = greatest(c.last_read_at, (
-            select max(m.finished_at) from spec_agent_chat_messages m
-            where m.org_id = ${orgId} and m.chat_id = c.id and m.role = 'agent'))
-        where c.id = ${chatId} and c.org_id = ${orgId}`
+      await touchAsked(tx, chatId, at, title)
       const q = await readMessage(tx, questionId)
       const a = await readMessage(tx, answerId)
       const updated = await readChat(tx, chatId)
       if (!q || !a || !updated) throw new Error('spec_agent_chat_messages: the insert returned no row')
-      return { chat: updated, question: q, answer: a, startedAt: nowMs, caps, fellBack }
+      return { kind: 'started', chat: updated, question: q, answer: a, turn: turnStartOf(orgId, updated, actor.userId, questionId, answerId, caps, nowMs), caps, fellBack }
     },
     { userId: actor.userId, name: 'specs.agent_chat.send' },
   )
-  const { caps } = stored
-  env.logger.info('Ask the agent turn started', {
-    event: 'specs.agent_chat.turn_started',
-    org_id: orgId,
-    chat_id: chatId,
-    message_id: stored.answer.id,
-    max_cost_usd: caps.maxCostUsd,
-    // BRN-1.1: the workflow whose raised caps the turn has; `daily_cost` when it runs one but the day had no room
-    workflow_caps: caps.workflow ?? (stored.fellBack ? 'daily_cost' : 'none'),
-  })
+  if (stored.kind === 'waiting') {
+    env.logger.info('Ask the agent message waits for the answer', { event: 'specs.agent_chat.waiting', org_id: orgId, chat_id: chatId, message_id: stored.question.id, delivery: stored.delivery })
+    if (stored.delivery === 'steer') return deliverSteer(env, orgId, actor.userId, stored)
+    return { chat: stored.chat, question: stored.question, answer: stored.answer, delivered: 'queued' }
+  }
+  logTurnStarted(env, stored.turn, stored.caps, stored.fellBack)
   if (env.startTurn) {
-    env.startTurn({
-      orgId,
-      projectId: stored.chat.projectId,
-      chatId,
-      userId: actor.userId,
-      questionId: stored.question.id,
-      messageId: stored.answer.id,
-      maxCostUsd: caps.maxCostUsd,
-      ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}),
-      startedAt: stored.startedAt,
-    })
-    return stored
+    env.startTurn(stored.turn)
+    return { chat: stored.chat, question: stored.question, answer: stored.answer, delivered: 'started' }
   }
   const ended = await finishTurn(env, { orgId, messageId: stored.answer.id, status: 'failed', errorCode: 'runner_unavailable' })
-  return { chat: ended?.chat ?? stored.chat, question: stored.question, answer: ended?.message ?? stored.answer }
+  return { chat: ended?.chat ?? stored.chat, question: stored.question, answer: ended?.message ?? stored.answer, delivered: 'started' }
+}
+
+/**
+ * The chat a person asked in: `updated_at`, the title when it has none, out of the archive (AGT-5), and the answers
+ * before this one read (an answer that streams has no finished_at yet, so its end can still be unread).
+ */
+export async function touchAsked(tx: OrgTx, chatId: string, at: Date, title?: string): Promise<void> {
+  await tx.named('specs.agent_chat.touch')`
+    update spec_agent_chats c set updated_at = ${at}, title = coalesce(${title ?? null}::text, c.title), archived_at = null,
+      last_read_at = greatest(c.last_read_at, (
+        select max(m.finished_at) from spec_agent_chat_messages m
+        where m.org_id = ${tx.orgId} and m.chat_id = c.id and m.role = 'agent'))
+    where c.id = ${chatId} and c.org_id = ${tx.orgId}`
 }
 
 // ── an automation's turn (AUTO-1) ─────────────────────────────────────────────
@@ -575,6 +661,7 @@ export async function cancelAnswer(env: AgentChatEnv, orgId: string, messageId: 
   if (!ended) return false
   ended.observe()
   await stopRunner(env, { orgId, chatId: ended.chat.id, messageId, userId: ended.chat.userId })
+  startNext(env, ended.next)
   return true
 }
 
@@ -591,11 +678,22 @@ export interface FinishTurnInput {
   toolsUnreachable?: boolean
   /** The commit the turn read, per repository (`owner/name` in lower case), for code links. */
   commits?: ReadonlyMap<string, string>
+  /**
+   * AGT-9: what becomes of the messages that waited for this answer: the oldest starts its turn in this transaction
+   * (`start`, the default); a PLT-02 job starts it soon on an instance that runs jobs (`later`: this one shuts down);
+   * they stay (`keep`: the chat is being deleted).
+   */
+  queue?: 'start' | 'later' | 'keep'
 }
 
 export interface FinishedTurn {
   chat: AgentChatRow
   message: AgentChatMessageRow
+  /**
+   * AGT-9: the turn of the message that waited for this answer, stored in the same transaction; hand it to the runner
+   * with `startNext` once that committed, after the runner was told to stop this answer's turn (if it was).
+   */
+  next: QueuedStart | null
   /** The metrics and the log line; call once the transaction committed. */
   observe: () => void
 }
@@ -720,6 +818,10 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
       idempotencyKey: `agent-chat-turn:${message.id}`,
     })
   }
+  // AGT-9: the oldest message that waited for this answer starts its own turn now (or is refused), unless the chat goes
+  const queue = input.queue ?? 'start'
+  const next = queue === 'start' ? await startQueuedIn(env, tx, chat.id) : null
+  if (queue === 'later') await enqueueQueueStart(tx, chat.id, at.getTime())
   const row = await readMessage(tx, message.id)
   const after = await readChat(tx, chat.id)
   if (!row || !after) throw new Error('spec_agent_chat_messages: the finished answer is gone')
@@ -727,6 +829,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   return {
     chat: after,
     message: row,
+    next,
     observe: () => {
       env.metrics.turns.inc({ outcome })
       env.metrics.turnSeconds.observe({}, durationMs / 1000)
@@ -749,18 +852,41 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   }
 }
 
-/** Gives a streaming answer its final status (its own transaction). Null when it is final already or gone. */
+/** AGT-9: hands the turn of a message that waited to the runner, once its transaction committed (never throws). */
+export function startNext(env: AgentChatEnv, next: QueuedStart | null): void {
+  if (!next) return
+  logTurnStarted(env, next.turn, next.caps, next.fellBack)
+  if (env.startTurn) return env.startTurn(next.turn)
+  void finishTurn(env, { orgId: next.turn.orgId, messageId: next.turn.messageId, status: 'failed', errorCode: 'runner_unavailable' }).catch((err: unknown) => {
+    env.logger.error('Ask the agent: a waiting message could not end its answer', { event: 'specs.agent_chat.turn_error', org_id: next.turn.orgId, chat_id: next.turn.chatId, message_id: next.turn.messageId, error: err instanceof Error ? err.name : 'error' })
+  })
+}
+
+/**
+ * Gives a streaming answer its final status (its own transaction). Null when it is final already or gone. AGT-9: when
+ * the transaction that also starts the next waiting message fails, the answer ends without it and a job starts it.
+ */
 export async function finishTurn(env: AgentChatEnv, input: FinishTurnInput): Promise<{ chat: AgentChatRow; message: AgentChatMessageRow } | null> {
-  const done = await env.db.withOrg(
-    input.orgId,
-    async (tx) => {
-      const message = await readMessage(tx, input.messageId, { lock: true })
-      return message ? finishTurnIn(env, tx, message, input) : null
-    },
-    { name: 'specs.agent_chat.finish' },
-  )
+  const run = (queue: FinishTurnInput['queue']) =>
+    env.db.withOrg(
+      input.orgId,
+      async (tx) => {
+        const message = await readMessage(tx, input.messageId, { lock: true })
+        return message ? finishTurnIn(env, tx, message, { ...input, queue }) : null
+      },
+      { name: 'specs.agent_chat.finish' },
+    )
+  let done: FinishedTurn | null
+  try {
+    done = await run(input.queue)
+  } catch (err) {
+    if (input.queue === 'later' || input.queue === 'keep') throw err
+    env.logger.error('Ask the agent: the answer ends without starting the waiting message (a job starts it)', { event: 'specs.agent_chat.queue_start_failed', org_id: input.orgId, message_id: input.messageId, error: err instanceof Error ? err.name : 'error' })
+    done = await run('later')
+  }
   if (!done) return null
   done.observe()
+  startNext(env, done.next)
   return { chat: done.chat, message: done.message }
 }
 
@@ -780,6 +906,8 @@ export async function cancelTurn(env: AgentChatEnv, orgId: string, actor: ChatAc
   if (!ended) return { canceled: false, message: null }
   ended.observe()
   await stopRunner(env, { orgId, chatId, messageId: ended.message.id, userId: actor.userId })
+  // AGT-9: a message that waited for the answer starts once the runner was told to stop it
+  startNext(env, ended.next)
   return { canceled: true, message: ended.message }
 }
 
@@ -790,7 +918,8 @@ export async function deleteChat(env: AgentChatEnv, orgId: string, actor: ChatAc
     async (tx) => {
       const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
       const streaming = await streamingMessage(tx, chat.id, { lock: true })
-      const ended = streaming ? await finishTurnIn(env, tx, streaming, { status: 'canceled' }) : null
+      // AGT-9: what waited for the answer goes with the chat
+      const ended = streaming ? await finishTurnIn(env, tx, streaming, { status: 'canceled', queue: 'keep' }) : null
       await tx.named('specs.agent_chat.delete')`update spec_agent_chats set deleted_at = ${new Date(env.now())} where id = ${chat.id} and org_id = ${orgId}`
       // AGT-4.2: the chat's files go now (the rows go with the chat, in the purge)
       if (env.knowledge) await deleteChatFiles(tx, env.knowledge.objects, chat.id)

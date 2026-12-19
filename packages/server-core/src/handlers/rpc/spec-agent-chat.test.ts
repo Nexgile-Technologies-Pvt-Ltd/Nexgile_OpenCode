@@ -62,8 +62,17 @@ interface FakeTurn {
   fail(): void
 }
 
-/** A session manager double: each sendMessage runs `turn`, which decides when and how the turn ends. */
+type Admission = 'started' | 'queued' | 'steered'
+
+/**
+ * A session manager double: each sendMessage to an idle session runs `turn`, which decides when and how the turn ends.
+ * AGT-9: one to a session that processes is a steer: it is answered `steer.outcome` (the engine's admission) and kept
+ * in `steers`; `steer.onSteer` may act on it (read it after the turn, say).
+ */
 function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
+  const steer: { outcome: Admission; onSteer?: (id: string, message: string) => void } = { outcome: 'steered' }
+  const steers: Array<{ id: string; message: string }> = []
+  const processing = new Set<string>()
   const created: Array<{ workspaceId: string; options: Record<string, unknown>; internal: unknown }> = []
   const sent: Array<{ id: string; message: string }> = []
   const canceled: string[] = []
@@ -72,7 +81,10 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
   const activity = new Map<string, Set<Activity>>()
   const usage = new Map<string, { inputTokens: number; outputTokens: number; costUsd: number }>()
   let n = 0
-  const complete = (e: Completion) => { for (const l of [...listeners]) l(e) }
+  const complete = (e: Completion) => {
+    processing.delete(e.sessionId)
+    for (const l of [...listeners]) l(e)
+  }
   const manager = {
     async createSession(workspaceId: string, options: Record<string, unknown>, internal: unknown) {
       created.push({ workspaceId, options, internal })
@@ -80,8 +92,17 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       usage.set(id, { inputTokens: 0, outputTokens: 0, costUsd: 0 })
       return { id }
     },
-    async sendMessage(id: string, message: string) {
+    async sendMessage(id: string, message: string, ...rest: unknown[]) {
+      const onAck = rest[5] as ((messageId: string, outcome: Admission) => void) | undefined
       sent.push({ id, message })
+      if (processing.has(id)) {
+        steers.push({ id, message })
+        onAck?.('steer-1', steer.outcome)
+        steer.onSteer?.(id, message)
+        return
+      }
+      processing.add(id)
+      onAck?.('question-1', 'started')
       await turn({
         id,
         message,
@@ -98,7 +119,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
     async deleteSession(id: string) { deleted.push(id) },
     getSessionSnapshot(id: string) {
       const u = usage.get(id)
-      return u ? { id, model: 'deepseek-chat', tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
+      return u ? { id, model: 'deepseek-chat', isProcessing: processing.has(id), tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
     },
     onSessionComplete(l: (e: Completion) => void) { listeners.add(l); return () => listeners.delete(l) },
     onSessionActivity(id: string, l: Activity) {
@@ -108,7 +129,7 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
       return () => set.delete(l)
     },
   }
-  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted, steer, steers, processing }
 }
 
 interface HarnessOptions {
@@ -213,7 +234,7 @@ const posixIt = it.skipIf(process.platform === 'win32')
 const missingFolder = () => process.platform === 'win32' ? '/sag09-no-such-folder' : join(checkouts, 'nope')
 
 describe('specs:agentChatSend', () => {
-  it('registers exactly its two channels', () => {
+  it('registers exactly its three channels', () => {
     const h = harness(() => {})
     expect([...h.handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
     expect(AGENT_CHAT_COST_POLL_MS).toBe(2000)
@@ -642,6 +663,134 @@ describe('specs:agentChatSend', () => {
     await h.ended(id.messageId)
     await Bun.sleep(SHORT_IDLE + 200)
     rmSync(join(root, 'sources', other), { recursive: true, force: true })
+  })
+})
+
+// AGT-9: a message the person sends while the answer streams
+describe('specs:agentChatCancel naming its answer (AGT-9)', () => {
+  it('stops only the turn of the answer it names; a stop of an earlier answer leaves the running one alone', async () => {
+    const id = ids()
+    const h = harness(() => {
+      // never ends by itself
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { prompt: 'slow', idleMs: SHORT_IDLE }))
+    const earlier = crypto.randomUUID()
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, earlier)).toEqual({ stopped: false })
+    expect(h.canceled).toEqual([])
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, id.messageId.toUpperCase())).toEqual({ stopped: true })
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'canceled' })
+    await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, 42)).rejects.toThrow('messageId must be a string')
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+})
+
+describe('specs:agentChatSteer', () => {
+  const STEER = 'The person adds, while you answer: only the sign-in page. SECRET-STEER-TEXT'
+
+  it('gives the message to the running turn of that answer; the answer then ends as usual, and the log has no text', async () => {
+    const id = ids()
+    let finishTurn: ((text: string) => void) | null = null
+    const h = harness((t) => {
+      finishTurn = (text) => t.finish(text)
+      t.activity({ type: 'text_delta', text: 'Looking at every page' })
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    // the turn's message reaches the session right after the send answered
+    await Bun.sleep(10)
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, WORKSPACE_ID, { chatId: id.chatId.toUpperCase(), messageId: id.messageId, text: STEER })).toEqual({ steered: true })
+    expect(h.steers).toEqual([{ id: 's1', message: STEER }])
+    finishTurn!('Only the sign-in page: it needs a code.')
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'Only the sign-in page: it needs a code.' })
+    expect(h.logs.join('\n')).toContain('steer delivered into the turn')
+    expect(h.logs.join('\n')).not.toContain('SECRET-STEER-TEXT')
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('when the engine reads it right after the turn, in the same session, the answer is the final text of each part', async () => {
+    const id = ids()
+    let t1: FakeTurn | null = null
+    const h = harness((t) => {
+      t1 = t
+      t.activity({ type: 'text_complete', text: 'Every page needs a code.', isIntermediate: false })
+    })
+    h.steer.outcome = 'queued'
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    // the turn's message reaches the session right after the send answered
+    await Bun.sleep(10)
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, WORKSPACE_ID, { chatId: id.chatId, messageId: id.messageId, text: STEER })).toEqual({ steered: true })
+    // the engine reads the steer as the next part, then the session is idle
+    t1!.activity({ type: 'text_complete', text: 'Working…', isIntermediate: true })
+    t1!.activity({ type: 'text_complete', text: 'Inside it, never more than once a day.', parentToolUseId: 'task-1' })
+    t1!.activity({ type: 'text_complete', text: 'On the sign-in page only: the code.', isIntermediate: false })
+    t1!.finish('On the sign-in page only: the code.')
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'Every page needs a code.\n\nOn the sign-in page only: the code.' })
+    expect(h.logs.join('\n')).toContain('steer read after this part')
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('is not taken, and nothing is sent, without a running turn of that answer, after it ended, or once it asked its questions', async () => {
+    const id = ids()
+    const slug = specAgentChatSourceSlug(id.chatId)
+    let finishTurn: (() => void) | null = null
+    const h = harness((t) => {
+      if (t.message === FOLLOW_UP) {
+        t.activity({ type: 'tool_result', toolName: `mcp__${slug}__ask_questions`, isError: false })
+        return
+      }
+      finishTurn = () => t.finish('Done.')
+    })
+    // no chat here at all
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, WORKSPACE_ID, { chatId: id.chatId, messageId: id.messageId, text: STEER })).toEqual({ steered: false })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: 3000 }))
+    // another answer of the chat
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, WORKSPACE_ID, { chatId: id.chatId, messageId: id.messageId2, text: STEER })).toEqual({ steered: false })
+    finishTurn!()
+    await h.ended(id.messageId)
+    // the turn ended: the kept session is idle
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, WORKSPACE_ID, { chatId: id.chatId, messageId: id.messageId, text: STEER })).toEqual({ steered: false })
+    // a turn that asked its questions ends; it takes no steer
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 }, { idleMs: SHORT_IDLE }))
+    await Bun.sleep(10)
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, WORKSPACE_ID, { chatId: id.chatId, messageId: id.messageId2, text: STEER })).toEqual({ steered: false })
+    expect(h.steers).toEqual([])
+    await h.ended(id.messageId2)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('stops a turn the message started when the session was idle by the time it reached it, and says it was not taken', async () => {
+    const id = ids()
+    let finishTurn: (() => void) | null = null
+    const h = harness((t) => {
+      finishTurn = () => t.finish('Done.')
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    await Bun.sleep(10)
+    h.steer.outcome = 'started'
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, WORKSPACE_ID, { chatId: id.chatId, messageId: id.messageId, text: STEER })).toEqual({ steered: false })
+    expect(h.canceled).toEqual(['s1'])
+    expect(h.logs.join('\n')).toContain('steer came after its turn; stopped')
+    finishTurn!()
+    await h.ended(id.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('refuses a bad steer naming the field, never its value, and an unknown workspace', async () => {
+    const h = harness(() => {})
+    const id = ids()
+    const bad = async (value: unknown) => {
+      try {
+        await h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, WORKSPACE_ID, value)
+        return 'accepted'
+      } catch (err) {
+        return (err as Error).message
+      }
+    }
+    expect(await bad(null)).toBe('agent chat steer must be an object')
+    expect(await bad({ chatId: 'SECRET-ID', messageId: id.messageId, text: STEER })).toBe('chatId must be a UUID')
+    expect(await bad({ chatId: id.chatId, messageId: id.messageId, text: '   ' })).toBe('text must be 1 to 10,000 characters')
+    expect(await bad({ chatId: id.chatId, messageId: id.messageId, text: 'x'.repeat(10_001) })).toBe('text must be 1 to 10,000 characters')
+    expect(await bad({ chatId: id.chatId, messageId: id.messageId, text: STEER, extra: 1 })).toBe('agent chat steer has an unknown field: extra')
+    await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_STEER, 'no-such-workspace', { chatId: id.chatId, messageId: id.messageId, text: STEER })).rejects.toThrow('Workspace not found')
   })
 })
 

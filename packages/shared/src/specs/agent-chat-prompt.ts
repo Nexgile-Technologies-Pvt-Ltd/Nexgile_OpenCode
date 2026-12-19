@@ -1438,6 +1438,17 @@ export interface AgentChatTurnMessage {
   references?: string;
 }
 
+/** AGT-9: what a steer says in the conversation a new session gets (it comes right before the answer that read it). */
+export const AGENT_CHAT_STEER_NOTE = '(The person sent this while you wrote the answer that follows; that answer read it.)';
+
+/**
+ * AGT-9: a message the person sent while the agent answers, as the running turn's session reads it: their own words,
+ * as a question is, and that the answer goes on from where it is.
+ */
+export function renderAgentChatSteer(text: string): string {
+  return ['## The person adds, while you answer', '', text.trim(), '', 'Take it into account in the answer you are writing: go on from where you are, and do not start again.', ''].join('\n');
+}
+
 /** Characters of the earlier conversation a first turn carries (the newest messages; SAG-09 step 7). */
 export const AGENT_CHAT_HISTORY_CHARS = 50_000;
 

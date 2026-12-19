@@ -52,7 +52,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
-import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
@@ -121,6 +121,23 @@ const cancels: string[] = []
 let script: Script = defaultScript
 const turnsByChat = new Map<string, RunnerTurn>()
 
+/** The fake runner's `specs:agentChatSend`: records the request and plays `script` on it. */
+function runnerSendHandler(): FakeRunnerHandler {
+  return (args) => {
+    const req = args[1] as SpecAgentChatRequest
+    requests.push(req)
+    if (req.mcp) kept(req.mcp.token)
+    let seq = 0
+    const t: RunnerTurn = {
+      req,
+      push: (event) => void runner.push('specs:agentChatEvent', [ENGINE_WS, { chatId: req.chatId, messageId: req.messageId, seq: ++seq, ...event }]),
+    }
+    turnsByChat.set(req.chatId, t)
+    script(t)
+    return { sessionId: `session-${requests.length}`, continued: false, toolsReachable: Boolean(req.mcp) }
+  }
+}
+
 function defaultScript(t: RunnerTurn): void {
   setTimeout(() => {
     t.push({ kind: 'delta', text: 'The answer ' })
@@ -174,19 +191,7 @@ beforeAll(async () => {
 
   runner = createFakeRunnerCalls()
   runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }])
-  runner.onCall('specs:agentChatSend', (args) => {
-    const req = args[1] as SpecAgentChatRequest
-    requests.push(req)
-    if (req.mcp) kept(req.mcp.token)
-    let seq = 0
-    const t: RunnerTurn = {
-      req,
-      push: (event) => void runner.push('specs:agentChatEvent', [ENGINE_WS, { chatId: req.chatId, messageId: req.messageId, seq: ++seq, ...event }]),
-    }
-    turnsByChat.set(req.chatId, t)
-    script(t)
-    return { sessionId: `session-${requests.length}`, continued: false, toolsReachable: Boolean(req.mcp) }
-  })
+  runner.onCall('specs:agentChatSend', runnerSendHandler())
   runner.onCall('specs:agentChatCancel', (args) => {
     const chatId = args[1] as string
     cancels.push(chatId)
@@ -235,6 +240,7 @@ beforeAll(async () => {
     flushMs: 50,
     statusPollMs: 200,
     flagPollMs: 200,
+    busyRetryMs: 50,
     get graceMs() {
       return turnDeps.graceMs
     },
@@ -1447,7 +1453,7 @@ describe('a runner that fails', () => {
     runner.onCall('specs:agentChatSend', (args) => {
       const req = args[1] as SpecAgentChatRequest
       if (req.mcp) tokens.push(kept(req.mcp.token))
-      throw new RunnerCallError('runner_error', 'A turn of this chat is still running.', 'handler_error')
+      throw new RunnerCallError('runner_error', "The chat's working directory does not exist on this runner.", 'handler_error')
     })
     try {
       const chatId = await newChat(P.editor)
@@ -1473,6 +1479,33 @@ describe('a runner that fails', () => {
         script(t)
         return { sessionId: `session-${requests.length}`, continued: false, toolsReachable: Boolean(req.mcp) }
       })
+    }
+  })
+
+  // AGT-9: the turn before of the chat was stopped a moment ago (a message that waited for it starts now)
+  test('a runner still ending the chat\'s turn before: the send is made again until it takes it, and refused for good after a few tries', async () => {
+    let refusals = 2
+    const sends: string[] = []
+    const accept = runnerSendHandler()
+    runner.onCall('specs:agentChatSend', (args, call) => {
+      const req = args[1] as SpecAgentChatRequest
+      sends.push(req.messageId)
+      if (req.mcp) kept(req.mcp.token)
+      if (refusals-- > 0) throw new RunnerCallError('runner_error', 'A turn of this chat is still running.', 'handler_error')
+      return accept(args, call)
+    })
+    try {
+      const chatId = await newChat(P.editor)
+      const s = await sent(P.editor, chatId, 'After a busy runner.')
+      expect(await ended(s.messageId)).toMatchObject({ status: 'done', text: 'The answer so far.' })
+      expect(sends).toEqual([s.messageId, s.messageId, s.messageId])
+      refusals = 100
+      sends.length = 0
+      const s2 = await sent(P.editor, chatId, 'A runner busy for good.')
+      expect(await ended(s2.messageId, 20_000)).toMatchObject({ status: 'failed', errorCode: 'turn_failed' })
+      expect(sends).toHaveLength(8)
+    } finally {
+      runner.onCall('specs:agentChatSend', runnerSendHandler())
     }
   })
 

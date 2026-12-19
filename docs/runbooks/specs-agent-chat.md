@@ -54,8 +54,9 @@ An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or
   no code), and the answer says so ("The Specs tools were not reachable for this answer"). People get answers with
   fewer citations.
 
-Refusals before a turn starts are not outages: 409 `turn_in_progress` (one answer streams per chat), 409 `chat_full`
-(200 messages), 429 `rate_limited` at the person's daily answers (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, 60),
+Refusals before a turn starts are not outages: 409 `turn_in_progress` (one answer streams per chat; AGT-9's Queue and
+Steer send with a `delivery` instead), 422 `limit_reached` with `queued_messages` (3 messages already wait), 409
+`chat_full` (200 messages), 429 `rate_limited` at the person's daily answers (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, 60),
 402 `quota_exceeded` at the organisation's daily agent cost, which answers share with agent jobs
 ([specs-agent-jobs.md](specs-agent-jobs.md#the-days-cost-limit)).
 
@@ -228,6 +229,29 @@ the connection deleted) answers on the default and marks the answer `model_fallb
   `<untrusted_web_page>` tag, and the agent's tools act as the person, suggestions only. Turn web search off for the
   organisation (owners and admins: **Settings → AI**), or for everyone with the kill switch, and keep the chat's id
   for the report; never select the answer's text to find it.
+
+### Queued and steered messages
+
+A message sent while an answer streams (AGT-9) is a `person` row with `delivery` `queue` or `steer` and `queued_at`:
+`queued` while it waits, `steering` while the runner is asked to take a steer, `done` once asked (a taken steer has
+`steered_into`, its answer), `failed` with `limit_reached`, `feature_disabled` or `runner_unavailable` when it could
+not start. Logs: `specs.agent_chat.waiting` (`delivery`), `specs.agent_chat.steered`, `specs.agent_chat.steer_waits`,
+`specs.agent_chat.steer_unsent` (`reason`), `specs.agent_chat.queued_started` (`answer_id`),
+`specs.agent_chat.queued_refused` (`error_code`, `refusal`) and `specs.agent_chat.queue_start_failed`.
+
+- **Waiting messages never start**: the next one starts in the transaction that ends the answer, and the PLT-02 job
+  `agent_chat.start_queued` starts it when that failed or the instance shut down (look for
+  `specs.agent_chat.queue_start_failed`, and for the job's failures). Find them, as the organisation:
+  `select id, chat_id, status, delivery, queued_at from spec_agent_chat_messages where status in ('queued', 'steering')
+  and queued_at < now() - interval '10 minutes';`. A chat whose answer still streams is the stuck answer above.
+- **Steers always wait instead of being taken**: `specs.agent_chat.steer_unsent` with a `reason` means the runner could
+  not be reached (the runner's own log says why); `steer_waits` without it means the runner's session was not
+  processing the turn any more (the answer was ending). Nothing is lost: the message is asked after the answer.
+- **Many `queued_refused`**: the `refusal` says which limit: the person's day, the organisation's cost, or a chat full.
+  People see "Not asked:" with the reason and can Remove it.
+- **Queue or steer misbehaves** (turns started twice, steers that derail answers): turn
+  [`specs.agent_chat_queue`](kill-switches.md#specsagent_chat_queue) off. Sending while an answer streams is then 403,
+  and messages that wait end `failed` / `feature_disabled` when their turn would start.
 
 ### Answers without the Specs tools
 

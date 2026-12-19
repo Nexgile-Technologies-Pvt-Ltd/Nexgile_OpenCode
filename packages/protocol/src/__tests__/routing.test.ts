@@ -138,6 +138,15 @@ describe('test agent channels (TST-4)', () => {
   })
 })
 
+describe('the Ask the agent steer channel (AGT-9)', () => {
+  // platform-api's chat service reaches it on the project's agent runner through PLT-15's callRunner
+  test('it has the name platform-api calls, is remote-eligible and not local-only', () => {
+    expect(RPC_CHANNELS.specs.AGENT_CHAT_STEER).toBe('specs:agentChatSteer')
+    expect(isRemoteEligible(RPC_CHANNELS.specs.AGENT_CHAT_STEER)).toBe(true)
+    expect(isLocalOnly(RPC_CHANNELS.specs.AGENT_CHAT_STEER)).toBe(false)
+  })
+})
+
 describe('the Specs agent web channel (AGT-8)', () => {
   // platform-api's search_web and read_web_page reach it on the project's agent runner through PLT-15's callRunner
   test('it has the name platform-api calls, is remote-eligible and not local-only', () => {

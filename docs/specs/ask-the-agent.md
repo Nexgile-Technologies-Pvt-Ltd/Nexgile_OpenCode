@@ -46,6 +46,41 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
 - Screen readers hear the answer one whole sentence at a time (a polite live region), then that it ended or why not.
   While an answer is written, Tab reaches **Cancel**.
 
+## Asking while the agent answers
+
+Long answers (a review of a whole spec, reverse engineering) take minutes. While one is written, the question box stays
+open (AGT-9), and its button becomes two:
+
+- **Queue** (the default: Ctrl+Enter, Cmd+Enter on a Mac) keeps your message until the answer ends, then
+  asks it as a question of its own. It may carry items, files and a skill, like any question. It shows at the end of
+  the chat, greyed with a dashed border, with **Waiting for the answer** and **Remove**.
+- **Steer** sends your text into the answer being written: the agent reads it before its next step and goes on from
+  where it is, without starting again. The message shows above that answer with **Added while the agent answered**.
+  Steer takes text only: with items, files or a skill in the box it is turned off, and the box says why. When the
+  answer can no longer take it (it was ending), the message waits instead and is asked after the answer, as a queued
+  one is (**Waiting: the answer could not take it, so it is asked after.**).
+
+- **At most 3 messages wait** in a chat. With 3 waiting, **Queue** is turned off and the box says "3 messages are
+  waiting. Remove one to queue another."; the server refuses a fourth too.
+- **Remove** takes a waiting message away before it is asked: it is deleted, and its files come back to the box. A
+  message that was already asked can no longer be removed ("This message no longer waits: it was asked, or
+  removed.").
+- **In order.** When the answer ends (done, failed, canceled with **Cancel**, or stopped at a limit), the first waiting
+  message is asked at once, the next one when its answer ends, and so on. Closing the drawer or the page does not
+  stop this: the server asks them.
+- **When one cannot be asked** (the chat is full, today's answers or the organisation's agent cost ran out, Ask the
+  agent was turned off), it stays in the chat with **Not asked:** and the reason, and the next one is tried. Remove
+  takes it away.
+- Your 60 answers a day are checked when you queue, the messages already waiting counted in, so the box refuses at
+  once rather than later; a steer is part of the answer it went into and counts nothing.
+- In the Markdown download a steer sits above the answer that read it, and a message still waiting or not asked says
+  so. A copy shared on a work item leaves out the messages that wait or were not asked.
+- Screen readers hear "Queued: it is asked after the answer." or "Added to the answer being written." (a polite live
+  region). After Queue, Steer or Remove the focus stays in the question box.
+- Operators can turn Queue and Steer off (the `specs.agent_chat_queue` switch): the box then shows **Ask** only, turned
+  off while an answer is written, as before. Messages already waiting are then not asked: they show **Not asked:** and
+  can be removed.
+
 ## Your chat history
 
 The list of your chats (AGT-5) is the same in the drawer and on the **Agent** page.
@@ -458,7 +493,7 @@ The rules:
 |---|---|
 | A question | 4,000 characters (the box counts them and refuses more) |
 | Messages of one chat, questions and answers | 200; then start a new chat |
-| Answers at a time | one per chat; ask again once it ends or is canceled |
+| Answers at a time | one per chat; while it is written, up to 3 more messages wait (**Queue**) or go into it (**Steer**, text only), [AGT-9](#asking-while-the-agent-answers) |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes, then it stops with "The answer took too long and was stopped." |
 | An answer that runs a workflow skill (BRN-1.1) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started or Reverse engineering skill and the questions after it in that chat (until another skill is chosen); only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |

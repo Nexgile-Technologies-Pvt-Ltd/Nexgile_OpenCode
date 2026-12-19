@@ -630,6 +630,8 @@ export const RPC_CHANNELS = {
     AGENT_CHAT_SEND: 'specs:agentChatSend',
     // (workspaceId, chatId) → { stopped }: stop the chat's running turn
     AGENT_CHAT_CANCEL: 'specs:agentChatCancel',
+    // AGT-9: (workspaceId, SpecAgentChatSteer) → { steered }: a message the person sent while the answer streams, into its turn
+    AGENT_CHAT_STEER: 'specs:agentChatSteer',
     // Push: (workspaceId, SpecAgentChatEvent) to the connection that asked: the turn's text, then done or error
     AGENT_CHAT_EVENT: 'specs:agentChatEvent',
     // The test agent (TST-4), called only by platform-api's specs-agent service on a project's agent runner:

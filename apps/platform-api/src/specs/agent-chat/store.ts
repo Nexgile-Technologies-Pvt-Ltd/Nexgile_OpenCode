@@ -18,6 +18,7 @@ import type {
   AgentChatMessageStatus,
   AgentChatProposal,
   AgentChatAnswers,
+  AgentChatDelivery,
   AgentChatQuestions,
   AgentChatTurnChange,
 } from '@nexgile/platform-client'
@@ -56,13 +57,16 @@ export interface AgentChatRow {
   modelId: string | null
 }
 
+/** AGT-9: a person's message is `steering` for a moment, while the runner is asked to take it into the answer (queue.ts). */
+export type StoredMessageStatus = AgentChatMessageStatus | 'steering'
+
 export interface AgentChatMessageRow {
   id: string
   orgId: string
   chatId: string
   role: AgentChatMessageRole
   text: string
-  status: AgentChatMessageStatus
+  status: StoredMessageStatus
   errorCode: AgentChatErrorCode | null
   seq: number
   citations: AgentChatCitation[]
@@ -88,6 +92,12 @@ export interface AgentChatMessageRow {
   skillIds: string[]
   /** AGT-3: those skills as they are named now (a purged one left out). */
   skills: AgentChatMessageSkill[]
+  /** AGT-9: a person's message sent while an answer streamed: after it, or into it (queue.ts); null otherwise. */
+  delivery: AgentChatDelivery | null
+  /** AGT-9: the answer whose turn read this steer. */
+  steeredInto: string | null
+  /** AGT-9: when such a message was sent (`createdAt` is when its turn started). */
+  queuedAt: Date | null
   createdAt: Date
   finishedAt: Date | null
 }
@@ -137,6 +147,7 @@ const messageColumns = (tx: OrgTx) =>
                                order by array_position(spec_agent_chat_messages.skill_ids, d.id))
               from spec_documents d
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
+    delivery, steered_into as "steeredInto", queued_at as "queuedAt",
     created_at as "createdAt", finished_at as "finishedAt"`
 
 /**
@@ -154,7 +165,8 @@ const chatColumns = (tx: OrgTx) =>
     c.automation_id as "automationId", c.automation_run_id as "automationRunId", c.automation_message_id as "automationMessageId",
     (select a.name from automations a where a.org_id = c.org_id and a.id = c.automation_id) as "automationName",
     coalesce((select m.role = 'agent' and m.status = 'done' and m.questions is not null from spec_agent_chat_messages m
-              where m.org_id = c.org_id and m.chat_id = c.id order by m.created_at desc, m.id desc limit 1), false) as "needsInput",
+              where m.org_id = c.org_id and m.chat_id = c.id and m.status not in ('queued', 'steering')
+              order by m.created_at desc, m.id desc limit 1), false) as "needsInput",
     c.pinned_at as "pinnedAt", c.archived_at as "archivedAt", c.last_read_at as "lastReadAt",
     c.model_connection as "modelConnection", c.model_id as "modelId",
     exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
@@ -270,11 +282,11 @@ export async function readMessage(tx: OrgTx, messageId: string, opts: { lock?: b
   return rows[0] ? messageOf(rows[0]) : null
 }
 
-/** GRN-2: the chat's last message (the one a Questions card must be to take answers), or null. */
+/** GRN-2: the chat's last message (the one a Questions card must be to take answers), or null. AGT-9: one that waits is not yet. */
 export async function lastMessage(tx: OrgTx, chatId: string): Promise<AgentChatMessageRow | null> {
   const rows = await tx.named('specs.agent_chat.last_message')<RawMessage>`
     select ${messageColumns(tx)} from spec_agent_chat_messages
-    where org_id = ${tx.orgId} and chat_id = ${chatId}
+    where org_id = ${tx.orgId} and chat_id = ${chatId} and status not in ('queued', 'steering')
     order by created_at desc, id desc
     limit 1`
   return rows[0] ? messageOf(rows[0]) : null
@@ -296,6 +308,22 @@ export const AGENT_CHAT_CHANNEL = 'agent_chat'
 /** `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')`, sent when `tx` commits (every change of an answer's text or status). */
 export async function notifyAnswer(tx: OrgTx, chatId: string, messageId: string, seq: number): Promise<void> {
   await tx.named('specs.agent_chat.notify')`select pg_notify(${AGENT_CHAT_CHANNEL}, ${`${chatId}:${messageId}:${seq}`})`
+}
+
+/**
+ * AGT-9: the conversation in order, with each steer right before the answer that read it (it was sent while that
+ * answer was written, so it is stored after the answer began); one whose answer is left out stays where it is.
+ */
+export function steersBeforeTheirAnswers<T extends { id: string; steeredInto: string | null }>(messages: readonly T[]): T[] {
+  const present = new Set(messages.map((m) => m.id))
+  const steers = new Map<string, T[]>()
+  for (const m of messages) if (m.steeredInto && present.has(m.steeredInto)) steers.set(m.steeredInto, [...(steers.get(m.steeredInto) ?? []), m])
+  const out: T[] = []
+  for (const m of messages) {
+    if (m.steeredInto && present.has(m.steeredInto)) continue
+    out.push(...(steers.get(m.id) ?? []), m)
+  }
+  return out
 }
 
 const iso = (d: Date) => d.toISOString()
@@ -326,7 +354,8 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     chatId: m.chatId,
     role: m.role,
     text: m.text,
-    status: m.status,
+    // AGT-9: a steer the runner is asked to take shows as waiting until it answers
+    status: m.status === 'steering' ? 'queued' : m.status,
     errorCode: m.errorCode,
     seq: m.seq,
     citations: m.citations,
@@ -342,6 +371,9 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     costUsd: m.costUsd,
     model: m.model,
     ...(m.role === 'agent' && m.modelFallback ? { modelFallback: true as const } : {}),
+    ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
+    ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
+    ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),
     createdAt: iso(m.createdAt),
     finishedAt: m.finishedAt ? iso(m.finishedAt) : null,
   }

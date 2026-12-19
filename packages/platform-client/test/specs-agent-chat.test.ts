@@ -31,6 +31,7 @@ import {
   DecideAgentChatChangesResult,
   ROUTES,
   SendAgentChatMessageBody,
+  SentAgentChatMessage,
   ShareAgentChatBody,
   SharedAgentChat,
   SharedAgentChatMessage,
@@ -42,7 +43,7 @@ const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
 const AT = '2026-12-04T10:00:00.000Z'
 
 describe('the routes', () => {
-  test('twenty-four organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items, AGT-7 the models)', () => {
+  test('twenty-five organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items, AGT-7 the models, AGT-9 removing a waiting message)', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
@@ -52,6 +53,7 @@ describe('the routes', () => {
       ['specs.agentChats.send', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages', 202],
       ['specs.agentChats.events', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/events', 200],
       ['specs.agentChats.cancel', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel', 200],
+      ['specs.agentChats.removeQueued', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId', 204],
       ['specs.agentChats.delete', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId', 204],
       ['specs.agentChats.update', 'PATCH', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],
       ['specs.agentChats.read', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/read', 204],
@@ -226,7 +228,7 @@ describe('an answer', () => {
     }
     expect(AgentChatMessage.parse(message)).toEqual(message as never)
     expect(AgentChatMessage.safeParse({ ...message, errorCode: 'quota' }).success).toBe(false)
-    expect([...AGENT_CHAT_ERROR_CODES]).toEqual(['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost'])
+    expect([...AGENT_CHAT_ERROR_CODES]).toEqual(['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached'])
   })
 })
 
@@ -583,5 +585,53 @@ describe('TST-7: a chat on a bug, and a proposal that updates a case or names th
       expect(input.safeParse({ ...args, ...extra }).success).toBe(true)
     }
     for (const extra of [{ update: 'BUG-4' }, { update: 'TC-0' }, { bug: 'TC-4' }, { bug: 'BUG-' }]) expect(input.safeParse({ ...args, ...extra }).success).toBe(false)
+  })
+})
+
+describe('AGT-9: a message sent while the agent answers', () => {
+  const ok = (body: Record<string, unknown>) => SendAgentChatMessageBody.safeParse(body).success
+
+  test('a question may be queued (with its passages, files and skill) or steered (text only)', () => {
+    expect(ok({ text: 'And the mobile app?', delivery: 'queue' })).toBe(true)
+    expect(ok({ text: 'And the mobile app?', delivery: 'queue', references: [{ kind: 'workItem', id: ID }], attachmentIds: [ID], skillId: ID })).toBe(true)
+    expect(ok({ text: 'Keep it short', delivery: 'steer' })).toBe(true)
+    expect(ok({ text: 'Keep it short', delivery: 'later' })).toBe(false)
+    expect(ok({ text: 'Keep it short', delivery: '' })).toBe(false)
+    for (const extra of [{ attachmentIds: [ID] }, { skillId: ID }, { references: [{ kind: 'workItem', id: ID }] }, { context: { kind: 'workItem', itemId: ID } }, { context: null }]) {
+      const parsed = SendAgentChatMessageBody.safeParse({ text: 'Keep it short', delivery: 'steer', ...extra })
+      expect(parsed.success).toBe(false)
+      expect(parsed.error?.issues.some((i) => i.message === 'a steer is text only')).toBe(true)
+    }
+  })
+
+  test('answers to a Questions card never wait or steer', () => {
+    const answers = { messageId: ID, skipped: true }
+    expect(SendAgentChatMessageBody.safeParse({ answers }).success).toBe(true)
+    for (const delivery of ['queue', 'steer']) expect(ok({ answers, delivery })).toBe(false)
+  })
+
+  test('a waiting message: status queued with its delivery and the time it was sent; a steer names its answer', () => {
+    const base = { id: ID, chatId: ID, role: 'person', text: 'And the mobile app?', errorCode: null, seq: 4, citations: [], proposals: [], toolsUnreachable: false, costUsd: null, model: null, createdAt: AT, finishedAt: null }
+    expect(AgentChatMessage.safeParse({ ...base, status: 'queued', delivery: 'queue', queuedAt: AT }).success).toBe(true)
+    expect(AgentChatMessage.safeParse({ ...base, status: 'done', delivery: 'steer', steeredInto: ID, queuedAt: AT, finishedAt: AT }).success).toBe(true)
+    expect(AgentChatMessage.safeParse({ ...base, status: 'failed', errorCode: 'limit_reached', delivery: 'queue', queuedAt: AT }).success).toBe(true)
+    expect(AgentChatMessage.safeParse({ ...base, status: 'steering' }).success).toBe(false)
+    expect(AgentChatMessage.safeParse({ ...base, status: 'queued', delivery: 'push' }).success).toBe(false)
+    expect(AgentChatMessage.safeParse({ ...base, status: 'queued', steeredInto: 'x' }).success).toBe(false)
+  })
+
+  test('the send says what it did; at most three messages wait in a chat', () => {
+    const message = { id: ID, chatId: ID, role: 'agent', text: '', status: 'streaming', errorCode: null, seq: 5, citations: [], proposals: [], toolsUnreachable: false, costUsd: null, model: null, createdAt: AT, finishedAt: null }
+    const sent = (delivered: unknown) => SentAgentChatMessage.safeParse({ messageId: ID, question: { ...message, role: 'person', status: 'queued' }, answer: message, delivered }).success
+    for (const d of ['started', 'queued', 'steered', undefined]) expect(sent(d)).toBe(true)
+    expect(sent('waiting')).toBe(false)
+    expect(AGENT_CHAT_LIMITS.queuedPerChat).toBe(3)
+  })
+
+  test('removing a waiting message: DELETE with three ids, 204', () => {
+    const route = SPECS_AGENT_CHAT_ROUTES['specs.agentChats.removeQueued']
+    expect(route.params.safeParse({ orgId: ID, chatId: ID, messageId: ID }).success).toBe(true)
+    expect(route.params.safeParse({ orgId: ID, chatId: ID, messageId: 'm' }).success).toBe(false)
+    expect(route.params.safeParse({ orgId: ID, chatId: ID }).success).toBe(false)
   })
 })

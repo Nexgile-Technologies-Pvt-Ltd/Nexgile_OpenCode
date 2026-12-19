@@ -31,7 +31,7 @@ import { fitText } from './citations.ts'
 import { getProject } from '../store.ts'
 import { findItem, requireItem } from '../work-items/records.ts'
 import { metaOf, type AgentChatEnv, type ChatActor } from './service.ts'
-import { ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
+import { ownChat, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 
 export const SHARING_FLAG = 'specs.agent_chat_sharing'
 
@@ -61,26 +61,34 @@ function questionsOf(questions: AgentChatQuestions): NonNullable<SharedAgentChat
 /**
  * The copy of a chat's messages: each finished message with its text, citations and the titles of the skills it used;
  * a Questions card's questions, and the answers to one with the question each answers. A turn still being answered is
- * left out whole (the streaming answer and the person's message it answers), so the copy holds finished turns only.
+ * left out whole (the streaming answer and the person's message it answers, AGT-9: with the steers it read), so the copy
+ * holds finished turns only; a message that waits or could not start is left out.
  * `textChars` counts the text the copy holds.
  */
-export function snapshotOf(messages: readonly AgentChatMessageRow[]): { messages: SharedAgentChatMessage[]; textChars: number } {
+export function snapshotOf(all: readonly AgentChatMessageRow[]): { messages: SharedAgentChatMessage[]; textChars: number } {
+  // AGT-9: a message that waits or could not start is not part of the chat yet; a steer comes before the answer that
+  // read it, and goes with its turn
+  const messages = steersBeforeTheirAnswers(all.filter((m) => m.role === 'agent' || m.status === 'done'))
   const asked = new Map(messages.flatMap((m) => (m.questions ? [[m.id, m.questions] as const] : [])))
   const unfinished = new Set<number>()
   messages.forEach((m, i) => {
     if (m.status !== 'streaming') return
     unfinished.add(i)
-    if (i > 0 && messages[i - 1]!.role === 'person') unfinished.add(i - 1)
+    for (let j = i - 1; j >= 0 && messages[j]!.role === 'person'; j--) {
+      unfinished.add(j)
+      if (!messages[j]!.steeredInto) break
+    }
   })
   const out: SharedAgentChatMessage[] = []
   let textChars = 0
   for (const [i, m] of messages.entries()) {
-    if (unfinished.has(i) || m.status === 'streaming') continue
+    const status = m.status === 'done' || m.status === 'failed' || m.status === 'canceled' ? m.status : null
+    if (unfinished.has(i) || !status) continue
     const message: SharedAgentChatMessage = {
       role: m.role,
       // a message that answered a Questions card holds the answers written out for the agent: the copy keeps them once
       text: m.answers ? '' : fitText(m.text, AGENT_CHAT_LIMITS.textChars),
-      status: m.status,
+      status,
       citations: m.citations,
       skills: m.skills.map((s) => s.title),
       createdAt: m.createdAt.toISOString(),

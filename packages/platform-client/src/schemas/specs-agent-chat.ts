@@ -9,6 +9,7 @@
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages                     specs.agentChats.send     the owner (202 { messageId }; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/events                       specs.agentChats.events   the owner (Server-Sent Events)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/cancel                       specs.agentChats.cancel   the owner
+ * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId            specs.agentChats.removeQueued  the owner, while the message waits (204; AGT-9)
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.delete   the owner (204)
  * PATCH  /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.update   the owner: title, pinned, archived (AGT-5)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/read                         specs.agentChats.read     the owner (204; AGT-5)
@@ -86,6 +87,16 @@
  * the Specs tool `read_skill` when a request matches its description. Each message says its skills (`skills`): the one
  * a question chose; on an answer, that one once the turn gave it to the agent, then each the agent read, in order. Kill switch `specs.agent_chat_skills`
  * (403 `feature_disabled`).
+ *
+ * AGT-9: a person may send while an answer streams, with `delivery`. `queue` keeps the message waiting (`status`
+ * `queued`): when the answer ends (done, failed or stopped) the oldest waiting message starts its own turn, after the
+ * same checks as any question (a refused one is `failed` with `errorCode`: `feature_disabled`, `runner_unavailable` or
+ * `limit_reached`). `steer` (text only) is delivered into the running answer: the agent reads it in the same turn and the
+ * answer takes it into account (`steeredInto` names that answer); when the answer can no longer take it, it waits as
+ * `queue` does. At most 3 messages wait per chat (422 `limit_reached`, `details.limit` `queued_messages`); a waiting one
+ * can be removed (**removeQueued**; 409 `not_queued` once it started). Without `delivery` a send while an answer streams
+ * is 409 `turn_in_progress`, as before; with it and nothing streaming, the question starts at once (`delivered`
+ * `started`). Kill switch `specs.agent_chat_queue` (403 `feature_disabled` on `delivery` while an answer streams).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -183,6 +194,8 @@ export const AGENT_CHAT_LIMITS = {
   sharedChatsPerItem: 20,
   /** AGT-6: characters of one shared chat's copy, its messages together (a longer chat cannot be shared). */
   sharedChatChars: 400_000,
+  /** AGT-9: messages one chat holds waiting for the answer that streams (then 422 `limit_reached`, `queued_messages`). */
+  queuedPerChat: 3,
 } as const
 
 /** AGT-4.2: what a file attached to a question may be: the knowledge formats and the four image types. */
@@ -198,8 +211,20 @@ export type AgentChatAttachmentStatus = (typeof AGENT_CHAT_ATTACHMENT_STATUSES)[
 export const AGENT_CHAT_MESSAGE_ROLES = ['person', 'agent'] as const
 export type AgentChatMessageRole = (typeof AGENT_CHAT_MESSAGE_ROLES)[number]
 
-export const AGENT_CHAT_MESSAGE_STATUSES = ['streaming', 'done', 'failed', 'canceled'] as const
+/**
+ * An answer streams, then is done, failed or canceled. A person's message is done; AGT-9: one sent while an answer
+ * streamed is `queued` until its turn starts (then done), or `failed` when its start was refused (`errorCode`).
+ */
+export const AGENT_CHAT_MESSAGE_STATUSES = ['streaming', 'done', 'failed', 'canceled', 'queued'] as const
 export type AgentChatMessageStatus = (typeof AGENT_CHAT_MESSAGE_STATUSES)[number]
+
+/** AGT-9: how a message sent while an answer streams reaches the agent: after the answer, or into it. */
+export const AGENT_CHAT_DELIVERIES = ['queue', 'steer'] as const
+export type AgentChatDelivery = (typeof AGENT_CHAT_DELIVERIES)[number]
+
+/** AGT-9: what a send did: started a turn, waits for the answer that streams, or went into it. */
+export const AGENT_CHAT_DELIVERED = ['started', 'queued', 'steered'] as const
+export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
 
 /**
  * Why an answer failed: the turn passed `SPECS_AGENT_CHAT_MAX_COST_USD` or `SPECS_AGENT_CHAT_TIMEOUT_MS`, the runner
@@ -207,7 +232,7 @@ export type AgentChatMessageStatus = (typeof AGENT_CHAT_MESSAGE_STATUSES)[number
  * went away (`lost`). A canceled answer has status `canceled` and no code, except `feature_disabled` when the kill switch
  * stopped it while it streamed.
  */
-export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost'] as const
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
 /** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */
@@ -737,6 +762,12 @@ export const AgentChatMessage = z.strictObject({
    * made it. Absent otherwise (and on questions).
    */
   modelFallback: z.literal(true).optional(),
+  /** AGT-9: on a person's message sent while an answer streamed, how it was to reach the agent. Absent on any other. */
+  delivery: z.enum(AGENT_CHAT_DELIVERIES).optional(),
+  /** AGT-9: a steer the agent read in that answer's turn. Absent otherwise. */
+  steeredInto: Id.optional(),
+  /** AGT-9: when a message sent while an answer streamed was sent (`createdAt` is when its turn started). */
+  queuedAt: Timestamp.optional(),
   createdAt: Timestamp,
   finishedAt: Timestamp.nullable(),
 })
@@ -863,12 +894,23 @@ export const SendAgentChatMessageBody = z
     answers: AgentChatAnswers.optional(),
     /** AGT-3: a skill of the chat's project whose instructions the turn follows (the "/" menu). */
     skillId: Id.optional(),
+    /**
+     * AGT-9: while an answer streams, `queue` (wait for it) or `steer` (into it; text only). Absent: 409
+     * `turn_in_progress` while one streams. Nothing streaming: the question starts as usual.
+     */
+    delivery: z.enum(AGENT_CHAT_DELIVERIES).optional(),
   })
   .superRefine((body, ctx) => {
     if ((body.text === undefined) === (body.answers === undefined)) ctx.addIssue({ code: 'custom', path: ['text'], message: 'send either text or answers' })
     if (body.answers !== undefined && body.references !== undefined) ctx.addIssue({ code: 'custom', path: ['references'], message: 'send references with a question, not with answers' })
     if (body.answers !== undefined && body.attachmentIds !== undefined) ctx.addIssue({ code: 'custom', path: ['attachmentIds'], message: 'send files with a question, not with answers' })
     if (body.answers !== undefined && body.skillId !== undefined) ctx.addIssue({ code: 'custom', path: ['skillId'], message: 'choose a skill with a question, not with answers' })
+    if (body.answers !== undefined && body.delivery !== undefined) ctx.addIssue({ code: 'custom', path: ['delivery'], message: 'answers go to their card, not into an answer that streams' })
+    if (body.delivery === 'steer') {
+      for (const key of ['context', 'references', 'attachmentIds', 'skillId'] as const) {
+        if (body[key] !== undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'a steer is text only' })
+      }
+    }
   })
 export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
 
@@ -897,10 +939,12 @@ export const AgentChatAttachmentUpload = z.strictObject({
 export type AgentChatAttachmentUpload = z.infer<typeof AgentChatAttachmentUpload>
 
 export const SentAgentChatMessage = z.strictObject({
-  /** The agent's answer, streaming. */
+  /** The agent's answer, streaming (AGT-9: for a message that waits or steers, the answer that streams now). */
   messageId: Id,
   question: AgentChatMessage,
   answer: AgentChatMessage,
+  /** AGT-9: what the send did (absent before AGT-9 clients asked: `started`). */
+  delivered: z.enum(AGENT_CHAT_DELIVERED).optional(),
 })
 export type SentAgentChatMessage = z.infer<typeof SentAgentChatMessage>
 
@@ -1167,6 +1211,17 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     path: '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel',
     params: ChatParams,
     response: CanceledAgentChatTurn,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** AGT-9: the owner removes a message that waits for the answer that streams (409 `not_queued` once it started). */
+  'specs.agentChats.removeQueued': defineRoute({
+    id: 'specs.agentChats.removeQueued',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId',
+    params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'org',
   }),
