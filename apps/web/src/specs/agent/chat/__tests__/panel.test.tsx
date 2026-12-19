@@ -213,3 +213,82 @@ describe('AGT-1: the Agent page and the drawer', () => {
     expect(view({}, { chip, setup: createElement('div', { 'data-agent-setup': 'x' }) })).not.toContain('data-test-chip')
   })
 })
+
+describe('GRN-2: the Questions card', () => {
+  const QUESTIONS: NonNullable<AgentChatMessage['questions']> = [
+    { id: 'q1', kind: 'choice', text: 'Which database? <b>bold</b>', options: [{ id: 'a', label: 'PostgreSQL' }, { id: 'b', label: 'SQLite' }], recommended: 'a', other: true },
+    { id: 'q2', kind: 'choice', text: 'Lock after how many tries?', options: [{ id: 'a', label: '3' }, { id: 'b', label: '5' }], recommended: null, other: false },
+    { id: 'q3', kind: 'text', text: 'Who signs off the design?' },
+  ]
+  const asked = answer({ questions: QUESTIONS })
+  const reply = (answers: NonNullable<AgentChatMessage['answers']>) => answer({ id: '01a2273d-97a2-7000-9e62-0000000000c1', role: 'person', text: 'My answers to your questions: …', costUsd: null, answers })
+
+  test('open: each question in its group with its legend, the recommended option marked in words, Submit waiting and Skip all ready', () => {
+    const html = view({ messages: [question, asked] })
+    expect(html).toContain('data-questions-state="open"')
+    expect(textOf(html)).toContain(en('specs.agent.chat.questions.title', { count: 3 }))
+    // the question's text is text, never markup
+    expect(html).toContain('1. Which database? &lt;b&gt;bold&lt;/b&gt;')
+    expect(html).toMatch(/<fieldset[^>]*data-question="q1"[^>]*><legend[^>]*>1\. Which database\?/)
+    expect(html.match(/type="radio"/g)).toHaveLength(5)
+    expect(html).toContain('data-question-recommended="q1:a"')
+    expect(textOf(html)).toContain(`PostgreSQL ${en('specs.agent.chat.questions.recommended')}`)
+    expect(html).not.toContain('data-question-recommended="q2:')
+    // another answer for q1 only, its box only once chosen; q3's box has its label
+    expect(html).toContain('data-question-option="q1:other"')
+    expect(html).not.toContain('data-question-option="q2:other"')
+    expect(html).not.toContain('data-question-other-text')
+    expect(html).toMatch(/<label for="([^"]+)"[^>]*>3\. Who signs off the design\?<\/label><textarea id="\1"/)
+    expect(html).toMatch(/<label for="([^"]+)"[^>]*>[^<]*<\/label><textarea id="\1"[^>]*data-questions-note=""/)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-questions-submit=""/)
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-questions-skip=""/)
+    expect(textOf(html)).toContain(en('specs.agent.chat.questions.nothingYet'))
+    // the live region says the agent asks
+    expect(liveWords([question, asked], (k, v) => en(k, v))).toBe(en('specs.agent.chat.questions.asked', { count: 3 }))
+  })
+
+  test('while a request of the chat is on its way, every control waits', () => {
+    const html = view({ messages: [question, asked], busy: true })
+    expect(html.match(/type="radio"[^>]*disabled=""/g)).toHaveLength(5)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-questions-skip=""/)
+  })
+
+  test('answered: the answers read-only, the note, and a short line in place of the message the agent reads', () => {
+    const html = view({ messages: [question, asked, reply({ messageId: asked.id, skipped: false, answers: [{ questionId: 'q1', optionId: 'a' }, { questionId: 'q3', text: '{{note}} $t(specs.agent.chat.send) <i>Priya</i>' }], note: 'Keep it simple.' })] })
+    expect(html).toContain('data-questions-state="answered"')
+    expect(html).not.toContain('type="radio"')
+    expect(html).not.toContain('data-questions-submit')
+    const text = textOf(html)
+    expect(text).toContain(en('specs.agent.chat.questions.answeredTitle'))
+    expect(text).toContain(`${en('specs.agent.chat.questions.yourAnswer', { answer: 'PostgreSQL' })} ${en('specs.agent.chat.questions.recommended')}`)
+    expect(text).toContain(en('specs.agent.chat.questions.notAnswered'))
+    // what the person typed shows as typed: no interpolation, no markup
+    expect(html).toContain('{{note}} $t(specs.agent.chat.send) &lt;i&gt;Priya&lt;/i&gt;')
+    expect(text).toContain(en('specs.agent.chat.questions.yourNote', { note: 'Keep it simple.' }))
+    expect(html).toContain('data-chat-answers="answered"')
+    expect(text).toContain(en('specs.agent.chat.questions.sentAnswers', { count: 2 }))
+    expect(text).not.toContain('My answers to your questions')
+    // the live region speaks of the next answer, not of the card
+    expect(liveWords([question, asked, reply({ messageId: asked.id, skipped: true, answers: [] })], (k, v) => en(k, v))).toBe(en('specs.agent.chat.answered'))
+  })
+
+  test('skipped, or a note alone; closed by a later question', () => {
+    const skipped = view({ messages: [question, asked, reply({ messageId: asked.id, skipped: true, answers: [] })] })
+    expect(skipped).toContain('data-questions-skipped=""')
+    expect(textOf(skipped)).toContain(en('specs.agent.chat.questions.sentSkip'))
+    expect(textOf(view({ messages: [question, asked, reply({ messageId: asked.id, skipped: false, answers: [], note: 'Defaults.' })] }))).toContain(en('specs.agent.chat.questions.sentNote'))
+    const later = answer({ id: '01a2273d-97a2-7000-9e62-0000000000c1', role: 'person', text: 'Forget it, use SQLite.', costUsd: null })
+    const closed = view({ messages: [question, asked, later] })
+    expect(closed).toContain('data-questions-state="closed"')
+    expect(textOf(closed)).toContain(en('specs.agent.chat.questions.closed'))
+    expect(textOf(closed)).toContain('Forget it, use SQLite.')
+    expect(closed).not.toContain('type="radio"')
+  })
+
+  test('a streaming answer shows no card yet; a chat waiting for answers has its dot, named for screen readers', () => {
+    expect(view({ messages: [question, answer({ status: 'streaming', questions: QUESTIONS, finishedAt: null })] })).not.toContain('data-chat-questions')
+    const waiting = view({ chats: [{ ...chat, needsInput: true }], messages: [question, asked] })
+    expect(waiting).toMatch(/data-chat-item="[^"]+"[^>]*><span[^>]*data-chat-needs-input=""><span aria-hidden="true"[^>]*><\/span><span class="sr-only">Needs your input<\/span>/)
+    expect(view()).not.toContain('data-chat-needs-input')
+  })
+})

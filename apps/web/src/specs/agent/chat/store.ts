@@ -14,12 +14,18 @@
  * - `cancel()`, `remove(id)` and `apply(messageId, proposalId, confirm?)` are the chat's buttons. Nothing here changes a
  *   document: Suggest this change, Create, Rename, Move and Delete run as the person on the server (a move or a delete
  *   with `confirm` once the person confirmed it in its dialog, AGT-2.2).
+ * - GRN-2: `answer(answers)` sends the answers to the Questions card of the chat's last answer, or its skip, as the
+ *   person's next message (the server writes its text); a card answered meanwhile (another tab) answers 409
+ *   `questions_closed`, and the chat is read again so that the card shows what was sent. The chat list's `needsInput`
+ *   follows: on when an answer ends with a card, off once a message follows it.
  */
 import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatContext, type AgentChatMessage, type AgentChatMessageContext, type AgentChatProposal, type PlatformClient } from '@nexgile/platform-client'
 import { readSse, type SseEvent } from '../../../notifications/sse'
+import { codeOf } from '../../../shell/errors'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { applyProblem, chatProblem } from './model'
+import type { CardAnswers } from './questions'
 
 export const RECONNECT_MS = 1_000
 export const RECONNECT_MAX_MS = 15_000
@@ -59,6 +65,8 @@ export interface ChatStore {
   open(chatId: string | null): Promise<void>
   setDraft(text: string): void
   send(opts?: SendOptions): Promise<boolean>
+  /** GRN-2: the answers to the open Questions card, or its skip. */
+  answer(answers: CardAnswers): Promise<boolean>
   cancel(): Promise<void>
   remove(chatId: string): Promise<boolean>
   /** AGT-2.2: `confirm` once the person confirmed a move or a delete in its dialog. */
@@ -184,7 +192,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (!message || typeof message.id !== 'string') return
       replaceMessage(message)
       if (!streamingAnswer(state.messages)) {
-        touchChat({ id: chatId, streaming: false })
+        // GRN-2: an answer that ends with a card waits for the person
+        touchChat({ id: chatId, streaming: false, needsInput: message.role === 'agent' && message.status === 'done' && (message.questions?.length ?? 0) > 0 })
         closeStream()
       }
     }
@@ -219,6 +228,15 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
 
   const scope = { orgId: o.orgId, projectId: o.projectId }
+
+  /** A sent question (or answers) and its answer in the open chat; the chat's line in the list follows. */
+  const added = (chatId: string, sent: { question: AgentChatMessage; answer: AgentChatMessage }, titleIfNone: string) => {
+    const known = new Set(state.messages.map((m) => m.id))
+    set({ busy: false, messages: [...state.messages, ...[sent.question, sent.answer].filter((m) => !known.has(m.id))] })
+    const title = state.chats?.find((c) => c.id === chatId)?.title || titleIfNone
+    touchChat({ id: chatId, title, streaming: sent.answer.status === 'streaming', needsInput: false, messageCount: state.messages.length, updatedAt: sent.answer.createdAt })
+    connect(chatId)
+  }
 
   const load = async () => {
     try {
@@ -282,17 +300,38 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body: { text, ...(opts.context !== undefined ? { context: opts.context } : {}) } }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
-        const known = new Set(state.messages.map((m) => m.id))
-        set({ busy: false, draft: '', messages: [...state.messages, ...[sent.question, sent.answer].filter((m) => !known.has(m.id))] })
-        const title = state.chats?.find((c) => c.id === chatId)?.title || chatTitleOf(text)
-        touchChat({ id: chatId, title, streaming: sent.answer.status === 'streaming', messageCount: state.messages.length, updatedAt: sent.answer.createdAt })
-        connect(chatId)
+        set({ draft: '' })
+        added(chatId, sent, chatTitleOf(text))
         return true
       } catch (error) {
         if (stopped) return false
         // ACC-2: the agent has no AI connection it can use now: the setup card reads why
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
         set({ busy: false, problem: problemOf(error) })
+        return false
+      }
+    },
+
+    async answer(answers) {
+      const chatId = state.chatId
+      if (!chatId || state.busy || stopped || streamingAnswer(state.messages)) return false
+      set({ busy: true, problem: null })
+      try {
+        // the press's own key: a retried request sends the answers once
+        const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body: { answers } }, { idempotencyKey: newKey() })
+        if (stopped || state.chatId !== chatId) return false
+        added(chatId, sent, '')
+        return true
+      } catch (error) {
+        if (stopped) return false
+        noteAgentRefusal(o.client, o.orgId, o.projectId, error)
+        set({ busy: false, problem: problemOf(error) })
+        // answered or closed meanwhile (another tab, another message): show the chat as it is now
+        if (codeOf(error) === 'questions_closed' && state.chatId === chatId) {
+          const problem = state.problem
+          await open(chatId)
+          if (!stopped && state.chatId === chatId) set({ problem })
+        }
         return false
       }
     },

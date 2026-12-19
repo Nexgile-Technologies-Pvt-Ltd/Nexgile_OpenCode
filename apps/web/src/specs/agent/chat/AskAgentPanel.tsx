@@ -12,6 +12,8 @@
  * **Move…** and **Delete…** open a dialog naming the item, and only its button applies them.
  * EDT-1.2: above the question box, the chat's **Agent changes** box (`AgentChangesBox.tsx`): every document its agent
  * suggested or commented in, with **Accept all** and **Reject all** across them.
+ * GRN-2: an answer that asked shows its Questions card (`QuestionsCard.tsx`), and a chat waiting for its answers has an
+ * amber dot in the list ("Needs your input").
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,6 +32,8 @@ import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type 
 import { answerProblemKey, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
+import { cardStanding, type CardAnswers } from './questions'
+import { QuestionsCard } from './QuestionsCard'
 import { streamingAnswer, type ChatState, type ChatStore, type SendOptions } from './store'
 
 export const CHAT_PANEL_ID = 'agent-chat'
@@ -47,6 +51,8 @@ export interface AskAgentViewProps {
   onAskDelete(chatId: string | null): void
   onDelete(chatId: string): void
   onApply(messageId: string, proposalId: string): void
+  /** GRN-2: the answers to the open Questions card, or its skip. */
+  onAnswer?(answers: CardAnswers): void
   /** AGT-2.2: a move or a delete asks first (the dialog is `AskAgent`'s). */
   onAskConfirm?(messageId: string, proposal: ConfirmedProposal): void
   onCiteHere?(citation: Extract<AgentChatCitation, { kind: 'doc' }>): boolean
@@ -86,10 +92,16 @@ function ChatList({ chats, open, onOpen, tall = false }: { chats: AgentChat[] | 
                 onClick={() => onOpen(c.id)}
                 aria-current={c.id === open ? 'true' : undefined}
                 title={c.title || undefined}
-                className={`w-full truncate rounded px-1.5 py-1 text-left text-label-sm hover:bg-foreground/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${c.id === open ? 'bg-foreground/[0.07] font-medium' : ''}`}
+                className={`flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-left text-label-sm hover:bg-foreground/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${c.id === open ? 'bg-foreground/[0.07] font-medium' : ''}`}
                 data-chat-item={c.id}
               >
-                {c.title || t('specs.agent.chat.untitled')}
+                {c.needsInput && (
+                  <span className="flex shrink-0 items-center" data-chat-needs-input="">
+                    <span aria-hidden="true" className="size-2 rounded-full bg-info" />
+                    <span className="sr-only">{t('specs.agent.chat.needsInput')}</span>
+                  </span>
+                )}
+                <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
               </button>
             </li>
           ))}
@@ -167,10 +179,20 @@ function ProposalCard({
 function Message({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
   const { t } = useTranslation()
   if (message.role === 'person') {
+    // GRN-2: answers to a card show above, in the card; here only what was sent
+    const answers = message.answers
     return (
-      <li className="flex flex-col gap-0.5 self-end rounded-md bg-accent/10 px-2 py-1.5" data-chat-message="person">
+      <li className="flex flex-col gap-0.5 self-end rounded-md bg-accent/10 px-2 py-1.5" data-chat-message="person" {...(answers ? { 'data-chat-answers': answers.skipped ? 'skipped' : 'answered' } : {})}>
         <span className="sr-only">{t('specs.agent.chat.you')}</span>
-        <p className="whitespace-pre-wrap break-words text-label-sm">{message.text}</p>
+        <p className="whitespace-pre-wrap break-words text-label-sm">
+          {!answers
+            ? message.text
+            : answers.skipped
+              ? t('specs.agent.chat.questions.sentSkip')
+              : answers.answers.length > 0
+                ? t('specs.agent.chat.questions.sentAnswers', { count: answers.answers.length })
+                : t('specs.agent.chat.questions.sentNote')}
+        </p>
       </li>
     )
   }
@@ -200,17 +222,31 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {message.proposals.map((p) => (
         <ProposalCard key={p.id} message={message} proposal={p} busy={props.state.busy} place={props.place} onApply={props.onApply} onAskConfirm={props.onAskConfirm} />
       ))}
+      {message.questions && message.questions.length > 0 && !streaming && (
+        <QuestionsCard
+          message={message}
+          questions={message.questions}
+          standing={cardStanding(props.state.messages, message)}
+          busy={props.state.busy}
+          locale={props.locale}
+          onAnswer={(answers) => props.onAnswer?.(answers)}
+        />
+      )}
     </li>
   )
 }
 
 /** The live region's words: the last whole sentence of the streaming answer, then that it ended. */
-export function liveWords(messages: readonly AgentChatMessage[], t: (key: string) => string): string {
+export function liveWords(messages: readonly AgentChatMessage[], t: (key: string, values?: Record<string, unknown>) => string): string {
   const last = [...messages].reverse().find((m) => m.role === 'agent')
   if (!last) return ''
   if (last.status === 'streaming') return sentencesOf(visibleAnswerText(last.text, true), false).at(-1) ?? ''
   const problem = answerProblemKey(last)
-  return problem ? t(problem) : last.status === 'done' ? t('specs.agent.chat.answered') : t('specs.agent.chat.canceled')
+  if (problem) return t(problem)
+  // GRN-2: an answer that asked says how many questions wait
+  const asked = last.status === 'done' && messages.at(-1)?.id === last.id ? (last.questions?.length ?? 0) : 0
+  if (asked > 0) return t('specs.agent.chat.questions.asked', { count: asked })
+  return last.status === 'done' ? t('specs.agent.chat.answered') : t('specs.agent.chat.canceled')
 }
 
 export function AskAgentView(props: AskAgentViewProps) {
@@ -457,6 +493,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onAskDelete={setConfirmingDelete}
         onDelete={onDelete}
         onApply={(messageId, proposalId) => void store.apply(messageId, proposalId)}
+        onAnswer={(answers) => void store.answer(answers)}
         onAskConfirm={(messageId, proposal) => setConfirming({ messageId, proposal })}
         {...(onCiteHere ? { onCiteHere } : {})}
         setup={setup}

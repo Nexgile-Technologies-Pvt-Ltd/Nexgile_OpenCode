@@ -536,3 +536,147 @@ test.describe('Ask the agent with runner containers', () => {
     console.log(`[edt-1.2] the box followed a decision in the document's panel ${followMs} ms after it was stored (${clickMs} ms after the click)`)
   })
 })
+
+// ── GRN-2: the agent asks in a Questions card ───────────────────────────────
+
+const DESIGN_QUESTION = 'Design the second sign-in step.'
+const ASKED = [
+  { question: 'Code by email or by app?', options: ['Email', 'Authenticator app'], recommended: 1, other: true },
+  { question: 'Lock the account after how many tries?', options: ['3', '5'] },
+  { question: 'How long is a code valid?' },
+]
+const ANSWERS_TEXT = [
+  'My answers to your questions:',
+  '',
+  '1. Code by email or by app?',
+  '   Answer: Authenticator app (your recommendation)',
+  '2. Lock the account after how many tries?',
+  '   Answer: 5',
+  '3. How long is a code valid?',
+  '   Answer: Ten minutes 🙂',
+  '',
+  'My note:',
+  'Keep it simple.',
+].join('\n')
+
+const card = (page: Page) => chat(page).locator('[data-chat-questions]')
+
+test.describe('GRN-2: the Questions card with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('the agent asks two choices and a free-text question and its turn ends; Ana answers by keyboard once, the next turn reads her answers, the card turns read-only, and a second tab is told', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    let toolName: string | undefined
+    let appAsks: string | undefined
+    let afterTool = 0
+    let followUp = ''
+    const model = await scriptedModel(body => {
+      const said = lastUserText(body)
+      if (said.includes('My answers to your questions:')) {
+        followUp = said
+        return { content: 'Going with the authenticator app, valid for ten minutes.' }
+      }
+      if (!JSON.stringify(body?.messages ?? []).includes(DESIGN_QUESTION)) return undefined
+      // the chat's own Specs tool; the app's own question tools are not offered to a session nobody watches
+      toolName ??= offeredToolName(body, /^mcp__specs-chat-[0-9a-f]+__ask_questions$/)
+      appAsks ??= offeredToolName(body, /^mcp__session__ask_/)
+      // the turn ends with the call: a request after its result must not reach the answer
+      if (lastMessageRole(body) === 'tool') {
+        afterTool++
+        return { content: 'TEXT AFTER THE QUESTIONS' }
+      }
+      if (lastMessageRole(body) === 'user' && toolName) return { content: 'Two designs fit the requirements.', toolCalls: [{ name: toolName, arguments: { questions: ASKED } }] }
+      return undefined
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: BEN, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor', [BEN]: 'editor' }, 'GQ')
+    const askPage = `${specsPaths.project(team.orgSlug, target.project.key)}/ask`
+    const ana = team.people[ANA]!.page
+    await ana.goto(askPage)
+    await ask(ana, DESIGN_QUESTION)
+
+    // the card: three questions, the recommended option marked, the turn ended with the text before the call
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    expect(toolName, 'ask_questions is offered to the chat').toBeTruthy()
+    expect(appAsks, "the app's own question tools are not offered").toBeUndefined()
+    await expect(answer(ana)).toContainText('Two designs fit the requirements.')
+    await expect(card(ana)).toHaveAttribute('data-questions-state', 'open')
+    await expect(card(ana).locator('[data-question]')).toHaveCount(3)
+    await expect(card(ana).locator('[data-question-recommended]')).toHaveCount(1)
+    await expect(card(ana).locator('[data-question-option="q1:b"]')).toContainText(`Authenticator app ${en('specs.agent.chat.questions.recommended')}`)
+    await expect(card(ana).getByRole('group', { name: '1. Code by email or by app?' })).toBeVisible()
+    await expect(card(ana).getByRole('textbox', { name: '3. How long is a code valid?' })).toBeVisible()
+    await expect(chat(ana).locator('[data-chat-live]')).toHaveText(en('specs.agent.chat.questions.asked_other', { count: 3 }))
+    await expect(ana.locator('[data-chat-list] [data-chat-needs-input]')).toHaveCount(1)
+    await expect(ana.locator('[data-chat-list] [data-chat-needs-input]')).toContainText(en('specs.agent.chat.needsInput'))
+    await expect(card(ana).locator('[data-questions-submit]')).toBeDisabled()
+    await expectNoSeriousViolations(ana)
+    const [mine] = await chatsOf(team, ANA, target.project.id)
+    expect(mine!.needsInput).toBe(true)
+    const asked = (await clientOf(team, team.people[ANA]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })).messages.at(-1) as AgentChatMessage
+    expect(asked.questions?.map(q => [q.kind, q.text])).toEqual([['choice', ASKED[0]!.question], ['choice', ASKED[1]!.question], ['text', ASKED[2]!.question]])
+    expect(asked.text).not.toContain('TEXT AFTER THE QUESTIONS')
+
+    // at 320 px the card fits the width
+    const wide = ana.viewportSize()!
+    await ana.setViewportSize({ width: 320, height: 720 })
+    const box = await card(ana).boundingBox()
+    expect(box!.x + box!.width, 'the card fits 320 px').toBeLessThanOrEqual(320)
+    await expectNoSeriousViolations(ana)
+    await ana.setViewportSize(wide)
+
+    // a second tab of Ana's has the same card open
+    const second = await ana.context().newPage()
+    await second.goto(askPage)
+    await second.locator(`[data-chat-item="${mine!.id}"]`).click()
+    await expect(card(second)).toHaveAttribute('data-questions-state', 'open')
+
+    // Ben cannot answer Ana's card
+    expect(await statusAs(team, BEN, c => c.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: mine!.id }, body: { answers: { messageId: asked.id, skipped: true } } }))).toBe(404)
+
+    // by keyboard: the arrow keys choose in a group, Tab moves on, Enter submits; a second Enter sends nothing more
+    await card(ana).locator('[data-question-option="q1:a"] input').focus()
+    await ana.keyboard.press('ArrowDown')
+    await expect(card(ana).locator('[data-question-option="q1:b"] input')).toBeChecked()
+    await ana.keyboard.press('Tab')
+    await expect(card(ana).locator('[data-question-option="q2:a"] input')).toBeFocused()
+    await ana.keyboard.press('ArrowDown')
+    await expect(card(ana).locator('[data-question-option="q2:b"] input')).toBeChecked()
+    await ana.keyboard.press('Tab')
+    await expect(card(ana).locator('[data-question-text="q3"]')).toBeFocused()
+    await ana.keyboard.type('Ten minutes 🙂')
+    await ana.keyboard.press('Tab')
+    await expect(card(ana).locator('[data-questions-note]')).toBeFocused()
+    await ana.keyboard.type('Keep it simple.')
+    await ana.keyboard.press('Tab')
+    await expect(card(ana).locator('[data-questions-submit]')).toBeFocused()
+    await ana.keyboard.press('Enter')
+    await ana.keyboard.press('Enter')
+
+    // the answers are Ana's next message; the next turn reads them; the card is read-only
+    await expect(card(ana)).toHaveAttribute('data-questions-state', 'answered', { timeout: 30_000 })
+    await expect(chat(ana).locator('[data-chat-answers="answered"]')).toHaveText(new RegExp(en('specs.agent.chat.questions.sentAnswers_other', { count: 3 })))
+    await expect(card(ana)).toContainText(en('specs.agent.chat.questions.yourAnswer', { answer: 'Authenticator app' }))
+    await expect(card(ana)).toContainText(en('specs.agent.chat.questions.yourNote', { note: 'Keep it simple.' }))
+    await expect(card(ana).locator('input')).toHaveCount(0)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 120_000 })
+    await expect(answer(ana)).toContainText('Going with the authenticator app')
+    expect(followUp).toContain(ANSWERS_TEXT)
+    await expect(ana.locator('[data-chat-list] [data-chat-needs-input]')).toHaveCount(0)
+    const after = await clientOf(team, team.people[ANA]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
+    expect(after.chat.needsInput).toBe(false)
+    expect(after.messages.filter(m => m.role === 'person').length, 'one question and one message of answers').toBe(2)
+    await expectNoSeriousViolations(ana)
+
+    // the second tab still shows the card open: Skip all there is refused with why, and the card shows what was sent
+    await card(second).locator('[data-questions-skip]').click()
+    await expect(chat(second).locator('[data-chat-problem="specs.agent.chat.errors.questionsClosed"]')).toBeVisible()
+    await expect(card(second)).toHaveAttribute('data-questions-state', 'answered')
+    await expect(chat(second).locator('[data-chat-answers]')).toHaveCount(1)
+    await second.close()
+    console.log(`[grn-2] scripted: tool ${toolName}, ${afterTool} model request(s) after the call's result, follow-up ${followUp.length} characters`)
+  })
+})

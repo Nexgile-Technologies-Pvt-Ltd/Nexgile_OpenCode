@@ -174,6 +174,29 @@ the project's Agent page (EDT-1):
 
 The box reads the chat's two routes, described under [From an agent chat](suggestions.md#from-an-agent-chat).
 
+## When the agent asks
+
+When the agent needs a decision from you before it can go on (which of two designs, who signs off, how many tries
+before a lockout), it asks in a **Questions** card under its answer (GRN-2) instead of guessing, and its answer ends
+there. The chat shows an amber dot in the list ("Needs your input") until you reply.
+
+- A card holds up to 8 questions. A multiple-choice question has 2 to 6 options; the one the agent recommends is
+  marked **Recommended**, and **Another answer** opens a box for your own words when the agent offers it. A free-text
+  question has a box of its own. Each box takes up to 2,000 characters, and so does the **Note for the agent**.
+- **Submit answers** sends what you answered, with the note. Answer the questions you can: one answered question, or a
+  note alone, is enough, and the agent reads the rest as not answered. **Skip all** sends no answers (with the note,
+  if you wrote one), and the agent goes on with the assumptions it needs and says which ones it made.
+- Your answers become your next message in the chat. The agent reads them as your words, each under the question it
+  asked; the card then shows your answers and stays read-only.
+- A card is answered once. Answered in another tab already, it says so and shows what was sent. A question you type in
+  the box instead closes the card unanswered, and the agent reads your question instead.
+- Only you answer your chat's cards, as only you see your chats. Every control works with the keyboard (Tab between
+  questions, the arrow keys between options), and each question's options are a group named by the question.
+- The agent asks in its own chats only: an automation's run cannot ask, and leaves its questions as comments on what
+  they are about, or in its answer ([Chats an automation started](#chats-an-automation-started)).
+- Operators can turn the cards off (the `specs.agent_questions` switch): the agent then asks in its answer's text, as
+  before, and cards asked earlier can still be answered or skipped.
+
 ## Limits
 
 | Limit | Value |
@@ -188,6 +211,7 @@ The box reads the chat's two routes, described under [From an agent chat](sugges
 | Streams open | 5 answer streams per person at once |
 | What one answer writes (AGT-2) | 200 suggestions, in at most 30 documents, and 20 comments; then the agent says what it did not do |
 | Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |
+| A Questions card (GRN-2) | 8 questions of 500 characters; 2 to 6 options of 200; answers and the note 2,000 each |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).

@@ -386,3 +386,88 @@ describe('the open chat', () => {
     expect(store.snapshot().messages[0]!.proposals[0]!.applied).toBeNull()
   })
 })
+
+describe('GRN-2: the Questions card', () => {
+  const QUESTIONS: NonNullable<AgentChatMessage['questions']> = [{ id: 'q1', kind: 'choice', text: 'Which database?', options: [{ id: 'a', label: 'PostgreSQL' }, { id: 'b', label: 'SQLite' }], recommended: 'a', other: false }]
+  const CARD = message({ id: A, status: 'done', text: 'Two designs fit.', questions: QUESTIONS, finishedAt: AT })
+  const REPLY = '01a2273d-97a2-7000-9e62-0000000000c1'
+  const NEXT = '01a2273d-97a2-7000-9e62-0000000000c2'
+  const answers = { messageId: A, answers: [{ questionId: 'q1', optionId: 'a' }] }
+  const sentAnswers = () => ({ messageId: REPLY, question: message({ id: REPLY, role: 'person', status: 'done', text: 'My answers to your questions: …', answers: { ...answers, skipped: false } }), answer: message({ id: NEXT }) })
+
+  test('an answer that ends with a card marks its chat as waiting for input', async () => {
+    const { store, streams } = setup({
+      'specs.agentChats.list': () => ({ items: [chat({ streaming: true })], nextCursor: null }),
+      'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [question('Design it.'), message()] }),
+    })
+    await store.load()
+    await store.open(CHAT)
+    await settle()
+    ;(streams[0]!.stream as Stream).send('done', { message: CARD })
+    await settle()
+    expect(store.snapshot().chats?.map((c) => [c.streaming, c.needsInput])).toEqual([[false, true]])
+  })
+
+  test('Submit sends the answers with a key of its own; the reply and the next answer come in, and the chat no longer waits', async () => {
+    const { store, calls } = setup({
+      'specs.agentChats.list': () => ({ items: [chat({ needsInput: true })], nextCursor: null }),
+      'specs.agentChats.get': () => ({ chat: chat({ needsInput: true }), messages: [question('Design it.'), CARD] }),
+      'specs.agentChats.send': () => sentAnswers(),
+    })
+    await store.load()
+    await store.open(CHAT)
+    store.setDraft('a question typed meanwhile')
+    expect(await store.answer(answers)).toBe(true)
+    expect(calls.at(-1)).toEqual({ route: 'specs.agentChats.send', input: { params: { orgId: ORG, chatId: CHAT }, body: { answers } }, opts: { idempotencyKey: 'key-1' } })
+    const s = store.snapshot()
+    expect(s.messages.map((m) => m.id)).toEqual([Q, A, REPLY, NEXT])
+    expect(s.chats?.map((c) => [c.streaming, c.needsInput, c.title])).toEqual([[true, false, 'How does sign-in work?']])
+    // the question box keeps what the person typed
+    expect(s.draft).toBe('a question typed meanwhile')
+    expect(s.busy).toBe(false)
+  })
+
+  test('a double press sends once: the second waits for the first, and nothing is sent while an answer streams', async () => {
+    let release!: () => void
+    const { store, calls } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [question('Design it.'), CARD] }),
+      'specs.agentChats.send': () => new Promise((r) => (release = () => r(sentAnswers()))),
+    })
+    await store.open(CHAT)
+    const first = store.answer(answers)
+    expect(await store.answer({ messageId: A, skipped: true })).toBe(false)
+    release()
+    expect(await first).toBe(true)
+    expect(calls.filter((c) => c.route === 'specs.agentChats.send')).toHaveLength(1)
+    // the next answer streams now: a skip waits too
+    expect(await store.answer({ messageId: A, skipped: true })).toBe(false)
+    expect(calls.filter((c) => c.route === 'specs.agentChats.send')).toHaveLength(1)
+  })
+
+  test('answered meanwhile in another tab: the sentence says so, and the chat is read again to show what was sent', async () => {
+    let reads = 0
+    const answered = message({ id: REPLY, role: 'person', status: 'done', text: 'I skipped your questions.', answers: { messageId: A, skipped: true, answers: [] } })
+    const { store } = setup({
+      'specs.agentChats.get': () => (++reads === 1 ? { chat: chat({ needsInput: true }), messages: [question('Design it.'), CARD] } : { chat: chat({ needsInput: false }), messages: [question('Design it.'), CARD, answered, message({ id: NEXT, status: 'done', text: 'Going on.', finishedAt: AT })] }),
+      'specs.agentChats.send': () => ({ status: 409, code: 'questions_closed' }),
+    })
+    await store.open(CHAT)
+    expect(await store.answer(answers)).toBe(false)
+    const s = store.snapshot()
+    expect(reads).toBe(2)
+    expect(s.problem?.key).toBe('specs.agent.chat.errors.questionsClosed')
+    expect(s.messages.map((m) => m.id)).toEqual([Q, A, REPLY, NEXT])
+    expect(s.busy).toBe(false)
+  })
+
+  test('another refusal (the chat switched off) keeps the card open with its sentence; nothing is read again', async () => {
+    let reads = 0
+    const { store } = setup({
+      'specs.agentChats.get': () => (reads++, { chat: chat(), messages: [question('Design it.'), CARD] }),
+      'specs.agentChats.send': () => ({ status: 403, code: 'feature_disabled' }),
+    })
+    await store.open(CHAT)
+    expect(await store.answer(answers)).toBe(false)
+    expect([reads, store.snapshot().problem?.key, store.snapshot().messages.length]).toEqual([1, 'specs.agent.chat.errors.featureDisabled', 2])
+  })
+})

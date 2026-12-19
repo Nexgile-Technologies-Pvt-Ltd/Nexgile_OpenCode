@@ -1,0 +1,261 @@
+/**
+ * GRN-2's Questions card under an answer of Ask the agent: the agent asked the person for decisions (`ask_questions`)
+ * and ended its turn. While the card is the chat's last message it takes answers: a group of radio buttons per
+ * multiple-choice question (the option the agent recommends is marked, in words too), a box for another answer when
+ * the question offers one, a box per free-text question, a note, **Submit answers** and **Skip all**. Once answered it
+ * shows the answers read-only; a card a later message closed shows its questions, unanswered.
+ *
+ * Every control has its label (a question's legend names its group), so the card works by keyboard and with a screen
+ * reader; the logic is in `questions.ts`.
+ */
+import { useId, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { AGENT_CHAT_LIMITS, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
+import { formatNumber } from '../../../format'
+import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { answeredLine, checkDraft, emptyDraft, OTHER, pickOf, skippedAnswers, submittedAnswers, type CardAnswers, type CardDraft, type CardStanding, type QuestionPick } from './questions'
+
+export interface QuestionsCardProps {
+  message: AgentChatMessage
+  questions: readonly AgentChatQuestion[]
+  standing: CardStanding
+  /** A request of a button of the chat is on its way. */
+  busy: boolean
+  locale: string
+  onAnswer(answers: CardAnswers): void
+}
+
+const BOX = 'min-h-12 w-full rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+const RECOMMENDED = 'ml-1.5 inline-flex shrink-0 items-center rounded-full border border-info px-1.5 text-label-xs text-info'
+
+export function QuestionsCard(props: QuestionsCardProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const titleId = `${id}-title`
+  const count = props.questions.length
+  const state = props.standing.kind
+  return (
+    <section
+      className={`flex min-w-0 flex-col gap-2 rounded-md border p-2 ${state === 'open' ? 'border-info' : 'border-border'}`}
+      aria-labelledby={titleId}
+      data-chat-questions={props.message.id}
+      data-questions-state={state}
+    >
+      <h3 id={titleId} className="text-label-sm font-semibold">
+        {state === 'answered' ? t('specs.agent.chat.questions.answeredTitle') : t('specs.agent.chat.questions.title', { count })}
+      </h3>
+      {props.standing.kind === 'open' ? (
+        <OpenCard {...props} ids={{ id }} />
+      ) : props.standing.kind === 'answered' ? (
+        <AnsweredCard questions={props.questions} answers={props.standing.answers} />
+      ) : (
+        <ClosedCard questions={props.questions} />
+      )}
+    </section>
+  )
+}
+
+/** A question's text, numbered as the agent reads it. */
+const numbered = (i: number, q: AgentChatQuestion) => `${i + 1}. ${q.text}`
+
+function OpenCard({ questions, busy, locale, onAnswer, message, ids }: QuestionsCardProps & { ids: { id: string } }) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState<CardDraft>(emptyDraft)
+  const check = checkDraft(questions, draft)
+  const setPick = (questionId: string, patch: Partial<QuestionPick>) =>
+    setDraft((d) => ({ ...d, picks: { ...d.picks, [questionId]: { ...pickOf(d, questionId), ...patch } } }))
+  const max = formatNumber(AGENT_CHAT_LIMITS.answerChars, { locale })
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!busy && check.canSubmit) onAnswer(submittedAnswers({ id: message.id, questions }, draft))
+  }
+  const noteId = `${ids.id}-note`
+  const noteHintId = `${ids.id}-note-hint`
+  return (
+    <form className="flex min-w-0 flex-col gap-3" onSubmit={submit} data-questions-form="">
+      <p className="text-label-sm text-foreground/70">
+        {t('specs.agent.chat.questions.intro')}
+      </p>
+      {questions.map((q, i) => {
+        const pick = pickOf(draft, q.id)
+        const tooLong = check.tooLong.has(q.id)
+        const qid = `${ids.id}-${q.id}`
+        const tooLongNote = tooLong ? (
+          <p id={`${qid}-error`} className="text-label-sm text-destructive" data-question-too-long={q.id}>
+            {t('specs.agent.chat.questions.tooLong', { max })}
+          </p>
+        ) : null
+        if (q.kind === 'text') {
+          return (
+            <div key={q.id} className="flex min-w-0 flex-col gap-1" data-question={q.id} data-question-kind="text">
+              <label htmlFor={`${qid}-text`} className="break-words text-label-sm font-medium">
+                {numbered(i, q)}
+              </label>
+              <textarea
+                id={`${qid}-text`}
+                rows={2}
+                value={pick.text}
+                disabled={busy}
+                onChange={(e) => setPick(q.id, { text: e.target.value })}
+                aria-invalid={tooLong || undefined}
+                aria-describedby={tooLong ? `${qid}-error` : undefined}
+                className={`${BOX} ${tooLong ? 'border-destructive' : 'border-border'}`}
+                data-question-text={q.id}
+              />
+              {tooLongNote}
+            </div>
+          )
+        }
+        return (
+          <fieldset key={q.id} className="flex min-w-0 flex-col gap-1" data-question={q.id} data-question-kind="choice">
+            <legend className="mb-1 break-words text-label-sm font-medium">{numbered(i, q)}</legend>
+            {q.options.map((o) => (
+              <label key={o.id} className="flex min-w-0 items-start gap-2 text-label-sm" data-question-option={`${q.id}:${o.id}`}>
+                <input type="radio" name={qid} value={o.id} checked={pick.choice === o.id} disabled={busy} onChange={() => setPick(q.id, { choice: o.id })} className="mt-0.5 shrink-0" />
+                <span className="min-w-0 break-words">
+                  {o.label}
+                  {q.recommended === o.id && ' '}
+                  {q.recommended === o.id && (
+                    <span className={RECOMMENDED} data-question-recommended={`${q.id}:${o.id}`}>
+                      {t('specs.agent.chat.questions.recommended')}
+                    </span>
+                  )}
+                </span>
+              </label>
+            ))}
+            {q.other && (
+              <>
+                <label className="flex min-w-0 items-start gap-2 text-label-sm" data-question-option={`${q.id}:${OTHER}`}>
+                  <input type="radio" name={qid} value={OTHER} checked={pick.choice === OTHER} disabled={busy} onChange={() => setPick(q.id, { choice: OTHER })} className="mt-0.5 shrink-0" />
+                  <span>{t('specs.agent.chat.questions.other')}</span>
+                </label>
+                {pick.choice === OTHER && (
+                  <>
+                    <textarea
+                      rows={2}
+                      value={pick.text}
+                      disabled={busy}
+                      onChange={(e) => setPick(q.id, { text: e.target.value })}
+                      aria-label={t('specs.agent.chat.questions.otherLabel', { number: i + 1 })}
+                      aria-invalid={tooLong || undefined}
+                      aria-describedby={tooLong ? `${qid}-error` : undefined}
+                      className={`${BOX} ml-6 w-auto ${tooLong ? 'border-destructive' : 'border-border'}`}
+                      data-question-other-text={q.id}
+                    />
+                    {tooLongNote}
+                  </>
+                )}
+              </>
+            )}
+          </fieldset>
+        )
+      })}
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={noteId} className="text-label-sm font-medium">
+          {t('specs.agent.chat.questions.note')}
+        </label>
+        <textarea
+          id={noteId}
+          rows={2}
+          value={draft.note}
+          disabled={busy}
+          onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
+          aria-invalid={check.noteTooLong || undefined}
+          aria-describedby={check.noteTooLong ? noteHintId : undefined}
+          className={`${BOX} ${check.noteTooLong ? 'border-destructive' : 'border-border'}`}
+          data-questions-note=""
+        />
+        {check.noteTooLong && (
+          <p id={noteHintId} className="text-label-sm text-destructive" data-questions-note-too-long="">
+            {t('specs.agent.chat.questions.tooLong', { max: formatNumber(AGENT_CHAT_LIMITS.noteChars, { locale }) })}
+          </p>
+        )}
+      </div>
+      {check.answered === 0 && !draft.note.trim() && (
+        <p className="text-label-sm text-foreground/60" data-questions-nothing="">
+          {t('specs.agent.chat.questions.nothingYet')}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={busy || !check.canSubmit} data-questions-submit="">
+          {busy ? t('specs.agent.chat.sending') : t('specs.agent.chat.questions.submit')}
+        </PrimaryButton>
+        <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || !check.canSkip} onClick={() => onAnswer(skippedAnswers(message, draft))} data-questions-skip="">
+          {t('specs.agent.chat.questions.skip')}
+        </SecondaryButton>
+      </div>
+    </form>
+  )
+}
+
+function AnsweredCard({ questions, answers }: { questions: readonly AgentChatQuestion[]; answers: Extract<CardStanding, { kind: 'answered' }>['answers'] }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {answers.skipped && (
+        <p className="text-label-sm text-foreground/70" data-questions-skipped="">
+          {t('specs.agent.chat.questions.skipped')}
+        </p>
+      )}
+      <ol className="flex min-w-0 flex-col gap-1.5">
+        {questions.map((q, i) => {
+          const line = answeredLine(q, answers)
+          return (
+            <li key={q.id} className="flex min-w-0 flex-col" data-question={q.id} data-question-answer={line.kind}>
+              <span className="break-words text-label-sm font-medium">{numbered(i, q)}</span>
+              <span className={`whitespace-pre-wrap break-words text-label-sm ${line.kind === 'none' ? 'text-foreground/60' : ''}`}>
+                {line.kind === 'option' ? (
+                  <>
+                    {t('specs.agent.chat.questions.yourAnswer', { answer: line.label })}
+                    {line.recommended && ' '}
+                    {line.recommended && <span className={RECOMMENDED}>{t('specs.agent.chat.questions.recommended')}</span>}
+                  </>
+                ) : line.kind === 'other' ? (
+                  t('specs.agent.chat.questions.yourOtherAnswer', { answer: line.text })
+                ) : line.kind === 'text' ? (
+                  t('specs.agent.chat.questions.yourAnswer', { answer: line.text })
+                ) : (
+                  t('specs.agent.chat.questions.notAnswered')
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+      {answers.note && (
+        <p className="whitespace-pre-wrap break-words text-label-sm" data-questions-sent-note="">
+          {t('specs.agent.chat.questions.yourNote', { note: answers.note })}
+        </p>
+      )}
+    </>
+  )
+}
+
+function ClosedCard({ questions }: { questions: readonly AgentChatQuestion[] }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p className="text-label-sm text-foreground/70" data-questions-closed="">
+        {t('specs.agent.chat.questions.closed')}
+      </p>
+      <ol className="flex min-w-0 flex-col gap-1.5">
+        {questions.map((q, i) => (
+          <li key={q.id} className="flex min-w-0 flex-col" data-question={q.id}>
+            <span className="break-words text-label-sm font-medium">{numbered(i, q)}</span>
+            {q.kind === 'choice' && (
+              <ul className="list-disc pl-5 text-label-sm text-foreground/70">
+                {q.options.map((o) => (
+                  <li key={o.id} className="break-words">
+                    {o.label}
+                    {q.recommended === o.id && ' '}
+                    {q.recommended === o.id && <span className={RECOMMENDED}>{t('specs.agent.chat.questions.recommended')}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
+    </>
+  )
+}

@@ -8,7 +8,7 @@ import { codeOf, detailString, isHandledBySession, statusOf } from '../../../she
 import { agentProblem, type AgentProblem } from '../model'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
-const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required'] as const
+const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required', 'questions_closed'] as const
 
 /** The sentence of a refused chat request (start, send, cancel, delete, apply). */
 export function chatProblem(error: unknown): AgentProblem {
