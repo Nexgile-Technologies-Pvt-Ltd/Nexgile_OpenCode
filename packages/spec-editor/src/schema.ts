@@ -9,11 +9,12 @@ import { type AnyExtension, Extension, getSchema, Mark, markInputRule, mergeAttr
 import Code from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
-import type { Schema } from '@tiptap/pm/model'
+import { DOMParser as PMDOMParser, Fragment, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { kindHasFrontMatter, type SpecDocumentKind } from './kinds.ts'
 import { isSafeHref, isSafeImageSrc } from './links.ts'
 import { BLOCK_SUGGESTION_NODES, N, SOURCED_NODES } from './nodes.ts'
+import { isTableAlign } from './tables.ts'
 
 /** Attributes the Markdown keeps but the page never shows: not rendered to HTML, not copied to a split-off node. */
 const hidden = (value: unknown) => ({ default: value, rendered: false, keepOnSplit: false })
@@ -218,6 +219,104 @@ const SpecEmbed = Node.create({
   renderHTML: ({ node, HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-embed' }), String(node.attrs.label || node.attrs.href || '')],
 })
 
+/**
+ * EDT-4: a GitHub-flavoured Markdown table (`tables.ts`), the roles prosemirror-tables reads (`tableRole`). A table
+ * stands at the top level only, as its Markdown is read there only. Its first row is the header row (`th` cells): the
+ * Markdown has no other kind of row.
+ */
+const TABLE_ROLES: Record<string, string> = {
+  [N.specTable]: 'table',
+  [N.specTableRow]: 'row',
+  [N.specTableHeader]: 'header_cell',
+  [N.specTableCell]: 'cell',
+}
+
+/** Gives each table node its `tableRole` (TipTap passes no unknown node field to the schema itself). */
+const SpecTableRoles = Extension.create({
+  name: 'specTableRoles',
+  extendNodeSchema(extension) {
+    const role = TABLE_ROLES[extension.name]
+    return role ? { tableRole: role } : {}
+  },
+})
+
+const SpecTable = Node.create({
+  name: N.specTable,
+  group: TOP_LEVEL_GROUP,
+  content: `${N.specTableRow}+`,
+  isolating: true,
+  parseHTML: () => [{ tag: 'table' }],
+  renderHTML: ({ HTMLAttributes }) => ['table', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-table' }), ['tbody', 0]],
+})
+
+const SpecTableRow = Node.create({
+  name: N.specTableRow,
+  content: `(${N.specTableHeader} | ${N.specTableCell})+`,
+  parseHTML: () => [{ tag: 'tr' }],
+  renderHTML: ({ HTMLAttributes }) => ['tr', HTMLAttributes, 0],
+})
+
+/** A column's alignment, drawn as `data-align` (the page's style sheet aligns the text; no inline style). */
+const cellAlign = {
+  default: null,
+  keepOnSplit: false,
+  renderHTML: (attrs: Record<string, unknown>) => (isTableAlign(attrs.align) ? { 'data-align': attrs.align } : {}),
+  parseHTML: (element: { getAttribute(name: string): string | null; style?: { textAlign?: string } }) => {
+    const align = element.getAttribute('data-align') ?? element.getAttribute('align') ?? element.style?.textAlign ?? null
+    return isTableAlign(align) ? align : null
+  },
+}
+
+/**
+ * The attributes prosemirror-tables' commands read on every cell. Spans are always 1 (GFM has no merged cells; one
+ * pasted from HTML is read as 1); `colwidth` is the width a person dragged a column to, kept in the shared document
+ * for the editor only: neither is drawn as an attribute, written to the Markdown or hashed.
+ */
+const cellAttributes = () => ({
+  align: cellAlign,
+  colspan: { default: 1, rendered: false, keepOnSplit: false, parseHTML: () => 1 },
+  rowspan: { default: 1, rendered: false, keepOnSplit: false, parseHTML: () => 1 },
+  colwidth: { default: null, rendered: false, keepOnSplit: false, parseHTML: () => null },
+})
+
+/**
+ * A pasted cell's content as one line of inline content: the paragraphs, lists and line breaks a spreadsheet's or a
+ * document's HTML table often wraps a cell's text in become spaces, so the cell (and the row) stays one cell.
+ */
+function cellContentOf(dom: Parameters<PMDOMParser['parseSlice']>[0], schema: Schema): Fragment {
+  const nodes: ProseMirrorNode[] = []
+  let space = false
+  const add = (node: ProseMirrorNode) => {
+    if (space && nodes.length > 0) nodes.push(schema.text(' '))
+    space = false
+    nodes.push(node)
+  }
+  const visit = (fragment: Fragment) =>
+    fragment.forEach((node) => {
+      if (node.isText || node.type.name === N.image) add(node)
+      else if (node.type.name === N.hardBreak) space = true
+      else if (!node.isLeaf) {
+        space = true
+        visit(node.content)
+        space = true
+      }
+    })
+  visit(PMDOMParser.fromSchema(schema).parseSlice(dom).content)
+  return Fragment.fromArray(nodes)
+}
+
+function tableCell(name: string, tag: 'th' | 'td') {
+  return Node.create({
+    name,
+    // inline content on one line: never a line break, which the Markdown of a cell cannot hold
+    content: `(${N.text} | ${N.image})*`,
+    isolating: true,
+    addAttributes: cellAttributes,
+    parseHTML: () => [{ tag, getContent: (dom, schema) => cellContentOf(dom, schema) }],
+    renderHTML: ({ HTMLAttributes }) => [tag, HTMLAttributes, 0],
+  })
+}
+
 /** Markdown the schema does not model, as text: drawn as monospace text, never as HTML. */
 const RawBlock = Node.create({
   name: N.rawBlock,
@@ -290,6 +389,11 @@ export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
     SpecListLine,
     SpecCodeBlock,
     SpecEmbed,
+    SpecTable,
+    SpecTableRow,
+    tableCell(N.specTableHeader, 'th'),
+    tableCell(N.specTableCell, 'td'),
+    SpecTableRoles,
     RawBlock,
     suggestionMark(N.suggestionInsert, 'ins'),
     suggestionMark(N.suggestionDelete, 'del'),

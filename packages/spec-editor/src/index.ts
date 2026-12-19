@@ -46,6 +46,19 @@ export {
 } from './front-matter.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
 export { EMBED_MARKER, embedLine, isEmbedHref, parseEmbedLine, type EmbedAttrs } from './embeds.ts'
+export { isTableAlign, TABLE_ALIGNS, type TableAlign } from './tables.ts'
+export {
+  columnAlignAt,
+  insertTable,
+  isTableCell,
+  newTable,
+  setColumnAlign,
+  SpecTableBehaviour,
+  SpecTableKeys,
+  specTableEditing,
+  TABLE_COMMANDS,
+  type TableCommandId,
+} from './table-editing.ts'
 export {
   SUGGESTION_KINDS,
   SuggestionTargetError,

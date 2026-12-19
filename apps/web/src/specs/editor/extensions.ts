@@ -29,16 +29,20 @@
  *   is opened on each remote caret move), which costs about 30 ms a time on a 200 KB document.
  * - The caret stays in the person's own block when someone else's change arrives (`caretInOwnBlock`).
  * - Typing is read back with a block's line breaks as text (`LineBreaksAsText`).
+ * - Tables (EDT-4): SPC-15's table keys and editing (`specTableEditing`: Tab, Shift+Tab, Enter, the header row, a
+ *   paste into a cell) and prosemirror-tables' column resizing, drawn by `SpecTableView` (its widths are the editor's
+ *   alone, never in the Markdown). A column is not resized while Suggesting: a suggestion holds text only.
  */
 import { Extension, type AnyExtension } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import { DOMParser, Fragment, Slice, type Node as ProseMirrorNode, type ParseOptions, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
-import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { columnResizing, columnResizingPluginKey, TableView } from '@tiptap/pm/tables'
+import { Decoration, DecorationSet, type EditorView, type ViewMutationRecord } from '@tiptap/pm/view'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
-import { documentByteLimit, kindHasFrontMatter, N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentByteLimit, kindHasFrontMatter, N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
 import { createTextBlockView } from './nodes/RawBlockView'
@@ -415,6 +419,104 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
     },
   })
 
+/**
+ * EDT-4: a table drawn by prosemirror-tables' view (a scrolling wrapper, and the column widths a person dragged in a
+ * `colgroup`), with the attributes of a whole-block suggestion on the wrapper, as the schema draws them on other blocks.
+ */
+/**
+ * A table wider than the page scrolls in its own box (`.tableWrapper`), which the keyboard has to reach too (WCAG
+ * 2.1.1, axe's scrollable-region-focusable). While the document can be edited, the caret goes into every cell and the
+ * box scrolls to it: `contenteditable` on the box says so (the box inherits it anyway, so the editor behaves the
+ * same). Read-only, the box is a named region in the tab order, which the arrow keys scroll.
+ */
+export function markTableRegion(wrapper: HTMLElement, editable: boolean, label: string): void {
+  const attributes: Record<string, string | null> = editable
+    ? { contenteditable: 'true', tabindex: null, role: null, 'aria-label': null }
+    : { contenteditable: null, tabindex: '0', role: 'region', 'aria-label': label }
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value === null) wrapper.removeAttribute(name)
+    else if (wrapper.getAttribute(name) !== value) wrapper.setAttribute(name, value)
+  }
+}
+
+export class SpecTableView extends TableView {
+  constructor(node: ProseMirrorNode, cellMinWidth: number, view?: EditorView, regionLabel = '') {
+    super(node, cellMinWidth)
+    this.table.setAttribute('data-type', 'spec-table')
+    this.mirror(node)
+    markTableRegion(this.dom, view?.editable ?? false, regionLabel)
+  }
+
+  override update(node: ProseMirrorNode): boolean {
+    if (!super.update(node)) return false
+    this.mirror(node)
+    return true
+  }
+
+  /** The box's own attributes (the region's, set again when the editor becomes editable or read-only) are not content. */
+  override ignoreMutation(record: ViewMutationRecord): boolean {
+    return (record.type === 'attributes' && record.target === this.dom) || super.ignoreMutation(record)
+  }
+
+  private mirror(node: ProseMirrorNode): void {
+    const s = typeof node.attrs.suggestion === 'string' ? /^(insert|delete):(.+)$/.exec(node.attrs.suggestion) : null
+    if (s) {
+      this.dom.setAttribute('data-suggestion-block', s[1]!)
+      this.dom.setAttribute('data-suggestion-id', s[2]!)
+    } else {
+      this.dom.removeAttribute('data-suggestion-block')
+      this.dom.removeAttribute('data-suggestion-id')
+    }
+  }
+}
+
+/** The narrowest a column is dragged to, and the width of a column nobody resized. */
+export const TABLE_CELL_MIN_WIDTH = 48
+export const TABLE_DEFAULT_CELL_WIDTH = 120
+
+/**
+ * Column resizing (before prosemirror-tables' own cell selection by mouse), none while Suggesting, and each table's
+ * box marked again when the editor becomes editable or read-only (`markTableRegion`).
+ */
+function specTableResizing(t: Translate): AnyExtension {
+  const regionLabel = t('specs.editor.table.region')
+  class View extends SpecTableView {
+    constructor(node: ProseMirrorNode, cellMinWidth: number, view?: EditorView) {
+      super(node, cellMinWidth, view, regionLabel)
+    }
+  }
+  return Extension.create({
+    name: 'specTableResizing',
+    priority: 60,
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          props: {
+            handleDOMEvents: {
+              mousedown: (view, event) => {
+                if (!isSuggesting(view.state) || (columnResizingPluginKey.getState(view.state)?.activeHandle ?? -1) < 0) return false
+                event.preventDefault()
+                return true
+              },
+            },
+          },
+          view: initial => {
+            let editable = initial.editable
+            return {
+              update: view => {
+                if (view.editable === editable) return
+                editable = view.editable
+                for (const wrapper of view.dom.querySelectorAll<HTMLElement>('.tableWrapper')) markTableRegion(wrapper, editable, regionLabel)
+              },
+            }
+          },
+        }),
+        columnResizing({ cellMinWidth: TABLE_CELL_MIN_WIDTH, defaultCellMinWidth: TABLE_DEFAULT_CELL_WIDTH, View, lastColumnResizable: true }),
+      ]
+    },
+  })
+}
+
 /** A remote caret: the person's colour behind a readable label with their name (text only). */
 export function renderCaret(user: Record<string, unknown>, doc: Document = document): HTMLElement {
   const name = typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?'
@@ -443,6 +545,8 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
   return [
     ...withNodeViews(setup.kind, setup.t, setup.attachments),
     SpecTaskKeys,
+    ...specTableEditing(),
+    specTableResizing(setup.t),
     SpecPageBehaviour(setup),
     Collaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)

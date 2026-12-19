@@ -41,6 +41,8 @@ import '../suggestions'
 import '../checks'
 // SPC-17: Insert image
 import './attachments'
+// EDT-4: Insert table
+import './tables'
 // SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab
 import '../agent'
 // SPC-05: Comments

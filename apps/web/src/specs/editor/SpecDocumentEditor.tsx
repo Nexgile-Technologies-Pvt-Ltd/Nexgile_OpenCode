@@ -32,6 +32,7 @@ import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
+import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
 import { specPageExtensions } from './extensions'
@@ -597,6 +598,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   return (
     <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready}>
       <EditorContent editor={editor} />
+      {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
+      <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />
       <SelectionMenu ctx={ctx} place={place} />
     </div>
   )

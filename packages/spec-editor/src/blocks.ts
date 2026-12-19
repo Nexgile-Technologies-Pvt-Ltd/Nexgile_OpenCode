@@ -6,8 +6,9 @@
  * - A list that holds a task line or a `_Key: value_` line is a task list (`specTaskList`) of flat
  *   lines read the way both `tasks.md` readers read them: a task's children are the lines indented
  *   under it, blank lines and fences are transparent, a heading or an unindented paragraph ends it.
- * - What it does not model (HTML blocks, tables, definitions, indented code, lists or quotes nested
- *   deeper than {@link MAX_NESTING}) is a `rawBlock`: its text, kept as written.
+ * - What it does not model (HTML blocks, definitions, indented code, lists or quotes nested deeper than
+ *   {@link MAX_NESTING}, and tables other than a top-level GFM table) is a `rawBlock`: its text, kept as written.
+ * - A top-level GFM table is a table node (`specTable`, EDT-4, `tables.ts`).
  * - A top-level paragraph of one line that is a link followed by `{embed}` is an embed block (`specEmbed`, EDT-3,
  *   `embeds.ts`).
  */
@@ -15,6 +16,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { parseEmbedLine } from './embeds.ts'
 import { parseInline } from './inline.ts'
+import { opensTable, parseTable } from './tables.ts'
 import {
   atxHeading,
   closesFence,
@@ -25,7 +27,6 @@ import {
   isBlank,
   isDefinitionStart,
   isQuoteLine,
-  isTableDelimiterRow,
   isThematicBreak,
   leadingWhitespace,
   listMarker,
@@ -168,7 +169,7 @@ class BlockParser {
     const html = htmlBlockStart(text, false)
     if (html) return this.htmlBlock(i, html)
     if (indentOf(text) >= 4) return this.indentedCode(i)
-    if (text.includes('|') && i + 1 < lines.length && isTableDelimiterRow(lines[i + 1]!)) return this.rawUntilBlank(i)
+    if (opensTable(lines, i)) return this.table(i)
     if (isDefinitionStart(text)) return this.rawUntilBlank(i)
     this.paragraph(i)
   }
@@ -203,6 +204,15 @@ class BlockParser {
     this.push(rawNode(lines, i, last), i, last)
   }
 
+  /** EDT-4: a table up to the next blank line, a table node at the top level and raw text anywhere else or when irregular past what GFM reads. */
+  private table(i: number): void {
+    const lines = this.lines
+    let last = i
+    while (last + 1 < lines.length && !isBlank(lines[last + 1]!)) last++
+    const table = this.context.top ? parseTable(lines, i, last) : undefined
+    this.push(table ?? rawNode(lines, i, last), i, last)
+  }
+
   private rawUntilBlank(i: number): void {
     const lines = this.lines
     let last = i
@@ -223,7 +233,7 @@ class BlockParser {
       }
       if (interruptsParagraph(text, this.context.top)) break
       // A table's header row ends the paragraph before it.
-      if (text.includes('|') && j + 1 < lines.length && isTableDelimiterRow(lines[j + 1]!)) break
+      if (opensTable(lines, j)) break
       last = j
     }
     const text = paragraphText(lines, i, last)

@@ -91,7 +91,7 @@ describe('blocksOfPastedMarkdown', () => {
 
   it('reads headings, lists, fences, quotes and tables as the blocks a document holds', () => {
     const blocks = blocksOfPastedMarkdown('## Limits\n\n- one\n- two\n\n```ts\nconst a = 1\n```\n\n> quoted\n\n| a | b |\n| - | - |\n| 1 | 2 |\n')
-    expect(types(blocks)).toEqual([N.heading, N.bulletList, N.specCodeBlock, N.blockquote, N.rawBlock])
+    expect(types(blocks)).toEqual([N.heading, N.bulletList, N.specCodeBlock, N.blockquote, N.specTable])
     expect(blocks[0]!.attrs?.level).toBe(2)
     expect(blocks[2]!.attrs?.info).toBe('ts')
     expect(blocks[2]!.content).toEqual([{ type: N.text, text: 'const a = 1' }])

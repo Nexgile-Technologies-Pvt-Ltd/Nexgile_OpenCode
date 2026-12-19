@@ -18,12 +18,14 @@
  * escaped `\*\*` in it is text).
  *
  * Suggesting keeps its own paste (SPC-04: a paste is typed text there), so this plugin does nothing while it runs, and
- * nothing in a code block, raw block or front matter (ProseMirror pastes text there). A paste the guard refuses for its
+ * nothing in a code block, raw block or front matter (ProseMirror pastes text there), or in a table (EDT-4: SPC-15's
+ * table editing pastes there). A paste the guard refuses for its
  * size (`pasteGuardPlugin`, before this plugin) never reaches it.
  */
 import { blocksOfPastedMarkdown, N } from '@nexgile/spec-editor'
 import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
 import { suggestWriterKey } from '../suggestions/suggest-plugin'
 import { suggestRemoteKey } from '../suggestions/suggest-remote'
@@ -159,9 +161,12 @@ export function codeSlice(code: ClipboardCode, schema: Schema): Slice {
   return new Slice(Fragment.from(block), 0, 0)
 }
 
-/** Whether a paste here is the editor's own: Suggesting runs, or the caret is in text that is code. */
+/**
+ * Whether a paste here is the editor's own: Suggesting runs, the caret is in text that is code, or it is in a table
+ * (EDT-4: cells copied from a table paste over the cells, anything else as one line of the cell's text).
+ */
 function pasteIsNotOurs(state: EditorState): boolean {
-  if (suggestWriterKey.get(state) || suggestRemoteKey.get(state)) return true
+  if (suggestWriterKey.get(state) || suggestRemoteKey.get(state) || isInTable(state)) return true
   return state.selection.$from.parent.type.spec.code === true || state.selection.$to.parent.type.spec.code === true
 }
 

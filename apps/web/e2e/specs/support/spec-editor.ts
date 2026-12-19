@@ -170,7 +170,8 @@ async function placeCaretAtEndOf(page: Page, text: string): Promise<void> {
       for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n)
       return texts
     }
-    const blocks = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, .spec-task-title, .spec-line-text, pre code')]
+    // EDT-4: a table's cells hold their text directly
+    const blocks = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, .spec-task-title, .spec-line-text, pre code, th, td')]
     const block = blocks.find(b => b.textContent?.includes(text) || ownTexts(b).map(n => n.textContent ?? '').join('').includes(text))
     if (!block) return false
     const last = ownTexts(block).at(-1) ?? null

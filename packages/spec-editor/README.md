@@ -22,6 +22,7 @@ sources and builds the package for the browser).
 | `splitSpecBlocks(markdown, kind?)` | `codec.ts` | The top-level blocks byte for byte, each with the text after it; joined they equal the input (SPC-06, SPC-14) |
 | `blocksOfPastedMarkdown(markdown)` | `paste.ts` | Markdown pasted as plain text as the editor's blocks, without sources, front matter or unsafe links (EDT-5's smart paste) |
 | `combineDocuments(input)`, `HeadingAnchors` | `combine.ts` | Several documents as one Markdown file: a title, a line, a table of contents linking each heading (github-slugger's anchors, unique in the file) and each document with its headings moved down; front matter left out (EDT-6's Download as one file) |
+| `insertTable`, `TABLE_COMMANDS`, `setColumnAlign`, `columnAlignAt`, `specTableEditing()` | `table-editing.ts` (and `tables.ts`, the Markdown) | EDT-4's tables: the commands of the table menu, the keys in a cell and the editing plugins (the header rule, a paste into a cell); see [Tables](#tables) |
 | `parseEmbedLine(text)`, `embedLine(attrs)`, `EMBED_MARKER` | `embeds.ts` | EDT-3's embed line `[label](href){embed}`: the embed a paragraph's text is, and the canonical line of one; see [Embeds](#embeds) |
 | `isSafeHref(href)`, `isSafeImageSrc(src)` | `links.ts` | The one rule for links and images: links open only for `http:`, `https:`, `mailto:` and relative references; images load only from `https:` and this project's attachments (SPC-17) |
 | `readSpecTasks(doc)`; `setTaskState`, `setTaskMeta`, `insertTask`, `removeTask` | `tasks.ts` | The tasks of a document's task lists as both `tasks.md` readers read them, and the edits that change one task (SPC-10, SPC-13); see [Tasks](#tasks) |
@@ -47,7 +48,8 @@ back as written. The spec nodes:
 | `specListLine` | Any other line of a task region: `marker` (none for a detail line), `indent`; inline content | `  - Create the folders` |
 | `specCodeBlock` | `fence` (as written), `info`, `indent`, `closed`; the code as text (Mermaid among them) | a fenced block |
 | `specEmbed` (EDT-3) | `href`, `label`: a prototype (an HTML attachment) or a video of the document, an atom block at the top level | one line of its own, `[label](href){embed}` (`embeds.ts`): a link and a marker to any other reader |
-| `rawBlock` | The text of what the schema does not model: HTML blocks and comments, tables, link reference and footnote definitions, indented code, lists or quotes nested deeper than 100 levels | verbatim |
+| `specTable` (EDT-4) | A GFM table at the top level: `specTableRow`s of `specTableHeader` (the first row) and `specTableCell` cells, each with `align` (`left`, `center`, `right` or null) and inline content of one line; prosemirror-tables' `colspan`, `rowspan` and `colwidth` are the editor's only (always 1, 1 and null in the Markdown) | `\| a \| b \|`, `\| --- \| ---: \|`, a row per line; see [Tables](#tables) |
+| `rawBlock` | The text of what the schema does not model: HTML blocks and comments, lines that look like a table but do not make one (and tables inside a list or quote), link reference and footnote definitions, indented code, lists or quotes nested deeper than 100 levels | verbatim |
 | `frontMatter` | The YAML text of a steering or product document | `---` … `---` |
 | `image` (inline) | `src`, `alt`, `title` | an exclamation mark, then `[alt](src "title")` |
 | `link` mark | `href` (as written), `title` | `[text](href "title")` |
@@ -84,6 +86,30 @@ links to the same place). Every near miss stays a paragraph, as written. A new o
 dropped); a destination with a character it cannot hold is written percent-encoded. The codec keeps any destination;
 the web app loads only this project's attachments (`apps/web/src/specs/editor/attachments/embed-view.ts`).
 `embeds.test.ts` checks each case, 2,000 random labels and the block through the CRDT and a whole-block suggestion.
+
+## Tables
+
+EDT-4: a GFM table at the top level of a document is a `specTable` (`tables.ts` reads and writes it, `blocks.ts`
+finds it). A table starts with a header row and a delimiter row of the same number of cells (`| --- | :---: |`, edge
+pipes optional) and runs until a blank line or a line that starts another block; a line without a pipe right after
+it is still a row, as GFM reads it. Body rows are padded with empty cells or cut to the header's width. When the
+header and the delimiter differ in cells, or a row starts another block, the lines stay a `rawBlock`, as written.
+A table inside a list or a quote stays raw too.
+
+Like every block, a table keeps its source: unchanged, it is written back byte for byte (its spacing, short or long
+rows, the delimiter as written). Once a cell changes it is written in one form (`tableLines`): a space of padding each
+side, every row as wide as the widest, the delimiter from the header cells' alignment (`---`, `:---`, `:---:`,
+`---:`), a `|` in a cell's text as `\|`, and a line break in a cell as a space (a GFM cell is one line).
+
+In the editor (`table-editing.ts`): `insertTable` adds a three-column table; `TABLE_COMMANDS` are the menu's commands,
+each a ProseMirror command that, asked without `dispatch`, says whether it applies (Delete row and Delete column
+refuse the table's last row or column); `SpecTableKeys` are Tab, Shift+Tab, Enter (the next cell, or a new row) and
+the arrow keys out of a table that starts or ends the document; `SpecTableBehaviour` runs prosemirror-tables'
+editing, keeps the first row the header row with each column aligned as its header cell, and makes a paste into a cell
+one line. The repairs run on the person's own changes only, never on changes from the shared document, so two editors
+do not both repair one change. Column resizing and the table menu are the web app's
+(`apps/web/src/specs/editor/extensions.ts`, `tables/TableMenu.tsx`). `tables.test.ts` checks the cases, irregular
+tables byte for byte through the CRDT, comments and suggestions in cells, and two people editing one table.
 
 ## The lossless rule
 

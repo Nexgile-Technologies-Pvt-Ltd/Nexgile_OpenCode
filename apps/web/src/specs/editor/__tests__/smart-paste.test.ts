@@ -277,4 +277,13 @@ describe('the plugin', () => {
     expect(propsOf(plugin).handlePaste(readOnly.view as unknown as EditorView, pasteEvent({ 'text/plain': '# T' }))).toBe(false)
     expect(propsOf(plugin).handlePaste(readOnly.view as unknown as EditorView, { clipboardData: null } as unknown as ClipboardEvent)).toBe(false)
   })
+
+  test('does nothing in a table cell: the table’s own paste makes Markdown or code one line of the cell (EDT-4)', () => {
+    const plugin = smartPastePlugin()
+    const inCell = fakeView(stateOf('| a | b |\n| --- | --- |\n| 1 | 2 |\n', 3))
+    expect(inCell.view.state.selection.$from.parent.type.name).toBe(N.specTableHeader)
+    expect(propsOf(plugin).handlePaste(inCell.view as unknown as EditorView, pasteEvent({ 'text/plain': '- a\n- b' }))).toBe(false)
+    expect(propsOf(plugin).handlePaste(inCell.view as unknown as EditorView, pasteEvent(vscode('a\nb', 'ts')))).toBe(false)
+    expect(inCell.dispatched).toHaveLength(0)
+  })
 })

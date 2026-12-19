@@ -597,3 +597,74 @@
 .spec-editor a.spec-mention-chip:focus-visible { text-decoration: underline; }
 .spec-editor .spec-mention-broken { text-decoration: underline wavy var(--destructive-solid); text-underline-offset: 0.25em; }
 .spec-editor .spec-mention-chip-broken { color: var(--destructive-text); }
+
+/*
+ * EDT-4: tables. prosemirror-tables draws each in a wrapper that scrolls sideways on a narrow screen, with the widths a
+ * person dragged in a colgroup (`SpecTableView`). The first row is the header row; a column's alignment is drawn from
+ * `data-align` (no inline style). Selected cells and the column a person drags are drawn on top of the cells.
+ */
+.spec-editor .spec-editor-content .tableWrapper {
+  overflow-x: auto;
+  margin: 0.5rem 0;
+}
+.spec-editor .spec-editor-content table[data-type="spec-table"] {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0;
+}
+.spec-editor .spec-editor-content table[data-type="spec-table"] th,
+.spec-editor .spec-editor-content table[data-type="spec-table"] td {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 3rem;
+  border: 1px solid var(--border);
+  padding: 0.25rem 0.5rem;
+  vertical-align: top;
+  text-align: start;
+}
+.spec-editor .spec-editor-content table[data-type="spec-table"] th {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.spec-editor .spec-editor-content table[data-type="spec-table"] [data-align="left"] { text-align: left; }
+.spec-editor .spec-editor-content table[data-type="spec-table"] [data-align="center"] { text-align: center; }
+.spec-editor .spec-editor-content table[data-type="spec-table"] [data-align="right"] { text-align: right; }
+.spec-editor .spec-editor-content table[data-type="spec-table"] .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--accent-solid) 16%, transparent);
+  pointer-events: none;
+}
+.spec-editor .spec-editor-content table[data-type="spec-table"] .column-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  right: -2px;
+  width: 4px;
+  background: var(--accent-solid);
+  pointer-events: none;
+}
+.spec-editor .spec-editor-content.resize-cursor { cursor: col-resize; }
+/* the place between blocks the arrow keys reach after a table at the end of the document (StarterKit's gap cursor) */
+.spec-editor .spec-editor-content .ProseMirror-gapcursor { display: none; pointer-events: none; position: relative; }
+.spec-editor .spec-editor-content .ProseMirror-gapcursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid var(--foreground);
+  animation: spec-gapcursor-blink 1.1s steps(2, start) infinite;
+}
+.spec-editor .spec-editor-content.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+@keyframes spec-gapcursor-blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .spec-editor .spec-editor-content .ProseMirror-gapcursor::after { animation: none; }
+}
+
+/* a read-only table's box is in the tab order (it may scroll sideways): show where the focus is */
+.spec-editor .spec-editor-content .tableWrapper:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}

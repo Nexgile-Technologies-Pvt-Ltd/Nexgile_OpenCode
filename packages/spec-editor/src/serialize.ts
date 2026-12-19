@@ -18,6 +18,7 @@ import { embedLine } from './embeds.ts'
 import { type FormCache, listItemContext, nodeHash, plainTextOf } from './fingerprint.ts'
 import { type InlineJSON, writeInline } from './inline.ts'
 import { isDefinitionStart, isTableDelimiterRow, isThematicBreak, metaLine, setextLevel, splitLines, taskLine } from './lines.ts'
+import { tableLines } from './tables.ts'
 import { END_OF_DOCUMENT, N, NODE_ATTRS, TASK_STATES } from './nodes.ts'
 
 export interface WriteOptions {
@@ -519,6 +520,9 @@ function blockLines(node: JSONContent, w: Writer, listMarker?: string): string[]
       return plainTextOf(node).split('\n')
     case N.specEmbed:
       return [embedLine(attrs)]
+    case N.specTable:
+      // EDT-4: each cell's inline content on one line (`tables.ts` escapes its pipes)
+      return tableLines(node, (cell) => inlineLine(cell.content ?? []))
     case N.frontMatter:
       return ['---', ...plainTextOf(node).split('\n'), '---']
     case N.specTaskList:

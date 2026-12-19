@@ -22,6 +22,11 @@ export const N = {
   specListLine: 'specListLine',
   specCodeBlock: 'specCodeBlock',
   specEmbed: 'specEmbed',
+  /** EDT-4: a GitHub-flavoured Markdown table, its rows, and its header and body cells (`tables.ts`). */
+  specTable: 'specTable',
+  specTableRow: 'specTableRow',
+  specTableHeader: 'specTableHeader',
+  specTableCell: 'specTableCell',
   rawBlock: 'rawBlock',
   frontMatter: 'frontMatter',
   link: 'link',
@@ -76,6 +81,7 @@ export const SOURCED_NODES: readonly string[] = [
   N.specListLine,
   N.specCodeBlock,
   N.specEmbed,
+  N.specTable,
   N.rawBlock,
   N.frontMatter,
 ]
@@ -94,6 +100,7 @@ export const BLOCK_SUGGESTION_NODES: readonly string[] = [
   N.specTaskList,
   N.specCodeBlock,
   N.specEmbed,
+  N.specTable,
   N.rawBlock,
 ]
 
@@ -120,6 +127,12 @@ export const NODE_ATTRS: Record<string, Record<string, unknown>> = {
   [N.specCodeBlock]: { fence: '```', info: '', indent: '', closed: true },
   // EDT-3: a prototype or a video of the document's attachments, `[label](href){embed}` (`embeds.ts`)
   [N.specEmbed]: { href: '', label: '' },
+  // EDT-4: a column's alignment is on each of its cells (`left`, `center`, `right` or null); the Markdown keeps the
+  // header cell's. Column widths (`colwidth`) and spans are the editor's alone: not written, not hashed.
+  [N.specTable]: {},
+  [N.specTableRow]: {},
+  [N.specTableHeader]: { align: null },
+  [N.specTableCell]: { align: null },
   [N.rawBlock]: {},
   [N.frontMatter]: {},
 }

@@ -11,7 +11,7 @@ import { attrsKey, inlineForm } from './inline.ts'
 import { N, NODE_ATTRS } from './nodes.ts'
 
 /** Nodes whose content is inline (text, images, hard breaks). */
-export const INLINE_CONTENT: ReadonlySet<string> = new Set([N.paragraph, N.heading, N.specTaskItem, N.specListLine])
+export const INLINE_CONTENT: ReadonlySet<string> = new Set([N.paragraph, N.heading, N.specTaskItem, N.specListLine, N.specTableHeader, N.specTableCell])
 
 /** Nodes whose content is plain text, kept as typed. */
 export const TEXT_CONTENT: ReadonlySet<string> = new Set([N.specCodeBlock, N.rawBlock, N.frontMatter])

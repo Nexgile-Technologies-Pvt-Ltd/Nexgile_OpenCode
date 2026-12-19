@@ -127,7 +127,10 @@ describe('near misses stay paragraphs (or what they are), as written', () => {
 
   it('a table row that holds the syntax is a table', () => {
     const md = `| [Demo](${URL}){embed} |\n|---|\n| x |\n`
-    expect(types(md)).toEqual([N.rawBlock])
+    // EDT-4: a table node whose cell holds a link and the text `{embed}`, never an embed
+    expect(types(md)).toEqual([N.specTable])
+    expect(JSON.stringify(parseSpecMarkdown(md, 'requirements').doc)).not.toContain(N.specEmbed)
+    expect(roundTrip(md, 'requirements')).toBe(md)
   })
 })
 

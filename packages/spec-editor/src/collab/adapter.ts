@@ -17,6 +17,7 @@ import {
   relativePositionToAbsolutePosition,
   updateYFragment,
   yDocToProsemirrorJSON,
+  ySyncPluginKey,
   type ProsemirrorMapping,
 } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
@@ -27,6 +28,16 @@ import { SpecSerializeError } from '../serialize.ts'
 
 /** The `Y.XmlFragment` that holds the document: passed to the converters (default `'prosemirror'`) and to `Collaboration.configure({ field })` (default `'default'`). */
 export const SPEC_COLLAB_FIELD = 'doc'
+
+/**
+ * Whether an editor transaction came from the shared document: someone else's change, or the person's own undo through
+ * it. Plugins that repair the document (EDT-4's tables) leave these alone, so that two editors never both repair the
+ * same change.
+ */
+export function isSharedChange(tr: Transaction): boolean {
+  const meta = tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined
+  return meta?.isChangeOrigin === true
+}
 
 /** A spec document as a Yjs document; opaque outside this file. */
 export type CollabDoc = Y.Doc

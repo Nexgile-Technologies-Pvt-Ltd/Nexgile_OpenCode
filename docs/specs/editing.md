@@ -81,13 +81,55 @@ it), so it comes back highlighted from an export, a version restore or a reposit
 show the text with its `==` marks. Only a run of exactly two `=` that touches the text counts: `a == b` and `x === y`
 stay as written.
 
+### Tables
+
+Markdown tables (the GitHub kind) show as tables (EDT-4): the Measures of success table of a product doc, or any table
+someone writes, imports or pastes at the top level of a document. A table inside a list or a quote stays a raw block.
+
+- **Insert table** in the document's toolbar (Editing) adds a table of three columns, a header row and two rows, after
+  the block the caret is in (or in place of an empty paragraph), with the caret in its first cell.
+- **Keys in a cell.** Tab goes to the next cell, and in the last cell adds a row; Shift+Tab goes back. Enter goes to
+  the cell below, and in the last row adds a row: a cell's Markdown is one line, so Enter never splits a cell, and
+  Shift+Enter does nothing. Backspace at a cell's start and Delete at its end stay in the cell; with every cell
+  selected (drag across them), either deletes the table. ArrowDown in the last row (or ArrowRight at the end of the
+  last cell) of a table that ends the document puts the caret after it, where typing starts a paragraph; ArrowUp (or
+  ArrowLeft) before a table that starts it does the same above.
+- **The table menu.** With the caret in a table, a **Table** button at its top-right corner (below the corner when
+  there is no room above) opens the menu: Insert row above or below, Delete row, Insert column left or right, Delete
+  column, Align left, centre or right (a tick shows the column's alignment; choosing it again takes it off), and
+  Delete table. Alt+F10 opens it from the keyboard; the arrow keys, Home and End move in it, Enter runs an item, and
+  Escape or Tab closes it and goes back to the cell. An item that would not apply is greyed out: a table keeps at
+  least one row and one column (Delete table removes it). An inserted row or column takes the caret.
+- **The first row is the header row**, and a column's alignment is its header cell's, as in the Markdown: a row
+  inserted above the header becomes the header, deleting the header row makes the next row the header, and the
+  columns keep their alignment either way.
+- **Column widths** are dragged at a column's right edge. They are the editor's own, until the page is reloaded:
+  Markdown has no column widths, so they are not saved and nobody else sees them.
+- **What the Markdown holds.** A table nobody changes is written back exactly as it was (its spacing, a row with a
+  cell missing or one too many, the delimiter row as written), however much is edited around it. Once a cell of it
+  changes, the table is written in one form: `| a | b |` with a space each side, every row as wide as the widest,
+  `---`, `:---:` or `---:` for the alignment, and a typed `|` as `\|`. Lines that look like a table but do not make
+  one (a header and a delimiter row with different numbers of cells, a row that starts another block) stay a raw
+  block, as written.
+- **A paste into a cell** is one line of the cell: pasted paragraphs and lines are joined with spaces, and bold,
+  links and the like are kept. Cells copied from a table paste over the cells. A table copied from a web page or a
+  spreadsheet and pasted outside a table becomes a table, its first row the header.
+- **Suggesting.** Typing in a cell is a suggestion like any other ([suggestions.md](suggestions.md)), and a comment
+  on a cell's text stays on it when rows or columns are added. The table menu and Insert table are not shown, Enter
+  in a cell is refused, and widths cannot be dragged: those would change the table rather than suggest text.
+- **Narrow screens.** A table wider than the page scrolls sideways in its own box, and the caret takes the box with
+  it. Where the document is read-only (a Viewer, an approved document), the box is in the tab order, named "Table",
+  and the arrow keys scroll it.
+- **Together.** Two people can type in different cells at once, and a row one adds while the other types keeps
+  both.
+
 ### Smart paste and paste without formatting
 
 In Editing (EDT-5):
 
 - **Markdown pasted as plain text** (from a text editor, a terminal or a raw file) becomes formatted text: headings,
-  lists, task lines, quotes, fenced code, bold, italics, code, links and highlights. A table is kept as Markdown in a
-  monospace box, as tables in documents are. Plain text without Markdown pastes as before.
+  lists, task lines, quotes, fenced code, bold, italics, code, links, highlights and tables ([Tables](#tables)).
+  Plain text without Markdown pastes as before.
 - **Code copied from a code editor** becomes a fenced code block, with its language when the editor names it (VS
   Code does; JetBrains IDEs copy a monospace block, which becomes a block without one). One line of code becomes inline
   code. Markdown copied from VS Code is pasted as Markdown, not as a code block.
@@ -95,8 +137,9 @@ In Editing (EDT-5):
   formatting, and `## text` stays those characters. Where the browser does not paste on that key itself (Chrome on
   macOS), the editor reads the clipboard's text, and the browser may ask once to allow it.
 - Text copied from a web page or another document keeps the formatting the browser gives it, as before.
-- In a code block, raw block or front matter a paste is always the code's text, and in Suggesting a paste is suggested
-  text ([suggestions.md](suggestions.md)), never new blocks.
+- In a code block, raw block or front matter a paste is always the code's text, in a table cell it is one line of the
+  cell ([Tables](#tables)), and in Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
+  blocks.
 
 ### Mentions
 

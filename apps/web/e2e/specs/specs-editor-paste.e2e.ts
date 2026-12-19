@@ -140,7 +140,8 @@ test('corner cases: blocks mid-paragraph, inline code, Markdown from VS Code, pa
   await selectText(page, 'below')
   await page.evaluate(() => window.getSelection()!.collapseToEnd())
   await paste(page, { 'text/plain': '\n\n| Limit | Value |\n| --- | --- |\n| rate | 100 |\n' })
-  await expect(editorContent(page).locator('[data-type="raw-block"]')).toContainText('| rate | 100 |')
+  // (a table since EDT-4, written back as the same Markdown)
+  await expect(editorContent(page).locator('table[data-type="spec-table"] td')).toHaveText(['rate', '100'])
   // one line of code from VS Code is inline code
   await caretAtEndOf(page, 'Second paragraph.')
   await page.keyboard.type(' Use ')

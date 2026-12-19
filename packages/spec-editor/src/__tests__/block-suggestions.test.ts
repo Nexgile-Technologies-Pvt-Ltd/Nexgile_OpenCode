@@ -2,8 +2,8 @@
  * Whole-block suggestions (SPC-04 marks plus the block's `suggestion` attribute; SAG-01's agent jobs): a pending
  * inserted block is left out of the Markdown, a pending deleted block stays in it, and a decision keeps or removes each
  * block whole, so accepting gives exactly the agent's Markdown and rejecting exactly the text before it. Blocks whose
- * text takes no marks (code blocks, tables kept as raw Markdown, horizontal rules, task lines with `_Requirements:_`)
- * are proposed whole too.
+ * text takes no marks (code blocks, horizontal rules, task lines with `_Requirements:_`) and tables (EDT-4) are proposed
+ * whole too.
  */
 import { describe, expect, it } from 'bun:test'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
