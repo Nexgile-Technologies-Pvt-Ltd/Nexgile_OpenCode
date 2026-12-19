@@ -305,6 +305,36 @@ describe('the picker', () => {
     ])
   })
 
+  test('a title that starts with the query comes first, a project document\'s too; one that only holds it comes after', async () => {
+    // main's CI, 19 December: a new project's built-in skills ("Review design") came before the spec's Design for
+    // "Design", because a project document's spec title is null and null sorted first
+    const m = await aProject()
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const { createProjectDoc } = await import('../../project-docs.ts')
+    const made = await w.t.db.withOrg(
+      A,
+      async (tx) => ({
+        inside: (await createProjectDoc(tx, sctx, owner, m.projectId, { kind: 'steering', name: 'a-design', title: 'A design' })).id,
+        starts: (await createProjectDoc(tx, sctx, owner, m.projectId, { kind: 'steering', name: 'design-notes', title: 'Design notes' })).id,
+      }),
+      { userId: P.owner.userId },
+    )
+    for (const q of ['Design', 'design', 'DESIGN']) {
+      const out = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=${q}&kind=document`)
+      expect(out.status).toBe(200)
+      const docs = (out.body as MentionTargetList).items
+      expect(docs.length).toBeLessThanOrEqual(8)
+      // the spec's Design first (its spec's title is the shortest), then the project document that starts with it
+      expect(docs.slice(0, 2).map((d) => d.documentId)).toEqual([m.designId, made.starts])
+      // every title that starts with the query before every one that only holds it
+      const starts = docs.map((d) => /^design/i.test(d.title) || /^design/i.test(d.specTitle ?? ''))
+      expect(starts).toEqual([...starts].sort((a, b) => Number(b) - Number(a)))
+      expect(starts.indexOf(false)).toBeGreaterThan(1)
+      // "A design" is the shortest that only holds it: the first of those
+      expect(docs[starts.indexOf(false)]!.documentId).toBe(made.inside)
+    }
+  })
+
   test('another organisation gets 404 on every mention route; a bad query is 400', async () => {
     const m = await aProject()
     for (const path of [`documents/${m.requirementsId}/mentions`, `spec-projects/${m.projectId}/mentions?kind=work_item&ref=X-1`, `spec-projects/${m.projectId}/mention-targets?q=a`]) {

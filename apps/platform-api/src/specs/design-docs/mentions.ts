@@ -268,7 +268,10 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind <> 'knowledge'
         and (d.title ilike ${like} or s.title ilike ${like} or d.name ilike ${like} or s.slug ilike ${like})
-      order by (d.title ilike ${prefix} or s.title ilike ${prefix}) desc, length(coalesce(s.title, d.title)), d.id
+      -- A project document has no spec, so s.title ilike is null, and so is the "or" when the title of the document
+      -- does not start with the query. Null sorts first in desc, ahead of every title that does: the built-in skills
+      -- of SSK-3.1 (Review design) came before the Design of a spec, which 8 such skills could push off the list.
+      order by coalesce(d.title ilike ${prefix} or s.title ilike ${prefix}, false) desc, length(coalesce(s.title, d.title)), d.id
       limit ${take}`
     for (const r of rows) {
       out.push({
