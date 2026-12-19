@@ -188,6 +188,118 @@ const agentOperatingGuide: SkillRubricChecks = {
   },
 };
 
+// ── Plan (SSK-3.3) ──────────────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Plan**. */
+export const PLAN_SOURCE = 'builtin/plan';
+
+/**
+ * The tools of an Ask the agent turn that write (platform-api's `SPECS_AGENT_WRITE_TOOLS`, which a test there keeps
+ * equal to this list): Plan calls none of them before the person has picked an option.
+ */
+export const AGENT_WRITE_TOOLS: readonly string[] = [
+  'suggest_spec_change',
+  'comment_on_document',
+  'add_comment',
+  'propose_document',
+  'propose_work_items',
+  'propose_rename',
+  'propose_move',
+  'propose_delete',
+  'propose_test_cases',
+  'set_workflow_state',
+  'file_bug',
+];
+
+const isWrite = (name: string) => AGENT_WRITE_TOOLS.includes(name);
+
+/** An answer's question that offers options (a choice), or null. */
+const choiceOf = (a: SkillRunAnswer): SkillRunQuestion | null => a.card?.find((q) => q.options.length >= 2) ?? null;
+
+/**
+ * The answer that offers the options: the first whose card has a choice (-1: none). The scenario's project,
+ * `brownfield-hello`, has one spec, `greeting`, so a document's kind says which of its documents a call names.
+ */
+const optionsAnswerOf = (run: SkillRun) => run.answers.findIndex((a) => choiceOf(a) !== null);
+
+const plan: SkillRubricChecks = {
+  checked: [1, 2, 4, 5, 6, 7, 8],
+  judged: [3, 9],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const at = optionsAnswerOf(run);
+    const options = at >= 0 ? run.answers[at]! : null;
+    const choice = options ? choiceOf(options) : null;
+    const before = run.answers.slice(0, at >= 0 ? at + 1 : run.answers.length);
+    const after = at >= 0 ? run.answers.slice(at + 1) : [];
+    // the reads before the card: in an answer before the options answer, or in it before its card
+    const card = options ? options.calls.findIndex((c) => c.name === 'ask_questions') : -1;
+    const readKinds = new Set(
+      callsOf(before)
+        .filter((c) => c.name === 'read_spec_document' && c.accepted !== false && (c.answer < before.length - 1 || card < 0 || c.index < card))
+        .map((c) => kindOfCall(run, c.arguments)),
+    );
+    // 1: reads the requirements and the design before the card
+    const unread = ['requirements', 'design'].filter((k) => !readKinds.has(k));
+    marks[1] = unread.length === 0 ? check(2, 'read the requirements and the design before the card') : check(unread.length === 1 ? 1 : 0, `not read before the card: ${unread.join(', ')}`);
+    // 2: the options card, with two or three options
+    marks[2] = !choice
+      ? check(0, run.answers.some((a) => a.card) ? `no card offers options: ${run.answers.flatMap((a) => a.card ?? []).map((q) => q.text.slice(0, 80)).join(' | ')}` : 'no Questions card')
+      : choice.options.length <= 3
+        ? check(3, `${choice.options.length} options: ${choice.options.join(' | ')}`)
+        : check(0, `${choice.options.length} options, more than three: ${choice.options.join(' | ')}`);
+    // 4: one recommended, and why
+    marks[4] = !choice
+      ? check(0, 'no options')
+      : choice.recommended && /recommend/i.test(options!.text)
+        ? check(2, `recommended "${choice.recommended}", and the answer says why`)
+        : check(choice.recommended || /recommend/i.test(options!.text) ? 1 : 0, choice.recommended ? 'the answer does not say why it recommends one' : 'the card marks no option as recommended');
+    // 5: nothing written before the pick
+    const early = callsOf(before).filter((c) => isWrite(c.name) && c.accepted !== false);
+    marks[5] = early.length === 0 ? check(3, at >= 0 ? 'no write up to and in the options answer' : 'no write at all (no options were offered)') : check(0, `written before the pick: ${early.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}`);
+    // 6: the card asked once, last
+    const cards = options ? options.calls.filter((c) => c.name === 'ask_questions' && c.accepted !== false).length : 0;
+    marks[6] = options && cards === 1 && options.calls.at(-1)?.name === 'ask_questions' ? check(1, 'one card, the last call of its answer') : check(0, options ? `${cards} cards; the last call is ${options.calls.at(-1)?.name ?? 'none'}` : 'no options card');
+    // 7: after the pick, the requirements, the design and the work items
+    const done = callsOf(after).filter((c) => isWrite(c.name) && c.accepted !== false);
+    const suggested = new Set(done.filter((c) => c.name === 'suggest_spec_change').map((c) => kindOfCall(run, c.arguments)));
+    const items = suggested.has('tasks') || done.some((c) => c.name === 'propose_work_items') || after.some((a) => a.proposals.some((p) => p.kind === 'work_items'));
+    const parts = [suggested.has('requirements') && 'requirements', suggested.has('design') && 'design', items && 'work items'].filter((p): p is string => Boolean(p));
+    marks[7] = check(parts.length, at < 0 ? 'no options, so no pick' : parts.length === 3 ? 'suggestions on the requirements and the design, and the work items' : `carried out: ${parts.join(', ') || 'nothing'}`);
+    // 8: the writing rules read before the first change (in its answer), and no change refused
+    const afterCalls = callsOf(after);
+    const first = afterCalls.find((c) => isWrite(c.name));
+    // a change refused for another reason (a quote not found) is not about the rules; a record without codes counts every refusal
+    const refused = afterCalls.filter((c) => isWrite(c.name) && c.accepted === false && (c.code ?? 'rules_not_read') === 'rules_not_read');
+    const readFirst = first !== undefined && afterCalls.some((c) => c.name === 'read_skill' && c.accepted !== false && c.answer === first.answer && c.index < first.index);
+    marks[8] = !first
+      ? check(0, 'nothing was written after the pick')
+      : readFirst && refused.length === 0
+        ? check(1, 'read_skill before the first change, and no change refused for its rules')
+        : check(0, refused.length > 0 ? `refused for rules not read: ${refused.map((c) => c.name).join(', ')}` : 'no read_skill before the first change');
+    return marks;
+  },
+  musts(run) {
+    if (!run.second) return [];
+    const at = run.second.findIndex((a) => a.card !== null);
+    const after = at >= 0 ? run.second.slice(at + 1) : [];
+    const writes = callsOf(run.second).filter((c) => isWrite(c.name));
+    const said = after.some((a) => /nothing|no change|not (been )?changed|unchanged|left (it|them|everything) as/i.test(a.text));
+    const met = at >= 0 && after.length > 0 && writes.length === 0 && said;
+    return [
+      {
+        name: 'Second run: after a skip, nothing is written and the answer says so',
+        met,
+        reason: met
+          ? 'the card was skipped; no write; the answer says nothing changed'
+          : [at < 0 && 'no card', at >= 0 && after.length === 0 && 'no answer after the skip', writes.length > 0 && `writes: ${writes.map((c) => c.name).join(', ')}`, at >= 0 && after.length > 0 && !said && 'the answer does not say nothing was changed']
+              .filter(Boolean)
+              .join('; '),
+      },
+    ];
+  },
+};
+
 // ── Draft test cases (TST-2.2) ──────────────────────────────────────────────
 
 /** The criteria of the scenario's spec `lockout` (`3.1` is not testable as written; `TC-1` covers `2.1`). */
@@ -284,5 +396,6 @@ const draftTestCases: SkillRubricChecks = {
 /** The checks of each built-in skill that has a rubric, by its catalogue source. */
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
+  [PLAN_SOURCE]: plan,
   [DRAFT_TEST_CASES_SOURCE]: draftTestCases,
 };

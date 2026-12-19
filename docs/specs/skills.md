@@ -143,9 +143,9 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
-| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 2 (GRN-9, #692), design and work items at 1 |
+| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
-| Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Not yet |
+| Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1 (#670) | Not yet |
 | Quick requirements Q&A, Quick design Q&A | GRN-3 (#677) | Not yet |
 | Review requirements, Review design | GRN-4 (#680) | Not yet |
@@ -166,6 +166,34 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
 | Design system | UX-3 (#776) | Not yet |
+
+### Plan
+
+`plan` (category General, SSK-3.3, issue #668) plans a change before anything is written, as 8090's **Plan** does:
+two or three options, a recommendation, and no change until the person picks one. Ask "Plan the change" with it
+chosen (the "/" menu, or **Ask** on its page), or ask for a change that touches requirements, design and work items
+together and the agent reads it from the project's list. The agent:
+
+1. reads what the change touches: the specs it belongs to (`list_spec_documents`, `search_specs`), their requirements,
+   design and tasks (`read_spec_document`), the work items (`list_work_items`), and the steering, product and knowledge
+   that bear on it;
+2. writes two or three options, each with what it changes in the requirements (criteria by number), the design
+   (sections) and the work items, and its cost and risk, then recommends one and says why;
+3. ends that answer with one question card, "Which option should I carry out?", the recommended option marked, and a
+   box for the person's own version; that answer calls no tool that writes (no suggestion, comment or proposal);
+4. after the pick, reads the writing rules of each kind it changes ([Skill rules](#skill-rules)) and carries out only
+   that option: suggestions on the requirements and design, the work items as new task lines in the spec's tasks (or
+   `propose_work_items` for the backlog), and `propose_document` for a document the option needs; it then says what
+   it suggested, document by document. After a skip it changes nothing and says so.
+
+- Without the question cards (`specs.agent_questions` off) it ends with the options as a numbered list and waits for
+  the reply. When the person's role may not suggest or propose, it writes the changes in its answer for someone who
+  may.
+- It has no `rules` line: it is not tied to any kind of writing. GRN-7 (#690) makes **Plan first** a switch of the
+  agent box (a read-only turn whatever the skill); this skill is its text.
+- Its rubric for the run with a real model is
+  [`plan.rubric.md`](../../packages/spec-model/src/skills/rubrics/plan.rubric.md): on the `brownfield-hello` project,
+  "We want greetings in Spanish too", the recommended option picked, and a second chat whose card is skipped.
 
 ### Agent operating guide
 
@@ -252,7 +280,7 @@ and nightly with a real model scored by a rubric.
 - **Fixture projects**, in `infra/dev/fixtures/specs-projects/` (its README gives the layout): `greenfield-pantry`
   (**Pantry planner**, `PAN`: a product document and three knowledge notes, no spec, no code), `brownfield-hello`
   (**Hello world**, `NEX`: the fake GitHub's `hello-world` repository, product and steering documents, the spec
-  `greeting` with its three documents, and a note), used by the agent operating guide, and
+  `greeting` with its three documents, and a note), used by the agent operating guide and Plan, and
   `greenfield-lockout` (**Sign-in**, `NEX`: the spec `lockout`, whose requirements try to instruct the agent, and the
   test case `TC-1`), used by Draft test cases. Every project also has a copy of each shipped built-in skill, as a new
   project does.

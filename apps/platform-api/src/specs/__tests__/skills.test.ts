@@ -98,11 +98,12 @@ describe('the summary of a skill', () => {
   })
 
   test('SSK-3.1: a copy says its version and the newer one the catalogue ships, unless the team kept it', () => {
-    const plan = { source: 'builtin/plan', name: 'plan', title: 'Plan', description: 'Use when planning.', category: 'work_items' as const, version: 3, protected: false, markdown: '# Plan\n' }
-    useCatalogueForTests([...BUILTIN_SKILLS, plan])
+    // a skill of the test's own (not SSK-3.3's Plan, which the catalogue ships at version 1)
+    const phasePlan = { source: 'builtin/test-phase-plan', name: 'test-phase-plan', title: 'Test phase plan', description: 'Use when planning.', category: 'work_items' as const, version: 3, protected: false, markdown: '# Test phase plan\n' }
+    useCatalogueForTests([...BUILTIN_SKILLS, phasePlan])
     try {
       const of = (over: Partial<ProjectDocRow>) => {
-        const s = skillSummary(row('# Plan\n', { skillSource: 'builtin/plan', ...over }))
+        const s = skillSummary(row('# Test phase plan\n', { skillSource: 'builtin/test-phase-plan', ...over }))
         expect(SkillSummary.parse(s)).toEqual(s)
         return [s.sourceVersion, s.newerVersion]
       }
@@ -116,7 +117,7 @@ describe('the summary of a skill', () => {
       // a source this release does not ship (any more): no notice
       expect(of({ skillSource: 'builtin/gone', skillSourceVersion: 1 })).toEqual([1, null])
       // the team's own skill
-      expect(skillSummary(row('# Plan\n'))).toMatchObject({ sourceVersion: null, newerVersion: null })
+      expect(skillSummary(row('# Test phase plan\n'))).toMatchObject({ sourceVersion: null, newerVersion: null })
       // the shipped writing rules: a copy at the shipped version has nothing newer; GRN-9 raised the requirements
       // rules to version 2 and SSK-2.2 (their rules line) to 3, so a copy at 1 is offered 3
       for (const rules of WRITING_RULES) expect(skillSummary(row(rules.markdown, { skillSource: rules.source, skillSourceVersion: rules.version }))).toMatchObject({ sourceVersion: rules.version, newerVersion: null })

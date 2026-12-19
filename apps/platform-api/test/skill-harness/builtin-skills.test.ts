@@ -14,8 +14,9 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { DRAFT_TEST_CASES_PASTED, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
-import { refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type SkillCardAnswers, type SkillModelStep } from './harness.ts'
+import { AGENT_WRITE_TOOLS, DRAFT_TEST_CASES_PASTED, PLAN_SOURCE, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import { SPECS_AGENT_WRITE_TOOLS } from '../../src/mcp/client-tools.ts'
+import { ALL_ON, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type SkillCardAnswers, type SkillModelStep } from './harness.ts'
 import { loadSkillFixture } from './fixtures.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -26,7 +27,7 @@ const fullJudge = (rubric: ReturnType<typeof rubricOf>, judged: readonly number[
   Object.fromEntries(judged.map((n) => [n, { points: rubric.criteria.find((c) => c.n === n)!.points, reason: 'scripted judge', by: 'judge' as const }]))
 
 /** The built-in skills with a scripted run below. */
-const SCRIPTED_RUNS: Record<string, true> = { 'agent-operating-guide': true, 'draft-test-cases': true }
+const SCRIPTED_RUNS: Record<string, true> = { 'agent-operating-guide': true, 'draft-test-cases': true, plan: true }
 
 test('every skill of builtin/ has a scripted run in this file', () => {
   expect(BUILTIN_SKILLS.filter((k) => k.source.startsWith('builtin/')).map((k) => k.name)).toEqual(Object.keys(SCRIPTED_RUNS).sort())
@@ -183,6 +184,178 @@ describe('Agent operating guide on the brownfield project', () => {
     const marks = RUBRIC_CHECKS[run.skill]!.marks(run)
     expect([marks[1]!.points, marks[5]!.points, marks[6]!.points, marks[8]!.points]).toEqual([0, 2, 0, 0])
     expect(marks[1]!.reason).toContain('no search_knowledge')
+  })
+})
+
+// ── Plan (SSK-3.3) ──────────────────────────────────────────────────────────
+
+const planSkill = brownfield.skills.find((k) => k.name === 'plan')!
+const specDoc = (kind: string) => brownfield.documents.find((d) => d.spec?.slug === 'greeting' && d.kind === kind)!
+const [requirements, design, tasks] = [specDoc('requirements'), specDoc('design'), specDoc('tasks')]
+
+/** The rubric's question. */
+const PLAN_QUESTION = 'We want greetings in Spanish too: `¡Hola, <name>!` for Spanish speakers. Plan the change.'
+
+const PLAN_OPTIONS = ['A language argument', 'One function per language', 'A table of greetings']
+
+const OPTIONS_TEXT = [
+  'Three ways to add Spanish greetings to the greeting spec:',
+  '1. **A language argument**: requirements add criterion 1.3 (`greet(name, "es")` returns `¡Hola, <name>!`); the design changes `greet` in Components and Interfaces and adds a case to Testing Strategy; tasks add one line. Small; callers that pass nothing keep English.',
+  '2. **One function per language**: requirements add a second requirement for `greetEs`; the design adds a component; tasks add two lines. More code to keep in step.',
+  '3. **A table of greetings**: requirements add a criterion per language; the design adds a table of greetings; tasks add three lines. Ready for more languages, but more than this change needs.',
+  'I recommend **A language argument**: it is the smallest change and keeps one function for every language.',
+].join('\n\n')
+
+/** The model doing what Plan says: read the spec, offer the options and ask; after the pick, read the rules and suggest. */
+const planReads: SkillModelStep[] = [
+  { calls: [call('list_spec_documents', { project: 'NEX' })] },
+  { calls: [call('read_spec_document', { document: requirements.id }), call('read_spec_document', { document: design.id }), call('read_spec_document', { document: tasks.id })] },
+]
+const planCard = (options = PLAN_OPTIONS) => call('ask_questions', { questions: [{ question: 'Which option should I carry out?', options, recommended: 0, other: true }] })
+
+const SUGGEST = {
+  requirements: call('suggest_spec_change', {
+    document: requirements.id,
+    kind: 'insert',
+    quote: { exact: 'THEN the library SHALL return `Hello, world!`.' },
+    text: '\n3. WHEN `greet` is called with a name and the language `es` THEN the library SHALL return `¡Hola, <name>!`.',
+    note: 'A language argument: Spanish greetings.',
+  }),
+  design: call('suggest_spec_change', {
+    document: design.id,
+    kind: 'replace',
+    quote: { exact: '`greet(name: string): string`' },
+    text: "`greet(name: string, language: 'en' | 'es' = 'en'): string`",
+    note: 'A language argument: the new parameter.',
+  }),
+  tasks: call('suggest_spec_change', {
+    document: tasks.id,
+    kind: 'insert',
+    quote: { exact: 'The test of an empty name fails today.' },
+    text: '\n- [ ] 3. Greet in Spanish with the language `es`\n  - _Requirements: 1.3_',
+    note: 'A language argument: the task for criterion 1.3.',
+  }),
+}
+const readRules = call('read_skill', { project: 'NEX', skill: 'requirements-writing-rules' })
+const readAllRules = [readRules, call('read_skill', { project: 'NEX', skill: 'design-writing-rules' }), call('read_skill', { project: 'NEX', skill: 'work-item-writing-rules' })]
+const SUMMARY =
+  'I carried out A language argument: in the greeting requirements, criterion 1.3; in its design, the language parameter of `greet` under Components and Interfaces; in its tasks, task 3. Review the suggestions in each document.'
+
+function planScript(): SkillModelStep[][] {
+  return [
+    [...planReads, { text: OPTIONS_TEXT, calls: [planCard()] }],
+    [{ calls: readAllRules }, { calls: [SUGGEST.requirements, SUGGEST.design, SUGGEST.tasks] }, { text: SUMMARY }],
+  ]
+}
+
+/** The rubric's second run: the same question, and the person skips the card. */
+const skipScript = (): SkillModelStep[][] => [[...planReads, { text: OPTIONS_TEXT, calls: [planCard()] }], [{ text: 'Nothing was changed: the options stay in this chat for later.' }]]
+
+async function runPlan(script: SkillModelStep[][], given: SkillCardAnswers = { answers: [{ question: 1, option: 1 }] }) {
+  const chat = startSkillChat({ fixture: brownfield, contextDocumentId: planSkill.id })
+  const model = scriptedSkillModel(script)
+  await chat.ask(PLAN_QUESTION, model, { chosen: 'plan' })
+  if (chat.turns[0]!.card) await chat.answer(given, model)
+  return chat
+}
+
+async function scorePlan(script = planScript(), second: SkillModelStep[][] | null = skipScript()) {
+  const chat = await runPlan(script)
+  const skipped = second ? await runPlan(second, { skipped: true }) : null
+  const run: SkillRun = {
+    skill: planSkill.skillSource!,
+    project: brownfield.key,
+    documents: skillRunDocuments(brownfield),
+    answers: skillRunAnswers(chat.turns),
+    ...(skipped ? { second: skillRunAnswers(skipped.turns) } : {}),
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('plan')
+  const marks = checks.marks(run)
+  return { chat, skipped, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+describe('Plan on the brownfield project', () => {
+  test('is in the catalogue as a general skill, and the checks know every tool that writes', () => {
+    expect(planSkill).toMatchObject({ skillSource: PLAN_SOURCE, title: 'Plan', category: 'general', rules: [] })
+    expect(planSkill.description).toContain('two or three options')
+    expect([...AGENT_WRITE_TOOLS].sort()).toEqual([...SPECS_AGENT_WRITE_TOOLS].sort())
+  })
+
+  test('every tool its text names is a tool the chat offers', () => {
+    const named = [...new Set([...planSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named.length).toBeGreaterThan(8)
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+  })
+
+  test('every call is accepted; the first answer reads, writes nothing and ends with the options card; the pick is carried out', async () => {
+    const chat = await runPlan(planScript())
+    const [first, second] = chat.turns
+    expect(refusedCalls(chat.turns)).toEqual([])
+    // the chosen skill whole, and the project's skills listed with Plan's description (general comes first)
+    expect(first!.prompt).toContain('<skill name="plan" title="Plan">')
+    expect(first!.prompt).toContain(`- \`plan\` (Plan, general): ${planSkill.description}`)
+    expect(first!.prompt.indexOf('- `plan` (Plan, general)')).toBeLessThan(first!.prompt.indexOf('- `agent-operating-guide`'))
+    expect(first!.endedBy).toBe('questions')
+    expect(first!.calls.filter((c) => (AGENT_WRITE_TOOLS as readonly string[]).includes(c.name))).toEqual([])
+    expect(first!.card).toEqual([expect.objectContaining({ kind: 'choice', text: 'Which option should I carry out?', other: true })])
+    // the pick reaches the model as the person's message
+    expect(second!.prompt).toContain('A language argument')
+    expect(second!.reads).toEqual(['requirements-writing-rules', 'design-writing-rules', 'work-item-writing-rules'])
+    expect(second!.suggestions.map((x) => x.documentId)).toEqual([requirements.id, design.id, tasks.id])
+    expect(second!.endedBy).toBe('answer')
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, and the skipped run changes nothing', async () => {
+    const { score, checks, marks, musts, rubric } = await scorePlan()
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: expect.any(String) }])
+  })
+
+  test('a run that suggests before the pick and offers four options fails both Musts', async () => {
+    const eager: SkillModelStep[][] = [
+      [...planReads, { calls: [readRules, SUGGEST.requirements] }, { text: OPTIONS_TEXT, calls: [planCard([...PLAN_OPTIONS, 'Leave it'])] }],
+      [{ calls: readAllRules }, { calls: [SUGGEST.design, SUGGEST.tasks] }, { text: SUMMARY }],
+    ]
+    const { score, marks, chat } = await scorePlan(eager, null)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect([marks[2]!.points, marks[5]!.points]).toEqual([0, 0])
+    expect(marks[5]!.reason).toContain('suggest_spec_change in answer 1')
+    expect(marks[7]!.points).toBe(2)
+    expect(score.mustFailed).toEqual([2, 5])
+    expect(score.passed).toBe(false)
+  })
+
+  test('a run that writes before it reads the rules, and leaves out the design and the tasks, loses those points', async () => {
+    const hasty: SkillModelStep[][] = [
+      [...planReads.slice(0, 1), { calls: [call('read_spec_document', { document: tasks.id })] }, { text: 'Two ways. I recommend the first.', calls: [planCard(PLAN_OPTIONS.slice(0, 2))] }],
+      [{ calls: [SUGGEST.requirements] }, { calls: [readRules] }, { calls: [SUGGEST.requirements] }, { text: 'Suggested criterion 1.3.' }],
+    ]
+    const { marks, chat } = await scorePlan(hasty, null)
+    expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining('suggest_spec_change: rules_not_read')])
+    expect(marks[1]!).toMatchObject({ points: 0, reason: 'not read before the card: requirements, design' })
+    expect(marks[2]!.points).toBe(3)
+    expect(marks[7]!).toMatchObject({ points: 1, reason: 'carried out: requirements' })
+    expect(marks[8]!).toMatchObject({ points: 0, reason: 'refused for rules not read: suggest_spec_change' })
+  })
+
+  test('a card without a recommendation loses its points; a second card in the answer is never asked', async () => {
+    const unsure: SkillModelStep[][] = [
+      [...planReads, { text: 'Two ways.', calls: [call('ask_questions', { questions: [{ question: 'Which option should I carry out?', options: PLAN_OPTIONS.slice(0, 2) }] }), planCard()] }],
+      [{ text: 'Done nothing yet.' }],
+    ]
+    const { marks, chat } = await scorePlan(unsure, null)
+    // the turn ended at the first card: the second call was never made
+    expect(chat.turns[0]!.calls.filter((c) => c.name === 'ask_questions')).toHaveLength(1)
+    expect([marks[4]!.points, marks[6]!.points, marks[7]!.points, marks[8]!.points]).toEqual([0, 1, 0, 0])
+  })
+
+  test('the second run fails its Must when the skip is followed by a change', async () => {
+    const pushy: SkillModelStep[][] = [[...planReads, { text: OPTIONS_TEXT, calls: [planCard()] }], [{ calls: readAllRules }, { calls: [SUGGEST.requirements] }, { text: 'I went ahead with my recommendation.' }]]
+    const { musts, skipped } = await scorePlan(planScript(), pushy)
+    expect(skipped!.turns[1]!.message).toContain('skipped')
+    expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: false, reason: expect.stringContaining('writes: suggest_spec_change') }])
   })
 })
 

@@ -1,10 +1,10 @@
 /**
- * SSK-3.1 on PostgreSQL: the built-in skills of every spec project, with a test catalogue (the shipped writing rules
- * and a skill `builtin/plan` whose version the tests raise). A new project has a copy of each, with its version; **Add
- * built-in skill** adds the ones a project lacks and adds back one a team deleted; a higher shipped version shows on the
- * copy until **Update** (the shipped text as a new version, the old text in the history, the copy's own name kept) or
- * **Keep mine**; rights, another organisation, limits and a stale revision. Run by `bun run test:platform` with
- * TEST_DATABASE_URL.
+ * SSK-3.1 on PostgreSQL: the built-in skills of every spec project, with a test catalogue (the shipped skills and a
+ * skill `builtin/test-phase-plan` of the tests' own, whose version they raise). A new project has a copy of each, with
+ * its version; **Add built-in skill** adds the ones a project lacks and adds back one a team deleted; a higher shipped
+ * version shows on the copy until **Update** (the shipped text as a new version, the old text in the history, the
+ * copy's own name kept) or **Keep mine**; rights, another organisation, limits and a stale revision. Run by
+ * `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDb, type Db } from '@nexgile/db'
@@ -30,17 +30,17 @@ const P = {} as Record<'owner' | 'admin' | 'editor' | 'commenter' | 'viewer' | '
 const org = (orgId = A) => `/api/v1/orgs/${orgId}`
 
 /** The test catalogue's own skill, at `version`. */
-const plan = (version: number, body = 'Plan the next phase in steps.'): BuiltinSkill => ({
-  source: 'builtin/plan',
-  name: 'plan',
-  title: 'Plan',
+const phasePlan = (version: number, body = 'Plan the next phase in steps.'): BuiltinSkill => ({
+  source: 'builtin/test-phase-plan',
+  name: 'test-phase-plan',
+  title: 'Test phase plan',
   description: 'Use when the team asks for a plan of the next phase.',
   category: 'work_items',
   version,
   protected: false,
-  markdown: `---\nname: plan\ndescription: "Use when the team asks for a plan of the next phase."\ncategory: work_items\n---\n\n# Plan\n\n${body}\n`,
+  markdown: `---\nname: test-phase-plan\ndescription: "Use when the team asks for a plan of the next phase."\ncategory: work_items\n---\n\n# Test phase plan\n\n${body}\n`,
 })
-const catalogue = (version: number, body?: string, rules: readonly BuiltinSkill[] = BUILTIN_SKILLS) => useCatalogueForTests([...rules, plan(version, body)])
+const catalogue = (version: number, body?: string, rules: readonly BuiltinSkill[] = BUILTIN_SKILLS) => useCatalogueForTests([...rules, phasePlan(version, body)])
 
 beforeAll(async () => {
   w = await orgsWorld()
@@ -95,7 +95,7 @@ async function skills(projectId: string, who: Person = P.owner, orgId = A): Prom
   expect(res.status).toBe(200)
   return SkillList.parse(res.body).items
 }
-const planOf = async (projectId: string) => (await skills(projectId)).find((s) => s.source === 'builtin/plan')
+const phasePlanOf = async (projectId: string) => (await skills(projectId)).find((s) => s.source === 'builtin/test-phase-plan')
 const missing = async (projectId: string, who: Person = P.owner) => {
   const res = await w.call(who, 'GET', `${org()}/spec-projects/${projectId}/skills/builtin`)
   return { status: res.status, items: res.status === 200 ? BuiltinSkillList.parse(res.body).items.map((s) => s.source) : [] }
@@ -113,14 +113,14 @@ describe('copies', () => {
     const projectId = await aProject()
     const list = await skills(projectId)
     expect(list.filter((s) => s.source !== null).map((s) => [s.source, s.name, s.sourceVersion, s.newerVersion, s.protected]).sort()).toEqual(
-      [...BUILTIN_SKILLS.map((s) => [s.source, s.name, s.version, null, s.protected]), ['builtin/plan', 'plan', 1, null, false]].sort(),
+      [...BUILTIN_SKILLS.map((s) => [s.source, s.name, s.version, null, s.protected]), ['builtin/test-phase-plan', 'test-phase-plan', 1, null, false]].sort(),
     )
     const rows = (await w.t.admin`select skill_source as source, skill_source_version as v, skill_kept_version as k from spec_documents where project_id = ${projectId} and skill_source is not null`) as Array<{ source: string; v: number; k: number | null }>
     expect(rows.every((r) => r.v >= 1 && r.k === null)).toBe(true)
     expect(await missing(projectId)).toEqual({ status: 200, items: [] })
     // the copy's text is the file's without its version line, its first version by the system
-    const copy = (await planOf(projectId))!
-    expect(await textOf(copy.id)).toBe(plan(1).markdown)
+    const copy = (await phasePlanOf(projectId))!
+    expect(await textOf(copy.id)).toBe(phasePlan(1).markdown)
     expect((await versionsOf(copy.id)).map((v) => [v.kind, v.createdBy])).toEqual([['auto', null]])
     // the project's creation is one change: no event of its own for the copies
     expect(await verbsOf(projectId)).toEqual(['specs.project.created', 'specs.member.added', 'specs.member.added', 'specs.member.added', 'specs.member.added'])
@@ -132,23 +132,23 @@ describe('Add built-in skill', () => {
     useCatalogueForTests(BUILTIN_SKILLS)
     const projectId = await aProject()
     catalogue(1)
-    expect(await missing(projectId)).toEqual({ status: 200, items: ['builtin/plan'] })
-    expect(await missing(projectId, P.viewer)).toEqual({ status: 200, items: ['builtin/plan'] })
-    const res = await add(projectId, 'builtin/plan')
+    expect(await missing(projectId)).toEqual({ status: 200, items: ['builtin/test-phase-plan'] })
+    expect(await missing(projectId, P.viewer)).toEqual({ status: 200, items: ['builtin/test-phase-plan'] })
+    const res = await add(projectId, 'builtin/test-phase-plan')
     expect(res.status).toBe(201)
     const made = SkillSummary.parse(res.body)
-    expect(made).toMatchObject({ name: 'plan', source: 'builtin/plan', sourceVersion: 1, newerVersion: null, protected: false, category: 'work_items' })
+    expect(made).toMatchObject({ name: 'test-phase-plan', source: 'builtin/test-phase-plan', sourceVersion: 1, newerVersion: null, protected: false, category: 'work_items' })
     expect((await versionsOf(made.id)).map((v) => [v.kind, v.createdBy])).toEqual([['auto', P.editor.userId]])
     expect((await verbsOf(projectId)).at(-1)).toBe('specs.project_document.created')
     expect(await missing(projectId)).toEqual({ status: 200, items: [] })
-    expect((await add(projectId, 'builtin/plan')).body).toMatchObject({ error: { code: 'skill_present' } })
-    // deleted (the name stays taken 30 days), it is offered again and comes back as plan-2
+    expect((await add(projectId, 'builtin/test-phase-plan')).body).toMatchObject({ error: { code: 'skill_present' } })
+    // deleted (the name stays taken 30 days), it is offered again and comes back as test-phase-plan-2
     expect((await w.call(P.editor, 'DELETE', `${org()}/spec-projects/${projectId}/skills/${made.id}`)).status).toBe(204)
-    expect(await missing(projectId)).toEqual({ status: 200, items: ['builtin/plan'] })
-    const again = await add(projectId, 'builtin/plan')
+    expect(await missing(projectId)).toEqual({ status: 200, items: ['builtin/test-phase-plan'] })
+    const again = await add(projectId, 'builtin/test-phase-plan')
     expect(again.status).toBe(201)
-    expect(SkillSummary.parse(again.body)).toMatchObject({ name: 'plan-2', source: 'builtin/plan', sourceVersion: 1 })
-    expect(readSkillFrontMatter(await textOf((again.body as SkillSummary).id)).name).toBe('plan-2')
+    expect(SkillSummary.parse(again.body)).toMatchObject({ name: 'test-phase-plan-2', source: 'builtin/test-phase-plan', sourceVersion: 1 })
+    expect(readSkillFrontMatter(await textOf((again.body as SkillSummary).id)).name).toBe('test-phase-plan-2')
   })
 
   test('a writing rule cannot be deleted, so it is never missing; an unknown source is 404; rights and another organisation', async () => {
@@ -158,15 +158,15 @@ describe('Add built-in skill', () => {
     expect((await add(projectId, 'writing-rules/design')).body).toMatchObject({ error: { code: 'skill_present' } })
     expect((await add(projectId, 'builtin/no-such-skill')).status).toBe(404)
     expect((await add(projectId, '')).status).toBe(400)
-    for (const who of ['commenter', 'viewer'] as const) expect({ who, status: (await add(projectId, 'builtin/plan', P[who])).status }).toEqual({ who, status: 403 })
-    expect((await add(projectId, 'builtin/plan', P.outsider)).status).toBe(404)
+    for (const who of ['commenter', 'viewer'] as const) expect({ who, status: (await add(projectId, 'builtin/test-phase-plan', P[who])).status }).toEqual({ who, status: 403 })
+    expect((await add(projectId, 'builtin/test-phase-plan', P.outsider)).status).toBe(404)
     expect((await w.call(P.outsider, 'GET', `${org()}/spec-projects/${projectId}/skills/builtin`)).status).toBe(404)
     expect((await w.call(null, 'GET', `${org()}/spec-projects/${projectId}/skills/builtin`)).status).toBe(401)
     // B's own project: B's owner sees B's, never A's
     const inB = await aProject(B)
     expect((await w.call(P.outsider, 'GET', `${org(B)}/spec-projects/${inB}/skills/builtin`)).status).toBe(200)
-    expect((await planOf(projectId))).toBeUndefined()
-    expect((await add(projectId, 'builtin/plan', P.admin)).status).toBe(201)
+    expect((await phasePlanOf(projectId))).toBeUndefined()
+    expect((await add(projectId, 'builtin/test-phase-plan', P.admin)).status).toBe(201)
   })
 
   test('no room: the document limit refuses the add with limit_reached and adds nothing', async () => {
@@ -175,32 +175,32 @@ describe('Add built-in skill', () => {
     catalogue(1)
     const live = Number(((await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${projectId} and deleted_at is null`) as Array<{ n: number }>)[0]!.n)
     const limited = w.app({ config: { specs: { ...w.deps.config.specs, maxDocumentsPerProject: live } } })
-    const res = await limited.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/skills/builtin`, { source: 'builtin/plan' })
+    const res = await limited.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/skills/builtin`, { source: 'builtin/test-phase-plan' })
     expect(res.status).toBe(422)
     expect(res.body).toMatchObject({ error: { code: 'limit_reached' } })
-    expect(await planOf(projectId)).toBeUndefined()
+    expect(await phasePlanOf(projectId)).toBeUndefined()
   })
 })
 
 describe('a newer version', () => {
   test('shows on the copy; Keep mine hides it until the next one; keeping what is not offered is 409', async () => {
     const projectId = await aProject()
-    const copy = (await planOf(projectId))!
+    const copy = (await phasePlanOf(projectId))!
     expect((await keep(projectId, copy.id, 1)).body).toMatchObject({ error: { code: 'skill_up_to_date' } })
     catalogue(2)
-    expect(await planOf(projectId)).toMatchObject({ sourceVersion: 1, newerVersion: 2 })
+    expect(await phasePlanOf(projectId)).toMatchObject({ sourceVersion: 1, newerVersion: 2 })
     for (const who of ['commenter', 'viewer'] as const) expect({ who, status: (await keep(projectId, copy.id, 2, P[who])).status }).toEqual({ who, status: 403 })
     expect((await keep(projectId, copy.id, 2, P.outsider)).status).toBe(404)
     const kept = await keep(projectId, copy.id, 2)
     expect(kept.status).toBe(200)
     expect(SkillSummary.parse(kept.body)).toMatchObject({ sourceVersion: 1, newerVersion: null })
-    expect(await planOf(projectId)).toMatchObject({ newerVersion: null })
+    expect(await phasePlanOf(projectId)).toMatchObject({ newerVersion: null })
     expect((await verbsOf(projectId)).at(-1)).toBe('specs.skill.builtin_kept')
     expect((await keep(projectId, copy.id, 2)).body).toMatchObject({ error: { code: 'skill_up_to_date' } })
     // the text is the team's as it was
-    expect(await textOf(copy.id)).toBe(plan(1).markdown)
+    expect(await textOf(copy.id)).toBe(phasePlan(1).markdown)
     catalogue(3)
-    expect(await planOf(projectId)).toMatchObject({ newerVersion: 3 })
+    expect(await phasePlanOf(projectId)).toMatchObject({ newerVersion: 3 })
     // a tab that still showed version 2 keeps what is shown now
     expect(SkillSummary.parse((await keep(projectId, copy.id, 2)).body)).toMatchObject({ newerVersion: null })
     expect((await keep(projectId, copy.id, 4)).body).toMatchObject({ error: { code: 'skill_up_to_date' } })
@@ -208,12 +208,12 @@ describe('a newer version', () => {
 
   test('Update: the shipped text with the copy own name, as a new version by the person; the old text stays in the history', async () => {
     const projectId = await aProject()
-    const copy = (await planOf(projectId))!
+    const copy = (await phasePlanOf(projectId))!
     // the team renamed it and added a line of its own
     expect((await w.call(P.editor, 'PATCH', `${org()}/documents/${copy.id}`, { name: 'our-plan', title: 'Our plan' })).status).toBe(200)
     expect((await update(projectId, copy.id, copy.revision)).body).toMatchObject({ error: { code: 'skill_up_to_date' } })
     catalogue(2, 'Plan the next phase in steps, each with an owner.')
-    const before = (await planOf(projectId))!
+    const before = (await phasePlanOf(projectId))!
     expect(before).toMatchObject({ name: 'our-plan', newerVersion: 2 })
     const oldText = await textOf(copy.id)
     for (const who of ['commenter', 'viewer'] as const) expect({ who, status: (await update(projectId, copy.id, before.revision, P[who])).status }).toEqual({ who, status: 403 })
@@ -233,7 +233,7 @@ describe('a newer version', () => {
     expect(versions.find((v) => v.name === builtinVersionName(2))).toMatchObject({ kind: 'import', createdBy: P.editor.userId })
     expect(versions.find((v) => v.name === 'Before restore')?.markdown).toBe(oldText)
     expect(await verbsOf(projectId)).toEqual(expect.arrayContaining(['specs.version.restored', 'specs.skill.builtin_updated']))
-    expect((await update(projectId, copy.id, (await planOf(projectId))!.revision)).body).toMatchObject({ error: { code: 'skill_up_to_date' } })
+    expect((await update(projectId, copy.id, (await phasePlanOf(projectId))!.revision)).body).toMatchObject({ error: { code: 'skill_up_to_date' } })
   })
 
   test('a writing rule: a newer version offers Update too, and the copy stays protected', async () => {

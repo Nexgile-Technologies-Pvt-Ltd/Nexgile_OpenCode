@@ -518,7 +518,7 @@ const MATRIX: Record<string, RouteCase> = {
     action: 'spec.create',
     ok: 201,
     fresh: {},
-    call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin`, { source: 'builtin/plan' })),
+    call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin`, { source: 'builtin/test-phase-plan' })),
   },
   'specs.skills.updateBuiltin': {
     action: 'document.edit',
@@ -961,20 +961,20 @@ async function anExport(s: Scene): Promise<string> {
 const DESIGN_NEWER = BUILTIN_SKILLS.find((skill) => skill.source === 'writing-rules/design')!.version + 1
 /**
  * SSK-3.1: the shipped catalogue with the design writing rules one version newer ({@link DESIGN_NEWER}) and a skill
- * `builtin/plan` no project has yet, for the length of one call: what Update, Keep mine and Add built-in skill need to
- * answer 200 and 201.
+ * of the test's own, `builtin/test-phase-plan`, no project has yet, for the length of one call: what Update, Keep mine
+ * and Add built-in skill need to answer 200 and 201.
  */
 const NEWER_BUILTINS: readonly BuiltinSkill[] = [
   ...BUILTIN_SKILLS.map((skill) => (skill.source === 'writing-rules/design' ? { ...skill, version: DESIGN_NEWER } : skill)),
   {
-    source: 'builtin/plan',
-    name: 'plan',
-    title: 'Plan',
+    source: 'builtin/test-phase-plan',
+    name: 'test-phase-plan',
+    title: 'Test phase plan',
     description: 'Use when the team asks for a plan of the next phase.',
     category: 'work_items',
     version: 1,
     protected: false,
-    markdown: '---\nname: plan\ndescription: "Use when the team asks for a plan of the next phase."\ncategory: work_items\n---\n\n# Plan\n\nPlan the next phase in steps.\n',
+    markdown: '---\nname: test-phase-plan\ndescription: "Use when the team asks for a plan of the next phase."\ncategory: work_items\n---\n\n# Test phase plan\n\nPlan the next phase in steps.\n',
   },
 ]
 async function withNewerBuiltins(call: () => Promise<Answer>): Promise<Answer> {

@@ -54,6 +54,17 @@ describe('the shipped rubrics', () => {
     expect(rubric.notes).toContain('Second run');
     expect(rubric.notes).toContain('## Pass');
   });
+
+  it("Plan's rubric as written (SSK-3.3): 9 criteria, 20 points, 15 to pass, two Musts, two criteria for the judge", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'plan.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/plan', version: 1, points: 20, pass: 15, title: 'Rubric: Plan (SSK-3.3, #668)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 5]);
+    expect(RUBRIC_CHECKS['builtin/plan']!.judged).toEqual([3, 9]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([3, 9]);
+    expect(rubric.scenario).toContain('brownfield-hello');
+    expect(rubric.notes).toContain('Second run');
+  });
 });
 
 const GOOD = [
