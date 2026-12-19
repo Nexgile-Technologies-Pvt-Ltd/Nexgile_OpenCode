@@ -381,6 +381,11 @@ The base tables:
   the connection (`last_error_code`, a code and never the provider's text; `last_error_at`; `last_error_workspace_id`,
   null once that workspace is deleted) and `errors_from_version`, the organisation's AI settings version from which a
   runner's report counts (a new key or provider settings clear the last error). Expand only.
+- `0085_spec_templates.sql` (DOC-5) adds `spec_templates` on the tenant convention: the document templates a spec
+  project edits (`project_id` set) and the organisation's templates that new projects copy (`project_id` null), one row
+  per type (unique per project and per organisation), with the Markdown (at most 256 KB), its sha256 and who last
+  changed it (null once that person is deleted). A type without a row is the code's built-in text. Everything goes
+  with its project and organisation. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -150,6 +150,7 @@ describe('bun run db:migrate', () => {
       'spec_search_chunks',
       'spec_suggestions',
       'spec_sync_states',
+      'spec_templates',
       'specs',
       'sso_break_glass_uses',
       'sso_saml_assertions',

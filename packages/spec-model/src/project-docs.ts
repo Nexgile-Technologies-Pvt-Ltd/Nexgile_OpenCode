@@ -8,6 +8,7 @@
  */
 import { MAX_STEERING_FILE_BYTES } from './steering/front-matter.ts';
 import type { SteeringInclusion } from './steering/types.ts';
+import { renderTemplate } from './template-render.ts';
 
 /** The kinds of product and steering document (system design documents, SPC-09, are below). */
 export type ProjectDocKind = 'product' | 'steering';
@@ -125,9 +126,12 @@ export function starterProjectDoc(name: string): StarterProjectDoc | undefined {
 /**
  * The Markdown a new project document starts with: the starter text of `template` when it names one of the starter
  * set (whatever its own name), else steering front matter (`always` for steering, `manual` for product) and its title.
+ * DOC-5: with `projectTemplate` (the project's own template of that starter document), that text with `{{title}}`
+ * filled in instead.
  */
-export function newProjectDocMarkdown(kind: ProjectDocKind, title: string, template?: string): string {
+export function newProjectDocMarkdown(kind: ProjectDocKind, title: string, template?: string, projectTemplate?: string): string {
   const fromTemplate = template !== undefined ? starterProjectDoc(template) : undefined;
+  if (fromTemplate && projectTemplate !== undefined) return renderTemplate(projectTemplate, { title: title.replace(/\s+/g, ' ').trim() || fromTemplate.title });
   if (fromTemplate) return fromTemplate.markdown;
   const inclusion: SteeringInclusion = kind === 'steering' ? 'always' : 'manual';
   const heading = title.replace(/\s+/g, ' ').trim() || 'Untitled';
@@ -209,10 +213,12 @@ export function designTemplateSections(scope: DesignScope): readonly string[] {
 /**
  * The Markdown a new system design document starts with: front matter `inclusion: manual` (so the desktop reads it only
  * when a chat names it, never in every turn), `kind: system-design` and `scope`, then the title and the scope's sections.
+ * DOC-5: with `projectTemplate` (the project's own template of the scope), that text with `{{title}}` filled in instead.
  */
-export function newDesignDocMarkdown(scope: DesignScope, title: string): string {
+export function newDesignDocMarkdown(scope: DesignScope, title: string, projectTemplate?: string): string {
   const template = DESIGN_TEMPLATES[scope];
   const heading = title.replace(/\s+/g, ' ').trim() || 'Untitled';
+  if (projectTemplate !== undefined) return renderTemplate(projectTemplate, { title: heading });
   const parts = [`---\ninclusion: manual\nkind: ${SYSTEM_DESIGN_FRONT_MATTER_KIND}\nscope: ${scope}\n---\n`, `# ${heading}\n`, `${template.intro}\n`];
   for (const s of template.sections) parts.push(`## ${s.heading}\n`, `${s.body}\n`);
   return parts.join('\n');

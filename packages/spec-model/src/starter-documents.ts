@@ -2,19 +2,25 @@
  * Starter documents of a new spec: the text `createSpec` (`@nexgile/shared/specs`) writes for each
  * document kind of a spec type, and the text the Specs product (SPC-01) starts a cloud spec with.
  * Moved word for word from `packages/shared/src/specs/storage.ts` (FND-06).
+ *
+ * DOC-5: a project may keep its own template of each document (`templates.ts`); given one, the starter document is
+ * that template with its placeholders filled in, else the built-in text below.
  */
 
 import type { SpecDocKind, SpecType } from './types.ts';
 import { buildRequirementsTemplate } from './ears.ts';
 import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
 import { buildDesignTemplate, type DesignLevel } from './flows.ts';
+import { renderTemplate } from './template-render.ts';
 
 /**
  * The starter text of one document of a new spec: the EARS requirements layout, the bugfix report,
  * the design layout (High-Level or Low-Level when a design level is chosen, the fix design for a
- * bugfix) or the tasks layout.
+ * bugfix) or the tasks layout. With `template` (the project's template of this document, DOC-5), that
+ * template with `{{title}}` and `{{description}}` filled in.
  */
-export function buildStarterDocument(kind: SpecDocKind, title: string, description: string | undefined, type: SpecType = 'feature', designLevel?: DesignLevel): string {
+export function buildStarterDocument(kind: SpecDocKind, title: string, description: string | undefined, type: SpecType = 'feature', designLevel?: DesignLevel, template?: string): string {
+  if (template !== undefined) return renderTemplate(template, { title, description });
   const intro = description?.trim() || '';
   // A chosen design level (Design-First) gets the High-Level or Low-Level design layout (E5-2)
   if (kind === 'design' && type === 'feature' && designLevel) return buildDesignTemplate(title, designLevel);

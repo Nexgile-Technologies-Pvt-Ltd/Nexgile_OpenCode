@@ -19,6 +19,7 @@ import type {
   SPECS_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
+  SPECS_TEMPLATE_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
   SPECS_VIEW_ROUTES,
@@ -46,6 +47,7 @@ import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
+import { templateHandlers } from './templates.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
@@ -70,7 +72,8 @@ export function specsHandlers(
     typeof SPECS_PRS_ROUTES &
     typeof SPECS_VIEW_ROUTES &
     typeof SPECS_DRIFT_ROUTES &
-    typeof SPECS_ATTACHMENT_ROUTES
+    typeof SPECS_ATTACHMENT_ROUTES &
+    typeof SPECS_TEMPLATE_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -96,6 +99,7 @@ export function specsHandlers(
     ...savedViewHandlers(deps),
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
+    ...templateHandlers(deps),
   })
 }
 

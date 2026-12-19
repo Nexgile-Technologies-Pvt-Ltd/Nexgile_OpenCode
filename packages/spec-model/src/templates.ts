@@ -1,0 +1,141 @@
+/**
+ * Document templates (DOC-5): the starting text of every kind of document a Specs project makes, which a project may
+ * edit and reset, and which an organisation may set for the projects created after. Pure, so the server, the web app
+ * and the desktop read the same list and the same built-in text.
+ *
+ * A template is plain Markdown with two placeholders, filled in when a document is made from it:
+ *
+ * - `{{title}}`: the new document's title (a spec's name, a design document's title, a work item's title);
+ * - `{{description}}`: the description given when the spec was created (empty when none was given).
+ *
+ * The built-in text of each type is exactly what the code writes when a project has no template of its own
+ * (`buildStarterDocument`, `STARTER_PROJECT_DOCS`, `newDesignDocMarkdown`), with the placeholders where the title and
+ * the description go. A project without a template of a type keeps the code's own path, byte for byte.
+ */
+import type { DesignLevel } from './flows.ts';
+import { newDesignDocMarkdown, STARTER_PROJECT_DOCS, type DesignScope, type ProjectDocKind } from './project-docs.ts';
+import { buildStarterDocument } from './starter-documents.ts';
+import { DESCRIPTION_PLACEHOLDER, TITLE_PLACEHOLDER } from './template-render.ts';
+import type { SpecDocKind, SpecType } from './types.ts';
+
+export { DESCRIPTION_PLACEHOLDER, renderTemplate, TITLE_PLACEHOLDER, type TemplateValues } from './template-render.ts';
+
+/** Where a template type belongs, the group the settings tab lists it under. */
+export type TemplateGroup = 'spec' | 'product' | 'design' | 'work_item';
+
+/**
+ * Every template type, in the order the settings tab lists them: a spec's documents (each branch of
+ * `buildStarterDocument`), the starter product and steering documents (`<kind>-<name>`), each system design scope,
+ * and a work item's description.
+ */
+export const TEMPLATE_TYPES = [
+  'spec-requirements',
+  'spec-design',
+  'spec-design-high-level',
+  'spec-design-low-level',
+  'spec-tasks',
+  'spec-bugfix',
+  'spec-bugfix-design',
+  'spec-bugfix-tasks',
+  'steering-product',
+  'steering-tech',
+  'steering-structure',
+  'product-problem',
+  'product-users',
+  'product-measures',
+  'product-constraints',
+  'system-design-overview',
+  'system-design-service',
+  'system-design-module',
+  'work-item',
+] as const;
+
+export type TemplateType = (typeof TEMPLATE_TYPES)[number];
+
+export function isTemplateType(value: unknown): value is TemplateType {
+  return typeof value === 'string' && (TEMPLATE_TYPES as readonly string[]).includes(value);
+}
+
+/** Most UTF-8 bytes of one template's Markdown (the product and steering documents' limit, so any template fits any kind). */
+export const MAX_TEMPLATE_BYTES = 256 * 1024;
+
+export function templateGroup(type: TemplateType): TemplateGroup {
+  if (type.startsWith('spec-')) return 'spec';
+  if (type.startsWith('system-design-')) return 'design';
+  if (type === 'work-item') return 'work_item';
+  return 'product';
+}
+
+/** The template type of a spec document, as `buildStarterDocument` chooses its text. */
+export function specTemplateType(kind: SpecDocKind, type: SpecType = 'feature', designLevel?: DesignLevel): TemplateType {
+  if (type === 'bugfix' && kind === 'design') return 'spec-bugfix-design';
+  if (type === 'bugfix' && kind === 'tasks') return 'spec-bugfix-tasks';
+  if (kind === 'design' && type === 'feature' && designLevel) return designLevel === 'high-level' ? 'spec-design-high-level' : 'spec-design-low-level';
+  switch (kind) {
+    case 'requirements':
+      return 'spec-requirements';
+    case 'bugfix':
+      return 'spec-bugfix';
+    case 'design':
+      return 'spec-design';
+    case 'tasks':
+      return 'spec-tasks';
+  }
+}
+
+/** The template type of a starter product or steering document (`STARTER_PROJECT_DOCS`), by its name. */
+export function starterTemplateType(name: string): TemplateType | null {
+  const doc = STARTER_PROJECT_DOCS.find((d) => d.name === name);
+  if (!doc) return null;
+  const type = `${doc.kind}-${doc.name}`;
+  return isTemplateType(type) ? type : null;
+}
+
+/** The template type of a system design document of this scope. */
+export function designTemplateType(scope: DesignScope): TemplateType {
+  return `system-design-${scope}` as TemplateType;
+}
+
+/** The starter product or steering document a template type is for, when it is one. */
+export function starterOfTemplateType(type: TemplateType): { kind: ProjectDocKind; name: string } | null {
+  const doc = STARTER_PROJECT_DOCS.find((d) => `${d.kind}-${d.name}` === type);
+  return doc ? { kind: doc.kind, name: doc.name } : null;
+}
+
+type SpecTemplateType = Extract<TemplateType, `spec-${string}`>;
+
+/** The spec document each spec template type is the starter text of (the arguments of `buildStarterDocument`). */
+const SPEC_TEMPLATE_SOURCES: Readonly<Record<SpecTemplateType, { kind: SpecDocKind; type: SpecType; designLevel?: DesignLevel }>> = {
+  'spec-requirements': { kind: 'requirements', type: 'feature' },
+  'spec-design': { kind: 'design', type: 'feature' },
+  'spec-design-high-level': { kind: 'design', type: 'feature', designLevel: 'high-level' },
+  'spec-design-low-level': { kind: 'design', type: 'feature', designLevel: 'low-level' },
+  'spec-tasks': { kind: 'tasks', type: 'feature' },
+  'spec-bugfix': { kind: 'bugfix', type: 'bugfix' },
+  'spec-bugfix-design': { kind: 'design', type: 'bugfix' },
+  'spec-bugfix-tasks': { kind: 'tasks', type: 'bugfix' },
+};
+
+/**
+ * The built-in text of a template type: what the code writes for it, with {@link TITLE_PLACEHOLDER} for the title
+ * and {@link DESCRIPTION_PLACEHOLDER} where a spec's description goes. A work item's description has no built-in
+ * text (a new work item starts empty, as it always has).
+ */
+export function builtInTemplate(type: TemplateType): string {
+  const title = TITLE_PLACEHOLDER;
+  const description = DESCRIPTION_PLACEHOLDER;
+  const spec = SPEC_TEMPLATE_SOURCES[type as SpecTemplateType];
+  if (spec) return buildStarterDocument(spec.kind, title, description, spec.type, spec.designLevel);
+  switch (type) {
+    case 'system-design-overview':
+    case 'system-design-service':
+    case 'system-design-module':
+      return newDesignDocMarkdown(type.slice('system-design-'.length) as DesignScope, title);
+    case 'work-item':
+      return '';
+    default: {
+      const starter = STARTER_PROJECT_DOCS.find((d) => `${d.kind}-${d.name}` === type);
+      return starter?.markdown ?? '';
+    }
+  }
+}
