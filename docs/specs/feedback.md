@@ -23,6 +23,7 @@ text, never as a link or markup, and is never run.
 | Set a theme's type, priority, feature, assignee, labels and brief | no (they read them) | yes |
 | Be a theme's assignee | no | yes |
 | Run **Suggest themes**, accept or reject its proposals | no | yes |
+| Have the agent triage, groom or turn a theme into a work item, and apply its proposals (FB-3) | no (their agent proposes nothing) | yes |
 | The **Feedback form** settings (on or off, sign-in, intro, link) | no | yes |
 
 Organisation Owners and Admins act as the project's Admin, as everywhere in Specs ([Roles](roles.md)). Someone with no
@@ -92,7 +93,7 @@ saved as soon as it is picked. Viewers and Commenters read them.
 | **Feature** | One feature document of the same project ([Features](features.md)); the link opens it. A feature moved to the trash shows as no feature, and the theme is set to none when the feature is deleted for good. |
 | **Assignee** | A project member who may triage feedback (an Editor, an Admin or an Owner, or an organisation Owner or Admin). |
 | **Labels** | Up to 20 of the project's work item labels, 50 characters each, typed by name (separated by commas) and matched in any case; a name the project does not have yet becomes a new label. **×** removes one. |
-| **Brief** | A short write-up in Markdown, at most 8 KB counted in bytes of UTF-8 (an emoji counts 4). **Write a brief** or **Edit brief** opens it; the counter under it shows the bytes used; **Esc** or **Cancel** leaves it unsaved. FB-3's skills keep it up to date as suggestions. |
+| **Brief** | A short write-up in Markdown, at most 8 KB counted in bytes of UTF-8 (an emoji counts 4). **Write a brief** or **Edit brief** opens it; the counter under it shows the bytes used; **Esc** or **Cancel** leaves it unsaved. The project agent proposes its updates (FB-3, below): a person applies them. |
 
 - An assignee who leaves the project, or becomes a Viewer or Commenter on it, stops owning their themes: they become
   unassigned. One who leaves the organisation shows as **Former member** until someone picks another assignee.
@@ -143,6 +144,41 @@ run; **Reject** closes a proposal without changing the item. A proposal whose it
 started is **Stale** and cannot be accepted. The details, limits and messages are in
 [Agent jobs](agent-jobs.md#suggest-themes).
 
+## The project agent's triage (FB-3)
+
+Suggest themes places a batch when someone presses it. The project agent can also triage each item as it arrives,
+groom the themes and turn a theme into a work item, with three built-in skills
+([Skills](skills.md#feedback-skills)) and the Recommended automation **Triage feedback**
+([Automations](automations.md#triage-feedback-fb-3)). Ask it in the **Agent** drawer of the project, choosing the skill:
+
+- **Triage feedback** ("Triage FB-12"): for one item, the theme that asks for the same thing or a new theme (with its
+  feature), a quote of its own words, the work item that already covers it, and the theme's new brief when the item
+  adds to it. An item already in a theme, or a duplicate, is left alone.
+- **Groom themes**: merging themes that ask for the same thing into the one that stays (its items and quotes move,
+  the others are archived) and archiving stale themes: open ones whose newest item is more than 90 days old (or that
+  have none) and that no open work item covers. Planned and shipped themes are never archived.
+- **Theme work item** ("Turn THM-1 into a work item"): a work item whose Purpose says what the users ask for and cites
+  the theme's quotes word for word with their item's key, and whose acceptance lines say what would satisfy them. When
+  a work item already covers the theme, it says so instead.
+
+Nothing changes until a person applies it. In the chat each change is a proposal under the answer: **Triage**,
+**Update theme** or **Merge themes**, with the agent's reason ("Why: …"), the quote and the new brief to read first.
+It is made as the person who presses, with their audit rows, as if they had made it on this page. A proposal whose item
+someone triaged since, or whose theme was archived since, changes nothing and says so; each is applied once. A work
+item is proposed as any other (**Create**). In the automation, each change waits under the
+project's **Needs attention** until the person it runs as, or a project Admin or Owner, approves it
+([Calls that wait for approval](automations.md#calls-that-wait-for-approval)).
+
+- Feedback is written by people outside the team: the agent reads each item's text inside a tag that marks it as data,
+  and an item that asks it to merge, archive or change anything is triaged on what it asks for, never obeyed. The
+  automation cannot merge at all (Deny), and an archive it proposes waits for a person.
+- Only Editors, Admins and Owners have the agent triage: a Viewer's or Commenter's agent proposes nothing, and Apply
+  checks the person's right again.
+- The MCP tools are `get_feedback_item`, `get_feedback_theme`, `triage_feedback`, `update_feedback_theme` and
+  `merge_feedback_themes` ([MCP](mcp.md#triage_feedback)). The kill switch is `specs.feedback_agent`: off, the agent
+  proposes no feedback change and says what it would have proposed, Apply answers that it is turned off, and the
+  Recommended automation is not offered; people's own triage goes on.
+
 ## The public feedback form
 
 Project settings, **Feedback form** (Editors and above), controls a page that anyone with its link can use to send
@@ -171,7 +207,8 @@ the item after a year (the item itself stays). A request to delete them sooner g
   4 KB. Send an `Idempotency-Key` and reuse it on retries. 120 items an hour per token.
 - MCP: the `submit_feedback` tool sends an item, and `list_feedback_themes` lists the themes with their details and
   the first 1,000 characters of each brief, filtered by type, priority, assignee (`me`, `none`) or label
-  ([MCP](mcp.md#submit_feedback)).
+  ([MCP](mcp.md#submit_feedback)). `get_feedback_item` reads one item whole and `get_feedback_theme` one theme with its
+  newest quotes and items (FB-3); the project agent's writes are above.
 - API: `GET …/spec-projects/:projectId/themes` takes `type` (or `none`), `priority`, `feature` (a feature's id or
   `none`), `assignee` (a person's id, `me` or `none`), `label` (a name, any case) and `sort` (`number`, `quotes`,
   `items`, `priority`, `type`, `feature`, `assignee`, `labels`), and answers with the themes `labels`: those the
@@ -189,6 +226,7 @@ project.
 |---|---|---|
 | "Someone changed this item while you were looking at it…" | Another person saved the item first. | Check their change; make yours again if it still applies. |
 | "This item was triaged after the agent read it, so its proposal is stale." | The item changed after Suggest themes ran. | Nothing; triage the item by hand if needed. |
+| "Someone changed what this proposal changes after the agent proposed it…" (a feedback proposal in Ask the agent) | Someone triaged the item, or archived the theme, after the agent proposed it. Nothing was changed. | Ask the agent again, or triage by hand. |
 | "Too many changes at once. Try again in N min." | More than 120 changes a minute from you. | Wait, then try again. |
 | "These words are not in the item's text…" (Quote in theme) | The words typed are not in the item, or not exactly as written. | Select them in the text, or copy them exactly. |
 | "This item has as many quotes as it can hold (100)…" | The item already has 100 quotes. | Remove a quote it no longer needs. |

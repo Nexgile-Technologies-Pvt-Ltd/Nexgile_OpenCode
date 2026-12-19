@@ -97,10 +97,11 @@ export interface AgentChatTurnsDeps {
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   /**
    * OPS-16's `specs.mcp` (the tools), `specs.knowledge` (SAG-02's tools in the prompt), AGT-2's `specs.agent_writes`
-   * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card), and
-   * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases).
+   * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card),
+   * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
+   * (the feedback writes in the prompt).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -315,6 +316,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const itemChanges = writes && deps.toolFlag('specs.agent_work_item_changes', { orgId: turn.orgId, userId: turn.userId })
   // UX-1: wireframes while their kill switch is on (the tool is not listed otherwise)
   const wireframes = writes && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
+  // FB-3: the feedback writes while their kill switch is on
+  const feedbackAvailable = writes && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
   const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
   return env.db.withOrg(
@@ -451,7 +454,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
-        base: { ...base, webSearch },
+        base: { ...base, webSearch, feedbackAvailable },
         writes,
         writeLimits,
         questions,

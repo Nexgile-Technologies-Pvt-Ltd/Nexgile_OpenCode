@@ -33,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start', 'greenfield-wireframes'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start', 'greenfield-wireframes'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -303,6 +303,41 @@ describe('the fixture projects', () => {
     ]) {
       comments(broken)
       expect(() => loadSkillFixture('p', { dir })).toThrow('comment 1 needs document')
+    }
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('FB-3: a broken feedback inbox is refused: keys out of order, an unknown theme or feature, a quote not found once in its item', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    mkdirSync(join(dir, 'p', 'feedback'), { recursive: true })
+    mkdirSync(join(dir, 'p', 'features'), { recursive: true })
+    writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
+    writeFileSync(join(dir, 'p', 'features', 'checkout.md'), '# Checkout\n\nPaying.\n')
+    const theme = { key: 'THM-1', title: 'Slow', description: null, status: 'open', type: 'bug', priority: 'high', feature: 'checkout', brief: null }
+    const item = { key: 'FB-1', createdAt: '2026-12-01T00:00:00Z', theme: 'THM-1', title: 'Slow', body: 'It is slow. Very slow.', quote: 'It is slow.' }
+    const inbox = (themes: unknown[], items: unknown[]) => writeFileSync(join(dir, 'p', 'feedback', 'feedback.json'), JSON.stringify({ themes, items }))
+    inbox([theme], [item, { ...item, key: 'FB-2', theme: null, quote: null }])
+    const loaded = loadSkillFixture('p', { dir })
+    expect(loaded.themes.map((t) => [t.key, t.number, t.feature])).toEqual([['THM-1', 1, 'checkout']])
+    expect(loaded.feedback.map((f) => [f.key, f.status, f.theme])).toEqual([
+      ['FB-1', 'triaged', 'THM-1'],
+      ['FB-2', 'new', null],
+    ])
+    for (const broken of [{ ...theme, key: 'THM-2' }, { ...theme, feature: 'search' }, { ...theme, status: 'closed' }, { ...theme, type: 'idea' }, { ...theme, priority: 'p1' }]) {
+      inbox([broken], [])
+      expect(() => loadSkillFixture('p', { dir })).toThrow('p/feedback/feedback.json: theme 1 needs key THM-1')
+    }
+    for (const broken of [
+      { ...item, key: 'FB-9' },
+      { ...item, theme: 'THM-7' },
+      { ...item, createdAt: 'yesterday' },
+      // a quote not in the body, found twice, or on an item in no theme
+      { ...item, quote: 'Fast.' },
+      { ...item, quote: 'slow' },
+      { ...item, theme: null },
+    ]) {
+      inbox([theme], [broken])
+      expect(() => loadSkillFixture('p', { dir })).toThrow('p/feedback/feedback.json: item 1 needs key FB-1')
     }
     rmSync(dir, { recursive: true, force: true })
   })

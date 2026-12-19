@@ -137,6 +137,8 @@ describe('create', () => {
       'duplicate-check',
       'extract-work-items',
       'get-started',
+      // FB-3's feedback skills
+      'groom-themes',
       'house-style',
       'import-from-jira',
       'link-design-to-code',
@@ -157,7 +159,9 @@ describe('create', () => {
       'review-design',
       'review-requirements',
       'run-tests',
+      'theme-work-item',
       'triage',
+      'triage-feedback',
       'what-is-left-to-build',
       // UX-1's wireframe skill
       'wireframe-requirement',

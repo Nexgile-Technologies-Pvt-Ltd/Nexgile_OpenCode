@@ -107,9 +107,10 @@ import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
-import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
 import { SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
@@ -386,7 +387,7 @@ export const AgentChatItemChange = z.strictObject({
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>
 
 /** Every kind of proposal. */
-export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes'] as const
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback'] as const
 export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
 
 /** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
@@ -424,6 +425,10 @@ export const AgentChatApplied = z.strictObject({
   changed: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.itemChangesPerProposal).optional(),
   /** TST-2: Create drafts: the Draft test cases made, by id and number (`TC-<number>`), in the proposal's order. */
   testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
+  /** FB-3: the feedback theme a `feedback` proposal made or changed (a triage's theme, a merge's `into`), for its link. */
+  theme: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
+  /** FB-3: a merge: how many feedback items and quotes moved. */
+  moved: z.strictObject({ items: z.number().int().min(0), quotes: z.number().int().min(0) }).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
   created: z
     .strictObject({
@@ -440,6 +445,51 @@ export const AgentChatApplied = z.strictObject({
 export type AgentChatApplied = z.infer<typeof AgentChatApplied>
 
 const ProposalId = z.string().regex(/^p[0-9]{1,2}$/)
+
+/** FB-3: a feedback item or theme a `feedback` proposal names, as it was when the agent proposed. */
+const FeedbackRefOfProposal = z.strictObject({ id: Id, number: z.number().int().min(1), title: z.string().max(FEEDBACK_LIMITS.titleChars * 4) })
+/** FB-3: a feature document a theme concerns (FB-2), as it was when proposed. */
+const FeedbackFeatureOfProposal = z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(200) })
+
+/**
+ * FB-3: what a `feedback` proposal changes, by the tool the agent called (the same change an automation's call makes once
+ * a person approved it): one item triaged (into a theme or a new one, with a quote of its words and a work item that
+ * covers it), one theme's fields, or themes merged into one.
+ */
+export const AgentChatFeedbackChange = z.discriminatedUnion('tool', [
+  z.strictObject({
+    tool: z.literal('triage_feedback'),
+    /** The item, with its status and theme when proposed: applying once someone triaged it otherwise answers 409 `stale`. */
+    item: FeedbackRefOfProposal.extend({ status: z.enum(FEEDBACK_STATUSES), themeId: Id.nullable() }),
+    theme: FeedbackRefOfProposal.nullable(),
+    /** A theme to make, with the feature document it concerns (null: none). */
+    newTheme: z
+      .strictObject({
+        title: z.string().min(1).max(FEEDBACK_LIMITS.themeTitleChars * 4),
+        description: z.string().max(FEEDBACK_LIMITS.themeDescriptionChars * 4).nullable(),
+        feature: FeedbackFeatureOfProposal.nullable(),
+      })
+      .nullable(),
+    /** The words quoted, with their place in the item's text (UTF-16 code units, as FB-1 keeps them). */
+    quote: z.strictObject({ text: z.string().min(1).max(FEEDBACK_QUOTE_LIMITS.textChars * 4), start: z.number().int().min(0), end: z.number().int().min(1) }).nullable(),
+    coveredBy: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4) }).nullable(),
+  }),
+  z.strictObject({
+    tool: z.literal('update_feedback_theme'),
+    theme: FeedbackRefOfProposal,
+    brief: z.string().max(FEEDBACK_LIMITS.themeBriefBytes).nullable().optional(),
+    feature: FeedbackFeatureOfProposal.nullable().optional(),
+    type: z.enum(THEME_TYPES).nullable().optional(),
+    priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+    status: z.enum(THEME_STATUSES).optional(),
+  }),
+  z.strictObject({
+    tool: z.literal('merge_feedback_themes'),
+    into: FeedbackRefOfProposal,
+    themes: z.array(FeedbackRefOfProposal).min(1).max(10),
+  }),
+])
+export type AgentChatFeedbackChange = z.infer<typeof AgentChatFeedbackChange>
 
 export const AgentChatProposal = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -561,6 +611,19 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     kind: z.literal('work_item_changes'),
     summary: z.string().max(300),
     changes: z.array(AgentChatItemChange).min(1).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * FB-3: a change to the project's feedback (Triage feedback, Groom themes): **Apply** makes it as the person, who
+     * needs the right to triage feedback.
+     */
+    kind: z.literal('feedback'),
+    summary: z.string().max(300),
+    change: AgentChatFeedbackChange,
+    /** Why the agent proposes it (its words), or null. */
+    reason: z.string().max(4000).nullable(),
     applied: AgentChatApplied.nullable(),
   }),
 ])

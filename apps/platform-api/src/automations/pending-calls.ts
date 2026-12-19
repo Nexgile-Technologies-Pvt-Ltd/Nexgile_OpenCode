@@ -69,10 +69,13 @@ const CALL_COLUMNS = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", run_id as "runId", chat_id as "chatId", message_id as "messageId", tool, arguments, reason, status, result,
     note, decided_by as "decidedBy", created_at as "createdAt", expires_at as "expiresAt", decided_at as "decidedAt"`
 
-/** The agent's reason for a call: its `note` (suggest_spec_change, update_work_item_status), cut to 4,000 characters. */
+/**
+ * The agent's reason for a call: its `note` (suggest_spec_change, update_work_item_status) or, for FB-3's feedback
+ * writes, its `reason`, cut to 4,000 characters.
+ */
 export function reasonOf(args: Record<string, unknown>): string | null {
-  const note = args.note
-  return typeof note === 'string' && note.trim() ? [...note].slice(0, 4000).join('') : null
+  const said = [args.note, args.reason].find((v): v is string => typeof v === 'string' && v.trim() !== '')
+  return said ? [...said].slice(0, 4000).join('') : null
 }
 
 /** A call's arguments without the agent's own `requestId` (the call runs with the pending call's, once). */

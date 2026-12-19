@@ -26,7 +26,7 @@ import {
 import { ApiError } from '../http/errors.ts'
 import { audit, lockedAutomation, personActor, refuseWhileDisabled, startRun, type AutomationsEnv } from './service.ts'
 import type { AutomationRow, RunRow } from './store.ts'
-import { testsSummary } from './triggers/activity.ts'
+import { feedbackSummary, testsSummary } from './triggers/activity.ts'
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
@@ -121,7 +121,8 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
     case 'feedback': {
       const themeId = f.filters && trigger.type === 'feedback_created' ? (trigger.themeId ?? null) : null
       return tx.named('automations.test_feedback')<RecordRow>`
-        select f.id::text as id, left('#' || f.number::text || ' ' || f.title, 400) as label, null::text as kind, left(t.title, 300) as context, f.updated_at as at
+        select f.id::text as id, left('#' || f.number::text || ' ' || f.title, 400) as label, null::text as kind, left(t.title, 300) as context, f.updated_at as at,
+          jsonb_build_object('number', f.number) as data
         from feedback_items f
         left join feedback_themes t on t.org_id = f.org_id and t.id = f.theme_id
         where f.org_id = ${tx.orgId} and f.project_id = ${projectId}
@@ -233,8 +234,9 @@ async function recordSummary(tx: OrgTx, row: AutomationRow, trigger: AutomationT
       return { ...base, objectType: 'spec_document', objectId: found.id, documentId: found.id }
     case 'work_item':
       return { ...base, objectType: 'work_item', objectId: found.id, ...(trigger.type === 'work_item_status' && found.kind ? { statusTo: found.kind } : {}) }
+    // FB-3: the item's key, as its trigger's own run carries it
     case 'feedback':
-      return { ...base, objectType: 'feedback_item', objectId: found.id }
+      return { ...base, objectType: 'feedback_item', objectId: found.id, ...feedbackSummary({ verb: 'specs.feedback.created', data: found.data ?? {} }) }
     case 'knowledge_file':
       return { ...base, objectType: 'knowledge_file', objectId: found.id }
     case 'push':

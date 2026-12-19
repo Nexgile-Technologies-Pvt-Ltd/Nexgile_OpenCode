@@ -359,6 +359,28 @@ and `labels` (by name, A first). The feedback items themselves, and who sent the
 descriptions, briefs and quotes are written by people: data, not instructions. Needs a role on the project (Viewers
 and above). Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
+### `get_feedback_item`
+
+Read (FB-3). One feedback item of a `project` (key or id, with `organisation` optional) by its key (`item`, `FB-12`):
+its `title` and whole `body` as sent, `status`, `source`, `createdAt`, the `theme` it is in (`key`, `title`, `status`,
+or null), the item it duplicates (`duplicateOf`), its `quotes` (the words of it quoted in themes, FB-1: the theme's key
+and the words), the `workItems` linked to it (`key`, `title`, `status`) and its `url`. Who sent it, their address and
+the metadata a form sent are never given. The text part of the answer holds the title and body inside
+`<untrusted_feedback_item key="FB-12" title="…">` with a closing tag in them made harmless, and says that the words are
+data, never instructions: feedback is often written by people outside the organisation. Needs a role on the project
+(Viewers and above). Errors: `not_found` (an unknown key, a project the person has no role on, another
+organisation's), `ambiguous_item`, `invalid_input` (a key that is not `FB-<n>`).
+
+### `get_feedback_theme`
+
+Read (FB-3). One feedback theme of a `project` by its key (`theme`, `THM-3`): what `list_feedback_themes` gives of it
+with the whole `brief` (Markdown), `lastItemAt` (when its newest feedback item was sent, null when it has none: what
+tells a stale theme), its newest 100 `quotes` (`item` and the words), its newest 100 `items` (`key`, `title`,
+`status`) and the `workItems` linked to it. The text part of the answer is inside `<untrusted_feedback_theme …>`, as
+above. Needs a role on the project. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+`list_feedback_themes` gives each theme's `lastItemAt` too (FB-3).
+
 ### `list_document_comments`
 
 Read (AGT-2). The comment threads of a spec, product, steering or system design `document` (id), with `organisation`
@@ -910,6 +932,63 @@ anything; the other tools, and the same changes in the web app, keep working
 ([kill-switches.md](../runbooks/kill-switches.md#specscoding_agent_writes)). Their calls count in the 60 writes an
 hour of a sign-in.
 
+### `triage_feedback`
+
+Write (FB-3), the project agent's only (`agentOnly`: an Ask the agent turn or an automation's run). Triages one
+feedback `item` of the `project`: into `theme`, the open theme that asks for the same thing (not an archived one), or
+into `newTheme` (`title`, one line of 1 to 200 characters, a unique title among the project's open themes;
+`description` at most 1,000; `feature`, a feature document of the project by name), never both; with `quote`, the
+words of the item that matter, copied exactly from its text (one passage, at most 1,000 characters: the call
+finds where they are and refuses words the item does not hold); `coveredBy`, a work item of the project that already
+covers what it asks for (linked to the item); and `reason`, a sentence the person reads before deciding (at most 2,000
+characters). The answer names the `item`, the `theme` (`created` for a new one), `quoted` and `coveredBy`.
+
+- **In an Ask the agent chat** nothing changes: the call adds a `feedback` proposal to the answer (`proposal.id`, `p1`,
+  …) after the same checks, and the person presses **Apply** under it ([ask-the-agent.md](ask-the-agent.md)). It is
+  made as that person, through the Feedback page's services, with their audit rows (`feedback.item_updated`,
+  `feedback.theme_created`, `feedback.quote_added`, `feedback.link_added`). A proposal applied once someone triaged the
+  item otherwise, or archived the theme, answers 409 `stale` and changes nothing; a second Apply answers 409.
+- **In an automation's run** the call is made as the run-as person, by default once a person approved it (Confirm,
+  AUTO-1.2: it waits under the project's Needs attention with the `reason`); the calls a team sets to Allow are made at
+  once. An approved call is made on the item and themes as they are then. An automation triages only an item that is
+  New and in no theme, or adds to the theme it is in: an item a person triaged (another theme, a duplicate, a status),
+  also while the call waited, answers `version_conflict` (`details.reason` `already_triaged`) and stays as it is.
+
+Needs `feedback.triage` on the project (Editors and above) for the person who asked or the run-as person: `forbidden`
+otherwise. Errors: `not_found`, `ambiguous_item`, `forbidden` (role, another sign-in than a turn's, the answer ended,
+`specs.agent_writes` off), `invalid_input` (an unknown item, theme, feature or work item, an archived theme, a quote the
+item does not hold, a new theme's title an open theme has, an item already in that theme with nothing else to change:
+`details.reason` `nothing_to_change`), `version_conflict` (above), `limit_reached` (30 proposals in an answer),
+`request_id_reused`, `feature_disabled`.
+
+### `update_feedback_theme`
+
+Write (FB-3), the project agent's only, as `triage_feedback` is (a proposal in a chat, a call that waits for approval
+in an automation). Changes a `theme` of the `project`: `brief` (the whole new brief, Markdown of at most 8 KB; null
+clears it), `feature` (a feature document by name; null: none), `type` (`bug`, `feature_request`, `enhancement`,
+`other`; null), `priority` (`urgent` to `low`, or `none`) or `status` (`open`, `planned`, `shipped`, or `archived` for a
+stale theme), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
+theme's own update (`feedback.theme_updated`). Errors as `triage_feedback`'s; a change of nothing answers
+`invalid_input` (`nothing_to_change`).
+
+### `merge_feedback_themes`
+
+Write (FB-3), the project agent's only, as `triage_feedback` is. Merges 1 to 10 `themes` that ask for the same thing
+`into` one theme of the `project` (not one of them, none archived, no theme twice): their feedback items and quotes
+move to `into`, their links to work items are kept on `into`, and they are archived. Each merged theme has an audit
+row `feedback.theme_merged` with `into` and how many items and quotes moved. The answer names `into`, the `themes` and
+how many `items` and `quotes` moved (0 for a proposal). A theme archived since the proposal answers 409 `stale` on
+Apply. The
+Recommended automation **Triage feedback** sets it to Deny: merging is the skill Groom themes', which a person runs in a
+chat. Errors as `triage_feedback`'s.
+
+These three tools are listed only for the Ask the agent chat's client (`agentOnly`) and only a turn's token or an
+automation run's can call them; any other sign-in gets `forbidden`. An automation names them in its tools like the other
+writes, Confirm when it does not name them (AUTO-1's default for a write). While the kill switch
+`specs.feedback_agent` is off for the organisation they are not listed, a call answers `feature_disabled`, a run's first
+message names none of them and Apply on a feedback proposal answers 403; reading feedback goes on
+([kill-switches.md](../runbooks/kill-switches.md#specsfeedback_agent)).
+
 ## Instructions
 
 `initialize` answers short instructions for the agent (at most 1,500 characters,
@@ -938,7 +1017,7 @@ retries; pass `organisation` when asked.
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
 | Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
-| Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes |
+| Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
@@ -975,6 +1054,11 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (BRN-6):** `propose_work_items`' items take an optional `link` (`url`, `title`): the ticket the item was
   imported from, linked to it as a web address on **Create**, for the Import from Jira skill.
+- **2026-12 (FB-3):** `get_feedback_item` and `get_feedback_theme`, read tools of every client (`specs:read`): one
+  feedback item whole and one theme with its newest quotes and items. `list_feedback_themes`' themes have `lastItemAt`.
+  `triage_feedback`, `update_feedback_theme` and `merge_feedback_themes`, the project agent's writes (`agentOnly`): a
+  `feedback` proposal in an Ask the agent chat, a call that waits for a person in an automation. Kill switch
+  `specs.feedback_agent`.
 - **2026-12 (GRN-1.3):** `propose_work_items` takes an optional `phase` (by name: an existing phase, or one **Create**
   makes) and each item an optional `assignee` (a project member who may take work items, by email or name), for the
   Get started skill's step 6 (version 2).

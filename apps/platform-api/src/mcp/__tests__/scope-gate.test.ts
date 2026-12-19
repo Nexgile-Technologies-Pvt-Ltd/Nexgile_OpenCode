@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'set_workflow_state', 'file_bug']
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'set_workflow_state', 'file_bug', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
@@ -45,7 +45,7 @@ describe('writeToolsCalled', () => {
 
   test('every write tool of SPECS_MCP_TOOLS is gated', () => {
     // a proposal tool is the chat's alone (AGT-2.2): another client is never challenged for it, the tool answers forbidden
-    // nor for GRN-1.1's set_workflow_state and TST-5's file_bug, the chat's own client's alone (agent-only)
+    // nor for GRN-1.1's set_workflow_state, TST-5's file_bug and FB-3's feedback writes, the chat's own client's alone (agent-only)
     for (const name of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(name), 'c')).toEqual(SPECS_MCP_CHAT_ONLY_TOOLS.includes(name) || SPECS_MCP_AGENT_ONLY_TOOLS.includes(name) ? [] : [name])
     expect(SPECS_MCP_WRITE_TOOLS).toEqual([
       'update_work_item_status',
@@ -71,6 +71,10 @@ describe('writeToolsCalled', () => {
       'create_knowledge_note',
       'suggest_knowledge_change',
       'create_feedback_theme',
+      // FB-3: the project agent's feedback triage (agent-only)
+      'triage_feedback',
+      'update_feedback_theme',
+      'merge_feedback_themes',
     ])
   })
 })

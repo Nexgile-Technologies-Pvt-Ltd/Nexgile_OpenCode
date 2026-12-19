@@ -1174,6 +1174,18 @@ An item triaged meanwhile, or a theme gone, makes the proposal `stale` (409 `sta
 Audit: `feedback.proposals_accepted` (`{ project_id, jobId, count }`, once per call) and `feedback.proposal_rejected`,
 besides the theme's and the item's own rows. Route rules: decisions 120 and accept-all 30 a minute per person.
 
+**The project agent's feedback writes (FB-3, `src/mcp/tools/feedback-writes.ts`, `get-feedback-item.ts`,
+`get-feedback-theme.ts`, `src/feedback/agent-changes.ts`)**: no new route. The MCP reads `get_feedback_item` and
+`get_feedback_theme` (`feedback.read`, every client) and the agent-only writes `triage_feedback`,
+`update_feedback_theme` and `merge_feedback_themes` (`feedback.triage`): a chat turn's call adds a `feedback` proposal
+to the answer (Apply above); an automation run's call is held by AUTO-1.2's pending calls (Confirm by default,
+`automations/agent-prompt.ts` `AGENT_FEEDBACK_WRITE_TOOLS`; `beforeHold` checks it first) and, approved, made as the
+run-as person with `stale: false` on the item as it is then; an automation never moves an item a person triaged
+(`version_conflict`, `already_triaged`). `specs.feedback.created`'s activity data carries the item's `number`, so its
+run's trigger summary names `feedback` (`FB-n`). Kill switch `specs.feedback_agent` (registry; tools unlisted and
+`feature_disabled`, Apply 403, the run's first message without the writes, the Recommended entry `triage-feedback`
+hidden). No migration.
+
 **Quotes (FB-1, `src/feedback/routes.ts`, `service.ts` `addQuote` and `removeQuote`, `store.ts`)**: words of a feedback
 item quoted in a theme, one `feedback_quotes` row each (the exact text, 1 to 1,000 characters, and its `start` and
 `end` in the item's body in UTF-16 code units).
@@ -1255,7 +1267,7 @@ the same as a chat that is not there, to project members, admins and other organ
 | `PATCH /agent-chats/:chatId` `{ title?, pinned?, archived?, model? }` | `specs.agentChats.update` (`{ chat }`) | AGT-5; 60 a minute; a title of 1 to 200 characters (400); 10 pinned a person and project (422 `limit_reached`, `details.limit` `pinned_chats`); not `pinned` and `archived` both true; AGT-7's `model` (below); a body of 4 KiB |
 | `POST /agent-chats/:chatId/read` | `specs.agentChats.read` (204) | AGT-5; 120 a minute; the chat's finished answers are read |
 | `GET /agent-chats/:chatId/export.md?timeZone=` | `specs.agentChats.export` (`text/markdown`, an attachment `<title>.md`) | AGT-5; 10 a minute; every message in order, citations as links, times in `timeZone` (an IANA name; UTC otherwise) |
-| `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403); `tests.write` for test cases |
+| `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403); `tests.write` for test cases; `feedback.triage` for a feedback change (FB-3) |
 | `GET /agent-chats/:chatId/changes` | `specs.agentChats.changes` (`{ chatId, documents, truncated, canDecide }`) | EDT-1; at most 200 documents, the first changed first |
 | `POST /agent-chats/:chatId/changes/decide` `{ decision, documentIds? }` | `specs.agentChats.decideChanges` (`{ decision, documents }`) | EDT-1; 30 a minute; per document the person's own `specs.suggestion.decide` |
 | `POST /agent-chats/:chatId/attachments` `{ name, contentType, sizeBytes, sha256 }` | `specs.agentChats.createAttachment` (201 `{ attachment, upload, objectId }`, `Idempotency-Key`) | AGT-4.2; 120 an hour; 25 MB, the knowledge types and images (413, 415); 20 not yet sent (422 `limit_reached`) |
@@ -1494,6 +1506,14 @@ the same as a chat that is not there, to project members, admins and other organ
   in the mark's transaction. A merge (`duplicateOf`) adds `mergedIntoNote` and `mergedFromNote` to the two discussions
   as the person, outside the comment rate limit; a discussion at its 200 comments skips its note. The answer's
   `applied.changed` lists each item's id and key.
+  FB-3's `feedback` (`src/feedback/agent-changes.ts` `applyFeedbackChange`, with `stale: true`): the change the tool
+  `triage_feedback`, `update_feedback_theme` or `merge_feedback_themes` resolved (ids, never text the item does not
+  hold), made as the person through SAG-05's and FB-1's services (`triageItem`, `createTheme`, `addQuote`,
+  `updateTheme`, the links) with their audit rows, and a merge through `mergeThemes` (`moveThemeContents`: items, quotes
+  and links move to `into`; each merged theme archived, one `feedback.theme_merged` row each). Needs `feedback.triage`
+  (403 `forbidden`) and `specs.feedback_agent` on (403 `feature_disabled`); an item whose status or theme changed since,
+  a theme archived since, answers 409 `stale` and changes nothing. `applied.theme` (`id`, `number`) and, for a merge,
+  `applied.moved` (`items`, `quotes`).
 - **The writes of a turn** (AGT-2.3, `mcp/agent-turn.ts` `withTurnWrite`, `specs/agent-chat/limits.ts`): the
   message's `turn_writes` (migration 0101, `{suggestions, comments, documents: {id: n}}`) is reserved under its row
   lock before each `suggest_spec_change`, `comment_on_document` and `add_comment` of the turn and given back when the

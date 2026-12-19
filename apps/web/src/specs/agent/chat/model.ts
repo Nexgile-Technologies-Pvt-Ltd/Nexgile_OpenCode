@@ -120,6 +120,8 @@ export function applyProblem(error: unknown): AgentProblem {
   // the change's own switch (agent drafting for suggestions, knowledge files for a note), not the chat's
   if (code === 'feature_disabled') return { key: 'specs.agent.chat.errors.applyDisabled' }
   if (code === 'name_taken') return { key: 'specs.agent.chat.errors.nameTaken' }
+  // FB-3: a feedback proposal whose item someone triaged, or whose theme someone archived, since the agent proposed it
+  if (code === 'stale') return { key: 'specs.agent.chat.errors.applyStale' }
   if (code === 'forbidden' || status === 403) return { key: 'specs.agent.chat.errors.applyForbidden' }
   if (code === 'not_found' || status === 404) return { key: 'specs.agent.chat.errors.applyGone' }
   if (code === 'validation_failed' || code === 'dependency_cycle' || code === 'conflict' || code === 'invalid_test_case') return { key: 'specs.agent.chat.errors.applyInvalid' }

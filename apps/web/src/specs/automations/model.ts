@@ -145,6 +145,8 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   read_skill: 'specs.automations.tool.readSkill',
   read_shared_chats: 'specs.automations.tool.readSharedChats',
   list_feedback_themes: 'specs.automations.tool.listFeedbackThemes',
+  get_feedback_item: 'specs.automations.tool.getFeedbackItem',
+  get_feedback_theme: 'specs.automations.tool.getFeedbackTheme',
   list_document_comments: 'specs.automations.tool.listDocumentComments',
   list_test_cases: 'specs.automations.tool.listTestCases',
   get_test_case: 'specs.automations.tool.getTestCase',
@@ -155,6 +157,9 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   suggest_spec_change: 'specs.automations.tool.suggestSpecChange',
   comment_on_document: 'specs.automations.tool.commentOnDocument',
   add_comment: 'specs.automations.tool.addComment',
+  triage_feedback: 'specs.automations.tool.triageFeedback',
+  update_feedback_theme: 'specs.automations.tool.updateFeedbackTheme',
+  merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
 }
 
 /** A tool in words ("Comment on documents"); a tool the app does not know by its name. */

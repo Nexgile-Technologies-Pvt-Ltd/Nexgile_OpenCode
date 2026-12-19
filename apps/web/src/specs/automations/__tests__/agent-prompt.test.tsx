@@ -180,9 +180,11 @@ function message(overrides: Partial<AgentChatMessage> = {}): AgentChatMessage {
 describe('the tools of an agent prompt', () => {
   test("they are the project agent's reads then its writes; reads Allow and writes Confirm by default", () => {
     expect(AGENT_TOOLS).toEqual([...AGENT_PROMPT_READ_TOOL_NAMES, ...AGENT_PROMPT_WRITE_TOOL_NAMES])
-    // the reads grow with the project agent (platform-api's agent-prompt test keeps the lists equal); the writes are three
+    // the reads grow with the project agent (platform-api's agent-prompt test keeps the lists equal); the writes are
+    // three, and FB-3's three feedback writes
     expect(AGENT_PROMPT_READ_TOOL_NAMES.length).toBeGreaterThanOrEqual(18)
-    expect(AGENT_PROMPT_WRITE_TOOL_NAMES).toEqual(['suggest_spec_change', 'comment_on_document', 'add_comment'])
+    expect(AGENT_PROMPT_WRITE_TOOL_NAMES).toEqual(['suggest_spec_change', 'comment_on_document', 'add_comment', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(defaultToolPolicy('triage_feedback')).toBe('confirm')
     expect(defaultToolPolicy('read_spec_document')).toBe('allow')
     expect(defaultToolPolicy('comment_on_document')).toBe('confirm')
     expect(toolsDraftOf(null)).toEqual(Object.fromEntries(AGENT_TOOLS.map((t) => [t, AGENT_PROMPT_WRITE_TOOL_NAMES.includes(t as never) ? 'confirm' : 'allow'])))
@@ -321,7 +323,9 @@ describe('the editor of an agent prompt', () => {
       expect([tool, row.test(html)]).toEqual([tool, true])
     }
     expect(html.match(/checked=""[^>]*value="allow"/g)?.length).toBe(AGENT_PROMPT_READ_TOOL_NAMES.length)
-    expect(html.match(/checked=""[^>]*value="confirm"/g)?.length).toBe(3)
+    // FB-3: the three feedback writes wait for a person by default too, as every write does
+    expect(html.match(/checked=""[^>]*value="confirm"/g)?.length).toBe(AGENT_PROMPT_WRITE_TOOL_NAMES.length)
+    expect(AGENT_PROMPT_WRITE_TOOL_NAMES.length).toBe(6)
   })
 
   test('the skill: none, the project skills by title and name, and one the project no longer has stays chosen and says so', () => {
@@ -506,7 +510,7 @@ describe('the run page of an agent prompt', () => {
     const lines = permissionLines(PERMISSIONS, tr, () => null).slice(-3)
     expect(lines.map((l) => [en(l.key), l.value])).toEqual([
       ["The project's agent", 'Yes'],
-      ['Tools that wait for a person', 'Suggest changes to documents'],
+      ['Tools that wait for a person', 'Suggest changes to documents, Triage feedback items, Change feedback themes, Merge feedback themes'],
       ['Tools it may not use', 'Search the knowledge base, Comment on work items'],
     ])
     const allAllowed = permissionLines({ ...PERMISSIONS, agentTools: Object.fromEntries(AGENT_TOOLS.map((t) => [t, 'allow'])) }, tr, () => null).slice(-2)

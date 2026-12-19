@@ -7,12 +7,12 @@
  * descriptions and quotes are people's text: the tool's description tells the client to treat them as data. Items
  * themselves (and who sent them) are not listed. FB-2 adds each theme's type, priority, feature, assignee, labels and
  * the first 1,000 characters of its brief, the filters by type, priority, assignee (`me`, `none`) and label, and the
- * sorts by those fields.
+ * sorts by those fields. FB-3 adds when each theme's newest item came (`lastItemAt`), so Groom themes can tell a stale one.
  */
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { FEEDBACK_QUOTE_LIMITS } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { latestQuotes, listThemes, themeBriefs } from '../../feedback/store.ts'
+import { latestQuotes, listThemes, themeBriefs, themeLastItems } from '../../feedback/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
@@ -41,7 +41,11 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       list.map((t) => t.id),
       FEEDBACK_QUOTE_LIMITS.perThemeInTools,
     )
-    return list.map((t) => ({ ...t, quotes: quotes.get(t.id) ?? [], brief: briefs.get(t.id) ?? null }))
+    const last = await themeLastItems(
+      tx,
+      list.map((t) => t.id),
+    )
+    return list.map((t) => ({ ...t, quotes: quotes.get(t.id) ?? [], brief: briefs.get(t.id) ?? null, lastItemAt: last.get(t.id) ?? null }))
   })
   // the web app's theme page takes the key (`…/feedback/themes/THM-3`, apps/web/src/specs/paths.ts)
   const base = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/themes`
@@ -62,6 +66,7 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       labels: t.labels.map((l) => l.name),
       brief: t.brief?.text ?? null,
       briefTruncated: t.brief?.truncated ?? false,
+      lastItemAt: t.lastItemAt ? t.lastItemAt.toISOString() : null,
       url: `${base}/${t.key}`,
     })),
   }
@@ -74,6 +79,7 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
     ...(t.labels.length > 0 ? [`labels ${t.labels.join(', ')}`] : []),
     `${t.counts.total} item${t.counts.total === 1 ? '' : 's'}`,
     `${t.quoteCount} quote${t.quoteCount === 1 ? '' : 's'}`,
+    ...(t.lastItemAt ? [`newest item ${t.lastItemAt.slice(0, 10)}`] : []),
   ]
   const lines = result.themes.map((t) => `- **${t.key}** ${t.title} (${facts(t).join(', ')})`)
   const text = lines.length > 0 ? `Feedback themes of ${found.hit.key}:\n${lines.join('\n')}` : `${found.hit.key} has no feedback themes${input.status ? ` with status ${input.status}` : ''}.`

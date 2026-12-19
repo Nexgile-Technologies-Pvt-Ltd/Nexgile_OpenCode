@@ -10,7 +10,8 @@
  * The entries themselves come with the stories that ship their skills: **Detect code drift** (SYNC-1.2),
  * **Requirements and design in step** (SYNC-2.2), **Check design references** (SYNC-3) and **Triage feedback** (FB-3);
  * KB-5 ships **Weekly decision log** and **Release notes each Friday** (the skills Decision log and Release notes of
- * KB-4), which suggest knowledge at the end of the project's notes.
+ * KB-4), which suggest knowledge at the end of the project's notes; FB-3 ships **Triage feedback**, whose changes wait
+ * for a person (Confirm).
  * Each adds its file, `automations/recommended/<id>.ts` beside this one, and its line to `RECOMMENDED_AUTOMATIONS`. To
  * change an entry, change its file and raise its `version`: the projects that added it are offered the update; the
  * people's own trigger and restrictions stay.
@@ -21,6 +22,7 @@
 import { DETECT_CODE_DRIFT_ENTRY } from './recommended/detect-code-drift.ts';
 import { RELEASE_NOTES_EACH_FRIDAY } from './recommended/release-notes-each-friday.ts';
 import { REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY } from './recommended/requirements-and-design-in-step.ts';
+import { TRIAGE_FEEDBACK_ENTRY } from './recommended/triage-feedback.ts';
 import { WEEKLY_DECISION_LOG } from './recommended/weekly-decision-log.ts';
 
 /** A tool's setting in an `agent_prompt` automation (`AGENT_PROMPT_TOOL_POLICIES` of platform-client). */
@@ -77,6 +79,7 @@ export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [
   REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY,
   WEEKLY_DECISION_LOG,
   RELEASE_NOTES_EACH_FRIDAY,
+  TRIAGE_FEEDBACK_ENTRY,
 ];
 
 /** What is wrong with a catalogue as a whole (each entry's fields are checked against the API's schemas). Pure. */

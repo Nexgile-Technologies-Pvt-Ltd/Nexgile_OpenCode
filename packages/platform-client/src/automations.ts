@@ -336,6 +336,8 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'read_skill',
   'read_shared_chats',
   'list_feedback_themes',
+  'get_feedback_item',
+  'get_feedback_theme',
   'list_document_comments',
   'list_test_cases',
   'get_test_case',
@@ -344,7 +346,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'get_push_changes',
   'list_linked_documents',
 ] as const
-export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment'] as const
+export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 
 /** The name of a Specs MCP tool (`suggest_spec_change`). */
 export const AgentToolName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'is not a tool name')

@@ -196,14 +196,14 @@ describe('intake (A1)', () => {
     const api = await getItem(P.editor, fromApi.body.item.id)
     expect(api.body.item.submitter).toMatchObject({ kind: 'api_token', tokenId, userId: P.owner.userId })
     expect(api.body.item.metadata).toEqual({ plan: 'pro', seats: 12, beta: true })
-    // SPC-01's activity: specs.feedback.created with ids and the source, for SAG-04's trigger
+    // SPC-01's activity: specs.feedback.created with ids, the source and (FB-3) the number, for SAG-04's trigger
     const activity = (await w.t.admin`select source, actor_user_id, object_id, data from spec_activity where org_id = ${A} and verb = 'specs.feedback.created' and data->>'projectId' = ${p.id} order by id`) as Array<{
       source: string
       actor_user_id: string | null
       object_id: string
       data: Record<string, unknown>
     }>
-    expect(activity.map((a) => a.data)).toEqual(rows.map((r) => ({ itemId: r.id, projectId: p.id, source: r.source })))
+    expect(activity.map((a) => a.data)).toEqual(rows.map((r) => ({ itemId: r.id, projectId: p.id, source: r.source, number: r.number })))
     expect(activity.map((a) => [a.source, a.actor_user_id])).toEqual([
       ['system', null],
       ['api', P.owner.userId],

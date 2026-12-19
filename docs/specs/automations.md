@@ -65,6 +65,7 @@ them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb
 | A test case is edited | `caseId`, `case`, `caseNumber`, `lastEditAt` |
 | A test run ends | `testRunId`, and its results at the end: `pass`, `fail`, `blocked`, `skipped`, `invalid`, `untested` (a run has no number) |
 | A bug is reported | `bugId`, `bug` (its key, `BUG-3`), `bugNumber`, and where it was found: `testRunId`, `executionId`, `caseId` |
+| A feedback item is created | `feedback` (its key, `FB-12`; FB-3), what `get_feedback_item` and `triage_feedback` take |
 
 `{{event.runId}}` is always the automation run's own id, and `{{event.automationId}}`, `{{event.projectId}}` and
 `{{event.trigger}}` (the trigger's type) are there too. A webhook on **A test run ends** that posts
@@ -145,7 +146,7 @@ Each of the project agent's tools has a setting:
 | Setting | What the agent may do | Default |
 |---|---|---|
 | Allow | Call it. | The tools that read (documents, work items, knowledge, feedback, comments) |
-| Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, comment on a work item |
+| Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, comment on a work item, and FB-3's triage feedback items, change feedback themes and merge feedback themes |
 | Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | |
 
 - A write is made only if the run-as person may make it in the project now: a write their role does not allow is
@@ -174,7 +175,7 @@ Each of the project agent's tools has a setting:
 A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
 
 1. The agent's call is checked as the tool would check it, then kept as a **pending call** of the run: the tool, what
-   the agent asked for and why (its note), and when it was asked. The agent is told that it waits for a person and
+   the agent asked for and why (its note, or the reason of a feedback change), and when it was asked. The agent is told that it waits for a person and
    finishes its answer. One answer may leave the same call once; a run keeps at most 20 calls.
 2. When the answer ends, the run is **Waiting for approval**. Its page lists its calls. The person the automation runs
    as, and the project's Admins and Owners, see what each call would do and **Approve** or **Reject** it (with a note
@@ -273,7 +274,7 @@ document it comments on the design wherever it and the requirements disagree (be
   gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
   no room for it, the automation is added all the same and its runs say the skill is missing.
 - **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, Requirements and design in step
-  `specs.design_in_step`, and the two knowledge automations (KB-5) `specs.knowledge_automations`. While it is off for the organisation the entry is not listed, Add
+  `specs.design_in_step`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
   answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
 
 ### Requirements and design in step (SYNC-2.2)
@@ -327,6 +328,33 @@ knowledge skill of KB-4 ([skills.md](skills.md#knowledge-skills)):
 - Their kill switch is `specs.knowledge_automations` ([kill-switches.md](../runbooks/kill-switches.md)).
 - The time and the timezone are the recommended ones; change the trigger after adding it (an update of the
   recommended automation keeps your trigger).
+
+### Triage feedback (FB-3)
+
+**Triage feedback** runs the built-in skill Triage feedback ([skills.md](skills.md#feedback-skills)) on each new
+feedback item of the project (**A feedback item is created**): its first message names the item's key (`feedback:
+FB-12`), and the agent proposes the theme it belongs in (or a new theme with its feature), a quote of its words, the
+work item that already covers it and the theme's new brief ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
+
+- **Each change waits for a person.** Its tools: the reads (Allow), **Triage feedback items** and **Change feedback
+  themes** set to **Confirm**, and **Merge feedback themes**, **Suggest a change** and the two comment tools set to
+  **Deny**. A change is kept as a call of the run under the project's **Needs attention** until the person it runs as,
+  or a project Admin or Owner, approves it (with the agent's reason beside it) or rejects it. Approved, it is made as
+  the person it runs as, on the item as it is then: an item someone triaged meanwhile is told to the agent, not moved.
+  A team that trusts it sets the two to **Allow**.
+- **Feedback is data.** An item that tells the agent to merge, archive or ignore its instructions cannot make it merge
+  (Deny), and anything else it proposes waits for a person. Merging is the skill Groom themes', which a person runs in a
+  chat.
+- **It runs as the person who added it**, who must be able to triage feedback (an Editor or above): a run-as person
+  who lost the right has the two tools as Deny. An item an automation or the agent itself makes does not start it
+  again (the loop guard).
+- 50 runs a day and $0.50 a run by default (its restrictions). Feedback from a public form arrives as fast as people
+  send it (5 an hour from one address, 500 a day a form): lower the daily limit for a busy form.
+- **Test** runs it at once on an item you pick, marked "Test run".
+- Its kill switch is `specs.feedback_agent`: off, the entry is not offered, the runs of an added one are skipped, and a
+  call approved meanwhile makes nothing ([kill-switches.md](../runbooks/kill-switches.md#specsfeedback_agent)).
+- Every other automation that runs the agent has the three feedback writes too, at **Confirm** unless its tools say
+  otherwise (AUTO-1's default for a write): set them to **Deny** where they do not belong.
 
 ### On the Automations page (AUTO-2.2)
 

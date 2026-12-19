@@ -59,7 +59,7 @@ import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type 
 import { answerProblemKey, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
-import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
@@ -449,6 +449,41 @@ function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<
   )
 }
 
+/**
+ * FB-3: what a feedback proposal adds to its line: the words it quotes from the item, the new brief, and the agent's
+ * reason. People outside the team may have written the quote: it is shown as text, never as Markdown.
+ */
+function ProposedFeedbackChange({ proposal, applied }: { proposal: FeedbackProposal; applied: boolean }) {
+  const { t } = useTranslation()
+  const c = proposal.change
+  return (
+    <>
+      {c.tool === 'triage_feedback' && c.quote && (
+        <figure className="flex min-w-0 flex-col gap-0.5 text-label-sm" data-proposal-quote="">
+          <figcaption className="text-foreground/70">{t('specs.agent.chat.proposal.feedback.quote')}</figcaption>
+          <blockquote className="whitespace-pre-wrap break-words border-l-2 border-border pl-2">{c.quote.text}</blockquote>
+        </figure>
+      )}
+      {c.tool === 'update_feedback_theme' && typeof c.brief === 'string' && !applied && (
+        <details className="text-label-sm" data-proposal-brief="">
+          <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.feedback.briefText')}</summary>
+          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{c.brief}</pre>
+        </details>
+      )}
+      {c.tool === 'merge_feedback_themes' && !applied && (
+        <p className="text-label-sm text-foreground/70" data-proposal-note="">
+          {t('specs.agent.chat.proposal.feedback.mergeNote', { theme: `THM-${c.into.number}` })}
+        </p>
+      )}
+      {proposal.reason && (
+        <p className="whitespace-pre-wrap break-words text-label-sm text-foreground/70" data-proposal-reason="">
+          {t('specs.agent.chat.proposal.feedback.reason', { reason: proposal.reason })}
+        </p>
+      )}
+    </>
+  )
+}
+
 function ProposalCard({
   message,
   proposal,
@@ -497,6 +532,7 @@ function ProposalCard({
           {itemChangesNote(proposal, t)}
         </p>
       )}
+      {proposal.kind === 'feedback' && <ProposedFeedbackChange proposal={proposal} applied={applied !== null} />}
       {proposal.kind === 'test_cases' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
           {proposal.update

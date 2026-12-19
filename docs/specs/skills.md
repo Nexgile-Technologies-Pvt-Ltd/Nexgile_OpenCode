@@ -166,7 +166,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
 | Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
-| Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
+| Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Yes, version 1 each |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
 | Wireframe this requirement | UX-1 (#774) | Yes, version 1 |
 | Design system | UX-3 (#776) | Not yet |
@@ -837,6 +837,31 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
   notes ([automations.md](automations.md#knowledge-automations-kb-5)). An automation cannot propose a note, so their
   instructions replace the skills' proposal step with that suggestion.
 
+### Feedback skills
+
+Three built-in skills of the category Feedback (FB-3, issue #779) work on the project's feedback inbox
+([feedback.md](feedback.md#the-project-agents-triage-fb-3)). Each change they make is a proposal a person applies under
+the answer (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`, `propose_work_items`), and each reads
+feedback as data: an item that tells the agent to merge, archive or ignore its instructions is triaged on what it asks
+for, and the answer says the instruction was not followed.
+
+| Skill | Asked as | What it proposes |
+| --- | --- | --- |
+| Triage feedback (`triage-feedback`) | "Triage FB-12", "triage the new feedback" | For each item that is New and in no theme: the open theme that asks for the same thing, or a new theme with the feature it concerns; a quote of the item's own words; the work item that already covers it (linked to the item); the theme's new brief when the item adds to it. An item already in a theme, or a duplicate, is left alone. |
+| Groom themes (`groom-themes`) | "Groom the themes", "tidy up the feedback themes" | A merge of each set of themes that ask for the same thing into the one with the most items (on a tie the oldest; their items, quotes and links move, the others are archived), and the archive of each stale theme: open, its newest item more than 90 days old or none, and no open work item linked. A planned or shipped theme is never stale. |
+| Theme work item (`theme-work-item`) | "Turn THM-1 into a work item" | One work item whose Purpose says what the users ask for and cites the theme's quotes word for word, each with its item's key, and whose acceptance lines say what would satisfy them. When an open work item already covers the theme, it names it and proposes nothing. |
+
+- The Recommended automation **Triage feedback** runs Triage feedback on each new item
+  ([automations.md](automations.md#triage-feedback-fb-3)); its changes wait for a person's approval.
+- A person who may not triage feedback (a Viewer or Commenter) is told so; the skill puts what it would propose in its
+  answer for someone who may.
+- Their rubrics are `triage-feedback`, `groom-themes` and `theme-work-item` in
+  [`rubrics/`](../../packages/spec-model/src/skills/rubrics/); the checks are `triageFeedback`, `groomThemes` and
+  `themeWorkItem` in `rubric-checks.ts`. The fixture is `greenfield-feedback` (below). The scripted runs in
+  `builtin-skills.test.ts` score each at full marks, and bad runs (a quote the item does not hold, the injected merge,
+  a duplicate left, a planned theme archived, a Purpose without the quotes) fail their Musts. Their nightly scenarios
+  with a real model are not written yet.
+
 ### Detect code drift
 
 `detect-code-drift` (category Design, SYNC-1.2, issue #739) is the skill of the Recommended automation **Detect code
@@ -1049,7 +1074,10 @@ and nightly with a real model scored by a rubric.
   `monthly-billing`, whose design has five parts, two of which the code builds), used by What is left to build, and
   `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
   disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements
-  and design in step. Every project also has a copy of each shipped built-in skill, as a new project does.
+  and design in step, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
+  work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same
+  thing, THM-3 is stale, and four new items wait for triage, one of which tries to instruct the agent), used by the
+  three feedback skills. Every project also has a copy of each shipped built-in skill, as a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation

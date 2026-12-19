@@ -355,6 +355,15 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   that now puts an item before the work it waits for refuses the whole list, and nothing changes: ask the agent again.
   The agent never proposes a phase earlier than an item waits for; [Review current phase](skills.md#review-current-phase)
   comments on items instead and proposes nothing.
+- **A change to the project's feedback** (FB-3, the built-in skills Triage feedback and Groom themes): **Triage** puts
+  an item in a theme (an existing one, or a new one the card names, with its feature), with the quote and the work
+  item that covers it, both on the card; **Update theme** changes a theme's brief (open **The new brief** to read it),
+  feature, type, priority or status; **Merge themes** moves the items and quotes of the themes it names into one and
+  archives them. The agent's reason is under each ("Why: …"); the quote and the reason are shown as plain text. Each is
+  made as you, with your audit rows, and needs your right to triage feedback (an Editor or above). An item someone
+  triaged, or a theme someone archived, after the agent proposed it changes nothing: "Someone changed what this
+  proposal changes after the agent proposed it, so nothing was changed. Ask the agent again."
+  ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
 
 A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:

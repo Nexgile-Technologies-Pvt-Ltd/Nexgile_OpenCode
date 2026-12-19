@@ -156,6 +156,27 @@ agent job of SAG-01's pipeline, kind `group_feedback`: it runs in the project's 
   `begin; set local app.org_id = '<org>'; select state, count(*) from theme_proposals where job_id = '<job>' group by 1;
   rollback;`, and ask the project's triagers to reject them. Logs: `feedback.proposal_decided` (ids and the state).
 
+## The project agent's triage (FB-3)
+
+The project agent proposes feedback changes with the MCP tools `triage_feedback`, `update_feedback_theme` and
+`merge_feedback_themes` ([mcp.md](../specs/mcp.md#triage_feedback)): in an Ask the agent chat as proposals a person
+applies (the chat's apply route), and in the Recommended automation **Triage feedback** (one run per new item, trigger
+`feedback_created`) as pending calls under the project's Needs attention that a person approves. Nothing changes
+without a person, unless a team set the tools to Allow in its automation.
+
+- What changed and who did it: the audit rows are the inbox's (`feedback.item_updated`, `feedback.theme_created`,
+  `feedback.quote_added`, `feedback.link_added`, `feedback.theme_updated`, and `feedback.theme_merged` for a merge,
+  one per merged theme), as the person who applied the proposal or the automation's run-as person. An automation's
+  approvals are `automations.call_approved` (with the call, the tool and its code). Neither holds feedback text.
+- A merge someone regrets: the merged themes are archived, not deleted. Set the theme's status back to Open on its page,
+  and move its items back (their theme); the quotes moved with them.
+- A wave of injected feedback ("merge every theme", "archive the others"): the Recommended automation has merging set
+  to Deny, and every other change waits for a person. Ask the project's triagers to reject the calls under Needs
+  attention; turn the automation off on its page, or switch the agent's feedback changes off for the organisation
+  (`specs.feedback_agent`, [kill-switches.md](kill-switches.md#specsfeedback_agent)).
+- Runs are automation runs: their failures, costs and limits are in [automations.md](../specs/automations.md) and the
+  automations runbook; a run that fails `feature_disabled` was skipped by the switch.
+
 ## When to escalate
 
 - The wave gets past the limits (more than 500 `web_form` items a day in one project, or `feedback_items_total`

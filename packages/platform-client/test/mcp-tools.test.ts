@@ -89,10 +89,15 @@ const VALID: Record<string, Record<string, unknown>> = {
   create_knowledge_note: { project: 'NEX', name: 'Deploy runbook', markdown: '# Deploy\n\n## Before\n\nFreeze merges.' },
   suggest_knowledge_change: { file: DOC, kind: 'replace', quote: { exact: 'within 15 minutes' }, text: 'within 5 minutes', note: 'The policy changed' },
   create_feedback_theme: { project: 'NEX', title: 'Dark mode 🌙', description: 'People read at night.', items: ['FB-1', 'FB-2'] },
+  get_feedback_item: { project: 'NEX', item: 'FB-12' },
+  get_feedback_theme: { organisation: 'acme', project: 'NEX', theme: 'THM-3' },
+  triage_feedback: { project: 'NEX', item: 'FB-12', theme: 'THM-3', quote: 'the spinner keeps going 🌀', coveredBy: 'NEX-7', reason: 'It asks what THM-3 asks.' },
+  update_feedback_theme: { project: 'NEX', theme: 'THM-3', brief: '## What people say\n\nPaying is slow.', priority: 'high', reason: 'Five people say so.' },
+  merge_feedback_themes: { project: 'NEX', themes: ['THM-4'], into: 'THM-1', reason: 'Both ask for a faster checkout.' },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("fifty tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one and UX-1's one), snake_case, each read or write, with a title and a description", () => {
+  test("fifty-five tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one and FB-3's five), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -113,6 +118,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'search_web',
       'read_web_page',
       'list_feedback_themes',
+      'get_feedback_item',
+      'get_feedback_theme',
       'list_document_comments',
       'list_test_cases',
       'get_test_case',
@@ -144,8 +151,11 @@ describe('SPECS_MCP_TOOLS', () => {
       'create_knowledge_note',
       'suggest_knowledge_change',
       'create_feedback_theme',
+      'triage_feedback',
+      'update_feedback_theme',
+      'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(50)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(55)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -400,7 +410,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -763,6 +773,56 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(SPECS_MCP_TOOLS.create_knowledge_note.output.safeParse({ note: { fileId: DOC, documentId: DOC, name: 'Deploy runbook', url: 'https://app.example.com/o/acme/specs/knowledge/x' }, suggestions: 3, skipped: 0 }).success).toBe(true)
     expect(SPECS_MCP_TOOLS.create_feedback_theme.output.safeParse({ theme: { id: DOC, key: 'THM-4', url: 'https://app.example.com/o/acme/specs/NEX/feedback/themes/THM-4' }, items: ['FB-1'] }).success).toBe(true)
     expect(SPECS_MCP_TOOLS.create_feedback_theme.output.safeParse({ theme: { id: DOC, key: 'TH-4', url: 'https://x' }, items: [] }).success).toBe(false)
+  })
+
+  test("FB-3: the feedback reads are every client's; the three writes are the project agent's, with their rules and limits", () => {
+    for (const name of ['get_feedback_item', 'get_feedback_theme'] as const) {
+      const def = SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition
+      expect({ name, access: def.access, chatOnly: def.chatOnly, agentOnly: def.agentOnly }).toEqual({ name, access: 'read', chatOnly: undefined, agentOnly: undefined })
+    }
+    for (const name of ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const) {
+      const def = SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition
+      expect({ name, access: def.access, agentOnly: def.agentOnly }).toEqual({ name, access: 'write', agentOnly: true })
+    }
+    const read = SPECS_MCP_TOOLS.get_feedback_item.input
+    for (const key of ['fb-1', 'FB-0x', 'THM-1', 'FB-', '12']) expect({ key, ok: read.safeParse({ project: 'NEX', item: key }).success }).toEqual({ key, ok: false })
+    expect(SPECS_MCP_TOOLS.get_feedback_theme.input.safeParse({ project: 'NEX', theme: 'FB-1' }).success).toBe(false)
+    const triage = SPECS_MCP_TOOLS.triage_feedback.input
+    // a theme or a new theme, never both nor neither
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1' }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', newTheme: { title: 'Dark mode' } }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', newTheme: { title: 'Dark mode 🌙', description: 'At night.', feature: 'settings' } }).success).toBe(true)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', newTheme: { title: 'two\nlines' } }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', newTheme: { title: 'T', colour: 'red' } }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', quote: '' }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', reason: '   ' }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', reason: 'bell \u0007' }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', reason: 'x'.repeat(SPECS_MCP_LIMITS.noteChars + 1) }).success).toBe(false)
+    expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', coveredBy: 'not a key' }).success).toBe(false)
+    const update = SPECS_MCP_TOOLS.update_feedback_theme.input
+    // something must change; null clears the brief, the feature and the type
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', reason: 'r' }).success).toBe(false)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', brief: null, feature: null, type: null }).success).toBe(true)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', status: 'archived' }).success).toBe(true)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', status: 'closed' }).success).toBe(false)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', priority: null }).success).toBe(false)
+    expect(update.safeParse({ project: 'NEX', theme: 'THM-1', title: 'Renamed' }).success).toBe(false)
+    const merge = SPECS_MCP_TOOLS.merge_feedback_themes.input
+    expect(merge.safeParse({ project: 'NEX', themes: [], into: 'THM-1' }).success).toBe(false)
+    expect(merge.safeParse({ project: 'NEX', themes: ['THM-1'], into: 'THM-1' }).success).toBe(false)
+    expect(merge.safeParse({ project: 'NEX', themes: ['THM-2', 'THM-2'], into: 'THM-1' }).success).toBe(false)
+    expect(merge.safeParse({ project: 'NEX', themes: Array.from({ length: SPECS_MCP_LIMITS.mergeThemes }, (_, i) => `THM-${i + 2}`), into: 'THM-1' }).success).toBe(true)
+    expect(merge.safeParse({ project: 'NEX', themes: Array.from({ length: SPECS_MCP_LIMITS.mergeThemes + 1 }, (_, i) => `THM-${i + 2}`), into: 'THM-1' }).success).toBe(false)
+    // the answers: a chat's proposal has an id and changes nothing yet; an automation's has none
+    const url = 'https://app.example.com/o/acme/specs/NEX/feedback/FB-12'
+    const triaged = SPECS_MCP_TOOLS.triage_feedback.output
+    expect(triaged.safeParse({ proposal: { id: 'p1' }, item: { key: 'FB-12', status: 'new', url }, theme: { key: null, title: 'Dark mode', created: true }, quoted: true, coveredBy: 'NEX-7' }).success).toBe(true)
+    expect(triaged.safeParse({ proposal: null, item: { key: 'FB-12', status: 'triaged', url }, theme: { key: 'THM-3', title: 'Slow', created: false }, quoted: false, coveredBy: null }).success).toBe(true)
+    expect(triaged.safeParse({ proposal: { id: 'x1' }, item: { key: 'FB-12', status: 'new', url }, theme: { key: null, title: 'T', created: true }, quoted: true, coveredBy: null }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.update_feedback_theme.output.safeParse({ proposal: null, theme: { key: 'THM-3', url }, fields: ['brief', 'status'] }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.update_feedback_theme.output.safeParse({ proposal: null, theme: { key: 'THM-3', url }, fields: ['title'] }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.merge_feedback_themes.output.safeParse({ proposal: null, into: { key: 'THM-1', url }, themes: ['THM-4'], items: 4, quotes: 3 }).success).toBe(true)
+    expect(SPECS_MCP_TOOLS.merge_feedback_themes.output.safeParse({ proposal: null, into: { key: 'THM-1', url }, themes: ['THM-4'], items: -1, quotes: 0 }).success).toBe(false)
   })
 
   test('a tool error is { code, message, details? } with a known code', () => {

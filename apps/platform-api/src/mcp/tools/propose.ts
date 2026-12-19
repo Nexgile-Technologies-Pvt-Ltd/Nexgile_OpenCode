@@ -115,6 +115,7 @@ const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
   delete: 'deletion',
   test_cases: 'set of Draft test cases',
   work_item_changes: 'set of work item changes',
+  feedback: 'feedback change',
 }
 
 /** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */

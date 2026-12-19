@@ -38,7 +38,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
-import { AUTOMATION_PERMISSION_MODES, type AgentChatContext, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
+import { AUTOMATION_PERMISSION_MODES, type AgentChatContext, type AgentPromptToolPolicy, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
 import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
 import { isFinal, readRun as readCloudRun, type RunRow as CloudRunRow } from '../../handoff/store.ts'
 import { isApiError, type ApiError } from '../../http/errors.ts'
@@ -49,7 +49,7 @@ import { projectRoleOf } from '../authz.ts'
 import { endRun, type AutomationsEnv } from '../service.ts'
 import type { AgentChatTurnStart } from '../../specs/agent-chat/service.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
-import { agentPromptMessage } from '../agent-prompt.ts'
+import { AGENT_FEEDBACK_WRITE_TOOLS, agentPromptMessage } from '../agent-prompt.ts'
 import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls } from '../pending-calls.ts'
 import {
   cloudRunOfRun,
@@ -241,8 +241,16 @@ export async function projectSkillBody(tx: OrgTx, projectId: string, name: strin
   return doc ? bodyOfMarkdown(doc.markdown) : null
 }
 
+/**
+ * The tools a run's first message names, from its effective permissions: FB-3's feedback writes are left out while the
+ * kill switch `specs.feedback_agent` is off for the organisation (its MCP tools are not listed then either). Pure.
+ */
+export function runAgentTools(tools: Readonly<Record<string, AgentPromptToolPolicy>>, feedbackAgent: boolean): Record<string, AgentPromptToolPolicy> {
+  return Object.fromEntries(Object.entries(tools).filter(([tool]) => feedbackAgent || !AGENT_FEEDBACK_WRITE_TOOLS.includes(tool)))
+}
+
 /** The chat turn of an `agent_prompt` run: its first message, the run-as person, the document and the cost limit. */
-async function agentTurnInput(tx: OrgTx, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions) {
+async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions) {
   const a = automation.action
   if (a.type !== 'agent_prompt' || !p.runAsUserId) throw new Error('automations: not an agent prompt run')
   const runAs = p.runAsUserId
@@ -253,7 +261,7 @@ async function agentTurnInput(tx: OrgTx, automation: AutomationRow, run: RunRow,
     projectKey: (await projectKeyOf(tx, automation.projectId)) ?? '',
     instructions: a.instructions,
     triggerSummary: run.triggerSummary,
-    tools: p.agentTools ?? {},
+    tools: runAgentTools(p.agentTools ?? {}, env.flagEnabled?.('specs.feedback_agent', tx.orgId) !== false),
     skill: a.skill ? { name: a.skill, body: await projectSkillBody(tx, automation.projectId, a.skill) } : null,
   })
   return {
@@ -345,7 +353,7 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
   }
   if (automation.action.type === 'agent_prompt') {
     // a refusal throws: the transaction rolls back and the run job records it (`refused`)
-    const turn = await env.actions.storeAgentTurn(tx, await agentTurnInput(tx, automation, run, p))
+    const turn = await env.actions.storeAgentTurn(tx, await agentTurnInput(tx, env, automation, run, p))
     const started = await markRunStarted(tx, run.id, new Date(now), { threadRef: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId } })
     await enqueueWatchdog(tx, run.id, now)
     logStarted(env, started, automation)

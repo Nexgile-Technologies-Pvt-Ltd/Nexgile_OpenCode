@@ -57,6 +57,8 @@ import {
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
+import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
+import { mayOnFeedback } from '../../feedback/authz.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
@@ -163,7 +165,8 @@ export interface AgentChatEnv {
    * OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts; AGT-9's
-   * `specs.agent_chat_queue` for a message sent while an answer streams.
+   * `specs.agent_chat_queue` for a message sent while an answer streams; FB-3's `specs.feedback_agent` for applying a
+   * feedback proposal.
    */
   flagEnabled: (
     key:
@@ -179,7 +182,8 @@ export interface AgentChatEnv {
       | 'specs.agent_chat_models'
       | 'specs.knowledge_folders'
       | 'specs.agent_chat_queue'
-      | 'specs.knowledge_documents',
+      | 'specs.knowledge_documents'
+      | 'specs.feedback_agent',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -1192,6 +1196,20 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
           const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal, message.proposals)
           await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
           return { kind: 'sections', chat, proposal, created }
+        }
+        case 'feedback': {
+          // FB-3: the change as the person, who needs the right to triage the project's feedback; one proposed on an item
+          // someone triaged since, or a theme archived since, answers 409 `stale` (feedback/agent-changes.ts)
+          if (!env.flagEnabled('specs.feedback_agent', { orgId: tx.orgId, userId: person.userId })) {
+            throw new ApiError('feature_disabled', "The agent's changes to feedback are turned off for now: make the change on the Feedback page.", { details: { flag: 'specs.feedback_agent' } })
+          }
+          if (!(await mayOnFeedback(tx, person.userId, chat.projectId, 'feedback.triage'))) throw new ApiError('forbidden', 'Your role does not allow triaging feedback in this project.')
+          const feedbackEnv = { audit: env.audit, now: env.now, requestId: input.actor.meta?.requestId ?? null, log: env.logger }
+          const done = await applyFeedbackChange(tx, feedbackEnv, { userId: person.userId, userAgent: input.actor.meta?.userAgent ?? null }, chat.projectId, proposal.change, { stale: true })
+          const applied: AgentChatApplied = { at, theme: { id: done.theme.id, number: done.theme.number }, ...(proposal.change.tool === 'merge_feedback_themes' ? { moved: done.moved } : {}) }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          await auditApplied(env, tx, input, chat, proposal, 1, 0, applied)
+          return { kind: 'done', message: row }
         }
         case 'rename':
         case 'move':

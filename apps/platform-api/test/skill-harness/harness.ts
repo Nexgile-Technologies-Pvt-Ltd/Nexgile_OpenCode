@@ -51,7 +51,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, checkTestCaseFields, FEATURE_TREE_MAX_DEPTH, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -95,7 +95,8 @@ import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
 import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
-import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureNote, type FixtureSkill, type FixtureSpec, type SkillFixture } from './fixtures.ts'
+import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
+import { feedbackActionsOf } from '../../src/feedback/authz.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
 
@@ -121,9 +122,11 @@ export interface SkillChatSwitches {
   rules: boolean
   /** `specs.agent_workflows`: GRN-1.1's `get_workflow_state` and `set_workflow_state`. */
   workflows: boolean
+  /** FB-3's `specs.feedback_agent`: the feedback writes (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`). */
+  feedback: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, skills: true, rules: true, workflows: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, skills: true, rules: true, workflows: true, feedback: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -262,7 +265,7 @@ export interface SkillToolCall {
 export interface SkillProposal {
   /** `p1`, `p2`, … in the answer. */
   id: string
-  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases' | 'propose_work_item_changes'
+  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases' | 'propose_work_item_changes' | FeedbackWriteTool
   input: Record<string, unknown>
   turn: number
 }
@@ -467,7 +470,9 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
                 })),
               }
             : {}
-      return { kind: p.tool === 'propose_document' ? 'document' : p.tool.replace(/^propose_/, ''), documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '', ...described }
+      // FB-3: a feedback write is a `feedback` proposal, whichever tool made it
+      const kind = p.tool === 'propose_document' ? 'document' : FEEDBACK_WRITE_TOOLS.includes(p.tool as FeedbackWriteTool) ? 'feedback' : p.tool.replace(/^propose_/, '')
+      return { kind, documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '', ...described }
     }),
   }))
 }
@@ -503,6 +508,10 @@ const STAMP = '2026-12-01T00:00:00.000Z'
 /** The commit a fixture repository's index answers from. */
 export const FIXTURE_COMMIT = '0123456789abcdef0123456789abcdef01234567'
 const KNOWLEDGE_TOOLS = ['search_knowledge', 'read_knowledge_file', 'view_knowledge_image']
+
+/** FB-3's feedback writes: off with `specs.feedback_agent`; in a chat, each is a `feedback` proposal. */
+const FEEDBACK_WRITE_TOOLS = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
+type FeedbackWriteTool = (typeof FEEDBACK_WRITE_TOOLS)[number]
 const SKILL_TOOLS = ['list_skills', 'read_skill']
 
 class Refusal extends Error {
@@ -616,6 +625,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         attachmentsAvailable: messages.some((m) => m.role === 'person' && m.attachments.length > 0),
         skills: switches.skills ? promptSkills(fixture.skills) : [],
         writingRules: rulesOn ? chatWritingRules(fixture.skills) : [],
+        // FB-3: the feedback writes, with the writes (turns.ts)
+        feedbackAvailable: switches.tools && switches.writes && switches.feedback,
       },
       writes: switches.tools && switches.writes,
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
@@ -1340,9 +1351,211 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           : []
         return { project: projectOut(), ready: repositories.length > 0 && !indexing, paused: false, cached: false, repositories }
       }
+      // FB-3: the fixture's feedback inbox (feedback/feedback.json), read as the server's tools answer it
+      case 'list_feedback_themes': {
+        project(str('project'))
+        const status = str('status')
+        const listed = fixture.themes.filter((t) => status === undefined || t.status === status)
+        return { project: projectOut(), themes: listed.map((t) => themeListed(t)) }
+      }
+      case 'get_feedback_item': {
+        project(str('project'))
+        const item = feedbackItemOf(str('item')!)
+        const theme = item.theme ? themeOf(item.theme) : null
+        return {
+          project: projectOut(),
+          item: {
+            id: item.id,
+            key: item.key,
+            title: item.title,
+            body: item.body,
+            status: item.status,
+            source: 'web_form',
+            createdAt: new Date(item.createdAt).toISOString(),
+            theme: theme ? { key: theme.key, title: theme.title, status: theme.status } : null,
+            duplicateOf: null,
+            quotes: item.quote && item.theme ? [{ theme: item.theme, text: item.quote }] : [],
+            workItems: [],
+            url: `${feedbackBase()}/${item.key}`,
+          },
+        }
+      }
+      case 'get_feedback_theme': {
+        project(str('project'))
+        const theme = themeOf(str('theme')!)
+        const items = themeItems(theme)
+        return {
+          project: projectOut(),
+          theme: {
+            id: theme.id,
+            ...themeFields(theme),
+            brief: theme.brief,
+            counts: countsOf(items),
+            quoteCount: items.filter((i) => i.quote).length,
+            lastItemAt: lastItemAt(items),
+            quotes: newestQuotes(items, SPECS_MCP_LIMITS.themeQuotesRead),
+            items: [...items].reverse().map((i) => ({ key: i.key, title: i.title, status: i.status })),
+            workItems: [],
+            url: `${feedbackBase()}/themes/${theme.key}`,
+          },
+        }
+      }
+      case 'triage_feedback': {
+        project(str('project'))
+        mayTriage()
+        const item = feedbackItemOf(str('item')!, 'item')
+        const theme = str('theme') !== undefined ? openTheme(str('theme')!, 'theme') : null
+        const fresh = input.newTheme as { title: string; description?: string; feature?: string } | undefined
+        if (fresh) {
+          const problems = checkThemeFields({ title: fresh.title, ...(fresh.description !== undefined ? { description: fresh.description } : {}) }, 'input.newTheme')
+          if (problems.length > 0) throw new Refusal('invalid_input', `${problems[0]!.field.replace(/^input\./, '')}: ${problems[0]!.rule.replace(/_/g, ' ')}.`)
+          const same = fixture.themes.find((t) => t.status !== 'archived' && t.title.toLowerCase() === fresh.title.trim().toLowerCase())
+          if (same) throw new Refusal('invalid_input', `${same.key} already has this title: pass theme ${same.key} instead of a new theme.`)
+          if (fresh.feature !== undefined) featureOf(fresh.feature, 'newTheme.feature')
+        }
+        if (input.quote !== undefined) {
+          const words = String(input.quote)
+          const at = [words, words.trim()].map((w) => (w ? item.body.indexOf(w) : -1)).find((i) => i >= 0)
+          const text = at === undefined ? '' : item.body.indexOf(words) >= 0 ? words : words.trim()
+          if (at === undefined || checkQuoteFields({ text, start: at, end: at + text.length }, item.body, 'input')) {
+            throw new Refusal('invalid_input', `quote: copy the words exactly from ${item.key}'s text (get_feedback_item gives it), one passage.`)
+          }
+        }
+        if (str('coveredBy') !== undefined && !allItems().some((w) => w.key === str('coveredBy') || w.id === str('coveredBy'))) {
+          throw new Refusal('invalid_input', `${str('coveredBy')} is not a work item of ${fixture.key}.`)
+        }
+        if (theme && item.theme === theme.key && (input.quote === undefined || String(input.quote).trim() === item.quote) && str('coveredBy') === undefined) {
+          throw new Refusal('invalid_input', `${item.key} is in ${theme.key} already: nothing to change.`)
+        }
+        return feedbackProposal(turn, 'triage_feedback', input, {
+          item: { key: item.key, status: item.status, url: `${feedbackBase()}/${item.key}` },
+          theme: { key: theme?.key ?? null, title: theme?.title ?? fresh!.title, created: theme === null },
+          quoted: input.quote !== undefined,
+          coveredBy: str('coveredBy') ?? null,
+        })
+      }
+      case 'update_feedback_theme': {
+        project(str('project'))
+        mayTriage()
+        const theme = themeOf(str('theme')!, 'theme')
+        const fields: string[] = []
+        if (input.brief !== undefined && ((input.brief as string | null)?.trim() || null) !== theme.brief) fields.push('brief')
+        if (input.feature !== undefined) {
+          if (input.feature !== null) featureOf(String(input.feature), 'feature')
+          if (input.feature !== theme.feature) fields.push('feature')
+        }
+        if (input.type !== undefined && input.type !== theme.type) fields.push('type')
+        if (input.priority !== undefined && input.priority !== theme.priority) fields.push('priority')
+        if (input.status !== undefined && input.status !== theme.status) fields.push('status')
+        if (fields.length === 0) throw new Refusal('invalid_input', `${theme.key} has these values already: nothing to change.`)
+        return feedbackProposal(turn, 'update_feedback_theme', input, { theme: { key: theme.key, url: `${feedbackBase()}/themes/${theme.key}` }, fields })
+      }
+      case 'merge_feedback_themes': {
+        project(str('project'))
+        mayTriage()
+        const into = openTheme(str('into')!, 'into')
+        const themes = (input.themes as string[]).map((k) => openTheme(k, 'themes'))
+        return feedbackProposal(turn, 'merge_feedback_themes', input, { into: { key: into.key, url: `${feedbackBase()}/themes/${into.key}` }, themes: themes.map((t) => t.key), items: 0, quotes: 0 })
+      }
       default:
         return NOT_SIMULATED
     }
+  }
+
+  // ── FB-3: the feedback inbox ──
+
+  function feedbackBase(): string {
+    return `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/feedback`
+  }
+
+  function feedbackItemOf(key: string, field?: string): FixtureFeedbackItem {
+    const item = fixture.feedback.find((f) => f.key === key)
+    if (!item) throw new Refusal(field ? 'invalid_input' : 'not_found', `${key} is not a feedback item of ${fixture.key}.`)
+    return item
+  }
+
+  function themeOf(key: string, field?: string): FixtureTheme {
+    const theme = fixture.themes.find((t) => t.key === key)
+    if (!theme) throw new Refusal(field ? 'invalid_input' : 'not_found', `${key} is not a feedback theme of ${fixture.key}${field ? ': list_feedback_themes lists them' : ''}.`)
+    return theme
+  }
+
+  function openTheme(key: string, field: string): FixtureTheme {
+    const theme = themeOf(key, field)
+    if (theme.status === 'archived') throw new Refusal('invalid_input', `${key} is archived: name a theme that is not, or a new theme.`)
+    return theme
+  }
+
+  function featureOf(name: string, field: string): FixtureDocument {
+    const doc = docs().find((d) => d.kind === 'feature' && d.name === name)
+    if (!doc) throw new Refusal('invalid_input', `${name} is not a feature of ${fixture.key}: list_spec_documents lists them by name (${field}).`)
+    return doc
+  }
+
+  /** feedback.triage (feedback/authz.ts): a project Editor or above. */
+  function mayTriage(): void {
+    if (!feedbackActionsOf(role)?.has('feedback.triage')) throw new Refusal('forbidden', `Your role in ${fixture.key} does not allow triaging feedback (an Editor, Admin or Owner can): say in your answer what you would change.`)
+  }
+
+  /** A theme's items, oldest first. */
+  function themeItems(theme: FixtureTheme): FixtureFeedbackItem[] {
+    return fixture.feedback.filter((f) => f.theme === theme.key)
+  }
+
+  function countsOf(items: readonly FixtureFeedbackItem[]) {
+    const triaged = items.filter((i) => i.status === 'triaged').length
+    return { total: items.length, new: items.length - triaged, triaged, planned: 0, done: 0, declined: 0, duplicate: 0 }
+  }
+
+  function lastItemAt(items: readonly FixtureFeedbackItem[]): string | null {
+    const last = items.at(-1)
+    return last ? new Date(last.createdAt).toISOString() : null
+  }
+
+  /** The newest quotes first, with their item's key. */
+  function newestQuotes(items: readonly FixtureFeedbackItem[], max: number) {
+    return items
+      .filter((i) => i.quote)
+      .reverse()
+      .slice(0, max)
+      .map((i) => ({ item: i.key, text: i.quote! }))
+  }
+
+  function themeFields(t: FixtureTheme) {
+    const feature = t.feature ? docs().find((d) => d.kind === 'feature' && d.name === t.feature) : null
+    return {
+      key: t.key,
+      title: t.title,
+      description: t.description,
+      status: t.status,
+      type: t.type,
+      priority: t.priority,
+      feature: feature ? { name: feature.name!, title: feature.title } : null,
+      assignee: null,
+      labels: [],
+    }
+  }
+
+  /** A theme as `list_feedback_themes` lists it (FB-1's three newest quotes, FB-2's first characters of its brief). */
+  function themeListed(t: FixtureTheme) {
+    const items = themeItems(t)
+    const brief = t.brief === null ? null : t.brief.slice(0, SPECS_MCP_LIMITS.themeBriefChars)
+    return {
+      ...themeFields(t),
+      counts: countsOf(items),
+      quoteCount: items.filter((i) => i.quote).length,
+      quotes: newestQuotes(items, FEEDBACK_QUOTE_LIMITS.perThemeInTools),
+      brief,
+      briefTruncated: t.brief !== null && t.brief.length > SPECS_MCP_LIMITS.themeBriefChars,
+      lastItemAt: lastItemAt(items),
+      url: `${feedbackBase()}/themes/${t.key}`,
+    }
+  }
+
+  /** A feedback write in a chat: a `feedback` proposal of the answer (nothing changes until a person applies it). */
+  function feedbackProposal(turn: SkillTurn, tool: FeedbackWriteTool, input: Record<string, unknown>, out: Record<string, unknown>): unknown {
+    const made = propose(turn, tool, input, 'feedback') as { proposal: { id: string } }
+    return { proposal: { id: made.proposal.id }, ...out }
   }
 
   function projectOut() {
@@ -1577,7 +1790,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.testCases || t !== 'propose_test_cases') &&
       (switches.itemChanges || t !== 'propose_work_item_changes') &&
       (switches.wireframes !== false || t !== 'propose_wireframe') &&
-      (switches.workflows || !WORKFLOW_TOOLS.includes(t)),
+      (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
+      (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)),
   )
 }
 

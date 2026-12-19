@@ -176,6 +176,39 @@ export interface FixturePush {
   files: FixturePushFile[]
 }
 
+/** FB-3: a feedback theme of the project (`feedback/feedback.json`), with SAG-05's and FB-2's fields. */
+export interface FixtureTheme {
+  id: string
+  /** `THM-1`. */
+  key: string
+  number: number
+  title: string
+  description: string | null
+  status: 'open' | 'planned' | 'shipped' | 'archived'
+  type: 'bug' | 'feature_request' | 'enhancement' | 'other' | null
+  priority: 'urgent' | 'high' | 'medium' | 'low' | 'none'
+  /** Its feature document's name (`features/<name>.md`), or null. */
+  feature: string | null
+  brief: string | null
+}
+
+/** FB-3: a feedback item of the project, in a theme (with the words of it quoted there) or New. */
+export interface FixtureFeedbackItem {
+  id: string
+  /** `FB-1`. */
+  key: string
+  number: number
+  title: string
+  body: string
+  /** `new` without a theme, `triaged` in one. */
+  status: 'new' | 'triaged'
+  createdAt: string
+  /** Its theme's key, or null. */
+  theme: string | null
+  /** The words of it quoted in its theme (found once in its body), or null. */
+  quote: string | null
+}
+
 export interface SkillFixture {
   /** The folder's name (`brownfield-hello`). */
   folder: string
@@ -214,6 +247,9 @@ export interface SkillFixture {
   pushes: FixturePush[]
   /** SYNC-1.2: files the repository holds for the project beyond the fake GitHub's copy (`repository/`), by path. */
   repositoryOverlay: Record<string, string>
+  /** FB-3: the feedback themes and items (`feedback/feedback.json`). */
+  themes: FixtureTheme[]
+  feedback: FixtureFeedbackItem[]
 }
 
 /** A UUID (version 7's layout) from the parts: the same parts give the same id. */
@@ -455,6 +491,35 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     if (!ok) throw new Error(`${folder}/pushes.json: push ${i + 1} needs a project with a repository (project.json), a name, branch, before and after (40 hexadecimal characters) and files (path, status, additions, deletions, patch)`)
     return { name: p.name!, branch: p.branch!, before: p.before!, after: p.after!, files: p.files!.map((f) => ({ ...f, previousPath: f.previousPath ?? null })) }
   })
+  // FB-3: the feedback inbox: themes `THM-1`… and items `FB-1`… in order, each item's quote found once in its body
+  const feedbackFile = join(root, 'feedback', 'feedback.json')
+  const inbox = existsSync(feedbackFile) ? (JSON.parse(read(feedbackFile)) as { themes?: unknown[]; items?: unknown[] }) : { themes: [], items: [] }
+  const themes = (inbox.themes ?? []).map((raw, i): FixtureTheme => {
+    const t = raw as Partial<FixtureTheme>
+    const ok =
+      t.key === `THM-${i + 1}` &&
+      typeof t.title === 'string' &&
+      (t.description === null || typeof t.description === 'string') &&
+      ['open', 'planned', 'shipped', 'archived'].includes(String(t.status)) &&
+      (t.type === null || ['bug', 'feature_request', 'enhancement', 'other'].includes(String(t.type))) &&
+      ['urgent', 'high', 'medium', 'low', 'none'].includes(String(t.priority)) &&
+      (t.feature === null || documents.some((d) => d.kind === 'feature' && d.name === t.feature)) &&
+      (t.brief === null || typeof t.brief === 'string')
+    if (!ok) throw new Error(`${folder}/feedback/feedback.json: theme ${i + 1} needs key THM-${i + 1}, title, description, status, type, priority, feature (a feature of features/, or null) and brief`)
+    return { id: fixtureId(folder, 'theme', t.key!), key: t.key!, number: i + 1, title: t.title!, description: t.description ?? null, status: t.status!, type: t.type ?? null, priority: t.priority!, feature: t.feature ?? null, brief: t.brief ?? null }
+  })
+  const feedback = (inbox.items ?? []).map((raw, i): FixtureFeedbackItem => {
+    const f = raw as Partial<FixtureFeedbackItem>
+    const ok =
+      f.key === `FB-${i + 1}` &&
+      typeof f.title === 'string' &&
+      typeof f.body === 'string' &&
+      isIso(f.createdAt) &&
+      (f.theme === null || themes.some((t) => t.key === f.theme)) &&
+      (f.quote === null || (f.theme !== null && typeof f.quote === 'string' && f.body.split(f.quote).length === 2))
+    if (!ok) throw new Error(`${folder}/feedback/feedback.json: item ${i + 1} needs key FB-${i + 1}, title, body, createdAt, theme (a theme's key, or null) and quote (found once in the body, only in a theme, or null)`)
+    return { id: fixtureId(folder, 'feedback', f.key!), key: f.key!, number: i + 1, title: f.title!, body: f.body!, status: f.theme ? 'triaged' : 'new', createdAt: f.createdAt!, theme: f.theme ?? null, quote: f.quote ?? null }
+  })
   const repositoryOverlay: Record<string, string> = {}
   const walk = (dir: string, prefix: string) => {
     for (const entry of existsSync(dir) ? readdirSync(dir).sort() : []) {
@@ -487,6 +552,8 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     pushes,
     repositoryFiles,
     repositoryOverlay,
+    themes,
+    feedback,
   }
 }
 

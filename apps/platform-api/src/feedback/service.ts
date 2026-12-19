@@ -152,7 +152,7 @@ export function checkItemFields(input: { title: string; body: string; metadata?:
 
 /**
  * Store a new item of the project with the next `FB` number, record `specs.feedback.created` (`{ itemId, projectId,
- * source }`, through SPC-01's `recordSpecsEvent`) and the audit row `feedback.item_created`. The fields must have
+ * source, number }`, through SPC-01's `recordSpecsEvent`) and the audit row `feedback.item_created`. The fields must have
  * passed `checkItemFields`. The title and body are stored trimmed.
  */
 export async function createFeedbackItem(
@@ -178,7 +178,8 @@ export async function createFeedbackItem(
     objectId: row.id,
     source: intake.eventSource,
     actorUserId: intake.actorUserId,
-    data: { itemId: row.id, projectId, source: intake.source },
+    // FB-3: the item's number, so an automation's run names it by its key (`feedback` FB-n of the trigger)
+    data: { itemId: row.id, projectId, source: intake.source, number: row.number },
     // never the sender's address or user agent: the request's id only
     meta: { requestId: env.requestId ?? null },
   })

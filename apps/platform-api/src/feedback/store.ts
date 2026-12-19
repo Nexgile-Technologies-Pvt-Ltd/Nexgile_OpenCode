@@ -972,3 +972,79 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
 export function formJson(f: FormRow) {
   return { enabled: f.enabled, allowAnonymous: f.allowAnonymous, intro: f.intro, token: f.token, updatedAt: iso(f.updatedAt) }
 }
+
+// ---- FB-3: what the project agent reads ----
+
+/** When each theme's newest feedback item was sent (themes without items are left out). */
+export async function themeLastItems(tx: OrgTx, themeIds: readonly string[]): Promise<Map<string, Date>> {
+  const ids = themeIds.filter((id) => UUID.test(id))
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('feedback.theme_last_items')<{ themeId: string; at: Date }>`
+    select theme_id as "themeId", max(created_at) as at from feedback_items
+    where org_id = ${tx.orgId} and theme_id = any(${uuidArray(ids)}::uuid[])
+    group by theme_id`
+  return new Map(rows.map((r) => [r.themeId, new Date(r.at)]))
+}
+
+/** A theme's newest feedback items (at most `limit`): key, title and status. */
+export async function themeItemsNewest(tx: OrgTx, themeId: string, limit: number): Promise<Array<{ key: string; title: string; status: FeedbackStatus }>> {
+  const rows = await tx.named('feedback.theme_items_newest')<{ number: number; title: string; status: FeedbackStatus }>`
+    select number, title, status from feedback_items
+    where org_id = ${tx.orgId} and theme_id = ${themeId}
+    order by created_at desc, number desc
+    limit ${limit}`
+  return rows.map((r) => ({ key: feedbackKey(r.number), title: r.title, status: r.status }))
+}
+
+/** The work items an item or a theme is linked to (at most `limit`, oldest link first): key, title and status. */
+export async function linkedWorkItems(tx: OrgTx, fromKind: FeedbackLinkFromKind, fromId: string, limit: number): Promise<Array<{ key: string; title: string; status: string }>> {
+  const rows = await tx.named('feedback.linked_work_items')<{ key: string; title: string; status: string }>`
+    select p.key || '-' || w.number::text as key, w.title, w.status
+    from feedback_links l
+    join work_items w on w.org_id = l.org_id and w.id = l.to_id
+    join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
+    where l.org_id = ${tx.orgId} and l.from_kind = ${fromKind} and l.from_id = ${fromId} and l.to_kind = 'work_item'
+    order by l.created_at, l.id
+    limit ${limit}`
+  return rows
+}
+
+/** The item of a project by its number (null when there is none). */
+export async function itemByNumber(tx: OrgTx, projectId: string, number: number, opts: { forUpdate?: boolean } = {}): Promise<ItemRow | null> {
+  const rows = await tx.named('feedback.item_by_number')<{ id: string }>`
+    select id from feedback_items where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${number}`
+  return rows[0] ? await readItem(tx, rows[0].id, opts) : null
+}
+
+/** The theme of a project by its number (null when there is none). */
+export async function themeByNumber(tx: OrgTx, projectId: string, number: number, opts: { forUpdate?: boolean } = {}): Promise<ThemeRow | null> {
+  const rows = await tx.named('feedback.theme_by_number')<{ id: string }>`
+    select id from feedback_themes where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${number}`
+  return rows[0] ? await readTheme(tx, rows[0].id, opts) : null
+}
+
+/**
+ * FB-3: moves a theme's feedback items, quotes and links (to specs, work items and addresses) to `intoId` (a quote or
+ * link `intoId` has already stays behind, on the merged theme). Answers how many items and quotes moved. The caller holds both themes' row locks.
+ */
+export async function moveThemeContents(tx: OrgTx, fromId: string, intoId: string, now: Date): Promise<{ items: number; quotes: number }> {
+  const items = await tx.named('feedback.merge_items')<{ id: string }>`
+    update feedback_items set theme_id = ${intoId}, updated_at = ${now}
+    where org_id = ${tx.orgId} and theme_id = ${fromId}
+    returning id`
+  const quotes = await tx.named('feedback.merge_quotes')<{ id: string }>`
+    update feedback_quotes q set theme_id = ${intoId}
+    where q.org_id = ${tx.orgId} and q.theme_id = ${fromId}
+      and not exists (
+        select 1 from feedback_quotes o
+        where o.org_id = q.org_id and o.theme_id = ${intoId} and o.item_id = q.item_id and o.start_offset = q.start_offset and o.end_offset = q.end_offset)
+    returning q.id`
+  await tx.named('feedback.merge_links')`
+    update feedback_links l set from_id = ${intoId}
+    where l.org_id = ${tx.orgId} and l.from_kind = 'theme' and l.from_id = ${fromId}
+      and not exists (
+        select 1 from feedback_links o
+        where o.org_id = l.org_id and o.from_kind = 'theme' and o.from_id = ${intoId} and o.to_kind = l.to_kind
+          and o.to_id is not distinct from l.to_id and o.url is not distinct from l.url)`
+  return { items: items.length, quotes: quotes.length }
+}

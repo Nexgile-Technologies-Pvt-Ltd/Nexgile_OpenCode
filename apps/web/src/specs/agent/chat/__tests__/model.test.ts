@@ -67,6 +67,8 @@ describe('an answer that did not end done', () => {
     expect(applyProblem(err('tree_invalid', 409, { reason: 'too_deep', max: 5 }))).toEqual({ key: 'specs.agent.chat.errors.treeInvalid' })
     expect(en('specs.agent.chat.errors.treeInvalid')).toContain('Nothing was moved.')
     expect(applyProblem(err('name_taken', 409))).toEqual({ key: 'specs.agent.chat.errors.nameTaken' })
+    // FB-3: a feedback proposal made stale by a person's triage or archive since
+    expect(applyProblem(err('stale', 409))).toEqual({ key: 'specs.agent.chat.errors.applyStale' })
     expect(applyProblem(err('feature_disabled', 403, { flag: 'specs.agent_drafting' }))).toEqual({ key: 'specs.agent.chat.errors.applyDisabled' })
     expect(applyProblem(err('work_item_linked', 409, { links: 2 }))).toEqual({ key: ERROR_CODES.work_item_linked.i18nKey })
     expect(applyProblem(err('anchor_not_found', 409))).toEqual({ key: ERROR_CODES.anchor_not_found.i18nKey })

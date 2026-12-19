@@ -227,8 +227,9 @@ export function specAgentChatSourceSlug(chatId: string): string {
  * AGT-2: the write tools a chat's session may call, by their exact names: a suggestion, a comment thread on a document,
  * a comment in a work item's discussion, and the proposals of AGT-2.2 (a new document, work items, a rename, a move, a
  * delete) and TST-2's Draft test cases that the person applies in the chat, GRN-1.1's saved progress of a guided
- * workflow (it changes no document), and TST-5's `file_bug` (an Unresolved bug from an execution of a test run, which
- * the team triages). Each only proposes, comments, keeps progress or reports; a person decides. HND-01 answers them
+ * workflow (it changes no document), TST-5's `file_bug` (an Unresolved bug from an execution of a test run, which
+ * the team triages) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
+ * Each only proposes, comments, keeps progress or reports; a person decides. HND-01 answers them
  * only for a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`,
  * `link_pull_request` or `submit_feedback`.
  */
@@ -252,6 +253,10 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)
   'file_bug',
+  // FB-3: feedback triage and theme grooming (a proposal in a chat; an automation's run waits for a person to confirm)
+  'triage_feedback',
+  'update_feedback_theme',
+  'merge_feedback_themes',
 ];
 
 /**

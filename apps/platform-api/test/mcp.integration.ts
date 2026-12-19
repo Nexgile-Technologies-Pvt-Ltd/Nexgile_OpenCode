@@ -1077,7 +1077,7 @@ describe('feedback (SAG-05)', () => {
       expect(sent.content[0]?.text).toContain(out.key)
       // the activity event SAG-04 reads, and the audit row (the person, ids only)
       const activity = (await w.t.admin`select source, actor_user_id, data from spec_activity where verb = 'specs.feedback.created' and object_id = ${out.id}`) as Array<{ source: string; actor_user_id: string; data: unknown }>
-      expect(activity).toEqual([{ source: 'mcp', actor_user_id: P.dana.userId, data: { itemId: out.id, projectId: f.project.id, source: 'mcp' } }])
+      expect(activity).toEqual([{ source: 'mcp', actor_user_id: P.dana.userId, data: { itemId: out.id, projectId: f.project.id, source: 'mcp', number: row!.number } }])
       const audit = (await w.t.admin`select actor_type, actor_id, details from audit_events where action = 'feedback.item_created' and target_id = ${out.id}`) as Array<{ actor_type: string; actor_id: string; details: unknown }>
       expect(audit).toEqual([{ actor_type: 'user', actor_id: P.dana.userId, details: { project_id: f.project.id, number: row!.number, source: 'mcp' } }])
       // the tool's own audit event names the project, never the text

@@ -87,6 +87,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'search_web',
   'read_web_page',
   'list_feedback_themes',
+  'get_feedback_item',
+  'get_feedback_theme',
   'list_document_comments',
   'list_test_cases',
   'get_test_case',
@@ -101,7 +103,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
 /**
  * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's and TST-2's proposals
  * the person applies; GRN-1.1's saved progress of a workflow; nothing that decides. TST-5: `file_bug` (an Unresolved
- * bug the team triages). TST-4's `record_test_result` is not here: a test agent turn's token lists
+ * bug the team triages). FB-3: the three feedback writes (a proposal in a chat turn, a change an automation's run makes
+ * once approved). TST-4's `record_test_result` is not here: a test agent turn's token lists
  * `SPECS_TEST_AGENT_TOOLS` instead of this list (tools/index.ts), and no other token lists it.
  */
 export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
@@ -118,6 +121,9 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_wireframe',
   'set_workflow_state',
   'file_bug',
+  'triage_feedback',
+  'update_feedback_theme',
+  'merge_feedback_themes',
 ] as const)
 
 /**

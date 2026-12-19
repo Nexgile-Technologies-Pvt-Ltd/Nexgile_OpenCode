@@ -1,0 +1,6 @@
+{
+  "name": "Grocer app",
+  "key": "FBK",
+  "description": "A grocery shop's mobile app: people search the shelves, fill a basket and pay; feedback comes in from the app's form.",
+  "kind": "greenfield"
+}

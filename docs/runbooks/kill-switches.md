@@ -651,6 +651,24 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.feedback_form`, then `set specs.feedback_form --enabled true`; the forms that
   are on take posts again at once. Runbook: [specs-feedback.md](specs-feedback.md).
 
+### specs.feedback_agent
+
+- **When**: the project agent's feedback changes (FB-3) do harm: triage that puts items in the wrong themes at scale,
+  merges that move too much, a prompt injection in feedback that gets through, or the Recommended automation **Triage
+  feedback** runs too often or costs too much.
+- **What people see**: no client lists `triage_feedback`, `update_feedback_theme` or `merge_feedback_themes`, and a
+  call answers `feature_disabled`; Apply on a feedback proposal of an Ask the agent answer answers 403
+  `feature_disabled`; a run's first message names none of the three; the Recommended automation **Triage feedback** is
+  not listed, Add answers 404 and its update is not offered, and the runs of automations added from it are skipped
+  `feature_disabled`. **Keeps working**: reading feedback (`list_feedback_themes`, `get_feedback_item`,
+  `get_feedback_theme`), the skills Triage feedback, Groom themes and Theme work item (they put their proposals in the
+  answer instead), and people's own triage, themes and merges in the inbox.
+- **Command and back on**: `kill specs.feedback_agent` (or `set specs.feedback_agent --deny-org <slug>` for one
+  organisation), then `set specs.feedback_agent --enabled true`. Proposals made before stay, and apply once it is on
+  again. A pending call of an automation run that is approved while the switch is off makes nothing: it is failed
+  (`forbidden`, the tool is not the automation's any more) and cannot be approved again, so tell teams to leave such
+  calls until the switch is back on, or reject them. Runbook: [specs-feedback.md](specs-feedback.md).
+
 ### specs.skills_library
 
 - **When**: a library skill does harm in many organisations' agents at once, publishing is abused, or the library's

@@ -278,6 +278,80 @@ describe('an answer that ended', () => {
     expect(textOf(made)).toContain(en('specs.agent.chat.proposal.deleted'))
   })
 
+  test("FB-3: a feedback proposal shows the quote, the new brief and the agent's reason as text, with its button; once applied, what changed and a link to the theme", () => {
+    const THEME = '01a2273d-97a2-7000-9e62-0000000000e3'
+    const triage: AgentChatProposal = {
+      id: 'p7',
+      kind: 'feedback',
+      summary: 'FB-17 into THM-1 Checkout is slow, with a quote',
+      change: {
+        tool: 'triage_feedback',
+        item: { id: DOC, number: 17, title: 'Stuck <b>at</b> payment', status: 'new', themeId: null },
+        theme: { id: THEME, number: 1, title: 'Checkout is slow' },
+        newTheme: null,
+        quote: { text: 'Got **stuck** <img src=x onerror=alert(1)> 🛒', start: 0, end: 40 },
+        coveredBy: null,
+      },
+      reason: 'The payment step hangs, as [THM-1](javascript:alert(1)) says.',
+      applied: null,
+    }
+    const brief: AgentChatProposal = {
+      id: 'p8',
+      kind: 'feedback',
+      summary: 'THM-1: a new brief',
+      change: { tool: 'update_feedback_theme', theme: { id: THEME, number: 1, title: 'Checkout is slow' }, brief: '## What people say\n\nPaying takes a minute.' },
+      reason: null,
+      applied: null,
+    }
+    const merge: AgentChatProposal = {
+      id: 'p9',
+      kind: 'feedback',
+      summary: 'Merge THM-4 into THM-1',
+      change: { tool: 'merge_feedback_themes', into: { id: THEME, number: 1, title: 'Checkout is slow' }, themes: [{ id: DOC, number: 4, title: 'Checkout takes too long' }] },
+      reason: 'Both ask for a faster checkout.',
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [triage, brief, merge] })] })
+    expect(html.match(/data-proposal-kind="feedback"/g)?.length).toBe(3)
+    expect(textOf(html)).toContain('Put FB-17 “Stuck <b>at</b> payment” in THM-1 “Checkout is slow”.')
+    // the quote and the reason are text: no markup, no link, no image
+    expect(html).toContain('data-proposal-quote=""')
+    expect(textOf(html)).toContain('Got **stuck** <img src=x onerror=alert(1)> 🛒')
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<b>at</b>')
+    expect(html).not.toContain('href="javascript')
+    expect(textOf(html)).toContain('Why: The payment step hangs, as [THM-1](javascript:alert(1)) says.')
+    // the new brief folded, to read before pressing; the merge says what follows
+    expect(html).toMatch(/<details[^>]*data-proposal-brief="">/)
+    expect(textOf(html)).toContain('Paying takes a minute.')
+    expect(textOf(html)).toContain('Their feedback items and quotes move to THM-1, and they are archived.')
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p7"[^>]*>Triage<\/button>/)
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p8"[^>]*>Update theme<\/button>/)
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p9"[^>]*>Merge themes<\/button>/)
+
+    const done = view({
+      messages: [
+        question,
+        answer({
+          proposals: [
+            { ...triage, applied: { at: AT, theme: { id: THEME, number: 1 } } },
+            { ...brief, applied: { at: AT, theme: { id: THEME, number: 1 } } },
+            { ...merge, applied: { at: AT, theme: { id: THEME, number: 1 }, moved: { items: 4, quotes: 2 } } },
+          ],
+        }),
+      ],
+    })
+    expect(done).not.toContain('data-proposal-apply=')
+    expect(textOf(done)).toContain('FB-17 is in THM-1 now.')
+    expect(textOf(done)).toContain('THM-1 updated.')
+    expect(textOf(done)).toContain('Merged into THM-1: 4 feedback items, 2 quotes moved.')
+    expect(done.match(/href="\/o\/acme\/specs\/AGT\/feedback\/themes\/THM-1"/g)?.length).toBe(3)
+    // once applied, the brief and the merge's note are not offered again; the quote stays as the record
+    expect(done).not.toContain('data-proposal-brief')
+    expect(done).not.toContain('data-proposal-note')
+    expect(done).toContain('data-proposal-quote=""')
+  })
+
   test('TST-2.1: proposed test cases list each case with its criteria, steps and expected results; Create drafts only for a person who may create cases', () => {
     const proposal: AgentChatProposal = {
       id: 'p9',

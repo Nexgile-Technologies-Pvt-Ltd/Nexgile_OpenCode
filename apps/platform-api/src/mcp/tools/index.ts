@@ -24,6 +24,9 @@
  * switch `specs.coding_agent_writes` (coding-agent-writes.ts).
  * KB-4 added the read tool `list_done_work_items` (the items done in a range of dates, with their pull requests), for
  * every client, not listed while `specs.done_work_items` is off.
+ * FB-3 added the read tools `get_feedback_item` and `get_feedback_theme`, for every client, and the project agent's
+ * feedback writes `triage_feedback`, `update_feedback_theme` and `merge_feedback_themes` (agent-only, and not listed
+ * while `specs.feedback_agent` is off; feedback-writes.ts).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -35,9 +38,12 @@ import { createFeedbackThemeTool } from './create-feedback-theme.ts'
 import { createKnowledgeNoteTool } from './create-knowledge-note.ts'
 import { createWorkItemTool } from './create-work-item.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { FEEDBACK_AGENT_OFF, feedbackAgentOn, isFeedbackWriteTool, mergeFeedbackThemesTool, triageFeedbackTool, updateFeedbackThemeTool } from './feedback-writes.ts'
 import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
 import { getCodeIndexStatusTool } from './get-code-index-status.ts'
+import { getFeedbackItemTool } from './get-feedback-item.ts'
+import { getFeedbackThemeTool } from './get-feedback-theme.ts'
 import { getPushChangesTool } from './get-push-changes.ts'
 import { getTestCaseTool } from './get-test-case.ts'
 import { getWorkItemTool } from './get-work-item.ts'
@@ -78,7 +84,8 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
  * SYNC-1.1's two push tools,
  * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools,
- * TST-5's `file_bug`, TST-4's `record_test_result` and CAG-1's five write tools, in the order `tools/list` names them.
+ * TST-5's `file_bug`, TST-4's `record_test_result`, CAG-1's five write tools, FB-3's two feedback reads (after
+ * `list_feedback_themes`) and its three feedback writes, in the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -100,6 +107,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   searchWebTool,
   readWebPageTool,
   listFeedbackThemesTool,
+  getFeedbackItemTool,
+  getFeedbackThemeTool,
   listDocumentCommentsTool,
   listTestCasesTool,
   getTestCaseTool,
@@ -131,6 +140,9 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   createKnowledgeNoteTool,
   suggestKnowledgeChangeTool,
   createFeedbackThemeTool,
+  triageFeedbackTool,
+  updateFeedbackThemeTool,
+  mergeFeedbackThemesTool,
 ]
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
@@ -162,10 +174,12 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     !automationHidesTool(ctx.agentTurn ?? null, name)
   // KB-4: the items done in a range of dates only while its kill switch is on (for the turn's organisation when there is a turn)
   const doneOff = (name: string) => name === 'list_done_work_items' && !doneWorkItemsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !webOff(name) && !doneOff(name)
+  // FB-3: the agent's feedback writes only while their kill switch is on
+  const feedbackOff = (name: string) => isFeedbackWriteTool(name) && !feedbackAgentOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
-  // GRN-1.1, TST-2, WI-2, UX-1: a workflow tool, propose_test_cases, propose_work_item_changes or propose_wireframe the
-  // caller would have, while its switch is off, says so (`feature_disabled`)
+  // GRN-1.1, TST-2, WI-2, UX-1, FB-3: a workflow tool, propose_test_cases, propose_work_item_changes, propose_wireframe or
+  // a feedback write the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
     !listedWhenOn(name)
       ? null
@@ -181,7 +195,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                 ? WEB_OFF
                 : doneOff(name)
                   ? DONE_WORK_ITEMS_OFF
-                  : null
+                  : feedbackOff(name)
+                    ? FEEDBACK_AGENT_OFF
+                    : null
   installToolCalls(
     server,
     modules.map((m) => m.name),

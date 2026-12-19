@@ -1,11 +1,12 @@
 /**
  * AGT-2.2 without React: what each proposal kind says, its button, what happened once applied, where a created
- * document opens, and what the confirmation of a move or a delete says (naming the item).
+ * document opens, and what the confirmation of a move or a delete says (naming the item). FB-3: a change to the
+ * project's feedback (a triage, a theme's update, a merge).
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChatProposal, AgentChatTarget } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal } from '../proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal, type FeedbackProposal } from '../proposals'
 
 const AT = '2026-12-19T10:00:00.000Z'
 const ID = '01a2273d-97a2-7000-9e62-0000000000e1'
@@ -264,5 +265,61 @@ describe('WI-2: a set of work item changes', () => {
   test('once applied: the keys changed (the proposal\'s own when an older answer has no list)', () => {
     expect(appliedLine(changes(), { at: AT, changed: [{ id: ID, key: 'BOOK-21' }, { id: ID, key: 'BOOK-24' }] }, en)).toBe('Changed BOOK-21, BOOK-24.')
     expect(appliedLine(changes(), { at: AT }, en)).toBe('Changed BOOK-21, BOOK-22, BOOK-24, BOOK-25.')
+  })
+})
+
+describe("FB-3: a change to the project's feedback", () => {
+  const ITEM = '01a2273d-97a2-7000-9e62-0000000000f1'
+  const SLOW = '01a2273d-97a2-7000-9e62-0000000000f2'
+  const DUP = '01a2273d-97a2-7000-9e62-0000000000f3'
+  const FEATURE = '01a2273d-97a2-7000-9e62-0000000000f4'
+  const feedback = (change: FeedbackProposal['change'], over: Partial<FeedbackProposal> = {}): FeedbackProposal => ({ id: 'p1', kind: 'feedback', summary: 's', change, reason: null, applied: null, ...over })
+  const item17 = { id: ITEM, number: 17, title: 'Stuck on the payment step', status: 'new' as const, themeId: null }
+  const triage = (over: Partial<Extract<FeedbackProposal['change'], { tool: 'triage_feedback' }>> = {}) =>
+    feedback({ tool: 'triage_feedback', item: item17, theme: { id: SLOW, number: 1, title: 'Checkout is slow' }, newTheme: null, quote: { text: 'Got stuck', start: 0, end: 9 }, coveredBy: null, ...over })
+
+  test('a triage names the item and the theme (or the new theme and its feature) and the work item that covers it, with Triage; nothing asks first', () => {
+    expect(proposalLine(triage(), en)).toBe('Put FB-17 “Stuck on the payment step” in THM-1 “Checkout is slow”.')
+    expect(proposalLine(triage({ coveredBy: { id: ID, key: 'FBK-1', title: 'Pay with Apple Pay' } }), en)).toBe(
+      'Put FB-17 “Stuck on the payment step” in THM-1 “Checkout is slow”. Link it to FBK-1 “Pay with Apple Pay”, which already covers it.',
+    )
+    // a new theme: its feature by title (by name when it has none)
+    const wallet = { title: 'Pay with a phone wallet', description: null }
+    expect(proposalLine(triage({ theme: null, newTheme: { ...wallet, feature: { id: FEATURE, name: 'checkout', title: 'Checkout' } } }), en)).toBe(
+      'Put FB-17 “Stuck on the payment step” in a new theme “Pay with a phone wallet” of the feature Checkout.',
+    )
+    expect(proposalLine(triage({ theme: null, newTheme: { ...wallet, feature: { id: FEATURE, name: 'checkout', title: '' } } }), en)).toContain('of the feature checkout.')
+    expect(proposalLine(triage({ theme: null, newTheme: { ...wallet, feature: null } }), en)).toBe('Put FB-17 “Stuck on the payment step” in a new theme “Pay with a phone wallet”.')
+    expect(applyLabel(triage(), en)).toBe('Triage')
+    expect(needsConfirm(triage())).toBe(false)
+    // the chat is the person's own: the button shows; the server checks their right to triage when pressed
+    expect([mayApply(triage(), null), mayApply(triage(), false)]).toEqual([true, true])
+  })
+
+  test("a theme's update lists each change in the theme page's order; a merge names one or several themes", () => {
+    const theme = { id: SLOW, number: 1, title: 'Checkout is slow' }
+    const all = feedback({ tool: 'update_feedback_theme', theme, brief: '## Why\n\nIt hangs.', feature: { id: FEATURE, name: 'checkout', title: 'Checkout' }, type: 'bug', priority: 'high', status: 'planned' })
+    expect(proposalLine(all, en)).toBe('Change THM-1 “Checkout is slow”: a new brief, feature Checkout, type Bug, priority High, status Planned.')
+    const cleared = feedback({ tool: 'update_feedback_theme', theme, brief: null, feature: null, type: null })
+    expect(proposalLine(cleared, en)).toBe('Change THM-1 “Checkout is slow”: clear the brief, no feature, no type.')
+    expect(proposalLine(feedback({ tool: 'update_feedback_theme', theme, status: 'archived' }), en)).toBe('Change THM-1 “Checkout is slow”: status Archived.')
+    expect(applyLabel(all, en)).toBe('Update theme')
+    const one = feedback({ tool: 'merge_feedback_themes', into: theme, themes: [{ id: DUP, number: 4, title: 'Checkout takes too long' }] })
+    expect(proposalLine(one, en)).toBe('Merge THM-4 Checkout takes too long into THM-1 “Checkout is slow”.')
+    const two = feedback({ tool: 'merge_feedback_themes', into: theme, themes: [{ id: DUP, number: 4, title: 'Too long' }, { id: ITEM, number: 5, title: 'Slow pay' }] })
+    expect(proposalLine(two, en)).toBe('Merge 2 themes (THM-4 Too long, THM-5 Slow pay) into THM-1 “Checkout is slow”.')
+    expect([applyLabel(one, en), needsConfirm(one)]).toEqual(['Merge themes', false])
+  })
+
+  test('once applied: what changed, and the theme it opens; nothing to open before', () => {
+    const applied = (over: object) => ({ at: AT, suggestionIds: [], skipped: 0, theme: { id: SLOW, number: 1 }, ...over })
+    expect(appliedLine(triage(), applied({}), en)).toBe('FB-17 is in THM-1 now.')
+    expect(appliedLine(feedback({ tool: 'update_feedback_theme', theme: { id: SLOW, number: 1, title: 'x' }, priority: 'low' }), applied({}), en)).toBe('THM-1 updated.')
+    const merge = feedback({ tool: 'merge_feedback_themes', into: { id: SLOW, number: 1, title: 'x' }, themes: [{ id: DUP, number: 4, title: 'y' }] })
+    expect(appliedLine(merge, applied({ moved: { items: 4, quotes: 1 } }), en)).toBe('Merged into THM-1: 4 feedback items, 1 quote moved.')
+    expect(appliedLine(merge, applied({ moved: { items: 1, quotes: 0 } }), en)).toBe('Merged into THM-1: 1 feedback item, 0 quotes moved.')
+    expect(createdHref({ ...triage(), applied: applied({}) }, place)).toBe('/o/acme/specs/AGT/feedback/themes/THM-1')
+    expect(createdHref(triage(), place)).toBeNull()
+    expect(createdHref({ ...triage(), applied: applied({}) }, null)).toBeNull()
   })
 })

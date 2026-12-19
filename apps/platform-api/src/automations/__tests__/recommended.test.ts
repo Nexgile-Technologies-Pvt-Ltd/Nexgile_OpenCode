@@ -283,8 +283,8 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
 
   test('the app ships both, in that order, and lists both: their skills (KB-4) are built-in skills every project gets', () => {
     // after SYNC-1.2's Detect code drift and SYNC-2.2's Requirements and design in step
-    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'weekly-decision-log', 'release-notes-each-friday'])
-    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'weekly-decision-log', 'release-notes-each-friday'])
+    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback'])
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback'])
     expect(KB5.map((e) => [e.skill, builtinSkillShips(e.skill!)])).toEqual([
       ['decision-log', true],
       ['release-notes', true],
@@ -367,7 +367,9 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
       expect(text).toContain(e.instructions)
       expect(text).toContain(`The instructions follow the project's skill "${e.skill}"`)
       expect(text).toContain('These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: comment_on_document, add_comment.')
-      expect(text).not.toContain("These tools wait for a person's approval")
+      // FB-3: only the feedback writes (Confirm by default, never named by these entries) wait for a person
+      expect(text).toContain("These tools wait for a person's approval in this automation")
+      expect(text).toContain('After such a call, finish your answer: triage_feedback, update_feedback_theme, merge_feedback_themes.')
       expect(text).toContain('This run was started on its schedule, due 2026-12-18T16:00:00.000Z: no record started it.')
       expect(text).toContain('This is a Test run: a person started it to try the automation, as if its time had come.')
     }
@@ -442,6 +444,59 @@ describe('SYNC-2.2: Requirements and design in step', () => {
     expect(text).toContain(`documentId: ${doc}`)
     expect(text).toContain('The instructions follow the project\'s skill "requirements-and-design-in-step"')
     expect(text).toContain('These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: suggest_spec_change, add_comment.')
-    expect(text).not.toContain("These tools wait for a person's approval")
+    // FB-3: only the feedback writes (Confirm by default, never named by this entry) wait for a person; no other tool does
+    expect(text).toContain("These tools wait for a person's approval in this automation")
+    expect(text).toContain('After such a call, finish your answer: triage_feedback, update_feedback_theme, merge_feedback_themes.')
+  })
+})
+
+describe('FB-3: Triage feedback on each new feedback item', () => {
+  const entry = entryOf(RECOMMENDED_AUTOMATIONS, 'triage-feedback')!
+
+  test('its skill ships, so it is listed; it runs on a new feedback item, its triage waits for a person, and it may not merge, comment or suggest', () => {
+    expect(builtinSkillShips('triage-feedback')).toBe(true)
+    expect(entry).toMatchObject({ version: 1, skill: 'triage-feedback', trigger: { type: 'feedback_created' }, flag: 'specs.feedback_agent' })
+    expect(FLAGS.find((f) => f.key === 'specs.feedback_agent')).toMatchObject({ killSwitch: true, defaultOn: true })
+    expect(FLAG_KEYS).toContain('specs.feedback_agent')
+    expect(effectiveAgentTools(entryAction(entry), 'editor')).toMatchObject({
+      triage_feedback: 'confirm',
+      update_feedback_theme: 'confirm',
+      merge_feedback_themes: 'deny',
+      suggest_spec_change: 'deny',
+      comment_on_document: 'deny',
+      add_comment: 'deny',
+      get_feedback_item: 'allow',
+      get_feedback_theme: 'allow',
+      list_feedback_themes: 'allow',
+      list_work_items: 'allow',
+    })
+    // a Viewer run-as person may not triage: everything that writes is Deny, and nothing is refused at save (nothing is Allow)
+    expect(Object.entries(effectiveAgentTools(entryAction(entry), 'viewer')).filter(([, p]) => p !== 'deny').every(([t]) => !t.includes('feedback_') || t.startsWith('get_') || t.startsWith('list_'))).toBe(true)
+    expect(toolsTheRoleMayNotAllow(entryAction(entry), 'viewer')).toEqual([])
+    expect(entryCreateBody(entry, null).trigger).toEqual({ type: 'feedback_created' })
+    expect(CreateAutomationBody.safeParse(entryCreateBody(entry, null)).success).toBe(true)
+    expect(entry.instructions.length).toBeLessThanOrEqual(AUTOMATION_LIMITS.agentInstructionsChars)
+    expect(entry.restrictions).toEqual({ maxCostUsdPerRun: 0.5, maxRunsPerDay: 50 })
+    // the instructions name the tools it calls and the trigger's key
+    for (const word of ['get_feedback_item', 'list_feedback_themes', 'triage_feedback', 'update_feedback_theme', '`feedback`']) expect(entry.instructions).toContain(word)
+  })
+
+  test("a run's first message names the item by its key, holds the skill whole, and says the triage waits for a person", () => {
+    const skill = BUILTIN_SKILLS.find((s) => s.name === 'triage-feedback')!
+    const body = bodyOfMarkdown(skill.markdown)
+    const text = agentPromptMessage({
+      automationName: entry.name,
+      runAsName: 'Dana Editor',
+      projectKey: 'NEX',
+      instructions: entry.instructions,
+      triggerSummary: { type: 'feedback_created', verb: 'specs.feedback.created', objectType: 'feedback_item', objectId: REPO, feedback: 'FB-17' },
+      tools: effectiveAgentTools(entryAction(entry), 'editor'),
+      skill: { name: 'triage-feedback', body },
+    })
+    expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
+    expect(text).toContain(`objectId: ${REPO}, feedback: FB-17.`)
+    expect(text).toContain('The instructions follow the project\'s skill "triage-feedback"')
+    expect(text).toContain('These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: suggest_spec_change, comment_on_document, add_comment, merge_feedback_themes.')
+    expect(text).toContain('After such a call, finish your answer: triage_feedback, update_feedback_theme.')
   })
 })
