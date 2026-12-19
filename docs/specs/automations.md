@@ -200,6 +200,14 @@ instructions. Editing the skill changes the next run. If the project no longer h
 deleted or renamed), the run goes on with the instructions alone and the agent is told the skill is missing. A skill
 never widens what the automation may do: its tools' settings still apply.
 
+For example, **On document edited: review the design** (trigger: a design edited, 5 quiet minutes) with the project's
+copy of the built-in skill **Review design** (`review-design`, GRN-4.2; [skills.md](skills.md#review-design)) and
+`comment_on_document` set to **Allow** reviews each design once people stop editing it. Every finding (Ambiguity, Gap,
+Conflict or Duplicate) is a comment on its passage of the edited design, shown as **Automation "On document edited:
+review the design" (runs as <person>)**; a finding an open thread already makes is not written again. The suggestion a
+Duplicate comes with waits for approval while `suggest_spec_change` stays at **Confirm**. With `comment_on_document`
+on **Deny**, the run comments nothing and its answer lists the findings instead.
+
 ### In the editor and on the run's page
 
 In the editor (AUTO-1.3), **Then** → **Run the agent with a prompt** shows, for Editors, Admins and Owners alike (it is

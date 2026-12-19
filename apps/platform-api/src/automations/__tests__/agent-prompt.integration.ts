@@ -864,6 +864,89 @@ describe('the skill its instructions follow (AUTO-2)', () => {
   })
 })
 
+describe('the Review design skill (GRN-4.2): the story\'s first criterion', () => {
+  test('"On document edited: review the design" with the project\'s copy of Review design: an edit of the design (not of the requirements) runs it once; the agent has every tool the skill names, and its findings are comments on the edited design as Automation "<name>"; a finding an open thread makes is not written twice', async () => {
+    const NAME = 'On document edited: review the design'
+    const p = await project()
+    await deliver()
+    // every project gets its copy of the built-in skill (SSK-3.1), whose name the action names
+    const [copy] = (await w.t.admin`
+      select name, skill_source as source from spec_documents where project_id = ${p.id} and kind = 'skill' and skill_source = 'builtin/review-design' and deleted_at is null`) as Array<Record<string, any>>
+    expect(copy).toEqual({ name: 'review-design', source: 'builtin/review-design' })
+    const a = await automation(p.id, {
+      name: NAME,
+      trigger: { type: 'document_edited', kinds: ['design'], quietMinutes: 5 },
+      action: { ...agentPrompt({ comment_on_document: 'allow' }, 'Review the design that was edited.'), skill: 'review-design' },
+    })
+    await deliver()
+    // an edit of the requirements is not one of its kinds: no run
+    await activity(p.id, 'specs.document.changed', 'spec_document', p.requirementsId, { project_id: p.id, revision: 2, size_bytes: 40, previous_size_bytes: 33 })
+    await deliver()
+    expect(await runsOf(a.id)).toEqual([])
+    // an edit of the design runs it once its quiet period ended
+    await activity(p.id, 'specs.document.changed', 'spec_document', p.designId, { project_id: p.id, revision: 2, size_bytes: 10, previous_size_bytes: 9 })
+    await deliver()
+    const [queuedRun] = await runsOf(a.id)
+    expect(queuedRun).toMatchObject({ status: 'queued', chainDepth: 0 })
+    const run = await started(queuedRun!.id)
+
+    // the first message carries the instructions and the project's copy of the skill, without its front matter
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toContain(`This message comes from the automation "${NAME}" of project ${p.key}`)
+    expect(question!.text).toContain('The instructions follow the project\'s skill "review-design".')
+    expect(question!.text).toContain('<skill>\n# Review design\n')
+    expect(question!.text).toContain('call `comment_on_document` on the design')
+    expect(question!.text).not.toContain('name: review-design')
+    expect(run.turn.req.prompt).toContain('Start the body with the label and a colon')
+    expect(await chatRow(run.chatId)).toMatchObject({ title: NAME, context: { kind: 'document', documentId: p.designId }, automationId: a.id })
+
+    await asAgent(run.turn, async (c) => {
+      // every tool the skill names is the run's (read tools are Allow; suggest_spec_change is listed, on Confirm)
+      const names = await toolNames(c)
+      for (const name of ['list_spec_documents', 'read_spec_document', 'search_specs', 'list_document_comments', 'read_skill', 'comment_on_document', 'suggest_spec_change']) expect(names).toContain(name)
+      // step 1 of the skill: the design, its open threads, the requirements, the writing rules
+      expect(codeOf(await tool(c, 'read_spec_document', { document: p.designId }))).toBeNull()
+      expect(codeOf(await tool(c, 'list_document_comments', { document: p.designId }))).toBeNull()
+      expect(codeOf(await tool(c, 'read_spec_document', { document: p.requirementsId }))).toBeNull()
+      expect(codeOf(await tool(c, 'list_spec_documents', { project: p.key }))).toBeNull()
+      expect(codeOf(await tool(c, 'search_specs', { project: p.key, query: 'kind:design "idle"' }))).toBeNull()
+      expect(codeOf(await tool(c, 'read_skill', { project: p.key, skill: 'design-writing-rules' }))).toBeNull()
+      // step 3: one comment per finding, labelled, on its passage
+      const gap = await tool(c, 'comment_on_document', { document: p.designId, quote: { exact: 'then the account waits an hour' }, body: 'Gap: The design does not say what tells the person when they may try again. A builder would have to ask. Name the message and when it shows.' })
+      expect(codeOf(gap)).toBeNull()
+      const vague = await tool(c, 'comment_on_document', { document: p.designId, quote: { exact: 'Sessions end after 15 idle minutes.' }, body: 'Ambiguity: "Idle" can mean no request or no keypress. Two builders would time it differently. Say which activity resets it.' })
+      expect(codeOf(vague)).toBeNull()
+      // the same finding again, in other words: nothing written, the open thread is answered
+      const again = await tool(c, 'comment_on_document', { document: p.designId, quote: { exact: 'then the account waits an hour' }, body: 'Gap: Nothing says when the person may sign in again.' })
+      expect(codeOf(again)).toBeNull()
+      expect(again.structuredContent).toMatchObject({ existing: true, thread: { id: gap.structuredContent.thread.id } })
+    })
+
+    // both findings are on the edited design, as the automation's (by name), written with the run-as person's access
+    const comments = await commentsOf(p.designId)
+    expect(comments.map((x) => x.body.split(':')[0])).toEqual(['Gap', 'Ambiguity'])
+    for (const x of comments) {
+      expect(x).toMatchObject({ source: 'automation', author: P.editor.userId, ref: { automationId: a.id, automationName: NAME, runId: run.runId, agentChatId: run.chatId } })
+    }
+    expect(await commentsOf(p.requirementsId)).toEqual([])
+    const threads = await w.call(P.viewer, 'GET', `${org()}/documents/${p.designId}/comment-threads`)
+    expect(threads.status).toBe(200)
+    const listed = (threads.body.items as Array<{ comments: Array<{ source: string; sourceRef: Record<string, unknown>; authorName: string | null }> }>).flatMap((t) => t.comments)
+    expect(listed.map((x) => [x.source, x.sourceRef.automationName])).toEqual([
+      ['automation', NAME],
+      ['automation', NAME],
+    ])
+
+    finish(run.turn, { done: true, costUsd: 0.02 })
+    expect((await ended(run.messageId)).status).toBe('done')
+    await answerCheck(run.runId)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'succeeded', costUsd: 0.02 })
+    // its own comments start nothing more
+    await deliver()
+    expect((await runsOf(a.id)).map((r) => r.status)).toEqual(['succeeded'])
+  })
+})
+
 // ── the chat afterwards ─────────────────────────────────────────────────────
 
 describe('the chat afterwards', () => {
