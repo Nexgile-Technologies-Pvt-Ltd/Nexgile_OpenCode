@@ -1052,7 +1052,7 @@ export const AUDIT_ACTIONS = {
   'specs.project.created': {
     targetType: 'spec_project',
     details: z.strictObject({ visibility: SpecVisibility }),
-    description: 'A spec project was created; its creator is its first owner.',
+    description: 'A spec project was created; its creator is its first owner, and it starts with the three writing-rules skills (SSK-2).',
     sample: { visibility: 'private' },
   },
   'specs.project.updated': {
@@ -1204,6 +1204,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count, uploaded: z.boolean().optional() }),
     description: 'A product or steering document or a project skill was created (its kind, whether from a starter template, its size, and for a skill whether it was uploaded from a file).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', from_template: true, size_bytes: 312 },
+  },
+  // SSK-2: the three writing-rules skills every project has; a new project starts with them, the hourly backfill adds them to older ones.
+  'specs.project.writing_rules_added': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, count: z.number().int().min(1).max(3) }),
+    description: 'The system added the writing-rules skills a project made before them lacked (how many).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', count: 3 },
   },
   'specs.project_document.renamed': {
     targetType: 'spec_document',

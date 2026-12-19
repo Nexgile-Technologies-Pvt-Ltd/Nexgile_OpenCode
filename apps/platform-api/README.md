@@ -488,6 +488,19 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 - **Delete** is `specs.document.edit` (Editors and above), where SPC-08's `DELETE /documents/:documentId` of other
   project documents is `specs.spec.delete`; only a skill of the project in the path is deleted, anything else is 404.
   There is no restore route.
+- **Writing rules** (SSK-2.1, `src/specs/writing-rules.ts`). Every project has three skills Nexgile writes
+  (`@nexgile/spec-model/skills/writing-rules`): `requirements-writing-rules`, `design-writing-rules`,
+  `work-item-writing-rules`. `createProject` adds them in the project's transaction; the hourly
+  `specs.skills.seed_writing_rules` job adds them to projects made before (system task `specs.skills.seed`, ids only,
+  then each project locked in its organisation). Each copy records its source in `spec_documents.skill_source`
+  (migration 0108; 0109's unique index allows one live copy of a source per project); the list answers `source` and
+  `protected`. Both delete routes refuse a copy with 409 `skill_protected` (`details.source`), checked after the
+  route's rights (a Viewer still gets 403); a rename and an edit work as for any skill. A taken name gets `-2` to `-9`;
+  a project without room under 200 skills or SPC-01's documents limit gets none until it has room (logged as
+  `specs.writing_rules.skipped` with the reason, never a name). The system adds them: the first version has no
+  author; a project's creation stays one activity row (`specs.project.created`), and the backfill records one
+  `specs.project.writing_rules_added` by the system (`count`). No `specs.project_document.created` is recorded for
+  them, so no automation's "document created" trigger runs.
 - **Limits.** 200 skills a project (422 `limit_reached`, `skills_per_project`), within SPC-01's documents a project;
   256 KB of Markdown each (`document_bytes`; co-editing refuses growth past it).
 - **Checks** (`runSpecChecks` with kind `skill`): `SKILL_DESCRIPTION_MISSING`, `SKILL_DESCRIPTION_TOO_LONG`,
@@ -500,9 +513,10 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 - **Audit and activity.** `specs.project_document.created|renamed|deleted` with kind `skill` (sizes, whether it was
   uploaded, field names; never a name, title or text).
 
-Tests: `packages/spec-model/src/__tests__/skills.test.ts`, `src/specs/__tests__/skills.test.ts`,
-`src/specs/__tests__/project-skills.integration.ts` (create, upload, names, rights per role, limits, versions, search,
-another organisation), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
+Tests: `packages/spec-model/src/__tests__/skills.test.ts`, `packages/spec-model/src/__tests__/writing-rules.test.ts`,
+`src/specs/__tests__/skills.test.ts`, `src/specs/__tests__/project-skills.integration.ts` (create, upload, names,
+rights per role, limits, versions, search, another organisation), `src/specs/__tests__/writing-rules.integration.ts`
+(the seed on creation and its backfill, `skill_protected`), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
 `apply.integration.ts`), and the web app's `apps/web/src/specs/skills/__tests__/` and `e2e/specs/specs-skills.e2e.ts`.
 
 ## System design documents

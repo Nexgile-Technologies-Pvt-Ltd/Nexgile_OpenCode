@@ -18,6 +18,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { parseWorkflowState } from '@nexgile/spec-model'
+import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
 import { unzipSync } from 'fflate'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -443,9 +444,11 @@ describe('the routes', () => {
     expect((await off.call(P.commenter, 'GET', `/api/v1/orgs/${A}/documents/${m.docs.requirements}/markdown`)).headers.get('content-disposition')).toBeNull()
     const zip = await off.fetch(`http://localhost:8080/api/v1/orgs/${A}/spec-projects/${m.projectId}/archive.zip`, { headers: { cookie: P.commenter.cookie } })
     expect([zip.status, zip.headers.get('content-type'), zip.headers.get('content-disposition')]).toEqual([200, 'application/zip', `attachment; filename="${m.key.toLowerCase()}.zip"`])
-    expect(Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer()))).sort()).toEqual(
-      ['design.md', 'requirements.md', 'tasks.md', 'workflow.json'].map((f) => `.nexgile/specs/${m.slug}/${f}`),
-    )
+    // the spec's files, and the project's writing-rules skills (SSK-2) as every skill
+    expect(Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer()))).sort()).toEqual([
+      ...WRITING_RULES.map((s) => `.nexgile/skills/${s.name}/SKILL.md`).sort(),
+      ...['design.md', 'requirements.md', 'tasks.md', 'workflow.json'].map((f) => `.nexgile/specs/${m.slug}/${f}`),
+    ])
     expect((await off.call(P.outsider, 'GET', `/api/v1/orgs/${A}/specs/${m.specId}/archive.zip`)).status).toBe(404)
     flags.stop?.()
   })

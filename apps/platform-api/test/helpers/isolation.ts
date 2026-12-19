@@ -63,6 +63,10 @@ export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: s
 /**
  * An md5 of every row of organisation A (with its keys and secrets), its members' people and sessions, and its jobs. `authz.denied` audit rows
  * are left out: a refused call records itself in A's audit log (the role matrix checks that it does).
+ *
+ * Spec documents and their versions count by id and `xmin` instead of their text: any write to a row, even one of the
+ * same values, gives it a new `xmin`, and their Markdown is most of A's data (every project starts with the three
+ * writing-rules skills, SSK-2), which reading twice a call for thousands of fixture projects made the suite overrun.
  */
 export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
   const a = ctx.orgA.id
@@ -86,8 +90,8 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sm' || row_to_json(t)::text from spec_project_members t where org_id = ${a}
       union all select 'sr' || row_to_json(t)::text from spec_project_repositories t where org_id = ${a}
       union all select 'ss' || row_to_json(t)::text from specs t where org_id = ${a}
-      union all select 'sd' || row_to_json(t)::text from spec_documents t where org_id = ${a}
-      union all select 'sv' || row_to_json(t)::text from spec_document_versions t where org_id = ${a}
+      union all select 'sd' || t.id::text || ':' || t.xmin::text from spec_documents t where org_id = ${a}
+      union all select 'sv' || t.id::text || ':' || t.xmin::text from spec_document_versions t where org_id = ${a}
       union all select 'se' || row_to_json(t)::text from spec_exports t where org_id = ${a}
       union all select 'sy' || row_to_json(t)::text from spec_sync_states t where org_id = ${a}
       union all select 'sl' || row_to_json(t)::text from spec_document_links t where org_id = ${a}

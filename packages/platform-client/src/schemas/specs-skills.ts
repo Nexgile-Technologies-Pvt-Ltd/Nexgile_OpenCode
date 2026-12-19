@@ -7,6 +7,9 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/skills               specs.skills.list    specs.document.read
  * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId   specs.skills.delete  specs.document.edit (its name stays reserved 30 days)
  *
+ * SSK-2: every project has three writing-rules skills (`source` `writing-rules/…`, `protected`), which its Editors edit
+ * and rename but nobody deletes: the delete answers 409 `skill_protected`, here and on the project document route.
+ *
  * A skill's `name` is its folder in a repository (`.nexgile/skills/<name>/SKILL.md`): unique among the project's
  * skills (409 `name_taken`), at most 200 skills a project (422 `limit_reached`, `skills_per_project`). Its front
  * matter holds `name`, `description` (what the agent reads to decide whether the skill fits, at most 1,024
@@ -44,6 +47,13 @@ export const SkillSummary = z.strictObject({
   description: z.string().max(4096).nullable(),
   category: SkillCategorySchema,
   issues: z.array(SkillIssueSchema).max(SKILL_ISSUES.length),
+  /**
+   * SSK-2: the skill Nexgile ships that this one is the project's copy of (`writing-rules/requirements`,
+   * `writing-rules/design`, `writing-rules/work-items`), or null for the team's own.
+   */
+  source: z.string().max(101).nullable(),
+  /** A writing-rules skill: edited and renamed like any other, never deleted (409 `skill_protected`). */
+  protected: z.boolean(),
   revision: z.number().int().min(1),
   sizeBytes: z.number().int().min(0),
   createdAt: Timestamp,

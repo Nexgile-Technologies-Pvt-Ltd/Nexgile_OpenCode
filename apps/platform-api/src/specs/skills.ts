@@ -9,6 +9,8 @@
  * - The delete is `specs.document.edit` (Editors and above), where SPC-08's delete of other project documents is
  *   `specs.spec.delete` (Admins and above): a skill is the team's own instructions to its agent, written by the people
  *   who write its documents. Only a skill of the project in the path is deleted; any other document answers 404.
+ * - SSK-2: the list says which skills are the project's writing rules (`source`, `protected`); their delete answers
+ *   409 `skill_protected` (writing-rules.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SkillSummary, SPECS_SKILLS_ROUTES } from '@nexgile/platform-client'
@@ -18,6 +20,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { deleteProjectDoc, listProjectDocs, type ProjectDocRow } from './project-docs.ts'
+import { isProtectedSkill } from './writing-rules.ts'
 
 /** Characters of a description the list answers with (the front matter may hold more, which the checks say). */
 const DESCRIPTION_MAX_CHARS = 4096
@@ -33,6 +36,8 @@ export function skillSummary(d: ProjectDocRow): SkillSummary {
     description: fm.description === null ? null : [...fm.description].slice(0, DESCRIPTION_MAX_CHARS).join(''),
     category: fm.category,
     issues: skillIssues(fm),
+    source: d.skillSource,
+    protected: isProtectedSkill(d.skillSource),
     revision: d.revision,
     sizeBytes: d.sizeBytes,
     createdAt: d.createdAt.toISOString(),

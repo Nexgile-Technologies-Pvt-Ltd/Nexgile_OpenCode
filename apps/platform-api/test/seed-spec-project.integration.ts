@@ -81,14 +81,15 @@ describe('spec-project seed', () => {
     const before = await counts()
     await specProject.run(seedContext(w.t.url, lines))
     const after = await counts()
-    // one project, its owner and three members, one feature spec with three documents and one version each;
+    // one project, its owner and three members, one feature spec with three documents and one version each, and the
+    // project's three writing-rules skills (SSK-2) with a version each;
     // activity and audit: project created, three members added, spec created
     expect(Object.fromEntries(Object.entries(after).map(([k, v]) => [k, v - (before[k] as number)]))).toEqual({
       projects: 1,
       members: 4,
       specs: 1,
-      documents: 3,
-      versions: 3,
+      documents: 6,
+      versions: 6,
       repositories: 0,
       activity: 5,
       audit: 5,

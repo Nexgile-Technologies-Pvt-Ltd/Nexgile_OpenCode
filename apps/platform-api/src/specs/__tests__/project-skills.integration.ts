@@ -7,7 +7,7 @@
  * The permission matrix of `specs.skills.list` and `specs.skills.delete` is in api.integration.ts (its MATRIX).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ProjectDocumentSummary, SkillList } from '@nexgile/platform-client'
+import { ProjectDocumentSummary, SkillList, type SkillSummary } from '@nexgile/platform-client'
 import { MAX_SKILL_BYTES, MAX_SKILLS_PER_PROJECT, newSkillMarkdown, readSkillFrontMatter } from '@nexgile/spec-model/skills'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { materializeInTx } from '../collab/materialize.ts'
@@ -68,11 +68,14 @@ const skills = (projectId: string) => `${org()}/spec-projects/${projectId}/skill
 const doc = (documentId: string) => `${org()}/documents/${documentId}`
 const create = (who: Person | null, projectId: string, body: Record<string, unknown>) => w.call(who, 'POST', docs(projectId), { kind: 'skill', ...body })
 const deleteSkill = (who: Person | null, projectId: string, documentId: string) => w.call(who, 'DELETE', `${skills(projectId)}/${documentId}`)
+/** The team's own skills of a list, without the writing rules every project has (SSK-2). */
+const own = (items: SkillSummary[]) => items.filter((s) => !s.protected)
 
+/** The project's documents, apart from the writing-rules skills every project has (SSK-2, writing-rules.integration.ts). */
 async function rowsOf(projectId: string) {
   return (await w.t.admin`
     select id, kind, name, title, markdown, size_bytes as "sizeBytes", deleted_at as "deletedAt" from spec_documents
-    where project_id = ${projectId} and spec_id is null order by kind, name`) as Array<{ id: string; kind: string; name: string; title: string; markdown: string; sizeBytes: number; deletedAt: Date | null }>
+    where project_id = ${projectId} and spec_id is null and skill_source is null order by kind, name`) as Array<{ id: string; kind: string; name: string; title: string; markdown: string; sizeBytes: number; deletedAt: Date | null }>
 }
 
 async function activity(projectId: string, verb: string) {
@@ -114,7 +117,7 @@ describe('create', () => {
     const list = await w.call(P.viewer, 'GET', skills(projectId))
     expect(list.status).toBe(200)
     expect(SkillList.safeParse(list.body).success).toBe(true)
-    expect(list.body.items.map((s: { name: string; category: string; issues: string[] }) => [s.name, s.category, s.issues])).toEqual([
+    expect(own(list.body.items).map((s: { name: string; category: string; issues: string[] }) => [s.name, s.category, s.issues])).toEqual([
       ['house-style', 'general', ['description_required']],
       ['review-a', 'requirements', []],
       ['review-b', 'requirements', []],
@@ -123,7 +126,15 @@ describe('create', () => {
     expect(list.text).not.toContain('## Instructions')
     // SPC-08's list: product and steering documents by default, skills when asked for
     expect((await w.call(P.viewer, 'GET', docs(projectId))).body.items).toEqual([])
-    expect((await w.call(P.viewer, 'GET', `${docs(projectId)}?kind=skill`)).body.items.map((d: { name: string }) => d.name)).toEqual(['house-style', 'review-a', 'review-b', 'triage'])
+    expect((await w.call(P.viewer, 'GET', `${docs(projectId)}?kind=skill`)).body.items.map((d: { name: string }) => d.name)).toEqual([
+      'design-writing-rules',
+      'house-style',
+      'requirements-writing-rules',
+      'review-a',
+      'review-b',
+      'triage',
+      'work-item-writing-rules',
+    ])
   })
 
   test('uploads: three files make three skills named after them; front matter is kept; over 256 KB and front matter that is not YAML are refused', async () => {
@@ -212,7 +223,7 @@ describe('rights', () => {
     // everyone on the project reads the rest
     for (const who of ['commenter', 'viewer'] as const) {
       const list = await w.call(P[who], 'GET', skills(projectId))
-      expect(list.body.items.map((s: { name: string }) => s.name)).toEqual(['write-api-errors'])
+      expect(own(list.body.items).map((s: { name: string }) => s.name)).toEqual(['write-api-errors'])
     }
     expect((await w.call(P.viewer, 'GET', `${doc(ids['by-editor']!)}/markdown`)).status).toBe(200)
   })
@@ -252,7 +263,8 @@ describe('limits', () => {
     await w.t.db.withOrg(
       A,
       async (tx) => {
-        for (let i = 0; i < MAX_SKILLS_PER_PROJECT - 1; i++) await createProjectDoc(tx, sctx, owner, projectId, { kind: 'skill', name: `skill-${i}`, title: `Skill ${i}` })
+        // the project's three writing rules (SSK-2) count too
+        for (let i = 0; i < MAX_SKILLS_PER_PROJECT - 1 - 3; i++) await createProjectDoc(tx, sctx, owner, projectId, { kind: 'skill', name: `skill-${i}`, title: `Skill ${i}` })
       },
       { userId: P.owner.userId },
     )
@@ -264,7 +276,7 @@ describe('limits', () => {
     const list = await w.call(P.viewer, 'GET', skills(projectId))
     expect(list.body.items).toHaveLength(MAX_SKILLS_PER_PROJECT)
     // a deleted one makes room
-    expect((await deleteSkill(P.editor, projectId, list.body.items[0].id)).status).toBe(204)
+    expect((await deleteSkill(P.editor, projectId, own(list.body.items)[0]!.id)).status).toBe(204)
     expect((await create(P.editor, projectId, { name: 'over', title: 'Over' })).status).toBe(201)
   }, 90_000)
 })
@@ -279,7 +291,7 @@ describe('editing, versions and search', () => {
     const id = made.body.id
     const head = '---\nname: write-api-errors\ndescription: Every error has a code and a sentence\ncategory: design\n---\n\n# Write API errors\n\nUse the zebracorn error shape.\n'
     expect(await write(id, head)).toMatchObject({ status: 'changed', revision: 2 })
-    const listed = (await w.call(P.viewer, 'GET', skills(projectId))).body.items[0]
+    const listed = own((await w.call(P.viewer, 'GET', skills(projectId))).body.items)[0]
     expect(listed).toMatchObject({ description: 'Every error has a code and a sentence', revision: 2, issues: [] })
     const fits = head + 'x'.repeat(MAX_SKILL_BYTES - Buffer.byteLength(head))
     expect(await write(id, fits)).toMatchObject({ status: 'changed', sizeBytes: MAX_SKILL_BYTES })

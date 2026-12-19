@@ -23,6 +23,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
+import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { ApiError } from '../../../http/errors.ts'
@@ -42,6 +43,10 @@ import { followPullRequest } from '../webhook.ts'
 import { InMemoryGitHostClient } from './memory-host.ts'
 
 setDefaultTimeout(60_000)
+
+/** The files of the writing-rules skills every project has (SSK-2), exported as any skill; these tests are about others. */
+const RULES_FILES = new Set(WRITING_RULES.map((r) => `.nexgile/skills/${r.name}/SKILL.md`))
+const notRules = (path: string) => !RULES_FILES.has(path)
 
 let w: OrgsWorld
 let c: TwoOrgContext
@@ -453,7 +458,9 @@ describe('skills (SSK-1)', () => {
     const exported = host.fileAt('main', path)!
     expect(exported).toBe(stored.replace('name: old-name', 'name: write-api-errors'))
     expect(readSkillFrontMatter(exported)).toMatchObject({ name: 'write-api-errors', description: 'Use when an endpoint returns an error.', category: 'design', problem: null })
-    expect(host.pathsAt('main').filter((p) => !p.startsWith('.nexgile/specs/'))).toEqual([path, 'README.md'])
+    expect(host.pathsAt('main').filter((p) => !p.startsWith('.nexgile/specs/') && notRules(p))).toEqual([path, 'README.md'])
+    // the writing rules are exported as every skill
+    for (const file of RULES_FILES) expect(host.fileAt('main', file)).toBeDefined()
     // the merge makes the repository's text the sync base (it differs from the stored text by its name line)
     expect(await syncStateOf(made.id)).toMatchObject({ path, baseMarkdown: exported, baseBlobSha: gitBlobSha(exported) })
 
@@ -461,9 +468,11 @@ describe('skills (SSK-1)', () => {
     const other = await newProject()
     host.push('main', { '.nexgile/skills/write-api-errors/scripts/check.sh': 'echo ok\n', '.nexgile/skills/README.md': '# Skills\n' })
     const first = await preview(other)
-    expect(first.files.filter((f) => !f.path.startsWith('.nexgile/specs/')).map((f) => [f.path, f.status, f.kind])).toEqual([[path, 'new', 'skill']])
+    expect(first.files.filter((f) => !f.path.startsWith('.nexgile/specs/') && notRules(f.path)).map((f) => [f.path, f.status, f.kind])).toEqual([[path, 'new', 'skill']])
+    // the other project's own writing rules have the same names and text: nothing to change
+    expect(first.files.filter((f) => RULES_FILES.has(f.path)).map((f) => f.status)).toEqual(['unchanged', 'unchanged', 'unchanged'])
     await apply(first.id)
-    const restored = await w.t.admin`select kind, name, title, markdown from spec_documents where project_id = ${other.projectId} and spec_id is null and deleted_at is null`
+    const restored = await w.t.admin`select kind, name, title, markdown from spec_documents where project_id = ${other.projectId} and spec_id is null and deleted_at is null and skill_source is null`
     expect(restored).toEqual([{ kind: 'skill', name: 'write-api-errors', title: 'Write API errors', markdown: exported }])
 
     // a change made in the repository comes back to the first project as a fast forward; bad folders are refused
@@ -474,14 +483,14 @@ describe('skills (SSK-1)', () => {
       '.nexgile/skills/huge/SKILL.md': `---\nname: huge\n---\n\n${'x'.repeat(300 * 1024)}\n`,
     })
     const second = await preview(m)
-    expect(statusOf(second.files.filter((f) => f.path.startsWith('.nexgile/skills/')))).toEqual({
+    expect(statusOf(second.files.filter((f) => f.path.startsWith('.nexgile/skills/') && notRules(f.path)))).toEqual({
       'skills/Bad_Name/SKILL.md': 'refused:invalid_name',
       'skills/huge/SKILL.md': 'refused:too_large',
       'skills/write-api-errors/SKILL.md': 'fast_forward',
     })
     await apply(second.id)
     expect(await markdownOf(made.id)).toBe(changed)
-    const listed = await w.t.admin`select name from spec_documents where project_id = ${m.projectId} and kind = 'skill' and deleted_at is null`
+    const listed = await w.t.admin`select name from spec_documents where project_id = ${m.projectId} and kind = 'skill' and deleted_at is null and skill_source is null`
     expect(listed).toEqual([{ name: 'write-api-errors' }])
     // the export writes it back byte for byte (its name is right now): nothing to change
     const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, includeProjectDocuments: true } as never })
@@ -494,18 +503,18 @@ describe('skills (SSK-1)', () => {
     // (applying it would fail on the name and stop the import there), and the rest of the import still applies
     const [imported] = restored as Array<{ name: string }>
     expect(imported!.name).toBe('write-api-errors')
-    const [otherSkill] = await w.t.admin`select id from spec_documents where project_id = ${other.projectId} and kind = 'skill'`
+    const [otherSkill] = await w.t.admin`select id from spec_documents where project_id = ${other.projectId} and kind = 'skill' and skill_source is null`
     await w.t.db.withOrg(A, (tx) => deleteProjectDoc(tx, sctx, actor, (otherSkill as { id: string }).id, { skillOf: other.projectId }), { userId: P.owner.userId })
     host.push('main', { '.nexgile/skills/triage/SKILL.md': '# Triage feedback\n' })
     const third = await preview(other)
-    expect(statusOf(third.files.filter((f) => f.path.startsWith('.nexgile/skills/')))).toEqual({
+    expect(statusOf(third.files.filter((f) => f.path.startsWith('.nexgile/skills/') && notRules(f.path)))).toEqual({
       'skills/Bad_Name/SKILL.md': 'refused:invalid_name',
       'skills/huge/SKILL.md': 'refused:too_large',
       'skills/triage/SKILL.md': 'new',
       'skills/write-api-errors/SKILL.md': 'refused:name_reserved',
     })
     await apply(third.id)
-    const live = await w.t.admin`select name, title from spec_documents where project_id = ${other.projectId} and kind = 'skill' and deleted_at is null`
+    const live = await w.t.admin`select name, title from spec_documents where project_id = ${other.projectId} and kind = 'skill' and deleted_at is null and skill_source is null`
     expect(live).toEqual([{ name: 'triage', title: 'Triage feedback' }])
   })
 })
@@ -528,14 +537,14 @@ describe('system design documents (SPC-09)', () => {
     // each document is written to its own path and nowhere else
     expect(host.fileAt('main', '.nexgile/steering/design-auth.md')).toBe(text)
     expect(host.fileAt('main', 'docs/architecture/gateway.md')).toBe(await markdownOf(gateway!.id))
-    expect(host.pathsAt('main').filter((p) => !p.startsWith('.nexgile/specs/'))).toEqual(['.nexgile/steering/design-auth.md', 'README.md', 'docs/architecture/gateway.md'])
+    expect(host.pathsAt('main').filter((p) => !p.startsWith('.nexgile/specs/') && notRules(p))).toEqual(['.nexgile/steering/design-auth.md', 'README.md', 'docs/architecture/gateway.md'])
 
     // another project connected to the same repository imports it as a system design document, not a steering one
     const other = await newProject()
     const first = await preview(other)
-    expect(first.files.filter((f) => !f.path.startsWith('.nexgile/specs/')).map((f) => [f.path, f.status, f.kind, f.note ?? null])).toEqual([['.nexgile/steering/design-auth.md', 'new', 'system_design', null]])
+    expect(first.files.filter((f) => !f.path.startsWith('.nexgile/specs/') && notRules(f.path)).map((f) => [f.path, f.status, f.kind, f.note ?? null])).toEqual([['.nexgile/steering/design-auth.md', 'new', 'system_design', null]])
     await apply(first.id)
-    const made = await w.t.admin`select kind, name, design_scope as scope, export_path as "exportPath", repository_id as "repositoryId", markdown from spec_documents where project_id = ${other.projectId} and spec_id is null and deleted_at is null`
+    const made = await w.t.admin`select kind, name, design_scope as scope, export_path as "exportPath", repository_id as "repositoryId", markdown from spec_documents where project_id = ${other.projectId} and spec_id is null and deleted_at is null and skill_source is null`
     expect(made).toEqual([{ kind: 'system_design', name: 'auth', scope: 'service', exportPath: '.nexgile/steering/design-auth.md', repositoryId: other.repositoryId, markdown: text }])
 
     // the desktop's steering editor rewrites the front matter with its own keys only: the sync state keeps the kind
@@ -545,7 +554,7 @@ describe('system design documents (SPC-09)', () => {
     const second = await preview(m)
     expect(second.files.filter((f) => f.path.startsWith('.nexgile/steering/')).map((f) => [f.path, f.status, f.kind, f.note ?? null])).toEqual([['.nexgile/steering/design-auth.md', 'fast_forward', 'system_design', 'kind_from_export']])
     await apply(second.id)
-    const kept = await w.t.admin`select id, kind, design_scope as scope, markdown from spec_documents where project_id = ${m.projectId} and spec_id is null and deleted_at is null order by name`
+    const kept = await w.t.admin`select id, kind, design_scope as scope, markdown from spec_documents where project_id = ${m.projectId} and spec_id is null and deleted_at is null and skill_source is null order by name`
     expect(kept).toEqual([
       { id: auth!.id, kind: 'system_design', scope: 'service', markdown: rewritten },
       { id: gateway!.id, kind: 'system_design', scope: 'module', markdown: await markdownOf(gateway!.id) },

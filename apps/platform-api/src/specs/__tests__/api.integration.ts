@@ -1514,7 +1514,7 @@ describe('pagination', () => {
 
 describe('limits', () => {
   test('each limit answers 422 limit_reached naming it one item past it, and counts specs_limit_reached_total', async () => {
-    const small: SpecsLimits = { maxProjectsPerOrg: 2, maxMembersPerProject: 2, maxSpecsPerProject: 2, maxDocumentsPerProject: 7, maxDocumentBytes: 524_288, maxTitleChars: 20 }
+    const small: SpecsLimits = { maxProjectsPerOrg: 2, maxMembersPerProject: 2, maxSpecsPerProject: 2, maxDocumentsPerProject: 10, maxDocumentBytes: 524_288, maxTitleChars: 20 }
     const app = w.app({ config: { specs: small } })
     // A fresh organisation, so the project limit counts only this test's projects.
     const owner = await w.signIn(`spc-limits-${Date.now().toString(36)}@a.test`)
@@ -1531,19 +1531,20 @@ describe('limits', () => {
     await addMember(w, orgId, P.editor, 'editor')
     expect((await api(owner, 'PUT', `${org(orgId)}/spec-projects/${p1.body.id}/members/${P.viewer.userId}`, { role: 'viewer' }, undefined, app)).status).toBe(200)
     expect((await api(owner, 'PUT', `${org(orgId)}/spec-projects/${p1.body.id}/members/${P.editor.userId}`, { role: 'viewer' }, undefined, app)).body.error.details).toEqual({ limit: 'members_per_project', max: 2 })
-    // specs: two; documents: seven (two specs of three make six, so a third spec is one document set past it)
+    // specs: two; documents: ten (the project's three writing-rules skills (SSK-2) and two specs of three make nine, so
+    // a third spec is one document set past it)
     const specs = (name: string) => api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name, type: 'feature' }, undefined, app)
     expect((await specs('One')).status).toBe(201)
     expect((await specs('Two')).status).toBe(201)
     expect((await specs('Three')).body.error.details).toEqual({ limit: 'specs_per_project', max: 2 })
-    const docsApp = w.app({ config: { specs: { ...small, maxSpecsPerProject: 10, maxDocumentsPerProject: 7 } } })
-    expect((await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'Three', type: 'feature' }, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: 7 })
+    const docsApp = w.app({ config: { specs: { ...small, maxSpecsPerProject: 10, maxDocumentsPerProject: 10 } } })
+    expect((await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'Three', type: 'feature' }, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: 10 })
     // A deleted spec's documents do not count: deleting one makes room again.
     const listed = await api(owner, 'GET', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, undefined, undefined, app)
     expect((await api(owner, 'DELETE', `${org(orgId)}/specs/${listed.body.items[0].id}`, undefined, undefined, app)).status).toBe(204)
     expect((await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'Three', type: 'feature' }, undefined, docsApp)).status).toBe(201)
     // and restoring it would pass the limit again
-    expect((await api(owner, 'POST', `${org(orgId)}/specs/${listed.body.items[0].id}/restore`, undefined, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: 7 })
+    expect((await api(owner, 'POST', `${org(orgId)}/specs/${listed.body.items[0].id}/restore`, undefined, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: 10 })
     // titles: 20 characters (a 21-character name or title is one past it)
     const longName = await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'x'.repeat(21), type: 'feature' }, undefined, docsApp)
     expect(longName.body.error.details).toEqual({ limit: 'title_chars', max: 20 })

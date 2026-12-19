@@ -57,6 +57,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.template.updated': 'specs.project.activity.templateUpdated',
   'specs.template.reset': 'specs.project.activity.templateReset',
   'specs.template.copied': 'specs.project.activity.templatesCopied',
+  // SSK-2: the writing-rules skills, added by the system
+  'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   // EDT-7: one document shared with someone outside the project
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',

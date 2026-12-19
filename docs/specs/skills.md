@@ -23,6 +23,35 @@ to fix in its front matter. Everyone in the project sees the list; people who ma
 A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
 Suggesting, comments, the History tab with named versions, and the Checks tab. Its side bar adds a **Skill** tab.
 
+## Writing rules
+
+Every project has three skills of Nexgile's from the start: **Requirements writing rules**, **Design writing rules**
+and **Work item writing rules** (SSK-2, issue #662). They are our rules for the documents and work items the agent
+writes, consistent with EARS and the project's templates:
+
+| Skill | Category | What it covers |
+|---|---|---|
+| Requirements writing rules (`requirements-writing-rules`) | Requirements | The sections of `requirements.md`, user stories, how to write an EARS criterion (one behaviour, testable, SHALL), the unwanted paths to cover, a bug report's Expected and Unchanged Behaviour, and what belongs elsewhere |
+| Design writing rules (`design-writing-rules`) | Design | The sections of each design layout (design, high-level, low-level, fix design) and of a system design document, tracing every decision to criterion ids, building on what exists, and what belongs elsewhere |
+| Work item writing rules (`work-item-writing-rules`) | Work items | Titles, types, priorities and statuses, an item's purpose, acceptance and out of scope, how big an item may be, dependencies, and the layout of `tasks.md` |
+
+- They are the project's own copies: Editors and above edit them like any skill (to add a house rule such as "every
+  requirements document has a Terminology section") and may rename them. Nobody deletes them: their row has no
+  **Delete**, carries a **Writing rules** badge, and the server refuses a delete with "This is one of the project's
+  writing rules: you can edit and rename it, but not delete it." (409 `skill_protected`). What makes a skill one of
+  them is recorded by the server when it adds the skill, not by the skill's front matter: an upload of the same file is
+  an ordinary skill.
+- A new project starts with them. A project made before them receives them from an hourly job, and its activity
+  says "Nexgile added the project's writing rules". A project with a skill of the same name already gets the
+  copy as `<name>-2` (up to `-9`), and a project with no room left under the 200 skills or the documents limit gets
+  them once there is room.
+- Their text is in `packages/spec-model/src/skills/writing-rules/`. A change there reaches new projects only: a
+  project's copy is its own and is never overwritten.
+- The repository export and the project's archive write them like every skill (`.nexgile/skills/<name>/SKILL.md`), so
+  the desktop app and coding agents read the same rules.
+- Making the agent read the current rules before it writes that kind of document, and adding them to its prompts, is
+  **Skill rules** (SSK-2.2, issue #664), which is not built yet; the agent's `read_skill` comes with AGT-3 (#646).
+
 ## Categories
 
 The category says what kind of work a skill is about, so the agent suggests it there. A skill whose front matter names
@@ -135,6 +164,7 @@ The **Checks** tab lists what would not work in the front matter: `SKILL_DESCRIP
   skill that someone else deleted meanwhile counts as deleted, and someone who has it open sees Page not found.
 - Editors, Admins and Owners create, upload, rename and delete skills. Commenters can comment and suggest; Viewers
   read. The server refuses the rest (403) whatever the page shows ([roles](roles.md)).
+- The three [writing rules](#writing-rules) can be renamed but not deleted.
 
 ## In a repository
 

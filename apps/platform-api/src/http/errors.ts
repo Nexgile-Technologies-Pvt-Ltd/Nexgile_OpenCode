@@ -67,6 +67,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   name_taken: 'Another product or steering document of the project, or a system design document\'s export file, has this name.',
   name_locked: 'The document has been exported to a repository, where its name is its file name: it cannot change.',
   skill_front_matter_invalid: 'The front matter of the file is not YAML, or too large or complex to read; the skill was not made.',
+  skill_protected: "This is one of the project's writing-rules skills: it can be edited and renamed, but not deleted.",
   invalid_target: 'The agent job names no document it can work on.',
   document_too_large: 'This document is too long for the agent to return whole: select the passage to change.',
   phase_gate: "The spec's flow does not let this document be written yet.",

@@ -5,6 +5,9 @@
  * people allowed `document.edit` (the server checks both; a Viewer or Commenter sees the list read only). A skill
  * opens on its own page (`ProjectDocPage`, the collaborative editor with the Skill tab).
  *
+ * SSK-2: the project's three writing-rules skills (`protected`) carry a "Writing rules" badge and have no Delete: an
+ * Editor reads instead that they can be edited and renamed but not deleted (the server refuses with `skill_protected`).
+ *
  * The list is read again when SPC-02's project event stream says something changed, and every minute. A failure
  * reading it shows the Specs sentence with Retry; a quiet read that fails keeps the list and says so under it.
  */
@@ -93,9 +96,16 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
               {skills.map((skill) => (
                 <li key={skill.id} className="flex flex-col gap-3 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between" data-skill={skill.name}>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <ShellLink href={skillPath(orgSlug, projectKey, skill.name)} className="break-words text-label-md font-medium underline-offset-2 hover:underline" data-skill-link="">
-                      <span {...nameProps(skill.title, 120)} />
-                    </ShellLink>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <ShellLink href={skillPath(orgSlug, projectKey, skill.name)} className="break-words text-label-md font-medium underline-offset-2 hover:underline" data-skill-link="">
+                        <span {...nameProps(skill.title, 120)} />
+                      </ShellLink>
+                      {skill.protected && (
+                        <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-sm text-foreground/80" data-skill-protected="">
+                          {t('specs.skills.page.writingRules')}
+                        </span>
+                      )}
+                    </div>
                     <span className="break-all font-mono text-label-sm text-foreground/70">{skillFilePath(skill.name)}</span>
                     {skill.description ? (
                       <p className="line-clamp-3 break-words text-label-sm" data-skill-description="">{skill.description}</p>
@@ -112,15 +122,20 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                     <span className="text-label-sm text-foreground/60">
                       {t('specs.skills.page.updated')} <time dateTime={skill.updatedAt}>{relativeTime(skill.updatedAt, now, locale) ?? ''}</time>
                     </span>
+                    {skill.protected && mayEdit && (
+                      <p className="text-label-sm text-foreground/70" data-skill-protected-hint="">{t('specs.skills.page.protectedHint')}</p>
+                    )}
                   </div>
                   {mayEdit && (
                     <div className="flex shrink-0 gap-2">
                       <SecondaryButton onClick={() => onRename(skill)} aria-label={t('specs.skills.page.renameOf', { title: skill.title })} data-rename-skill="">
                         {t('specs.skills.page.rename')}
                       </SecondaryButton>
-                      <SecondaryButton onClick={() => onDelete(skill)} aria-label={t('specs.skills.page.deleteOf', { title: skill.title })} data-delete-skill="">
-                        {t('specs.skills.page.delete')}
-                      </SecondaryButton>
+                      {!skill.protected && (
+                        <SecondaryButton onClick={() => onDelete(skill)} aria-label={t('specs.skills.page.deleteOf', { title: skill.title })} data-delete-skill="">
+                          {t('specs.skills.page.delete')}
+                        </SecondaryButton>
+                      )}
                     </div>
                   )}
                 </li>

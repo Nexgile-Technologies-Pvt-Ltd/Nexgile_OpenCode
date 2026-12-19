@@ -23,6 +23,8 @@ function skill(name: string, over: Partial<SkillSummary> = {}): SkillSummary {
     description: `Use when ${name}.`,
     category: 'general',
     issues: [],
+    source: null,
+    protected: false,
     revision: 1,
     sizeBytes: 400,
     createdAt: '2026-12-01T10:00:00.000Z',
@@ -98,6 +100,27 @@ describe('the Skills tab', () => {
     const markup = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, mayCreate: false, mayEdit: false })))
     expect(markup).toContain('data-skill="write-api-errors"')
     for (const marker of ['data-new-skill=', 'data-upload-skills-open=', 'data-rename-skill=', 'data-delete-skill=']) expect(markup).not.toContain(marker)
+  })
+
+  test('SSK-2: a writing-rules skill has its badge and no Delete; an Editor reads why, a Viewer sees the badge only', () => {
+    const items = [
+      skill('requirements-writing-rules', { category: 'requirements', source: 'writing-rules/requirements', protected: true }),
+      skill('write-api-errors', { category: 'design' }),
+    ]
+    const markup = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null } })))
+    const rulesItem = /<li[^>]*data-skill="requirements-writing-rules"[\s\S]*?<\/li>/.exec(markup)![0]
+    const ownItem = /<li[^>]*data-skill="write-api-errors"[\s\S]*?<\/li>/.exec(markup)![0]
+    expect(textOf(rulesItem)).toContain(en('specs.skills.page.writingRules'))
+    expect(textOf(rulesItem)).toContain(en('specs.skills.page.protectedHint'))
+    // renamed and edited like any skill, but never deleted
+    expect(rulesItem).toContain('data-rename-skill=')
+    expect(rulesItem).not.toContain('data-delete-skill=')
+    expect(ownItem).toContain('data-delete-skill=')
+    expect(ownItem).not.toContain('data-skill-protected=')
+    const viewer = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, mayCreate: false, mayEdit: false })))
+    expect(viewer).toContain('data-skill-protected=')
+    expect(viewer).not.toContain('data-skill-protected-hint=')
+    for (const key of ['specs.skills.page.writingRules', 'specs.skills.page.protectedHint', 'specs.skills.errors.protected']) expect(en(key)).not.toBe(key)
   })
 
   test('at 200 skills New skill and Upload are disabled and the page says why', () => {
@@ -217,6 +240,7 @@ describe('the words of a failed skill call', () => {
     expect(skillProblem(error(422, 'limit_reached', { limit: 'skills_per_project', max: 200 }))).toEqual({ key: 'specs.skills.errors.tooMany', values: { max: 200 } })
     expect(skillProblem(error(422, 'limit_reached', { limit: 'document_bytes', max: 262144 }))).toEqual({ key: 'specs.skills.errors.tooLarge', values: { max: 256 } })
     expect(skillProblem(error(422, 'skill_front_matter_invalid'))).toEqual({ key: 'specs.skills.errors.frontMatterInvalid' })
+    expect(skillProblem(error(409, 'skill_protected', { source: 'writing-rules/design' }))).toEqual({ key: 'specs.skills.errors.protected' })
     // the others are the Specs sentences
     expect(skillProblem(error(403, 'forbidden'))).toMatchObject({ key: 'specs.project.errors.forbidden', notAllowed: true })
     expect(skillProblem(error(429, 'rate_limited'))).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })

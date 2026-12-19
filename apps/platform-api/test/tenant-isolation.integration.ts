@@ -22,7 +22,8 @@ import { ApiError } from '../src/http/errors.ts'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ISOLATION_FIXTURES, type IsolationFixture } from './isolation-fixtures.ts'
 import { unreachableGitHubConfig } from './helpers/github.ts'
-import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, tokenPass, type PassInput } from './helpers/isolation.ts'
+import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, snapshotA, tokenPass, type PassInput } from './helpers/isolation.ts'
+import { createProject, DEFAULT_SPECS_LIMITS } from '../src/specs/store.ts'
 import { API_TOKEN_SCOPE_NAMES } from '@nexgile/platform-client'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
@@ -197,6 +198,19 @@ describe('the suite catches what it exists to catch', () => {
     const touch = await mixedIdsPass(only('test.touch'))
     expect(touch.calls).toBe(1)
     expect(touch.problems).toEqual(['test.touch [mixed ids, B owner]: a row of A changed'])
+  })
+
+  test("a write to one of A's spec documents or versions changes the snapshot, even one of the same values (they count by xmin)", async () => {
+    const owner = ctx.members.A.owner.userId
+    const sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => w.clock.now }
+    const project = await w.t.db.withOrg(ctx.orgA.id, (tx) => createProject(tx, sctx, { userId: owner, source: 'person' }, { name: 'Snapshot check', key: 'SNAPX', description: 'x', visibility: 'organisation' }), { userId: owner })
+    const before = await snapshotA(ctx)
+    expect(await snapshotA(ctx)).toBe(before)
+    await w.t.admin`update spec_documents set title = title where project_id = ${project.id} and skill_source = 'writing-rules/design'`
+    const afterDocument = await snapshotA(ctx)
+    expect(afterDocument).not.toBe(before)
+    await w.t.admin`update spec_document_versions set document_id = document_id where document_id in (select id from spec_documents where project_id = ${project.id})`
+    expect(await snapshotA(ctx)).not.toBe(afterDocument)
   })
 })
 

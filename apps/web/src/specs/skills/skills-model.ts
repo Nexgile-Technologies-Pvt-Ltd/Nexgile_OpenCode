@@ -87,7 +87,7 @@ export function uploadBody(plan: Extract<UploadPlan, { ok: true }>, markdown: st
 
 /**
  * The words for a failed skill call: the Specs sentence (`specsProblem`), with the skills' own for a taken or locked
- * name, the 200-skill limit, a file over 256 KB and front matter that cannot be read.
+ * name, the 200-skill limit, a file over 256 KB, front matter that cannot be read and a writing-rules skill's delete.
  */
 export function skillProblem(error: unknown): SpecsProblem {
   const problem = specsProblem(error)
@@ -95,6 +95,7 @@ export function skillProblem(error: unknown): SpecsProblem {
   if (code === 'name_taken') return { ...problem, key: 'specs.skills.errors.nameTaken' }
   if (code === 'name_locked') return { ...problem, key: 'specs.skills.errors.nameLocked' }
   if (code === 'skill_front_matter_invalid') return { key: 'specs.skills.errors.frontMatterInvalid' }
+  if (code === 'skill_protected') return { key: 'specs.skills.errors.protected' }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
     if (limit === 'skills_per_project') return { key: 'specs.skills.errors.tooMany', values: { max: MAX_SKILLS_PER_PROJECT } }

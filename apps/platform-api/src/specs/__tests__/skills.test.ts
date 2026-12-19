@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SpecDocumentRow } from '@nexgile/db'
 import { MAX_SKILLS_PER_PROJECT, SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, SKILL_ISSUES, SKILL_MAX_BYTES, SkillSummary } from '@nexgile/platform-client'
 import * as model from '@nexgile/spec-model/skills'
+import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
 import { ApiError } from '../../http/errors.ts'
 import { skillMarkdownOf, type ProjectDocRow } from '../project-docs.ts'
 import { skillSummary } from '../skills.ts'
@@ -41,6 +42,7 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     designScope: null,
     exportPath: null,
     repositoryId: null,
+    skillSource: null,
     ...over,
   } as SpecDocumentRow as ProjectDocRow
 }
@@ -58,6 +60,8 @@ describe('the summary of a skill', () => {
       description: 'How we word API errors.',
       category: 'design',
       issues: [],
+      source: null,
+      protected: false,
       revision: 3,
       sizeBytes: Buffer.byteLength(md),
       createdAt: at.toISOString(),
@@ -71,6 +75,18 @@ describe('the summary of a skill', () => {
     const long = skillSummary(row(`---\ndescription: "${'x'.repeat(5000)}"\ncategory: nonsense\n---\n`))
     expect({ chars: long.description?.length, category: long.category, issues: long.issues }).toEqual({ chars: 4096, category: 'general', issues: ['description_too_long', 'category_unknown'] })
     expect(SkillSummary.safeParse(long).success).toBe(true)
+  })
+
+  test('SSK-2: a writing-rules skill says its source and is protected; the source comes from the row, not the front matter', () => {
+    for (const rules of WRITING_RULES) {
+      const s = skillSummary(row(rules.markdown, { name: rules.name, title: rules.title, skillSource: rules.source }))
+      expect(SkillSummary.parse(s)).toEqual(s)
+      expect(s).toMatchObject({ name: rules.name, category: rules.category, source: rules.source, protected: true, issues: [] })
+    }
+    // the same text without the row's source (an upload of the file, a copy) is the team's own skill
+    expect(skillSummary(row(WRITING_RULES[0]!.markdown))).toMatchObject({ source: null, protected: false })
+    // a source that is not one of the three protects nothing
+    expect(skillSummary(row('# x\n', { skillSource: 'builtin/plan' }))).toMatchObject({ source: 'builtin/plan', protected: false })
   })
 })
 

@@ -217,7 +217,7 @@ describe('a project\'s templates', () => {
     const design = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'system_design', name: 'ledger', title: 'L'.repeat(20), scope: 'module' })
     expect(design.status).toBe(422)
     expect(design.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'document_bytes' } })
-    expect(await w.t.admin`select id from spec_documents where project_id = ${projectId} and spec_id is null`).toHaveLength(0)
+    expect(await w.t.admin`select id from spec_documents where project_id = ${projectId} and spec_id is null and skill_source is null`).toHaveLength(0)
     // a short title fits (29,127 × 'Ab' is 58 KB)
     const fits = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'system_design', name: 'ledger', title: 'Ab', scope: 'module' })
     expect(fits.status).toBe(201)

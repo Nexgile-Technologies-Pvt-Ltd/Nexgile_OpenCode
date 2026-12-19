@@ -23,6 +23,8 @@
  *   unique among the project's skills only (0012's `spec_documents_project_kind_name_key`), at most
  *   `MAX_SKILLS_PER_PROJECT` of them. Their events are `specs.project_document.*` with kind `skill`; their list and an
  *   Editor's delete are skills.ts.
+ * - SSK-2: a project's writing-rules skills (writing-rules.ts) are edited and renamed here like any skill, but delete
+ *   refuses them with 409 `skill_protected`.
  */
 import { sqlState, type OrgTx, type SpecDocumentRow } from '@nexgile/db'
 import { type DesignScopeName, type ProjectDocKindName, type ProjectDocumentSummary, type ProjectLevelDocKind, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
@@ -54,14 +56,15 @@ import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-doc
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
 import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { projectTemplateText, projectTemplateTexts } from './templates.ts'
+import { refuseProtectedSkill } from './writing-rules.ts'
 
 const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
 
 /** A project document's row with SPC-09's system design fields (null on product and steering documents). */
-export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; exportPath: string | null; repositoryId: string | null }
+export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null }
 
 const PROJECT_DOC_COLUMNS = (tx: OrgTx) =>
-  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath", repository_id as "repositoryId"`
+  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource"`
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
@@ -524,11 +527,13 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
 
 /**
  * Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days.
- * `skillOf` (SSK-1's delete route): only a skill of that project is deleted; any other document answers 404.
+ * `skillOf` (SSK-1's delete route): only a skill of that project is deleted; any other document answers 404. A
+ * project's writing-rules skill (SSK-2) is never deleted: 409 `skill_protected`.
  */
 export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, opts: { skillOf?: string } = {}): Promise<{ projectId: string }> {
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
   if (opts.skillOf !== undefined && (doc.kind !== 'skill' || doc.projectId !== opts.skillOf)) throw new ApiError('not_found')
+  refuseProtectedSkill(doc.skillSource)
   const at = new Date(ctx.now())
   await tx.named('specs.project_docs.delete')`update spec_documents set deleted_at = ${at}, updated_at = ${at} where id = ${documentId} and org_id = ${tx.orgId}`
   const design = doc.kind === 'system_design'

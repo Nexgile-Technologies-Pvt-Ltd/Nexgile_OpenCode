@@ -67,10 +67,11 @@ const docs = (projectId: string) => `${org()}/spec-projects/${projectId}/documen
 const doc = (documentId: string) => `${org()}/documents/${documentId}`
 const create = (who: Person | null, projectId: string, body: unknown, headers?: Record<string, string>) => w.call(who, 'POST', docs(projectId), body, headers)
 
+/** The project's documents, apart from the writing-rules skills every project has (SSK-2, writing-rules.integration.ts). */
 async function rowsOf(projectId: string) {
   return (await w.t.admin`
     select id, kind, name, title, markdown, size_bytes as "sizeBytes", deleted_at as "deletedAt" from spec_documents
-    where project_id = ${projectId} and spec_id is null order by name`) as Array<{ id: string; kind: string; name: string; title: string; markdown: string; sizeBytes: number; deletedAt: Date | null }>
+    where project_id = ${projectId} and spec_id is null and skill_source is null order by name`) as Array<{ id: string; kind: string; name: string; title: string; markdown: string; sizeBytes: number; deletedAt: Date | null }>
 }
 
 async function activity(projectId: string, verb: string) {

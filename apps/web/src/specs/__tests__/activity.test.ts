@@ -55,6 +55,10 @@ describe('activityWords', () => {
     expect(doc('specs.project_document.created', 'toString')).toBe('Alice made a change')
   })
 
+  test('SSK-2: the writing-rules skills, added by the system', () => {
+    expect(say(entry({ verb: 'specs.project.writing_rules_added', source: 'system', actorUserId: null, data: { project_id: 'p', count: 3 } }))).toBe("Nexgile added the project's writing rules")
+  })
+
   test('unknown people and specs, agents and GitHub', () => {
     expect(say(entry({ actorUserId: null }))).toBe('Someone created the project')
     expect(say(entry({ actorUserId: '00000000-0000-4000-8000-0000000000ff' }))).toBe('Someone created the project')

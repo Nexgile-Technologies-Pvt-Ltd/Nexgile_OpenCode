@@ -21,6 +21,7 @@ import { addTurnProposal, findProposalTarget, knowledgeNameTaken, mayManageKnowl
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
+import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
@@ -213,6 +214,10 @@ export const proposeDeleteTool = defineSpecsTool('propose_delete', async (deps, 
   const { ref, what } = targetRefOf(input)
   return propose(deps, ctx, 'propose_delete', place, async (tx) => {
     const target = await checkedTarget(deps, ctx, tx, place, 'delete', ref, what)
+    // SSK-2: a writing-rules skill is renamed and edited, never deleted (applying would answer skill_protected)
+    if (target.type === 'document' && (await isProtectedDocument(tx, target.id))) {
+      throw new McpToolFailure('invalid_input', `"${target.label}" is one of this project's writing-rules skills: it can be renamed and edited, but not deleted, so you cannot propose deleting it. Tell the person so in your answer.`)
+    }
     return { kind: 'delete', summary: input.summary, target }
   })
 })

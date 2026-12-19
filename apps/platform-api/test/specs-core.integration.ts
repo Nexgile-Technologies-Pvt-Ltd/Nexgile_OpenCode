@@ -144,7 +144,8 @@ describe('migration 0012_specs_core', () => {
       Object.fromEntries(
         await Promise.all(SPECS_TABLES.filter((x) => x !== 'spec_project_repositories').map(async (table) => [table, ((await t.admin.unsafe(`select count(*)::int as n from ${table} where ${table === 'spec_projects' ? 'id' : 'project_id'} = $1`, [project.id])) as Array<{ n: number }>)[0]?.n])),
       )
-    expect(await counts()).toEqual({ spec_projects: 1, spec_project_members: 1, specs: 1, spec_documents: 3, spec_document_versions: 3, spec_activity: 2 })
+    // the spec's three documents and the project's three writing-rules skills (SSK-2), a version each
+    expect(await counts()).toEqual({ spec_projects: 1, spec_project_members: 1, specs: 1, spec_documents: 6, spec_document_versions: 6, spec_activity: 2 })
     await f.inA((tx) => tx.sql`delete from spec_projects where id = ${project.id}`)
     expect(await counts()).toEqual({ spec_projects: 0, spec_project_members: 0, specs: 0, spec_documents: 0, spec_document_versions: 0, spec_activity: 0 })
   })

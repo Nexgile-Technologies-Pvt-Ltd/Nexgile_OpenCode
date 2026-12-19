@@ -743,6 +743,23 @@ describe('AGT-2.2: the proposal tools', () => {
     await w.t.admin`update work_items set parent_id = null where id = ${five!.id}`
   })
 
+  test("SSK-2: a writing-rules skill can be proposed for a rename, never for a delete; the refusal says why and stores nothing", async () => {
+    const turn = await turnOf(f.people.owner)
+    const rules = (await w.t.admin`select id, title from spec_documents where project_id = ${f.project.id} and skill_source is not null and deleted_at is null order by name`) as Array<{ id: string; title: string }>
+    expect(rules).toHaveLength(3)
+    await withTurn(turn, async (c) => {
+      for (const rule of rules) {
+        const del = await call(c, 'propose_delete', { document: rule.id, summary: 'Not needed' })
+        expect(codeOf(del)).toBe('invalid_input')
+        expect(messageOf(del)).toBe(`"${rule.title}" is one of this project's writing-rules skills: it can be renamed and edited, but not deleted, so you cannot propose deleting it. Tell the person so in your answer.`)
+      }
+      const rename = await call(c, 'propose_rename', { document: rules[0]!.id, title: 'Our requirement rules', summary: 'A shorter title' })
+      expect(rename.isError ? rename.structuredContent : null).toBeNull()
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => [p.kind, p.target?.id])).toEqual([['rename', rules[0]!.id]])
+  })
+
   test('a requestId retried in the turn stores the proposal once; 30 proposals an answer, then limit_reached', async () => {
     const turn = await turnOf(f.people.owner)
     await withTurn(turn, async (c) => {

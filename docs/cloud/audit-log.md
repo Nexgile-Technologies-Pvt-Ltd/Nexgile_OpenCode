@@ -349,7 +349,7 @@ audit rows until retention or OPS-07 removes them.
 | `browser_secret.deleted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `test_account` |  | A member deleted the value of a cloud workspace's browser test account (RUN-18). |
 | `browser_project_file.approved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner approved a project's .nexgile/browser.json, so its sites open in the cloud browser for every member: the file's path in its repository and the SHA-256 the approval is bound to (RUN-18). |
 | `browser_project_file.revoked` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18). |
-| `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner. |
+| `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner, and it starts with the three writing-rules skills (SSK-2). |
 | `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility or key changed (which fields; never their text). |
 | `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |
 | `specs.project.restored` | `spec_project` | `specs` |  | An archived spec project was restored before its purge date, with its specs, members and settings (SPJ-2). |
@@ -374,6 +374,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.suggestion.withdrawn` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The author took their suggestion back. |
 | `specs.suggestion.outdated` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The text a suggestion changed is gone from the document, so it can no longer be decided. |
 | `specs.project_document.created` | `spec_document` | `project_id`, `kind`, `from_template`, `size_bytes`, `uploaded` |  | A product or steering document or a project skill was created (its kind, whether from a starter template, its size, and for a skill whether it was uploaded from a file). |
+| `specs.project.writing_rules_added` | `spec_project` | `project_id`, `count` |  | The system added the writing-rules skills a project made before them lacked (how many). |
 | `specs.project_document.renamed` | `spec_document` | `project_id`, `kind`, `fields` |  | A product or steering document's or a project skill's name (its file or folder name in a repository) or title changed. |
 | `specs.project_document.deleted` | `spec_document` | `project_id`, `kind` |  | A product or steering document or a project skill was deleted; it is purged after 30 days and its name stays taken until then. |
 | `specs.steering.front_matter_changed` | `spec_document` | `project_id`, `kind`, `revision`, `fields` |  | A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values. |

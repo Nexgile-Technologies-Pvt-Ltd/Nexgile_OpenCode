@@ -1,0 +1,76 @@
+---
+name: requirements-writing-rules
+description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
+category: requirements
+---
+
+# Requirements writing rules
+
+These are this project's rules for requirements documents (`requirements.md`) and for the Expected Behaviour of a bug report (`bugfix.md`). The Specs agent reads them before it writes or suggests a change to one, and people writing by hand can follow them too. They are the project's own copy: edit them to match how your team writes. This skill can be renamed and edited, but not deleted.
+
+## What a requirements document is for
+
+It says what a feature must do and how anyone can tell that it does. It is read by the people who decide whether the feature is the right one, and by the people and agents who design, build and test it. It says nothing about how the feature is built: that belongs in the design.
+
+## Sections
+
+Keep the layout of the project's template, in this order:
+
+1. `# Requirements Document: <feature>`: the feature's name as people say it.
+2. `## Introduction`: two to six sentences on the problem, who has it, what changes for them once the feature exists, and what is deliberately left out when a reader might expect it.
+3. `## Requirements`: one `### Requirement N: <title>` for each user story, numbered from 1 without gaps. The title names what a person can do ("Reset a forgotten password"), not a screen or a component.
+
+Under each requirement:
+
+- `**User Story:** As a <role>, I want <capability>, so that <benefit>`. The role is a real kind of person (an Editor, a project owner, someone signed out), not "the user" when roles differ. The benefit is why the capability matters, not the capability said again.
+- `#### Acceptance Criteria`: a numbered list, one EARS criterion per item. A criterion's id is `<requirement>.<item>` (2.3): designs, tasks and work items cite criteria by these ids, so when you renumber, update what cites them.
+
+When the team wants a section of its own (Terminology, Non-goals, Open questions), add it here as a rule, name where it goes, and write it as a `##` section between the Introduction and the Requirements.
+
+## How to write a criterion
+
+Write every criterion in one of these EARS patterns, with the keywords in capitals. Name the system the same way in every criterion.
+
+| Pattern | Form | Use it for |
+|---|---|---|
+| Event-driven | WHEN <trigger> THEN THE <system> SHALL <response> | a response to an action or an event |
+| Unwanted behaviour | IF <unwanted condition> THEN THE <system> SHALL <response> | errors, invalid input, failures, limits, missing rights |
+| State-driven | WHILE <state> THE <system> SHALL <response> | behaviour that lasts as long as a state does |
+| Optional feature | WHERE <feature is included> THE <system> SHALL <response> | behaviour that exists only when a setting, plan or option is on |
+| Ubiquitous | THE <system> SHALL <response> | a rule that always holds |
+| Complex | WHILE <state> WHEN <trigger> THEN THE <system> SHALL <response> | an event that matters only in a given state |
+
+Every criterion is:
+
+- **A commitment.** Use SHALL, never should, must, will, may or can. Something weaker is a wish: put it in the Introduction or leave it out.
+- **One behaviour.** When the response joins two outcomes that could fail separately, write two criteria. A trigger may carry conditions; a response has one outcome.
+- **Testable.** Someone who reads only the criterion can say pass or fail. Replace vague words with numbers and facts a person can observe: "within 2 seconds", not "fast"; what the person sees or can do, not "user-friendly"; "files over 25 MB", not "large files"; the message or the state that follows, not "handles errors". The editor marks the vague words it finds.
+- **Observable.** It names what a person or another system can see: a message, a state, a stored value, a response. Never an internal step ("THE system SHALL call the cache").
+- **Named as the product names it.** Use the labels, field names and statuses people see, spelled the same way every time, so tests and designs can find them.
+
+Cover the unwanted paths as carefully as the wanted ones. For each WHEN that can fail, add the IF that says what happens when it does: invalid or empty input, a failure or timeout of anything the feature depends on, the empty state of a list, each limit and what happens at it and beyond it, a person without the right to act, and two people acting at once.
+
+A good criterion:
+
+`IF the uploaded file is larger than 25 MB THEN THE system SHALL refuse the file with the message "Files can be at most 25 MB"`
+
+Not a criterion: "The system should handle large files quickly and show an appropriate error." It says should, holds three behaviours, and "large", "quickly" and "appropriate" cannot be tested.
+
+## Bug reports
+
+A bug report (`bugfix.md`) keeps its own sections: Summary, Current Behaviour (with numbered Steps to Reproduce), Expected Behaviour, Unchanged Behaviour and Root Cause. Expected Behaviour holds EARS criteria written by the rules above, usually WHEN <the steps to reproduce> THEN THE system SHALL <the correct response>. Unchanged Behaviour lists what must keep working exactly as it does today, one item each, specific enough to test.
+
+## What does not belong in a requirements document
+
+- How it is built: components, tables, routes, libraries, file names. They belong in the design.
+- The plan of work: tasks, estimates, owners, dates and order. They belong in the tasks and work items.
+- Screens described in words ("a blue button at the top right"). Say what the person can do and see; the layout is design.
+- Open questions written as requirements. Ask them in the Introduction, and turn them into criteria once they are answered.
+- Copies of another spec's criteria. Cite them instead ("as Requirement 3 of the sign-in spec says").
+
+## Before you finish
+
+- Every requirement has a user story and at least one criterion; every criterion fits one EARS pattern and says SHALL.
+- Every event that can fail has its IF criterion, every list its empty state, every limit what happens beyond it.
+- No criterion holds a vague word without a number, and none holds two behaviours.
+- Requirements are numbered 1, 2, 3 without gaps, and each title says what a person can do.

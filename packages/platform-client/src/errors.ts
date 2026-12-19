@@ -132,6 +132,9 @@ export const ERROR_CODES = {
   // SSK-1: project skills.
   /** An uploaded skill's front matter is not YAML, or too large or complex to edit (`details.problem`): the file is not taken as written. */
   skill_front_matter_invalid: { status: 422, i18nKey: 'specs.skills.errors.frontMatterInvalid' },
+  // SSK-2: the writing-rules skills every project has.
+  /** A project's writing-rules skill can be edited and renamed but not deleted (`details.source`). */
+  skill_protected: { status: 409, i18nKey: 'specs.skills.errors.protected' },
   // SAG-01: agent jobs (the job's own error codes are AGENT_JOB_ERRORS of schemas/specs-agent-jobs.ts).
   /** The agent job's target is not a document it can draft: no such spec or steering document, or the wrong kind. */
   invalid_target: { status: 422, i18nKey: 'specs.agent.errors.invalidTarget' },

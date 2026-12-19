@@ -16,6 +16,9 @@
  * - Broken front matter (a file from a repository, or two people's offline changes of one line): the Skill tab and the
  *   Checks tab say so, typing into it is refused, and Replace with new front matter writes the three keys from what
  *   could be read, so the skill is fixed in the browser.
+ * - SSK-2's writing rules: a new project lists its three writing-rules skills with their badge; an Editor renames one
+ *   and edits its text, but no row of them has Delete and the API refuses one (409 `skill_protected`); a Viewer sees
+ *   the badge without the Editor's sentence; the list at 320 px. The other tests count the team's own skills only.
  */
 import type { Page } from '@playwright/test'
 import type { ProjectDocumentSummary } from '@nexgile/platform-client'
@@ -31,9 +34,16 @@ const VIEWER = 'viewer@acme.test'
 
 const skillsPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/skills`
 
+/** The team's own skills, without the three writing rules every project has (SSK-2). */
 async function skills(team: SpecsTeam, projectId: string) {
+  return (await allSkills(team, projectId)).filter((s) => !s.protected)
+}
+
+async function allSkills(team: SpecsTeam, projectId: string) {
   return (await clientOf(team).call('specs.skills.list', { params: { orgId: team.orgId, projectId } })).items
 }
+
+const WRITING_RULES = ['requirements-writing-rules', 'design-writing-rules', 'work-item-writing-rules']
 
 async function newSkill(team: SpecsTeam, projectId: string, name: string, title: string, category: 'general' | 'design' | 'tests' = 'general'): Promise<ProjectDocumentSummary> {
   return clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'skill', name, title, category, description: `Use when ${title}.` } })
@@ -57,12 +67,14 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   const owner = team.owner.page
   const editor = team.people[EDITOR]!.page
 
-  // the Skills tab, empty, from the project's tabs
+  // the Skills tab from the project's tabs: a new project's three writing rules (SSK-2), nothing of the team's yet
   await editor.goto(specsPaths.project(team.orgSlug, 'SK'))
   await editor.locator('[data-project-tab="skills"]').click()
   await expect(editor).toHaveURL(/\/specs\/SK\/skills$/)
   await expect(editor.locator('[data-project-tab="skills"]')).toHaveAttribute('aria-current', 'page')
-  await expect(editor.locator('[data-skills-empty]')).toBeVisible()
+  await expect(editor.locator('[data-skill]')).toHaveCount(3)
+  await expect(editor.locator('[data-skill-protected]')).toHaveCount(3)
+  await expect(editor.locator('[data-skills-empty]')).toHaveCount(0)
   await expectNoSeriousViolations(editor)
 
   // New skill: the name follows the title; the category and description go into the front matter
@@ -264,10 +276,11 @@ test('rights: a Commenter and a Viewer read only (403 from the API); an Editor r
   await remove.locator('[data-delete-skill-confirm]').click()
   await expect(remove).toHaveCount(0)
   await expect(editor.locator('[data-skill="feedback-triage"]')).toHaveCount(0)
-  // the Editor deletes the other one; its page is then not found
+  // the Editor deletes the other one; its page is then not found; the writing rules stay
   await editor.locator('[data-skill="write-api-errors"] [data-delete-skill]').click()
   await remove.locator('[data-delete-skill-confirm]').click()
-  await expect(editor.locator('[data-skills-empty]')).toBeVisible()
+  await expect(editor.locator('[data-skill="write-api-errors"]')).toHaveCount(0)
+  await expect(editor.locator('[data-skill]')).toHaveCount(3)
   expect(await skills(team, project.id)).toEqual([])
   // the Viewer, who still had it open, is told it is gone (Page not found) without a reload
   await expect(viewer.locator('[data-project-doc]')).toHaveCount(0)
@@ -318,4 +331,67 @@ test('broken front matter: said in the Skill tab and the Checks tab; Replace wit
   await expect(viewer.locator('[data-skill-front-matter-problem]')).toHaveCount(0)
   await expect(skillField(viewer, 'category')).toHaveValue('tests')
   expect((await skills(team, project.id))[0]!.issues).toEqual([])
+})
+
+test('the writing rules: every new project has them; an Editor renames one and edits it; nobody deletes one; a Viewer sees the badge', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Rules', key: 'WR' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const rules = await allSkills(team, project.id)
+  expect(rules.map((s) => [s.name, s.category, s.source, s.protected, s.issues])).toEqual([
+    ['requirements-writing-rules', 'requirements', 'writing-rules/requirements', true, []],
+    ['design-writing-rules', 'design', 'writing-rules/design', true, []],
+    ['work-item-writing-rules', 'work_items', 'writing-rules/work-items', true, []],
+  ])
+
+  // an Editor: each row has the badge and the sentence, Rename, and no Delete
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(skillsPage(team, 'WR'))
+  for (const name of WRITING_RULES) {
+    const row = editor.locator(`[data-skill="${name}"]`)
+    await expect(row.locator('[data-skill-protected]')).toHaveText(en('specs.skills.page.writingRules'))
+    await expect(row.locator('[data-skill-protected-hint]')).toHaveText(en('specs.skills.page.protectedHint'))
+    await expect(row.locator('[data-rename-skill]')).toBeVisible()
+    await expect(row.locator('[data-delete-skill]')).toHaveCount(0)
+  }
+  await expectNoSeriousViolations(editor)
+  // the API refuses the delete, for the Owner too, and says why
+  const design = rules.find((s) => s.name === 'design-writing-rules')!
+  await expect(clientOf(team).call('specs.skills.delete', { params: { orgId: team.orgId, projectId: project.id, documentId: design.id } })).rejects.toMatchObject({ status: 409, code: 'skill_protected' })
+  await expect(clientOf(team).call('specs.projectDocs.delete', { params: { orgId: team.orgId, documentId: design.id } })).rejects.toMatchObject({ status: 409, code: 'skill_protected' })
+  expect(await allSkills(team, project.id)).toHaveLength(3)
+
+  // renamed like any skill, and still protected
+  await editor.locator('[data-skill="requirements-writing-rules"] [data-rename-skill]').click()
+  const rename = editor.locator('[data-settings-dialog="rename-skill"]')
+  await rename.locator('[data-rename-skill-name]').fill('our-requirement-rules')
+  await rename.locator('[data-rename-skill-title]').fill('Our requirement rules')
+  await rename.locator('[data-rename-skill-save]').click()
+  const renamed = editor.locator('[data-skill="our-requirement-rules"]')
+  await expect(renamed).toContainText('Our requirement rules')
+  await expect(renamed.locator('[data-skill-protected]')).toBeVisible()
+  await expect(renamed.locator('[data-delete-skill]')).toHaveCount(0)
+
+  // edited like any skill: a house rule added at the end
+  const requirementsId = rules.find((s) => s.name === 'requirements-writing-rules')!.id
+  await openSkill(editor, team, 'WR', 'our-requirement-rules')
+  await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
+  await caretAtEndOf(editor, 'and each title says what a person can do.')
+  await editor.keyboard.press('Enter')
+  await editor.keyboard.type('Every requirements document has a Terminology section.')
+  const edited = await untilStored(team, requirementsId, (md) => md.includes('a Terminology section.'), 'the house rule')
+  expect(readSkillFrontMatter(edited)).toMatchObject({ category: 'requirements', problem: null })
+  expect((await allSkills(team, project.id)).find((s) => s.id === requirementsId)).toMatchObject({ name: 'our-requirement-rules', protected: true })
+
+  // a Viewer sees the badge, without the Editor's sentence, Rename or Delete; the list fits 320 px
+  const viewer = team.people[VIEWER]!.page
+  await viewer.setViewportSize({ width: 320, height: 800 })
+  await viewer.goto(skillsPage(team, 'WR'))
+  await expect(viewer.locator('[data-skill-protected]')).toHaveCount(3)
+  await expect(viewer.locator('[data-skill-protected-hint]')).toHaveCount(0)
+  for (const marker of ['[data-rename-skill]', '[data-delete-skill]']) await expect(viewer.locator(marker)).toHaveCount(0)
+  expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expectNoSeriousViolations(viewer)
 })
