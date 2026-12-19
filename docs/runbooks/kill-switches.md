@@ -247,6 +247,22 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_writes` (or `set specs.agent_writes --deny-org <slug>` for one organisation), then
   `set specs.agent_writes --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.coding_agent_writes
+
+- **When**: coding agents (Claude Code, Cursor, any MCP client) write where they should not through CAG-1's tools: a
+  flood of work items, edits nobody asked for, knowledge notes or suggestions full of noise, feedback themes that
+  regroup a project's feedback wrongly, or text a document planted that an agent acted on.
+- **What people see**: `create_work_item`, `update_work_item`, `create_knowledge_note`, `suggest_knowledge_change`
+  and `create_feedback_theme` answer `feature_disabled` with `details.flag` `specs.coding_agent_writes` ("ask a person
+  to make the change in the web app") before they read or write anything, within the flag service's refresh (10
+  seconds). **Keeps working**: every other MCP tool (reading, `update_work_item_status`, `link_pull_request`,
+  comments, `suggest_spec_change`, `submit_feedback`), the same changes in the web app, and what the agents already
+  wrote (items, notes and themes stay; people accept or reject the suggestions as usual). The Ask the agent chat never
+  has these tools.
+- **Command and back on**: `kill specs.coding_agent_writes` (or `set specs.coding_agent_writes --deny-org <slug>` for
+  one organisation), then `set specs.coding_agent_writes --enabled true`. Runbook: [specs-mcp.md](specs-mcp.md);
+  the tools are in [mcp.md](../specs/mcp.md#create_work_item).
+
 ### specs.agent_chat_references
 
 - **When**: the references of Ask the agent questions (AGT-4: items picked with @, Add to chat) misbehave: a reference

@@ -206,6 +206,16 @@ export const FLAGS = [
     enforcedIn: "specs/agent-chat/turns.ts (the scope of a turn's token) and mcp/agent-turn.ts (each write of a turn's token)",
   },
   {
+    key: 'specs.coding_agent_writes',
+    description:
+      "CAG-1's write tools for coding agents (create_work_item, update_work_item, create_knowledge_note, suggest_knowledge_change, create_feedback_theme): while off, each answers feature_disabled before it reads or writes anything. The other MCP tools, and the same changes in the web app, keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/coding-agent-writes.ts (each call of the five tools, per organisation and person)',
+  },
+  {
     key: 'specs.agent_chat_references',
     description:
       "Ask the agent's references (AGT-4): while off, a question that points the agent at items (the @ picker's chips, Add to chat) answers 403 feature_disabled, and a turn that starts leaves the items of its question out of the prompt. Questions without them, and the chat itself, keep working.",

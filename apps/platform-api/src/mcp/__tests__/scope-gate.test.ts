@@ -63,6 +63,12 @@ describe('writeToolsCalled', () => {
       'file_bug',
       'record_test_result',
       'submit_feedback',
+      // CAG-1: the coding agents' writes
+      'create_work_item',
+      'update_work_item',
+      'create_knowledge_note',
+      'suggest_knowledge_change',
+      'create_feedback_theme',
     ])
   })
 })

@@ -38,6 +38,11 @@
  * chat's client's alone (`agentOnly`): a write, so only with a turn's token that holds `specs:write`, in the chat's
  * project, at most 10 bugs an answer. A bug is a record the team triages, not a change of a spec or a work item.
  *
+ * CAG-1's write tools for coding agents (`create_work_item`, `update_work_item`, `create_knowledge_note`,
+ * `suggest_knowledge_change`, `create_feedback_theme`) are not on the chat's list: they make and change items, notes
+ * and themes directly, which the chat proposes instead (AGT-2.2). Every client not listed here has them, with
+ * `specs:write`, while the kill switch `specs.coding_agent_writes` is on (tools/coding-agent-writes.ts).
+ *
  * AGT-6 adds `read_shared_chats` (the chats people shared on a work item) to the chat's reads; coding agents have it
  * too. With a token bound to a turn it reads only items of the chat's own project.
  *

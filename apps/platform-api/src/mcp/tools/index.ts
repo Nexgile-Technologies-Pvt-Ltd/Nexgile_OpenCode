@@ -15,9 +15,11 @@
  * `file_bug`, agent-only too (TST-4's test agent files bugs with it). AGT-6 added the read tool `read_shared_chats`
  * (the chats shared on a work item), for every client. BRN-1.1 added the read tool `get_code_index_status`, for every
  * client. TST-4 added `record_test_result`, registered only for a test agent turn's token (`testOnly`), which lists
- * `get_test_case`, `record_test_result` and `file_bug` and nothing else.
- * (the chats shared on a work item), for every client. AGT-8 added the turn's `search_web` and `read_web_page`
+ * `get_test_case`, `record_test_result` and `file_bug` and nothing else. AGT-8 added the turn's `search_web` and `read_web_page`
  * (chat-only, and not listed while `specs.agent_web_search` is off; each call also checks the organisation's setting).
+ * CAG-1 added five write tools for coding agents (`create_work_item`, `update_work_item`, `create_knowledge_note`,
+ * `suggest_knowledge_change`, `create_feedback_theme`), for every client but the Ask the agent chat's, behind the kill
+ * switch `specs.coding_agent_writes` (coding-agent-writes.ts).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -25,6 +27,9 @@ import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWork
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
+import { createFeedbackThemeTool } from './create-feedback-theme.ts'
+import { createKnowledgeNoteTool } from './create-knowledge-note.ts'
+import { createWorkItemTool } from './create-work-item.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
 import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
@@ -52,7 +57,9 @@ import { recordTestResultTool } from './record-test-result.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
 import { searchSpecsTool } from './search-specs.ts'
 import { submitFeedbackTool } from './submit-feedback.ts'
+import { suggestKnowledgeChangeTool } from './suggest-knowledge-change.ts'
 import { suggestSpecChangeTool } from './suggest-spec-change.ts'
+import { updateWorkItemTool } from './update-work-item.ts'
 import { updateWorkItemStatusTool } from './update-work-item-status.ts'
 import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
 import { readWebPageTool, searchWebTool, WEB_OFF } from './web.ts'
@@ -65,7 +72,7 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
  * SYNC-1.1's two push tools,
  * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools,
- * TST-5's `file_bug` and TST-4's `record_test_result`, in the order `tools/list` names them.
+ * TST-5's `file_bug`, TST-4's `record_test_result` and CAG-1's five write tools, in the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -110,6 +117,11 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   fileBugTool,
   recordTestResultTool,
   submitFeedbackTool,
+  createWorkItemTool,
+  updateWorkItemTool,
+  createKnowledgeNoteTool,
+  suggestKnowledgeChangeTool,
+  createFeedbackThemeTool,
 ]
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {

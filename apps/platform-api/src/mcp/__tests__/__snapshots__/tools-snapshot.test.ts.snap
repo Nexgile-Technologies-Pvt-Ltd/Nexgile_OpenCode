@@ -7708,5 +7708,850 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     },
     "title": "Send feedback",
   },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Create a work item",
+    },
+    "description": "Record work the team has not planned yet, such as a missing task you found or a follow-up of your change: a new work item in a spec or in the project's backlog, with its purpose, acceptance criteria and what is out of scope. It starts in the project's first status, unassigned; claim it with update_work_item_status. Its history shows it came from you.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "description": "Acceptance: the item's own acceptance criteria, one line each (at most 100)",
+          "items": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "dependsOn": {
+          "description": "Items of the same project this one waits for, at most 20",
+          "items": {
+            "description": "A work item key such as NEX-12, or its id",
+            "maxLength": 100,
+            "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "type": "string",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+        "labels": {
+          "description": "Label names of the project (a new name becomes a new label), at most 20",
+          "items": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "organisation": {
+          "description": "The organisation's slug (from whoami); without it, every organisation of yours is searched",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
+          "type": "string",
+        },
+        "outOfScope": {
+          "description": "Out of scope: what this item does not do, Markdown (at most 16 KB)",
+          "maxLength": 16384,
+          "type": "string",
+        },
+        "parent": {
+          "description": "An item of the same project this one is part of",
+          "maxLength": 100,
+          "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "type": "string",
+        },
+        "priority": {
+          "description": "urgent, high, medium, low or none (the default)",
+          "enum": [
+            "urgent",
+            "high",
+            "medium",
+            "low",
+            "none",
+          ],
+          "type": "string",
+        },
+        "project": {
+          "description": "A project key such as NEX, or its id",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "purpose": {
+          "description": "Purpose: why the item is needed and what to do, Markdown (at most 16 KB)",
+          "maxLength": 16384,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "spec": {
+          "description": "The spec the item belongs to (its slug or id); without it, the project's backlog",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string",
+        },
+        "title": {
+          "description": "What is to be done, one line of 1 to 300 characters",
+          "maxLength": 600,
+          "minLength": 1,
+          "type": "string",
+        },
+        "type": {
+          "description": "feature (the default; bug in a bugfix spec), bug, chore, test or docs",
+          "enum": [
+            "feature",
+            "bug",
+            "chore",
+            "test",
+            "docs",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "project",
+        "title",
+      ],
+      "type": "object",
+    },
+    "name": "create_work_item",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "additionalProperties": false,
+          "properties": {
+            "dependsOn": {
+              "items": {
+                "maxLength": 16,
+                "type": "string",
+              },
+              "maxItems": 50,
+              "type": "array",
+            },
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "key": {
+              "maxLength": 16,
+              "type": "string",
+            },
+            "labels": {
+              "items": {
+                "maxLength": 200,
+                "type": "string",
+              },
+              "maxItems": 20,
+              "type": "array",
+            },
+            "priority": {
+              "enum": [
+                "urgent",
+                "high",
+                "medium",
+                "low",
+                "none",
+              ],
+              "type": "string",
+            },
+            "spec": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "status": {
+              "enum": [
+                "backlog",
+                "ready",
+                "blocked",
+                "in_progress",
+                "in_review",
+                "done",
+                "canceled",
+              ],
+              "type": "string",
+            },
+            "statusName": {
+              "maxLength": 160,
+              "type": "string",
+            },
+            "title": {
+              "maxLength": 1200,
+              "type": "string",
+            },
+            "type": {
+              "enum": [
+                "feature",
+                "bug",
+                "chore",
+                "test",
+                "docs",
+              ],
+              "type": "string",
+            },
+            "url": {
+              "maxLength": 2048,
+              "type": "string",
+            },
+            "version": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "key",
+            "title",
+            "status",
+            "statusName",
+            "type",
+            "priority",
+            "spec",
+            "labels",
+            "dependsOn",
+            "version",
+            "url",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "item",
+      ],
+      "type": "object",
+    },
+    "title": "Create a work item",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Edit a work item",
+    },
+    "description": "Change a work item's title, purpose, acceptance criteria, out of scope, type, priority, labels or dependencies, for example a wrong assumption you found. Each field given replaces the old one. The status is not changed here: use update_work_item_status. A title of an item made from a spec's task list is changed in the tasks document.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "acceptance": {
+          "description": "The item's own acceptance criteria, replacing them all, one line each",
+          "items": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "addDependencies": {
+          "description": "Items of the same project this one now waits for",
+          "items": {
+            "description": "A work item key such as NEX-12, or its id",
+            "maxLength": 100,
+            "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "type": "string",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+        "expectedVersion": {
+          "description": "The version get_work_item returned; a newer item answers version_conflict",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "item": {
+          "description": "A work item key such as NEX-12, or its id",
+          "maxLength": 100,
+          "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "type": "string",
+        },
+        "labels": {
+          "description": "The item's labels, replacing them all ([] removes every label)",
+          "items": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "organisation": {
+          "description": "The organisation's slug (from whoami); without it, every organisation of yours is searched",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
+          "type": "string",
+        },
+        "outOfScope": {
+          "description": "The new Out of scope, replacing it whole",
+          "maxLength": 16384,
+          "type": "string",
+        },
+        "priority": {
+          "enum": [
+            "urgent",
+            "high",
+            "medium",
+            "low",
+            "none",
+          ],
+          "type": "string",
+        },
+        "purpose": {
+          "description": "The new Purpose, replacing it whole (Markdown, at most 16 KB)",
+          "maxLength": 16384,
+          "type": "string",
+        },
+        "removeDependencies": {
+          "description": "Items this one no longer waits for",
+          "items": {
+            "description": "A work item key such as NEX-12, or its id",
+            "maxLength": 100,
+            "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "type": "string",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "title": {
+          "maxLength": 600,
+          "minLength": 1,
+          "type": "string",
+        },
+        "type": {
+          "enum": [
+            "feature",
+            "bug",
+            "chore",
+            "test",
+            "docs",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "item",
+      ],
+      "type": "object",
+    },
+    "name": "update_work_item",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "items": {
+            "enum": [
+              "title",
+              "purpose",
+              "acceptance",
+              "outOfScope",
+              "type",
+              "priority",
+              "labels",
+              "dependencies",
+            ],
+            "type": "string",
+          },
+          "maxItems": 8,
+          "type": "array",
+        },
+        "item": {
+          "additionalProperties": false,
+          "properties": {
+            "dependsOn": {
+              "items": {
+                "maxLength": 16,
+                "type": "string",
+              },
+              "maxItems": 50,
+              "type": "array",
+            },
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "key": {
+              "maxLength": 16,
+              "type": "string",
+            },
+            "labels": {
+              "items": {
+                "maxLength": 200,
+                "type": "string",
+              },
+              "maxItems": 20,
+              "type": "array",
+            },
+            "priority": {
+              "enum": [
+                "urgent",
+                "high",
+                "medium",
+                "low",
+                "none",
+              ],
+              "type": "string",
+            },
+            "spec": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "status": {
+              "enum": [
+                "backlog",
+                "ready",
+                "blocked",
+                "in_progress",
+                "in_review",
+                "done",
+                "canceled",
+              ],
+              "type": "string",
+            },
+            "statusName": {
+              "maxLength": 160,
+              "type": "string",
+            },
+            "title": {
+              "maxLength": 1200,
+              "type": "string",
+            },
+            "type": {
+              "enum": [
+                "feature",
+                "bug",
+                "chore",
+                "test",
+                "docs",
+              ],
+              "type": "string",
+            },
+            "url": {
+              "maxLength": 2048,
+              "type": "string",
+            },
+            "version": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "key",
+            "title",
+            "status",
+            "statusName",
+            "type",
+            "priority",
+            "spec",
+            "labels",
+            "dependsOn",
+            "version",
+            "url",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "item",
+        "changed",
+      ],
+      "type": "object",
+    },
+    "title": "Edit a work item",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Create a knowledge note",
+    },
+    "description": "Start a knowledge note in a project, such as a runbook or a decision you had to make. The note is made empty under its name, and your Markdown arrives in it as suggestions, one per top-level section, that a person accepts or rejects in the editor. Never put credentials in it.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "markdown": {
+          "description": "The text, as Markdown (at most 20000 characters). The note is made empty, and each top-level section becomes a suggestion a person accepts or rejects in the editor.",
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string",
+        },
+        "name": {
+          "description": "The note's name, unique among the project's knowledge files, such as Release checklist",
+          "maxLength": 255,
+          "type": "string",
+        },
+        "organisation": {
+          "description": "The organisation's slug (from whoami); without it, every organisation of yours is searched",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
+          "type": "string",
+        },
+        "project": {
+          "description": "A project key such as NEX, or its id",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "project",
+        "name",
+        "markdown",
+      ],
+      "type": "object",
+    },
+    "name": "create_knowledge_note",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "additionalProperties": false,
+          "properties": {
+            "documentId": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "fileId": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "name": {
+              "maxLength": 1020,
+              "type": "string",
+            },
+            "url": {
+              "maxLength": 2048,
+              "type": "string",
+            },
+          },
+          "required": [
+            "fileId",
+            "documentId",
+            "name",
+            "url",
+          ],
+          "type": "object",
+        },
+        "skipped": {
+          "maximum": 50,
+          "minimum": 0,
+          "type": "integer",
+        },
+        "suggestions": {
+          "maximum": 50,
+          "minimum": 0,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "note",
+        "suggestions",
+        "skipped",
+      ],
+      "type": "object",
+    },
+    "title": "Create a knowledge note",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Suggest a change to a knowledge note",
+    },
+    "description": "Propose an insert, delete or replace in a knowledge note, anchored by quoting its text (read it with read_knowledge_file), with a note saying why. A person accepts or rejects it in the editor. Uploaded files (PDFs, images, documents) are not changed this way.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "The note's fileId (from search_knowledge, read_knowledge_file or list_knowledge_folders)",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "kind": {
+          "enum": [
+            "insert",
+            "delete",
+            "replace",
+          ],
+          "type": "string",
+        },
+        "note": {
+          "description": "Why the change is needed",
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string",
+        },
+        "organisation": {
+          "description": "The organisation's slug (from whoami); without it, every organisation of yours is searched",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
+          "type": "string",
+        },
+        "quote": {
+          "additionalProperties": false,
+          "properties": {
+            "exact": {
+              "description": "The text to change (insert: the text after which to insert), exactly as in the note",
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "prefix": {
+              "description": "Text just before exact, when exact occurs more than once",
+              "maxLength": 64,
+              "type": "string",
+            },
+            "suffix": {
+              "description": "Text just after exact, when exact occurs more than once",
+              "maxLength": 64,
+              "type": "string",
+            },
+          },
+          "required": [
+            "exact",
+          ],
+          "type": "object",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "text": {
+          "description": "The new text (insert and replace)",
+          "maxLength": 20000,
+          "type": "string",
+        },
+      },
+      "required": [
+        "file",
+        "kind",
+        "quote",
+        "note",
+      ],
+      "type": "object",
+    },
+    "name": "suggest_knowledge_change",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "suggestion": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "status": {
+              "enum": [
+                "pending",
+                "accepted",
+                "rejected",
+                "outdated",
+                "withdrawn",
+              ],
+              "type": "string",
+            },
+            "url": {
+              "maxLength": 2048,
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "status",
+            "url",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "suggestion",
+      ],
+      "type": "object",
+    },
+    "title": "Suggest a change to a knowledge note",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Create a feedback theme",
+    },
+    "description": "Group feedback that asks for the same thing into a new theme of the project's feedback (list_feedback_themes first: add to a theme that exists in the web app instead of making a second one), optionally with the feedback items (FB-12) it holds.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "More about it, at most 1000 characters",
+          "maxLength": 2000,
+          "type": "string",
+        },
+        "items": {
+          "description": "Feedback items of the project (FB-12) to put in the theme, at most 20; an item in another theme moves to this one",
+          "items": {
+            "pattern": "^FB-[1-9][0-9]{0,8}$",
+            "type": "string",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+        "organisation": {
+          "description": "The organisation's slug (from whoami); without it, every organisation of yours is searched",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
+          "type": "string",
+        },
+        "project": {
+          "description": "A project key such as NEX, or its id",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "title": {
+          "description": "What the users ask for, one line of 1 to 200 characters",
+          "maxLength": 400,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "project",
+        "title",
+      ],
+      "type": "object",
+    },
+    "name": "create_feedback_theme",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "pattern": "^FB-[1-9][0-9]{0,8}$",
+            "type": "string",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "theme": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "key": {
+              "pattern": "^THM-[1-9][0-9]{0,8}$",
+              "type": "string",
+            },
+            "url": {
+              "maxLength": 2048,
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "key",
+            "url",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "theme",
+        "items",
+      ],
+      "type": "object",
+    },
+    "title": "Create a feedback theme",
+  },
 ]
 `;

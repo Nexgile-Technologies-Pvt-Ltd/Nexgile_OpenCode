@@ -213,6 +213,9 @@ const enc = encodeURIComponent
 /** `<PLATFORM_PUBLIC_URL>/o/<slug>/specs/<KEY>`: a project's page in the web app. */
 export const projectUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string): string => `${issuerOf(deps.app.config.publicUrl)}/o/${enc(orgSlug)}/specs/${enc(projectKey)}`
 
+/** CAG-1: a knowledge note's page in the Specs editor (KB-3: `/o/<slug>/specs/knowledge/<documentId>`). */
+export const knowledgeNoteUrl = (deps: McpToolDeps, orgSlug: string, documentId: string): string => `${issuerOf(deps.app.config.publicUrl)}/o/${enc(orgSlug)}/specs/knowledge/${enc(documentId)}`
+
 /** A work item's page (`…/items/NEX-12`, the link of SPC-16's notifications). */
 export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, itemKey: string): string => `${projectUrl(deps, orgSlug, projectKey)}/items/${enc(itemKey)}`
 

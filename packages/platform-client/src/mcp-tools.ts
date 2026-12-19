@@ -30,6 +30,7 @@ import {
   KNOWLEDGE_SEARCH_MAX_HITS,
   KNOWLEDGE_SEARCH_QUERY_MAX_CHARS,
   KnowledgeHit,
+  KnowledgeName,
 } from './schemas/specs-knowledge.ts'
 import { CODE_INDEX_STATES } from './schemas/code-index.ts'
 import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-docs.ts'
@@ -162,6 +163,22 @@ export const SPECS_MCP_LIMITS = {
   skillPageChars: 100_000,
   /** AGT-6 `read_shared_chats`: one page of the transcript of the chats shared on a work item. */
   sharedChatPageChars: 100_000,
+  /**
+   * CAG-1's work item writes: a description section (`purpose`, `outOfScope`, and the `acceptance` lines together,
+   * UTF-8 bytes), the acceptance lines and the labels of an item, and the items one call adds or removes as
+   * dependencies (SPC-10's limits).
+   */
+  workItemSectionBytes: WORK_ITEM_LIMITS.sectionBytes,
+  workItemAcceptanceLines: WORK_ITEM_LIMITS.acceptanceLines,
+  workItemLabels: WORK_ITEM_LIMITS.labelsPerItem,
+  workItemDependencies: 20,
+  /** CAG-1's `create_knowledge_note`: the Markdown that arrives as suggestions, and its top-level sections (a proposal's limits). */
+  noteMarkdownChars: AGENT_CHAT_LIMITS.documentMarkdownChars,
+  noteSections: AGENT_CHAT_LIMITS.sectionsPerDocument,
+  /** CAG-1's `create_feedback_theme`: a theme's title and description (SAG-05's limits) and the items one call puts in it. */
+  themeTitleChars: FEEDBACK_LIMITS.themeTitleChars,
+  themeDescriptionChars: FEEDBACK_LIMITS.themeDescriptionChars,
+  themeItems: 20,
 } as const
 
 /**
@@ -504,6 +521,137 @@ const ListFeedbackThemesInput = z.strictObject({
   project: ProjectRef,
   status: z.enum(THEME_STATUSES).optional().describe('open, planned, shipped or archived; every status without it'),
   sort: z.enum(THEME_SORTS).optional().describe('number (the default, oldest first), quotes or items (most first)'),
+})
+
+// ---- CAG-1: more writes for coding agents ----
+
+const utf8Bytes = (v: string) => new TextEncoder().encode(v).length
+/** A work item's title: 1 to 300 characters on one line (SPC-10's; the server counts code points). */
+const WorkItemTitleInput = z
+  .string()
+  .trim()
+  .min(1)
+  .max(WORK_ITEM_LIMITS.titleChars * 2)
+  .refine(oneLine, { message: 'must not contain control characters' })
+  .refine((v) => [...v].length <= WORK_ITEM_LIMITS.titleChars, { message: `must be at most ${WORK_ITEM_LIMITS.titleChars} characters` })
+/** A description section of a work item: Markdown of at most 16 KB. */
+const WorkItemSection = z
+  .string()
+  .max(SPECS_MCP_LIMITS.workItemSectionBytes)
+  .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+  .refine((v) => utf8Bytes(v) <= SPECS_MCP_LIMITS.workItemSectionBytes, { message: `must be at most ${SPECS_MCP_LIMITS.workItemSectionBytes} bytes` })
+const WorkItemAcceptance = z
+  .array(z.string().trim().min(1).max(2000).refine(oneLine, { message: 'must be one line without control characters' }))
+  .max(SPECS_MCP_LIMITS.workItemAcceptanceLines)
+  .refine((lines) => utf8Bytes(lines.join('\n')) <= SPECS_MCP_LIMITS.workItemSectionBytes, { message: `must be at most ${SPECS_MCP_LIMITS.workItemSectionBytes} bytes together` })
+const WorkItemLabels = z
+  .array(z.string().trim().min(1).max(WORK_ITEM_LIMITS.labelChars).refine(oneLine, { message: 'must not contain control characters' }))
+  .max(SPECS_MCP_LIMITS.workItemLabels)
+  .refine((names) => new Set(names.map((n) => n.toLowerCase())).size === names.length, { message: 'must not repeat a label' })
+const ItemRefs = z
+  .array(ItemRef)
+  .min(1)
+  .max(SPECS_MCP_LIMITS.workItemDependencies)
+  .refine((refs) => new Set(refs).size === refs.length, { message: 'must not repeat an item' })
+
+/** The arguments a status change takes: `update_work_item` refuses them and names the tool that has its rules. */
+const STATUS_ARGUMENTS = ['status', 'statusId', 'blockedReason', 'takeOver']
+const statusIsElsewhere = (issue: { code?: string; keys?: readonly PropertyKey[] }) => {
+  const keys = issue.code === 'unrecognized_keys' ? (issue.keys ?? []).map(String) : []
+  return keys.some((k) => STATUS_ARGUMENTS.includes(k))
+    ? `${keys.join(', ')}: the status is not changed here: use update_work_item_status, which keeps its rules (Done needs a merged pull request, Blocked a reason)`
+    : undefined
+}
+
+const CreateWorkItemInput = z.strictObject({
+  organisation: Organisation.optional(),
+  project: ProjectRef,
+  spec: SpecRef.optional().describe("The spec the item belongs to (its slug or id); without it, the project's backlog"),
+  title: WorkItemTitleInput.describe('What is to be done, one line of 1 to 300 characters'),
+  purpose: WorkItemSection.optional().describe('Purpose: why the item is needed and what to do, Markdown (at most 16 KB)'),
+  acceptance: WorkItemAcceptance.optional().describe("Acceptance: the item's own acceptance criteria, one line each (at most 100)"),
+  outOfScope: WorkItemSection.optional().describe('Out of scope: what this item does not do, Markdown (at most 16 KB)'),
+  type: z.enum(WORK_ITEM_TYPES).optional().describe('feature (the default; bug in a bugfix spec), bug, chore, test or docs'),
+  priority: z.enum(WORK_ITEM_PRIORITIES).optional().describe('urgent, high, medium, low or none (the default)'),
+  labels: WorkItemLabels.optional().describe("Label names of the project (a new name becomes a new label), at most 20"),
+  parent: ItemRef.optional().describe('An item of the same project this one is part of'),
+  dependsOn: ItemRefs.optional().describe('Items of the same project this one waits for, at most 20'),
+  requestId: RequestId.optional(),
+})
+
+const UpdateWorkItemInput = z
+  .strictObject(
+    {
+      organisation: Organisation.optional(),
+      item: ItemRef,
+      title: WorkItemTitleInput.optional(),
+      purpose: WorkItemSection.optional().describe('The new Purpose, replacing it whole (Markdown, at most 16 KB)'),
+      acceptance: WorkItemAcceptance.optional().describe("The item's own acceptance criteria, replacing them all, one line each"),
+      outOfScope: WorkItemSection.optional().describe('The new Out of scope, replacing it whole'),
+      type: z.enum(WORK_ITEM_TYPES).optional(),
+      priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+      labels: WorkItemLabels.optional().describe("The item's labels, replacing them all ([] removes every label)"),
+      addDependencies: ItemRefs.optional().describe('Items of the same project this one now waits for'),
+      removeDependencies: ItemRefs.optional().describe('Items this one no longer waits for'),
+      expectedVersion: z.number().int().min(1).optional().describe('The version get_work_item returned; a newer item answers version_conflict'),
+      requestId: RequestId.optional(),
+    },
+    { error: statusIsElsewhere },
+  )
+  .refine((v) => Object.keys(v).some((k) => !['organisation', 'item', 'expectedVersion', 'requestId'].includes(k)), { message: 'must change something: title, purpose, acceptance, outOfScope, type, priority, labels or dependencies' })
+
+const CreateKnowledgeNoteInput = z.strictObject({
+  organisation: Organisation.optional(),
+  project: ProjectRef,
+  name: KnowledgeName.describe("The note's name, unique among the project's knowledge files, such as Release checklist"),
+  markdown: z
+    .string()
+    .trim()
+    .min(1)
+    .max(SPECS_MCP_LIMITS.noteMarkdownChars)
+    .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+    .describe('The text, as Markdown (at most 20000 characters). The note is made empty, and each top-level section becomes a suggestion a person accepts or rejects in the editor.'),
+  requestId: RequestId.optional(),
+})
+
+const SuggestKnowledgeChangeInput = z.strictObject({
+  organisation: Organisation.optional(),
+  file: Id.describe("The note's fileId (from search_knowledge, read_knowledge_file or list_knowledge_folders)"),
+  kind: z.enum(SUGGESTION_KINDS),
+  quote: z.strictObject({
+    exact: z.string().min(1).max(SPECS_MCP_LIMITS.quoteExactChars).describe('The text to change (insert: the text after which to insert), exactly as in the note'),
+    prefix: z.string().max(SPECS_MCP_LIMITS.quoteContextChars).optional().describe('Text just before exact, when exact occurs more than once'),
+    suffix: z.string().max(SPECS_MCP_LIMITS.quoteContextChars).optional().describe('Text just after exact, when exact occurs more than once'),
+  }),
+  text: z.string().max(SPECS_MCP_LIMITS.suggestionTextChars).optional().describe('The new text (insert and replace)'),
+  note: Note.describe('Why the change is needed'),
+  requestId: RequestId.optional(),
+})
+
+const CreateFeedbackThemeInput = z.strictObject({
+  organisation: Organisation.optional(),
+  project: ProjectRef,
+  // the server counts code points (SAG-05's limits) and answers invalid_input naming the field
+  title: z
+    .string()
+    .min(1)
+    .max(SPECS_MCP_LIMITS.themeTitleChars * 2)
+    .refine(oneLine, { message: 'must be one line without control characters' })
+    .describe('What the users ask for, one line of 1 to 200 characters'),
+  description: z
+    .string()
+    .max(SPECS_MCP_LIMITS.themeDescriptionChars * 2)
+    .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+    .optional()
+    .describe('More about it, at most 1000 characters'),
+  items: z
+    .array(z.string().regex(FEEDBACK_KEY_PATTERN, { message: 'is not a feedback key such as FB-12' }))
+    .min(1)
+    .max(SPECS_MCP_LIMITS.themeItems)
+    .refine((keys) => new Set(keys).size === keys.length, { message: 'must not repeat an item' })
+    .optional()
+    .describe("Feedback items of the project (FB-12) to put in the theme, at most 20; an item in another theme moves to this one"),
+  requestId: RequestId.optional(),
 })
 
 /** BRN-2: the code coverage of one project. */
@@ -1235,6 +1383,43 @@ const SubmitFeedbackOutput = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(FEEDBACK_KEY_PATTERN), url: Url }),
 })
 
+/** CAG-1: a work item as `create_work_item` and `update_work_item` answer it. */
+const WorkItemWritten = z.strictObject({
+  id: Id,
+  key: ItemKey,
+  title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4),
+  status: z.enum(WORK_ITEM_STATUSES),
+  statusName: z.string().max(160),
+  type: z.enum(WORK_ITEM_TYPES),
+  priority: z.enum(WORK_ITEM_PRIORITIES),
+  spec: z.string().max(64).nullable(),
+  labels: z.array(z.string().max(WORK_ITEM_LIMITS.labelChars * 4)).max(WORK_ITEM_LIMITS.labelsPerItem),
+  dependsOn: z.array(ItemKey).max(WORK_ITEM_LIMITS.dependenciesPerItem),
+  version: z.number().int().min(1),
+  url: Url,
+})
+
+const CreateWorkItemOutput = z.strictObject({ item: WorkItemWritten })
+
+const UpdateWorkItemOutput = z.strictObject({
+  item: WorkItemWritten,
+  /** The fields the call changed (none when everything was already so). */
+  changed: z.array(z.enum(['title', 'purpose', 'acceptance', 'outOfScope', 'type', 'priority', 'labels', 'dependencies'])).max(8),
+})
+
+const CreateKnowledgeNoteOutput = z.strictObject({
+  note: z.strictObject({ fileId: Id, documentId: Id, name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS * 4), url: Url }),
+  /** The suggestions made, one per top-level section, and the sections that could not be placed (`skipped`). */
+  suggestions: z.number().int().min(0).max(SPECS_MCP_LIMITS.noteSections),
+  skipped: z.number().int().min(0).max(SPECS_MCP_LIMITS.noteSections),
+})
+
+const CreateFeedbackThemeOutput = z.strictObject({
+  theme: z.strictObject({ id: Id, key: z.string().regex(THEME_KEY_PATTERN), url: Url }),
+  /** The feedback items now in the theme. */
+  items: z.array(z.string().regex(FEEDBACK_KEY_PATTERN)).max(SPECS_MCP_LIMITS.themeItems),
+})
+
 /** BRN-2: what the Design page's Code coverage panel shows (`specs.designDocs.coverage`), with the page's address. */
 const GetCodeCoverageOutput = z.strictObject({
   project: z.strictObject({ id: Id, key: z.string().max(6), name: Name }),
@@ -1471,7 +1656,9 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * agent turn (their modules are in platform-api's `SPECS_MCP_TOOL_MODULES`), GRN-2 the turn's `ask_questions`, BRN-2
  * `get_code_coverage`, AGT-4.2 `read_chat_attachment` of the chat's own client, SYNC-1.1 `get_push_changes` and
  * `list_linked_documents`, AGT-3.1 `list_skills` and `read_skill` of the chat's own client, TST-5 `file_bug` of the
- * chat's own client (TST-4's test agent), TST-4 `record_test_result` of a test agent turn alone.
+ * chat's own client (TST-4's test agent), TST-4 `record_test_result` of a test agent turn alone, CAG-1 the coding
+ * agents' writes `create_work_item`, `update_work_item`, `create_knowledge_note`, `suggest_knowledge_change` and
+ * `create_feedback_theme` (every client's but the Ask the agent chat's).
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -1823,6 +2010,46 @@ export const SPECS_MCP_TOOLS = {
       "Send feedback to a project's inbox (FB-12): a bug you ran into, something missing in the product, a request a person asked you to pass on. The team triages it with feedback from their users. Give a one-line title and a body that says what happened; never put credentials or personal data in it.",
     input: SubmitFeedbackInput,
     output: SubmitFeedbackOutput,
+  }),
+  create_work_item: tool({
+    access: 'write',
+    title: 'Create a work item',
+    description:
+      "Record work the team has not planned yet, such as a missing task you found or a follow-up of your change: a new work item in a spec or in the project's backlog, with its purpose, acceptance criteria and what is out of scope. It starts in the project's first status, unassigned; claim it with update_work_item_status. Its history shows it came from you.",
+    input: CreateWorkItemInput,
+    output: CreateWorkItemOutput,
+  }),
+  update_work_item: tool({
+    access: 'write',
+    title: 'Edit a work item',
+    description:
+      "Change a work item's title, purpose, acceptance criteria, out of scope, type, priority, labels or dependencies, for example a wrong assumption you found. Each field given replaces the old one. The status is not changed here: use update_work_item_status. A title of an item made from a spec's task list is changed in the tasks document.",
+    input: UpdateWorkItemInput,
+    output: UpdateWorkItemOutput,
+  }),
+  create_knowledge_note: tool({
+    access: 'write',
+    title: 'Create a knowledge note',
+    description:
+      "Start a knowledge note in a project, such as a runbook or a decision you had to make. The note is made empty under its name, and your Markdown arrives in it as suggestions, one per top-level section, that a person accepts or rejects in the editor. Never put credentials in it.",
+    input: CreateKnowledgeNoteInput,
+    output: CreateKnowledgeNoteOutput,
+  }),
+  suggest_knowledge_change: tool({
+    access: 'write',
+    title: 'Suggest a change to a knowledge note',
+    description:
+      'Propose an insert, delete or replace in a knowledge note, anchored by quoting its text (read it with read_knowledge_file), with a note saying why. A person accepts or rejects it in the editor. Uploaded files (PDFs, images, documents) are not changed this way.',
+    input: SuggestKnowledgeChangeInput,
+    output: SuggestSpecChangeOutput,
+  }),
+  create_feedback_theme: tool({
+    access: 'write',
+    title: 'Create a feedback theme',
+    description:
+      "Group feedback that asks for the same thing into a new theme of the project's feedback (list_feedback_themes first: add to a theme that exists in the web app instead of making a second one), optionally with the feedback items (FB-12) it holds.",
+    input: CreateFeedbackThemeInput,
+    output: CreateFeedbackThemeOutput,
   }),
 } as const
 
