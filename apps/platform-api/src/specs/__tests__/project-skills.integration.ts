@@ -143,6 +143,7 @@ describe('create', () => {
       'quick-design-qa',
       'quick-requirements-qa',
       'release-notes',
+      'requirements-and-design-in-step',
       'requirements-writing-rules',
       'reverse-engineering',
       'review-a',

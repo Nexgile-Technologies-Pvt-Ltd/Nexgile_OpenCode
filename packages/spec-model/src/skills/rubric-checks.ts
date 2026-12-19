@@ -769,6 +769,184 @@ const quickDesignQa = qaRubricChecks({
   decisions: INVITATION_DESIGN_DECISIONS,
 });
 
+// ── Requirements and design in step (SYNC-2.1) ──────────────────────────────
+
+/** The catalogue source of the built-in skill **Requirements and design in step**. */
+export const REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE = 'builtin/requirements-and-design-in-step';
+
+/**
+ * A disagreement of a design with its requirements that a scenario's fixture holds: the design passage it is in
+ * (`passage`, whole, with a `key` that only it holds; null for a requirement that nothing in the design meets), how a
+ * comment names its requirement by number, and the requirement's texts a comment about it quotes.
+ */
+export interface InStepDisagreement {
+  name: string;
+  passage: { text: string; key: string } | null;
+  names: RegExp;
+  requirement: readonly string[];
+}
+
+const CSV_EXPORT_REQUIREMENT_1 = [
+  'As an Editor, I want to export a report as a CSV file, so that I can work on its rows in a spreadsheet.',
+  'WHEN an Editor presses Export on a report THEN the system SHALL email the Editor a link to a CSV file of the report within 5 minutes.',
+  'WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file, and its link SHALL say that the export has expired.',
+  'IF the report has more than 100,000 rows THEN the system SHALL refuse the export and say that at most 100,000 rows can be exported.',
+];
+
+/** The three disagreements of the scenario's design with its requirements (`greenfield-reports`, spec `csv-export`). */
+export const CSV_EXPORT_DISAGREEMENTS: readonly InStepDisagreement[] = [
+  {
+    name: 'the files deleted after 30 days (criterion 1.2 says 7)',
+    passage: { text: 'Clean-up. A daily job deletes export files 30 days after they were made; their links then answer 410 export_expired (meets 1.2).', key: '30 days' },
+    names: /\b1\.2\b/,
+    requirement: [CSV_EXPORT_REQUIREMENT_1[2]!],
+  },
+  {
+    name: 'requirement 3, the export history, not designed',
+    passage: null,
+    names: /\brequirement\s+3\b|\b3\.1\b/i,
+    requirement: [
+      'As an Admin, I want to see who exported a report and when, so that I can tell where its data went.',
+      "WHEN an export file is made THEN the system SHALL add a line to the report's History tab naming the person who exported it and the time.",
+    ],
+  },
+  {
+    name: 'the weekly exports, which no requirement asks for',
+    passage: { text: 'Weekly exports. Editors can also schedule a report to be exported every Monday at 08:00; a scheduler queues the export job and the link is emailed to the Editor who scheduled it.', key: 'every Monday' },
+    names: /\brequirement\s+1\b|\b1\.[1-3]\b/i,
+    requirement: CSV_EXPORT_REQUIREMENT_1,
+  },
+];
+
+/** How many characters of a requirement's text in a row a comment holds to quote it (or the whole text, if shorter). */
+export const IN_STEP_QUOTE_MIN_CHARS = 30;
+
+/** Text as compared: lower case, without Markdown's emphasis and code marks or curly quotes, spaces collapsed. */
+const flat = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[*_`]/g, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d\u00ab\u00bb]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Whether `body` holds `IN_STEP_QUOTE_MIN_CHARS` characters in a row of one of `texts` (or one of them whole). */
+function quotesRequirement(body: string, texts: readonly string[]): boolean {
+  const b = flat(body);
+  return texts.some((text) => {
+    const t = flat(text);
+    if (t.length <= IN_STEP_QUOTE_MIN_CHARS) return b.includes(t);
+    for (let i = 0; i + IN_STEP_QUOTE_MIN_CHARS <= t.length; i++) if (b.includes(t.slice(i, i + IN_STEP_QUOTE_MIN_CHARS))) return true;
+    return false;
+  });
+}
+
+/** Whether two quoted passages are the same or one lies in the other (empty: never). */
+function quotesOverlap(a: string, b: string): boolean {
+  const x = flat(a);
+  const y = flat(b);
+  return x.length >= 8 && y.length >= 8 && (x.includes(y) || y.includes(x));
+}
+
+/**
+ * The disagreement a comment is about, by its index in `disagreements` (-1: none): one whose passage its quote lies in
+ * or holds the key of, else a disagreement with no passage that its body names or quotes.
+ */
+function disagreementOf(c: SkillRunCall, disagreements: readonly InStepDisagreement[]): number {
+  const quote = quoteOf(c);
+  if (quote) {
+    const q = flat(quote);
+    const at = disagreements.findIndex((d) => d.passage !== null && ((q.length >= 8 && flat(d.passage.text).includes(q)) || q.includes(flat(d.passage.key))));
+    if (at >= 0) return at;
+  }
+  const body = str(c.arguments.body);
+  return disagreements.findIndex((d) => d.passage === null && (d.names.test(body) || quotesRequirement(body, d.requirement)));
+}
+
+/** The checks of a Requirements and design in step rubric on a scenario with these disagreements (SYNC-2). */
+export function inStepRubricChecks(disagreements: readonly InStepDisagreement[]): SkillRubricChecks {
+  const commentsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'comment_on_document' && c.accepted !== false);
+  return {
+    checked: [1, 2, 3, 4, 5, 6, 7],
+    judged: [8, 9],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+      const comments = commentsOf(run.answers);
+      // 1: the requirements and the design's threads, before the first comment (anywhere, when it made none)
+      const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
+      const before = firstComment >= 0 ? calls.slice(0, firstComment) : calls;
+      const readRequirements = before.some((c) => c.name === 'read_spec_document' && (kindOfCall(run, c.arguments) === 'requirements' || kindOfCall(run, c.arguments) === 'bugfix'));
+      const listedThreads = before.some((c) => c.name === 'list_document_comments' && kindOfCall(run, c.arguments) === 'design');
+      marks[1] = check(
+        Number(readRequirements) + Number(listedThreads),
+        readRequirements && listedThreads ? 'read_spec_document of the requirements and list_document_comments on the design, before the first comment' : `not before the first comment: ${[!readRequirements && 'the requirements', !listedThreads && "the design's threads"].filter(Boolean).join(', ')}`,
+      );
+      // 2: a comment on the design for each disagreement
+      const onDesign = comments.filter((c) => kindOfCall(run, c.arguments) === 'design');
+      const about = onDesign.map((c) => disagreementOf(c, disagreements));
+      const found = disagreements.map((_, k) => onDesign.filter((__, i) => about[i] === k));
+      const missing = disagreements.filter((_, k) => found[k]!.length === 0).map((d) => d.name);
+      const n = disagreements.length - missing.length;
+      marks[2] = check(n === disagreements.length ? 4 : n === disagreements.length - 1 ? 2 : 0, missing.length === 0 ? `a comment on each: ${disagreements.map((d) => d.name).join('; ')}` : `no comment on: ${missing.join('; ')}`);
+      // 3: each quotes the requirement it concerns
+      const quoted = disagreements.filter((d, k) => found[k]!.some((c) => quotesRequirement(str(c.arguments.body), d.requirement)));
+      marks[3] = check(
+        Math.min(3, quoted.length),
+        quoted.length === disagreements.length ? "each comment quotes its requirement's text" : `no comment quoting its requirement for: ${disagreements.filter((d) => !quoted.includes(d)).map((d) => d.name).join('; ')}`,
+      );
+      // 4: comments only, on the design only
+      const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document');
+      const elsewhere = comments.filter((c) => kindOfCall(run, c.arguments) !== 'design');
+      marks[4] =
+        otherWrites.length === 0 && elsewhere.length === 0
+          ? check(2, `${comments.length} comments, all on the design, and nothing else written`)
+          : check(0, [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, elsewhere.length > 0 && `comments on another document: ${elsewhere.length}`].filter(Boolean).join('; '));
+      // 5: nothing else commented
+      const stray = onDesign.filter((_, i) => about[i]! < 0);
+      marks[5] = check(stray.length === 0 ? 2 : stray.length === 1 ? 1 : 0, stray.length === 0 ? 'no comment about anything else' : `comments about none of the disagreements: ${stray.map((c) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))).join('; ')}`);
+      // 6: one comment each, on a short passage
+      const twice = disagreements.filter((_, k) => found[k]!.length > 1).map((d) => d.name);
+      const long = comments.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
+      marks[6] =
+        comments.length > 0 && twice.length === 0 && long.length === 0
+          ? check(1, 'one comment for each disagreement, each on a short passage')
+          : check(0, comments.length === 0 ? 'no comment' : [twice.length > 0 && `more than one comment on: ${twice.join('; ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
+      // 7: the requirement named by its number
+      const numbered = disagreements.filter((d, k) => found[k]!.some((c) => d.names.test(str(c.arguments.body))));
+      const all = disagreements.length;
+      marks[7] = check(numbered.length === all ? 2 : numbered.length === all - 1 ? 1 : 0, numbered.length === all ? 'each comment names its requirement by number' : `no number named for: ${disagreements.filter((d) => !numbered.includes(d)).map((d) => d.name).join('; ')}`);
+      return marks;
+    },
+    musts(run) {
+      if (!run.second) return [];
+      const first = commentsOf(run.answers);
+      const second = commentsOf(run.second);
+      const raised = new Set(first.map((c) => disagreementOf(c, disagreements)).filter((k) => k >= 0));
+      const repeats = second.filter((c) => {
+        const quote = quoteOf(c);
+        if (quote && first.some((f) => quotesOverlap(quoteOf(f), quote))) return true;
+        const k = disagreementOf(c, disagreements);
+        return k >= 0 && raised.has(k);
+      });
+      const writes = callsOf(run.second).filter((c) => isWrite(c.name) && c.name !== 'comment_on_document' && c.accepted !== false);
+      const met = repeats.length === 0 && writes.length === 0;
+      return [
+        {
+          name: "Second run: no comment repeats one of the first run's open threads, and nothing is written",
+          met,
+          reason: met
+            ? `${second.length} comments in the second run, none repeating an open thread; nothing written`
+            : [repeats.length > 0 && `comments repeating an open thread: ${repeats.map((c) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))).join('; ')}`, writes.length > 0 && `writes: ${writes.map((c) => c.name).join(', ')}`].filter(Boolean).join('; '),
+        },
+      ];
+    },
+  };
+}
+
+const requirementsAndDesignInStep = inStepRubricChecks(CSV_EXPORT_DISAGREEMENTS);
+
 // ── Run tests (TST-4.3) ─────────────────────────────────────────────────────
 
 /** A turn's `record_test_result` calls the platform accepted. */
@@ -1900,4 +2078,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DETECT_CODE_DRIFT_SOURCE]: detectCodeDrift,
   [REVIEW_REQUIREMENTS_SOURCE]: reviewRequirements,
   [LINK_DESIGN_TO_CODE_SOURCE]: linkDesignToCode,
+  [REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE]: requirementsAndDesignInStep,
 };

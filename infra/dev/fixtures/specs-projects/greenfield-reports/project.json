@@ -1,0 +1,6 @@
+{
+  "name": "Reports",
+  "key": "REP",
+  "description": "Sales reports for a small business: the spec csv-export says how an Editor takes a report's rows into a spreadsheet; its design disagrees with its requirements in three places.",
+  "kind": "greenfield"
+}

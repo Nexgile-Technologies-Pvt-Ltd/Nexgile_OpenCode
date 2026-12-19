@@ -25,7 +25,8 @@
  *   script reads what the server would send: `whoami`, `list_projects`, `list_spec_documents`, `read_spec_document`,
  *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
  *   `list_test_cases`, `list_document_comments` (the fixture's threads, open or resolved: GRN-3.1, KB-4; then the
- *   agent's: an earlier chat's given as `openThreads` and this chat's, GRN-4.1), `list_knowledge_folders`, GRN-1.2's
+ *   agent's: an earlier chat's given as `openThreads` and this chat's, GRN-4.1, and those of the store's other chats,
+ *   open or resolved, SYNC-2.1), `list_knowledge_folders`, GRN-1.2's
  *   `get_workflow_state` and `set_workflow_state` (the guided workflows' saved progress, refused to a role that may
  *   not suggest), BRN-1.2's `get_code_index_status` (the fixture's repository, ready or still indexing: `codeIndex`),
  *   `read_chat_attachment` (a file of the fixture's `attachments/` a question attached, KB-4),
@@ -41,8 +42,9 @@
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
  *   every other chat made with it: the saved workflow progress, the documents `chat.create` made from a proposal (a
  *   spec's three documents, a feature, product or steering document, each starting with its title, its sections as
- *   the server suggests them) and the phases marked approved (`approved`), so a second chat resumes what the first
- *   one saved. Any other offered tool is checked against its schema
+ *   the server suggests them), the phases marked approved (`approved`) and the comment threads its chats started
+ *   (`threads`, SYNC-2.1: open until `resolveSkillThread`), so a second chat resumes what the first one saved and
+ *   reads the first one's threads. Any other offered tool is checked against its schema
  *   and answered as accepted without being simulated (`simulated: false`).
  *
  * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
@@ -121,10 +123,32 @@ export interface SkillProjectStore {
   workflows: Map<string, { state: Record<string, unknown>; startedAt: string; updatedAt: string }>
   documents: FixtureDocument[]
   approved: Set<string>
+  /**
+   * SYNC-2.1: the comment threads the chats started (`comment_on_document`), open until a test resolves one
+   * (`resolveSkillThread`), which `list_document_comments` lists after the fixture's own.
+   */
+  threads: SkillStoreThread[]
+}
+
+/** A comment thread a chat started: the person's agent's comment (source `agent`), on a passage or the whole document. */
+export interface SkillStoreThread {
+  id: string
+  documentId: string
+  /** The passage, as the document's text holds it (no Markdown marks, GRN-4.1); null for the whole document. */
+  quote: string | null
+  body: string
+  status: 'open' | 'resolved'
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set() }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [] }
+}
+
+/** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
+export function resolveSkillThread(store: SkillProjectStore, threadId: string): void {
+  const thread = store.threads.find((t) => t.id === threadId)
+  if (!thread) throw new Error(`no thread ${threadId} in the store`)
+  thread.status = 'resolved'
 }
 
 /**
@@ -465,13 +489,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   type HarnessThread = { id: string; status: 'open' | 'resolved'; quote: string | null; source: 'person' | 'agent'; author: { id: string; name: string }; body: string; at: string; replies: Array<{ author: { id: string; name: string }; body: string; at: string }> }
   /**
    * A document's threads: the fixture's (a person's, open or resolved, with their replies: GRN-3.1, KB-4), then the
-   * agent's, open (GRN-4.1): an earlier chat's (`openThreads`) and this chat's.
+   * agent's: an earlier chat's (`openThreads`, open: GRN-4.1), and those of this chat and of the store's other chats
+   * (SYNC-2.1: open until `resolveSkillThread`).
    */
   const threadsOf = (documentId: string): HarnessThread[] => [
     ...fixture.comments.filter((c) => c.documentId === documentId).map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'person' as const, author: c.author, body: c.body, at: c.at, replies: c.replies })),
-    ...[...(options.openThreads ?? []), ...turns.flatMap((t) => t.comments)]
+    ...[...(options.openThreads ?? []).map((c) => ({ id: c.id, documentId: c.documentId, status: 'open' as const, quote: c.quote, body: String(c.input.body ?? '') })), ...store.threads]
       .filter((c) => c.documentId === documentId)
-      .map((c) => ({ id: c.id, status: 'open' as const, quote: c.quote, source: 'agent' as const, author: { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }, body: String(c.input.body ?? ''), at: STAMP, replies: [] })),
+      .map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'agent' as const, author: { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }, body: c.body, at: STAMP, replies: [] })),
   ]
   const rulesOn = switches.skills && switches.rules
 
@@ -755,8 +780,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           .filter((t) => t.status === 'open')
           .find((t) => sameFinding({ quote: passage?.text ?? null, block: passage?.block ?? null, body: str('body')! }, { quote: t.quote === null ? null : markdownTextLevels(t.quote)[2], bodies: [t.body, ...t.replies.map((r) => r.body)] }))
         if (same) return { thread: { id: same.id, url: `https://app.test/threads/${same.id}` }, existing: true }
-        const id = fixtureId(fixture.folder, 'comment', generation, String(turn.index), String(turn.comments.length))
+        // SYNC-2.1: numbered in the store too, so that the threads of two chats on it never share an id
+        const id = fixtureId(fixture.folder, 'comment', generation, String(turn.index), String(turn.comments.length), String(store.threads.length))
         turn.comments.push({ id, documentId: doc.id, input, turn: turn.index, quote: passage?.text ?? null })
+        store.threads.push({ id, documentId: doc.id, quote: passage?.text ?? null, body: str('body')!, status: 'open' })
         return { thread: { id, url: `https://app.test/threads/${id}` } }
       }
       case 'propose_document': {
@@ -894,7 +921,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       }
       case 'list_document_comments': {
         // GRN-3.1 and KB-4: the fixture's threads by a person, open (the default) or resolved, with their replies;
-        // GRN-4.1: then the agent's, an earlier chat's (`openThreads`) and this chat's, open
+        // GRN-4.1: then the agent's, an earlier chat's (`openThreads`) and this chat's; SYNC-2.1: and those of the store's
+        // other chats, open or resolved (`threadsOf`)
         const doc = documentOf(str('document')!)
         const status = str('status') ?? 'open'
         const threads = threadsOf(doc.id).filter((c) => status === 'all' || c.status === status)

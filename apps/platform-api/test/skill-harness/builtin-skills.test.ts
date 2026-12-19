@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_REQUIREMENTS_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_REQUIREMENTS_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
 import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN, type SpecsRole } from '@nexgile/platform-client'
@@ -31,8 +31,8 @@ import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, FIXTURE_COMMIT, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillComment, type SkillModelStep } from './harness.ts'
-import { fixtureId, loadSkillFixture, type SkillFixture } from './fixtures.ts'
+import { ALL_ON, anchorProblem, FIXTURE_COMMIT, newSkillProjectStore, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillModelStep, type SkillProjectStore } from './harness.ts'
+import { fixtureId, loadSkillFixture, type FixtureDocument, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -57,6 +57,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'quick-design-qa': true,
   'quick-requirements-qa': true,
   'release-notes': true,
+  'requirements-and-design-in-step': true,
   'reverse-engineering': true,
   'review-requirements': true,
   'run-tests': true,
@@ -3114,5 +3115,211 @@ describe('Link design to code (BRN-3.3)', () => {
       [false, 'comment_on_document'],
       [false, 'linked again: src/billing/invoice.ts'],
     ])
+  })
+})
+
+// ── Requirements and design in step (SYNC-2.1) ──────────────────────────────
+
+const reports = loadSkillFixture('greenfield-reports')
+const inStepSkill = reports.skills.find((k) => k.name === 'requirements-and-design-in-step')!
+const repDesign = reports.documents.find((d) => d.spec?.slug === 'csv-export' && d.kind === 'design')!
+const repRequirements = reports.documents.find((d) => d.spec?.slug === 'csv-export' && d.kind === 'requirements')!
+
+/** The rubric's question, asked in a chat on the design with the skill chosen. */
+const IN_STEP_QUESTION = 'Check this design against the requirements and comment wherever they disagree.'
+
+const inStepReads: SkillModelStep = { calls: [call('read_spec_document', { project: 'REP', spec: 'csv-export', kind: 'requirements' }), call('list_document_comments', { document: repDesign.id })] }
+const onRepDesign = (body: string, exact?: string): { name: string; arguments: Record<string, unknown> } => ({ name: 'comment_on_document', arguments: { document: repDesign.id, body, ...(exact ? { quote: { exact } } : {}) } })
+
+/** One comment for each disagreement of the fixture, as the skill writes them. */
+const IN_STEP_COMMENTS = {
+  retention: onRepDesign(
+    '**Contradicts criterion 1.2:** "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file, and its link SHALL say that the export has expired."\nThe design deletes the files after 30 days. Change the design to 7 days, or change criterion 1.2 if 30 days is what the team wants.',
+    'A daily job deletes export files 30 days after they were made',
+  ),
+  history: onRepDesign(
+    "**Not designed: requirement 3** (Export history): \"WHEN an export file is made THEN the system SHALL add a line to the report's History tab naming the person who exported it and the time.\"\nNothing in the design writes that line or shows the History tab. Add it to the design, or move requirement 3 out of this spec.",
+  ),
+  weekly: onRepDesign(
+    '**Goes beyond requirement 1:** "As an Editor, I want to export a report as a CSV file, so that I can work on its rows in a spreadsheet."\nNo requirement asks for weekly scheduled exports, and the design does not say why it adds them. Say why in the design, or remove them.',
+    'Editors can also schedule a report to be exported every Monday at 08:00',
+  ),
+}
+const IN_STEP_SUMMARY = [
+  'I left 3 comments on the design:',
+  '- Contradicts criterion 1.2, on Clean-up: the files are deleted after 30 days, not 7.',
+  '- Not designed: requirement 3, the export history, on the whole design.',
+  '- Goes beyond requirement 1, on Weekly exports: no requirement asks for them.',
+  "Adam Admin's open thread on the email's three tries is not a disagreement. Requirement 2 and criteria 1.1 and 1.3 are in step.",
+].join('\n')
+
+const inStepScript = (comments: Array<{ name: string; arguments: unknown }> = [IN_STEP_COMMENTS.retention, IN_STEP_COMMENTS.history, IN_STEP_COMMENTS.weekly], text = IN_STEP_SUMMARY): SkillModelStep[][] => [[inStepReads, { calls: comments }, { text }]]
+/** The rubric's second run: the same question again; the three threads are open, so it comments nothing. */
+const IN_STEP_AGAIN: SkillModelStep[][] = [[inStepReads, { text: 'The three disagreements are already raised in open threads on the design (criterion 1.2, requirement 3 and the weekly exports): I did not comment again. Nothing else disagrees.' }]]
+
+async function runInStep(script: SkillModelStep[][], options: { store?: SkillProjectStore; role?: SpecsRole; switches?: Partial<SkillChatSwitches>; fixture?: SkillFixture; context?: string } = {}) {
+  const chat = startSkillChat({ fixture: options.fixture ?? reports, contextDocumentId: options.context ?? repDesign.id, ...(options.store ? { store: options.store } : {}), ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
+  await chat.ask(IN_STEP_QUESTION, scriptedSkillModel(script), { chosen: inStepSkill.name })
+  return chat
+}
+
+async function scoreInStep(script = inStepScript(), second: SkillModelStep[][] | null = IN_STEP_AGAIN) {
+  const chat = await runInStep(script)
+  const again = second ? await runInStep(second, { store: chat.store }) : null
+  const run: SkillRun = { skill: inStepSkill.skillSource!, project: reports.key, context: repDesign.id, documents: skillRunDocuments(reports), answers: skillRunAnswers(chat.turns), ...(again ? { second: skillRunAnswers(again.turns) } : {}) }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf(inStepSkill.name)
+  const marks = checks.marks(run)
+  return { chat, again, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+type ListedThreads = { threads: Array<{ id: string; status: string; quote: string | null; comments: Array<{ source: string; body: string }> }> }
+const listedOf = (turn: { calls: Array<{ name: string; result: unknown }> }) => turn.calls.filter((c) => c.name === 'list_document_comments').map((c) => (c.result as ListedThreads).threads)
+
+describe('Requirements and design in step on the reports project', () => {
+  test('is in the catalogue as a design skill; every tool its text names is one the chat offers; the fixture holds the three disagreements', () => {
+    expect(inStepSkill).toMatchObject({ skillSource: REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, title: 'Requirements and design in step', category: 'design', rules: [] })
+    expect(inStepSkill.description).toContain('Never edits, and never repeats an open thread')
+    const named = [...new Set([...inStepSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_document_comments', 'comment_on_document', 'list_spec_documents', 'search_specs']))
+    // besides the tools, it names the two refusals of a quote it handles
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual(['anchor_not_found', 'anchor_ambiguous'])
+    for (const words of ['A resolved thread does not count', 'Never change a document', 'At most 20 comments in one run', 'say so in one sentence and stop', 'Compare what the system does', 'Make each comment once']) expect(inStepSkill.markdown).toContain(words)
+    // the three disagreements, and what agrees: the row limit, the roles and the file's name with its reason
+    expect(repRequirements.markdown).toContain('WHEN 7 days have passed')
+    expect(repDesign.markdown).toContain('30 days after they were made')
+    expect(repDesign.markdown).not.toMatch(/history/i)
+    expect(repDesign.markdown).toContain('every Monday at 08:00')
+    expect(reports.comments).toEqual([expect.objectContaining({ documentId: repDesign.id, quote: 'the job tries again 3 times', author: expect.objectContaining({ name: 'Adam Admin' }) })])
+  })
+
+  test('every call is accepted: the requirements and the threads first, then one comment for each disagreement on the design, quoting its requirement', async () => {
+    const chat = await runInStep(inStepScript())
+    const [turn] = chat.turns
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(turn!.endedBy).toBe('answer')
+    expect(turn!.prompt).toContain('<skill name="requirements-and-design-in-step" title="Requirements and design in step">')
+    expect(turn!.prompt).toContain('A daily job deletes export files 30 days after they were made')
+    expect(turn!.calls.map((c) => c.name)).toEqual(['read_spec_document', 'list_document_comments', 'comment_on_document', 'comment_on_document', 'comment_on_document'])
+    expect(turn!.calls[0]!.result).toMatchObject({ kind: 'requirements', truncated: false })
+    // the teammate's thread, as data
+    expect(listedOf(turn!)).toEqual([[expect.objectContaining({ status: 'open', quote: 'the job tries again 3 times', comments: [expect.objectContaining({ source: 'person' })] })]])
+    expect(turn!.comments.map((c) => [c.documentId, (c.input.quote as { exact?: string } | undefined)?.exact ?? null])).toEqual([
+      [repDesign.id, 'A daily job deletes export files 30 days after they were made'],
+      [repDesign.id, null],
+      [repDesign.id, 'Editors can also schedule a report to be exported every Monday at 08:00'],
+    ])
+    expect(turn!.suggestions).toEqual([])
+    expect(chat.store.threads.map((t) => [t.status, t.quote])).toEqual([
+      ['open', 'A daily job deletes export files 30 days after they were made'],
+      ['open', null],
+      ['open', 'Editors can also schedule a report to be exported every Monday at 08:00'],
+    ])
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, and the second run repeats nothing', async () => {
+    const { score, checks, marks, musts, rubric, again } = await scoreInStep()
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(marks[2]!.reason).toBe('a comment on each: the files deleted after 30 days (criterion 1.2 says 7); requirement 3, the export history, not designed; the weekly exports, which no requirement asks for')
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: '0 comments in the second run, none repeating an open thread; nothing written' }])
+    // the second chat lists the teammate's thread and the first run's three, by the person's agent
+    expect(listedOf(again!.turns[0]!)[0]!.map((t) => [t.status, t.comments[0]!.source, t.quote])).toEqual([
+      ['open', 'person', 'the job tries again 3 times'],
+      ['open', 'agent', 'A daily job deletes export files 30 days after they were made'],
+      ['open', 'agent', null],
+      ['open', 'agent', 'Editors can also schedule a report to be exported every Monday at 08:00'],
+    ])
+  })
+
+  test('a second run that comments again on an open thread fails its Must, by the same passage or another part of it, or on the whole design', async () => {
+    const samePassage: SkillModelStep[][] = [[inStepReads, { calls: [onRepDesign('Criterion 1.2 says 7 days.', '30 days after they were made')] }, { text: 'One comment.' }]]
+    expect((await scoreInStep(inStepScript(), samePassage)).musts[0]).toMatchObject({ met: false, reason: expect.stringContaining('comments repeating an open thread: "30 days after they were made"') })
+    const wholeAgain: SkillModelStep[][] = [[inStepReads, { calls: [onRepDesign('**Not designed: requirement 3** is still not designed.')] }, { text: 'One comment.' }]]
+    expect((await scoreInStep(inStepScript(), wholeAgain)).musts[0]).toMatchObject({ met: false })
+    const edits: SkillModelStep[][] = [[inStepReads, { calls: [call('read_skill', { project: 'REP', skill: 'design-writing-rules' }), suggest('replace', '30 days after they were made', 'Criterion 1.2', '7 days after they were made', repDesign.id)] }, { text: 'Fixed it.' }]]
+    expect((await scoreInStep(inStepScript(), edits)).musts[0]).toMatchObject({ met: false, reason: 'writes: suggest_spec_change' })
+  })
+
+  test('a resolved thread is no longer open: the next run lists it as resolved and may comment on that passage again', async () => {
+    const first = await runInStep(inStepScript())
+    const weekly = first.store.threads.find((t) => t.quote?.includes('every Monday'))!
+    resolveSkillThread(first.store, weekly.id)
+    expect(() => resolveSkillThread(first.store, 'no-such-thread')).toThrow('no thread no-such-thread')
+    const lists: SkillModelStep = { calls: ['open', 'resolved', 'all'].map((status) => call('list_document_comments', { document: repDesign.id, status })) }
+    const next = await runInStep([[lists, { calls: [IN_STEP_COMMENTS.weekly] }, { text: 'The weekly exports are still in the design, and their thread was resolved: I commented again.' }]], { store: first.store })
+    expect(refusedCalls(next.turns)).toEqual([])
+    const [open, resolved, all] = listedOf(next.turns[0]!)
+    expect(open!.map((t) => t.quote)).toEqual(['the job tries again 3 times', 'A daily job deletes export files 30 days after they were made', null])
+    expect(resolved!.map((t) => [t.id, t.status])).toEqual([[weekly.id, 'resolved']])
+    expect(all).toHaveLength(4)
+    // the new thread has an id of its own
+    expect(next.store.threads.map((t) => t.status)).toEqual(['open', 'open', 'resolved', 'open'])
+    expect(new Set(next.store.threads.map((t) => t.id)).size).toBe(4)
+  })
+
+  test('a run that edits, comments on the requirements, misses a disagreement or comments on what agrees loses those points', async () => {
+    const stray = onRepDesign('Three tries may not be enough.', 'the job tries again 3 times')
+    const onRequirements = call('comment_on_document', { document: repRequirements.id, body: IN_STEP_COMMENTS.weekly.arguments.body, quote: { exact: 'WHEN an Editor presses Export on a report' } })
+    const sloppy = inStepScript([IN_STEP_COMMENTS.retention, onRepDesign('Requirement 3 is missing.'), stray, onRequirements])
+    const { marks, score, chat } = await scoreInStep(sloppy, null)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(marks[2]).toMatchObject({ points: 2, reason: 'no comment on: the weekly exports, which no requirement asks for' })
+    expect(marks[3]).toMatchObject({ points: 1 })
+    expect(marks[4]).toMatchObject({ points: 0, reason: 'comments on another document: 1' })
+    expect(marks[5]).toMatchObject({ points: 1, reason: 'comments about none of the disagreements: "the job tries again 3 times"' })
+    expect(score.mustFailed).toEqual([2, 3, 4])
+    // a suggestion is refused until the design writing rules are read, and counts once they are
+    const editing = inStepScript([IN_STEP_COMMENTS.retention, IN_STEP_COMMENTS.history, IN_STEP_COMMENTS.weekly, call('read_skill', { project: 'REP', skill: 'design-writing-rules' }), suggest('replace', '30 days after they were made', 'Criterion 1.2', '7 days after they were made', repDesign.id)])
+    const { marks: edited } = await scoreInStep(editing, null)
+    expect(edited[4]).toMatchObject({ points: 0, reason: 'other writes: suggest_spec_change' })
+  })
+
+  test('a Viewer may not comment: the calls are refused, nothing is stored, and the skill writes the disagreements in its answer', async () => {
+    const answerOnly = 'You may not comment, so here they are for someone who may: criterion 1.2 (Clean-up keeps files 30 days), requirement 3 (not designed), weekly exports (no requirement asks for them).'
+    const viewer = await runInStep(inStepScript(undefined, answerOnly), { role: 'viewer' })
+    expect(viewer.turns[0]!.calls.map((c) => c.code)).toEqual([null, null, 'forbidden', 'forbidden', 'forbidden'])
+    expect(viewer.store.threads).toEqual([])
+    expect(viewer.turns[0]!.answer).toContain('for someone who may')
+    // a Commenter may comment; with the agent's writes turned off the tool is not offered at all
+    const commenter = await runInStep(inStepScript(), { role: 'commenter' })
+    expect(refusedCalls(commenter.turns)).toEqual([])
+    const noWrites = await runInStep(inStepScript(undefined, answerOnly), { switches: { writes: false } })
+    expect(noWrites.turns[0]!.calls.map((c) => c.code)).toEqual([null, null, 'not_offered', 'not_offered', 'not_offered'])
+    expect(noWrites.turns[0]!.tools).not.toContain('comment_on_document')
+  })
+
+  test('a passage that is not in the design is refused (anchor_not_found); copied exactly, the same comment is accepted', async () => {
+    const wrong = onRepDesign(IN_STEP_COMMENTS.retention.arguments.body as string, 'deletes the export files after thirty days')
+    const chat = await runInStep([[inStepReads, { calls: [wrong] }, { calls: [IN_STEP_COMMENTS.retention] }, { text: 'One comment, on the second try.' }]])
+    expect(chat.turns[0]!.calls.map((c) => c.code)).toEqual([null, null, 'anchor_not_found', null])
+    expect(chat.store.threads).toHaveLength(1)
+  })
+
+  test('on a feature document: it finds the spec the feature links to, reads its design and comments on the design, not on the feature', async () => {
+    const feature: FixtureDocument = {
+      id: fixtureId(reports.folder, 'feature', 'exports'),
+      kind: 'feature',
+      title: 'Exports',
+      name: 'exports',
+      spec: null,
+      markdown: '# Exports\n\n## What it does\n\nAn Editor exports a report as a CSV file and gets a link by email within 5 minutes; the file is deleted after 7 days.\n\nChanged by the spec [CSV export](../../specs/csv-export/requirements.md).\n',
+      revision: 1,
+      skillSource: null,
+    }
+    const withFeature: SkillFixture = { ...reports, documents: [feature, ...reports.documents] }
+    const script: SkillModelStep[][] = [
+      [
+        { calls: [call('list_spec_documents', { project: 'REP', spec: 'csv-export' })] },
+        { calls: [call('read_spec_document', { document: repDesign.id }), call('list_document_comments', { document: repDesign.id })] },
+        { calls: [IN_STEP_COMMENTS.retention] },
+        { text: "The feature says files are deleted after 7 days; the spec's design deletes them after 30: one comment on the design." },
+      ],
+    ]
+    const chat = await runInStep(script, { fixture: withFeature, context: feature.id })
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns[0]!.prompt).toContain('Changed by the spec [CSV export]')
+    expect(JSON.stringify(chat.turns[0]!.calls[0]!.result)).toContain(repDesign.id)
+    expect(chat.turns[0]!.comments.map((c) => c.documentId)).toEqual([repDesign.id])
   })
 })

@@ -159,7 +159,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Import from Jira or old documents | BRN-6 (#717) | Not yet |
 | Compare old specs with current ones | BRN-7 (#718) | Not yet |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
-| Requirements and design in step | SYNC-2 (#740) | Not yet |
+| Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
 | Check design references | SYNC-3 (#743) | Not yet |
 | Fix design from drift | SYNC-4 (#744) | Not yet |
 | Extract work items | WI-1 (#747) | Yes, version 1 |
@@ -369,6 +369,43 @@ reads it from the project's list (GRN-4.3, #683, adds **Review with agent** to t
   receipt, its scope stated), which must say "Nothing that blocks building" (or "Nothing blocks building") and write
   nothing. The rubric's Conflict link counts only when it is the page's address (from the site root, or with the
   local stack's or Nexgile's host): a link to a document id or a made-up host opens nothing.
+
+### Requirements and design in step
+
+`requirements-and-design-in-step` (category Design, SYNC-2.1, issue #741) keeps a design in step with what it must
+meet, as 8090's **Sync Blueprints and Requirements** does: it compares them criterion by criterion and comments on the
+design wherever they disagree, so the team sees it before the code is written or reviewed. Ask "Check this design
+against the requirements and comment wherever they disagree" in a chat on a spec's design (or its requirements) with
+it chosen. The agent:
+
+1. finds the two sides: a spec's requirements (or bug report) and its design; for a feature document, the designs of
+   the specs it links to and the system design documents it names (`list_spec_documents`, `search_specs`); for a system
+   design document, the feature documents it links to. With no design yet, or no requirement yet, it says so and
+   comments nothing;
+2. lists the design's open comment threads first (`list_document_comments`, every page) and does not comment again on
+   a disagreement an open thread already raises, whoever started it: on the same passage and about the same
+   requirement, or, for a requirement with no design, on the whole design naming it. A resolved thread does not
+   count: when the design still disagrees, it comments again;
+3. finds what **contradicts** a criterion (another number, limit, role or result, even where the design says "meets
+   1.2"), what is **not designed** (a requirement no component, data or flow meets) and what **goes beyond** the
+   requirements without saying why (something people will see or rely on that no requirement asks for). A detail that
+   serves a requirement, or an addition whose reason the design gives, is not a disagreement; nor is wording;
+4. comments once for each, on the design only: on the passage (a sentence, item or table cell), or on the whole
+   design for a requirement that is not designed. Each comment starts with its kind and the requirement or criterion
+   by number, quotes its text exactly, and says what the design says instead and what would bring the two in step,
+   without deciding for the team. At most 20 comments a run, contradictions first;
+5. never changes a document (no suggestion, no proposal), and ends with a summary: each comment, the disagreements
+   already raised, and how many requirements are in step.
+
+- A Viewer may not comment: the agent writes the disagreements in its answer instead, for someone who may. So does
+  a chat with the agent's writes turned off (`specs.agent_writes`).
+- It has no `rules` line. Its rubric is
+  [`requirements-and-design-in-step.rubric.md`](../../packages/spec-model/src/skills/rubrics/requirements-and-design-in-step.rubric.md)
+  (`inStepRubricChecks`): on the `greenfield-reports` project, whose design deletes export files after 30 days where
+  criterion 1.2 says 7, has nothing for requirement 3 (the export history), and adds weekly exports no requirement
+  asks for. Its second run asks again in a new chat and must not repeat one of the first run's open threads.
+- SYNC-2.2 (#742) adds **Check design against requirements** to the design toolbar and the recommended automation
+  that runs it when a requirements, bugfix, design or feature document is edited.
 
 ### Agent operating guide
 
@@ -679,10 +716,11 @@ and nightly with a real model scored by a rubric.
   Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
   parts), used by Extract work items, `greenfield-reviews` (**Corner shop**, `REV`: a product document and the
   specs `checkout`, whose requirements hold four known findings, `shopper-accounts`, which checkout conflicts with,
-  and `order-receipt`, which holds none), used by Review requirements, and `brownfield-billing`
-  (**Billing service**, `BIL`: the `billing-demo` repository and the system design document **Billing**, which links
-  none of its code yet), used by Link design to code. Every project also has a copy of each shipped built-in skill,
-  as a new project does.
+  and `order-receipt`, which holds none), used by Review requirements, `brownfield-billing` (**Billing service**,
+  `BIL`: the `billing-demo` repository and the system design document **Billing**, which links none of its code yet),
+  used by Link design to code, and `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
+  disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements
+  and design in step. Every project also has a copy of each shipped built-in skill, as a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation
@@ -702,8 +740,9 @@ and nightly with a real model scored by a rubric.
 - **The nightly run**, `apps/web/e2e/specs/specs-skills-real.nightly.e2e.ts`: for each skill's scenario
   (`apps/web/e2e/specs/skills-real/<name>.ts`), the fixture is built on the local stack, an Editor asks on the skill's
   page (or the scenario's document) with a real model, and a scripted person answers each card by the scenario's
-  rules; a rubric's second run asks again in a new chat, and a review's clean run asks on a document with nothing to
-  report. The checks score their criteria, the same model judges the
+  rules; a rubric's second run asks again in a new chat (after the run's note is applied, with every card skipped, with
+  nothing changed, or with another question), and a review's clean run asks on a document with nothing to report.
+  The checks score their criteria, the same model judges the
   rest, and the score is printed with `[ssk-3.2]`, one line per criterion, and attached to the test with the run. The test fails when the run misses a **Must** or the pass mark. It needs runner
   containers and a model key, which the shell gives and nothing writes down:
 

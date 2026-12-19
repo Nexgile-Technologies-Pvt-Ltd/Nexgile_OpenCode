@@ -56,7 +56,8 @@ export interface SkillScenario {
    * the same question with every card skipped (`skip`, over at most `answers` answers, default 2), another question
    * with no skill chosen and no document (`question`: the agent finds the skill in the project's list), after the
    * documents the first run proposed are created (`create: 'proposals'`, `createProposed`) or not, or the same
-   * question again with what the first run wrote still in place (`again`, GRN-4.1: a review's comments).
+   * question again with what the first run wrote still in place (`again`, GRN-4.1: a review's comments; SYNC-2.1: the
+   * first run's comment threads still open).
    */
   second?: { apply: 'note' | 'work_items' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' } | { again: true }
   /** GRN-4.1: the rubric's clean run, the same question in a chat on this document (one with nothing to report). */
