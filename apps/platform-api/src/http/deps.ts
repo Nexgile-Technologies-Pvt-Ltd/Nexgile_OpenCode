@@ -51,6 +51,7 @@ import { cookieNames } from '../modules/identity/cookie.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
 
 export interface AppDeps {
   config: PlatformConfig
@@ -164,6 +165,11 @@ export interface AppDeps {
    * `ALLOW_ALL_LEGAL_GATE` unless a test asks for the real one.
    */
   legal: LegalGate
+  /**
+   * AUTO-2: the Recommended automations the API offers (the entries the app ships, and which of their skills ship);
+   * integration tests pass a catalogue of fixture entries.
+   */
+  recommendedAutomations: RecommendedCatalogue
 }
 
 /** The error reporter SENTRY_DSN asks for; a DSN that cannot be used is logged, and nothing is reported then. */
@@ -328,6 +334,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     billing,
     gitTokens,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
+    recommendedAutomations: overrides.recommendedAutomations ?? SHIPPED_CATALOGUE,
     oauth,
     legal: overrides.legal ?? createLegalGate({ db, now }),
   }

@@ -122,6 +122,11 @@ export const AUTOMATION_LIMITS = {
   pendingCallDays: 7,
   /** AUTO-1.2: a rejection's note to the agent. */
   pendingCallNoteChars: 1000,
+  /**
+   * AUTO-2: the characters of a project skill's text a run's first message carries at most, so that the message
+   * (instructions, skill and the rest) stays within a chat message's 20,000 characters.
+   */
+  agentSkillChars: 8000,
   bodyTemplateBytes: 16 * 1024,
   webhookHosts: 20,
   webhookHeaders: 20,
@@ -260,6 +265,9 @@ export const AgentPromptTools = z
   .refine((t) => Object.keys(t).length <= AUTOMATION_LIMITS.agentTools, { message: `names at most ${AUTOMATION_LIMITS.agentTools} tools` })
 export type AgentPromptTools = z.output<typeof AgentPromptTools>
 
+/** AUTO-2: a project skill's name, as SSK-1 names them (`write-api-errors`): its folder in the repository. */
+export const AgentPromptSkill = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'is not a skill name')
+
 /** AUTO-1.2: what a person tells the agent when they reject a call that waited for them (optional). */
 export const PendingCallNote = z
   .string()
@@ -306,6 +314,11 @@ export const AutomationAction = z.discriminatedUnion('type', [
       .refine((s) => codePoints(s) <= AUTOMATION_LIMITS.agentInstructionsChars, { message: `must be at most ${AUTOMATION_LIMITS.agentInstructionsChars} characters` })
       .regex(NoControl, 'holds control characters'),
     tools: AgentPromptTools,
+    /**
+     * AUTO-2: the project skill (SSK-1) these instructions follow, by its name: the run's first message carries the
+     * skill's text. Left out or null: none. A skill the project no longer has is named as missing.
+     */
+    skill: AgentPromptSkill.nullable().optional(),
   }),
   z.strictObject({
     type: z.literal('webhook'),

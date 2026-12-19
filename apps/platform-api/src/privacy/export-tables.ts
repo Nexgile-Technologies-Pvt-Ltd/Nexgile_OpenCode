@@ -370,6 +370,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
       'pending_run_as_user_id',
       'created_by',
       'updated_by',
+      'recommended_id',
+      'recommended_version',
     ],
     ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, f.columns])),
   },

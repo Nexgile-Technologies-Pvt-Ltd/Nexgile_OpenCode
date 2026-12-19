@@ -37,6 +37,7 @@
  * agent job's run at once (`onAgentJobFinished`).
  */
 import type { OrgTx } from '@nexgile/db'
+import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { AUTOMATION_PERMISSION_MODES, type AgentChatContext, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
 import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
 import { isFinal, readRun as readCloudRun, type RunRow as CloudRunRow } from '../../handoff/store.ts'
@@ -226,6 +227,18 @@ export function triggerContextOf(summary: RunRow['triggerSummary']): AgentChatCo
   return null
 }
 
+/**
+ * AUTO-2: the project's live skill of a name, for a run's first message: its text without front matter (null: the
+ * project has no live skill of that name, deleted or renamed since the automation was saved).
+ */
+export async function projectSkillBody(tx: OrgTx, projectId: string, name: string): Promise<string | null> {
+  const [doc] = await tx.named('automations.skill_text')<{ markdown: string }>`
+    select markdown from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and name = ${name} and deleted_at is null
+    limit 1`
+  return doc ? bodyOfMarkdown(doc.markdown) : null
+}
+
 /** The chat turn of an `agent_prompt` run: its first message, the run-as person, the document and the cost limit. */
 async function agentTurnInput(tx: OrgTx, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions) {
   const a = automation.action
@@ -239,6 +252,7 @@ async function agentTurnInput(tx: OrgTx, automation: AutomationRow, run: RunRow,
     instructions: a.instructions,
     triggerSummary: run.triggerSummary,
     tools: p.agentTools ?? {},
+    skill: a.skill ? { name: a.skill, body: await projectSkillBody(tx, automation.projectId, a.skill) } : null,
   })
   return {
     projectId: automation.projectId,

@@ -97,6 +97,8 @@ interface AutomationExportRow {
   updated_by: string | null
   created_at: Date
   updated_at: Date
+  recommended_id: string | null
+  recommended_version: number | null
 }
 
 /** The organisation export's part: each project's automations in `specs/<project key>/automations.json`. */
@@ -119,7 +121,7 @@ export async function automationsOrgPart(ctx: ExportPartContext): Promise<void> 
       (tx) => tx.named('automations.export')<AutomationExportRow>`
         select id, org_id, project_id, name, enabled, trigger, action, restrictions, accepted_restrictions, run_as_user_id,
           run_as_accepted_at, pending_run_as_user_id, paused_reason, failure_streak, next_run_at, created_by, updated_by,
-          created_at, updated_at
+          created_at, updated_at, recommended_id, recommended_version
         from automations where org_id = ${orgId} and project_id = ${p.id} order by created_at, id`,
       { name: 'automations.export' },
     )
@@ -145,6 +147,8 @@ export async function automationsOrgPart(ctx: ExportPartContext): Promise<void> 
         updatedBy: r.updated_by,
         createdAt: iso(r.created_at),
         updatedAt: iso(r.updated_at),
+        recommendedId: r.recommended_id,
+        recommendedVersion: r.recommended_version,
       })),
     )
     total += rows.length

@@ -38,6 +38,7 @@ import {
   AUTOMATION_RUN_STATUSES,
   AUTOMATION_SKIP_REASONS,
   AUTOMATION_TRIGGER_TYPES,
+  RecommendedEntryId,
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
   COMBINED_DOWNLOAD_MODULES,
@@ -2560,9 +2561,33 @@ export const AUDIT_ACTIONS = {
   // instruction, body template, header values or the webhook URL.
   'automations.created': {
     targetType: 'automation',
-    details: z.strictObject({ project_id: Uuid, trigger: z.enum(AUTOMATION_TRIGGER_TYPES), action: z.enum(AUTOMATION_ACTION_TYPES), run_as_user_id: Uuid, enabled: z.boolean() }),
-    description: 'A person created an automation in a spec project: its trigger and action types and the person it runs as.',
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', trigger: 'schedule', action: 'webhook', run_as_user_id: '01a2273d-97a2-7000-9e62-918f72541c91', enabled: true },
+    details: z.strictObject({
+      project_id: Uuid,
+      trigger: z.enum(AUTOMATION_TRIGGER_TYPES),
+      action: z.enum(AUTOMATION_ACTION_TYPES),
+      run_as_user_id: Uuid,
+      enabled: z.boolean(),
+      recommended_id: RecommendedEntryId.optional(),
+      recommended_version: z.number().int().positive().optional(),
+    }),
+    description:
+      'A person created an automation in a spec project: its trigger and action types and the person it runs as; added from the Recommended catalogue (AUTO-2), the entry and its version.',
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      trigger: 'document_edited',
+      action: 'agent_prompt',
+      run_as_user_id: '01a2273d-97a2-7000-9e62-918f72541c91',
+      enabled: false,
+      recommended_id: 'requirements-and-design-in-step',
+      recommended_version: 1,
+    },
+  },
+  'automations.recommended_updated': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, entry_id: RecommendedEntryId, from_version: z.number().int().positive(), to_version: z.number().int().positive() }),
+    description:
+      "A person updated an automation added from the Recommended catalogue (AUTO-2) to its entry's newer version: the action's instructions, skill and tools were replaced; the trigger, restrictions and run-as person stayed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', entry_id: 'requirements-and-design-in-step', from_version: 1, to_version: 2 },
   },
   'automations.updated': {
     targetType: 'automation',

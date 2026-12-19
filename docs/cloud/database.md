@@ -495,6 +495,9 @@ The base tables:
   `spec_document_versions.agent_chats` (`uuid[]`, empty by default): the Ask the agent chats whose suggestions a
   version took in, collected with the version's `sources` from the updates of source `agent`
   ([versions](../specs/versions.md#what-a-version-is)). The API names only the reader's own chats. Expand only.
+- `0114_automation_recommended.sql` (AUTO-2.1) adds `automations.recommended_id` and `recommended_version`: the
+  Recommended entry an automation was added from (`detect-code-drift`) and the entry's version its action came from
+  (an update raises it), both set or both null, with checks on the id's form and a positive version. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -16,6 +16,9 @@
  * GET    /api/v1/orgs/:orgId/automation-runs/:runId                        specs.automations.run        automations.read
  * POST   /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/approve  specs.automations.approveCall  the run-as person, project Admins
  * POST   /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/reject   specs.automations.rejectCall   the run-as person, project Admins
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations             specs.automations.recommended     automations.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations/:entryId/add specs.automations.addRecommended  automations.manage
+ * POST   /api/v1/orgs/:orgId/automations/:automationId/recommended-update                  specs.automations.updateRecommended automations.manage
  * GET    /api/v1/orgs/:orgId/automations-pause                             specs.automations.pauseState automations.read on any project (members)
  * POST   /api/v1/orgs/:orgId/automations/pause                             specs.automations.pauseAll   automations.pause (owners and admins)
  * POST   /api/v1/orgs/:orgId/automations/resume                            specs.automations.resumeAll  automations.pause (owners and admins)
@@ -34,6 +37,16 @@
  * optional note for the agent. Once no call waits, the run's conversation continues with the outcomes. A call decided
  * already, or whose run no longer waits, answers 409 `conflict` (`details.reason`: `decided`, `expired`, `run_ended`);
  * anyone else than the run-as person and the project's Admins and Owners 403 `forbidden`.
+ *
+ * AUTO-2: the Recommended catalogue lists ready automations that ship with the app (an entry's skill must ship too).
+ * Add creates one from an entry, as the caller and turned off, and records the entry and its version
+ * (`recommended`); an entry that runs on code pushes names no repository, so its add takes the project's repository
+ * (`{ repositoryId }`, else 400). An entry added to the project already (for code pushes: on that repository) answers
+ * 409 `conflict` (`details.reason` `already_added`, with the automation's id); an entry the app does not offer, 404.
+ * Once the entry's version rises, `recommended.updateAvailable` is true and the update replaces the action's
+ * instructions, skill and tools with the entry's (`{ version }`: the version the person confirmed; another answers 409
+ * `conflict`, `details.reason` `version_changed`; nothing newer, `up_to_date`); the trigger, the restrictions and the
+ * run-as person stay.
  */
 import { z } from 'zod'
 import {
@@ -47,6 +60,7 @@ import {
   AutomationName,
   AutomationRestrictions,
   AutomationTrigger,
+  BranchGlob,
   PendingCallNote,
 } from '../automations.ts'
 import { defineRoute } from '../define.ts'
@@ -57,6 +71,9 @@ const AutomationParams = z.strictObject({ orgId: Id, automationId: Id })
 const RunParams = z.strictObject({ orgId: Id, runId: Id })
 const PendingCallParams = z.strictObject({ orgId: Id, runId: Id, callId: Id })
 const OrgParams = z.strictObject({ orgId: Id })
+/** AUTO-2: a Recommended entry's id: lower-case words joined by dashes (`detect-code-drift`). */
+export const RecommendedEntryId = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, 'is not a recommended automation').max(64)
+const RecommendedParams = z.strictObject({ orgId: Id, projectId: Id, entryId: RecommendedEntryId })
 
 /** A member as an automation shows them (null `name` for a deleted account). */
 export const AutomationPerson = z.strictObject({ userId: Id, name: z.string().max(200).nullable() })
@@ -94,6 +111,13 @@ export const Automation = z.strictObject({
   createdBy: AutomationPerson.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  /**
+   * AUTO-2: the Recommended entry it was added from and that entry's version then; `latestVersion` is the entry's
+   * version now (null once the app no longer ships it). Null: made from scratch.
+   */
+  recommended: z
+    .strictObject({ entryId: RecommendedEntryId, version: z.number().int().positive(), latestVersion: z.number().int().positive().nullable(), updateAvailable: z.boolean() })
+    .nullable(),
 })
 export type Automation = z.infer<typeof Automation>
 
@@ -111,6 +135,44 @@ export const AutomationList = z.strictObject({
   /** Whether the caller may set the risky settings here (Admin and Owner). */
   canSetRisky: z.boolean(),
 })
+
+/** AUTO-2: a Recommended entry as the catalogue lists it, with the automations of the project added from it. */
+/**
+ * AUTO-2: a Recommended entry's trigger: an automation's, except that a code push names no repository (the person picks
+ * the project's repository when they add it).
+ */
+export const RecommendedTrigger = z.union([
+  z.strictObject({ type: z.literal('code_push'), branches: z.array(BranchGlob).max(AUTOMATION_LIMITS.branches) }),
+  AutomationTrigger,
+])
+
+export const RecommendedAutomation = z.strictObject({
+  id: RecommendedEntryId,
+  version: z.number().int().positive(),
+  name: AutomationName,
+  description: z.string().max(1000),
+  /** The built-in skill its instructions follow (null: none). */
+  skill: z.string().max(64).nullable(),
+  trigger: RecommendedTrigger,
+  action: AutomationAction,
+  /** The restrictions an added automation starts with. */
+  restrictions: AutomationRestrictions,
+  /** This project's automations made from it (with whether each has an update). */
+  added: z.array(z.strictObject({ automationId: Id, name: z.string(), version: z.number().int().positive(), updateAvailable: z.boolean() })).max(100),
+})
+export type RecommendedAutomation = z.infer<typeof RecommendedAutomation>
+
+export const RecommendedAutomationList = z.strictObject({
+  items: z.array(RecommendedAutomation).max(100),
+  /** Whether the caller may add and update (Editor and above). */
+  canManage: z.boolean(),
+})
+
+/** AUTO-2: what Add takes: the project's repository, for an entry that runs on code pushes (only then). */
+export const AddRecommendedBody = z.strictObject({ repositoryId: Id.optional() })
+
+/** AUTO-2: update an automation to its entry's version, which the person saw and confirmed. */
+export const UpdateRecommendedBody = z.strictObject({ version: z.number().int().positive() })
 
 export const CreateAutomationBody = z.strictObject({
   name: AutomationName,
@@ -324,6 +386,37 @@ export const SPECS_AUTOMATIONS_ROUTES = {
     path: '/api/v1/orgs/:orgId/automation-runs/:runId',
     params: RunParams,
     response: AutomationRunAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.automations.recommended': defineRoute({
+    id: 'specs.automations.recommended',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations',
+    params: ProjectParams,
+    response: RecommendedAutomationList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.automations.addRecommended': defineRoute({
+    id: 'specs.automations.addRecommended',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations/:entryId/add',
+    params: RecommendedParams,
+    body: AddRecommendedBody.optional(),
+    response: AutomationAnswer,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.automations.updateRecommended': defineRoute({
+    id: 'specs.automations.updateRecommended',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/automations/:automationId/recommended-update',
+    params: AutomationParams,
+    body: UpdateRecommendedBody,
+    response: AutomationAnswer,
     auth: 'session',
     scope: 'org',
   }),

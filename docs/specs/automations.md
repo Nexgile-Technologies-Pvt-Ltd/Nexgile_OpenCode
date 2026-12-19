@@ -114,6 +114,34 @@ A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
    within 7 days") and its other waiting calls expire with it. Pause all, the kill switch and deleting the automation
    cancel a waiting run and its calls; deleting the chat cancels the run when it would go on.
 
+### The skill it follows
+
+The instructions can follow one of the project's skills (SSK-1), chosen by its name: each run's first message carries
+the skill's text as it is when the run starts (without its front matter, up to 8,000 characters), after the
+instructions. Editing the skill changes the next run. If the project no longer has a skill of that name (it was
+deleted or renamed), the run goes on with the instructions alone and the agent is told the skill is missing. A skill
+never widens what the automation may do: its tools' settings still apply.
+
+## Recommended
+
+The **Recommended** automations are ready automations that come with Nexgile, for keeping specs up to date (AUTO-2):
+**Detect code drift**, **Requirements and design in step**, **Check design references** and **Triage feedback**, each
+listed once the story that ships its skill has landed (an automation whose skill is not there yet is not listed).
+Every member of the project sees them; Editors and above add them.
+
+- **Add** creates the automation as you, **turned off**, with the recommended trigger, instructions, skill, tools and
+  restrictions. Look it over, change what you like (its name, trigger, restrictions or tools), then press **Turn on**.
+  An automation that runs on code pushes asks which of the project's repositories; it can be added once per
+  repository. Any other can be added once per project ("This project has this recommended automation already"); after
+  you delete it, you can add it again.
+- Each recommended automation has a version. When Nexgile ships a newer one, the automations added from it show
+  **Update available**. **Update** replaces the instructions, the skill and the tools' settings with the new
+  version's, after you confirm what changes; the name, the trigger, the restrictions, the person it runs as and whether
+  it is on stay yours. If the version changed again while you were looking, you are asked to look again. The person it
+  runs as must still be allowed what the new version sets to **Allow**, else the update is refused and nothing
+  changes.
+- The catalogue is the same for every organisation; it is not shared or edited between organisations.
+
 ## Run as and restrictions
 
 An automation runs **as a person**: it may do only what that person may do in the project now, and only what its
@@ -179,7 +207,7 @@ webhook's endpoint answered. Runs are kept for 90 days.
   or running are canceled within a minute (their agent jobs and cloud tasks are stopped too). Every Automations page
   shows a banner saying since when and by whom, with a link to the setting. **Resume** lets the next trigger run.
 - An operator can turn automations off for every organisation (OPS-16's kill switch `specs.automations`, or
-  `AUTOMATIONS_DISABLED=true`): creating, turning on and Run now then say "Automations are turned off for your
+  `AUTOMATIONS_DISABLED=true`): creating, adding a recommended automation, turning on and Run now then say "Automations are turned off for your
   organisation right now", and runs are skipped. See [kill-switches.md](../runbooks/kill-switches.md).
 
 ## How they differ from desktop automations

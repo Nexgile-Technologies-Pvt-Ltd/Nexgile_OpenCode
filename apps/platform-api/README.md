@@ -2260,12 +2260,31 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `GET /automation-runs/:runId` | `specs.automations.run` (with `pendingCalls` and `canDecide`) | `automations.read` |
 | `POST /automation-runs/:runId/pending-calls/:callId/approve` | `specs.automations.approveCall` | `automations.read`, then the run-as person or a project Admin or Owner (else 403) |
 | `POST /automation-runs/:runId/pending-calls/:callId/reject` `{ note? }` | `specs.automations.rejectCall` | the same |
+| `GET /spec-projects/:projectId/recommended-automations` | `specs.automations.recommended` (with `canManage`) | `automations.read` |
+| `POST /spec-projects/:projectId/recommended-automations/:entryId/add` `{ repositoryId? }` | `specs.automations.addRecommended` (201, `Idempotency-Key`) | `automations.manage` |
+| `POST /automations/:automationId/recommended-update` `{ version }` | `specs.automations.updateRecommended` | `automations.manage` |
 | `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Rate limits per
 person: create, edit, delete, on and off, Take over, approve and reject 60 an hour; Run now 30 an hour; Pause all and
-Resume 10 a minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_disabled` on create, turn on and Run now.
+Resume 10 a minute; reads 120 a minute; Add and the update count as edits. OPS-16's `specs.automations` off is 403
+`feature_disabled` on create, Add, turn on and Run now.
+
+**Recommended automations** (AUTO-2.1, `recommended.ts`, `recommended-catalogue.ts`, migration `0114`): the catalogue
+of ready `agent_prompt` automations ships in code (`packages/spec-model/src/automations/recommended.ts`; each entry an
+id, a version, a name, a description, a skill, a trigger, the instructions, the tools' settings and restrictions) and
+is `AppDeps.recommendedAutomations` (tests pass fixture entries). An entry whose skill does not ship is not listed: the
+skills that ship are SSK-3's built-in skills (`BUILTIN_SKILLS`, the writing rules among them; `builtinSkillShips`). Add creates the automation as the caller, turned off, through `createAutomation` (its checks, the
+project's lock, its audit row with `recommended_id` and `recommended_version`) and records the entry and its version
+in `automations.recommended_id` and `recommended_version`; an entry that runs on code pushes names no repository and
+takes the project's (`{ repositoryId }`, else 400 `body.repositoryId`). An entry already added (for a code push: on
+that repository) is 409 `conflict` `already_added` with the automation's id; an entry not listed, 404. Every
+automation answer has `recommended` (`entryId`, `version`, `latestVersion`, `updateAvailable`). The update takes the
+version the person confirmed and replaces the action with the entry's through `updateAutomation` (its checks: an Allow
+the run-as person may not use is 422), keeping the name, trigger, restrictions, run-as person and whether it is on;
+409 `conflict` with `details.reason` `not_recommended`, `not_offered`, `up_to_date` or `version_changed` (with
+`latestVersion`). Audit: `automations.recommended_updated` (the entry and both versions).
 
 - **Run-as.** The creator runs a new automation. Naming another member asks them (`automations.run_as_requested`
   notice); runs keep using the previous person until they press Take over. An edit that widens a risky restriction
@@ -2337,7 +2356,10 @@ Resume 10 a minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 
     (`automation:<id>`, depth plus one; comments and suggestions keep the automation, its name, the run and the chat),
     does not list a tool set to `deny` and refuses it with the reason, and refuses every tool once the run ended or is
     gone. The answer ending enqueues the run's watchdog at once (`automation-watchdog:<runId>:answer:<answer id>`):
-    done succeeds with the cost, failed fails with the answer's code, canceled cancels.
+    done succeeds with the cost, failed fails with the answer's code, canceled cancels. AUTO-2: an action's `skill`
+    (a project skill's name) puts the skill's text in the first message as it is when the run starts (the project's
+    live `skill` document of that name, front matter left out, at most 8,000 characters, between `<skill>` tags its
+    text cannot write: a `<` opening a skill tag becomes `‹`); a skill the project no longer has is named as missing.
   - Pending calls (AUTO-1.2, `pending-calls.ts`, migration `0107`): a `confirm` tool's call, checked against the tool's
     input, is kept in `automation_pending_calls` (the same call once per answer, at most 20 per run) and answered
     `needs_person`; an answer that ends done with calls of its own leaves the run `waiting` with its cost so far. The

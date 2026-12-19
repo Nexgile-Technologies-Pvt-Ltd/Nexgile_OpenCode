@@ -42,6 +42,7 @@ import { agentJobKind } from '../specs/agent-jobs/service.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { agentToolWords, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
+import { recommendedViewOf, SHIPPED_CATALOGUE, type RecommendedCatalogue } from './recommended-catalogue.ts'
 import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTime, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
 import {
   automationTypes,
@@ -201,8 +202,9 @@ type AuditAction =
   | 'automations.paused'
   | 'automations.resumed'
   | 'automations.run_finished'
+  | 'automations.recommended_updated'
 
-async function audit(
+export async function audit(
   tx: OrgTx,
   env: AutomationsEnv,
   action: AuditAction,
@@ -226,7 +228,7 @@ async function audit(
   )
 }
 
-const personActor = (userId: string) => ({ type: 'user' as const, id: userId })
+export const personActor = (userId: string) => ({ type: 'user' as const, id: userId })
 
 async function requestRunAs(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, callerId: string, request: { userId: string; reason: 'new_person' | 'wider_restrictions' }): Promise<void> {
   await audit(tx, env, 'automations.run_as_requested', personActor(callerId), { type: 'automation', id: row.id }, {
@@ -289,8 +291,13 @@ export async function orgPauseView(tx: OrgTx): Promise<{ row: OrgPauseRow | null
 
 const runSummaryJson = (r: RunRow) => ({ id: r.id, status: r.status, skippedReason: r.skippedReason, createdAt: iso(r.createdAt), finishedAt: r.finishedAt ? iso(r.finishedAt) : null })
 
-/** Automations as the API shows them (with names, last runs and state). */
-export async function automationsJson(tx: OrgTx, rows: readonly AutomationRow[], orgPaused: boolean): Promise<Array<z.input<typeof Automation>>> {
+/** Automations as the API shows them (with names, last runs and state; `catalogue` tells whether an update waits). */
+export async function automationsJson(
+  tx: OrgTx,
+  rows: readonly AutomationRow[],
+  orgPaused: boolean,
+  catalogue: RecommendedCatalogue = SHIPPED_CATALOGUE,
+): Promise<Array<z.input<typeof Automation>>> {
   const names = await peopleNames(tx, rows.flatMap((r) => [r.runAsUserId, r.pendingRunAsUserId, r.createdBy]))
   const last = await lastRuns(tx, rows.map((r) => r.id))
   const person = (id: string | null) => (id ? { userId: id, name: names.get(id)?.name ?? null } : null)
@@ -314,12 +321,13 @@ export async function automationsJson(tx: OrgTx, rows: readonly AutomationRow[],
       createdBy: person(r.createdBy),
       createdAt: iso(r.createdAt),
       updatedAt: iso(r.updatedAt),
+      recommended: recommendedViewOf(r, catalogue),
     }
   })
 }
 
-export async function automationJson(tx: OrgTx, row: AutomationRow, orgPaused: boolean): Promise<z.input<typeof Automation>> {
-  const [one] = await automationsJson(tx, [row], orgPaused)
+export async function automationJson(tx: OrgTx, row: AutomationRow, orgPaused: boolean, catalogue: RecommendedCatalogue = SHIPPED_CATALOGUE): Promise<z.input<typeof Automation>> {
+  const [one] = await automationsJson(tx, [row], orgPaused, catalogue)
   if (!one) throw new Error('automations: no view of the row')
   return one
 }
@@ -355,14 +363,27 @@ export async function listProjectAutomations(tx: OrgTx, env: AutomationsEnv, pro
 // ── create and edit ──────────────────────────────────────────────────────────
 
 /** 403 `feature_disabled` while the platform operator's switch is on (OPS-16's switch is the routes' gate). */
-function refuseWhileDisabled(env: AutomationsEnv): void {
+export function refuseWhileDisabled(env: AutomationsEnv): void {
   if (env.limits.disabled) throw new ApiError('feature_disabled', 'Automations are turned off on this platform for now.', { details: { flag: 'specs.automations' } })
 }
 
 type CreateInput = z.output<typeof CreateAutomationBody>
 type UpdateInput = z.output<typeof UpdateAutomationBody>
 
-export async function createAutomation(tx: OrgTx, env: AutomationsEnv, callerId: string, projectId: string, body: CreateInput): Promise<AutomationRow> {
+/** AUTO-2: the Recommended entry an automation is added from, and its version. */
+export interface RecommendedOrigin {
+  entryId: string
+  version: number
+}
+
+export async function createAutomation(
+  tx: OrgTx,
+  env: AutomationsEnv,
+  callerId: string,
+  projectId: string,
+  body: CreateInput,
+  from: RecommendedOrigin | null = null,
+): Promise<AutomationRow> {
   refuseWhileDisabled(env)
   const count = await countForCreate(tx, projectId)
   if (count === null) throw new ApiError('not_found')
@@ -398,6 +419,8 @@ export async function createAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     updatedBy: callerId,
     createdAt: now,
     updatedAt: now,
+    recommendedId: from?.entryId ?? null,
+    recommendedVersion: from?.version ?? null,
   })
   await audit(tx, env, 'automations.created', personActor(callerId), { type: 'automation', id: row.id }, {
     project_id: projectId,
@@ -405,13 +428,14 @@ export async function createAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     action: row.action.type,
     run_as_user_id: callerId,
     enabled: row.enabled,
+    ...(from ? { recommended_id: from.entryId, recommended_version: from.version } : {}),
   })
   if (asks) await requestRunAs(tx, env, row, callerId, { userId: asks, reason: 'new_person' })
   await enqueueSchedule(tx, row)
   return row
 }
 
-async function lockedAutomation(tx: OrgTx, id: string): Promise<AutomationRow> {
+export async function lockedAutomation(tx: OrgTx, id: string): Promise<AutomationRow> {
   const row = await readAutomation(tx, id, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   return row

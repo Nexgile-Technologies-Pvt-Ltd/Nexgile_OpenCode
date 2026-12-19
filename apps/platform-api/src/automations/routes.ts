@@ -12,6 +12,11 @@
  * AUTO-1.2: a run's page lists its pending calls (their arguments only for those who may decide them); approving or
  * rejecting one (`automations.read`, then the run-as person or a project Admin or Owner, else 403) is 60 an hour per
  * person. Approve runs the call outside the route's transaction (`authz-only`), as the tool opens its own.
+ *
+ * AUTO-2.1: the Recommended list is `automations.read` (120 a minute); Add (`automations.manage`, an
+ * `Idempotency-Key`, the kill switch) and the update to an entry's newer version (`automations.manage`) are edits, 60
+ * an hour per person (recommended.ts). Every automation answer says which entry it was added from
+ * (`deps.recommendedAutomations`).
  */
 import type { SPECS_AUTOMATIONS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -28,6 +33,7 @@ import { enqueueLookNow } from './actions/queue.ts'
 import { stopReason } from './actions/run.ts'
 import { automationProjectResource, automationResource, automationRunResource, projectRoleOf, roleMayUseRiskySettings, automationActionsOf } from './authz.ts'
 import { approveCall, mayDecide, pendingCallsJson, rejectCall, runCalls, type DecideEnv } from './pending-calls.ts'
+import { addRecommended, listRecommended, updateRecommended } from './recommended.ts'
 import {
   acceptRunAs,
   automationJson,
@@ -107,7 +113,7 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
   const answer = async (ctx: RequestContext, row: AutomationRow) => {
     const { tx } = orgScope(ctx)
     const pause = await orgPauseView(tx)
-    return { automation: await automationJson(tx, row, pause.row !== null), orgPause: pause.json }
+    return { automation: await automationJson(tx, row, pause.row !== null, deps.recommendedAutomations), orgPause: pause.json }
   }
 
   /** A decided call and its run, as the decision routes answer them (read in a transaction of their own). */
@@ -126,7 +132,7 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
         const role = await projectRoleOf(tx, personOf(ctx), params.projectId)
         const pause = await orgPauseView(tx)
         return {
-          items: await automationsJson(tx, rows, orgPaused),
+          items: await automationsJson(tx, rows, orgPaused, deps.recommendedAutomations),
           orgPause: pause.json,
           canManage: Boolean(automationActionsOf(role)?.has('automations.manage')),
           canSetRisky: roleMayUseRiskySettings(role),
@@ -220,6 +226,40 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
       },
     },
 
+    'specs.automations.recommended': {
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationProjectResource },
+      rateLimit: AUTOMATION_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        const role = await projectRoleOf(tx, personOf(ctx), params.projectId)
+        return { items: await listRecommended(tx, deps.recommendedAutomations, params.projectId), canManage: Boolean(automationActionsOf(role)?.has('automations.manage')) }
+      },
+    },
+
+    'specs.automations.addRecommended': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationProjectResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        const row = await addRecommended(orgScope(ctx).tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId, params.entryId, body)
+        return answer(ctx, row)
+      },
+    },
+
+    'specs.automations.updateRecommended': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const row = await updateRecommended(orgScope(ctx).tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.automationId, body)
+        traceProject(ctx, row.projectId)
+        return answer(ctx, row)
+      },
+    },
+
     'specs.automations.runs': {
       authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationResource },
       rateLimit: AUTOMATION_READS,
@@ -247,7 +287,7 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
         const canDecide = await mayDecide(tx, personOf(ctx), run, row.projectId)
         return {
           run: await runJson(tx, run),
-          automation: await automationJson(tx, row, pause.row !== null),
+          automation: await automationJson(tx, row, pause.row !== null, deps.recommendedAutomations),
           orgPause: pause.json,
           pendingCalls: await pendingCallsJson(tx, await runCalls(tx, run.id), canDecide),
           canDecide,

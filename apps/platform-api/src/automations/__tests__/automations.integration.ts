@@ -633,7 +633,7 @@ describe('privacy', () => {
     await automationsOrgPart(ctx)
     const mine = files.get(`specs/${p.key}/automations.json`) as Array<Record<string, any>>
     expect(mine.map((a) => a.id)).toEqual([hook.id])
-    expect(mine[0]).toMatchObject({ name: 'Exported', projectId: p.id, runAsUserId: P.admin.userId, pausedReason: null })
+    expect(mine[0]).toMatchObject({ name: 'Exported', projectId: p.id, runAsUserId: P.admin.userId, pausedReason: null, recommendedId: null, recommendedVersion: null })
     expect(mine[0]!.action.headers.Authorization).toEqual({ secretRef: 'HOOK_SECRET_NAME' })
     expect(Object.keys(mine[0]!).sort()).toEqual(
       [
@@ -650,6 +650,9 @@ describe('privacy', () => {
         'pausedReason',
         'pendingRunAsUserId',
         'projectId',
+        // AUTO-2.1: the Recommended entry it was added from, and its version (null here: made from scratch)
+        'recommendedId',
+        'recommendedVersion',
         'restrictions',
         'runAsAcceptedAt',
         'runAsUserId',

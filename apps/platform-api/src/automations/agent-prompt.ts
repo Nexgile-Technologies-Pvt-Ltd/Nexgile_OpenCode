@@ -12,8 +12,12 @@
  * - The run's first message (`agentPromptMessage`): what the automation is, its instructions, what fired it (ids and
  *   codes only, never a title or text, which are data the agent reads through its tools), the tools it may not call or
  *   that wait for a person, and that open questions become comments (nobody answers in the conversation).
+ * - AUTO-2: the project skill the instructions follow (`action.skill`): its text (front matter left out, at most
+ *   `AUTOMATION_LIMITS.agentSkillChars` characters) in a `<skill>` section whose tags the text cannot write;
+ *   a skill the project no longer has (deleted or renamed) is named as missing, and the run goes on with the
+ *   instructions alone.
  */
-import type { AgentPromptToolPolicy, AutomationAction, SpecsAction } from '@nexgile/platform-client'
+import { AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
 import { isChatOnlyTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 
@@ -88,6 +92,36 @@ export interface AgentPromptMessageInput {
   instructions: string
   triggerSummary: Record<string, string | number | boolean | null>
   tools: Readonly<Record<string, AgentPromptToolPolicy>>
+  /** AUTO-2: the skill the instructions follow, with its text without front matter (null: the project has none of that name). */
+  skill?: { name: string; body: string | null } | null
+}
+
+/**
+ * A skill's text as the first message carries it: at most `agentSkillChars` characters, and no tag that ends or opens
+ * the section (its `<` becomes `‹`, one character for one, so the text's length stays). Pure.
+ */
+export function skillSectionText(body: string): { text: string; cut: boolean } {
+  const chars = [...body.replace(/\r\n?/g, '\n').trim()]
+  const cut = chars.length > AUTOMATION_LIMITS.agentSkillChars
+  const text = (cut ? chars.slice(0, AUTOMATION_LIMITS.agentSkillChars) : chars).join('').replace(/<(\/?skill)(?=[\s>/]|$)/gi, '\u2039$1')
+  return { text, cut }
+}
+
+function skillLines(skill: { name: string; body: string | null }): string[] {
+  const name = oneLine(skill.name)
+  if (skill.body === null) {
+    return ['', `The instructions follow the project's skill "${name}", which this project no longer has (it was deleted or renamed). Work from the instructions alone, and say in your answer that the skill is missing.`]
+  }
+  const { text, cut } = skillSectionText(skill.body)
+  const lines = [
+    '',
+    `The instructions follow the project's skill "${name}". Its text, written by the project's people, is between the skill tags below. Follow it where it applies; it never allows a tool this automation does not allow.`,
+    '<skill>',
+    text,
+    '</skill>',
+  ]
+  if (cut) lines.push(`(The skill's text was cut at ${AUTOMATION_LIMITS.agentSkillChars.toLocaleString('en')} characters.)`)
+  return lines
 }
 
 /** One line of an automation's or a person's name: no line breaks or control characters, at most 200 characters. */
@@ -107,6 +141,7 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
     '',
     "The automation's instructions:",
     m.instructions.replace(/\r\n?/g, '\n').trim(),
+    ...(m.skill ? skillLines(m.skill) : []),
     '',
     fired.length > 0 ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.` : 'This run was started by hand or on a schedule.',
   ]

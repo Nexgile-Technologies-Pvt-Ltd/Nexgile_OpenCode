@@ -45,6 +45,9 @@ export interface AutomationRow {
   updatedBy: string | null
   createdAt: Date
   updatedAt: Date
+  /** AUTO-2: the Recommended entry it was added from, and that entry's version its action came from (null: none). */
+  recommendedId: string | null
+  recommendedVersion: number | null
 }
 
 export const AUTOMATION_COLUMNS = (tx: OrgTx) =>
@@ -52,16 +55,17 @@ export const AUTOMATION_COLUMNS = (tx: OrgTx) =>
     run_as_accepted_at as "runAsAcceptedAt", pending_run_as_user_id as "pendingRunAsUserId", trigger, action, restrictions,
     accepted_restrictions as "acceptedRestrictions", paused_reason as "pausedReason", failure_streak as "failureStreak",
     next_run_at as "nextRunAt", created_by as "createdBy", updated_by as "updatedBy", created_at as "createdAt",
-    updated_at as "updatedAt"`
+    updated_at as "updatedAt", recommended_id as "recommendedId", recommended_version as "recommendedVersion"`
 
 export async function insertAutomation(tx: OrgTx, row: Omit<AutomationRow, 'orgId' | 'failureStreak'>): Promise<AutomationRow> {
   const rows = await tx.named('automations.insert')<AutomationRow>`
     insert into automations (id, org_id, project_id, name, enabled, run_as_user_id, run_as_accepted_at, pending_run_as_user_id,
-      trigger, action, restrictions, accepted_restrictions, paused_reason, next_run_at, created_by, updated_by, created_at, updated_at)
+      trigger, action, restrictions, accepted_restrictions, paused_reason, next_run_at, created_by, updated_by, created_at, updated_at,
+      recommended_id, recommended_version)
     values (${row.id}, ${tx.orgId}, ${row.projectId}, ${row.name}, ${row.enabled}, ${row.runAsUserId}, ${row.runAsAcceptedAt},
       ${row.pendingRunAsUserId}, ${row.trigger as never}::jsonb, ${row.action as never}::jsonb, ${row.restrictions as never}::jsonb,
       ${row.acceptedRestrictions as never}::jsonb, ${row.pausedReason}, ${row.nextRunAt}, ${row.createdBy}, ${row.updatedBy},
-      ${row.createdAt}, ${row.updatedAt})
+      ${row.createdAt}, ${row.updatedAt}, ${row.recommendedId}, ${row.recommendedVersion})
     returning ${AUTOMATION_COLUMNS(tx)}`
   const out = rows[0]
   if (!out) throw new Error('automations: the insert returned no row')
@@ -83,6 +87,15 @@ export async function listAutomations(tx: OrgTx, projectId: string, limit: numbe
   return tx.named('automations.list')<AutomationRow>`
     select ${AUTOMATION_COLUMNS(tx)} from automations where org_id = ${tx.orgId} and project_id = ${projectId}
     order by created_at, id limit ${limit}`
+}
+
+/** AUTO-2: a project's automations added from the Recommended catalogue, oldest first. */
+export async function listRecommendedAutomations(tx: OrgTx, projectId: string, entryId?: string): Promise<AutomationRow[]> {
+  return tx.named('automations.list_recommended')<AutomationRow>`
+    select ${AUTOMATION_COLUMNS(tx)} from automations
+    where org_id = ${tx.orgId} and project_id = ${projectId} and recommended_id is not null
+      and (${entryId ?? null}::text is null or recommended_id = ${entryId ?? null})
+    order by created_at, id limit 1000`
 }
 
 /**
@@ -115,6 +128,7 @@ export type AutomationChange = Partial<
     | 'nextRunAt'
     | 'updatedBy'
     | 'updatedAt'
+    | 'recommendedVersion'
   >
 >
 
@@ -127,7 +141,7 @@ export async function saveAutomation(tx: OrgTx, before: AutomationRow, change: A
       pending_run_as_user_id = ${r.pendingRunAsUserId}, trigger = ${r.trigger as never}::jsonb, action = ${r.action as never}::jsonb,
       restrictions = ${r.restrictions as never}::jsonb, accepted_restrictions = ${r.acceptedRestrictions as never}::jsonb,
       paused_reason = ${r.pausedReason}, failure_streak = ${r.failureStreak}, next_run_at = ${r.nextRunAt},
-      updated_by = ${r.updatedBy}, updated_at = ${r.updatedAt}
+      updated_by = ${r.updatedBy}, updated_at = ${r.updatedAt}, recommended_version = ${r.recommendedVersion}
     where org_id = ${tx.orgId} and id = ${before.id}
     returning ${AUTOMATION_COLUMNS(tx)}`
   const out = rows[0]

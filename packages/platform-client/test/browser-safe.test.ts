@@ -221,6 +221,13 @@
  * AGT-2.4 follow-up (2026-12-19): a version's `agentChats` (the reader's own chats whose suggestions it took in, which
  * the history links to) adds 66 bytes minified and 8 gzip (353,134 and 83,938 on Linux before it, with AGT-4.2;
  * 353,200 and 83,946 with it), within 348 KB and 83 KB.
+ *
+ * AUTO-2.1: the Recommended automations' three routes and their schemas (an entry, its trigger without a repository,
+ * the list, Add's and the update's bodies, `recommended` on an automation) and an `agent_prompt` action's skill, which
+ * the Automations page's Recommended section calls, add 1,934 bytes minified and 360 gzip (353,200 and 83,946 on Linux
+ * before them, with the AGT-2.4 follow-up; 355,134 and 84,306 with them), within 348 KB and 83 KB but into the room
+ * TST-3.2 keeps.
+ * The budgets are now 350 KB and 84 KB, so that TST-3.2 keeps about 3.2 KB and 1 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -236,7 +243,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 348 * 1024, gzipBytes: 83 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 350 * 1024, gzipBytes: 84 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
