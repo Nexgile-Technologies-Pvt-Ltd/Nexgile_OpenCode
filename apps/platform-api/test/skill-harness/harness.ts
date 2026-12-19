@@ -85,7 +85,8 @@ import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
-import { checkWireframeHtml } from '../../src/mcp/tools/propose-wireframe.ts'
+import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
+import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
@@ -129,7 +130,7 @@ export interface SkillChatSwitches {
   testCases: boolean
   /** WI-2: `specs.agent_work_item_changes`, `propose_work_item_changes`. */
   itemChanges: boolean
-  /** UX-1: `specs.agent_wireframes`, `propose_wireframe`. */
+  /** UX-1: `specs.agent_wireframes`, `propose_wireframe` (UX-3: and `read_wireframe`, which answers `feature_disabled`). */
   wireframes?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
@@ -242,7 +243,25 @@ export interface SkillChatOptions {
    * them as the agent's threads, and `comment_on_document` holds a finding back against them.
    */
   openThreads?: readonly SkillComment[]
+  /**
+   * UX-3: wireframes and HTML prototypes of the project's documents that `read_wireframe` reads, beside those this chat
+   * proposes: accepted when their document's text holds their embed.
+   */
+  wireframes?: readonly SkillDocumentWireframe[]
 }
+
+/** UX-3: a wireframe or HTML prototype of a document (`read_wireframe`): its attachment, label and page. */
+export interface SkillDocumentWireframe {
+  attachment: string
+  documentId: string
+  label: string
+  html: string
+  /** An agent's wireframe: its id, this version and the latest; absent for a prototype a person added. */
+  wireframe?: { id: string; version: number; latest: number }
+}
+
+/** UX-3: whether a document's text holds the embed of an attachment (read-wireframe.ts `embedsAttachment`). */
+export const embedsWireframe = (markdown: string, attachment: string): boolean => markdown.includes(`/attachments/${attachment})`)
 
 /** KB-4: the moment a chat of the harness runs at, unless it says another. */
 export const SKILL_CHAT_NOW = '2026-12-19T12:00:00.000Z'
@@ -1335,6 +1354,23 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           })),
           nextCursor: null,
         }
+      }
+      case 'read_wireframe': {
+        // UX-3 (mcp/tools/read-wireframe.ts): a wireframe of a document the person reads, given or proposed in this chat;
+        // accepted when the document's text holds its embed (a proposed one waits as a suggestion here)
+        const doc = documentOf(str('document')!)
+        if (!switches.wireframes) throw new Refusal('feature_disabled', WIREFRAME_READS_OFF)
+        const id = str('wireframe')!
+        const given = (options.wireframes ?? []).find((w) => w.attachment === id && w.documentId === doc.id)
+        const proposed = turns.flatMap((t) => t.wireframes).find((w) => w.attachment === id && w.documentId === doc.id)
+        if (!given && !proposed) throw new Refusal('not_found', `The wireframe ${id} of the document ${doc.id} was not found, or you cannot open it: give the document's id and the attachment id from the embed's address in read_spec_document.`)
+        const html = given?.html ?? proposed!.html
+        const wireframe = given ? (given.wireframe ?? null) : { id: proposed!.wireframe, version: proposed!.version, latest: Math.max(...turns.flatMap((t) => t.wireframes).filter((w) => w.wireframe === proposed!.wireframe).map((w) => w.version)) }
+        const from = str('cursor') ? Number(str('cursor')) : 0
+        const page = html.slice(from, from + SPECS_MCP_LIMITS.wireframePageChars)
+        const next = from + page.length < html.length ? String(from + page.length) : null
+        const name = `${(given?.label ?? proposed!.label).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'wireframe'}.html`
+        return { attachmentId: id, name, wireframe, accepted: embedsWireframe(doc.markdown, id), html: page, total: html.length, next }
       }
       case 'read_chat_attachment': {
         // AGT-4.2: a file a question of this chat attached

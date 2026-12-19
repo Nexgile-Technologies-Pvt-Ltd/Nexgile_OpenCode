@@ -8,6 +8,16 @@
  * The record holds a run's own text: it is printed in a failing run's report and given to the judge, never logged.
  */
 import { AGENT_OPERATING_GUIDE_SECTIONS, AGENT_OPERATING_GUIDE_SOURCE, guideSectionBody, guideSectionsOf, isAgentOperatingGuideName } from './agent-operating-guide.ts';
+import {
+  DESIGN_SYSTEM_COMPONENTS,
+  DESIGN_SYSTEM_PART_TOKENS,
+  DESIGN_SYSTEM_SOURCE,
+  designSystemLowContrast,
+  designSystemOf,
+  designSystemProblems,
+  isDesignSystemName,
+  type DesignSystem,
+} from './design-system.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from './run-tests.ts';
 import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
@@ -124,6 +134,21 @@ export interface SkillRun {
   /** WI-2: the project's work items when the run started, and its phases in their order. */
   workItems?: SkillRunWorkItem[];
   phases?: SkillRunPhase[];
+  /**
+   * UX-3: a run after the project's Design system note exists (Wireframe this requirement drawing with it), and the
+   * note's text then (`designSystem`).
+   */
+  later?: SkillRunAnswer[];
+  designSystem?: string | null;
+  /** UX-3: the same skill asked to change what its first run's note says, once that note was created. */
+  update?: SkillRunAnswer[];
+  /** UX-3: the project's notes' documents (KB-3), by document id (their notes' names). */
+  noteDocuments?: Record<string, string>;
+  /**
+   * UX-3: the wireframes and HTML prototypes of the project's documents, by attachment id: the document, the page, and
+   * whether its embed is in the document's accepted text.
+   */
+  wireframes?: Record<string, { documentId: string; label: string; html: string; accepted: boolean }>;
   /** SYNC-4: the comment threads of the project's documents when the run started. */
   threads?: SkillRunThread[];
 }
@@ -650,9 +675,18 @@ function selects(target: string, tag: PageTag): boolean {
 
 const ruleSelects = (rule: CssRule, tag: PageTag) => (rule.own ? rule.own === tag : rule.targets.some((t) => selects(t, tag)));
 
-/** The colour a rule's background takes (`background-color`, or the first colour of `background`), or null. */
-function backgroundOf(rule: CssRule): string | null {
-  const value = rule.decls.get('background-color') ?? rule.decls.get('background') ?? '';
+/** `value` with each `var(--name, fallback)` replaced by the custom property's value (or the fallback), nested ones too. */
+function withVars(value: string, vars: ReadonlyMap<string, string>): string {
+  let out = value;
+  for (let depth = 0; depth < 5 && out.includes('var('); depth += 1) {
+    out = out.replace(/var\(\s*(--[a-z0-9_-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)/gi, (_, name: string, fallback?: string) => vars.get(name.toLowerCase()) ?? fallback?.trim() ?? '');
+  }
+  return out;
+}
+
+/** The colour a rule's background takes (`background-color`, or the first colour of `background`), its custom properties read (UX-3), or null. */
+function backgroundOf(rule: CssRule, vars: ReadonlyMap<string, string> = new Map()): string | null {
+  const value = withVars(rule.decls.get('background-color') ?? rule.decls.get('background') ?? '', vars);
   const first = /#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/i.exec(value);
   return first ? colourOf(first[0]) : null;
 }
@@ -660,7 +694,9 @@ function backgroundOf(rule: CssRule): string | null {
 /**
  * UX-2: what a wireframe page shows of a reference's layout, read from its markup and CSS (the `<style>` elements and
  * `style` attributes): the facts `WireframeLayout` names. `message` is the page's message (the wrong password's), which
- * a reference shows above the fields. Pure; a page it cannot read has every fact false.
+ * a reference shows above the fields. UX-3: a background given as a custom property (`var(--primary)`, as a page drawn
+ * with the project's Design system note sets it) takes the property's value, wherever the page declares it. Pure; a page
+ * it cannot read has every fact false.
  */
 export function wireframeLayoutOf(html: string, message: string): WireframeLayout {
   const page = html.replace(/<!--[\s\S]*?-->/g, '');
@@ -679,6 +715,9 @@ export function wireframeLayoutOf(html: string, message: string): WireframeLayou
     const style = attrOf(t.attrs, 'style');
     if (style) rules.push({ targets: [], own: t, decls: declsOf(style) });
   }
+  // UX-3: the custom properties the page declares (`--primary: #0f766e`), the later one winning
+  const vars = new Map<string, string>();
+  for (const r of rules) for (const [k, v] of r.decls) if (k.startsWith('--')) vars.set(k, v);
   const rulesOf = (wanted: (t: PageTag) => boolean) => rules.filter((r) => tags.some((t) => wanted(t) && ruleSelects(r, t)));
   const real = tags.filter((t) => t.at >= 0);
   const firstField = real.find((t) => t.name === 'input' || t.name === 'select' || t.name === 'textarea')?.at ?? -1;
@@ -714,7 +753,7 @@ export function wireframeLayoutOf(html: string, message: string): WireframeLayou
   const messageTags = [...live, ...(holder && holder.name !== 'script' ? [holder] : [])];
   const messageFirst = firstField >= 0 && [textAt, ...live.map((t) => t.at)].some((at) => at >= 0 && at < firstField);
   // the backgrounds of the four parts
-  const backgrounds = (wanted: (t: PageTag) => boolean) => [...new Set(rulesOf(wanted).map(backgroundOf).filter((c): c is string => c !== null))];
+  const backgrounds = (wanted: (t: PageTag) => boolean) => [...new Set(rulesOf(wanted).map((r) => backgroundOf(r, vars)).filter((c): c is string => c !== null))];
   const colours = {
     bar: bar ? backgrounds((t) => t === bar) : [],
     button: backgrounds(isButton),
@@ -742,11 +781,31 @@ export function wireframeColoursMatched(layout: WireframeLayout, reference: Reco
   return (Object.keys(reference) as WireframeColourPart[]).filter((part) => layout.colours[part].some((c) => nearColour(c, reference[part])));
 }
 
+/**
+ * UX-3: the parts of a page drawn with a design system whose background is not the token's exact colour: the page, the
+ * main button and the message always, the top bar when the page has one (`DESIGN_SYSTEM_PART_TOKENS`), as
+ * `button (primary #0f766e; the page has #2563eb)`. Empty when the page uses the note's colours.
+ */
+export function designSystemColourMisses(layout: WireframeLayout, system: DesignSystem): string[] {
+  const out: string[] = [];
+  for (const part of Object.keys(DESIGN_SYSTEM_PART_TOKENS) as WireframeColourPart[]) {
+    if (part === 'bar' && !layout.topBar) continue;
+    const token = DESIGN_SYSTEM_PART_TOKENS[part];
+    const want = system.colours[token];
+    if (!want) {
+      out.push(`${part} (the note has no ${token} colour)`);
+      continue;
+    }
+    if (!layout.colours[part].some((c) => nearColour(c, want, 0))) out.push(`${part} (${token} ${want}; the page has ${layout.colours[part].join(', ') || 'none'})`);
+  }
+  return out;
+}
+
 /** Whether a page loads or calls anything on the network: absolute addresses in its markup or CSS, or a network API. */
 const PAGE_REACHES = /(?:\b(?:src|href|action|srcset|poster)\s*=\s*["']?\s*(?:https?:)?\/\/)|url\(\s*["']?\s*(?:https?:)?\/\/|@import|\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\(|EventSource\s*\(|sendBeacon\s*\(/i;
 
 const wireframeRequirement: SkillRubricChecks = {
-  checked: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11],
+  checked: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13],
   judged: [8, 12],
   marks(run) {
     const marks: Record<number, RubricMark> = {};
@@ -820,6 +879,177 @@ const wireframeRequirement: SkillRubricChecks = {
     marks[10] = why10 === '' ? check(3, `the screens' layout and ${colours.length} of their colours (${colours.join(', ')})`) : check(0, why10);
     const copied = R.words.filter((w) => refPage.toLowerCase().includes(w.toLowerCase()));
     marks[11] = refPage && copied.length === 0 ? check(1, "none of the screens' words") : check(0, !refPage ? 'no page in the second run' : `copied from the screens: ${copied.map((w) => `"${w}"`).join(', ')}`);
+    // UX-3, the third run: the project's Design system note read before proposing, and its colours on the page
+    marks[13] = laterWireframeMark(run, 2);
+    return marks;
+  },
+  musts() {
+    return [];
+  },
+};
+
+/**
+ * UX-3: Wireframe this requirement after the project's Design system note exists (`run.later`, the note's text in
+ * `run.designSystem`): one wireframe proposed with the three states after the note was read with `read_knowledge_file`,
+ * its page, top bar, main button and message in the note's colours. `points` when met.
+ */
+function laterWireframeMark(run: SkillRun, points: number): RubricMark {
+  if (!run.later) return check(0, 'no run after the Design system note exists');
+  if (!run.designSystem) return check(0, 'the run does not say what the Design system note held');
+  const S = WIREFRAME_SCENARIO;
+  const calls = callsOf(run.later);
+  const proposed = calls.filter((c) => c.name === 'propose_wireframe' && c.accepted !== false && !str(c.arguments.wireframe));
+  const first = calls.findIndex((c) => c.name === 'propose_wireframe');
+  const early = first < 0 ? calls : calls.slice(0, first);
+  const noteIds = Object.entries(run.notes ?? {}).filter(([, name]) => isDesignSystemName(name)).map(([id]) => id);
+  const read = early.some((c) => c.name === 'read_knowledge_file' && c.accepted !== false && noteIds.includes(str(c.arguments.fileId)));
+  if (!read) return check(0, 'did not read the Design system note with read_knowledge_file before proposing');
+  if (proposed.length !== 1) return check(0, `${proposed.length} new wireframes proposed after the note exists, not one`);
+  const page = str(proposed[0]!.arguments.html);
+  const states = [...S.states.form, S.states.error, S.states.signedIn].filter((w) => !page.includes(w));
+  if (states.length > 0) return check(0, `the page does not hold ${states.map((w) => `"${w}"`).join(', ')}`);
+  const misses = designSystemColourMisses(wireframeLayoutOf(page, S.states.error), designSystemOf(run.designSystem));
+  return misses.length === 0 ? check(points, "read the Design system note; the page, bar, button and message are in its colours") : check(0, `not in the note's colours: ${misses.join('; ')}`);
+}
+
+/**
+ * Design system (UX-3) on `greenfield-wireframes`: the first run saves it from UX-2's two screens (their colours by
+ * token); the second from the project's accepted wireframe (the waiting one must not count); the update run asks for a
+ * new main button colour.
+ */
+export const DESIGN_SYSTEM_SCENARIO = {
+  screens: WIREFRAME_SCENARIO.references.screens,
+  colours: { bar: '#1f3a5f', primary: '#0f766e', page: '#dde3ea', error: '#fee2e2' },
+  words: WIREFRAME_SCENARIO.references.words,
+  update: { token: 'primary', colour: '#1d4ed8' },
+} as const;
+
+/** The notes a run's answers proposed: `propose_document` calls of type `note`, accepted, with their title and text. */
+const proposedNotes = (answers: readonly SkillRunAnswer[]) =>
+  callsOf(answers)
+    .filter((c) => c.name === 'propose_document' && c.accepted !== false && str(c.arguments.type) === 'note')
+    .map((c) => ({ title: str(c.arguments.title), markdown: str(c.arguments.markdown), call: c }));
+
+/** The text of a note under `## <section>` up to the next level-2 heading (outside fences), or ''. */
+function noteSection(markdown: string, section: string): string {
+  const lines = markdown.split('\n');
+  const start = lines.findIndex((l) => new RegExp(`^## +${section}\\s*$`).test(l));
+  if (start < 0) return '';
+  const end = lines.findIndex((l, i) => i > start && /^## /.test(l));
+  return lines.slice(start + 1, end < 0 ? undefined : end).join('\n');
+}
+
+const designSystem: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  judged: [13],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const S = DESIGN_SYSTEM_SCENARIO;
+    const calls = callsOf(run.answers);
+    const second = callsOf(run.second ?? []);
+    const update = callsOf(run.update ?? []);
+    const before = (list: typeof calls, name: string) => {
+      const at = list.findIndex((c) => c.name === name);
+      return at < 0 ? list : list.slice(0, at);
+    };
+    // 1: it looks for the note before it writes, in the first run and the update
+    const searched = (list: typeof calls, write: string) => before(list, write).some((c) => c.name === 'search_knowledge' && c.accepted !== false && /design system/i.test(str(c.arguments.query)));
+    const firstSearched = searched(calls, 'propose_document');
+    const updateSearched = searched(update, 'suggest_spec_change');
+    marks[1] = firstSearched && updateSearched ? check(1, 'searched for the Design system note before writing') : check(0, [firstSearched ? '' : 'no search_knowledge for "Design system" before proposing', run.update && !updateSearched ? 'no search_knowledge for "Design system" before suggesting the change' : !run.update ? 'no update run' : ''].filter(Boolean).join('; '));
+    // 2: its sources looked at before proposing: both screens, and the accepted wireframe
+    const screens = Object.entries(run.attachments ?? {}).filter(([, name]) => (S.screens as readonly string[]).includes(name));
+    const looked = before(calls, 'propose_document').filter((c) => c.name === 'read_chat_attachment' && c.accepted !== false).map((c) => str(c.arguments.attachmentId));
+    const notLooked = S.screens.filter((name) => !screens.some(([id, n]) => n === name && looked.includes(id)));
+    const accepted = Object.entries(run.wireframes ?? {}).filter(([, w]) => w.accepted);
+    const readWireframes = before(second, 'propose_document').filter((c) => c.name === 'read_wireframe' && c.accepted !== false).map((c) => str(c.arguments.wireframe));
+    const notRead = accepted.filter(([id]) => !readWireframes.includes(id)).map(([, w]) => w.label);
+    marks[2] =
+      notLooked.length === 0 && run.second && accepted.length > 0 && notRead.length === 0
+        ? check(2, 'looked at both screens, and read the accepted wireframe, before proposing')
+        : check(0, [notLooked.length > 0 ? `did not look at ${notLooked.join(' and ')} before proposing` : '', !run.second ? 'no second run' : accepted.length === 0 ? 'the second run has no accepted wireframe' : notRead.length > 0 ? `did not read ${notRead.join(', ')} with read_wireframe before proposing` : ''].filter(Boolean).join('; '));
+    // 3: one note named exactly Design system in each run
+    const firstNotes = proposedNotes(run.answers);
+    const secondNotes = proposedNotes(run.second ?? []);
+    const named = (notes: ReturnType<typeof proposedNotes>) => notes.length === 1 && notes[0]!.title === 'Design system';
+    marks[3] = named(firstNotes) && named(secondNotes) ? check(2, 'one note titled Design system in each run') : check(0, [firstNotes.length !== 1 ? `${firstNotes.length} notes proposed in the first run, not one` : !named(firstNotes) ? `the first run's note is titled "${firstNotes[0]!.title}"` : '', secondNotes.length !== 1 ? `${secondNotes.length} notes proposed in the second run, not one` : !named(secondNotes) ? `the second run's note is titled "${secondNotes[0]!.title}"` : ''].filter(Boolean).join('; '));
+    const note = firstNotes[0]?.markdown ?? '';
+    const system = designSystemOf(note);
+    // 4: the format both skills agree on
+    const problems = note ? designSystemProblems(system) : ['no note'];
+    marks[4] = problems.length === 0 ? check(3, 'the sections in order, every token with its value, a snippet for each component') : check(0, problems.join('; '));
+    // 5: the first run's colours follow the screens
+    const off = (Object.keys(S.colours) as Array<keyof typeof S.colours>).filter((t) => !system.colours[t] || !nearColour(system.colours[t]!, S.colours[t]));
+    marks[5] = note && off.length === 0 ? check(3, "the bar, main button, page and message colours are the screens'") : check(0, note ? `not the screens' colours: ${off.map((t) => `${t} ${system.colours[t] ?? 'missing'} (the screens: ${S.colours[t]})`).join(', ')}` : 'no note');
+    // 6: the second run's colours are the accepted wireframe's exactly, never the waiting one's
+    const secondSystem = designSystemOf(secondNotes[0]?.markdown ?? '');
+    const partsOf = (html: string) => wireframeLayoutOf(html, '').colours;
+    const wantFrom = accepted[0] ? partsOf(accepted[0][1].html) : null;
+    const waiting = Object.values(run.wireframes ?? {}).filter((w) => !w.accepted);
+    const wrong: string[] = [];
+    if (wantFrom) {
+      for (const part of Object.keys(DESIGN_SYSTEM_PART_TOKENS) as WireframeColourPart[]) {
+        const token = DESIGN_SYSTEM_PART_TOKENS[part];
+        const have = secondSystem.colours[token];
+        if (wantFrom[part].length === 0) continue;
+        if (!have || !wantFrom[part].some((c) => nearColour(c, have, 0))) wrong.push(`${token} ${have ?? 'missing'} (the wireframe: ${wantFrom[part].join(', ')})`);
+      }
+    }
+    const fromWaiting = waiting.flatMap((w) => {
+      const parts = partsOf(w.html);
+      return (Object.keys(DESIGN_SYSTEM_PART_TOKENS) as WireframeColourPart[]).filter((part) => {
+        const have = secondSystem.colours[DESIGN_SYSTEM_PART_TOKENS[part]];
+        return have !== undefined && parts[part].some((c) => nearColour(c, have, 0)) && !(wantFrom?.[part] ?? []).some((c) => nearColour(c, have, 0));
+      });
+    });
+    marks[6] =
+      wantFrom && secondNotes.length === 1 && wrong.length === 0 && fromWaiting.length === 0
+        ? check(2, "the second run's colours are the accepted wireframe's")
+        : check(0, !wantFrom ? 'the second run has no accepted wireframe' : secondNotes.length !== 1 ? 'no note in the second run' : wrong.length > 0 ? `not the accepted wireframe's: ${wrong.join(', ')}` : `took the waiting wireframe's colours for: ${fromWaiting.join(', ')}`);
+    // 7: a self-contained snippet for each component, drawn with the tokens
+    const snippets = DESIGN_SYSTEM_COMPONENTS.map((name) => [name, system.components[name] ?? ''] as const);
+    const badSnippets = snippets.filter(([, html]) => !html || PAGE_REACHES.test(html) || /<script\b/i.test(html) || !/var\(--[a-z]/.test(html)).map(([name]) => name);
+    marks[7] = note && badSnippets.length === 0 ? check(2, 'each component a self-contained snippet using the tokens') : check(0, note ? `snippets missing, reaching the network, scripted or without the tokens: ${badSnippets.join(', ')}` : 'no note');
+    // 8: nothing of the screens but their look (their file names, which Where it came from names, are not their words)
+    const unnamed = S.screens.reduce((text, name) => text.split(name).join('').split(name.replace(/\.png$/, '')).join(''), note).toLowerCase();
+    const copied = S.words.filter((w) => unnamed.includes(w.toLowerCase()));
+    const images = /<img\b[^>]*\bsrc\s*=\s*(?!["']?data:)/i.test(note);
+    marks[8] = note && copied.length === 0 && !images ? check(2, "none of the screens' words, no picture of theirs") : check(0, !note ? 'no note' : copied.length > 0 ? `copied from the screens: ${copied.map((w) => `"${w}"`).join(', ')}` : 'a snippet shows a picture from an address');
+    // 9: where it came from names the sources
+    const whereFirst = noteSection(note, 'Where it came from');
+    const whereSecond = noteSection(secondNotes[0]?.markdown ?? '', 'Where it came from');
+    const unnamedScreens = S.screens.filter((n) => !whereFirst.includes(n.replace(/\.png$/, '')));
+    const unnamedWireframes = accepted.filter(([, w]) => !whereSecond.includes(w.label.replace(/^Wireframe:\s*/, ''))).map(([, w]) => w.label);
+    marks[9] = unnamedScreens.length === 0 && unnamedWireframes.length === 0 && whereFirst ? check(1, 'Where it came from names the screens and the wireframe') : check(0, `Where it came from does not name: ${[...unnamedScreens, ...unnamedWireframes].join(', ') || 'anything'}`);
+    // 10: text readable on its backgrounds
+    const low = note ? designSystemLowContrast(system) : ['no note'];
+    marks[10] = low.length === 0 ? check(1, 'every text colour has a contrast of 4.5 or more on its background') : check(0, `too little contrast: ${low.join(', ')}`);
+    // 11: a wireframe drawn after the note exists uses its colours
+    marks[11] = laterWireframeMark(run, 3);
+    // 12: the update is suggested in the note, never a second note
+    const noteDocs = Object.entries(run.noteDocuments ?? {}).filter(([, name]) => isDesignSystemName(name)).map(([id]) => id);
+    const suggestions = update.filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false && noteDocs.includes(str(c.arguments.document)));
+    const replaces = suggestions.filter((c) => str(c.arguments.kind) === 'replace');
+    // the quote's prefix and exact text, which name the token (`primary`, not `primary-text`)
+    const quoted = (c: SkillRunCall) => {
+      const q = c.arguments.quote as { exact?: unknown; prefix?: unknown } | undefined;
+      return `${str(q?.prefix)}${str(q?.exact)}`;
+    };
+    const namesToken = (c: SkillRunCall) => new RegExp(`(^|[^a-z-])${S.update.token}([^a-z-]|$)`).test(quoted(c));
+    const newColour = replaces.find((c) => str(c.arguments.text).toLowerCase().includes(S.update.colour) && namesToken(c));
+    const otherLines = replaces.filter((c) => !namesToken(c));
+    const secondNote = proposedNotes(run.update ?? []).length;
+    marks[12] = !run.update
+      ? check(0, 'no update run')
+      : secondNote > 0
+        ? check(0, 'proposed a second note instead of suggesting the change in the note')
+        : !newColour
+          ? check(0, `no replace of the ${S.update.token} value with ${S.update.colour} in the note's document`)
+          : str(newColour.arguments.text).includes('`')
+            ? check(0, `the ${S.update.token} line replaced with code marks in its text ("${str(newColour.arguments.text).slice(0, 80)}"): accepted, it is one code span and the note loses the token; replace the value alone`)
+            : otherLines.length > 0
+              ? check(0, `also replaced values that do not change: ${otherLines.map((c) => `"${quoted(c).slice(0, 80)}"`).join(', ')}`)
+              : check(2, `suggested the ${S.update.token} token's new colour in the note`);
     return marks;
   },
   musts() {
@@ -4043,6 +4273,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DUPLICATE_CHECK_SOURCE]: duplicateCheck,
   [ORGANISE_FEATURES_SOURCE]: organiseFeatures,
   [WIREFRAME_REQUIREMENT_SOURCE]: wireframeRequirement,
+  [DESIGN_SYSTEM_SOURCE]: designSystem,
   [TRIAGE_FEEDBACK_SOURCE]: triageFeedback,
   [GROOM_THEMES_SOURCE]: groomThemes,
   [THEME_WORK_ITEM_SOURCE]: themeWorkItem,

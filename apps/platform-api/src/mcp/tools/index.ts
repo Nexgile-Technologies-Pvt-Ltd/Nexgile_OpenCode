@@ -30,6 +30,8 @@
  * while `specs.feedback_agent` is off; feedback-writes.ts).
  * GRN-7: in a Plan first turn (its token reads only), a write tool the chat's client would have with `specs:write`
  * answers `insufficient_scope` with why, rather than `forbidden`.
+ * UX-3 added the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), for every client;
+ * a call answers `feature_disabled` while `specs.agent_wireframes` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -71,6 +73,7 @@ import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSharedChatsTool } from './read-shared-chats.ts'
 import { readSkillTool } from './read-skill.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
+import { readWireframeTool } from './read-wireframe.ts'
 import { recordTestResultTool } from './record-test-result.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
 import { searchSpecsTool } from './search-specs.ts'
@@ -91,7 +94,8 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * SYNC-1.1's two push tools, SYNC-3's two document change tools,
  * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools,
  * TST-5's `file_bug`, TST-4's `record_test_result`, CAG-1's five write tools, FB-3's two feedback reads (after
- * `list_feedback_themes`) and its three feedback writes, in the order `tools/list` names them.
+ * `list_feedback_themes`) and its three feedback writes, and UX-3's `read_wireframe` (after `view_knowledge_image`), in
+ * the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -106,6 +110,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readKnowledgeFileTool,
   listKnowledgeFoldersTool,
   viewKnowledgeImageTool,
+  readWireframeTool,
   readChatAttachmentTool,
   listSkillsTool,
   readSkillTool,

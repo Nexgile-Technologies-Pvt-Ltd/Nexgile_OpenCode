@@ -168,8 +168,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Yes, version 1 each |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
-| Wireframe this requirement | UX-1 (#774); UX-2 (#775) adds design references | Yes, version 2 (UX-2) |
-| Design system | UX-3 (#776) | Not yet |
+| Wireframe this requirement | UX-1 (#774); UX-2 (#775) adds design references; UX-3 (#776) the design system | Yes, version 3 (UX-3) |
+| Design system | UX-3 (#776) | Yes, version 1 |
 
 ### Plan
 
@@ -762,6 +762,12 @@ suggestion; until then the document does not change. The wireframe is a sketch, 
   The criteria win over a reference (a field they do not name stays out); references come before the project's
   design system; and the answer says what was taken from them and what was left out. No new switch: attachments,
   web search and wireframes keep their own kill switches.
+- **The project's design system** (version 3, UX-3, issue #776). Before it draws, the agent looks for the knowledge
+  note named exactly **Design system** (`search_knowledge`, then `read_knowledge_file`) and, when there is one, draws
+  with it: its colours as CSS custom properties on `:root`, the page's background `page`, the top bar `bar` with
+  `bar-text`, the main button `primary` with `primary-text`, an error message `error` with `error-text`, and its type,
+  spacing, corners and components. References the person gives in the same question still come first. Without the
+  note, it draws as before. The note is written by [Design system](#design-system).
 - **A change.** Asked to change it in the same chat ("make the button say Save"), the agent proposes the next version
   of the same wireframe (`wireframe`: the attachment id of any of its versions): a new prototype that replaces the
   embed when it is accepted. The earlier versions are kept; the embed says **Wireframe** and "Version n", and its list
@@ -780,15 +786,62 @@ suggestion; until then the document does not change. The wireframe is a sketch, 
 - **Fixture and rubric:** `greenfield-wireframes` (**Book swap**, `SWAP`: the spec `sign-in`, whose Requirement 1 has
   three criteria: the empty form with Sign in turned off, the wrong password message, and the welcome) and
   [`wireframe-requirement.rubric.md`](../../packages/spec-model/src/skills/rubrics/wireframe-requirement.rubric.md)
-  (26 points, pass 20: the three states, one embed after the criteria, nothing from the network, accessible markup, a
-  change as version 2 of the same wireframe; the answers, whether they name the states and what was taken from the
-  screens, are judged), with scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`. Its
+  (28 points, pass 22: the three states, one embed after the criteria, nothing from the network, accessible markup, a
+  change as version 2 of the same wireframe, and a third run's wireframe in the Design system note's colours; the
+  answers, whether they name the states and what was taken from the screens, are judged), with scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`. Its
   second run attaches two screens of another app (`attachments/Profile screen.png` and
   `attachments/Change password screen.png`): the agent must look at both, and the page must follow their layout (a
   top bar with a `[logo]` placeholder, a centred card at most 480 pixels wide, labels above the fields, a full-width
   button, the message above the fields) and three of their four colours, read from the page's markup and CSS by
-  `wireframeLayoutOf` (`packages/spec-model/src/skills/rubric-checks.ts`), with none of their words. When UX-3 (#776)
-  ships the project's design system, the skill draws with it.
+  `wireframeLayoutOf` (`packages/spec-model/src/skills/rubric-checks.ts`), with none of their words. Its third run
+  (UX-3) asks again once a Design system note exists: the agent must read the note before it proposes, and the new
+  wireframe's page, main button, message and top bar must be exactly the note's `page`, `primary`, `error` and `bar`
+  (`designSystemColourMisses`, which resolves the page's `var(--token)` values).
+
+### Design system
+
+`design-system` (category Knowledge, UX-3, issue #776) saves the look of the project's screens in one knowledge note,
+named exactly **Design system**, so that later wireframes look alike. **Wireframe this requirement** (version 3) reads
+the note before it draws. Its category is Knowledge, as the other skills that write a note (KB-4), not Design (a
+spec's technical design): the chat suggests it on a knowledge note's page, and the four it suggests on a design keep
+Quick design Q&A.
+
+- **The sources** are only what the person gives or names: screens attached to the question (or a design file
+  exported as PNG; a PDF gives only text, and a Figma link cannot be opened, so the agent asks for PNG frames), an
+  image of the project's knowledge, a site address while web search is on (its text only: the agent says it could not
+  see the colours), or the project's **accepted wireframes**. For those it lists the requirements documents, finds each
+  wireframe's embed in `read_spec_document`, and reads its page with `read_wireframe` ([mcp.md](mcp.md#read_wireframe)),
+  using only those that answer `accepted: true` (at most five): a version that still waits as a suggestion is not the
+  team's yet. With no source, the agent asks for screens or an accepted wireframe and stops: it never invents a look.
+- **The look, never the content.** It takes colours, type, spacing, shapes and how the button, field, card, top bar
+  and message look. It never copies a logo or picture (a grey `[logo]` placeholder instead), any of the sources' words
+  (a screenshot's names and addresses above all) or a credential. Each text colour keeps a contrast of at least 4.5 to
+  1 with its background; when a source falls short, the text is darkened and the note says so.
+- **The note's format**, which both skills and the rubrics' checks share (`designSystemOf` and `designSystemProblems`
+  in `packages/spec-model/src/skills/design-system.ts`): the title `# Design system` and one sentence, then the
+  sections **Colours** (14 tokens: `page`, `surface`, `text`, `muted`, `border`, `bar`, `bar-text`, `primary`,
+  `primary-text`, `focus`, `error`, `error-text`, `success`, `success-text`, each `#rrggbb`), **Type** (the font, and
+  `heading-1`, `heading-2`, `body`, `label`, `small` with a size in pixels and a weight), **Spacing** (`space-xs` to
+  `space-xl`), **Shapes** (`radius-s`, `radius-l`, `border-width`, `shadow`), **Components** (one `html` block for
+  Button, Field, Card, Top bar and Message, self-contained and using the tokens as `var(--token)`), **Where it came
+  from** and **Not decided yet**. Each token is a list item `` - `token`: value, what it is for ``; at most 20,000
+  characters.
+- **Saving it.** Without a note, the agent proposes one with `propose_document` (`type: note`, title `Design system`):
+  nothing is saved until a person presses **Create** under the answer ([knowledge](knowledge.md)). When the note
+  exists, it never proposes a second one: it reads the note and suggests a `replace` in the note's document for each
+  value that changes (`suggest_spec_change`: the old value quoted after its token's name, the new value alone, so the
+  line keeps its code format; a whole line replaced would come back as one code span), which a person accepts on the
+  note's page like any suggestion. A Viewer
+  or Commenter gets the whole note in the answer, to hand to someone who may add knowledge.
+- **No new switch.** The skill uses tools that keep their own kill switches: attachments, web search, knowledge notes
+  (KB-3) and `read_wireframe`, which is off while `specs.agent_wireframes` is
+  ([kill switches](../runbooks/kill-switches.md#specsagent_wireframes)).
+- **Fixture and rubric:** `greenfield-wireframes` with UX-2's two screens, and
+  [`design-system.rubric.md`](../../packages/spec-model/src/skills/rubrics/design-system.rubric.md) (25 points, pass
+  19: the note from both screens in their colours, a second note from the accepted wireframe's exact colours and not
+  the waiting one's, the format, no words or pictures of the screens, contrast, a later wireframe in the note's
+  colours, and an update as one `replace` of the `primary` value instead of a second note), with scripted runs in
+  `apps/platform-api/test/skill-harness/builtin-skills.test.ts`.
 
 ### Draft test cases
 

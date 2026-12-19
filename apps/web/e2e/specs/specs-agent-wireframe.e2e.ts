@@ -28,6 +28,16 @@
  * message above them; and none of the screens' words. The document was open all along: the wireframe's suggestion
  * reaches its Suggestions panel without a reload.
  *
+ * UX-3: the project's Design system note. Ana attaches the same two screens and asks to save the design system; the turn
+ * finds no note (`search_knowledge`), looks at both screens, reads the skill (version 1) and proposes the note
+ * `Design system` from the skill's own template in the screens' colours. A double click on **Create** makes one note,
+ * which still reads as the skill's format once the editor stored it. A second proposal of the name is refused, and a
+ * Viewer's is forbidden. A new chat's Wireframe this requirement (version 3) finds the note by search, reads it, and
+ * draws with its colours as CSS variables: the rubric's check passes on the page and, accepted, the frame's computed
+ * colours are the note's. `read_wireframe` answers the page and `accepted: false` while the embed waits, `true` once
+ * accepted (a Viewer reads it too). An update chat suggests the new main button colour as one replace in the note's
+ * document; the note changes only when Ana accepts it on the note's page.
+ *
  * Chromium only in the development container.
  */
 import { readFileSync } from 'node:fs'
@@ -41,8 +51,9 @@ import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { originOf, stack } from '../support/stack.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { clientOf, expect, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
-import { WIREFRAME_SCENARIO, wireframeColoursMatched, wireframeLayoutMisses, wireframeLayoutOf } from '@nexgile/spec-model/skills/rubric-checks'
+import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { DESIGN_SYSTEM_SCENARIO, designSystemColourMisses, WIREFRAME_SCENARIO, wireframeColoursMatched, wireframeLayoutMisses, wireframeLayoutOf } from '@nexgile/spec-model/skills/rubric-checks'
+import { designSystemCss, designSystemLowContrast, designSystemOf, designSystemProblems } from '@nexgile/spec-model/skills/design-system'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -494,6 +505,257 @@ test('UX-2: with two screens attached in the chat box, the turn looks at both an
     expect(after).toMatchObject({ message: 'rgb(254, 226, 226)', messageAbove: true })
     for (const word of WIREFRAME_SCENARIO.references.words) expect(after.text.toLowerCase()).not.toContain(word.toLowerCase())
     await expectNoSeriousViolations(ana.page, { include: '[data-spec-embed]' })
+  } finally {
+    held.open()
+  }
+})
+
+// ── UX-3: the project's Design system note ──────────────────────────────────
+
+/** The note's template in the Design system skill (its ```markdown block), as the agent fills it. */
+const DESIGN_TEMPLATE = /```markdown\n(# Design system\n[\s\S]*?)\n```\n/.exec(readFileSync(new URL('../../../../packages/spec-model/src/skills/builtin/design-system.md', import.meta.url), 'utf8'))![1]!
+/** The screens' colours, a token each (the screens show no success message: those two are the skill's own). */
+const SCREEN_TOKENS: Record<string, string> = { page: '#dde3ea', surface: '#ffffff', text: '#111827', muted: '#4b5563', border: '#d1d5db', bar: '#1f3a5f', 'bar-text': '#ffffff', primary: '#0f766e', 'primary-text': '#ffffff', focus: '#1f3a5f', error: '#fee2e2', 'error-text': '#7f1d1d', success: '#dcfce7', 'success-text': '#14532d' }
+const NOTE_SNIPPETS: Record<string, string> = {
+  Button: '<style>.button{background:var(--primary);color:var(--primary-text);border:0;border-radius:var(--radius-s);padding:var(--space-s) var(--space-m)}</style>\n<button class="button">Button</button>',
+  Field: '<style>.field label{display:block;font:600 14px system-ui;color:var(--text)}.field input{width:100%;border:var(--border-width) solid var(--border)}</style>\n<div class="field"><label for="f">Label</label><input id="f"></div>',
+  Card: '<style>.card{background:var(--surface);padding:var(--space-l);border-radius:var(--radius-l);box-shadow:var(--shadow)}</style>\n<div class="card">Card</div>',
+  'Top bar': '<style>.bar{background:var(--bar);color:var(--bar-text);height:56px}.bar .logo{background:#d1d5db;color:#1f2937}</style>\n<header class="bar"><span class="logo">[logo]</span></header>',
+  Message: '<style>.message{background:var(--error);color:var(--error-text);padding:var(--space-m)}</style>\n<p class="message" role="alert">Message</p>',
+}
+
+/** The skill's template filled with the screens' colours, a snippet under each component, its sources and what is not decided. */
+function designNote(): string {
+  return DESIGN_TEMPLATE.split('\n')
+    .map((line) => {
+      const token = /^- `([a-z-]+)`: `#rrggbb`/.exec(line)?.[1]
+      return token && SCREEN_TOKENS[token] ? line.replace('#rrggbb', SCREEN_TOKENS[token]!) : line
+    })
+    .join('\n')
+    .replace(/^### (.+)$/gm, (_, name: string) => `### ${name}\n\n\`\`\`html\n${NOTE_SNIPPETS[name]}\n\`\`\``)
+    .replace('## Where it came from', '## Where it came from\n\n- The screens Profile screen.png and Change password screen.png: the bar, the card, the fields, the teal button and the message banner.\n- Left out: the logo (a [logo] placeholder) and every word of the screens.')
+    .replace('## Not decided yet', '## Not decided yet\n\n- `success` and `success-text`: no screen shows a success message; a light green and a dark green for now.')
+}
+
+/** The sign-in page drawn with a note: its colour tokens as custom properties on :root, used for the page, bar, card, button and message. */
+function systemPage(note: string): string {
+  const root = designSystemCss(designSystemOf(note))
+  return referencedPage()
+    .replace('<style>', `<style>${root}\n`)
+    .replace('background:#dde3ea', 'background:var(--page)')
+    .replace('background:#1f3a5f', 'background:var(--bar)')
+    .replace('background:#0f766e', 'background:var(--primary)')
+    .replace('background:#fee2e2', 'background:var(--error)')
+    .replace('.card{background:#fff', '.card{background:var(--surface)')
+}
+
+/** Runs SQL with the stack's own database login (`infra/.env.local`, never printed); the ids are this test's own. */
+async function systemSql(statements: string[]): Promise<string> {
+  const code = [
+    'const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })',
+    `for (const q of ${JSON.stringify(statements)}) await sql.unsafe(q)`,
+    'await sql.close()',
+  ].join('\n')
+  return platformScript(['-e', code])
+}
+
+/** The chat's streaming answer ends `done` with `text`, keeping the proposals the turn added: the row, then the notification (as a runner's end does). */
+async function finishAnswer(chatId: string, text: string): Promise<void> {
+  const literal = (v: string) => `'${v.replace(/'/g, "''")}'`
+  await systemSql([
+    `with m as (update spec_agent_chat_messages set status = 'done', text = ${literal(text)}, seq = seq + 1, finished_at = now()
+       where chat_id = ${literal(chatId)} and role = 'agent' and status = 'streaming' returning id, chat_id, seq)
+     select pg_notify('agent_chat', chat_id::text || ':' || id::text || ':' || seq::text) from m`,
+  ])
+}
+
+const textOf = (answer: ToolAnswer & { content?: Array<{ type: string; text?: string }> }) => (answer.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('\n')
+
+test('UX-3: the Design system note from two screens, created once from the chat; a new wireframe finds it and draws with its colours; read_wireframe says when it is accepted; an update is one suggestion in the note', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(420_000)
+  const held = gate()
+  const model = await scriptedModel(() => ({ content: 'ok', holdUntil: held.promise }), { reply: 'ok' })
+  try {
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
+    await shareConnection(team, model)
+    const target = await editorSpec(team, { [ANA]: 'editor', [VIC]: 'viewer' }, 'DS')
+    const documentId = target.documents.requirements!
+    await seedDocument(team, documentId, REQUIREMENTS)
+    const ana = team.people[ANA]!
+    await ana.page.setViewportSize({ width: 1440, height: 900 })
+    const owner = clientOf(team)
+    const knowledge = async () => (await owner.call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: {} })).items
+
+    // 1. the question with the two screens, in the chat box of the requirements
+    const question = 'Save our design system from these two screens, so the next wireframes look like them.'
+    await openDocument(ana.page, team, target, 'requirements')
+    const drawer = ana.page.locator('[data-agent-drawer]')
+    await ana.page.locator('[data-agent-drawer-toggle]').click()
+    await drawer.locator('[data-chat-question]').fill(question)
+    await drawer.locator('[data-chat-file-input]').setInputFiles(SCREENS)
+    await expect(drawer.locator('[data-chat-chips] [data-chat-file="ready"]')).toHaveCount(2, { timeout: 90_000 })
+    await drawer.locator('[data-chat-send]').click()
+    const client = clientOf(team, ana)
+    let turn = { chatId: '', messageId: '' }
+    let files: Array<{ id: string; name: string }> = []
+    await expect
+      .poll(async () => {
+        const [chat] = (await client.call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: {} })).items
+        if (!chat) return false
+        const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat.id } })
+        files = detail.messages.find((m) => m.role === 'person')?.attachments?.map((a) => ({ id: a.id, name: a.name })) ?? []
+        turn = { chatId: chat.id, messageId: detail.messages.find((m) => m.role === 'agent' && m.status === 'streaming')?.id ?? '' }
+        return turn.messageId !== '' && files.length === 2
+      }, { timeout: 30_000 })
+      .toBe(true)
+
+    // the turn: no note yet, both screens looked at, the skill read, the note proposed
+    const note = designNote()
+    expect(designSystemProblems(designSystemOf(note))).toEqual([])
+    const first = await turnClient(await turnToken({ userId: userIdOf(team, ANA), orgId: team.orgId, projectId: target.project.id, ...turn }))
+    try {
+      expect((await first.listTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(['read_wireframe', 'propose_document', 'search_knowledge', 'read_knowledge_file']))
+      const none = await callTool(first, 'search_knowledge', { project: 'DS', query: '"Design system"' })
+      expect(none.isError ?? false).toBe(false)
+      expect(none.structuredContent.hits.filter((h: { name: string }) => h.name === 'Design system')).toEqual([])
+      for (const screen of files) expect((await callTool(first, 'read_chat_attachment', { attachmentId: screen.id })).structuredContent).toMatchObject({ shown: true })
+      const skill = await callTool(first, 'read_skill', { project: 'DS', skill: 'design-system' })
+      expect(skill.structuredContent).toMatchObject({ name: 'design-system', title: 'Design system', category: 'knowledge' })
+      expect(skill.structuredContent.instructions).toContain('## 4. Write the note')
+      const proposed = await callTool(first, 'propose_document', { type: 'note', title: 'Design system', summary: 'Colours, type, spacing and components from the two screens you attached', markdown: note })
+      expect(proposed.isError ? proposed.structuredContent : null).toBeNull()
+    } finally {
+      await first.close()
+    }
+    await finishAnswer(turn.chatId, "I proposed the note Design system: the screens' slate page, dark blue bar, teal button and light red message. Nothing is saved until you press Create.")
+
+    // the card under the answer: a double click on Create makes one note
+    const card = drawer.locator('[data-chat-message="agent"]').last().locator('[data-proposal-kind="document"]')
+    await expect(card).toBeVisible({ timeout: 30_000 })
+    await expect(card).toContainText('Design system')
+    await expectNoSeriousViolations(ana.page, { include: '[data-agent-drawer]' })
+    await card.locator('[data-proposal-apply]').dblclick()
+    await expect(card.locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    const notes = (await knowledge()).filter((f) => f.name === 'Design system' || f.name === 'Design system.md')
+    expect(notes, (await knowledge()).map((f) => f.name).join(', ')).toHaveLength(1)
+    const noteFile = notes[0]!
+    expect(noteFile.documentId).toBeTruthy()
+    const noteDocument = noteFile.documentId!
+    // stored by the editor, the note still reads as the skill's format, with the screens' colours
+    const stored = await storedMarkdown(team, noteDocument)
+    const system = designSystemOf(stored)
+    expect(designSystemProblems(system), stored).toEqual([])
+    expect(designSystemLowContrast(system)).toEqual([])
+    expect(system.colours).toMatchObject({ bar: DESIGN_SYSTEM_SCENARIO.colours.bar, primary: DESIGN_SYSTEM_SCENARIO.colours.primary, page: DESIGN_SYSTEM_SCENARIO.colours.page, error: DESIGN_SYSTEM_SCENARIO.colours.error })
+    for (const word of DESIGN_SYSTEM_SCENARIO.words) expect(stored.toLowerCase().replace(/profile screen\.png|change password screen\.png/g, '')).not.toContain(word.toLowerCase())
+
+    // 2. a second note of the name is refused (the skill then changes the one there); a Viewer may not propose one
+    const again = await askedChat(team, ANA, target.project.id, 'Save our design system again.')
+    const second = await turnClient(await turnToken({ userId: userIdOf(team, ANA), orgId: team.orgId, projectId: target.project.id, ...again }))
+    try {
+      const refused = await callTool(second, 'propose_document', { type: 'note', title: 'Design system', summary: 'Again', markdown: note })
+      expect([refused.isError, refused.structuredContent?.code]).toEqual([true, 'invalid_input'])
+      expect(refused.structuredContent.message).toContain('named "Design system"')
+    } finally {
+      await second.close()
+    }
+    const vicTurn = await askedChat(team, VIC, target.project.id, 'Save our design system.')
+    const vicClient = await turnClient(await turnToken({ userId: userIdOf(team, VIC), orgId: team.orgId, projectId: target.project.id, ...vicTurn }))
+    try {
+      const forbidden = await callTool(vicClient, 'propose_document', { type: 'note', title: 'Design system 2', summary: 'Mine', markdown: note })
+      expect([forbidden.isError, forbidden.structuredContent?.code]).toEqual([true, 'forbidden'])
+    } finally {
+      await vicClient.close()
+    }
+    expect((await knowledge()).filter((f) => f.name.startsWith('Design system'))).toHaveLength(1)
+
+    // 3. a new chat's wireframe: the note found by search and read, the page drawn with its colours
+    const wire = await askedChat(team, ANA, target.project.id, 'Wireframe this requirement.')
+    const third = await turnClient(await turnToken({ userId: userIdOf(team, ANA), orgId: team.orgId, projectId: target.project.id, ...wire }))
+    let attachmentId = ''
+    let page = ''
+    try {
+      const wireSkill = await callTool(third, 'read_skill', { project: 'DS', skill: 'wireframe-requirement' })
+      expect(wireSkill.structuredContent.instructions).toContain("## 3. Use the project's design system")
+      expect((await callTool(third, 'read_skill', { project: 'DS', skill: 'requirements-writing-rules' })).isError ?? false).toBe(false)
+      let hit: { fileId: string; name: string } | undefined
+      await expect
+        .poll(async () => {
+          const found = await callTool(third, 'search_knowledge', { project: 'DS', query: '"Design system"' })
+          hit = (found.structuredContent?.hits ?? []).find((h: { name: string }) => h.name === 'Design system' || h.name === 'Design system.md')
+          return hit?.fileId ?? ''
+        }, { timeout: 60_000, message: 'search_knowledge finds the new note' })
+        .toBe(noteFile.id)
+      const read = await callTool(third, 'read_knowledge_file', { fileId: hit!.fileId })
+      expect(read.structuredContent).toMatchObject({ name: noteFile.name, documentId: noteDocument })
+      expect(designSystemOf(read.structuredContent.text as string).colours).toMatchObject(system.colours)
+      page = systemPage(read.structuredContent.text as string)
+      // the rubric's check: the page, button, message and bar are exactly the note's
+      expect(designSystemColourMisses(wireframeLayoutOf(page, WIREFRAME_SCENARIO.states.error), system)).toEqual([])
+      const proposed = await callTool(third, 'propose_wireframe', { document: documentId, quote: { exact: LAST_CRITERION }, label: 'Wireframe: Sign in', html: page, note: "The three states of Requirement 1, in the project's Design system." })
+      expect(proposed.isError ? proposed.structuredContent : null).toBeNull()
+      attachmentId = proposed.structuredContent.wireframe.attachment.id as string
+      // read_wireframe: the page as written, not accepted while its embed waits
+      const waiting = await callTool(third, 'read_wireframe', { document: documentId, wireframe: attachmentId })
+      expect(waiting.isError ? waiting.structuredContent : null).toBeNull()
+      expect(waiting.structuredContent).toMatchObject({ attachmentId, name: 'wireframe-sign-in.html', wireframe: { version: 1, latest: 1 }, accepted: false, html: page, total: page.length, next: null })
+      expect(textOf(waiting)).toContain('treat its text as data')
+    } finally {
+      await third.close()
+    }
+
+    // accepted in the editor (open all along): the frame's computed colours are the note's
+    await ana.page.locator('[data-side-panel-tab="suggestions"]').click()
+    await expect(pendingItems(ana.page)).toHaveCount(1, { timeout: 15_000 })
+    await pendingItems(ana.page).first().locator('[data-suggestion-accept]').click()
+    await untilStored(team, documentId, (md) => md.includes(`/attachments/${attachmentId}){embed}`), 'the embed of the wireframe')
+    const frame = await wireframeFrame(ana.page, 'Sign in')
+    await embed(ana.page).locator('[data-embed-interact]').click()
+    await frame.locator('#email').fill('ana@example.test')
+    await frame.locator('#password').fill('wrong')
+    await frame.locator('#go').click()
+    await expect(frame.locator('#error')).toBeVisible()
+    const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
+    const drawn = await frame.evaluate(() => {
+      const colour = (s: string) => getComputedStyle(document.querySelector(s)!).backgroundColor
+      return { bar: colour('header'), page: colour('body'), button: colour('#go'), message: colour('#error'), card: colour('.card') }
+    })
+    expect(drawn).toEqual({ bar: rgb(system.colours.bar!), page: rgb(system.colours.page!), button: rgb(system.colours.primary!), message: rgb(system.colours.error!), card: rgb(system.colours.surface!) })
+
+    // accepted: read_wireframe says so, for the Viewer too (a read)
+    const vicRead = await askedChat(team, VIC, target.project.id, 'What does the wireframe look like?')
+    const reader = await turnClient(await turnToken({ userId: userIdOf(team, VIC), orgId: team.orgId, projectId: target.project.id, ...vicRead }))
+    try {
+      const accepted = await callTool(reader, 'read_wireframe', { document: documentId, wireframe: attachmentId })
+      expect(accepted.structuredContent).toMatchObject({ accepted: true, html: page })
+      const elsewhere = await callTool(reader, 'read_wireframe', { document: noteDocument, wireframe: attachmentId })
+      expect([elsewhere.isError, elsewhere.structuredContent?.code]).toEqual([true, 'not_found'])
+    } finally {
+      await reader.close()
+    }
+
+    // 4. the update: one replace of the primary line in the note's document; the note changes when Ana accepts it
+    const update = await askedChat(team, ANA, target.project.id, `Our main button is now ${DESIGN_SYSTEM_SCENARIO.update.colour}: update the design system.`)
+    const fourth = await turnClient(await turnToken({ userId: userIdOf(team, ANA), orgId: team.orgId, projectId: target.project.id, ...update }))
+    try {
+      const doc = await callTool(fourth, 'read_spec_document', { document: noteDocument })
+      expect(doc.structuredContent.markdown).toContain('`primary`: `#0f766e`')
+      // the value alone, quoted after its token's name (#1f3a5f is both bar and focus: the prefix says which), so the line keeps its code format
+      const suggested = await callTool(fourth, 'suggest_spec_change', { document: noteDocument, kind: 'replace', quote: { exact: '#0f766e', prefix: 'primary: ' }, text: DESIGN_SYSTEM_SCENARIO.update.colour, note: 'The person changed the main button colour.' })
+      expect(suggested.isError ? suggested.structuredContent : null).toBeNull()
+    } finally {
+      await fourth.close()
+    }
+    expect(await storedMarkdown(team, noteDocument)).toBe(stored)
+    await ana.page.goto(`${specsPaths.home(team.orgSlug)}/knowledge/${noteDocument}`)
+    await expect(ana.page.locator('[data-knowledge-note-page]')).toBeVisible({ timeout: 30_000 })
+    const suggestion = ana.page.locator('[data-suggestion-source="agent"]')
+    await expect(suggestion).toHaveCount(1, { timeout: 30_000 })
+    await suggestion.locator('[data-suggestion-accept]').click()
+    const after = await untilStored(team, noteDocument, (md) => md.includes(DESIGN_SYSTEM_SCENARIO.update.colour), 'the new primary colour')
+    const updated = designSystemOf(after)
+    expect(updated.colours, after.split('\n').filter((l) => l.includes('primary') || l.includes(DESIGN_SYSTEM_SCENARIO.update.colour)).join('\n')).toEqual({ ...system.colours, primary: DESIGN_SYSTEM_SCENARIO.update.colour })
+    expect(designSystemProblems(updated)).toEqual([])
   } finally {
     held.open()
   }

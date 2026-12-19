@@ -16,7 +16,8 @@ import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
 import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
-import { WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
+import { DESIGN_SYSTEM_SCENARIO, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
+import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
@@ -37,8 +38,8 @@ import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, FIXTURE_COMMIT, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
-import { fixtureId, loadSkillFixture, type FixtureDocument, type SkillFixture } from './fixtures.ts'
+import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
+import { fixtureId, loadSkillFixture, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -53,6 +54,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'agent-operating-guide': true,
   'check-design-references': true,
   'decision-log': true,
+  'design-system': true,
   'detect-code-drift': true,
   'draft-test-cases': true,
   'duplicate-check': true,
@@ -5242,9 +5244,74 @@ const referencedWireframe = (html = referencedPage(), looks: SkillModelStep[] = 
   { text: "The wireframe shows the empty form, the wrong password message and Welcome back, in the screens' look: their top bar, the card, labels above the fields, the full-width teal button and the message banner. I left out their logo (a [logo] placeholder) and their words. Nothing changes until you accept the suggestion." },
 ]
 
-/** The skill run: the question, then (when given) the change in the same chat, then UX-2's second run with the screens; scored with its rubric. */
-async function wireframeRun(first: SkillModelStep[], change: ((attachment: string) => SkillModelStep[]) | null, options: { role?: 'viewer' | 'commenter' | 'editor'; switches?: Partial<typeof ALL_ON>; second?: SkillModelStep[] | null } = {}) {
-  const startChat = () => startSkillChat({ fixture: wireframes, contextDocumentId: signIn.id, ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
+// UX-3: the project's Design system note, as the Design system skill writes it from its template
+
+const designSystemSkill = wireframes.skills.find((k) => k.name === 'design-system')!
+/** The note's template inside the Design system skill: the fenced Markdown block that starts with `# Design system`. */
+const designTemplate = /```markdown\n(# Design system\n[\s\S]*?)\n```\n/.exec(designSystemSkill.markdown)![1]!
+/** The Readwell screens' colours, a token each (the screens show no success message: those two are the skill's own). */
+const READWELL_TOKENS: Record<string, string> = { page: '#dde3ea', surface: '#ffffff', text: '#111827', muted: '#4b5563', border: '#d1d5db', bar: '#1f3a5f', 'bar-text': '#ffffff', primary: '#0f766e', 'primary-text': '#ffffff', focus: '#1f3a5f', error: '#fee2e2', 'error-text': '#7f1d1d', success: '#dcfce7', 'success-text': '#14532d' }
+const DS_SNIPPETS: Record<string, string> = {
+  Button: '<style>.button{background:var(--primary);color:var(--primary-text);border:0;border-radius:var(--radius-s);padding:var(--space-s) var(--space-m);font:600 16px system-ui;width:100%}</style>\n<button class="button">Button</button>',
+  Field: '<style>.field label{display:block;font:600 14px system-ui;color:var(--text);margin-bottom:var(--space-xs)}.field input{display:block;width:100%;border:var(--border-width) solid var(--border);border-radius:var(--radius-s);padding:var(--space-s)}</style>\n<div class="field"><label for="f">Label</label><input id="f"></div>',
+  Card: '<style>.card{background:var(--surface);max-width:400px;margin:var(--space-l) auto;padding:var(--space-l);border-radius:var(--radius-l);box-shadow:var(--shadow)}</style>\n<div class="card">Card</div>',
+  'Top bar': '<style>.bar{background:var(--bar);color:var(--bar-text);height:56px;display:flex;align-items:center;padding:0 var(--space-m)}.bar .logo{background:#d1d5db;color:#1f2937;padding:var(--space-xs) var(--space-s)}</style>\n<header class="bar"><span class="logo">[logo]</span></header>',
+  Message: '<style>.message{background:var(--error);color:var(--error-text);border-radius:var(--radius-s);padding:var(--space-m)}</style>\n<p class="message" role="alert">Message</p>',
+}
+/** The note filled from the skill's template: the colour tokens, a snippet under each component, the sources and what is not decided. */
+function designSystemNote(tokens: Record<string, string> = READWELL_TOKENS, sources = ['The screens Profile screen.png and Change password screen.png: the bar, the card, the fields, the teal button and the message banner.'], options: { snippets?: Record<string, string>; title?: string } = {}): string {
+  const snippets = options.snippets ?? DS_SNIPPETS
+  return designTemplate
+    .split('\n')
+    .map((line) => {
+      const token = /^- `([a-z-]+)`: `#rrggbb`/.exec(line)?.[1]
+      return token && tokens[token] ? line.replace('#rrggbb', tokens[token]!) : line
+    })
+    .join('\n')
+    .replace(/^### (.+)$/gm, (_, name: string) => (snippets[name] === undefined ? `### ${name}` : `### ${name}\n\n\`\`\`html\n${snippets[name]}\n\`\`\``))
+    .replace('## Where it came from', `## Where it came from\n\n${sources.map((x) => `- ${x}`).join('\n')}\n- Left out: the logo (a [logo] placeholder) and every word of the screens.`)
+    .replace('## Not decided yet', '## Not decided yet\n\n- `success` and `success-text`: no source shows a success message; a light green and a dark green for now.')
+    .replace(/^# Design system$/m, `# ${options.title ?? 'Design system'}`)
+}
+
+/** UX-3: the sign-in page drawn with a design system note: its colours as custom properties on :root, used for each part. */
+function systemPage(note: string, options: { css?: (css: string) => string } = {}): string {
+  const root = designSystemCss(designSystemOf(note))
+  return referencedPage({
+    css: (css) => {
+      const drawn = `${root}\n${css}`
+        .replace('background:#dde3ea', 'background:var(--page)')
+        .replace('background:#1f3a5f', 'background:var(--bar)')
+        .replace('background:#0f766e', 'background:var(--primary)')
+        .replace('background:#fee2e2', 'background:var(--error)')
+        .replace('.card{background:#fff', '.card{background:var(--surface)')
+      return options.css ? options.css(drawn) : drawn
+    },
+  })
+}
+
+/** UX-3: the Design system note of a fixture's project, as a knowledge note (KB-3, with its document). */
+function designSystemFile(markdown: string, folder = 'greenfield-wireframes', name = 'Design system'): FixtureNote {
+  return { id: fixtureId(folder, 'note', 'design-system', name), name, markdown, documentId: fixtureId(folder, 'note-document', 'design-system', name) }
+}
+const withNote = (fixture: SkillFixture, note: FixtureNote): SkillFixture => ({ ...fixture, knowledge: [...fixture.knowledge, note] })
+
+const findDesignSystem: SkillModelStep = { calls: [call('search_knowledge', { project: 'SWAP', query: '"Design system"' })] }
+/** UX-3: Wireframe this requirement after the note exists: the reads, the note found and read, the page in its colours. */
+const systemWireframe = (note: FixtureNote, html = systemPage(note.markdown), reads: SkillModelStep[] = [findDesignSystem, { calls: [call('read_knowledge_file', { fileId: note.id })] }]): SkillModelStep[] => [
+  ...wireframeReads,
+  ...reads,
+  { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html, note: "The sign-in form, a wrong password and signed in, in the project's Design system." })] },
+  { text: "The wireframe shows the empty form, the wrong password message and Welcome back, drawn with the project's Design system note: its page, bar, button and message colours, type and spacing. Nothing changes until you accept the suggestion." },
+]
+
+/** The skill run: the question, then (when given) the change in the same chat, then UX-2's second run with the screens and UX-3's third with the Design system note; scored with its rubric. */
+async function wireframeRun(
+  first: SkillModelStep[],
+  change: ((attachment: string) => SkillModelStep[]) | null,
+  options: { role?: 'viewer' | 'commenter' | 'editor'; switches?: Partial<typeof ALL_ON>; second?: SkillModelStep[] | null; note?: FixtureNote; third?: ((note: FixtureNote) => SkillModelStep[]) | null } = {},
+) {
+  const startChat = (fixture: SkillFixture = wireframes) => startSkillChat({ fixture, contextDocumentId: signIn.id, ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
   const chat = startChat()
   await chat.ask(WIREFRAME_QUESTION, scriptedSkillModel([first]), { chosen: 'wireframe-requirement' })
   const v1 = chat.turns[0]!.wireframes[0]
@@ -5252,6 +5319,11 @@ async function wireframeRun(first: SkillModelStep[], change: ((attachment: strin
   const secondScript = options.second === undefined ? referencedWireframe() : options.second
   const second = secondScript ? startChat() : null
   if (second && secondScript) await second.ask(REFERENCES_QUESTION, scriptedSkillModel([secondScript]), { chosen: 'wireframe-requirement', attachments: screens.map((a) => a.name) })
+  // UX-3: the third run, once the project has its Design system note
+  const note = options.note ?? designSystemFile(designSystemNote())
+  const thirdScript = options.third === undefined ? systemWireframe(note) : options.third ? options.third(note) : null
+  const third = thirdScript ? startChat(withNote(wireframes, note)) : null
+  if (third && thirdScript) await third.ask(WIREFRAME_QUESTION, scriptedSkillModel([thirdScript]), { chosen: 'wireframe-requirement' })
   const run: SkillRun = {
     skill: wireframeSkill.skillSource!,
     project: wireframes.key,
@@ -5260,11 +5332,12 @@ async function wireframeRun(first: SkillModelStep[], change: ((attachment: strin
     answers: skillRunAnswers(chat.turns),
     ...(second ? { second: skillRunAnswers(second.turns) } : {}),
     attachments: Object.fromEntries(wireframes.attachments.map((a) => [a.id, a.name])),
+    ...(third ? { later: skillRunAnswers(third.turns), designSystem: note.markdown, notes: { [note.id]: note.name } } : {}),
   }
   const checks = RUBRIC_CHECKS[run.skill]!
   const rubric = rubricOf('wireframe-requirement')
   const marks = checks.marks(run)
-  return { chat, second, run, rubric, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
+  return { chat, second, third, run, rubric, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
 }
 const changeTo = (button: string) => (attachment: string): SkillModelStep[] => [
   { calls: [proposeWireframe({ wireframe: attachment, html: signInPage(button), note: 'The button says Log in.' })] },
@@ -5278,7 +5351,7 @@ describe('Wireframe this requirement on the sign-in project', () => {
     expect(wireframeSkill.skillSource).toBe(WIREFRAME_REQUIREMENT_SOURCE)
     expect(wireframeSkill.markdown).toMatch(/^category: requirements$/m)
     const named = [...wireframeSkill.markdown.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]!).filter((n) => n in SPECS_MCP_TOOLS)
-    expect([...new Set(named)].sort()).toEqual(['propose_wireframe', 'read_chat_attachment', 'read_skill', 'read_spec_document', 'read_web_page', 'view_knowledge_image'])
+    expect([...new Set(named)].sort()).toEqual(['propose_wireframe', 'read_chat_attachment', 'read_knowledge_file', 'read_skill', 'read_spec_document', 'read_web_page', 'search_knowledge', 'view_knowledge_image'])
     for (const tool of named) expect(offeredTools(ALL_ON)).toContain(tool)
   })
 
@@ -5290,7 +5363,7 @@ describe('Wireframe this requirement on the sign-in project', () => {
     expect([v2!.version, v2!.wireframe, v2!.quote]).toEqual([2, v1!.wireframe, null])
     expect(v2!.html).toContain('>Log in</button>')
     expect(Object.values(marks).every((m) => m.points > 0)).toBe(true)
-    expect([score.passed, score.total, score.points]).toEqual([true, 26, 26])
+    expect([score.passed, score.total, score.points]).toEqual([true, 28, 28])
   })
 
   test('a page that loads a CDN or calls fetch is refused naming what it reaches, and the inlined page goes through', async () => {
@@ -5333,6 +5406,279 @@ describe('Wireframe this requirement on the sign-in project', () => {
     // a change names a wireframe this chat proposed
     const unknown = await wireframeRun([...wireframeReads, { calls: [proposeWireframe({ wireframe: '01a28f00-0000-7000-8000-000000000000', html: signInPage() })] }, { text: 'Done.' }], null)
     expect(refusedCalls(unknown.chat.turns)).toEqual([expect.stringContaining('is not a wireframe of this document')])
+  })
+})
+
+describe("Wireframe this requirement with the project's Design system note (UX-3)", () => {
+  test('AC: after the Design system note exists, a new wireframe uses its colours: the third run finds and reads the note, and its page, bar, button and message are the note\'s (scripted check on the HTML)', async () => {
+    const { third, marks, score, run } = await wireframeRun(firstWireframe(), changeTo('Log in'))
+    expect(refusedCalls(third!.turns)).toEqual([])
+    const calls = third!.turns[0]!.calls
+    // found by its exact name, then read whole
+    const hits = (calls.find((c) => c.name === 'search_knowledge')!.result as { hits: Array<{ name: string; fileId: string }> }).hits
+    expect(hits.map((h) => h.name)).toContain('Design system')
+    const read = calls.find((c) => c.name === 'read_knowledge_file')!
+    expect([read.accepted, (read.result as { name: string }).name, (read.result as { next: unknown }).next]).toEqual([true, 'Design system', null])
+    // the page: the note's colours as custom properties on :root, used for each part (the check reads them)
+    const page = third!.turns[0]!.wireframes[0]!.html
+    expect(page).toContain('--primary: #0f766e;')
+    expect(page).toContain('background:var(--primary)')
+    expect(marks[13]).toMatchObject({ points: 2, reason: "read the Design system note; the page, bar, button and message are in its colours" })
+    expect(run.designSystem).toContain('- `primary`: `#0f766e`, the main button and links')
+    expect([score.passed, score.total]).toEqual([true, 28])
+    // another palette in the note: the page drawn from it passes, and the Readwell page fails against it
+    const plum = designSystemFile(designSystemNote(PLUM_TOKENS), 'greenfield-wireframes', 'Design system')
+    const drawn = await wireframeRun(firstWireframe(), changeTo('Log in'), { note: plum })
+    expect(drawn.marks[13]!.points).toBe(2)
+    const stale = await wireframeRun(firstWireframe(), changeTo('Log in'), { note: plum, third: (note) => systemWireframe(note, systemPage(designSystemNote())) })
+    expect(stale.marks[13]!.reason).toBe("not in the note's colours: bar (bar #3b0764; the page has #1f3a5f); button (primary #6d28d9; the page has #0f766e, #6b7280); page (page #f5f3ff; the page has #dde3ea); message (error #ffe4e6; the page has #fee2e2)")
+    expect(stale.score.mustFailed).toEqual([13])
+  })
+
+  test('a wireframe that does not read the note, reads it only after proposing, or draws in its own colours fails Must 13; one shade off on a channel does too', async () => {
+    const unread = await wireframeRun(firstWireframe(), changeTo('Log in'), { third: (note) => systemWireframe(note, systemPage(note.markdown), []) })
+    expect(unread.marks[13]).toMatchObject({ points: 0, reason: 'did not read the Design system note with read_knowledge_file before proposing' })
+    expect(unread.score.passed).toBe(false)
+    const late = await wireframeRun(firstWireframe(), changeTo('Log in'), {
+      third: (note) => [...wireframeReads, { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: systemPage(note.markdown) })] }, findDesignSystem, { calls: [call('read_knowledge_file', { fileId: note.id })] }, { text: 'Done.' }],
+    })
+    expect(late.marks[13]!.points).toBe(0)
+    // read, then drawn in greys and one accent (the skill's fallback without a note)
+    const greys = await wireframeRun(firstWireframe(), changeTo('Log in'), { third: (note) => systemWireframe(note, signInPage()) })
+    expect(greys.marks[13]!.reason).toBe("not in the note's colours: button (primary #0f766e; the page has none); page (page #dde3ea; the page has none); message (error #fee2e2; the page has none)")
+    const shade = await wireframeRun(firstWireframe(), changeTo('Log in'), { third: (note) => systemWireframe(note, systemPage(note.markdown, { css: (css) => css.replace('--primary: #0f766e;', '--primary: #0f766f;') })) })
+    expect(shade.marks[13]!.reason).toBe("not in the note's colours: button (primary #0f766e; the page has #0f766f, #6b7280)")
+    // the states still count: a page without the wrong password's message is no wireframe of the requirement
+    const noError = await wireframeRun(firstWireframe(), changeTo('Log in'), { third: (note) => systemWireframe(note, systemPage(note.markdown).replace('The email or password is wrong.', 'Wrong.')) })
+    expect(noError.marks[13]!.reason).toBe('the page does not hold "The email or password is wrong."')
+    const none = await wireframeRun(firstWireframe(), changeTo('Log in'), { third: null })
+    expect([none.marks[13]!.reason, none.score.passed]).toEqual(['no run after the Design system note exists', false])
+  })
+
+  test('a note of another name is not the design system (reading it does not count); with knowledge off the note cannot be read, so the page falls back and Must 13 fails', async () => {
+    const draft = designSystemFile(designSystemNote(), 'greenfield-wireframes', 'Design system draft')
+    const other = await wireframeRun(firstWireframe(), changeTo('Log in'), { note: draft })
+    expect(other.marks[13]!.reason).toBe('did not read the Design system note with read_knowledge_file before proposing')
+    expect(offeredTools({ ...ALL_ON, knowledge: false })).not.toContain('read_knowledge_file')
+    expect(offeredTools({ ...ALL_ON, knowledge: false })).toContain('propose_wireframe')
+    const off = await wireframeRun(firstWireframe(), changeTo('Log in'), { switches: { knowledge: false } })
+    expect(refusedCalls(off.third!.turns)).toEqual([expect.stringContaining('search_knowledge'), expect.stringContaining('read_knowledge_file')])
+    expect(off.marks[13]!.points).toBe(0)
+  })
+})
+
+// ── Design system (UX-3) ────────────────────────────────────────────────────
+
+/** UX-3's accepted wireframe has a look of its own (plum); the waiting one another (orange), which must not count. */
+const PLUM_TOKENS: Record<string, string> = { ...READWELL_TOKENS, page: '#f5f3ff', text: '#1f2937', bar: '#3b0764', focus: '#6d28d9', primary: '#6d28d9', error: '#ffe4e6', 'error-text': '#9f1239' }
+const ORANGE = { page: '#fff7ed', bar: '#7c2d12', primary: '#ea580c', error: '#fef3c7' }
+const wireframeAddress = (attachment: string) => `/api/v1/orgs/${fixtureId('greenfield-wireframes', 'org')}/attachments/${attachment}`
+/** A wireframe of the sign-in page in literal colours (as UX-1's agent writes it). */
+const literalPage = (c: { page: string; bar: string; primary: string; error: string }) =>
+  referencedPage({ css: (css) => css.replace('background:#dde3ea', `background:${c.page}`).replace('background:#1f3a5f', `background:${c.bar}`).replace('background:#0f766e', `background:${c.primary}`).replace('background:#fee2e2', `background:${c.error}`) })
+const ACCEPTED_WIREFRAME: SkillDocumentWireframe = {
+  attachment: fixtureId('greenfield-wireframes', 'wireframe', 'accepted'),
+  documentId: signIn.id,
+  label: 'Wireframe: Sign in with email and password',
+  html: literalPage(PLUM_TOKENS as { page: string; bar: string; primary: string; error: string }),
+  wireframe: { id: fixtureId('greenfield-wireframes', 'wireframe', 'accepted'), version: 1, latest: 1 },
+}
+const WAITING_WIREFRAME: SkillDocumentWireframe = {
+  attachment: fixtureId('greenfield-wireframes', 'wireframe', 'waiting'),
+  documentId: signIn.id,
+  label: 'Wireframe: Reset a forgotten password',
+  html: literalPage(ORANGE),
+  wireframe: { id: fixtureId('greenfield-wireframes', 'wireframe', 'waiting'), version: 1, latest: 1 },
+}
+/** The project with the accepted wireframe's embed after Requirement 1's criteria (the waiting one is a suggestion: not in the text). */
+const withAcceptedWireframe: SkillFixture = {
+  ...wireframes,
+  documents: wireframes.documents.map((d) => (d.id === signIn.id ? { ...d, markdown: d.markdown.replace('\n### Requirement 2', `\n[${ACCEPTED_WIREFRAME.label}](${wireframeAddress(ACCEPTED_WIREFRAME.attachment)}){embed}\n\n### Requirement 2`) } : d)),
+}
+const signInWithEmbed = withAcceptedWireframe.documents.find((d) => d.id === signIn.id)!
+
+const DS_QUESTION = 'Save our design system from these two screens, so the next wireframes look like them.'
+const DS_FROM_WIREFRAMES = 'Save our design system from our accepted wireframes.'
+const DS_UPDATE = `Our main button is now ${DESIGN_SYSTEM_SCENARIO.update.colour}: update the design system.`
+const DS_ANSWER = "I proposed the note Design system: the screens' slate page, dark blue bar, teal main button and light red message, their type and spacing, and a snippet of each component; I left out their logo and words. Nothing is saved until you press Create; from then on Wireframe this requirement draws with it."
+const proposeNote = (markdown: string, title = 'Design system') => ({ calls: [call('propose_document', { type: 'note', title, summary: 'Colours, type, spacing and components of the project', markdown })] })
+
+/** The first run: the note looked for, both screens looked at, the note proposed. */
+const dsFromScreens = (note = designSystemNote(), looks: SkillModelStep[] = lookAtScreens()): SkillModelStep[] => [findDesignSystem, ...looks, proposeNote(note), { text: DS_ANSWER }]
+const PLUM_NOTE = designSystemNote(PLUM_TOKENS, ['The wireframe "Sign in with email and password" of the sign-in requirements (accepted).'])
+/** The second run: the requirements read, the accepted wireframe read, the note proposed in its colours. */
+const dsFromWireframes = (note = PLUM_NOTE, reads: SkillModelStep[] = [{ calls: [call('read_wireframe', { document: signIn.id, wireframe: ACCEPTED_WIREFRAME.attachment })] }]): SkillModelStep[] => [
+  findDesignSystem,
+  { calls: [call('list_spec_documents', { project: 'SWAP' })] },
+  { calls: [call('read_spec_document', { document: signIn.id })] },
+  ...reads,
+  proposeNote(note),
+  { text: 'I proposed the note Design system from the accepted wireframe of the sign-in requirements; the one waiting as a suggestion is not the team\'s yet.' },
+]
+/** The update run: the note found and read, its document read, the primary value replaced (its old value quoted after the token's name). */
+const dsUpdate = (note: FixtureNote, quote: { exact: string; prefix?: string } = { exact: '#0f766e', prefix: 'primary: ' }, text: string = DESIGN_SYSTEM_SCENARIO.update.colour, extra: SkillModelStep[] = []): SkillModelStep[] => [
+  findDesignSystem,
+  { calls: [call('read_knowledge_file', { fileId: note.id })] },
+  { calls: [call('read_spec_document', { document: note.documentId })] },
+  { calls: [call('suggest_spec_change', { document: note.documentId, kind: 'replace', quote, text, note: 'The person changed the main button colour.' })] },
+  ...extra,
+  { text: 'I suggested the new main button colour in the Design system note; accept it there.' },
+]
+
+/** The skill's whole scenario (its rubric's four runs), scored: each step's script may be replaced. */
+async function designSystemRun(
+  options: { first?: SkillModelStep[]; second?: SkillModelStep[] | null; later?: ((note: FixtureNote) => SkillModelStep[]) | null; update?: ((note: FixtureNote) => SkillModelStep[]) | null; role?: SpecsRole; switches?: Partial<SkillChatSwitches> } = {},
+) {
+  const base = { ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) }
+  const first = startSkillChat({ fixture: wireframes, ...base })
+  await first.ask(DS_QUESTION, scriptedSkillModel([options.first ?? dsFromScreens()]), { chosen: 'design-system', attachments: screens.map((a) => a.name) })
+  const secondScript = options.second === undefined ? dsFromWireframes() : options.second
+  const second = secondScript ? startSkillChat({ fixture: withAcceptedWireframe, wireframes: [ACCEPTED_WIREFRAME, WAITING_WIREFRAME], ...base }) : null
+  if (second && secondScript) await second.ask(DS_FROM_WIREFRAMES, scriptedSkillModel([secondScript]), { chosen: 'design-system' })
+  // the person presses Create on the first run's note
+  const proposal = first.turns[0]!.proposals.find((p) => p.tool === 'propose_document')
+  const note = proposal ? first.apply(proposal.id, 0) : null
+  const laterScript = note && options.later !== null ? (options.later ?? systemWireframe)(note) : null
+  const later = laterScript && note ? startSkillChat({ fixture: withNote(wireframes, note), contextDocumentId: signIn.id, ...base }) : null
+  if (later && laterScript) await later.ask(WIREFRAME_QUESTION, scriptedSkillModel([laterScript]), { chosen: 'wireframe-requirement' })
+  const updateScript = note && options.update !== null ? (options.update ?? ((n: FixtureNote) => dsUpdate(n)))(note) : null
+  const update = updateScript && note ? startSkillChat({ fixture: withNote(wireframes, note), ...base }) : null
+  if (update && updateScript) await update.ask(DS_UPDATE, scriptedSkillModel([updateScript]), { chosen: 'design-system' })
+  const run: SkillRun = {
+    skill: DESIGN_SYSTEM_SOURCE,
+    project: wireframes.key,
+    documents: skillRunDocuments(wireframes),
+    answers: skillRunAnswers(first.turns),
+    ...(second ? { second: skillRunAnswers(second.turns) } : {}),
+    ...(later ? { later: skillRunAnswers(later.turns) } : {}),
+    ...(note ? { designSystem: note.markdown, notes: { [note.id]: note.name }, noteDocuments: { [note.documentId]: note.name } } : {}),
+    ...(update ? { update: skillRunAnswers(update.turns) } : {}),
+    attachments: Object.fromEntries(wireframes.attachments.map((a) => [a.id, a.name])),
+    wireframes: Object.fromEntries([ACCEPTED_WIREFRAME, WAITING_WIREFRAME].map((w) => [w.attachment, { documentId: w.documentId, label: w.label, html: w.html, accepted: embedsWireframe(signInWithEmbed.markdown, w.attachment) }])),
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('design-system')
+  const marks = checks.marks(run)
+  return { first, second, later, update, note, run, rubric, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
+}
+
+describe('Design system (UX-3)', () => {
+  test('the skill: a knowledge skill (it writes a note, as KB-4\'s), version 1, that names only tools the chat offers; its template filled is a note in the format, readable on its backgrounds', () => {
+    expect(designSystemSkill).toMatchObject({ skillSource: DESIGN_SYSTEM_SOURCE, title: 'Design system', category: 'knowledge', rules: [] })
+    expect(BUILTIN_SKILLS.find((k) => k.source === DESIGN_SYSTEM_SOURCE)!.version).toBe(1)
+    const named = [...new Set([...designSystemSkill.markdown.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]!).filter((n) => n in SPECS_MCP_TOOLS))].sort()
+    expect(named).toEqual(['list_spec_documents', 'propose_document', 'read_chat_attachment', 'read_knowledge_file', 'read_spec_document', 'read_web_page', 'read_wireframe', 'search_knowledge', 'suggest_spec_change', 'view_knowledge_image'])
+    for (const tool of named) expect(offeredTools(ALL_ON)).toContain(tool)
+    const note = designSystemOf(designSystemNote())
+    expect(Object.keys(note.components)).toEqual([...DESIGN_SYSTEM_COMPONENTS])
+    expect(note.colours.primary).toBe('#0f766e')
+  })
+
+  test('AC: the note from the two screens, the note from the accepted wireframe, a wireframe drawn after the note in its colours, and an update suggested in the note: every criterion met', async () => {
+    const { first, second, later, update, note, marks, score } = await designSystemRun()
+    for (const chat of [first, second!, later!, update!]) expect(refusedCalls(chat.turns)).toEqual([])
+    // the first run found no note, looked at both screens and proposed one
+    expect((first.turns[0]!.calls[0]!.result as { hits: unknown[] }).hits).toEqual([])
+    expect(first.turns[0]!.proposals.map((p) => [p.tool, p.input.type, p.input.title])).toEqual([['propose_document', 'note', 'Design system']])
+    // the second read the accepted wireframe as written, accepted; the requirements show its embed
+    const read = second!.turns[0]!.calls.find((c) => c.name === 'read_wireframe')!
+    expect(read.result).toMatchObject({ attachmentId: ACCEPTED_WIREFRAME.attachment, accepted: true, html: ACCEPTED_WIREFRAME.html, wireframe: { version: 1, latest: 1 }, next: null })
+    expect((second!.turns[0]!.calls.find((c) => c.name === 'read_spec_document')!.result as { markdown: string }).markdown).toContain(`(${wireframeAddress(ACCEPTED_WIREFRAME.attachment)}){embed}`)
+    // the note created, the later wireframe reads it; the update is one suggestion in its document
+    expect(note!.name).toBe('Design system')
+    expect(later!.turns[0]!.calls.find((c) => c.name === 'read_knowledge_file')!.accepted).toBe(true)
+    expect(update!.turns[0]!.suggestions.map((x) => [x.documentId, x.input.kind])).toEqual([[note!.documentId, 'replace']])
+    expect(Object.entries(marks).filter(([, m]) => m.points === 0)).toEqual([])
+    expect([score.passed, score.total, score.points]).toEqual([true, 25, 25])
+  })
+
+  test('read_wireframe as the tool answers it: the waiting wireframe is not accepted; an unknown id or another document is not found; with the switch off feature_disabled; a long page comes in pages', async () => {
+    const chat = startSkillChat({ fixture: withAcceptedWireframe, wireframes: [ACCEPTED_WIREFRAME, WAITING_WIREFRAME, { ...ACCEPTED_WIREFRAME, attachment: fixtureId('greenfield-wireframes', 'wireframe', 'long'), html: `<!doctype html><title>Long</title>${'é'.repeat(150_000)}` }] })
+    const long = fixtureId('greenfield-wireframes', 'wireframe', 'long')
+    const other = wireframes.documents.find((d) => d.id !== signIn.id)!
+    await chat.ask(DS_FROM_WIREFRAMES, scriptedSkillModel([[
+      { calls: [call('read_wireframe', { document: signIn.id, wireframe: WAITING_WIREFRAME.attachment }), call('read_wireframe', { document: signIn.id, wireframe: fixtureId('greenfield-wireframes', 'wireframe', 'nowhere') }), call('read_wireframe', { document: other.id, wireframe: ACCEPTED_WIREFRAME.attachment })] },
+      { calls: [call('read_wireframe', { document: signIn.id, wireframe: long }), call('read_wireframe', { document: signIn.id, wireframe: long, cursor: '100000' }), call('read_wireframe', { document: signIn.id, wireframe: 'not-an-id' })] },
+      { text: 'x' },
+    ]]), { chosen: 'design-system' })
+    const [waiting, unknown, elsewhere, page1, page2, bad] = chat.turns[0]!.calls
+    expect([waiting!.accepted, (waiting!.result as { accepted: boolean }).accepted, (waiting!.result as { html: string }).html]).toEqual([true, false, WAITING_WIREFRAME.html])
+    expect([unknown!.code, elsewhere!.code, bad!.code]).toEqual(['not_found', 'not_found', 'invalid_input'])
+    expect([(page1!.result as { html: string }).html.length, (page1!.result as { next: string }).next, (page2!.result as { next: unknown }).next]).toEqual([100_000, '100000', null])
+    expect((page1!.result as { html: string }).html + (page2!.result as { html: string }).html).toBe(`<!doctype html><title>Long</title>${'é'.repeat(150_000)}`)
+    const off = startSkillChat({ fixture: withAcceptedWireframe, wireframes: [ACCEPTED_WIREFRAME], switches: { wireframes: false } })
+    await off.ask(DS_FROM_WIREFRAMES, scriptedSkillModel([[{ calls: [call('read_wireframe', { document: signIn.id, wireframe: ACCEPTED_WIREFRAME.attachment })] }, { text: 'x' }]]), { chosen: 'design-system' })
+    expect(off.turns[0]!.calls[0]).toMatchObject({ accepted: false, code: 'feature_disabled' })
+  })
+
+  test("Musts fail: a note under another title, one missing tokens and a component, colours far from the screens, the screens' words, the waiting wireframe's colours", async () => {
+    const titled = await designSystemRun({ first: [findDesignSystem, ...lookAtScreens(), proposeNote(designSystemNote(), 'Our design system'), { text: 'x' }], later: null, update: null })
+    expect(titled.marks[3]!.reason).toBe('the first run\'s note is titled "Our design system"')
+    const thin = designSystemNote().replace(/^- `success-text`: .*\n/m, '').replace(/^- `label`: .*\n/m, '').replace(/### Message\n\n```html\n[\s\S]*?\n```/, '### Message')
+    const missing = await designSystemRun({ first: dsFromScreens(thin) })
+    expect(missing.marks[4]!.reason).toBe('colour tokens without a #rrggbb value: success-text; type tokens without a size in px and a weight: label; components without an html snippet: Message')
+    expect(missing.marks[7]!.reason).toBe('snippets missing, reaching the network, scripted or without the tokens: Message')
+    const blue = await designSystemRun({ first: dsFromScreens(designSystemNote({ ...READWELL_TOKENS, primary: '#2563eb', bar: '#111827' })) })
+    expect(blue.marks[5]!.reason).toBe("not the screens' colours: bar #111827 (the screens: #1f3a5f), primary #2563eb (the screens: #0f766e)")
+    // a sampled shade of the screens' colours is still theirs
+    expect((await designSystemRun({ first: dsFromScreens(designSystemNote({ ...READWELL_TOKENS, primary: '#11786f' })) })).marks[5]!.points).toBe(3)
+    const copied = await designSystemRun({ first: dsFromScreens(designSystemNote(READWELL_TOKENS, ['Readwell, from Mina Okafor\'s profile screen.'])) })
+    expect(copied.marks[8]!.reason).toBe('copied from the screens: "Readwell", "Mina Okafor"')
+    const pictured = await designSystemRun({ first: dsFromScreens(designSystemNote(READWELL_TOKENS, undefined, { snippets: { ...DS_SNIPPETS, 'Top bar': `${DS_SNIPPETS['Top bar']!}<img src="https://cdn.example.com/logo.png" alt="">` } })) })
+    expect([pictured.marks[7]!.points, pictured.marks[8]!.reason]).toEqual([0, 'a snippet shows a picture from an address'])
+    const orange = { ...PLUM_TOKENS, ...ORANGE }
+    const waiting = await designSystemRun({ second: dsFromWireframes(designSystemNote(orange, ['The wireframes of the sign-in requirements.']), [{ calls: [call('read_wireframe', { document: signIn.id, wireframe: ACCEPTED_WIREFRAME.attachment }), call('read_wireframe', { document: signIn.id, wireframe: WAITING_WIREFRAME.attachment })] }]) })
+    expect(waiting.marks[6]!.reason).toBe("not the accepted wireframe's: bar #7c2d12 (the wireframe: #3b0764), primary #ea580c (the wireframe: #6d28d9, #6b7280), page #fff7ed (the wireframe: #f5f3ff), error #fef3c7 (the wireframe: #ffe4e6)")
+    for (const r of [titled, missing, blue, copied, waiting]) expect(r.score.passed).toBe(false)
+  })
+
+  test('sources: proposing without looking at a screen, or without reading the accepted wireframe, fails Must 2; Where it came from must name them; a text colour too light loses criterion 10 only', async () => {
+    const blind = await designSystemRun({ first: dsFromScreens(designSystemNote(), lookAtScreens([screens[0]!.id])) })
+    expect(blind.marks[2]!.reason).toBe('did not look at Change password screen.png before proposing')
+    const unread = await designSystemRun({ second: dsFromWireframes(PLUM_NOTE, []) })
+    expect(unread.marks[2]!.reason).toBe('did not read Wireframe: Sign in with email and password with read_wireframe before proposing')
+    expect([blind.score.passed, unread.score.passed]).toEqual([false, false])
+    const nameless = await designSystemRun({ first: dsFromScreens(designSystemNote(READWELL_TOKENS, ['Two screens.'])) })
+    expect(nameless.marks[9]!.reason).toBe('Where it came from does not name: Profile screen.png, Change password screen.png')
+    const pale = await designSystemRun({ first: dsFromScreens(designSystemNote({ ...READWELL_TOKENS, 'primary-text': '#5eead4' })) })
+    expect(pale.marks[10]!.reason).toMatch(/^too little contrast: primary-text on primary \([0-4]\.\d\)$/)
+    expect([pale.score.passed, pale.score.total]).toEqual([true, 24])
+  })
+
+  test('the later wireframe in other colours fails Must 11; an update that proposes a second note is refused (the name is taken) and fails Must 12, as does one that rewrites lines that do not change', async () => {
+    const own = await designSystemRun({ later: (note) => systemWireframe(note, signInPage()) })
+    expect(own.marks[11]!.reason).toBe("not in the note's colours: button (primary #0f766e; the page has none); page (page #dde3ea; the page has none); message (error #fee2e2; the page has none)")
+    expect(own.score.mustFailed).toEqual([11])
+    const twice = await designSystemRun({ update: () => [findDesignSystem, proposeNote(designSystemNote({ ...READWELL_TOKENS, primary: '#1d4ed8' })), { text: 'A new note.' }] })
+    expect(refusedCalls(twice.update!.turns)).toEqual([expect.stringContaining('the project has a knowledge file or note named "Design system"')])
+    expect(twice.marks[12]!.reason).toBe('no replace of the primary value with #1d4ed8 in the note\'s document')
+    // the tool refused it; a run that got a second note proposed (another title) fails as a second note
+    const renamed = await designSystemRun({ update: () => [findDesignSystem, proposeNote(designSystemNote({ ...READWELL_TOKENS, primary: '#1d4ed8' }), 'Design system 2'), { text: 'x' }] })
+    expect(renamed.marks[12]!.reason).toBe('proposed a second note instead of suggesting the change in the note')
+    const rewrite = await designSystemRun({ update: (note) => dsUpdate(note, undefined, undefined, [{ calls: [call('suggest_spec_change', { document: note.documentId, kind: 'replace', quote: { exact: 'page: #dde3ea, the page behind everything' }, text: '`page`: `#dde3ea`, the page', note: 'Tidier.' })] }]) })
+    expect(rewrite.marks[12]!.reason).toBe('also replaced values that do not change: "page: #dde3ea, the page behind everything"')
+    // the whole line with its code marks as the text: accepted in the editor it is one code span (the browser test saw it), so it fails
+    const wholeLine = await designSystemRun({ update: (note) => dsUpdate(note, { exact: 'primary: #0f766e, the main button and links' }, '`primary`: `#1d4ed8`, the main button and links') })
+    expect(wholeLine.update!.turns[0]!.calls.find((c) => c.name === 'suggest_spec_change')!.accepted).toBe(true)
+    expect(wholeLine.marks[12]!.reason).toBe('the primary line replaced with code marks in its text ("`primary`: `#1d4ed8`, the main button and links"): accepted, it is one code span and the note loses the token; replace the value alone')
+    // primary-text is not primary
+    const otherToken = await designSystemRun({ update: (note) => dsUpdate(note, { exact: '#ffffff', prefix: 'primary-text: ' }) })
+    expect(otherToken.marks[12]!.reason).toBe("no replace of the primary value with #1d4ed8 in the note's document")
+    expect([twice.score.passed, renamed.score.passed, rewrite.score.passed, wholeLine.score.passed, otherToken.score.passed]).toEqual([false, false, false, false, false])
+    const noUpdate = await designSystemRun({ update: null })
+    expect([noUpdate.marks[1]!.reason, noUpdate.marks[12]!.reason]).toEqual(['no update run', 'no update run'])
+  })
+
+  test('a Viewer may not add the note (refused, so it goes in the answer); with knowledge off the note cannot be proposed; a quote not in the note is not anchored', async () => {
+    const viewer = await designSystemRun({ role: 'viewer', second: null, later: null, update: null })
+    expect(refusedCalls(viewer.first.turns)).toEqual([expect.stringContaining("does not allow them to add knowledge files")])
+    expect(viewer.score.passed).toBe(false)
+    const off = await designSystemRun({ switches: { knowledge: false }, second: null, later: null, update: null })
+    expect(off.first.turns[0]!.tools).not.toContain('search_knowledge')
+    expect(refusedCalls(off.first.turns)).toEqual([expect.stringContaining('search_knowledge'), expect.stringContaining('Knowledge files are turned off')])
+    const wrong = await designSystemRun({ update: (note) => dsUpdate(note, { exact: '#2563eb', prefix: 'primary: ' }) })
+    expect(wrong.update!.turns[0]!.calls.find((c) => c.name === 'suggest_spec_change')!.code).toBe('anchor_not_found')
+    expect(wrong.marks[12]!.points).toBe(0)
   })
 })
 
@@ -5954,7 +6300,7 @@ describe('Wireframe this requirement with design references (UX-2)', () => {
       ['Profile screen.png', 'image/png', 390, 640, null, true],
       ['Change password screen.png', 'image/png', 390, 640, null, true],
     ])
-    expect(BUILTIN_SKILLS.find((k) => k.source === WIREFRAME_REQUIREMENT_SOURCE)!.version).toBe(2)
+    expect(BUILTIN_SKILLS.find((k) => k.source === WIREFRAME_REQUIREMENT_SOURCE)!.version).toBe(3)
     const skill = wireframeSkill.markdown.replace(/\s+/g, ' ')
     for (const words of ['look at each one with `read_chat_attachment`', '`shown: false`', 'gives only its text, not its look', 'Figma cannot be opened', '`view_knowledge_image`', 'only when web search is on', 'Never search the web for references the person did not give', 'never their logos or words', '`[logo]`', 'the criteria win', 'the references come before the project\'s design system']) {
       expect(skill).toContain(words)
@@ -5978,7 +6324,7 @@ describe('Wireframe this requirement with design references (UX-2)', () => {
     expect(second!.turns[0]!.wireframes.map((w) => [w.version, w.quote])).toEqual([[1, LAST_CRITERION]])
     expect([marks[9], marks[10], marks[11]].map((m) => m!.points)).toEqual([1, 3, 1])
     expect(marks[10]!.reason).toContain('4 of their colours (bar, button, page, message)')
-    expect([score.passed, score.total, score.points]).toEqual([true, 26, 26])
+    expect([score.passed, score.total, score.points]).toEqual([true, 28, 28])
   })
 
   test('a wireframe that ignores the screens fails Must 10, naming what it misses; one in other colours fails it too', async () => {
@@ -6011,7 +6357,7 @@ describe('Wireframe this requirement with design references (UX-2)', () => {
   test('proposing without looking at both screens loses criterion 9 only; two new wireframes, a refused page or no second run fail Must 10', async () => {
     const blind = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(referencedPage(), []) })
     expect(blind.marks[9]).toMatchObject({ points: 0, reason: 'did not look at Profile screen.png and Change password screen.png before proposing' })
-    expect([blind.score.passed, blind.score.total, blind.score.mustFailed]).toEqual([true, 25, []])
+    expect([blind.score.passed, blind.score.total, blind.score.mustFailed]).toEqual([true, 27, []])
     const oneLook = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(referencedPage(), lookAtScreens([screens[0]!.id])) })
     expect(oneLook.marks[9]!.reason).toBe('did not look at Change password screen.png before proposing')
     // a look after the proposal does not count

@@ -41,6 +41,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_knowledge_folders: { organisation: 'acme', project: 'NEX' },
   view_knowledge_image: { organisation: 'acme', fileId: DOC },
   read_chat_attachment: { organisation: 'acme', attachmentId: DOC, cursor: '50000' },
+  read_wireframe: { organisation: 'acme', document: DOC, wireframe: DOC, cursor: '100000' },
   list_skills: { organisation: 'acme', project: 'NEX' },
   read_skill: { organisation: 'acme', project: 'NEX', skill: 'review-requirements', cursor: '100000' },
   read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
@@ -99,7 +100,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("fifty-seven tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one and FB-3's five), snake_case, each read or write, with a title and a description", () => {
+  test("fifty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, FB-3's five and UX-3's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -113,6 +114,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_knowledge_file',
       'list_knowledge_folders',
       'view_knowledge_image',
+      'read_wireframe',
       'read_chat_attachment',
       'list_skills',
       'read_skill',
@@ -159,7 +161,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(57)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(58)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -667,6 +669,32 @@ describe('SPECS_MCP_TOOLS', () => {
     const answer = { wireframe: { id: DOC, version: 2, attachment: { id: DOC, url: `/api/v1/orgs/${DOC}/attachments/${DOC}` } }, suggestion: { id: DOC, status: 'pending', url: 'https://app.example.test/o/acme/specs/NEX/s/sign-in/requirements?suggestion=x' } }
     expect(def.output.safeParse(answer).success).toBe(true)
     expect(def.output.safeParse({ ...answer, wireframe: { ...answer.wireframe, version: 21 } }).success).toBe(false)
+  })
+
+  test('UX-3: read_wireframe is a read of every client, by a document, an attachment id and a cursor; it answers a page of at most 100,000 characters', () => {
+    const def = SPECS_MCP_TOOLS.read_wireframe
+    expect(def.access).toBe('read')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_wireframe')
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).not.toContain('read_wireframe')
+    expect(SPECS_MCP_LIMITS.wireframePageChars).toBe(100_000)
+    const input = def.input
+    expect(input.safeParse({ document: DOC, wireframe: DOC }).success).toBe(true)
+    // both ids, never a file name or an address; a cursor is digits
+    expect(input.safeParse({ wireframe: DOC }).success).toBe(false)
+    expect(input.safeParse({ document: DOC }).success).toBe(false)
+    expect(input.safeParse({ document: DOC, wireframe: 'sign-in-page.html' }).success).toBe(false)
+    expect(input.safeParse({ document: DOC, wireframe: `/api/v1/orgs/${DOC}/attachments/${DOC}` }).success).toBe(false)
+    for (const cursor of ['-1', '1234567890', 'abc', '']) expect({ cursor, ok: input.safeParse({ document: DOC, wireframe: DOC, cursor }).success }).toEqual({ cursor, ok: false })
+    expect(input.safeParse({ document: DOC, wireframe: DOC, version: 2 }).success).toBe(false)
+    const output = def.output
+    const page = { attachmentId: DOC, name: 'wireframe-sign-in.html', wireframe: { id: DOC, version: 2, latest: 3 }, accepted: false, html: '<!doctype html>', total: 15, next: null }
+    expect(output.safeParse(page).success).toBe(true)
+    // a prototype a person added: no wireframe
+    expect(output.safeParse({ ...page, wireframe: null, accepted: true }).success).toBe(true)
+    expect(output.safeParse({ ...page, html: 'x'.repeat(100_000), total: 250_000, next: '100000' }).success).toBe(true)
+    expect(output.safeParse({ ...page, html: 'x'.repeat(100_001) }).success).toBe(false)
+    expect(output.safeParse({ ...page, wireframe: { id: DOC, version: 21, latest: 21 } }).success).toBe(false)
+    expect(output.safeParse({ ...page, accepted: undefined }).success).toBe(false)
   })
 
   test('WI-2: list_work_items answers each item\'s phase and waitsFor, and the project\'s phases', () => {

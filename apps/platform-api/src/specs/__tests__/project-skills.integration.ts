@@ -132,12 +132,15 @@ describe('create', () => {
       // SYNC-3's design skill
       'check-design-references',
       'decision-log',
+      // UX-3's design system skill
+      'design-system',
       'design-writing-rules',
       'detect-code-drift',
       'draft-test-cases',
       // WI-1's and WI-2's work item skills
       'duplicate-check',
       'extract-work-items',
+      'fix-design-from-drift',
       'get-started',
       // FB-3's feedback skills
       'groom-themes',

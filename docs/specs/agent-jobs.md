@@ -283,9 +283,9 @@ name the items and themes it was given; anything else in its answer is dropped a
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
 - **Draft** and **Refine** (and **Ask agent**) also get the **Specs read tools**, the read tools an Ask the agent chat
   has: `list_spec_documents`, `read_spec_document`, `search_specs`, `list_work_items`, `get_work_item`,
-  `list_document_comments`, `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read as the
-  person who asked, nothing more: a project or a file that person cannot open is not found. So when you ask the agent
-  to use a file ("use the session handbook"), it reads the whole file page by page, not only the passages a search
+  `list_document_comments`, `search_knowledge`, `read_knowledge_file`, `view_knowledge_image` and `read_wireframe`
+  (UX-3: a wireframe's page). They read as the person who asked, nothing more: a project or a file that person cannot
+  open is not found. So when you ask the agent to use a file ("use the session handbook"), it reads the whole file page by page, not only the passages a search
   picked, and cites the sections it used. A page (50,000 characters) reaches the model whole when it fits a quarter of
   the model's context window (at most 40,000 tokens, as the app's own guides); on a smaller model it is saved in the
   session and summarized, as other large tool results are. The tools only read: Explore mode lets the turn call tools

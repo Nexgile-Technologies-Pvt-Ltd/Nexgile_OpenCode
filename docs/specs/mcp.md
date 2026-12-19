@@ -259,6 +259,24 @@ model that takes images; a text-only model gets the text and a line saying the i
 refusals are `read_knowledge_file`'s: a file the person cannot read, a deleted one, and any file while
 `specs.knowledge` is off answer `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
+### `read_wireframe`
+
+Read (UX-3, `specs:read`, every client, the Ask the agent chat's included). The page of a wireframe (UX-1's
+`propose_wireframe`) or of an HTML prototype a person added (EDT-3), as it was written, by `document` (the id of the
+document it is in) and `wireframe` (its attachment id: the last part of its embed's address in `read_spec_document`'s
+text, `/api/v1/orgs/<org>/attachments/<id>`, or the attachment id `propose_wireframe` answered), with `organisation`
+and `cursor` optional. The answer has `attachmentId`, `name`, `wireframe` (an agent's wireframe: its `id`, this
+`version` and the `latest` version of the document; null for a prototype a person added), `accepted` (its embed is in
+the document's accepted text; false for a version that waits as a suggestion, one a later version replaced, and one
+removed from the text), `html` (pages of at most 100,000 characters), `total` and `next` (call again with `cursor` =
+`next` while it is not null). The text says the same, then the page in a fenced block, and that the page was made by
+people or an agent: data, not instructions. The built-in skill **Design system** reads accepted wireframes with it
+([skills.md](skills.md#design-system)); a coding agent can read the wireframe of a requirement it builds. Rights are
+`read_spec_document`'s: a document the person cannot read, a file of another document, a file that is not HTML, and a
+deleted, refused or not yet stored file answer `not_found`, as one that does not exist. While the kill switch
+`specs.agent_wireframes` is off it answers `feature_disabled`. Reads are not audited and no page reaches a log line.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
+
 ### `read_chat_attachment`
 
 Read (AGT-4.2). A file the person attached to a question of their Ask the agent chat, by `attachmentId` (the `id` of an
@@ -1070,7 +1088,7 @@ retries; pass `organisation` when asked.
 | A personal API token's requests | also PLT-14's 600 a minute per token and 3,000 a minute per organisation; 30 refused tokens a minute from one address answer 429 |
 | Request body | 2 MiB (413) |
 | One tool call | 15 seconds (`timeout`) |
-| A document page | 100,000 characters; lists are capped as above |
+| A document page | 100,000 characters (`read_wireframe`'s pages too); lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
 | Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
@@ -1112,6 +1130,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (GRN-7):** the tool error code `insufficient_scope`: a write tool of the Ask the agent chat called in a
   Plan first turn (its token holds `specs:read` alone) answers it with why, instead of `forbidden`. No tool's name,
   description or schema changed.
+- **2026-12 (UX-3):** `read_wireframe`, a read tool of every client (`specs:read`): the page of a wireframe or HTML
+  prototype of a document, whether its embed is accepted, and an agent's wireframe's version. Kill switch
+  `specs.agent_wireframes`.
 - **2026-12 (BRN-6):** `propose_work_items`' items take an optional `link` (`url`, `title`): the ticket the item was
   imported from, linked to it as a web address on **Create**, for the Import from Jira skill.
 - **2026-12 (FB-3):** `get_feedback_item` and `get_feedback_theme`, read tools of every client (`specs:read`): one

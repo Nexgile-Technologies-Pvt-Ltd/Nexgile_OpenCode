@@ -343,9 +343,12 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: the agent's wireframes (UX-1, the built-in skill **Wireframe this requirement**) misbehave: the agent
   proposes wireframes nobody asked for, pages that try the network, or acts on a planted text in a requirement.
 - **What people see**: the Specs tool `propose_wireframe` is not offered to the agent, and a call by name is refused
-  (`feature_disabled`, saying to describe the screens in the answer instead). **Keeps working**: the rest of the chat,
+  (`feature_disabled`, saying to describe the screens in the answer instead). `read_wireframe` (UX-3: a wireframe's
+  page, which the built-in skill **Design system** takes the look from) stays listed for every client but answers
+  `feature_disabled`, saying to take the look from attached screens instead. **Keeps working**: the rest of the chat,
   the wireframes already in documents (they are prototypes: their embeds, versions and pages still show), accepting or
-  rejecting the embeds proposed earlier, and people's own prototypes (**Insert prototype or video**).
+  rejecting the embeds proposed earlier, people's own prototypes (**Insert prototype or video**), and the **Design
+  system** note (the skill still saves one from attached screens).
 - **Command and back on**: `kill specs.agent_wireframes` (or `set specs.agent_wireframes --deny-org <slug>` for one
   organisation), then `set specs.agent_wireframes --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 

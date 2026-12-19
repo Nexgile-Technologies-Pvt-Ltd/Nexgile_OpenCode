@@ -367,6 +367,10 @@
  * `feedback` proposal and the `specs.feedback_agent` flag, which the agent drawer and the automation editor read, add
  * 1,602 bytes minified and 291 gzip (401,537 and 93,919 on Linux before them, with UX-1 and SYNC-2.2; 403,139 and
  * 94,210 with them), past 393 KB by 707 bytes and 92 KB gzip by 2. The budget is now 394 KB minified and 93 KB gzip.
+ *
+ * UX-3 (2026-12-19): `read_wireframe` in the automation editor's list of read tools adds 17 bytes minified and 9 gzip
+ * (403,537 and 94,306 on Linux before it, with SYNC-3, SYNC-4 and GRN-7, already past 394 KB by 81 bytes; 403,554 and
+ * 94,315 with it), past 394 KB by 98 bytes. The budget is now 395 KB minified; 93 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -382,7 +386,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 394 * 1024, gzipBytes: 93 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 395 * 1024, gzipBytes: 93 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

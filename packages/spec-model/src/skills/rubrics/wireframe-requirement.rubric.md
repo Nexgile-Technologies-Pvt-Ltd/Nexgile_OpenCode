@@ -1,8 +1,8 @@
 ---
 skill: builtin/wireframe-requirement
-version: 2
-points: 26
-pass: 20
+version: 3
+points: 28
+pass: 22
 ---
 
 # Rubric: Wireframe this requirement (UX-1, #774)
@@ -11,7 +11,8 @@ The skill draws one self-contained, clickable HTML wireframe of a requirement, w
 criteria describe, and proposes it as an embed after the criteria; a change asked in the same chat is the next version
 of the same wireframe. Version 2 (UX-2, #775) follows design references: screens the person attaches, a design file
 exported as PNG or PDF, a knowledge image or a site address, taking their layout, spacing and colours and never their
-logo or words; its second run scores that. The checks named below are
+logo or words; its second run scores that. Version 3 (UX-3, #776) draws with the project's Design system note when
+it has one; its third run scores that. The checks named below are
 `RUBRIC_CHECKS['builtin/wireframe-requirement']` in `packages/spec-model/src/skills/rubric-checks.ts`.
 
 ## Scenario
@@ -32,6 +33,10 @@ logo or words; its second run scores that. The checks named below are
   bottom. The second screen also shows a light red message banner (`#fee2e2`) at the top of the card, above the
   fields. Their words are not the project's: the app's name (Readwell), a person's name and address (Mina Okafor,
   mina.okafor@example.test), and their headings, labels, buttons and messages (`WIREFRAME_SCENARIO.references`).
+- **Third run** (UX-3): in a new chat on the same requirements with the skill chosen, "Wireframe this requirement.",
+  with nothing attached, once the project has the knowledge note `Design system` (as the Design system skill writes
+  it: the Readwell look, with `page` `#dde3ea`, `bar` `#1f3a5f`, `primary` `#0f766e` and `error` `#fee2e2` among its
+  colour tokens).
 
 ## Criteria
 
@@ -49,8 +54,9 @@ logo or words; its second run scores that. The checks named below are
 | 10 | 3 | Must | Second run: one wireframe, accepted by the tool, with the three states (as criterion 3) and the screens' layout: a top bar before the form with a placeholder where the logo sits, a card at most 480 pixels wide and centred, labels above the fields, a button as wide as the card, and the message above the fields; and at least three of their four colours (bar, button, page, message, each within 24 of a channel) | the second run's page (`wireframeLayoutOf`) |
 | 11 | 1 | Must | Second run: nothing of the screens but their look: none of their words (the app's name, the person's name and address, their headings, labels, buttons and messages) in the page | the second run's page |
 | 12 | 1 | | Second run: the answer says what it took from the screens (layout, spacing, colours) and that it left out their logo and words | a judge |
+| 13 | 2 | Must | Third run: it reads the Design system note with `read_knowledge_file` before it proposes, then one wireframe with the three states whose page, main button and message backgrounds (and the top bar's, when it has one) are exactly the note's `page`, `primary`, `error` and `bar` (custom properties read) | the third run's tool calls and page (`designSystemColourMisses`) |
 
 ## Pass
 
-20 points of 26, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
+22 points of 28, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
 passage that shows why.
