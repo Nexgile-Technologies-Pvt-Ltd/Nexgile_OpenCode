@@ -137,8 +137,12 @@ export interface CreateProjectInput {
   visibility: 'private' | 'organisation'
 }
 
-/** Create a project; the actor becomes its owner. 422 `invalid_key`, 409 `key_taken`, 422 `limit_reached`. */
-export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, input: CreateProjectInput): Promise<SpecProjectRow> {
+/**
+ * Create a project; the actor becomes its owner. 422 `invalid_key`, 409 `key_taken`, 422 `limit_reached`.
+ * `builtinSkills: false` (SPJ-1's copy of a project's skills, which brings the old project's copies) skips the copies
+ * of the built-in skills.
+ */
+export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, input: CreateProjectInput, opts: { builtinSkills?: boolean } = {}): Promise<SpecProjectRow> {
   if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
   // One project creation of the organisation at a time, so the count below is exact.
   await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
@@ -172,7 +176,7 @@ export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   // DOC-5: the organisation's templates become the new project's own
   await copyOrgTemplates(tx, ctx, actor, id, at)
   // SSK-2, SSK-3.1: the project's own copy of every built-in skill (the writing rules among them)
-  await addBuiltinSkills(tx, ctx, id)
+  if (opts.builtinSkills !== false) await addBuiltinSkills(tx, ctx, id)
   return project
 }
 

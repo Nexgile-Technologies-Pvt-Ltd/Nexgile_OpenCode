@@ -384,7 +384,7 @@ interface RouteCase {
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
    * `org.manage` (the organisation's Owners and Admins: SAG-02's organisation files).
    */
-  action: SpecsAction | 'org.read' | 'project.create' | 'org.manage'
+  action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
   fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean }
@@ -404,6 +404,22 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projects.delete': { action: 'project.delete', ok: 202, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}`) },
   // SPJ-2: restore an archived project (the same right as archiving it); the archived projects each caller may restore
   'specs.projects.restore': { action: 'project.delete', ok: 200, fresh: { archived: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/restore`) },
+  // SPJ-1: copy a project (its parts, exclusions and the rest of its cases: src/specs/__tests__/project-copy.integration.ts)
+  'specs.projects.copy': {
+    action: 'project.copy',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/copy`, { name: 'Copy', key: nextKey(), visibility: 'private', parts: ['product', 'labels'] }),
+  },
+  'specs.projects.copyRecord': {
+    action: 'project.view',
+    ok: 200,
+    call: async (s, who) => {
+      // the shared scene stands for a project made as a copy (of itself)
+      await w.t.admin`insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, done, status) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${s.projectId}, '{labels}', '{labels}', 'done') on conflict do nothing`
+      return api(who, 'GET', `${org()}/spec-projects/${s.projectId}/copy`)
+    },
+  },
   'specs.projects.listArchived': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/archived-spec-projects?limit=100`) },
   'specs.members.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/members`) },
   'specs.members.put': {
@@ -961,6 +977,8 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
   if (route.action === 'org.read') return route.ok
   if (route.action === 'project.create') return FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
   if (route.action === 'org.manage') return FIXTURE_ROLES[caller].orgRole === 'owner' || FIXTURE_ROLES[caller].orgRole === 'admin' ? route.ok : 403
+  // SPJ-1: any role on the project, and an organisation role that may create projects
+  if (route.action === 'project.copy') return !FIXTURE_EFFECTIVE_ROLES[caller] ? 404 : FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
   const role = FIXTURE_EFFECTIVE_ROLES[caller]
   if (!role) return 404
   return specsActionsOf(role, FIXTURE_ROLES[caller].orgRole).includes(route.action) ? route.ok : 403

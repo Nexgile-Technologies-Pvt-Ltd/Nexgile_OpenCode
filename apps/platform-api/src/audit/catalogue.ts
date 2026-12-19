@@ -39,6 +39,7 @@ import {
   AUTOMATION_SKIP_REASONS,
   AUTOMATION_TRIGGER_TYPES,
   RecommendedEntryId,
+  PROJECT_COPY_PARTS,
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
   COMBINED_DOWNLOAD_MODULES,
@@ -1059,6 +1060,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ visibility: SpecVisibility }),
     description: 'A spec project was created; its creator is its first owner, and it starts with the three writing-rules skills (SSK-2).',
     sample: { visibility: 'private' },
+  },
+  'specs.project.copied': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      source_project_id: Uuid,
+      parts: z.array(z.enum(PROJECT_COPY_PARTS)).max(PROJECT_COPY_PARTS.length),
+      status: z.enum(['done', 'failed']),
+    }),
+    description:
+      'A spec project was made as a copy of another one (SPJ-1): the project it was copied from, the parts copied (documents, skills, templates, labels, phases, settings, automations) and whether every part asked for was copied. Never a name or a text.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', source_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', parts: ['product', 'skills', 'labels'], status: 'done' },
   },
   'specs.project.updated': {
     targetType: 'spec_project',

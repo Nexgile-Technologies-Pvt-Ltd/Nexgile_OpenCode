@@ -335,6 +335,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projectDocs.starterSet` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.starterSet` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.update` (PATCH /api/v1/orgs/:orgId/documents/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.projects.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | SPJ-1 |
+| `specs.projects.copyRecord` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.create` (POST /api/v1/orgs/:orgId/spec-projects) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -356,12 +358,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.shares.mineGet` (GET /api/v1/orgs/:orgId/shared-documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.put` (PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
-| `specs.skills.addBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.skills.builtinList` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.skills.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.skills.keepBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/keep) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.skills.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.skills.updateBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skills.addBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
+| `specs.skills.builtinList` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
+| `specs.skills.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-1 |
+| `specs.skills.keepBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/keep) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
+| `specs.skills.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-1 |
+| `specs.skills.updateBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

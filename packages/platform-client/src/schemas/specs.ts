@@ -145,6 +145,53 @@ export const CreateSpecProjectBody = z.strictObject({
   visibility: SpecProjectVisibilitySchema,
 })
 
+/**
+ * SPJ-1: the parts **Copy project** can copy, in the order it copies them: the product, steering and design documents
+ * (the design categories with them), the feature documents (DOC-1; the specs that change them stay behind), the skills, the project's templates, the work item labels, the phases (their
+ * dates moved to start today), the settings (pull request and drift check settings, the work item statuses), and
+ * the automations (turned off, run as the person copying). Specs, work items, feedback, members, repositories,
+ * comments and versions are never copied.
+ */
+export const PROJECT_COPY_PARTS = ['product', 'steering', 'design', 'features', 'skills', 'templates', 'labels', 'phases', 'settings', 'automations'] as const
+export const ProjectCopyPartSchema = z.enum(PROJECT_COPY_PARTS)
+export type ProjectCopyPart = z.infer<typeof ProjectCopyPartSchema>
+
+/** SPJ-1: a new project made from this one, with the parts to copy (each at most once). */
+export const CopySpecProjectBody = z.strictObject({
+  name: nameText(120),
+  /** As for a new project: 422 `invalid_key`, 409 `key_taken`. */
+  key: z.string().max(32),
+  description: descriptionText(2000).nullable().optional(),
+  visibility: SpecProjectVisibilitySchema,
+  parts: z
+    .array(ProjectCopyPartSchema)
+    .min(1)
+    .max(PROJECT_COPY_PARTS.length)
+    .refine((parts) => new Set(parts).size === parts.length, { message: 'names each part once' }),
+})
+export type CopySpecProjectRequest = z.input<typeof CopySpecProjectBody>
+
+/** What a part copied, and what it left out (an automation whose trigger or action names something of the old project). */
+export const ProjectCopyCount = z.strictObject({ part: ProjectCopyPartSchema, copied: z.number().int().min(0), skipped: z.number().int().min(0) })
+
+/** SPJ-1: the record of a copy, written as it goes (`done` grows part by part; a failed part stops it). */
+export const ProjectCopy = z.strictObject({
+  id: Id,
+  sourceProjectId: Id,
+  projectId: Id,
+  parts: z.array(ProjectCopyPartSchema),
+  done: z.array(ProjectCopyPartSchema),
+  status: z.enum(['running', 'done', 'failed']),
+  failedPart: ProjectCopyPartSchema.nullable(),
+  /** The error code that stopped the copy, when it failed. */
+  error: z.string().max(64).nullable(),
+  counts: z.array(ProjectCopyCount),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type ProjectCopy = z.infer<typeof ProjectCopy>
+
 export const UpdateSpecProjectBody = z.strictObject({
   name: nameText(120).optional(),
   /** null clears it. */
@@ -415,6 +462,28 @@ export const SPECS_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/restore',
     params: ProjectParams,
     response: SpecProjectDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  // SPJ-1: copy a project; the new project's copy record
+  'specs.projects.copy': defineRoute({
+    id: 'specs.projects.copy',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/copy',
+    params: ProjectParams,
+    body: CopySpecProjectBody,
+    response: z.strictObject({ project: SpecProjectDetail, copy: ProjectCopy }),
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.copyRecord': defineRoute({
+    id: 'specs.projects.copyRecord',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/copy',
+    params: ProjectParams,
+    response: ProjectCopy,
     auth: 'session',
     scope: 'org',
   }),

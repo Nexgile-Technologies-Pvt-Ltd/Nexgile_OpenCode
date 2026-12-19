@@ -77,6 +77,22 @@ Archiving and restoring a project (`specs.project.delete`) is a project owner's 
 owner's and admin's (SPJ-2); the restore route names its project through the `spec_project_any` resolver, which finds
 archived projects too.
 
+**Copy project (SPJ-1, `src/specs/project-copy.ts`).** `POST …/spec-projects/:projectId/copy` makes a new project
+from one the person can view (`specs.project.view`), when their organisation role may create projects
+(`specs.project.create`, checked in the handler through `mayCreateProjects`: 403 `forbidden` for an organisation
+Viewer). The body is New project's (`name`, `key`, `description`, `visibility`) and `parts`, one to ten of
+`PROJECT_COPY_PARTS`: `product`, `steering`, `design`, `features` (DOC-1's feature documents, without the specs that
+change them), `skills`, `templates`, `labels`, `phases`, `settings`, `automations`. The new project is made as `specs.projects.create` makes one (its creator is its only member and
+owner; 409 `key_taken`, 422 `invalid_key`, 422 `limit_reached` at the project limit), with its row in
+`spec_project_copies`, in one transaction; then each part runs in a transaction of its own, in that order, and the
+row's `done` and `counts` grow with it. A part that fails stops the copy (`status: failed`, `failed_part`, the error
+code), and the answer is still 201 with the new project and the record. Automations are created turned off, run as
+the person copying, each in its own transaction through `createAutomation`; one that names something of the old
+project, or that the person may not set, is skipped and counted. Specs, work items, feedback, members, repository
+connections, comments, versions and knowledge files are never copied. One `specs.project.copied` event and audit
+entry (ids, part names and the status only). `GET …/:projectId/copy` reads the record of a project made as a copy
+(404 for any other). 10 copies an hour per person; `Idempotency-Key` supported.
+
 **Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs.ts`, all under
 `/api/v1/orgs/:orgId`):
 
@@ -86,6 +102,7 @@ archived projects too.
 | `GET /spec-projects/by-key/:key` | `specs.projects.getByKey` | `specs.project.view` |
 | `GET`, `PATCH`, `DELETE /spec-projects/:projectId` | `specs.projects.get`, `.update`, `.delete` (archive, 202) | `specs.project.view`, `specs.project.manage`, `specs.project.delete` |
 | `POST /spec-projects/:projectId/restore` | `specs.projects.restore` (SPJ-2: an archived project, until its `purgeAfter`; 404 after it, 409 `conflict` `not_archived` for a live one, 422 `limit_reached` at the project limit) | `specs.project.delete` |
+| `POST /spec-projects/:projectId/copy`, `GET …/copy` | `specs.projects.copy` (SPJ-1: 201 `{ project, copy }`; 10 an hour per person), `specs.projects.copyRecord` (the new project's record; 404 for a project that is not a copy) | `specs.project.view` on the source and the organisation's `specs.project.create`; `specs.project.view` |
 | `GET /archived-spec-projects` | `specs.projects.listArchived` (SPJ-2: the archived projects the person may restore, newest archived first, with `archivedAt`, `purgeAfter` and `specsCount`) | `org.read` (lists only what the person may restore) |
 | `GET …/:projectId/members`, `PUT` and `DELETE …/members/:userId` | `specs.members.list`, `.put`, `.remove` | `specs.project.view`, `specs.members.manage` |
 | `GET` and `POST …/:projectId/repositories`, `DELETE …/repositories/:repositoryId` | `specs.repositories.list`, `.connect`, `.disconnect` | `specs.project.view`, `specs.repositories.manage` |

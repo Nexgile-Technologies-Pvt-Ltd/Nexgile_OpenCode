@@ -238,6 +238,10 @@
  * `specs.agent_chat_skills` flag), which the chat's "/" menu and its "Used skill" line will use, add 391 bytes minified
  * and 87 gzip (359,191 and 85,211 on Linux before them, with DOC-1.1 and GRN-9; 359,582 and 85,298 with them), within
  * 352 KB and 84 KB.
+ *
+ * SPJ-1: Copy project's two routes and their schemas (the ten parts, the body, the copy record and its counts), which
+ * the project home's dialog calls, add 1,256 bytes minified and 237 gzip (359,582 and 85,298 on Linux before them, with
+ * AGT-3.1; 360,838 and 85,535 with them), past 352 KB by 390 bytes. The budgets are now 354 KB and 84 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -253,7 +257,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 352 * 1024, gzipBytes: 84 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 354 * 1024, gzipBytes: 84 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

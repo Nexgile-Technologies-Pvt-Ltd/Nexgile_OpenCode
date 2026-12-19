@@ -36,6 +36,36 @@ create one or to add you to one.
 You can change the name, key, description and visibility later under **Settings**, **General** (owners and admins).
 The key can't change once the project has work items, because their keys use it.
 
+### Start from another project (Copy project)
+
+When your team runs many similar projects, start the next one from a good one. Open the project, select **Copy
+project** on its **Specs** tab, and give the copy a name and key (the dialog suggests the project's name with "(copy)"
+and its key with a number, `NC2` for `NC`). You need to be an organisation owner, admin or editor, and able to see the
+project; your role in the project doesn't matter.
+
+Then tick what to copy; everything is ticked at first:
+
+| Part | What the copy gets |
+| --- | --- |
+| Product documents | The product documents as they are now, without their history |
+| Steering documents | The steering documents the agent follows, with their settings |
+| Design documents | The design documents and their categories |
+| Feature documents | What each feature of the product does today, without the specs that change it |
+| Skills | The agent's skills, with any changes your team made to the writing rules |
+| Templates | The templates new documents start from |
+| Labels | The work item labels and their colours |
+| Phases | The phases, with their dates moved so the first one starts today and the gaps between them kept |
+| Settings | The pull request and drift check settings, and the work item statuses |
+| Automations | Each automation, **turned off**; once you turn one on it runs as you. One that names something of the old project, such as one of its specs, or that your role can't set up, is left out, and the dialog says how many were |
+
+Never copied: specs, work items, feedback, members, repository connections, comments and document history (each copied
+document starts with one version, "Copied from NC"), and knowledge files. You are the copy's only member, as its owner;
+add people as for any project. The copy isn't kept in step with the project it came from.
+
+Select **Copy project**. The new project opens when everything was copied. If a part can't be copied (for example
+because the copy would pass a limit), the copy stops there: the dialog says which part and why, the parts before it are
+in the new project, and **Open** takes you to it. You can copy 10 projects an hour.
+
 ## Set up the agent
 
 The agent (**Draft with agent**, **Refine with agent**, **Ask agent** and **Ask the agent**) works on the

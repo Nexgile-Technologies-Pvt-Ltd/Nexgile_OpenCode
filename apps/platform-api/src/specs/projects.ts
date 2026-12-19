@@ -7,6 +7,10 @@
  * `spec_project_key`) resolver gives from the caller's effective role. Archiving and restoring is `specs.project.delete`:
  * a project owner, or an organisation owner or admin; restore names the project through the `spec_project_any`
  * resolver, which finds archived projects too (a live one answers 409 `not_archived`).
+ *
+ * SPJ-1: **Copy project** (`project-copy.ts`) needs both: the source project's `specs.project.view` (any role on it)
+ * and the organisation's `specs.project.create`; the copy record of a project is read with `specs.project.view` on
+ * it.
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -16,6 +20,10 @@ import { ApiError } from '../http/errors.ts'
 import { actorOf, anyProjectResource, OWN_AUDIT, projectDetailJson, projectJson, projectKeyResource, projectResource, READS, specsContext, traceProject, WRITES } from './http.ts'
 import { getProjectByKey, listArchivedProjects, listViewableProjects } from './reads.ts'
 import { archiveProject, createProject, getProject, purgeDateOf, restoreProject, SPECS_RETENTION_DAYS, updateProject } from './store.ts'
+import { automationsEnvOf } from '../automations/routes.ts'
+import { mayCreateProjects } from './authz.ts'
+import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { copyJson, copyOfProject, copyProject, copyRecord } from './project-copy.ts'
 
 type R = typeof SPECS_ROUTES
 type ProjectRoutes =
@@ -27,6 +35,11 @@ type ProjectRoutes =
   | 'specs.projects.delete'
   | 'specs.projects.restore'
   | 'specs.projects.listArchived'
+  | 'specs.projects.copy'
+  | 'specs.projects.copyRecord'
+
+/** SPJ-1: a copy writes a whole project, so a person makes at most 10 an hour (on top of the write limit). */
+const COPIES: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
 
 export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes> {
   return {
@@ -52,6 +65,42 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
         const project = await createProject(tx, specsContext(deps, ctx), actor, body)
         traceProject(ctx, project.id)
         return projectDetailJson(tx, actor.userId, project)
+      },
+    },
+
+    'specs.projects.copy': {
+      // the copy runs in transactions of its own: the new project, then one for each part
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: COPIES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        if (!ctx.org || !mayCreateProjects(ctx.org.role)) throw new ApiError('forbidden', 'Only people who may create projects can copy one.')
+        const actor = actorOf(ctx)
+        const automations = { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null }), log: ctx.log }
+        const made = await copyProject({ db: deps.db, specs: specsContext(deps, ctx), automations, log: ctx.log }, actor, params.orgId, params.projectId, body)
+        traceProject(ctx, made.projectId)
+        const copy = await copyRecord(deps.db, params.orgId, actor.userId, made.copyId)
+        const project = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const row = await getProject(tx, made.projectId)
+            if (!row) throw new ApiError('not_found')
+            return projectDetailJson(tx, actor.userId, row)
+          },
+          { userId: actor.userId, name: 'specs.project_copy.answer' },
+        )
+        return { project, copy: copyJson(copy) }
+      },
+    },
+
+    'specs.projects.copyRecord': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const row = await copyOfProject(orgScope(ctx).tx, params.projectId)
+        if (!row) throw new ApiError('not_found', 'This project was not made as a copy of another one.')
+        return copyJson(row)
       },
     },
 

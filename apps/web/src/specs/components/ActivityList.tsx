@@ -28,6 +28,8 @@ export interface ActivityWords {
 const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project.created': 'specs.project.activity.projectCreated',
   'specs.project.updated': 'specs.project.activity.projectUpdated',
+  // SPJ-1: the project was made as a copy of another (which the entry does not name: the reader may not see it)
+  'specs.project.copied': 'specs.project.activity.projectCopied',
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',

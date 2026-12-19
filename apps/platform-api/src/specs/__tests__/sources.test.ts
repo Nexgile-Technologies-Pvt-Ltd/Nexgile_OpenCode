@@ -167,6 +167,8 @@ describe('the specs module sources', () => {
         'specs.projects.getByKey specs.project.view spec_project_key',
         'specs.projects.list org.read -',
         'specs.projects.listArchived org.read -',
+        'specs.projects.copy specs.project.view spec_project',
+        'specs.projects.copyRecord specs.project.view spec_project',
         'specs.projects.restore specs.project.delete spec_project_any',
         'specs.projects.settings specs.project.view spec_project',
         'specs.projects.update specs.project.manage spec_project',

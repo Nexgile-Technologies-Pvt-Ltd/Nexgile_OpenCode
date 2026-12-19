@@ -6,15 +6,16 @@
  *
  * The spec list shows its first page at once and sets `data-ready` once every page is in (500 specs at most).
  * Task progress is not shown: SPC-01's list carries no task counts (SPC-03's editor reads `tasks.md`). SPC-13's
- * Export to repository, Import from repository and Download project are above the list (`ProjectRepoActions`); EDT-6's
- * **Download as one file** (the requirements, or every document, of the specs the filter shows) is under the filters.
+ * Export to repository, Import from repository and Download project are above the list (`ProjectRepoActions`), with
+ * SPJ-1's **Copy project** for a person whose organisation role may create projects; EDT-6's **Download as one file**
+ * (the requirements, or every document, of the specs the filter shows) is under the filters.
  * A key that does not resolve (another organisation's included) is WEB-01's not-found page.
  */
 import { useMemo, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecActivityEntry, SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { PrimaryButton } from '../../pages/page-parts'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { nameProps } from '../../shell/display'
@@ -24,6 +25,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
+import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { NewSpecDialog } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -31,7 +33,7 @@ import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } 
 import type { ListSnapshot } from '../list-store'
 import { specPath, specsHomePath } from '../paths'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
-import { projectAllows } from '../permissions'
+import { canCreateProject, projectAllows } from '../permissions'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { specsProblem } from '../specs-errors'
@@ -174,6 +176,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewS
 }
 
 function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
   const { session } = useSession()
   const { snapshot, store } = useProjectSpecs(org.orgId, project.id, client)
   const [activity, activityList] = usePagedList<SpecActivityEntry>(`activity:${org.orgId}:${project.id}`, cursor =>
@@ -183,7 +186,10 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
   const [creating, setCreating] = useState(false)
+  const [copying, setCopying] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create')
+  // SPJ-1: the server also checks that the person can view this project, which they do here
+  const mayCopy = canCreateProject(org.role)
 
   const refreshAll = () => {
     void store.refresh()
@@ -202,7 +208,10 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs">
-      <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
+      <div className="flex flex-wrap items-center gap-2">
+        <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
+        {mayCopy && <SecondaryButton onClick={() => setCopying(true)} data-copy-project-open="">{t('specs.project.copy.open')}</SecondaryButton>}
+      </div>
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}
@@ -220,6 +229,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />
+      {copying && <CopyProjectDialog org={org} project={project} client={client} onClose={() => setCopying(false)} />}
       {creating && (
         <NewSpecDialog
           orgId={org.orgId}

@@ -1,0 +1,352 @@
+/**
+ * SPJ-1 on PostgreSQL: **Copy project**. A project with 12 documents (product, steering and design, a category and an
+ * export path of its own among them), 2 feature documents, 5 skills of the team beside its writing rules (one edited),
+ * 2 automations, 8 labels, 3 phases with dates, its own statuses, settings and templates, and what is never copied (a
+ * spec with a work item and a feature it changes, a member, a named version, a comment thread): the copy holds exactly the parts asked for, automations off and
+ * run as the person copying, phases moved to start today, and nothing else; the parts not chosen stay out; rights
+ * (organisation viewers, people outside the project and another organisation, signed out); an automation that names
+ * the old project is left out; a part that fails stops the copy and the record says so. Run by
+ * `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { ProjectCopy, PROJECT_COPY_PARTS } from '@nexgile/platform-client'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { automationsEnvOf } from '../../automations/routes.ts'
+import { createCategory } from '../design-docs/categories.ts'
+import { createProjectDoc } from '../project-docs.ts'
+import { copyProject } from '../project-copy.ts'
+import { DEFAULT_SPECS_LIMITS, type SpecsContext } from '../store.ts'
+
+setDefaultTimeout(60_000)
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let A = ''
+let sctx: SpecsContext
+const P = {} as Record<'owner' | 'editor' | 'viewer' | 'orgViewer' | 'stranger' | 'outsider', Person>
+const org = (orgId = A) => `/api/v1/orgs/${orgId}`
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'cpy')
+  A = c.orgA.id
+  P.owner = c.members.A.owner
+  P.outsider = c.members.B.owner
+  const stamp = Date.now().toString(36)
+  // organisation editors (who may create projects), one of them outside the project; an organisation viewer
+  for (const who of ['editor', 'viewer', 'stranger'] as const) {
+    P[who] = await w.signIn(`cpy-${who}-${stamp}@a.test`)
+    await addMember(w, A, P[who], 'editor')
+  }
+  P.orgViewer = await w.signIn(`cpy-orgviewer-${stamp}@a.test`)
+  await addMember(w, A, P.orgViewer, 'viewer')
+  sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+}, 120_000)
+
+afterAll(async () => {
+  await w?.close()
+}, 60_000)
+
+beforeEach(() => {
+  // the copy route's own limit (10 an hour a person) unused at the start of every test
+  w.clock.now += 3_601_000
+})
+
+let keys = 0
+const nextKey = () => `CP${(++keys).toString(36).toUpperCase().padStart(3, '0')}`
+const call = (who: Person | null, method: string, path: string, body?: unknown) => w.call(who, method, path, body)
+const one = async <T = Record<string, unknown>>(q: Promise<unknown>): Promise<T> => ((await q) as T[])[0] as T
+const count = async (table: string, projectId: string): Promise<number> =>
+  (await one<{ n: number }>(w.t.admin.unsafe(`select count(*)::int as n from ${table} where project_id = $1`, [projectId]))).n
+
+const DESIGN_TEXT = '# Payments\n\nCOPY-MARKER design text, with a link to [the API rules](../steering/api-rules.md).\n'
+
+interface Source {
+  projectId: string
+  key: string
+  specId: string
+  productIds: string[]
+}
+
+/** The project of the acceptance criterion, owned by A's owner, with an editor and a viewer (both organisation editors) and the view-only member. */
+async function aSource(): Promise<Source> {
+  const key = nextKey()
+  const made = await call(P.owner, 'POST', `${org()}/spec-projects`, { name: 'Template project', key, description: 'Our best project', visibility: 'private' })
+  expect(made.status).toBe(201)
+  const projectId = made.body.id as string
+  for (const [who, role] of [['editor', 'editor'], ['viewer', 'viewer'], ['orgViewer', 'viewer']] as const) {
+    expect((await call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/members/${P[who].userId}`, { role })).status).toBe(200)
+  }
+  // 12 documents: 4 product, 4 steering, 4 design (one of a category, one with an export path of its own), 2 features
+  // and 5 skills of the team, made through the store (the route's 30 documents an hour a person would stop the tests)
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  const productIds = await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const ids: string[] = []
+      for (const name of ['product', 'personas', 'glossary', 'roadmap']) ids.push((await createProjectDoc(tx, sctx, owner, projectId, { kind: 'product', name, title: `Product ${name}` })).id)
+      for (const name of ['tech', 'structure', 'api-rules', 'testing']) await createProjectDoc(tx, sctx, owner, projectId, { kind: 'steering', name, title: `Steering ${name}` })
+      const category = await createCategory(tx, sctx, owner, projectId, { name: 'Integrations', startingText: '## Systems' })
+      await createProjectDoc(tx, sctx, owner, projectId, { kind: 'system_design', name: 'overview', title: 'Design overview', scope: 'overview' })
+      await createProjectDoc(tx, sctx, owner, projectId, { kind: 'system_design', name: 'payments', title: 'Design payments', scope: 'service', exportPath: '.nexgile/steering/design/payments-service.md' })
+      await createProjectDoc(tx, sctx, owner, projectId, { kind: 'system_design', name: 'ledger', title: 'Design ledger', scope: 'module' })
+      await createProjectDoc(tx, sctx, owner, projectId, { kind: 'system_design', name: 'stripe', title: 'Design stripe', scope: 'category', categoryId: category.id })
+      // DOC-1: two feature documents
+      for (const name of ['checkout', 'refunds']) await createProjectDoc(tx, sctx, owner, projectId, { kind: 'feature', name, title: `Feature ${name}` })
+      for (const name of ['write-api-errors', 'triage', 'review-checklist', 'house-style', 'release-notes']) {
+        await createProjectDoc(tx, sctx, owner, projectId, { kind: 'skill', name, title: name, category: 'general', description: `Use when ${name}.` })
+      }
+      return ids
+    },
+    { userId: P.owner.userId },
+  )
+  const payments = await one<{ id: string }>(w.t.admin`select id from spec_documents where project_id = ${projectId} and name = 'payments'`)
+  await w.t.admin`update spec_documents set markdown = ${DESIGN_TEXT}, markdown_sha256 = encode(sha256(convert_to(${DESIGN_TEXT}, 'UTF8')), 'hex'), size_bytes = octet_length(${DESIGN_TEXT}) where id = ${payments.id}`
+  // the design writing rules get a house rule
+  await w.t.admin`update spec_documents set markdown = markdown || ${'\nEvery design names its owner.\n'} where project_id = ${projectId} and skill_source = 'writing-rules/design'`
+  // 2 automations, on
+  for (const name of ['Morning refine', 'Weekly digest']) {
+    const res = await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/automations`, { name, trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: { type: 'agent_job', kind: 'refine', instruction: 'Tighten the criteria' } })
+    expect([name, res.status, res.body?.error?.code]).toEqual([name, 201, undefined])
+  }
+  // 8 labels, 3 phases (dated in 2025), statuses, settings, a template of its own
+  for (let i = 1; i <= 8; i++) await w.t.admin`insert into work_item_labels (id, org_id, project_id, name, colour) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${`label-${i}`}, ${`#00000${i}`})`
+  const phases: Array<[string, number, string | null, string | null]> = [
+    ['Alpha', 0, '2025-03-01', '2025-03-31'],
+    ['Beta', 1, '2025-04-01', '2025-05-15'],
+    ['Later', 2, null, null],
+  ]
+  for (const [name, position, start, target] of phases) {
+    await w.t.admin`insert into spec_project_phases (id, org_id, project_id, name, position, start_date, target_date) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${name}, ${position}, ${start}::date, ${target}::date)`
+  }
+  for (const [category, name, position, isDefault] of [['backlog', 'Ideas', 0, true], ['in_progress', 'Building', 1, false], ['done', 'Shipped', 2, false]] as const) {
+    await w.t.admin`insert into spec_work_item_statuses (id, org_id, project_id, category, name, position, is_default) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${category}, ${name}, ${position}, ${isDefault})`
+  }
+  await w.t.admin`update spec_projects set settings = '{"prSync": {"moveItems": false, "doneOnMerge": true, "commentOnPr": true}}', drift_checks = 'off', drift_comment = true where id = ${projectId}`
+  expect((await call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/templates/spec-requirements`, { markdown: '# Our requirements\n\nOUR-TEMPLATE\n' })).status).toBe(200)
+  // never copied: a spec and its work item, a named version, a comment thread (and the members above)
+  const spec = await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name: 'Login flow', type: 'feature' })
+  expect(spec.status).toBe(201)
+  expect((await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/work-items`, { title: 'Reset a password', specId: spec.body.id })).status).toBe(201)
+  // the spec changes a feature (DOC-1's link, which goes with the spec)
+  const checkout = await one<{ id: string }>(w.t.admin`select id from spec_documents where project_id = ${projectId} and kind = 'feature' and name = 'checkout'`)
+  expect((await call(P.owner, 'PUT', `${org()}/specs/${spec.body.id}/features`, { documentIds: [checkout.id] })).status).toBe(200)
+  expect((await call(P.owner, 'POST', `${org()}/documents/${productIds[0]}/versions`, { name: 'Before review' })).status).toBe(201)
+  expect((await call(P.owner, 'POST', `${org()}/documents/${productIds[0]}/comment-threads`, { anchor: { type: 'document' }, body: 'Who signs this off?' })).status).toBe(201)
+  return { projectId, key, specId: spec.body.id, productIds }
+}
+
+const copy = (source: Source, who: Person | null, parts: readonly string[] = PROJECT_COPY_PARTS, over: Record<string, unknown> = {}) =>
+  call(who, 'POST', `${org()}/spec-projects/${source.projectId}/copy`, { name: 'From the template', key: nextKey(), description: 'A copy', visibility: 'organisation', parts, ...over })
+
+interface DocRow {
+  kind: string
+  name: string
+  title: string
+  markdown: string
+  designScope: string | null
+  category: string | null
+  exportPath: string | null
+  skillSource: string | null
+  skillSourceVersion: number | null
+}
+const docsOf = async (projectId: string): Promise<DocRow[]> =>
+  (await w.t.admin`
+    select d.kind, d.name, d.title, d.markdown, d.design_scope as "designScope", c.name as category, d.export_path as "exportPath", d.skill_source as "skillSource", d.skill_source_version as "skillSourceVersion"
+    from spec_documents d left join spec_design_categories c on c.id = d.design_category_id
+    where d.project_id = ${projectId} and d.spec_id is null and d.deleted_at is null order by d.kind, d.name`) as DocRow[]
+
+describe('Copy project', () => {
+  test('the acceptance case: 12 documents, 5 skills, 2 automations, 8 labels and 3 phases give exactly those, automations off; nothing else comes along', async () => {
+    const source = await aSource()
+    const before = await docsOf(source.projectId)
+    const res = await copy(source, P.editor)
+    expect([res.status, res.body?.error?.code]).toEqual([201, undefined])
+    const { project, copy: record } = res.body as { project: { id: string; key: string; name: string; description: string; visibility: string; myRole: string }; copy: ProjectCopy }
+    expect(ProjectCopy.parse(record)).toMatchObject({ sourceProjectId: source.projectId, projectId: project.id, status: 'done', parts: [...PROJECT_COPY_PARTS], done: [...PROJECT_COPY_PARTS], failedPart: null, error: null, createdBy: P.editor.userId })
+    expect(record.counts).toEqual([
+      { part: 'product', copied: 4, skipped: 0 },
+      { part: 'steering', copied: 4, skipped: 0 },
+      { part: 'design', copied: 4, skipped: 0 },
+      { part: 'features', copied: 2, skipped: 0 },
+      { part: 'skills', copied: 8, skipped: 0 },
+      { part: 'templates', copied: 1, skipped: 0 },
+      { part: 'labels', copied: 8, skipped: 0 },
+      { part: 'phases', copied: 3, skipped: 0 },
+      { part: 'settings', copied: 4, skipped: 0 },
+      { part: 'automations', copied: 2, skipped: 0 },
+    ])
+    expect(project).toMatchObject({ name: 'From the template', description: 'A copy', visibility: 'organisation', myRole: 'owner' })
+
+    // the documents and skills: the same kinds, names, titles and texts; the design category and export path; the edited writing rules
+    const copied = await docsOf(project.id)
+    expect(copied).toEqual(before)
+    expect(copied.filter((d) => ['product', 'steering', 'system_design'].includes(d.kind))).toHaveLength(12)
+    expect(copied.filter((d) => d.kind === 'skill')).toHaveLength(8)
+    expect(copied.filter((d) => d.kind === 'feature').map((d) => d.title)).toEqual(['Feature checkout', 'Feature refunds'])
+    expect(copied.find((d) => d.name === 'payments')).toMatchObject({ markdown: DESIGN_TEXT, exportPath: '.nexgile/steering/design/payments-service.md', designScope: 'service' })
+    expect(copied.find((d) => d.name === 'stripe')).toMatchObject({ designScope: 'category', category: 'Integrations' })
+    expect(copied.find((d) => d.skillSource === 'writing-rules/design')!.markdown).toContain('Every design names its owner.')
+    // the writing rules still refuse a delete in the copy
+    const rules = await one<{ id: string }>(w.t.admin`select id from spec_documents where project_id = ${project.id} and skill_source = 'writing-rules/design'`)
+    expect((await call(P.editor, 'DELETE', `${org()}/spec-projects/${project.id}/skills/${rules.id}`)).body.error.code).toBe('skill_protected')
+    // one version each, "Copied from <KEY>" by the person; the named version and the comment stay behind
+    const versions = (await w.t.admin`
+      select v.kind, v.name, v.created_by as "createdBy", count(*)::int as n from spec_document_versions v
+      where v.project_id = ${project.id} group by v.kind, v.name, v.created_by`) as Array<{ kind: string; name: string; createdBy: string; n: number }>
+    expect(versions).toEqual([{ kind: 'import', name: `Copied from ${source.key}`, createdBy: P.editor.userId, n: 22 }])
+    // links and search work in the new project
+    expect(await count('spec_document_links', project.id)).toBeGreaterThan(0)
+    expect(await count('spec_search_chunks', project.id)).toBeGreaterThan(0)
+
+    // automations: off, run as the person copying, the same trigger and action
+    const autos = (await w.t.admin`select name, enabled, run_as_user_id as "runAs", pending_run_as_user_id as pending, trigger, action, next_run_at as "next" from automations where project_id = ${project.id} order by name`) as Array<Record<string, unknown>>
+    expect(autos).toEqual([
+      { name: 'Morning refine', enabled: false, runAs: P.editor.userId, pending: null, trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: expect.objectContaining({ type: 'agent_job', kind: 'refine' }), next: null },
+      { name: 'Weekly digest', enabled: false, runAs: P.editor.userId, pending: null, trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: expect.objectContaining({ type: 'agent_job', kind: 'refine' }), next: null },
+    ])
+    // labels, phases moved so the first starts today (gaps kept), statuses, settings, templates
+    expect(((await w.t.admin`select name, colour from work_item_labels where project_id = ${project.id} order by name`) as Array<{ name: string }>).map((l) => l.name)).toEqual(['label-1', 'label-2', 'label-3', 'label-4', 'label-5', 'label-6', 'label-7', 'label-8'])
+    const today = new Date(w.clock.now).toISOString().slice(0, 10)
+    const day = (offset: number) => new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10)
+    expect((await w.t.admin`select name, position, start_date::text as start, target_date::text as target from spec_project_phases where project_id = ${project.id} order by position`) as unknown[]).toEqual([
+      { name: 'Alpha', position: 0, start: today, target: day(30) },
+      { name: 'Beta', position: 1, start: day(31), target: day(75) },
+      { name: 'Later', position: 2, start: null, target: null },
+    ])
+    expect((await w.t.admin`select category, name, position, is_default as "isDefault" from spec_work_item_statuses where project_id = ${project.id} order by position`) as unknown[]).toEqual([
+      { category: 'backlog', name: 'Ideas', position: 0, isDefault: true },
+      { category: 'in_progress', name: 'Building', position: 1, isDefault: false },
+      { category: 'done', name: 'Shipped', position: 2, isDefault: false },
+    ])
+    expect(await one<Record<string, unknown>>(w.t.admin`select settings, drift_checks as "driftChecks", drift_comment as "driftComment" from spec_projects where id = ${project.id}`)).toEqual({
+      settings: { prSync: { moveItems: false, doneOnMerge: true, commentOnPr: true } },
+      driftChecks: 'off',
+      driftComment: true,
+    })
+    const templates = (await w.t.admin`select template_type as type, markdown from spec_templates where project_id = ${project.id}`) as Array<{ type: string; markdown: string }>
+    expect(templates).toEqual((await w.t.admin`select template_type as type, markdown from spec_templates where project_id = ${source.projectId}`) as unknown as typeof templates)
+    expect(templates.find((t) => t.type === 'spec-requirements')!.markdown).toContain('OUR-TEMPLATE')
+
+    // never copied: specs, work items, comments, members (only the person), repositories, feedback
+    for (const table of ['specs', 'work_items', 'spec_comment_threads', 'spec_project_repositories', 'feedback_items', 'spec_suggestions', 'spec_attachments', 'knowledge_files', 'spec_feature_links']) {
+      expect({ table, n: await count(table, project.id) }).toEqual({ table, n: 0 })
+    }
+    expect((await w.t.admin`select user_id as "userId", role from spec_project_members where project_id = ${project.id}`) as unknown[]).toEqual([{ userId: P.editor.userId, role: 'owner' }])
+    // the copy's events: its creation and the copy, by the person; the old project is unchanged
+    const verbs = ((await w.t.admin`select verb from spec_activity where project_id = ${project.id} order by id`) as Array<{ verb: string }>).map((r) => r.verb)
+    expect(verbs.at(-1)).toBe('specs.project.copied')
+    expect(verbs).not.toContain('specs.project_document.created')
+    expect(await one<Record<string, unknown>>(w.t.admin`select actor_id as "actor", details from audit_events where action = 'specs.project.copied' and target_id = ${project.id}`)).toEqual({
+      actor: P.editor.userId,
+      details: { project_id: project.id, source_project_id: source.projectId, parts: [...PROJECT_COPY_PARTS], status: 'done' },
+    })
+    expect(await docsOf(source.projectId)).toEqual(before)
+    expect(await count('automations', source.projectId)).toBe(2)
+
+    // the record: read on the new project by its members; the old project was not made as a copy
+    const read = await call(P.editor, 'GET', `${org()}/spec-projects/${project.id}/copy`)
+    expect(read.status).toBe(200)
+    expect(read.body).toEqual(record)
+    expect((await call(P.editor, 'GET', `${org()}/spec-projects/${source.projectId}/copy`)).status).toBe(404)
+    expect((await call(P.outsider, 'GET', `${org()}/spec-projects/${project.id}/copy`)).status).toBe(404)
+  })
+
+  test('only the parts chosen: labels alone give a project with the labels, the writing rules and the organisation templates, and nothing of the rest', async () => {
+    const source = await aSource()
+    const res = await copy(source, P.owner, ['labels'], { visibility: 'private', description: null })
+    expect(res.status).toBe(201)
+    const projectId = res.body.project.id as string
+    expect(res.body.copy).toMatchObject({ parts: ['labels'], done: ['labels'], status: 'done', counts: [{ part: 'labels', copied: 8, skipped: 0 }] })
+    expect(res.body.project).toMatchObject({ visibility: 'private', description: null })
+    const docs = await docsOf(projectId)
+    expect(docs.map((d) => [d.kind, d.skillSource])).toEqual([
+      ['skill', 'writing-rules/design'],
+      ['skill', 'writing-rules/requirements'],
+      ['skill', 'writing-rules/work-items'],
+    ])
+    // the new project's own writing rules, not the old project's edited ones
+    expect(docs.find((d) => d.skillSource === 'writing-rules/design')!.markdown).not.toContain('Every design names its owner.')
+    for (const table of ['automations', 'spec_project_phases', 'spec_work_item_statuses', 'spec_design_categories']) expect({ table, n: await count(table, projectId) }).toEqual({ table, n: 0 })
+    expect(await count('work_item_labels', projectId)).toBe(8)
+    expect(((await w.t.admin`select markdown from spec_templates where project_id = ${projectId}`) as Array<{ markdown: string }>).some((t) => t.markdown.includes('OUR-TEMPLATE'))).toBe(false)
+    expect(await one<Record<string, unknown>>(w.t.admin`select settings, drift_checks as "driftChecks" from spec_projects where id = ${projectId}`)).toEqual({ settings: { prSync: { moveItems: true, doneOnMerge: true, commentOnPr: false } }, driftChecks: 'linked_prs' })
+  })
+
+  test('rights: any member of the project who may create projects copies it; an organisation viewer 403, someone outside the project or the organisation 404, signed out 401; nothing is made', async () => {
+    const source = await aSource()
+    const projects = async () => (await one<{ n: number }>(w.t.admin`select count(*)::int as n from spec_projects where org_id = ${A}`)).n
+    const start = await projects()
+    // the project's Viewer is an organisation editor: allowed
+    const asViewer = await copy(source, P.viewer, ['product'])
+    expect(asViewer.status).toBe(201)
+    expect(asViewer.body.project.myRole).toBe('owner')
+    expect(await projects()).toBe(start + 1)
+    expect((await copy(source, P.orgViewer, ['product'])).body.error.code).toBe('forbidden')
+    expect((await copy(source, P.orgViewer, ['product'])).status).toBe(403)
+    expect((await copy(source, P.stranger, ['product'])).status).toBe(404)
+    expect((await copy(source, P.outsider, ['product'])).status).toBe(404)
+    expect((await copy(source, null, ['product'])).status).toBe(401)
+    expect(await projects()).toBe(start + 1)
+    // another organisation's project by its own organisation's path is not found either
+    expect((await call(P.outsider, 'POST', `${org(c.orgB.id)}/spec-projects/${source.projectId}/copy`, { name: 'X', key: nextKey(), visibility: 'private', parts: ['product'] })).status).toBe(404)
+  })
+
+  test('the name, key and parts are checked as for a new project, and a refused copy leaves nothing behind', async () => {
+    const source = await aSource()
+    const copies = async () => (await one<{ n: number }>(w.t.admin`select count(*)::int as n from spec_project_copies where source_project_id = ${source.projectId}`)).n
+    expect((await copy(source, P.owner, ['product'], { key: source.key })).body.error.code).toBe('key_taken')
+    expect((await copy(source, P.owner, ['product'], { key: 'bad key' })).body.error.code).toBe('invalid_key')
+    expect((await copy(source, P.owner, [])).status).toBe(400)
+    expect((await copy(source, P.owner, ['product', 'product'])).status).toBe(400)
+    expect((await copy(source, P.owner, ['specs'])).status).toBe(400)
+    expect((await copy(source, P.owner, ['product'], { name: '' })).status).toBe(400)
+    expect((await copy(source, P.owner, ['product'], { name: 'x'.repeat(121) })).status).toBe(400)
+    expect(await copies()).toBe(0)
+    // a name of emoji and another script is kept as typed
+    const res = await copy(source, P.owner, ['product'], { name: '🚀 プロジェクト コピー' })
+    expect(res.status).toBe(201)
+    expect(res.body.project.name).toBe('🚀 プロジェクト コピー')
+    // a deleted (archived) project is not found
+    expect((await call(P.owner, 'DELETE', `${org()}/spec-projects/${source.projectId}`)).status).toBe(202)
+    expect((await copy(source, P.owner, ['product'])).status).toBe(404)
+  })
+
+  test('an automation whose trigger names something of the old project is left out and counted; the others are copied, a Recommended one still its entry\'s', async () => {
+    const source = await aSource()
+    const res = await call(P.owner, 'POST', `${org()}/spec-projects/${source.projectId}/automations`, {
+      name: 'New items of the login spec',
+      trigger: { type: 'work_item_created', specId: source.specId },
+      action: { type: 'agent_job', kind: 'refine', instruction: 'Tighten the criteria' },
+    })
+    expect([res.status, res.body?.error?.code]).toEqual([201, undefined])
+    // one was added from the Recommended catalogue (AUTO-2.1): its copy stays the entry's, at the same version
+    await w.t.admin`update automations set recommended_id = 'review-design', recommended_version = 2 where project_id = ${source.projectId} and name = 'Morning refine'`
+    const copied = await copy(source, P.editor, ['automations'])
+    expect(copied.status).toBe(201)
+    expect(copied.body.copy).toMatchObject({ status: 'done', counts: [{ part: 'automations', copied: 2, skipped: 1 }] })
+    const rows = (await w.t.admin`select name, recommended_id as "entryId", recommended_version as "version", enabled from automations where project_id = ${copied.body.project.id} order by name`) as Array<Record<string, unknown>>
+    expect(rows).toEqual([
+      { name: 'Morning refine', entryId: 'review-design', version: 2, enabled: false },
+      { name: 'Weekly digest', entryId: null, version: null, enabled: false },
+    ])
+  })
+
+  test('a part that fails stops the copy: the parts before it stay, the record says which part and why, the rest is not copied', async () => {
+    const source = await aSource()
+    // a documents limit the product documents do not fit in (the new project holds its 3 writing rules)
+    const specs: SpecsContext = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: 6 }, now: () => w.clock.now }
+    const automations = { ...automationsEnvOf(w.deps), log: w.deps.logger }
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await copyProject({ db: w.t.db, specs, automations, log: w.deps.logger }, actor, A, source.projectId, { name: 'Too small', key: nextKey(), visibility: 'private', parts: ['labels', 'product', 'phases'] })
+    const res = await call(P.owner, 'GET', `${org()}/spec-projects/${made.projectId}/copy`)
+    expect(res.status).toBe(200)
+    // the parts go in the list's order: product first, which fails; labels and phases are not reached
+    expect(res.body).toMatchObject({ parts: ['product', 'labels', 'phases'], done: [], status: 'failed', failedPart: 'product', error: 'limit_reached', counts: [] })
+    expect(await count('spec_documents', made.projectId)).toBe(3)
+    expect(await count('work_item_labels', made.projectId)).toBe(0)
+    expect(await one<Record<string, unknown>>(w.t.admin`select details from audit_events where action = 'specs.project.copied' and target_id = ${made.projectId}`)).toEqual({
+      details: { project_id: made.projectId, source_project_id: source.projectId, parts: [], status: 'failed' },
+    })
+  })
+})

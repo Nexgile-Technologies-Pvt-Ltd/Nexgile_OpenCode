@@ -1870,6 +1870,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projects.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPJ-2: A's archived project, which B may neither restore nor see listed
   'specs.projects.restore': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { archived: true }),
+  // SPJ-1: B copies A's project (404, and no project is made in either organisation), and reads A's copy record
+  'specs.projects.copy': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Copied by B', key: 'BCOPY', visibility: 'private', parts: ['product', 'skills', 'automations'] } })),
+  'specs.projects.copyRecord': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.listArchived': {
     setup: async (ctx) => {
       const p = await aSpecProject(ctx, { archived: true })

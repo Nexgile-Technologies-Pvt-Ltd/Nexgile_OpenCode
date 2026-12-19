@@ -4,6 +4,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
+  CopySpecProjectBody,
+  PROJECT_COPY_PARTS,
+  ProjectCopy,
   ConnectSpecRepositoryBody,
   createPlatformClient,
   HANDOFF_ROUTES,
@@ -50,16 +53,17 @@ const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
 
 describe('specs routes', () => {
-  test('24 routes, ids specs.<area>.<verb>, all organisation routes of a session', () => {
+  test('26 routes, ids specs.<area>.<verb>, all organisation routes of a session', () => {
     // SPC-01's routes; later issues add theirs in their own schema files (specs-collab.ts: SPC-02, specs-suggestions.ts:
     // SPC-04, specs-comments.ts: SPC-05, specs-project-docs.ts and specs-checks.ts: SPC-08, specs-agent-jobs.ts: SAG-01, specs-approvals.ts: SPC-07,
     // specs-work-items.ts: SPC-10, specs-versions.ts: SPC-06, specs-repo.ts: SPC-13, specs-prs.ts: SPC-12, specs-views.ts: SPC-11, handoff.ts: HND-02,
     // specs-status-proposals.ts: SAG-08, specs-drift.ts: SAG-06, specs-attachments.ts: SPC-17, specs-knowledge.ts: SAG-02,
     // specs-feedback.ts: SAG-05, specs-design-docs.ts: SPC-09, specs-agent-chat.ts: SAG-09, specs-automations.ts: SAG-04,
-    // specs-search.ts: SPC-14, specs-templates.ts: DOC-5, specs-shares.ts: EDT-7, specs-tests.ts: TST-1; specs-skills.ts: SSK-1; specs-features.ts: DOC-1). SPJ-2 adds restore and the archived list to SPC-01's file.
+    // specs-search.ts: SPC-14, specs-templates.ts: DOC-5, specs-shares.ts: EDT-7, specs-tests.ts: TST-1; specs-skills.ts: SSK-1; specs-features.ts: DOC-1). SPJ-2 adds restore and the archived list to SPC-01's file,
+    // SPJ-1 copy and the copy record.
     const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_COMMENTS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_DESIGN_DOCS_ROUTES, ...SPECS_SKILLS_ROUTES, ...SPECS_FEATURE_ROUTES, ...SPECS_CHECKS_ROUTES, ...SPECS_AGENT_JOB_ROUTES, ...SPECS_APPROVAL_ROUTES, ...SPECS_WORK_ITEM_ROUTES, ...SPECS_VERSIONS_ROUTES, ...SPECS_REPO_ROUTES, ...SPECS_PRS_ROUTES, ...SPECS_VIEW_ROUTES, ...HANDOFF_ROUTES, ...SPECS_STATUS_PROPOSAL_ROUTES, ...SPECS_DRIFT_ROUTES, ...SPECS_ATTACHMENT_ROUTES, ...SPECS_KNOWLEDGE_ROUTES, ...SPECS_FEEDBACK_ROUTES, ...SPECS_AGENT_CHAT_ROUTES, ...SPECS_AUTOMATIONS_ROUTES, ...SPECS_SEARCH_ROUTES, ...SPECS_TEMPLATE_ROUTES, ...SPECS_SHARE_ROUTES, ...SPECS_TESTS_ROUTES }
     const specs = Object.values(ROUTES).filter((r) => r.id.startsWith('specs.') && !(r.id in later))
-    expect(specs).toHaveLength(24)
+    expect(specs).toHaveLength(26)
     for (const r of specs) {
       expect({ id: r.id, scope: r.scope, auth: r.auth, org: r.path.startsWith('/api/v1/orgs/:orgId/') }).toEqual({ id: r.id, scope: 'org', auth: 'session', org: true })
       expect(r.id).toMatch(/^specs\.[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/)
@@ -71,6 +75,33 @@ describe('specs routes', () => {
     expect(SPECS_ACTIONS).toHaveLength(21)
     expect(SPEC_PROJECT_KEY_PATTERN.test('NEX')).toBe(true)
     for (const bad of ['N', 'nex', 'NEXGILE', '1NE']) expect(SPEC_PROJECT_KEY_PATTERN.test(bad)).toBe(false)
+  })
+})
+
+describe('SPJ-1 copy project', () => {
+  const body = { name: 'Checkout copy', key: 'NC2', visibility: 'private' as const }
+  test('one to ten parts, each named once, from the list; the rest as New project', () => {
+    expect(PROJECT_COPY_PARTS).toEqual(['product', 'steering', 'design', 'features', 'skills', 'templates', 'labels', 'phases', 'settings', 'automations'])
+    expect(CopySpecProjectBody.parse({ ...body, name: '  Checkout copy ', parts: ['labels'] })).toEqual({ ...body, parts: ['labels'] })
+    expect(CopySpecProjectBody.safeParse({ ...body, parts: [...PROJECT_COPY_PARTS] }).success).toBe(true)
+    for (const parts of [[], ['labels', 'labels'], ['specs'], ['members'], ['work_items'], 'labels', [...PROJECT_COPY_PARTS, 'labels']]) {
+      expect({ parts, ok: CopySpecProjectBody.safeParse({ ...body, parts }).success }).toEqual({ parts, ok: false })
+    }
+    expect(CopySpecProjectBody.safeParse({ ...body }).success).toBe(false)
+    // nothing else is taken (members, specs or a repository cannot be asked for by another name)
+    expect(CopySpecProjectBody.safeParse({ ...body, parts: ['labels'], members: true }).success).toBe(false)
+    expect(CopySpecProjectBody.safeParse({ ...body, name: 'x'.repeat(121), parts: ['labels'] }).success).toBe(false)
+    expect(CopySpecProjectBody.safeParse({ ...body, description: null, parts: ['labels'] }).success).toBe(true)
+  })
+
+  test('the record: a failed copy names its part and code, counts per part', () => {
+    const at = '2026-12-19T10:00:00.000Z'
+    const id = '00000000-0000-4000-8000-000000000001'
+    const record = { id, sourceProjectId: id, projectId: id, parts: ['product'], done: [], status: 'failed', failedPart: 'product', error: 'limit_reached', counts: [], createdBy: null, createdAt: at, updatedAt: at }
+    expect(ProjectCopy.safeParse(record).success).toBe(true)
+    expect(ProjectCopy.safeParse({ ...record, status: 'stopped' }).success).toBe(false)
+    expect(ProjectCopy.safeParse({ ...record, counts: [{ part: 'automations', copied: 1, skipped: -1 }] }).success).toBe(false)
+    expect(ProjectCopy.safeParse({ ...record, error: 'x'.repeat(65) }).success).toBe(false)
   })
 })
 

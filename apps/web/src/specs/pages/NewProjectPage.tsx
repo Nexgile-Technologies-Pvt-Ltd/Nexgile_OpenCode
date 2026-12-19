@@ -8,28 +8,23 @@
  * after a failure (Retry after a 503 or a dropped answer), so a double click or a retry makes one project. The form
  * keeps its values after any failure. The new project opens on its home page.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { statusOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { useKeyCheck } from '../hooks/useKeyCheck'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
-import { keyAfterKeyInput, keyAfterNameChange, keyFault, KEY_MAX, type KeyField } from '../key-suggest'
+import { keyAfterKeyInput, keyAfterNameChange, KEY_MAX, type KeyField } from '../key-suggest'
 import { projectPath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type Visibility } from '../project-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-
-/** How long the key must stay unchanged before it is checked. */
-export const KEY_CHECK_DELAY_MS = 350
-
-type KeyCheck = { key: string; state: 'checking' | 'free' | 'taken' } | null
 
 export default function NewProjectPage({ client = platform }: { client?: SpecsClient }) {
   const { t } = useTranslation()
@@ -43,7 +38,6 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const [keyCheck, setKeyCheck] = useState<KeyCheck>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const keyRef = useRef<HTMLInputElement>(null)
   const submitter = useMemo(
@@ -55,25 +49,7 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
 
   // The key is checked once it stopped changing; an answer for an older key is dropped
   const key = keyField.value
-  useEffect(() => {
-    if (!mayCreate || keyFault(key)) {
-      setKeyCheck(null)
-      return
-    }
-    let cancelled = false
-    setKeyCheck({ key, state: 'checking' })
-    const timer = setTimeout(() => {
-      client.call('specs.projects.getByKey', { params: { orgId: org.orgId, key } }).then(
-        () => { if (!cancelled) setKeyCheck({ key, state: 'taken' }) },
-        // 404: no project with this key that the person can see; anything else: unknown, Create will tell
-        (error: unknown) => { if (!cancelled) setKeyCheck(statusOf(error) === 404 ? { key, state: 'free' } : null) },
-      )
-    }, KEY_CHECK_DELAY_MS)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [client, key, mayCreate, org.orgId])
+  const keyCheck = useKeyCheck(client, org.orgId, key, mayCreate)
 
   if (!mayCreate) {
     return (

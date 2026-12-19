@@ -111,6 +111,11 @@ export function mayManageOrgAi(orgRole: OrgRole): boolean {
   return roleAllows(orgRole, 'secret.org.manage')
 }
 
+/** SPJ-1: whether a person of the organisation may make projects (`specs.project.create`), so may copy one they can view. */
+export function mayCreateProjects(orgRole: OrgRole): boolean {
+  return roleAllows(orgRole, 'specs.project.create')
+}
+
 export function isSpecsRole(value: unknown): value is SpecsRole {
   return typeof value === 'string' && (SPECS_ROLES as readonly string[]).includes(value)
 }

@@ -226,7 +226,7 @@ export function checkRoom(ctx: SpecsContext, counts: DocumentCounts, adding: num
   if (counts.documents + adding > ctx.limits.maxDocumentsPerProject) throw limitReached(ctx, 'documents_per_project', ctx.limits.maxDocumentsPerProject)
 }
 
-async function lockProject(tx: OrgTx, projectId: string): Promise<void> {
+export async function lockProject(tx: OrgTx, projectId: string): Promise<void> {
   if (!(await getProject(tx, projectId, { forUpdate: true }))) throw new ApiError('not_found')
 }
 
@@ -366,7 +366,7 @@ async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
  * project's), the export path (default `<steering_root>/design-<name>.md`), checked (422 `path_not_allowed`) and
  * free (409 `export_path_taken`).
  */
-async function designPlace(tx: OrgTx, projectId: string, name: string, requested: { exportPath?: string | undefined; repositoryId?: string | null | undefined }, exceptId: string | null): Promise<DesignPlace> {
+export async function designPlace(tx: OrgTx, projectId: string, name: string, requested: { exportPath?: string | undefined; repositoryId?: string | null | undefined }, exceptId: string | null): Promise<DesignPlace> {
   const roots = await designRoots(tx, projectId, requested.repositoryId)
   const exportPath = exportPathOf(roots, name, requested.exportPath)
   assertDesignExportPath(exportPath, roots)
