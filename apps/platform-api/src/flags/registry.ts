@@ -352,6 +352,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-jobs/dispatcher.ts (each dispatch, per organisation and the person who asked)',
   },
   {
+    key: 'specs.agent_job_sources',
+    description:
+      'Sources a person picks for Draft and Refine (GRN-6.1, "Use these sources"): while off, a request that names sources answers 403 feature_disabled and a queued job is dispatched without its sources (the prompt holds the documents and the knowledge passages only, as before GRN-6.1). Jobs without sources are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-jobs/service.ts createAgentJob (each request with sources) and specs/agent-jobs/dispatcher.ts (each dispatch), per organisation and the person who asked',
+  },
+  {
     key: 'specs.drift_checks',
     description:
       "Drift checks on pull requests (SAG-06): while off, a pull request event creates no check run, and checks already queued complete neutral with \"Drift checks are turned off for now\". specs.agent_drafting also stops the agent part (neutral, feature_disabled).",

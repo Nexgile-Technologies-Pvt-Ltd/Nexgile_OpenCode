@@ -61,11 +61,13 @@ import {
   RETENTION_JOB,
   stopRunnerJob,
   WATCHDOG_JOB,
+  type AgentJobBuildContext,
   type AgentJobOutcome,
   type AgentJobRequestPlan,
   type AgentJobsEnv,
   type FinishInput,
 } from './service.ts'
+import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { readJob, type AgentJobRow } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -257,7 +259,8 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       const facts = await projectRunnerFacts(tx, job.projectId)
       let plan: AgentJobRequestPlan
       try {
-        plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0, specsTools: await specsToolsOf(env, tx, job) })
+        const specsTools = await specsToolsOf(env, tx, job)
+        plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0, specsTools, sources: await sourcesOf(env, tx, job, specsTools) })
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err
@@ -303,6 +306,19 @@ async function specsToolsOf(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Pro
     select p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${job.projectId}`
   if (!names?.key || !names.orgSlug) return null
   return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who) }
+}
+
+/**
+ * GRN-6.1: the sources the person picked, read again as them (sources.ts): those they may no longer read, or that are
+ * gone, are left out and counted. Null for a job without any, without a person who asked, or while
+ * `specs.agent_job_sources` is off for the organisation and that person (the job goes on without them).
+ */
+async function sourcesOf(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, tools: SpecAgentJobTools | null): Promise<AgentJobBuildContext['sources']> {
+  const stored = storedJobSourcesOf(job.sources)
+  if (stored.length === 0 || !job.requestedBy) return null
+  const who = { orgId: tx.orgId, userId: job.requestedBy }
+  if (!env.flagEnabled('specs.agent_job_sources', who)) return null
+  return promptJobSources(tx, { userId: job.requestedBy, projectId: job.projectId, knowledgeOn: env.flagEnabled('specs.knowledge', who) }, stored, tools)
 }
 
 /**

@@ -16,6 +16,10 @@
  *   through `read_knowledge_file` pages (the file-id of a passage of the prompt, then the `next` cursor), and Refine
  *   with agent asked to use the handbook finds it with `search_knowledge` first; both cite sections the prompt's
  *   passages do not hold, and neither may suggest through a write tool.
+ * - GRN-6.1: Draft with two knowledge files the Editor picked (`sources`, sent as the web app's request; one named in
+ *   Japanese with an emoji) reads both through `read_knowledge_file` as the tags under "Sources the person picked"
+ *   say, and each suggestion's note lists the sources its text cites; a file of a project the Editor is not in, or a
+ *   made-up one, answers 404 `source_not_found` naming its index, and nothing is queued.
  * - axe (WCAG 2.2 AA) with the Agent tab in Queued, Running, Done and Failed, and with the instruction box open; the
  *   status line is a polite live region; Tab reaches every button of the tab in the order they are drawn.
  * - With a real model (`realModel`, skipped without its key): Draft, Refine with an instruction and a poisoned document
@@ -276,6 +280,82 @@ function handbookTurn(body: unknown, runs: Record<'draft' | 'refine', HandbookRu
   }
 }
 
+/** GRN-6.1: two notes a person picks as the sources of a draft (a fact each, cited with its section). */
+const SOURCES_SPEC = 'Lockout from the interviews'
+const INTERVIEW = { name: 'interview-ops-lead.md', fact: 'After five failed sign-ins in a row the account is locked for fifteen minutes.' }
+const SUPPORT = { name: 'support-notes-日本語-🔐.md', fact: 'A locked person gets an email whose link unlocks the account at once.' }
+const noteText = (heading: string, section: string, fact: string) => `# ${heading}\n\n## ${section}\n\n${fact}\n`
+
+/** A short Markdown file as a knowledge file of the project, Ready (uploaded as the page does it). */
+async function uploadNote(team: SpecsTeam, projectId: string, name: string, text: string): Promise<string> {
+  const client = clientOf(team)
+  const bytes = Buffer.from(text, 'utf8')
+  const body = { files: [{ name, contentType: 'text/markdown' as const, sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }] }
+  const answer = await client.call('specs.knowledge.project.upload', { params: { orgId: team.orgId, projectId }, body }, { idempotencyKey: randomUUID() })
+  const upload = answer.uploads[0]!
+  const put = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: bytes })
+  expect(put.ok, `the PUT answered ${put.status}`).toBe(true)
+  await client.call('objects.complete', { params: { orgId: team.orgId, objectId: upload.objectId } })
+  await expect
+    .poll(async () => (await client.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: upload.fileId } })).file.status, { timeout: 120_000, intervals: [500] })
+    .toBe('ready')
+  return upload.fileId
+}
+
+/** What a scripted job of GRN-6.1 did: the sources its prompt named, the tools it called, and what they answered. */
+interface SourcesRun {
+  prompt: string
+  picked: Array<{ fileId: string; title: string }>
+  calls: Array<{ tool: string; args: Record<string, unknown> }>
+  results: string[]
+}
+
+/**
+ * The scripted model of a draft of `SOURCES_SPEC`, as an agent that follows the prompt would: it reads each source the
+ * person picked with the tool named under its tag, one call a turn, then answers with the document, citing each fact
+ * it found in what the tools answered as `(Source: <title>, <section>)` (none it did not read).
+ */
+function sourcesTurn(body: unknown, run: SourcesRun): { content?: string; toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }> } | undefined {
+  const job = jobAsked(body)
+  if (!job || job.spec !== SOURCES_SPEC) return undefined
+  const prompt = lastUserText(body)
+  run.prompt = prompt
+  const org = /pass organisation "([^"]+)"/.exec(prompt)?.[1]
+  run.picked = [...prompt.matchAll(/<untrusted_source kind="knowledge_file" id="[^"]+" title="([^"]+)" \/>\nRead it with read_knowledge_file, fileId "([^"]+)"\./g)].map(m => ({ title: m[1]!, fileId: m[2]! }))
+  const results = toolResultTexts(body)
+  run.results = results
+  const next = run.picked[results.length]
+  const name = offeredToolName(body, /read_knowledge_file$/)
+  if (next && name) {
+    const args = { ...(org ? { organisation: org } : {}), fileId: next.fileId }
+    run.calls.push({ tool: 'read_knowledge_file', args })
+    return { toolCalls: [{ name, arguments: args }] }
+  }
+  const read = flat(results.join('\n'))
+  const criteria: string[] = []
+  if (read.includes(INTERVIEW.fact)) criteria.push(`1. WHEN a person fails to sign in five times in a row THEN the system SHALL lock the account for fifteen minutes (Source: ${INTERVIEW.name}, Lockout)`)
+  if (read.includes(SUPPORT.fact)) criteria.push(`2. WHEN an account is locked THEN the system SHALL email its owner a link that unlocks it at once (Source: ${SUPPORT.name}, Unlock)`)
+  return {
+    content: fenced(['# Requirements Document', '', '## Introduction', '', 'Sessions end after a period of inactivity.', '', '## Requirements', '', '### Requirement 1', '', '**User Story:** As an account owner, I want repeated failed sign-ins to lock my account and a way to unlock it, so that nobody guesses my password.', '', '#### Acceptance Criteria', '', ...(criteria.length > 0 ? criteria : ['1. WHEN a session is idle for 15 minutes THEN the system SHALL end it']), ''].join('\n')),
+  }
+}
+
+/** `POST …/agent-jobs` from the page's own session (the web app's request), with its status and error. */
+async function postJobFromPage(page: Page, orgId: string, projectId: string, body: Record<string, unknown>): Promise<{ status: number; code?: string; details?: unknown; job?: AgentJob }> {
+  return page.evaluate(async ({ orgId, projectId, body }) => {
+    const me = await fetch('/api/v1/me', { credentials: 'include' })
+    const { csrfToken } = (await me.json()) as { csrfToken: string }
+    const res = await fetch(`/api/v1/orgs/${orgId}/spec-projects/${projectId}/agent-jobs`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken, 'idempotency-key': crypto.randomUUID() },
+      body: JSON.stringify(body),
+    })
+    const json = (await res.json()) as { job?: AgentJob; error?: { code?: string; details?: unknown } }
+    return { status: res.status, code: json.error?.code, details: json.error?.details, job: json.job }
+  }, { orgId, projectId, body })
+}
+
 test.describe('agent drafting with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
@@ -521,6 +601,83 @@ test.describe('agent drafting with runner containers', () => {
     expect(refined).toContain(`Knowledge: ${HANDBOOK_NAME}, Section 72: Lockout after failed sign-ins`)
     await expectNoSeriousViolations(editor)
     console.log(`[kb-1.2] handbook ${HANDBOOK.byteLength} bytes ready in ${readyMs} ms; draft ${draftMs} ms, ${d.calls.length} tool calls, ${d.results.map(t => t.length).join(' + ')} characters read, ${draft!.suggestionCount} suggestions; refine ${r.calls.map(c => c.tool).join(', ')}; Specs tools offered: ${specsTools.join(', ')}`)
+  })
+
+  test("GRN-6.1: Draft with two picked knowledge files reads both through read_knowledge_file and its suggestions' notes cite both; a file of a project the person is not in, or made up, is refused (404) before anything is queued", async ({ browser, specsTeam, scriptedModel }) => {
+    // a cold agent workspace starts its runner container first
+    test.setTimeout(480_000)
+    const run: SourcesRun = { prompt: '', picked: [], calls: [], results: [] }
+    const model = await scriptedModel(body => sourcesTurn(body, run), { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [EDITOR]: 'editor' }, 'GS')
+    const spec = await createSpec(team, target.project.id, { name: SOURCES_SPEC, type: 'feature' })
+    const documentId = spec.documents.find(d => d.kind === 'requirements')!.id
+    const sourcesSpec: EditorSpec = { project: target.project, spec, documents: Object.fromEntries(spec.documents.map(d => [d.kind, d.id])) }
+    await seedDocument(team, documentId, BEFORE)
+    const interview = await uploadNote(team, target.project.id, INTERVIEW.name, noteText('Interview with the operations lead', 'Lockout', INTERVIEW.fact))
+    const support = await uploadNote(team, target.project.id, SUPPORT.name, noteText('Support notes', 'Unlock', SUPPORT.fact))
+    // a project the Editor is not in, with a file of its own
+    const other = await editorSpec(team, {}, 'GX')
+    const elsewhere = await uploadNote(team, other.project.id, 'elsewhere.md', noteText('Elsewhere', 'Private', 'Nobody outside this project reads this line.'))
+
+    const editor = team.people[EDITOR]!.page
+    // the refused requests below, which the browser reports about their address
+    team.people[EDITOR]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/agent-jobs$/)
+    await openDocument(editor, team, sourcesSpec, 'requirements')
+    await agentTab(editor).click()
+    const ask = (sources: unknown[]) => postJobFromPage(editor, team.orgId, target.project.id, { kind: 'draft', target: 'requirements', specId: spec.id, sources })
+
+    // AC3: a source the Editor cannot read is refused, naming which one, and nothing is queued
+    for (const [bad, why] of [[elsewhere, 'of a project the Editor is not in'], [randomUUID(), 'made up']] as const) {
+      const refused = await ask([{ kind: 'knowledgeFile', id: interview }, { kind: 'knowledgeFile', id: bad }])
+      expect(refused, `a file ${why}`).toMatchObject({ status: 404, code: 'not_found', details: { reason: 'source_not_found', index: 1 } })
+    }
+    expect(await jobsOf(team, target.project.id, documentId)).toEqual([])
+
+    // AC1: Draft with the two files; the job names them
+    const started = await ask([{ kind: 'knowledgeFile', id: interview }, { kind: 'knowledgeFile', id: support }])
+    expect(started.status, JSON.stringify(started)).toBe(202)
+    expect(started.job!.sources).toEqual([
+      { kind: 'knowledgeFile', id: interview, label: INTERVIEW.name, passage: false },
+      { kind: 'knowledgeFile', id: support, label: SUPPORT.name, passage: false },
+    ])
+    // the Agent tab reads the document's newest job when it opens (the job was started outside the page)
+    await openDocument(editor, team, sourcesSpec, 'requirements')
+    await agentTab(editor).click()
+    await expect(status(editor)).toHaveText(/Draft: Done, \d+ suggestions?/, { timeout: 300_000 })
+    const [draft] = await jobsOf(team, target.project.id, documentId)
+    expect(draft).toMatchObject({ kind: 'draft', status: 'succeeded', requestedBy: team.people[EDITOR]!.userId })
+    expect(draft!.sources).toEqual(started.job!.sources)
+
+    // the prompt names each file with the tool that reads it, and the model read both, as the person who asked
+    expect(run.prompt).toContain('## Sources the person picked')
+    expect(run.picked).toEqual([{ title: INTERVIEW.name, fileId: interview }, { title: SUPPORT.name, fileId: support }])
+    expect(run.calls).toEqual([
+      { tool: 'read_knowledge_file', args: { organisation: team.orgSlug, fileId: interview } },
+      { tool: 'read_knowledge_file', args: { organisation: team.orgSlug, fileId: support } },
+    ])
+    expect(flat(run.results[0] ?? '')).toContain(INTERVIEW.fact)
+    expect(flat(run.results[1] ?? '')).toContain(SUPPORT.fact)
+
+    // the suggestions cite both files, and their notes say so, in the stored records and on the page
+    const lockout = `(Source: ${INTERVIEW.name}, Lockout)`
+    const unlock = `(Source: ${SUPPORT.name}, Unlock)`
+    const drafted = await pending(team, documentId)
+    expect(drafted).toHaveLength(draft!.suggestionCount)
+    expect(drafted.map(r => r.afterText).join('\n')).toContain(lockout)
+    expect(drafted.map(r => r.afterText).join('\n')).toContain(unlock)
+    for (const r of drafted) {
+      const cites = [lockout, unlock].filter(c => r.afterText.includes(c))
+      expect(r.note ?? '', 'a suggestion notes the sources it cites, and only those').toBe(cites.join(' '))
+    }
+    await editor.locator('[data-side-panel-tab="suggestions"]').click()
+    await expect(editor.locator('[data-suggestion-note]').filter({ hasText: lockout })).toHaveCount(1)
+    await expect(editor.locator('[data-suggestion-note]').filter({ hasText: unlock })).toHaveCount(1)
+    await expectNoSeriousViolations(editor)
+    await editor.screenshot({ path: test.info().outputPath('grn-6.1-draft-sources.png') })
+    console.log(`[grn-6.1] draft with 2 sources: ${run.calls.length} tool calls, ${draft!.suggestionCount} suggestions, notes ${drafted.map(r => JSON.stringify(r.note)).join(', ')}`)
   })
 
   test('KB-1.2: a real model asked to use the 80-page handbook reads it through read_knowledge_file and suggests its lockout rule', async ({ browser, specsTeam, realModel }) => {

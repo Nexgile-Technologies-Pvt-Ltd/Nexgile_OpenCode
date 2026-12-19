@@ -7,11 +7,15 @@
  * SPC-01's `authorizeSpecs` (`document.edit` on the spec, or on the project for steering), 409 `phase_approved` (the
  * document's phase is approved, or the document is locked: reopen first) and 409 `phase_gate` (`gateBlockReason`'s
  * text), 422 `document_too_large` (no selection and the stored Markdown is longer than the agent can return).
+ *
+ * GRN-6.1: both take the sources the person picked (sources.ts); the prompt lists them, and each suggestion's note is
+ * the citations of those sources in its text (`specAgentSourceCitations`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobTarget } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, SUGGESTION_LIMITS, type AgentJobErrorCode, type AgentJobTarget } from '@nexgile/platform-client'
 import {
   buildSpecAgentJobPrompt,
+  specAgentSourceCitations,
   canWritePhase,
   currentPhase,
   explainSpecAgentDocumentReply,
@@ -128,6 +132,8 @@ interface DocumentJobContext {
   editorKind: SpecDocumentKind
   documentId: string
   selection: SelectionQuote | null
+  /** GRN-6.1: the titles of the sources the prompt gave, as the agent cites them. */
+  sourceTitles?: string[]
 }
 
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
@@ -135,6 +141,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
     kind,
     // SAG-04: an automation may refine a document; drafting one stays a person's choice
     automatable: kind === 'refine',
+    takesSources: true,
 
     async authorize(tx, actor, input: CreateAgentJobInput, env) {
       if (!input.target) throw invalid('body.target', 'is required')
@@ -205,9 +212,12 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         repositoryAvailable: ctx.repositoryAvailable,
         // KB-1.2: the Specs read tools, so the agent reads whole knowledge files and documents when it needs them
         ...(ctx.specsTools ? { tools: ctx.specsTools } : {}),
+        // GRN-6.1: the sources the person picked, read again as them
+        ...(ctx.sources ? { sources: ctx.sources.sources, sourcesUnavailable: ctx.sources.unavailable } : {}),
       }
       const prompt = buildSpecAgentJobPrompt(input)
-      const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection }
+      const sourceTitles = ctx.sources?.sources.map((source) => source.title) ?? []
+      const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection, ...(sourceTitles.length > 0 ? { sourceTitles } : {}) }
       const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
         buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
       // SAG-02: the project's knowledge, as the person who asked (the spec's introduction is its first document)
@@ -225,8 +235,20 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       const context = raw as DocumentJobContext
       const parsed = explainSpecAgentDocumentReply(result.reply)
       if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
-      const plan = planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
-      if (plan.suggestions.length === 0) return { suggestionCount: 0, skippedCount: plan.skipped }
+      const planned = planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
+      if (planned.suggestions.length === 0) return { suggestionCount: 0, skippedCount: planned.skipped }
+      // GRN-6.1: a suggestion that cites the person's sources says which in its note
+      const titles = context.sourceTitles ?? []
+      const plan: SuggestionPlan =
+        titles.length === 0
+          ? planned
+          : {
+              ...planned,
+              suggestions: planned.suggestions.map((p) => {
+                const note = specAgentSourceCitations(p.markdown, titles, SUGGESTION_LIMITS.noteChars)
+                return note ? { ...p, note } : p
+              }),
+            }
       return (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
     },
   }
@@ -296,6 +318,7 @@ export async function writeBlockSuggestions(
           const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
           return at ? { ...at, markdown: planned.markdown } : null
         },
+        ...(planned.note ? { note: planned.note } : {}),
       })
       if ('row' in out) {
         own.add(out.row.id)

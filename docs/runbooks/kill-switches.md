@@ -362,6 +362,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`. Runbooks:
   [specs-knowledge.md](specs-knowledge.md), [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.agent_job_sources
+
+- **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a
+  source it should not, or the sources make prompts too large or too costly.
+- **What people see**: a Draft or Refine that names sources answers 403 "This feature is turned off for now."; a job
+  already queued is dispatched without its sources, with the spec's documents and the knowledge passages only, as
+  before GRN-6.1. A job already running keeps what its prompt holds. **Keeps working**: Draft and Refine without
+  sources, the Specs tools of jobs (`specs.agent_job_tools`), chats and their references (`specs.agent_chat_references`).
+- **Command and back on**: `kill specs.agent_job_sources`, then `set specs.agent_job_sources --enabled true`; the
+  next request takes sources again. Runbook: [specs-agent-jobs.md](specs-agent-jobs.md).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

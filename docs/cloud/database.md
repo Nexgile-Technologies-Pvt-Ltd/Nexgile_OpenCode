@@ -498,6 +498,10 @@ The base tables:
 - `0114_automation_recommended.sql` (AUTO-2.1) adds `automations.recommended_id` and `recommended_version`: the
   Recommended entry an automation was added from (`detect-code-drift`) and the entry's version its action came from
   (an update raises it), both set or both null, with checks on the id's form and a positive version. Expand only.
+- `0115_agent_job_sources.sql` (GRN-6.1) adds `agent_jobs.sources`: the sources the person picked for a draft or
+  refine (an array of 1 to 20 of AGT-4's references, as `spec_agent_chat_messages.refs` holds them: ids, what each was
+  called then, and a passage's text until the job is final). A check refuses a final row whose sources still hold a
+  passage's text or the start of it. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

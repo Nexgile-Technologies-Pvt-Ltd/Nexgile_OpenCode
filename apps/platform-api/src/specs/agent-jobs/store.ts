@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
+import { jobSourceViews } from './sources.ts'
 
 /** `{ documentId, revision }` of each document the prompt was built from. */
 export interface AgentJobBaseVersion {
@@ -45,6 +46,8 @@ export interface AgentJobRow {
   baseCommit: string | null
   /** SAG-08: a check's report (`AgentJobReport`). */
   result: Record<string, unknown> | null
+  /** GRN-6.1: the sources the person picked as stored (sources.ts), or null. */
+  sources: unknown
 }
 
 export const ACTIVE_STATUSES = ['queued', 'dispatched', 'running'] as const satisfies readonly AgentJobStatus[]
@@ -55,7 +58,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   j.base_versions as "baseVersions", j.workspace_id as "workspaceId", j.runner_session_id as "runnerSessionId", j.model,
   j.input_tokens as "inputTokens", j.output_tokens as "outputTokens", j.cost_usd::float8 as "costUsd", j.max_cost_usd::float8 as "maxCostUsd",
   j.suggestion_count as "suggestionCount", j.skipped_count as "skippedCount", j.error_code as "errorCode", j.error_detail as "errorDetail",
-  j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt", j.base_commit as "baseCommit", j.result`
+  j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt", j.base_commit as "baseCommit", j.result, j.sources`
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -158,5 +161,6 @@ export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
     finishedAt: iso(r.finishedAt),
     baseCommit: r.baseCommit,
     ...(opts.withResult ? { result: r.result as never } : {}),
+    sources: jobSourceViews(r.sources),
   }
 }

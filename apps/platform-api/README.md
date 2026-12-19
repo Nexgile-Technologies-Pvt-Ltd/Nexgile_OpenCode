@@ -706,7 +706,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 
 | Route | Id | Action |
 |---|---|---|
-| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | by kind: `specs.document.edit` (draft, refine), `specs.document.suggest` (`analyze_requirements`), `specs.workItem.write` (`check_against_code`) |
+| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection?, sources? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | by kind: `specs.document.edit` (draft, refine), `specs.document.suggest` (`analyze_requirements`), `specs.workItem.write` (`check_against_code`) |
 | `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&kind=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
@@ -744,13 +744,31 @@ by the person who asked. Nothing is applied until a person accepts it.
   through a `specs-job-`/`specs-chat-` source gets the guide cap of large tool results (`isSpecsKnowledgeRead`), so it
   reaches the model whole, not summarized; the log line `specs.agent_job.dispatched` says `specs_tools` (`on`, `off`,
   `unreachable`). Snippets carry their file's id (`file-id`) for `read_knowledge_file`. Never logged: the token.
+- **Chosen sources** (GRN-6.1, sources.ts): `draft` and `refine` take `sources`, 1 to 20 of AGT-4's references but a
+  member (`AgentJobSource`: `document` with an optional `headingId` or `passage`, `workItem`, `feedbackItem`, `theme`,
+  `knowledgeFile`; passages at most 64 KB in all; 400 `validation_failed` for another kind of job). `checkedJobSources`
+  resolves each with the person's rights in the job's project, as AGT-4's `checkedReferences` does: one of another
+  project or organisation, deleted, made up or that the person may not read answers 404 `not_found` with
+  `details.reason: 'source_not_found'` and the source's `index`, before anything is queued or counted; the same item
+  twice is kept once. The job keeps them in `agent_jobs.sources` (migration 0115) and answers them as `sources`
+  (`{ kind, id, label, passage }`); `specs.agent_job.requested` counts them (`source_count`). At dispatch
+  (`promptJobSources`) each is read again as the person who asked; one they may no longer read, or that is gone, is
+  left out and the prompt says how many were. With the Specs read tools the prompt names, for each document, section,
+  work item and knowledge file, the tool and the argument that read it (`read_spec_document`, `get_work_item`,
+  `read_knowledge_file`, `view_knowledge_image`), and holds the text of passages, feedback items and themes only;
+  without the tools it holds every source's text. Texts share `JOB_SOURCE_PROMPT_CHARS` (100,000 characters), the
+  shorter whole first, the rest cut and marked. Each source sits in an `<untrusted_source>` tag; the agent is told to
+  cite `(Source: <title>, <section>)`, and each suggestion's note lists the citations of picked sources its text holds
+  (`specAgentSourceCitations`, `@nexgile/spec-model`). The kill switch `specs.agent_job_sources` (default on) refuses
+  a request with sources (403 `feature_disabled`) and leaves the sources out of jobs dispatched while it is off.
 - **The answer** (block-diff.ts): the reply's last fenced `markdown` block is diffed block by block against the
   Markdown the prompt used; each run of changed blocks is a suggestion (a run of new blocks split before each heading of
   its level), placed in the live document with SPC-02's `applyServerChange`. A block a person changed meanwhile is
   skipped (`skipped_count`); with a selection only the blocks it touches are proposed.
 - **Final statuses**: `succeeded`, `failed` (`runner_unavailable`, `turn_failed`, `cost_limit`, `timeout`,
   `no_document`, `lost`, `too_many_pending`, `target_gone`), `canceled` (`canceled`, `feature_disabled`) and `refused`
-  (`feature_disabled`, `no_ai_connection`). The job keeps the model, tokens and cost; its instruction and selection are set to null.
+  (`feature_disabled`, `no_ai_connection`). The job keeps the model, tokens and cost; its instruction and selection are set to null,
+  and its sources lose a passage's text (a check of migration 0115 refuses a final row that keeps one).
   `specs.agent_job.watchdog` ends a job still running `SPECS_AGENT_JOB_TIMEOUT_MS + 60 s` after dispatch `lost`;
   `specs.agent_job.retention` deletes rows after a year.
 
@@ -769,7 +787,8 @@ organisation owners and admins (`secret.org.manage`) and gives them the connecti
 `SPECS_AGENT_JOB_TIMEOUT_MS` (600000), `SPECS_AGENT_ORG_DAILY_COST_USD` (25; 402 `quota_exceeded`,
 `details.limitKey: 'specs.agent.daily_cost'`), `SPECS_AGENT_ORG_CONCURRENT_JOBS` (3) and
 `SPECS_AGENT_PERSON_JOBS_PER_HOUR` (30; 429 `rate_limited` with `Retry-After`, automations not counted). Route rules:
-create 30 an hour, reads 120 a minute, cancel 30 a minute per person.
+create 30 an hour (a body of at most 512 KiB, for 20 sources and their passages), reads 120 a minute, cancel 30 a
+minute per person.
 
 Audit and activity: `specs.agent_job.requested`, `.canceled` and `.finished` (ids, kind, target, status, error code,
 token counts and cost; never an instruction, a document or an answer). Metrics: `specs_agent_jobs_total{kind,status}`,
@@ -777,7 +796,8 @@ token counts and cost; never an instruction, a document or an answer). Metrics: 
 `specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
 alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
 with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`
-(and `specs.agent_job_tools` for the Specs read tools of drafts, KB-1.2).
+(and `specs.agent_job_tools` for the Specs read tools of drafts, KB-1.2, and `specs.agent_job_sources` for the sources
+a person picks, GRN-6.1).
 
 **Agent checks (SAG-08, `agent-jobs/kinds/`)**: two kinds that read a spec and report, in the job's `result` (at most
 256 KB; `specs.agent_job.retention` clears it 90 days after the job ended, keeping `counts`).

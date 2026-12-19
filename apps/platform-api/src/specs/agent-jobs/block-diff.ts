@@ -33,6 +33,8 @@ export interface BlockHunk {
 export interface PlannedSuggestion {
   hunk: BlockHunk
   markdown: string
+  /** GRN-6.1: the suggestion's note (the citations of the person's sources in its text). */
+  note?: string
 }
 
 export interface SuggestionPlan {

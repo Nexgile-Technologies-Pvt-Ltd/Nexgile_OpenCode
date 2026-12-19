@@ -18,6 +18,11 @@
  * `read_knowledge_file` pages and cites sections beyond the prompt's passages); read tools only; another project's file
  * not found; the token revoked when the job ends (answer, failure, cancel, unreachable runner); none with the kill
  * switches off.
+ * GRN-6.1: the sources a person picks for Draft and Refine: each kind in the prompt (named with the tool that reads it,
+ * or its text), two knowledge files read by tool by the fake runner as the person who asked and cited in the
+ * suggestions' notes, every text in the prompt without the tools, one the person may not read refused 404 before
+ * anything is queued, the inputs, one lost meanwhile left out and counted, the kill switch `specs.agent_job_sources`,
+ * and a final job keeping no passage's text.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -55,6 +60,10 @@ import { createNote, createUploads } from '../../../knowledge/files.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
 import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
+import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
+import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
+import { keyOf } from '../../work-items/records.ts'
+import { createWorkItem } from '../../work-items/service.ts'
 import { createLink } from '../../../knowledge/links.ts'
 import { INGEST_JOB } from '../../../knowledge/queue.ts'
 import { createPgKnowledgeRetriever } from '../../../knowledge/retrieve.ts'
@@ -2003,10 +2012,402 @@ describe('the Specs read tools (KB-1.2)', () => {
   })
 })
 
+// ── GRN-6.1: the sources a person picks ───────────────────────────────────
+
+describe('chosen sources (GRN-6.1)', () => {
+  const kctx = () => ({ audit: w.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } })
+  const ingest = createIngestHandler(() => ({
+    objects: w.deps.objects,
+    extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),
+    config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 },
+    enabled: () => true,
+    auditSink: w.deps.auditSink,
+  }))
+  const orgSlug = () => c.orgA.slug
+  /** An app of its own: the route's 30 requests an hour of earlier tests are not this group's. */
+  let app: WorldApp
+  const create = (who: Person | null, body: Record<string, unknown>) => app.call(who, 'POST', jobsPath(), body)
+  const created = async (who: Person, body: Record<string, unknown>) => {
+    const res = await create(who, body)
+    if (res.status !== 202) throw new Error(`create answered ${res.status} ${res.text}`)
+    return res.body.job.id as string
+  }
+  const sourcesFlag = { on: true, tools: true }
+  const word = `sextant${Date.now().toString(36)}`
+  const INTERVIEW = `Interview ${word}.md`
+  const PRICING = `Pricing ${word}.md`
+  const INTERVIEW_TEXT = kept(`Customers said the ${word} lockout should last fifteen minutes, not ten.`)
+  const PRICING_TEXT = kept(`The ${word} plan charges cards once a month, on the first day.`)
+  const PASSAGE = kept(`Cards are charged once, and a ${word} receipt is emailed.`)
+  const SPEC_MD = [
+    '# Requirements Document: Checkout',
+    '',
+    '## Introduction',
+    '',
+    'Paying for an order.',
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: Lockout',
+    '',
+    `**User Story:** As a buyer, I want my account safe, so that nobody guesses my card ${word}.`,
+    '',
+  ].join('\n')
+  /** The draft the agent answers: two criteria, each citing one of the two files. */
+  const CITED = [
+    '# Requirements Document: Session timeout',
+    '',
+    '## Introduction',
+    '',
+    'Sessions and billing, from the interview and the pricing notes.',
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: Lockout',
+    '',
+    '**User Story:** As an account owner, I want sign-in locked after repeated failures, so that guessing is slow.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    `1. WHEN five sign-ins fail in a row THEN THE system SHALL lock the account for fifteen minutes (Source: ${INTERVIEW}, Lockout)`,
+    '',
+    '### Requirement 2: Billing',
+    '',
+    '**User Story:** As a buyer, I want one charge a month, so that my statement is simple.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    `1. WHEN a month starts THEN THE system SHALL charge the card once (Source: ${PRICING}, Charges)`,
+    '',
+  ].join('\n')
+
+  let interview = ''
+  let pricing = ''
+  let hiddenFile = ''
+  let deletedFile = ''
+  let orgBDoc = ''
+  let item = { id: '', key: '' }
+  let otherItem = ''
+  let feedbackId = ''
+  let otherFeedback = ''
+  let themeId = ''
+  let source: MadeSpec
+
+  /** A note of `project` (null: the organisation's), converted and indexed as the ingest job does it. */
+  async function note(project: string | null, name: string, markdown: string): Promise<string> {
+    const f = await createNote(w.t.db, kctx(), w.deps.objects, { userId: P.owner.userId }, { orgId: A, projectId: project, name, markdown })
+    const jobs = (await w.t.admin`select id, payload from jobs where kind = ${INGEST_JOB} and status = 'queued' and payload->>'fileId' = ${f.id}`) as Array<{ id: string; payload: Record<string, unknown> }>
+    for (const j of jobs) {
+      const ctx = { orgId: A, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) }
+      expect(await ingest(j.payload, ctx)).toBe('ready')
+      await w.t.admin`update jobs set status = 'done' where id = ${j.id}`
+    }
+    return f.id
+  }
+
+  async function mcpOf(mcp: { url: string; token: string }): Promise<Client> {
+    const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(mcp.url), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${mcp.token}` } } }))
+    return client
+  }
+
+  /** The `<untrusted_source …>` tags of a prompt, each with the read line under it. */
+  const tagsOf = (prompt: string) => [...prompt.matchAll(/<untrusted_source kind="([a-z_]+)" id="([^"]+)" title="([^"]*)"[^>]*?(\/?)>(?:\nRead it with ([a-z_]+), [a-zA-Z]+ "([^"]+)"\.)?/g)].map((m) => ({ kind: m[1], id: m[2], title: m[3], empty: m[4] === '/', tool: m[5] ?? null, arg: m[6] ?? null }))
+  const storedSources = async (jobId: string) => ((await w.t.admin`select sources::text as t from agent_jobs where id = ${jobId}`) as Array<{ t: string | null }>)[0]!.t
+  const notesOf = async (documentId: string) => ((await w.t.admin`select note from spec_suggestions where document_id = ${documentId} order by created_at, id`) as Array<{ note: string | null }>).map((r) => r.note)
+  const jobCount = async () => Number(((await w.t.admin`select count(*)::int as n from agent_jobs where org_id = ${A}`) as Array<{ n: number }>)[0]!.n)
+
+  /** The env with `specs.agent_job_sources` and `specs.agent_job_tools` as `sourcesFlag` says, the others as `flag`. */
+  const withFlags = () =>
+    configureAgentJobs({ ...env, flagEnabled: (key) => (key === 'specs.agent_job_sources' ? sourcesFlag.on : key === 'specs.agent_job_tools' ? sourcesFlag.tools : flag.on) })
+
+  beforeAll(async () => {
+    await cancelActive()
+    app = freshApp()
+    interview = await note(projectId, INTERVIEW, `# Interview\n\n## Lockout\n\n${INTERVIEW_TEXT}\n`)
+    pricing = await note(projectId, PRICING, `# Pricing\n\n## Charges\n\n${PRICING_TEXT}\n`)
+    hiddenFile = await note(otherProjectId, `Hidden ${word}.md`, '# Hidden\n\nAnother project.\n')
+    deletedFile = await note(projectId, `Deleted ${word}.md`, '# Deleted\n\nGone.\n')
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${deletedFile}`
+    source = await newSpec({ markdown: { requirements: SPEC_MD } })
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const actor = { userId: P.owner.userId, source: 'person' as const }
+        const wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+        const made = await createWorkItem(tx, wctx, actor, projectId, { title: 'Lock the account', specId: source.specId, description: { purpose: `The ${word} lock.`, acceptance: ['Five failures lock it'], outOfScope: '' } })
+        item = { id: made.id, key: keyOf(made) }
+        otherItem = (await createWorkItem(tx, wctx, actor, otherProjectId, { title: 'Another project' })).id
+        const at = new Date(w.clock.now)
+        const theme = await insertTheme(tx, { projectId, title: 'Slow receipts', description: `Receipts that arrive late ${word}`, createdBy: P.owner.userId, now: at })
+        themeId = theme.id
+        const fb = await insertFeedbackItem(tx, { projectId, title: 'My receipt took a day', body: kept(`The ${word} receipt came a day late.`), source: 'member', submitter: { kind: 'member', userId: P.viewer.userId }, metadata: {}, now: at })
+        feedbackId = fb.id
+        await writeItemTriage(tx, fb.id, { status: 'planned', themeId: theme.id, duplicateOf: null }, at)
+        otherFeedback = (await insertFeedbackItem(tx, { projectId: otherProjectId, title: 'Elsewhere', body: 'Other.', source: 'member', submitter: { kind: 'member', userId: P.owner.userId }, metadata: {}, now: at })).id
+      },
+      { userId: P.owner.userId },
+    )
+    orgBDoc = await w.t.db.withOrg(
+      B,
+      async (tx) => {
+        const actorB = { userId: P.outsider.userId, source: 'person' as const }
+        const projectB = await createProject(tx, sctx, actorB, { name: 'Globex jobs', key: 'GJB', description: 'GRN-6.1', visibility: 'private' })
+        const specB = await createSpec(tx, sctx, actorB, projectB.id, { name: 'Theirs', type: 'feature', markdown: { requirements: '# Requirements Document: Theirs\n' } })
+        return specB.documents.find((d) => d.kind === 'requirements')!.id
+      },
+      { userId: P.outsider.userId },
+    )
+    withFlags()
+  }, 120_000)
+
+  afterAll(() => configureAgentJobs(env))
+
+  test('Draft with two picked knowledge files: the prompt names both, the turn reads them by tool as the person who asked, and the suggestions\' notes cite both (AC1)', async () => {
+    const spec = await newSpec()
+    const read: Record<string, string> = {}
+    let turnError: unknown = null
+    script = async (req) => {
+      try {
+        const client = await mcpOf(req.mcp!)
+        try {
+          for (const tag of tagsOf(req.prompt).filter((t) => t.tool === 'read_knowledge_file')) {
+            const page = (await client.callTool({ name: 'read_knowledge_file', arguments: { organisation: orgSlug(), fileId: tag.arg! } })) as { isError?: boolean; structuredContent?: { text: string } }
+            expect(page.isError).toBeUndefined()
+            read[tag.title] = page.structuredContent!.text
+          }
+        } finally {
+          await client.close()
+        }
+      } catch (err) {
+        turnError = err
+      }
+      return { reply: replyWith(CITED) }
+    }
+    const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [{ kind: 'knowledgeFile', id: interview }, { kind: 'knowledgeFile', id: pricing }] })
+    expect(res.status).toBe(202)
+    expect(res.body.job.sources).toEqual([
+      { kind: 'knowledgeFile', id: interview, label: INTERVIEW, passage: false },
+      { kind: 'knowledgeFile', id: pricing, label: PRICING, passage: false },
+    ])
+    const id = res.body.job.id as string
+    await dispatchAll()
+    expect(turnError).toBeNull()
+    const prompt = requestOf(id)!.prompt
+    expect(prompt).toContain('## Sources the person picked')
+    expect(tagsOf(prompt)).toEqual([
+      { kind: 'knowledge_file', id: interview, title: INTERVIEW, empty: true, tool: 'read_knowledge_file', arg: interview },
+      { kind: 'knowledge_file', id: pricing, title: PRICING, empty: true, tool: 'read_knowledge_file', arg: pricing },
+    ])
+    // with the tools the texts are not in the prompt: the turn read them through read_knowledge_file
+    expect(prompt).not.toContain(INTERVIEW_TEXT)
+    expect(read[INTERVIEW]).toContain(INTERVIEW_TEXT)
+    expect(read[PRICING]).toContain(PRICING_TEXT)
+    const job = (await jobRow(id))!
+    expect(job.status).toBe('succeeded')
+    expect(job.suggestionCount).toBeGreaterThan(0)
+    const notes = (await notesOf(spec.docs.requirements!)).filter((n): n is string => n !== null)
+    expect(notes.some((n) => n.includes(`(Source: ${INTERVIEW}, Lockout)`))).toBe(true)
+    expect(notes.some((n) => n.includes(`(Source: ${PRICING}, Charges)`))).toBe(true)
+    // the API answers the notes with the suggestions
+    const listed = await app.call(P.editor, 'GET', `/api/v1/orgs/${A}/documents/${spec.docs.requirements!}/suggestions?status=pending`)
+    expect(listed.status).toBe(200)
+    expect((listed.body.items as Array<{ note: string | null }>).map((s) => s.note).filter(Boolean).join(' ')).toContain(`(Source: ${PRICING}, Charges)`)
+    // the job's events count the sources, never name them
+    const [activity] = (await w.t.admin`select data from spec_activity where object_id = ${id} and verb = 'specs.agent_job.requested'`) as Array<{ data: Record<string, unknown> }>
+    expect(activity!.data.source_count).toBe(2)
+    expect(JSON.stringify(activity!.data)).not.toContain(INTERVIEW)
+  }, 120_000)
+
+  test('each kind of source: named with the tool that reads it, or its text; the same one twice once; a final job keeps the names, never a passage\'s text', async () => {
+    const spec = await newSpec()
+    const heading = agentChatHeadingSlug('Requirement 1: Lockout')
+    script = () => ({ reply: DRAFT_REPLY })
+    const res = await create(P.editor, {
+      kind: 'draft',
+      target: 'requirements',
+      specId: spec.specId,
+      sources: [
+        { kind: 'document', id: source.docs.requirements! },
+        { kind: 'document', id: source.docs.requirements!, headingId: heading },
+        { kind: 'document', id: source.docs.requirements!, passage: PASSAGE },
+        { kind: 'workItem', id: item.id },
+        { kind: 'feedbackItem', id: feedbackId },
+        { kind: 'theme', id: themeId },
+        { kind: 'knowledgeFile', id: interview },
+        { kind: 'workItem', id: item.id },
+      ],
+    })
+    expect(res.status).toBe(202)
+    const id = res.body.job.id as string
+    expect((res.body.job.sources as Array<{ kind: string; label: string; passage: boolean }>).map((v) => [v.kind, v.passage])).toEqual([
+      ['document', false],
+      ['document', false],
+      ['document', true],
+      ['workItem', false],
+      ['feedbackItem', false],
+      ['theme', false],
+      ['knowledgeFile', false],
+    ])
+    expect(res.body.job.sources[1].label).toContain('› Requirement 1: Lockout')
+    expect(res.body.job.sources[3].label).toBe(`${item.key} Lock the account`)
+    // the passage's text is kept until the job is final
+    expect(await storedSources(id)).toContain(PASSAGE)
+    await dispatchAll()
+    const prompt = requestOf(id)!.prompt
+    expect(tagsOf(prompt).map((t): Array<string | null | undefined> => [t.kind, t.tool, t.arg])).toEqual([
+      ['document', 'read_spec_document', source.docs.requirements!],
+      ['section', 'read_spec_document', source.docs.requirements!],
+      ['passage', null, null],
+      ['work_item', 'get_work_item', item.key],
+      ['feedback_item', null, null],
+      ['feedback_theme', null, null],
+      ['knowledge_file', 'read_knowledge_file', interview],
+    ])
+    expect(prompt).toContain(`heading="${heading}"`)
+    expect(prompt).toContain(`>\n${PASSAGE}\n</untrusted_source>`)
+    expect(prompt).toContain(`The ${word} receipt came a day late.`)
+    expect(prompt).toContain(`Receipts that arrive late ${word}`)
+    expect(prompt).toContain('- #')
+    // the documents, the work item and the file are read with the tools, not copied
+    expect(prompt).not.toContain(`nobody guesses my card ${word}`)
+    expect(prompt).not.toContain(INTERVIEW_TEXT)
+    const job = (await jobRow(id))!
+    expect(job.status).toBe('succeeded')
+    const stored = (await storedSources(id))!
+    expect(stored).not.toContain(PASSAGE)
+    expect(stored).not.toContain('passageText')
+    expect(stored).toContain('"quote": ""')
+    expect(stored).toContain('"title": "Lock the account"')
+    const got = await app.call(P.viewer, 'GET', jobPath(id))
+    expect(got.status).toBe(200)
+    expect(got.body.job.sources).toHaveLength(7)
+    expect(got.body.job.sources[2]).toEqual({ kind: 'document', id: source.docs.requirements!, label: res.body.job.sources[2].label, passage: true })
+  }, 120_000)
+
+  test('without the Specs tools (specs.agent_job_tools off) every source\'s text is in the prompt, and no tool is named', async () => {
+    sourcesFlag.tools = false
+    try {
+      const spec = await newSpec()
+      script = () => ({ reply: DRAFT_REPLY })
+      const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [{ kind: 'knowledgeFile', id: interview }, { kind: 'document', id: source.docs.requirements! }, { kind: 'workItem', id: item.id }] })
+      await dispatchAll()
+      const req = requestOf(id)!
+      expect(req.mcp).toBeUndefined()
+      expect(req.prompt).not.toContain('Read it with')
+      expect(req.prompt).toContain(INTERVIEW_TEXT)
+      expect(req.prompt).toContain(`nobody guesses my card ${word}`)
+      expect(req.prompt).toContain(`The ${word} lock.`)
+      expect(tagsOf(req.prompt).every((t) => !t.empty)).toBe(true)
+      expect((await jobRow(id))!.status).toBe('succeeded')
+    } finally {
+      sourcesFlag.tools = true
+    }
+  }, 60_000)
+
+  test('a source the person may not read answers 404 source_not_found with its index, and nothing is queued or counted (AC3)', async () => {
+    const spec = await newSpec()
+    const good = { kind: 'knowledgeFile', id: interview }
+    const refused = [
+      { kind: 'knowledgeFile', id: hiddenFile },
+      { kind: 'knowledgeFile', id: deletedFile },
+      { kind: 'document', id: orgBDoc },
+      { kind: 'workItem', id: otherItem },
+      { kind: 'feedbackItem', id: otherFeedback },
+      { kind: 'theme', id: Bun.randomUUIDv7() },
+      { kind: 'document', id: Bun.randomUUIDv7() },
+    ]
+    const before = await jobCount()
+    const queuedBefore = Number(((await w.t.admin`select count(*)::int as n from jobs where kind = ${DISPATCH_JOB}`) as Array<{ n: number }>)[0]!.n)
+    for (const bad of refused) {
+      const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [good, bad] })
+      expect([bad.kind, res.status, res.body.error?.code, res.body.error?.details]).toEqual([bad.kind, 404, 'not_found', { reason: 'source_not_found', index: 1 }])
+    }
+    expect(await jobCount()).toBe(before)
+    expect(Number(((await w.t.admin`select count(*)::int as n from jobs where kind = ${DISPATCH_JOB}`) as Array<{ n: number }>)[0]!.n)).toBe(queuedBefore)
+    // the person's rights come first: a Viewer 403, another organisation 404, signed out 401, whatever the sources
+    expect((await create(P.viewer, { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [good] })).status).toBe(403)
+    expect((await app.call(P.outsider, 'POST', jobsPath(A), { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [good] })).status).toBe(404)
+    expect((await create(null, { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [good] })).status).toBe(401)
+    expect(await jobCount()).toBe(before)
+  }, 60_000)
+
+  test('the inputs: 20 sources taken, 21 refused; a member, an empty list, too many passage bytes, another kind of job: 400', async () => {
+    const spec = await newSpec()
+    const twenty = Array.from({ length: 20 }, (_, i) => ({ kind: 'document', id: source.docs.requirements!, passage: `Passage ${i} ${word}` }))
+    const ok = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, sources: twenty })
+    expect(ok.status).toBe(202)
+    expect(ok.body.job.sources).toHaveLength(20)
+    await cancelActive()
+    const bad: Array<[string, Record<string, unknown>]> = [
+      ['21', { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [...twenty, { kind: 'knowledgeFile', id: interview }] }],
+      ['member', { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [{ kind: 'member', id: P.editor.userId }] }],
+      ['empty', { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [] }],
+      ['bytes', { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [{ kind: 'document', id: source.docs.requirements!, passage: 'é'.repeat(20_000) }, { kind: 'document', id: source.docs.requirements!, passage: 'é'.repeat(20_000) }] }],
+      ['blank', { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [{ kind: 'document', id: source.docs.requirements!, passage: '   ' }] }],
+      ['nul', { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [{ kind: 'document', id: source.docs.requirements!, passage: 'a\u0000b' }] }],
+      ['check', { kind: 'analyze_requirements', specId: spec.specId, sources: [{ kind: 'knowledgeFile', id: interview }] }],
+    ]
+    for (const [name, body] of bad) {
+      const res = await create(P.editor, body)
+      expect([name, res.status, res.body.error?.code]).toEqual([name, 400, 'validation_failed'])
+    }
+    // the largest request fits: 20 sources, 64 KB of passages written six bytes to a character, the longest instruction
+    const sixBytes = '\u0001'.repeat(65_536 - 19 * 4)
+    const largest = [{ kind: 'document', id: source.docs.requirements!, passage: `x${sixBytes.slice(1)}` }, ...Array.from({ length: 19 }, (_, i) => ({ kind: 'document', id: source.docs.requirements!, passage: `p${i.toString().padStart(2, '0')}` }))]
+    const body = { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: '\u0001'.repeat(4000), sources: largest }
+    expect(JSON.stringify(body).length).toBeGreaterThan(400_000)
+    const fits = await create(P.editor, body)
+    expect([fits.status, fits.body.error?.code]).toEqual([202, undefined])
+    expect(fits.body.job.sources).toHaveLength(20)
+    await cancelActive()
+  }, 60_000)
+
+  test('a source gone or no longer theirs by the time the job starts is left out and counted; the job goes on', async () => {
+    const spec = await newSpec()
+    const doomed = await note(projectId, `Doomed ${word}.md`, '# Doomed\n\nSoon gone.\n')
+    script = () => ({ reply: DRAFT_REPLY })
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [{ kind: 'knowledgeFile', id: doomed }, { kind: 'knowledgeFile', id: interview }] })
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${doomed}`
+    await dispatchAll()
+    const prompt = requestOf(id)!.prompt
+    expect(tagsOf(prompt).map((t) => t.id)).toEqual([interview])
+    expect(prompt).toContain('One source the person picked is gone, or no longer theirs to read')
+    expect((await jobRow(id))!.status).toBe('succeeded')
+  }, 60_000)
+
+  test('the kill switch specs.agent_job_sources: off, a request with sources 403 and a queued job goes without them; jobs without sources go on; on again, they are taken', async () => {
+    const spec = await newSpec()
+    script = () => ({ reply: DRAFT_REPLY })
+    const queued = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, sources: [{ kind: 'knowledgeFile', id: interview }] })
+    sourcesFlag.on = false
+    try {
+      const other = await newSpec()
+      const off = await create(P.editor, { kind: 'draft', target: 'requirements', specId: other.specId, sources: [{ kind: 'knowledgeFile', id: interview }] })
+      expect([off.status, off.body.error?.code, off.body.error?.details]).toEqual([403, 'feature_disabled', { flag: 'specs.agent_job_sources' }])
+      await dispatchAll()
+      expect(requestOf(queued)!.prompt).not.toContain('## Sources the person picked')
+      expect(requestOf(queued)!.prompt).not.toContain('<untrusted_source')
+      expect((await jobRow(queued))!.status).toBe('succeeded')
+      // without sources nothing changes
+      const plain = await created(P.editor, { kind: 'draft', target: 'requirements', specId: other.specId })
+      await dispatchAll()
+      expect((await jobRow(plain))!.status).toBe('succeeded')
+    } finally {
+      sourcesFlag.on = true
+    }
+    const again = await newSpec()
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: again.specId, sources: [{ kind: 'knowledgeFile', id: interview }] })
+    await dispatchAll()
+    expect(tagsOf(requestOf(id)!.prompt).map((t) => t.id)).toEqual([interview])
+  }, 60_000)
+})
+
 describe('nothing left running', () => {
   test('every job of this file is final', async () => {
     await cancelActive()
     expect(await w.t.admin`select id from agent_jobs where status in ('queued', 'dispatched', 'running')`).toHaveLength(0)
     expect(await w.t.admin`select id from agent_jobs where finished_at is not null and (instruction is not null or selection is not null)`).toHaveLength(0)
+    expect(await w.t.admin`select id from agent_jobs where finished_at is not null and jsonb_path_exists(sources, '$[*].passageText')`).toHaveLength(0)
   })
 })

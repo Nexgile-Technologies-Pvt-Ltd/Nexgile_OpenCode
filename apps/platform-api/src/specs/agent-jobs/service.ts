@@ -15,12 +15,15 @@
  *   `specs.agent_job.finished` once the transaction committed. Never any instruction, document or answer text.
  *
  * The kinds: `registerAgentJobKind`. `draft` and `refine` are registered here (document-kinds.ts).
+ *
+ * GRN-6.1: a kind that `takesSources` (draft, refine) takes the sources a person picked (sources.ts): checked with the
+ * person's rights before the row is made (404 `source_not_found`), stored with the job, read again at dispatch.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
-import type { AgentJobErrorCode, AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult, SpecAgentJobTools, SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult, SpecAgentJobTools, SpecAgentKnowledgeSnippet, SpecAgentSource } from '@nexgile/spec-model'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
@@ -36,6 +39,7 @@ import { effectiveRole, findLiveProject, type SpecsActor, type SpecsCheck } from
 import type { SuggestionsEnv } from '../suggestions.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, type AgentLimit } from './limits.ts'
 import { refuseWhenNotReady } from './readiness.ts'
+import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
 
 export const DISPATCH_JOB = 'specs.agent_job.dispatch'
@@ -66,8 +70,11 @@ export interface AgentJobsEnv {
   logger: Logger
   metrics: AgentJobsMetrics
   /** OPS-16: `specs.agent_drafting` for the organisation (and the person who asked). */
-  /** `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch. */
-  flagEnabled: (key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
+  /**
+   * `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch;
+   * GRN-6.1 reads `specs.agent_job_sources` at create and at dispatch.
+   */
+  flagEnabled: (key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources', ctx: { orgId: string; userId?: string }) => boolean
   /**
    * KB-1.2: the Specs MCP address a job's runner session reads the project through (`SPECS_AGENT_MCP_URL`, the chat's);
    * without it, jobs run without the Specs tools.
@@ -135,6 +142,8 @@ export interface CreateAgentJobInput {
   workItemIds?: string[]
   /** SAG-06's `drift_check`: the `drift_checks` row the job belongs to (never taken from a request body). */
   driftCheckId?: string
+  /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
+  sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number
   /** The request, for the audit row. */
@@ -203,6 +212,11 @@ export interface AgentJobBuildContext {
    * them; a kind that ignores them runs without tools.
    */
   specsTools?: SpecAgentJobTools | null
+  /**
+   * GRN-6.1: the sources the person picked, read again as them (sources.ts `promptJobSources`), and how many are gone
+   * or no longer theirs; null for a job without any, or while `specs.agent_job_sources` is off.
+   */
+  sources?: { sources: SpecAgentSource[]; unavailable: number } | null
 }
 
 /** What a kind's `onResult` answers: the suggestions made and skipped, or why the job failed. */
@@ -218,6 +232,8 @@ export interface AgentJobKind {
    * and SAG-08's `analyze_requirements` and `check_against_code` are; a kind that needs a person's selection is not.
    */
   automatable?: boolean
+  /** GRN-6.1: the kind takes the person's `sources` (draft and refine); another kind answers 400 for them. */
+  takesSources?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */
   authorize(tx: OrgTx, actor: SpecsActor, input: CreateAgentJobInput, env: AgentJobsEnv): Promise<AgentJobTargetInfo>
   /** The prompt, from the stored Markdown of the documents (pending suggestions excluded), in the dispatcher's transaction. */
@@ -316,8 +332,20 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   if (!(cap > 0) || cap > env.config.jobMaxCostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${env.config.jobMaxCostUsd}`)
   if (!(await findLiveProject(tx, input.projectId))) throw new ApiError('not_found')
 
+  if (input.sources !== undefined) {
+    if (!kind.takesSources) throw invalid('body.sources', 'is only for draft and refine')
+    if (input.sources.length === 0 || input.sources.length > AGENT_JOB_LIMITS.sourcesMax) throw invalid('body.sources', `must hold 1 to ${AGENT_JOB_LIMITS.sourcesMax} sources`)
+  }
+
   const actor: SpecsActor = { userId: input.requestedBy, source: input.source === 'automation' ? 'automation' : 'person' }
   const target = await kind.authorize(tx, actor, input, env)
+  // GRN-6.1: each source checked with the person's rights before anything is queued or counted
+  let sources: Awaited<ReturnType<typeof checkedJobSources>> | null = null
+  if (input.sources?.length) {
+    const who = { orgId: tx.orgId, userId: input.requestedBy }
+    if (!env.flagEnabled('specs.agent_job_sources', who)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_job_sources' } })
+    sources = await checkedJobSources(tx, { userId: input.requestedBy, projectId: input.projectId, knowledgeOn: env.flagEnabled('specs.knowledge', who) }, input.sources)
+  }
   // ACC-2: a person learns now that the agent has no AI connection, and nothing is queued or counted. An automation's
   // job is queued, and the dispatcher ends it `refused` / `no_ai_connection` (its run shows why).
   if (input.source !== 'automation') await refuseWhenNotReady(tx, input.projectId)
@@ -355,11 +383,11 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   try {
     await tx.named('specs.agent_jobs.insert')`
       insert into agent_jobs (id, org_id, project_id, spec_id, document_id, kind, target, source, requested_by, automation_id, status,
-                              instruction, selection, base_versions, max_cost_usd, created_at, result)
+                              instruction, selection, base_versions, max_cost_usd, created_at, result, sources)
       values (${id}, ${tx.orgId}, ${input.projectId}, ${target.specId}, ${target.documentId}, ${kind.kind}, ${target.target}, ${input.source},
               ${input.requestedBy}, ${input.automationId ?? null}, 'queued', ${input.instruction ?? null},
               ${(input.selection ?? null) as Record<string, unknown> | null}::jsonb, ${target.baseVersions as unknown as Record<string, unknown>[]}::jsonb,
-              ${cap}, ${at}, ${(target.result ?? null) as Record<string, unknown> | null}::jsonb)`
+              ${cap}, ${at}, ${(target.result ?? null) as Record<string, unknown> | null}::jsonb, ${(sources as unknown as Record<string, unknown>[] | null) ?? null}::jsonb)`
   } catch (err) {
     // The unique index (one job not final per document). The organisation's lock above orders requests, so only a job
     // inserted outside this function can get here; the transaction is aborted, so the refusal names nobody.
@@ -389,7 +417,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
     ...(job.documentId ? { documentId: job.documentId } : {}),
     eventType: 'agent_job.changed',
     ...jobActor(job),
-    data: jobEventData(job, { has_instruction: job.instruction !== null, has_selection: job.selection !== null }),
+    data: jobEventData(job, { has_instruction: job.instruction !== null, has_selection: job.selection !== null, ...(sources ? { source_count: sources.length } : {}) }),
     ...(input.meta ? { meta: input.meta } : {}),
   })
   return job
@@ -418,7 +446,7 @@ const cutCode = (s: string | null | undefined, max: number) => (s ? s.replace(/[
 
 /**
  * Gives `job` (locked by the caller in `tx`) its final status: counts, usage, error code, the instruction and selection
- * set to null, and the `finished` event (with `canceled` too when it was cancelled by someone). Returns the new row;
+ * set to null (and the sources' passage texts, GRN-6.1), and the `finished` event (with `canceled` too when it was cancelled by someone). Returns the new row;
  * call `observeFinished` after the transaction commits.
  */
 export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, f: FinishInput, by?: { canceledBy?: SpecsActor; meta?: SpecsRequestMeta }): Promise<AgentJobRow> {
@@ -432,7 +460,11 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
       input_tokens = coalesce(${u ? Math.max(0, Math.round(u.inputTokens)) : null}::int, input_tokens),
       output_tokens = coalesce(${u ? Math.max(0, Math.round(u.outputTokens)) : null}::int, output_tokens),
       cost_usd = coalesce(${u ? roundUsd(Math.max(0, u.costUsd)) : null}::numeric, cost_usd),
-      instruction = null, selection = null, finished_at = ${at}
+      instruction = null, selection = null, finished_at = ${at},
+      -- GRN-6.1: a final job keeps its sources' names, never a passage's text (nor the start of it its chip showed)
+      sources = case when sources is null then null else (
+        select jsonb_agg(case when jsonb_typeof(e->'passage') = 'object' then jsonb_set(e - 'passageText', '{passage,quote}', '""'::jsonb) else e - 'passageText' end order by n)
+        from jsonb_array_elements(sources) with ordinality as x(e, n)) end
     where id = ${job.id} and org_id = ${tx.orgId}`
   const row = await readJob(tx, job.id)
   if (!row) throw new Error('agent_jobs: the finished job is gone')

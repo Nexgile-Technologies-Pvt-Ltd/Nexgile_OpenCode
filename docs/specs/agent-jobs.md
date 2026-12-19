@@ -231,11 +231,24 @@ name the items and themes it was given; anything else in its answer is dropped a
   which file versions it quoted ([knowledge.md](knowledge.md)). The passages are a start: with the Specs read tools the
   agent reads more of a file, or another file, when it needs to (`agent_jobs.knowledge_used` lists the quoted
   passages' versions only).
+- **Sources you pick** (GRN-6): a draft or refine can name up to 20 sources to work from: knowledge files, spec
+  documents (whole, one section, or a quoted passage), work items, feedback items and feedback themes, the same things
+  Ask the agent's references name. For now they are picked through the REST API (`sources` of
+  `POST …/agent-jobs`, [rest-api.md](../cloud/rest-api.md)); the Draft box's picker follows. Each one is checked
+  with your rights before the job is queued: one you cannot open, of another project, or deleted is refused ("A source
+  is not in this project, or you may not read it", 404), and nothing is started or counted. When the job starts, each
+  is read again as you; one removed meanwhile, or that you lost access to, is left out, and the agent is told how many
+  were. The agent reads the documents, work items and knowledge files whole with the Specs read tools (a passage,
+  a feedback item and a theme are quoted in the prompt; without the tools, every source is quoted, 100,000
+  characters in all, the longest cut). It is told to base the document on them and to cite each as `(Source: <name>,
+  <section>)`; each suggestion's note lists the sources it cites. An operator can turn picked sources off with
+  `specs.agent_job_sources` ([kill-switches.md](../runbooks/kill-switches.md)).
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.
 - Kept: who asked, when, the kind of job, the document, the status, the model, tokens and cost, how many suggestions
-  were made or skipped. Not kept: the instruction and the passage are deleted from the job when it ends, and no log
+  were made or skipped, and which sources you picked (their names). Not kept: the instruction, the passage and a
+  picked passage's text are deleted from the job when it ends, and no log
   line, audit entry or activity row holds them, the document's text or the agent's answer. Job rows are deleted after a
   year.
 - The activity and audit logs record `specs.agent_job.requested`, `specs.agent_job.finished` and

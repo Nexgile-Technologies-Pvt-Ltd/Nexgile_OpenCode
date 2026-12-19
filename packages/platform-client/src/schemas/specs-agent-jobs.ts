@@ -15,10 +15,15 @@
  * are in the job's `result` at once, the agent's are added, and its EARS rewrites become suggestions) and
  * `check_against_code` (`{ kind, specId, workItemIds? }`: a read-only turn on the default branch of the project's
  * repository; its verdict becomes status proposals, `specs-status-proposals.ts`).
+ *
+ * GRN-6.1: Draft and Refine take `sources`, the items a person picked for the agent to work from ("Use these
+ * sources"): AGT-4's references but a member, at most 20, each checked with the person's rights before the job is
+ * queued (404 `not_found`, `details.reason` `source_not_found` and the `index` of the first one refused).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
 
 /** SAG-01's `draft` and `refine`, SAG-08's two checks; SAG-05 and SAG-06 add theirs on the server (`registerAgentJobKind`). */
 export const AGENT_JOB_KINDS = ['draft', 'refine', 'analyze_requirements', 'check_against_code'] as const
@@ -90,6 +95,12 @@ export const AGENT_JOB_LIMITS = {
   checkItemsMax: 100,
   /** SAG-08: a proposal's evidence, masked and cut to this many characters. */
   evidenceChars: 500,
+  /** GRN-6.1: the sources one Draft or Refine may name ("Use these sources"). */
+  sourcesMax: 20,
+  /** GRN-6.1: the passages among them, in UTF-8 bytes in all (AGT-4's Add to chat limit). */
+  sourcePassageBytes: SUGGESTION_LIMITS.textBytes,
+  /** GRN-6.1: characters of a source's name as the job's answer gives it (a document's title, › and its heading). */
+  sourceLabelChars: 700,
 } as const
 
 /**
@@ -123,6 +134,47 @@ export const AgentJobSelection = z.strictObject({
 })
 export type AgentJobSelection = z.infer<typeof AgentJobSelection>
 
+/** GRN-6.1: what a person may pick as a source: AGT-4's reference kinds (`AGENT_CHAT_REFERENCE_KINDS`) but a member. */
+export const AGENT_JOB_SOURCE_KINDS = ['document', 'workItem', 'feedbackItem', 'theme', 'knowledgeFile'] as const
+export type AgentJobSourceKind = (typeof AGENT_JOB_SOURCE_KINDS)[number]
+
+const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length
+
+/** A heading of a document as its slug (AGT-4's `HeadingSlug`, the `#<heading>` of a `[doc:…]` citation). */
+const SourceHeading = z.string().regex(/^[\p{L}\p{N}-]{1,100}$/u)
+
+/** Text the person selected in a document (AGT-4's Add to chat passage). */
+const SourcePassage = z
+  .string()
+  .min(1)
+  .max(AGENT_JOB_LIMITS.sourcePassageBytes)
+  .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
+  .refine(isStorableText, 'must not contain NUL or half of a surrogate pair')
+  .refine((t) => utf8Bytes(t) <= AGENT_JOB_LIMITS.sourcePassageBytes, { message: `must be at most ${AGENT_JOB_LIMITS.sourcePassageBytes} bytes` })
+
+/**
+ * GRN-6.1: a source of Draft or Refine, as AGT-4's `AgentChatReference` names it (the same picker makes both): a
+ * `document` (the whole of it, the section under `headingId`, or `passage`: text the person selected in it), a work item,
+ * a feedback item, a theme or a knowledge file, by id. The platform reads it as the person who asked.
+ */
+export const AgentJobSource = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('document'), id: Id, headingId: SourceHeading.optional(), passage: SourcePassage.optional() }),
+  z.strictObject({ kind: z.literal('workItem'), id: Id }),
+  z.strictObject({ kind: z.literal('feedbackItem'), id: Id }),
+  z.strictObject({ kind: z.literal('theme'), id: Id }),
+  z.strictObject({ kind: z.literal('knowledgeFile'), id: Id }),
+])
+export type AgentJobSource = z.infer<typeof AgentJobSource>
+
+/** GRN-6.1: a source of a job as its answer names it: its kind and id, its name when it was picked, whether it is a passage. */
+export const AgentJobSourceView = z.strictObject({
+  kind: z.enum(AGENT_JOB_SOURCE_KINDS),
+  id: Id,
+  label: z.string().max(AGENT_JOB_LIMITS.sourceLabelChars),
+  passage: z.boolean(),
+})
+export type AgentJobSourceView = z.infer<typeof AgentJobSourceView>
+
 /**
  * `draft` and `refine` need `target`: `specId` is required for the spec documents (the spec's document of the target's
  * kind); `documentId` for the three steering targets (a project-level steering document named `product`, `tech` or
@@ -138,6 +190,19 @@ export const CreateAgentJobBody = z.strictObject({
   selection: AgentJobSelection.optional(),
   /** `check_against_code` only: work item ids or keys (`NEX-12`) of the spec; more than 100 answers 422 `too_many_items`. */
   workItemIds: z.array(z.string().min(1).max(64)).min(1).max(1000).optional(),
+  /**
+   * GRN-6.1, `draft` and `refine` only: what the agent works from besides the spec's documents (the same one twice
+   * counts once); their passages `sourcePassageBytes` in all. Each is checked with the person's rights: one that is not
+   * in the project or not theirs to read answers 404 and nothing is queued.
+   */
+  sources: z
+    .array(AgentJobSource)
+    .min(1)
+    .max(AGENT_JOB_LIMITS.sourcesMax)
+    .refine((list) => list.reduce((n, r) => n + (r.kind === 'document' && r.passage ? utf8Bytes(r.passage) : 0), 0) <= AGENT_JOB_LIMITS.sourcePassageBytes, {
+      message: `the passages must be at most ${AGENT_JOB_LIMITS.sourcePassageBytes} bytes in all`,
+    })
+    .optional(),
 })
 export type CreateAgentJobBody = z.input<typeof CreateAgentJobBody>
 
@@ -180,6 +245,8 @@ export const AgentJob = z.strictObject({
   baseCommit: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).nullable().optional(),
   /** SAG-08: a check's report, on `specs.agentJobs.get` only (null before there is one, and 90 days after the job ended). */
   result: z.lazy(() => AgentJobReport).nullable().optional(),
+  /** GRN-6.1: the sources the person picked, as they were named then (empty: none). */
+  sources: z.array(AgentJobSourceView).max(AGENT_JOB_LIMITS.sourcesMax).optional(),
 })
 export type AgentJob = z.infer<typeof AgentJob>
 
@@ -372,7 +439,8 @@ export const SPECS_AGENT_JOB_ROUTES = {
     auth: 'session',
     scope: 'org',
     idempotency: 'supported',
-    maxBodyBytes: 32_768,
+    /** GRN-6.1: 20 sources with 64 KB of passages, even when JSON writes each character of them as six (`\u0001`). */
+    maxBodyBytes: 524_288,
   }),
   'specs.agentJobs.list': defineRoute({
     id: 'specs.agentJobs.list',

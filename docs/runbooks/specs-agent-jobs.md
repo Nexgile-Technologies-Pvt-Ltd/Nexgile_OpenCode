@@ -84,7 +84,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   its timeout. To end one sooner, a project Admin cancels it (`POST /api/v1/orgs/<org>/agent-jobs/<id>/cancel`); the
   runner is told to stop its turn. Only when the API cannot be used, end it in the database as the organisation:
   `begin; set local app.org_id = '<org>'; update agent_jobs set status = 'canceled', error_code = 'canceled',
-  instruction = null, selection = null, finished_at = now() where id = '<id>' and finished_at is null; commit;`.
+  instruction = null, selection = null, sources = null, finished_at = now() where id = '<id>' and finished_at is null;
+  commit;` (a final row may not keep a picked passage's text, GRN-6.1; `sources = null` also drops the sources' names,
+  which the API's own cancel keeps).
 - **One organisation's AI connection fails** (`turn_failed` with a provider error for one organisation): tell the
   organisation's owner or an admin to fix its shared AI connection (one for every workspace, the default one;
   [organisation-ai.md](../cloud/organisation-ai.md)); the runner logs never contain the key.
@@ -98,6 +100,10 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   before; a running job keeps its token until it ends (at most 15 minutes). The log line `specs.agent_job.dispatched`
   says `specs_tools: unreachable` when the runner could not reach `SPECS_AGENT_MCP_URL` (its egress or `/mcp` is down):
   those jobs ran without the tools.
+- **The sources people pick misbehave** (GRN-6.1: drafts with `sources` failing or costing much more than others, or a
+  source that should not reach the agent): `kill specs.agent_job_sources` (per organisation with a rule). New requests
+  with sources answer 403 `feature_disabled`; jobs dispatched while it is off run without their sources, as before
+  GRN-6; drafts without sources are not affected.
 
 ### The day's cost limit
 

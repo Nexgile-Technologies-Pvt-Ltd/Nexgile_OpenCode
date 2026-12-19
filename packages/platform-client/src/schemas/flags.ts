@@ -45,6 +45,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_previews',
   'specs.knowledge_documents',
   'specs.agent_job_tools',
+  'specs.agent_job_sources',
   'specs.drift_checks',
   'specs.feedback_form',
   'specs.skills_library',

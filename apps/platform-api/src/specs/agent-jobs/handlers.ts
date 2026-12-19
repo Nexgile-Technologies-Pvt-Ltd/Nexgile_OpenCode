@@ -78,6 +78,7 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
           ...(body.documentId ? { documentId: body.documentId } : {}),
           ...(body.instruction !== undefined ? { instruction: body.instruction } : {}),
           ...(body.selection ? { selection: body.selection } : {}),
+          ...(body.sources ? { sources: body.sources } : {}),
           ...(body.workItemIds ? { workItemIds: body.workItemIds } : {}),
           requestedBy: actor.userId,
           source: 'person',
