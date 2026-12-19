@@ -4,15 +4,20 @@
  * PUT per file with its progress, `objects.complete` per object), a file row and the search's hits (text only, never
  * HTML), the project tab and the organisation settings page. KB-1: images are picked by type or extension (SVG never),
  * over 20 MB refused before any request, and an image's row shows its description as text, with Describe or Edit
- * description for people who may change files.
+ * description for people who may change files. KB-1.3: which rows offer Preview, the preview's address and the words of
+ * its refusals, and what it draws: Markdown as elements (never HTML), HTML in a frame with no sandbox token, an image
+ * from a blob address with its description as alt text, a PDF loaded only when needed.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion } from '@nexgile/platform-client'
+import { isolatedFrameHost, setIsolatedFrameHost } from '@nexgile/ui/frames'
+import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, knowledgeDownloadPath, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
 import { canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
 import { checkPick, KnowledgePickError, uploadKnowledgeFiles, type PickedFile } from '../upload'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
@@ -299,5 +304,119 @@ describe('the parts of the page', () => {
     const page = orgSettingsRegistry.page('knowledge')!
     expect([page.titleKey, page.order, page.action, page.minRole]).toEqual(['specs.knowledge.org.title', 200, undefined, undefined])
     expect(en(page.titleKey)).toBe('Knowledge')
+  })
+})
+
+describe('previews (KB-1.3)', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text)
+  const body = (kind: 'markdown' | 'html' | 'image' | 'pdf', data: Uint8Array, overrides: Partial<KnowledgeFile> = {}) =>
+    render(<PreviewBody kind={kind} bytes={data} file={file(overrides)} downloadHref={knowledgeDownloadPath(ORG, FILE, 2)} locale="en" />)
+
+  test('a PDF, an image, Markdown and HTML have a preview; Office files, CSV and text do not', () => {
+    expect(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/markdown', 'text/html'].map(knowledgePreviewKind)).toEqual(['pdf', 'image', 'image', 'image', 'image', 'markdown', 'html'])
+    for (const type of ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/csv', 'text/plain', 'image/svg+xml', '']) expect(knowledgePreviewKind(type)).toBeNull()
+  })
+
+  test('only a Ready file of such a type offers Preview, which opens under the row', () => {
+    expect(previewOffered(file())).toBe(true)
+    for (const status of ['uploading', 'processing', 'refused', 'failed'] as const) expect(previewOffered(file({ status }))).toBe(false)
+    expect(previewOffered(file({ contentType: 'text/csv' }))).toBe(false)
+    const html = render(<FileRow {...rowProps({ canManage: false })} />)
+    expect(html).toContain('data-knowledge-preview-toggle=""')
+    expect(html).toContain('aria-label="Preview rate-limits.pdf"')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toContain('data-knowledge-preview=')
+    expect(render(<FileRow {...rowProps({ file: file({ contentType: 'text/csv', name: 'regions.csv' }) })} />)).not.toContain('data-knowledge-preview-toggle')
+    expect(render(<FileRow {...rowProps({ file: file({ status: 'processing' }) })} />)).not.toContain('data-knowledge-preview-toggle')
+  })
+
+  test("the bytes are the version's preview, read by the platform client; each refusal becomes its problem; an abort is thrown", async () => {
+    const asked: unknown[] = []
+    const answering = (answer: () => Promise<Response>) => ({
+      download: ((id: string, input: unknown, opts: unknown) => {
+        asked.push({ id, input, signal: (opts as { signal?: AbortSignal }).signal instanceof AbortSignal })
+        return answer()
+      }) as never,
+    })
+    const signal = new AbortController().signal
+    const ok = await loadPreview(answering(async () => new Response(new Uint8Array([1, 2, 3]))), ORG, FILE, 2, signal)
+    expect(ok).toEqual({ state: 'ready', bytes: new Uint8Array([1, 2, 3]) })
+    expect(asked).toEqual([{ id: 'specs.knowledge.preview', input: { params: { orgId: ORG, fileId: FILE, version: 2 } }, signal: true }])
+    const refused = (status: number, code: string) => answering(async () => { throw new PlatformApiError({ status, code: code as never, message: code, routeId: 'specs.knowledge.preview' }) })
+    expect(await loadPreview(refused(413, 'payload_too_large'), ORG, FILE, 2, signal)).toEqual({ state: 'problem', problem: 'too_large' })
+    expect(await loadPreview(refused(403, 'feature_disabled'), ORG, FILE, 2, signal)).toEqual({ state: 'problem', problem: 'disabled' })
+    expect(await loadPreview(refused(404, 'not_found'), ORG, FILE, 2, signal)).toEqual({ state: 'problem', problem: 'gone' })
+    expect(await loadPreview(refused(0, 'network'), ORG, FILE, 2, signal)).toEqual({ state: 'problem', problem: 'failed' })
+    expect(await loadPreview(answering(async () => { throw new TypeError('boom') }), ORG, FILE, 2, signal)).toEqual({ state: 'problem', problem: 'failed' })
+    const abort = new AbortController()
+    abort.abort()
+    await expect(loadPreview(answering(async () => { throw new DOMException('aborted', 'AbortError') }), ORG, FILE, 2, abort.signal)).rejects.toThrow('aborted')
+    expect([previewProblemOf(413, 'payload_too_large'), previewProblemOf(403, 'feature_disabled'), previewProblemOf(404, 'not_found'), previewProblemOf(403, 'forbidden'), previewProblemOf(500, undefined), previewProblemOf(415, 'unsupported_media_type')]).toEqual(['too_large', 'disabled', 'gone', 'failed', 'failed', 'failed'])
+    for (const key of ['tooLarge', 'off', 'gone', 'failed', 'retry', 'pdfFailed', 'pdfPage', 'cut', 'frameTitle']) expect(en(`specs.knowledge.preview.${key}`), key).not.toBe(`specs.knowledge.preview.${key}`)
+    expect(KNOWLEDGE_PREVIEW_MAX_BYTES).toBe(20 * 1024 * 1024)
+  })
+
+  test('a file over the limit says so with its download, without asking for its bytes; one under it shows Loading', () => {
+    const href = knowledgeDownloadPath(ORG, FILE, 2)
+    const big = render(<KnowledgePreview orgId={ORG} file={file({ sizeBytes: KNOWLEDGE_PREVIEW_MAX_BYTES + 1 })} downloadHref={href} locale="en" />)
+    expect(big).toContain('data-knowledge-preview-state="problem"')
+    expect(big).toContain('data-knowledge-preview-problem="too_large"')
+    expect(textOf(big)).toContain(en('specs.knowledge.preview.tooLarge'))
+    expect(big).toContain(`href="${href}"`)
+    expect(big).not.toContain('data-knowledge-preview-retry')
+    const atLimit = render(<KnowledgePreview orgId={ORG} file={file({ sizeBytes: KNOWLEDGE_PREVIEW_MAX_BYTES })} downloadHref={href} locale="en" />)
+    expect(atLimit).toContain('data-knowledge-preview-state="loading"')
+    expect(atLimit).toContain('aria-label="Preview of rate-limits.pdf"')
+  })
+
+  test('Markdown is drawn as elements: raw HTML is text, an image only its alt text, a javascript: link no link', () => {
+    const html = body('markdown', bytes(`# Lockout rules\n\nSeven **failed** sign-ins lock the account.\n\n${SCRIPT}\n\n![leak](https://attacker.example/x.png)\n\n[click](javascript:alert(1))\n\n- one\n- two\n`), { contentType: 'text/markdown', name: 'rules.md' })
+    expect(html).toContain('data-knowledge-preview-markdown=""')
+    expect(html).toContain('role="heading" aria-level="4"><span>Lockout rules</span>')
+    expect(html).toContain('<strong>failed</strong>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).not.toContain('<script>')
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('attacker.example/x.png"')
+    expect(html).not.toContain('href="javascript:')
+    expect(html).toContain('data-answer-unsafe-link="">click</span>')
+    expect(html).toContain('<li')
+  })
+
+  test('a long text shows its first 200,000 characters and says so, with the download', () => {
+    const long = 'a'.repeat(PREVIEW_TEXT_MAX_CHARS + 5)
+    expect(previewText(bytes(long))).toEqual({ text: 'a'.repeat(PREVIEW_TEXT_MAX_CHARS), cut: true })
+    expect(previewText(bytes('short'))).toEqual({ text: 'short', cut: false })
+    const html = body('markdown', bytes(long), { contentType: 'text/markdown' })
+    expect(textOf(html)).toContain('The preview shows the first 200,000 characters.')
+    expect(html).toContain(`href="${knowledgeDownloadPath(ORG, FILE, 2)}"`)
+  })
+
+  test('HTML goes into the isolated frame on the frames origin, with no sandbox token of its own (no forms, popups or top navigation)', () => {
+    // A Specs page has no frames host until the shared app mounts: the preview installs it, so the frame is never a srcdoc one
+    setIsolatedFrameHost(null)
+    try {
+      const html = body('html', bytes(`<h1>Glossary</h1>${SCRIPT}`), { contentType: 'text/html', name: 'glossary.html' })
+      expect(isolatedFrameHost()?.framesOrigin).toBe(DEV_FRAMES_ORIGIN)
+      expect(html).toContain('<iframe')
+      expect(html).toMatch(new RegExp(`src="${DEV_FRAMES_ORIGIN.replace(/[.]/g, '\\.')}/frame\\.html#id=`))
+      expect(html).not.toContain('srcdoc')
+      expect(html).not.toContain('Glossary')
+      // only what the frames host needs to run; never allow-same-origin, forms, popups or top navigation
+      expect(html).toContain('sandbox="allow-scripts"')
+      expect(html).toContain('title="glossary.html, shown without its scripts"')
+      // a host already installed (the shared app's) is kept
+      setIsolatedFrameHost({ framesOrigin: 'https://frames.example.test' })
+      expect(body('html', bytes('<p>x</p>'), { contentType: 'text/html' })).toContain('src="https://frames.example.test/frame.html#id=')
+    } finally {
+      setIsolatedFrameHost(null)
+    }
+  })
+
+  test("an image is shown from a blob: address with its description as alt text; a PDF waits for pdf.js", () => {
+    const png = body('image', new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { contentType: 'image/png', name: 'checkout-screen.png', description: 'The checkout screen' })
+    expect(png).toMatch(/<img src="blob:[^"]+" alt="The checkout screen"/)
+    expect(body('image', new Uint8Array([1]), { contentType: 'image/png', name: 'plain.png' })).toContain('alt="plain.png"')
+    expect(textOf(body('pdf', bytes('%PDF-1.4')))).toContain('Loading the preview…')
   })
 })

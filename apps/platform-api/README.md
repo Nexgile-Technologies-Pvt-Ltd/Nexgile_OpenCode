@@ -1702,7 +1702,8 @@ with their heading path, and its links to work items and documents. People read 
 **Endpoints** (route ids, schemas and the permission of each in
 `packages/platform-client/src/schemas/specs-knowledge.ts`): the organisation's files under `/knowledge`, a project's
 under `/spec-projects/:projectId/knowledge` (list, upload, notes and search), one file under `/knowledge/:fileId` (read
-with its versions, rename or move, delete, retry, and the download of a version: a 302 to PLT-17's 5-minute link), and
+with its versions, rename or move, delete, retry, the download of a version: a 302 to PLT-17's 5-minute link, and its
+preview), and
 links under `/work-items/:key/knowledge-links`, `/documents/:documentId/knowledge-links` and `/knowledge-links/:linkId`.
 Reading needs `knowledge.read` (anyone with a role on the project, every member for the organisation's files),
 changing needs `knowledge.manage` (a project's Editors and above, the organisation's Owners and Admins; `authz.ts`);
@@ -1744,6 +1745,18 @@ anyone else gets 404, signed out 401.
   (`mcp/tools/view-knowledge-image.ts`, KB-1) answers an image's current version as MCP image content (the kill switch
   `specs.knowledge_images` off, a version not stored, or over 3.75 MB or 8,000 pixels: the facts only, `shown: false`
   and `notShown`); a work item's brief lists its linked files under "Reference files" (`links.ts`).
+- **Preview** (KB-1.3, `GET /knowledge/:fileId/versions/:version/preview`, `specs.knowledge.preview`, session only,
+  `knowledge.read`, the downloads' rate limit, no audit row). Object storage takes no reads from browsers (its CORS
+  allows PUT only), so the web app's inline preview reads a version's bytes through this route: `previewObject` in
+  `files.ts` finds the version's object and the type it was uploaded as, and the route streams the object as
+  `application/octet-stream` (never the file's own type, so a browser never draws or runs it), with
+  `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store` and the name as an attachment. Only PDF,
+  images, Markdown and HTML have a preview (`knowledgePreviewKind`; anything else 415 `unsupported_media_type`), up
+  to 20 MiB (`KNOWLEDGE_PREVIEW_MAX_BYTES`: 413 `payload_too_large` with `details.maxBytes`). A deleted file or a
+  version it no longer has answers 404, an object not stored yet 409. The kill switch `specs.knowledge_previews`
+  (default on) answers 403 `feature_disabled`; downloads are untouched. The web app draws PDF with pdf.js, an image
+  from a `blob:` address, Markdown as elements and HTML in WEB-13's isolated frame on the frames origin
+  ([docs/specs/knowledge.md](../../docs/specs/knowledge.md#previews)).
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),

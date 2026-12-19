@@ -69,9 +69,9 @@ export function installWebFrames(options: InstallWebFramesOptions): { framesOrig
 }
 
 /**
- * The frames origin for a page that draws frames without the shared app (EDT-3: a spec document's prototype; only the
- * workspace page installs them otherwise): installs it once when nothing did, so `IsolatedFrame` never falls back to a
- * `srcdoc` frame of the app's origin. True when frames are drawn on the frames origin.
+ * The frames origin for a page that draws frames without the shared app (EDT-3: a spec document's prototype; KB-1.3:
+ * a knowledge file's HTML preview; only the workspace page installs them otherwise): installs it once when nothing
+ * did, so `IsolatedFrame` never falls back to a `srcdoc` frame of the app's origin. True when frames are drawn on the frames origin.
  */
 export function ensureWebFrames(options: Pick<InstallWebFramesOptions, 'crash'>): boolean {
   if (!isolatedFrameHost()) installWebFrames(options)

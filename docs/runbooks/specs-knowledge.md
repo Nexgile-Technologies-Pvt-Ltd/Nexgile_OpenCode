@@ -7,7 +7,8 @@ alerts: [SpecsKnowledgeIngestFailing, SpecsKnowledgeExtractUnavailable, SpecsKno
 
 Status: Proposed with SAG-02 (#418). Alerts: `SpecsKnowledgeIngestFailing`, `SpecsKnowledgeExtractUnavailable` and
 `SpecsKnowledgeJobsDead` (all ticket), in `infra/observability/alerts/specs-knowledge.yaml`. Kill switch:
-`specs.knowledge` ([kill-switches.md](kill-switches.md#specsknowledge)).
+`specs.knowledge` ([kill-switches.md](kill-switches.md#specsknowledge)); the inline previews alone:
+`specs.knowledge_previews` ([kill-switches.md](kill-switches.md#specsknowledge_previews)).
 
 ## What it means
 
@@ -141,3 +142,5 @@ no knowledge job is dead, and the files people reported are Ready (or Refused fo
   found by people of another project or organisation, or a deleted file still stored after 24 hours: that is a bug in
   SAG-02 and possibly a personal data breach. Turn `specs.knowledge` off, call the owner of SAG-02 and follow
   [security-incident.md](security-incident.md) (and [data-breach.md](data-breach.md) for personal data).
+- An HTML preview that runs a script, submits a form, moves the app's page or reads the app's cookies, or a preview
+  of a file the person may not read (KB-1.3): turn `specs.knowledge_previews` off, then escalate as above.

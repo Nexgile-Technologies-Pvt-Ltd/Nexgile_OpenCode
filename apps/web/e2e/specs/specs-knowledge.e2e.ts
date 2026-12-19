@@ -14,12 +14,19 @@
  *   2,000 characters is refused before any request, an empty text takes the description away), search finds it by
  *   the description; an image over 20 MB and an SVG are refused before any request; a Viewer reads the description
  *   with no Describe. Axe with the form open and on the row, at 320 px too.
+ * - KB-1.3: inline previews of the 80-page handbook PDF (page 1, then Next to page 2), the PNG (drawn from its bytes),
+ *   a Markdown file (as elements; its raw HTML as text) and an HTML file in WEB-13's isolated frame on the frames origin:
+ *   an opaque origin that cannot read a cookie or reach the page, whose scripts, handlers, forms and links do nothing.
+ *   A refused preview says why (turned off, too large) with the download, a failed one offers Try again; a Viewer
+ *   previews too. Axe with every preview open.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { holds } from '../support/waits.ts'
 import { addProjectMember, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
@@ -200,4 +207,174 @@ test('KB-1: a PNG screenshot is Ready, its description is written, found by sear
   await expect(page.locator('[data-knowledge-announcement]')).toContainText('The description of checkout-screen.png was taken away.')
   await expect(png.locator('[data-knowledge-description-none]')).toBeVisible()
   console.log(`[kb-1] e2e: the PNG screenshot was Ready ${pngMs} ms after the upload`)
+})
+
+/** KB-1.3: an HTML file that tries everything a page may: scripts, a handler, a form, a link out of the frame. */
+const HOSTILE_HTML = [
+  '<!doctype html><html><head><title>Glossary</title></head><body>',
+  '<h1>Glossary of terms</h1><p>A <b>session</b> ends after fifteen minutes.</p>',
+  '<script>document.title = "ran"; try { parent.postMessage({ kb13: document.cookie }, "*") } catch (e) {} try { top.location = "https://example.test/stolen" } catch (e) {}</script>',
+  '<img src="missing.png" alt="" onerror="document.title = \'handler ran\'">',
+  '<form action="https://example.test/collect" method="post"><input name="q" value="x"><button id="send">Send</button></form>',
+  '<a id="out" href="https://example.test/away" target="_top">Leave</a>',
+  '</body></html>',
+].join('')
+
+test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is isolated; refusals say why; a Viewer previews too', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(300_000)
+  // the HTML's own script, handler and image are refused inside its frame, as they should be
+  const refusedInFrame = /Content Security Policy|Refused to execute|Blocked script execution|sandboxed|missing\.png|net::ERR_|Blocked form submission|Unsafe attempt to initiate navigation/i
+  consoleGuard.allow(refusedInFrame)
+  // the refusals this test answers in place of the API
+  // (matched on the address: each earlier preview must still load, or its own check fails)
+  consoleGuard.allow(/\/knowledge\/[^/]+\/versions\/1\/preview$/)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  team.people[VIEWER]!.consoleGuard.allow(refusedInFrame)
+  const project = await createProject(team, { name: 'Previews', key: 'PRV' })
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
+  const notes = `# Meeting notes\n\n## Decisions\n\nWe keep **sign-in links** for fifteen minutes.\n\n<script>window.__kb13 = 1</script>\n\n![tracker](https://example.test/pixel.png)\n`
+  await page.locator('[data-knowledge-file-input]').setInputFiles([
+    { name: 'handbook-80-pages.pdf', mimeType: 'application/pdf', buffer: readFileSync(join(FIXTURES, 'handbook-80-pages.pdf')) },
+    { name: 'checkout-screen.png', mimeType: 'image/png', buffer: readFileSync(join(FIXTURES, 'checkout-screen.png')) },
+    { name: 'meeting-notes.md', mimeType: 'text/markdown', buffer: Buffer.from(notes) },
+    { name: 'glossary.html', mimeType: 'text/html', buffer: Buffer.from(HOSTILE_HTML) },
+  ])
+  for (const name of ['handbook-80-pages.pdf', 'checkout-screen.png', 'meeting-notes.md', 'glossary.html']) await readyWithin(page, name)
+  const messages: unknown[] = []
+  await page.exposeFunction('__kb13Message', (data: unknown) => messages.push(data))
+  await page.evaluate(() => addEventListener('message', (e) => (window as unknown as { __kb13Message(d: unknown): void }).__kb13Message(e.data)))
+  const appUrl = page.url()
+  const titleBefore = await page.title()
+
+  // the PDF: one page at a time, its words in the text layer
+  const pdfRow = row(page, 'handbook-80-pages.pdf')
+  const pdfStarted = Date.now()
+  await pdfRow.locator('[data-knowledge-preview-toggle]').click()
+  await expect(pdfRow.locator('[data-knowledge-preview-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  const pdf = pdfRow.locator('[data-pdf-preview]')
+  await expect(pdf).toHaveAttribute('data-pdf-pages', '80', { timeout: 30_000 })
+  await expect(pdf.locator('.react-pdf__Page__textContent')).toContainText('Section 1: Session handbook scope', { timeout: 30_000 })
+  const pdfMs = Date.now() - pdfStarted
+  await expect(pdf.locator('[data-pdf-page-label]')).toHaveText('Page 1 of 80')
+  await pdf.screenshot({ path: test.info().outputPath('kb-1.3-pdf.png') })
+  await expect(pdf.locator('[data-pdf-previous]')).toBeDisabled()
+  await pdf.locator('[data-pdf-next]').click()
+  await expect(pdf.locator('[data-pdf-page-label]')).toHaveText('Page 2 of 80')
+  await expect(pdf.locator('.react-pdf__Page__textContent')).toContainText('Section 2:', { timeout: 30_000 })
+  // no link layer: a PDF's links never become the app's
+  await expect(pdf.locator('.annotationLayer, .react-pdf__Page__annotations')).toHaveCount(0)
+  // a keyboard reaches the page's box and scrolls a page taller than it
+  const scroller = pdf.locator('[data-pdf-scroll]')
+  await scroller.focus()
+  await expect(scroller).toBeFocused()
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+
+  // the image, drawn from its bytes
+  const pngRow = row(page, 'checkout-screen.png')
+  await pngRow.locator('[data-knowledge-preview-toggle]').click()
+  const img = pngRow.locator('img[data-knowledge-preview-image]')
+  await expect(img).toBeVisible()
+  await expect(img).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1440)
+
+  // Markdown, as elements: its script and its image are text, nothing loads
+  let pixel = 0
+  page.on('request', (r) => { if (r.url().includes('example.test')) pixel += 1 })
+  const mdRow = row(page, 'meeting-notes.md')
+  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  const md = mdRow.locator('[data-knowledge-preview-markdown]')
+  await expect(md.getByRole('heading', { name: 'Meeting notes' })).toBeVisible()
+  await expect(md.locator('strong')).toHaveText('sign-in links')
+  await expect(md).toContainText('<script>window.__kb13 = 1</script>')
+  await expect(md.locator('img, script')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __kb13?: number }).__kb13)).toBeUndefined()
+
+  // HTML in the isolated frame, on the frames origin
+  const htmlRow = row(page, 'glossary.html')
+  await htmlRow.locator('[data-knowledge-preview-toggle]').click()
+  const frameEl = htmlRow.locator('iframe[data-knowledge-preview-frame]')
+  await expect(frameEl).toHaveAttribute('src', /^http:\/\/127\.0\.0\.1:5181\/frame\.html#/)
+  const sandbox = await frameEl.getAttribute('sandbox')
+  expect(sandbox?.split(/\s+/)).toEqual(['allow-scripts'])
+  await expect(page.frameLocator('iframe[data-knowledge-preview-frame]').getByRole('heading', { name: 'Glossary of terms' })).toBeVisible({ timeout: 20_000 })
+  const frame = (await frameEl.elementHandle())!.contentFrame()
+  const inside = (await frame)!
+  // its document has an opaque origin: no cookie to read, no way into the page; its scripts and handler never ran
+  const seen = await inside.evaluate(() => {
+    const attempt = (f: () => unknown) => { try { return String(f()) } catch (e) { return `refused: ${(e as Error).name}` } }
+    return { origin: self.origin, cookie: attempt(() => document.cookie), parentCookie: attempt(() => parent.document.cookie), title: document.title }
+  })
+  expect(seen.origin).toBe('null')
+  expect(seen.cookie).toBe('refused: SecurityError')
+  expect(seen.parentCookie).toBe('refused: SecurityError')
+  expect(seen.title).toBe('Glossary')
+  // the app's session cookie exists, and is not the frame's
+  const cookies = await page.context().cookies()
+  expect(cookies.some((c) => c.domain.includes('localhost'))).toBe(true)
+  // its form does not submit and its link does not move the page
+  await page.frameLocator('iframe[data-knowledge-preview-frame]').locator('#send').click()
+  await page.frameLocator('iframe[data-knowledge-preview-frame]').locator('#out').click()
+  await holds(async () => page.url(), appUrl, 1_500, 'the page address after the frame\'s form and link')
+  expect(await page.title()).toBe(titleBefore)
+  expect(messages.filter((m) => typeof m === 'object' && m !== null && 'kb13' in m)).toEqual([])
+  expect(pixel).toBe(0)
+  await expectNoSeriousViolations(page)
+  for (const [name, at] of [['image', pngRow], ['markdown', mdRow], ['html', htmlRow]] as const) {
+    await at.screenshot({ path: test.info().outputPath(`kb-1.3-${name}.png`) })
+  }
+
+  // Hide preview closes it
+  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await expect(mdRow.locator('[data-knowledge-preview]')).toHaveCount(0)
+
+  // refusals: previews off, too large, and a failure that passes on Try again (the answers stubbed in the browser, in
+  // the API's error envelope, which the platform client checks)
+  const answers = [
+    { status: 403, body: { error: { code: 'feature_disabled', message: 'off', requestId: 'req_kb13_off', details: { flag: 'specs.knowledge_previews' } } } },
+    { status: 413, body: { error: { code: 'payload_too_large', message: 'too large', requestId: 'req_kb13_large', details: { maxBytes: 20 * 1024 * 1024 } } } },
+    { status: 500, body: { error: { code: 'internal', message: 'boom', requestId: 'req_kb13_boom' } } },
+  ]
+  await page.route('**/versions/*/preview', async (route) => {
+    const next = answers.shift()
+    if (!next) return route.continue()
+    await route.fulfill({ status: next.status, contentType: 'application/json', body: JSON.stringify(next.body) })
+  })
+  const problem = mdRow.locator('[data-knowledge-preview-problem]')
+  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await expect(problem).toHaveAttribute('data-knowledge-preview-problem', 'disabled')
+  await expect(problem).toContainText('Previews are turned off for now. Download the file to open it.')
+  await expect(problem.locator('[data-knowledge-preview-download]')).toHaveAttribute('href', /\/versions\/1\/download$/)
+  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await expect(problem).toHaveAttribute('data-knowledge-preview-problem', 'too_large')
+  await expect(problem).toContainText('This file is too large to preview. Download it to open it.')
+  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await expect(problem).toHaveAttribute('data-knowledge-preview-problem', 'failed')
+  await expect(problem.getByRole('alert')).toHaveText('The preview could not be loaded.')
+  await expectNoSeriousViolations(page)
+  await problem.locator('[data-knowledge-preview-retry]').click()
+  await expect(md.getByRole('heading', { name: 'Meeting notes' })).toBeVisible()
+  await page.unroute('**/versions/*/preview')
+
+  // a new version while the preview is open: it goes while the file is converted, then shows the new version's text
+  await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'meeting-notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# Meeting notes, revised\n\nSign-in links last ten minutes now.\n') })
+  await expect(mdRow.locator('[data-knowledge-meta]')).toContainText('version 2', { timeout: READY_MS })
+  await readyWithin(page, 'meeting-notes.md')
+  await expect(md.getByRole('heading', { name: 'Meeting notes, revised' })).toBeVisible({ timeout: 20_000 })
+  await expect(md).not.toContainText('fifteen minutes')
+
+  // a Viewer previews the image and the HTML too; a narrow window still shows them
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(knowledgePath(team.orgSlug, project.key))
+  await row(viewer, 'checkout-screen.png').locator('[data-knowledge-preview-toggle]').click()
+  await expect(row(viewer, 'checkout-screen.png').locator('img[data-knowledge-preview-image]')).toBeVisible()
+  await viewer.setViewportSize({ width: 320, height: 800 })
+  await row(viewer, 'glossary.html').locator('[data-knowledge-preview-toggle]').click()
+  await expect(viewer.frameLocator('iframe[data-knowledge-preview-frame]').getByRole('heading', { name: 'Glossary of terms' })).toBeVisible({ timeout: 20_000 })
+  await expectNoSeriousViolations(viewer)
+  console.log(`[kb-1.3] e2e: the 80-page PDF's first page drew ${pdfMs} ms after Preview; sandbox ${sandbox}; frame origin ${seen.origin}`)
 })

@@ -14,6 +14,10 @@
  * - Input limits (400 `validation_failed`), PLT-17's 415 and 413, the file and byte limits (`limit_reached`),
  *   `Idempotency-Key` replay with one version, two concurrent uploads of one new name as versions 1 and 2.
  * - The kill switch off: upload, note and retry answer 403 `feature_disabled`; list, search, download and delete work.
+ * - KB-1.3's previews: a PDF, an image, Markdown and HTML come back as they were uploaded, always as
+ *   `application/octet-stream`, `attachment`, `no-store` and `nosniff`, for a Viewer too and for an older version; other
+ *   types answer 415, a version over 20 MB 413, one whose bytes never came 409 or 404, a person without the project and
+ *   another organisation 404, and `specs.knowledge_previews` off 403 (the download still works). Not audited.
  * - KB-1: PNG, JPEG, GIF and WebP images: their name and description as their searchable text, 413 above 20 MB, a
  *   description only on an image, bytes that are not the declared type, describing and renaming (indexed again), a
  *   secret in a description, and a new version keeping the description.
@@ -25,7 +29,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { KnowledgeFileDetail, KnowledgeSearchResult, KnowledgeUploadResult } from '@nexgile/platform-client'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { processExtractor } from '../extractor.ts'
@@ -532,6 +536,121 @@ describe('images (KB-1)', () => {
     expect((await w.call(P.viewer, 'GET', file(v2.fileId))).body.file.description).toBe('Version one.')
     const v3 = await w.call(P.editor, 'POST', projectFiles(), { files: [{ ...describeFile('flow.png', fixture('checkout-screen.png'), PNG), description: 'Version three.' }] })
     expect(v3.body.files[0]).toMatchObject({ currentVersion: 3, description: 'Version three.' })
+  })
+})
+
+describe('previews (KB-1.3)', () => {
+  const preview = (fileId: string, version = 1) => `${file(fileId)}/versions/${version}/preview`
+  /** The preview's answer with its bytes as they came (the world's `call` reads text). */
+  async function previewOf(who: Person, path: string, app: Pick<WorldApp, 'fetch'> = w): Promise<{ status: number; headers: Headers; bytes: Uint8Array; error?: string }> {
+    const res = await app.fetch(`${BASE}${path}`, { headers: { cookie: who.cookie } })
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    const error = res.headers.get('content-type')?.startsWith('application/json') ? JSON.parse(new TextDecoder().decode(bytes)).error?.code : undefined
+    return { status: res.status, headers: res.headers, bytes, ...(error ? { error } : {}) }
+  }
+  const HTML = text('<!doctype html><html><head><title>Glossary</title></head><body><h1>Terms</h1><script>document.title = document.cookie</script></body></html>')
+
+  test('a PDF, an image, Markdown and HTML come back byte for byte, as an octet-stream attachment that is never cached or sniffed', async () => {
+    const files: Array<[string, Uint8Array, string]> = [
+      ['preview-rate-limits.pdf', fixture('rate-limits.pdf'), 'application/pdf'],
+      ['preview-screen.png', fixture('checkout-screen.png'), 'image/png'],
+      ['preview-whiteboard.jpg', fixture('whiteboard.jpg'), 'image/jpeg'],
+      ['preview-notes.md', fixture('notes.md'), 'text/markdown'],
+      ['preview-glossary.html', HTML, 'text/html'],
+    ]
+    for (const [name, bytes, type] of files) {
+      const up = await uploaded(P.editor, projectFiles(), name, bytes, type)
+      // a Viewer of the project reads them, as the download
+      const got = await previewOf(P.viewer, preview(up.fileId))
+      expect(got.status, name).toBe(200)
+      expect(sha(got.bytes), name).toBe(sha(bytes))
+      expect(got.headers.get('content-type')).toBe('application/octet-stream')
+      expect(got.headers.get('content-disposition')).toBe(`attachment; filename*=UTF-8''${encodeURIComponent(name)}`)
+      expect(got.headers.get('cache-control')).toBe('private, no-store')
+      expect(got.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(got.headers.get('content-length')).toBe(String(bytes.byteLength))
+      // a read like `get`: no audit row, no download link handed out
+      expect(await auditRows(up.fileId, 'specs.knowledge.file_downloaded')).toHaveLength(0)
+    }
+  })
+
+  test("the organisation's own files preview for every member, a note too; another organisation gets 404", async () => {
+    const up = await uploaded(P.admin, orgFiles(), 'preview-org-glossary.html', HTML, 'text/html')
+    const note = await w.call(P.admin, 'POST', `${orgFiles()}/notes`, { name: 'preview-org-note.md', markdown: '# Org note\n\nFor every member.' })
+    expect(note.status).toBe(201)
+    const noteId = note.body.file.id as string
+    for (const who of [P.member, P.viewer, P.editor]) {
+      const got = await previewOf(who, preview(up.fileId))
+      expect(got.status).toBe(200)
+      expect(sha(got.bytes)).toBe(sha(HTML))
+    }
+    // a note is Markdown the server stored itself: it previews too
+    expect(await runIngest(noteId)).toEqual(['ready'])
+    expect(new TextDecoder().decode((await previewOf(P.viewer, preview(noteId))).bytes)).toContain('For every member.')
+    expect((await previewOf(P.outsider, preview(up.fileId))).status).toBe(404)
+  })
+
+  test('an older version previews its own bytes; a version that does not exist is 404', async () => {
+    const v1 = await uploaded(P.editor, projectFiles(), 'preview-versions.md', text('# One\n\nThe first text.'), 'text/markdown')
+    const v2 = await uploaded(P.editor, projectFiles(), 'preview-versions.md', text('# Two\n\nThe second text.'), 'text/markdown')
+    expect(v2.fileId).toBe(v1.fileId)
+    expect(new TextDecoder().decode((await previewOf(P.viewer, preview(v1.fileId, 1))).bytes)).toContain('The first text.')
+    expect(new TextDecoder().decode((await previewOf(P.viewer, preview(v1.fileId, 2))).bytes)).toContain('The second text.')
+    expect((await previewOf(P.viewer, preview(v1.fileId, 9))).status).toBe(404)
+  })
+
+  test('other types answer 415 and a version over 20 MB 413, both with no bytes; the download of each still works', async () => {
+    const docx = await uploaded(P.editor, projectFiles(), 'preview-requirements.docx', fixture('requirements-3mb.docx'), DOCX)
+    const csv = await uploaded(P.editor, projectFiles(), 'preview-regions.csv', fixture('regions.csv'), 'text/csv')
+    const txt = await uploaded(P.editor, projectFiles(), 'preview-plain.txt', text('plain words'), 'text/plain')
+    for (const up of [docx, csv, txt]) {
+      const got = await previewOf(P.viewer, preview(up.fileId))
+      expect([got.status, got.error]).toEqual([415, 'unsupported_media_type'])
+      expect((await w.call(P.viewer, 'GET', `${file(up.fileId)}/versions/1/download`)).status).toBe(302)
+    }
+    // 20 MB and one byte of PDF
+    const big = new Uint8Array(20 * 1024 * 1024 + 1)
+    big.set(text('%PDF-1.4\n'))
+    const large = await uploaded(P.editor, projectFiles(), 'preview-large.pdf', big, 'application/pdf')
+    const got = await previewOf(P.viewer, preview(large.fileId))
+    expect([got.status, got.error]).toEqual([413, 'payload_too_large'])
+    expect(got.bytes.byteLength).toBeLessThan(1000)
+  })
+
+  test('a file whose bytes never came, a person without the project, another organisation and a deleted file get no bytes', async () => {
+    // uploading: the route made the version, the browser never sent the bytes
+    const res = await w.call(P.editor, 'POST', projectFiles(), { files: [describeFile('preview-never-sent.md', text('# Never'), 'text/markdown')] })
+    expect(res.status).toBe(201)
+    const pendingId = res.body.uploads[0].fileId as string
+    const pending = await previewOf(P.editor, preview(pendingId))
+    expect([404, 409]).toContain(pending.status)
+    const up = await uploaded(P.editor, projectFiles(), 'preview-private.md', text('# Private\n\nOnly the project.'), 'text/markdown')
+    // an Editor of the organisation without a role on the private project, and B's owner: 404, as for a file that does not exist
+    for (const who of [P.member, P.outsider]) {
+      const got = await previewOf(who, preview(up.fileId))
+      expect(got.status).toBe(404)
+      expect(new TextDecoder().decode(got.bytes)).not.toContain('Only the project.')
+    }
+    expect((await previewOf(P.outsider, `/api/v1/orgs/${c.orgB.id}/knowledge/${up.fileId}/versions/1/preview`)).status).toBe(404)
+    // signed out: 401
+    expect((await w.fetch(`${BASE}${preview(up.fileId)}`)).status).toBe(401)
+    expect((await w.call(P.editor, 'DELETE', file(up.fileId))).status).toBe(204)
+    expect((await previewOf(P.editor, preview(up.fileId))).status).toBe(404)
+  })
+
+  test('specs.knowledge_previews off: 403 feature_disabled; the download and the list keep working', async () => {
+    const up = await uploaded(P.editor, projectFiles(), 'preview-switch.md', text('# Switch'), 'text/markdown')
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.knowledge_previews', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    try {
+      const off = w.app({ deps: { flags } })
+      const got = await off.call(P.viewer, 'GET', preview(up.fileId))
+      expect([got.status, got.body.error?.code, got.body.error?.details?.flag]).toEqual([403, 'feature_disabled', 'specs.knowledge_previews'])
+      expect((await off.call(P.viewer, 'GET', `${file(up.fileId)}/versions/1/download`)).status).toBe(302)
+      expect((await off.call(P.viewer, 'GET', projectFiles())).status).toBe(200)
+    } finally {
+      await flags.stop()
+    }
   })
 })
 

@@ -1915,6 +1915,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.delete': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
+  'specs.knowledge.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),
   'specs.knowledge.links.workItem.create': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key }, body: { fileId: l.fileId } })),
   'specs.knowledge.links.document.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, documentId: l.documentId } })),

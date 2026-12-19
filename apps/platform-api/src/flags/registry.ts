@@ -289,6 +289,17 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/view-knowledge-image.ts (each call, per organisation)',
   },
   {
+    key: 'specs.knowledge_previews',
+    description:
+      "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: { routes: ['specs.knowledge.preview'] },
+    enforcedIn: 'the route gate of specs.knowledge.preview (each request, per organisation and person)',
+  },
+  {
     key: 'specs.agent_job_tools',
     description:
       "Specs read tools in agent jobs (KB-1.2): while off, Draft and Refine jobs run without the Specs MCP tools, with only the five knowledge passages and the documents in their prompt (as before KB-1.2). specs.mcp off does the same; a job that already runs keeps its tools until it ends (its token lives at most 15 minutes).",

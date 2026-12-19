@@ -359,6 +359,16 @@ export async function versionObject(tx: OrgTx, fileId: string, version: number):
   return { objectId: rows[0].objectId, sizeBytes: Number(rows[0].sizeBytes) }
 }
 
+/** KB-1.3: what the preview route streams of a version: its object, size, type and the file's name. */
+export async function previewObject(tx: OrgTx, fileId: string, version: number): Promise<{ objectId: string; sizeBytes: number; contentType: string; name: string }> {
+  const rows = await tx.named('knowledge.versions.preview')<{ objectId: string; sizeBytes: number; contentType: string; name: string }>`
+    select v.object_id as "objectId", v.size_bytes::float8 as "sizeBytes", v.content_type as "contentType", f.name
+    from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
+    where v.file_id = ${fileId} and v.org_id = ${tx.orgId} and v.version = ${version} and f.status <> 'deleted'`
+  if (!rows[0]) throw new ApiError('not_found')
+  return { ...rows[0], sizeBytes: Number(rows[0].sizeBytes) }
+}
+
 /**
  * Rename, move and describe (step 3's `PATCH`). The caller checked `knowledge.manage` where the file is and, for a
  * move, where it goes. A name taken there is 409 `name_taken`; a move takes the file's chunks along, so search follows

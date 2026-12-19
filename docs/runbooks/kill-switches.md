@@ -320,6 +320,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`. Runbooks:
   [specs-knowledge.md](specs-knowledge.md), [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.knowledge_previews
+
+- **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview
+  route loads the service or object storage too much, or a flaw in the PDF or HTML preview is suspected.
+- **What people see**: **Preview** still opens, and says "Previews are turned off for now. Download the file to open
+  it." with the download link; the preview route (`GET .../knowledge/:fileId/versions/:version/preview`) answers 403
+  `feature_disabled`. **Keeps working**: the file lists, uploads, search, downloads and the agents' reads.
+- **Command and back on**: `kill specs.knowledge_previews`, then `set specs.knowledge_previews --enabled true`.
+  Runbook: [specs-knowledge.md](specs-knowledge.md).
+
 ### specs.feedback_form
 
 - **When**: a public feedback form (SAG-05) draws a spam wave that rotating its link does not stop, the form routes

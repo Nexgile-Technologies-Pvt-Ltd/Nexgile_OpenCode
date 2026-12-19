@@ -11,6 +11,7 @@
  * - an image (KB-1) shows the description its uploader typed, its searchable text with its name; people who may
  *   change files describe it, change it or take it away inline (an empty text takes it away);
  * - each file's versions, newest first, with a download link per version (SAG-02's 302 to a 5-minute link);
+ * - KB-1.3: Preview, for a Ready PDF, image, Markdown or HTML file, shows it under its row (KnowledgePreview.tsx);
  * - on a project's page, the search over its and the organisation's files, with the heading path and the snippet of
  *   each hit.
  *
@@ -26,6 +27,7 @@ import { formatShortDateTime } from '../../settings/format'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { loadOrgPeople } from '../org-people'
 import type { SpecsProblem } from '../specs-errors'
+import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
@@ -148,6 +150,9 @@ export function FileRow(p: FileRowProps) {
   const reason = reasonWords(p.file)
   const image = isImageFile(p.file)
   const when = formatShortDateTime(p.file.updatedAt, p.locale) ?? ''
+  // KB-1.3: the preview opens under the row; it is read again when the file gets a new version
+  const [previewing, setPreviewing] = useState(false)
+  const preview = previewOffered(p.file)
   return (
     <li
       className={`flex flex-col gap-2 px-3 py-3 ${p.highlighted ? 'bg-accent/10' : ''}`}
@@ -192,6 +197,17 @@ export function FileRow(p: FileRowProps) {
             {t(p.file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.describe.add')}
           </SecondaryButton>
         )}
+        {preview && (
+          <SecondaryButton
+            onClick={() => setPreviewing((v) => !v)}
+            aria-expanded={previewing}
+            aria-controls={`${id}-preview`}
+            aria-label={t(previewing ? 'specs.knowledge.preview.hideOf' : 'specs.knowledge.preview.showOf', { name: p.file.name })}
+            data-knowledge-preview-toggle=""
+          >
+            {t(previewing ? 'specs.knowledge.preview.hide' : 'specs.knowledge.preview.show')}
+          </SecondaryButton>
+        )}
         <SecondaryButton onClick={p.onToggleVersions} aria-expanded={p.expanded} aria-controls={`${id}-versions`} data-knowledge-versions-toggle="">
           {t('specs.knowledge.versions.show', { count: p.file.currentVersion })}
         </SecondaryButton>
@@ -217,6 +233,17 @@ export function FileRow(p: FileRowProps) {
           </span>
         )}
       </div>
+      {preview && previewing && (
+        <div id={`${id}-preview`}>
+          <KnowledgePreview
+            key={p.file.currentVersion}
+            orgId={p.orgId}
+            file={p.file}
+            downloadHref={knowledgeDownloadPath(p.orgId, p.file.id, p.file.currentVersion)}
+            locale={p.locale}
+          />
+        </div>
+      )}
       {p.expanded && (
         <div id={`${id}-versions`} data-knowledge-versions="">
           {p.versions === null ? (

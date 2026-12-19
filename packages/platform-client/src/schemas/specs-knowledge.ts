@@ -65,6 +65,26 @@ export function isKnowledgeImageType(contentType: string): contentType is Knowle
   return (KNOWLEDGE_IMAGE_CONTENT_TYPES as readonly string[]).includes(contentType)
 }
 
+/**
+ * KB-1.3: what the Knowledge page previews inline: a PDF (drawn by pdf.js in the page), an image, Markdown (as elements,
+ * never HTML) and HTML (in WEB-13's isolated frame, on the frames origin). Other types are downloaded.
+ */
+export type KnowledgePreviewKind = 'pdf' | 'image' | 'markdown' | 'html'
+
+/** The preview of a file of this type, or null for one that is not previewed. */
+export function knowledgePreviewKind(contentType: string): KnowledgePreviewKind | null {
+  if (contentType === 'application/pdf') return 'pdf'
+  if (contentType === 'text/markdown') return 'markdown'
+  if (contentType === 'text/html') return 'html'
+  return isKnowledgeImageType(contentType) ? 'image' : null
+}
+
+/** KB-1.3: a version larger than this is not previewed (413 `payload_too_large`): the page offers its download. */
+export const KNOWLEDGE_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
+
+/** KB-1.3: a preview's bytes always come as this type, never the file's own, so the browser never draws them itself. */
+export const KNOWLEDGE_PREVIEW_MEDIA_TYPE = 'application/octet-stream'
+
 /** What a person sees of a file (`deleted` files are gone from every answer). */
 export const KNOWLEDGE_FILE_STATUSES = ['uploading', 'processing', 'ready', 'refused', 'failed'] as const
 export type KnowledgeFileStatus = (typeof KNOWLEDGE_FILE_STATUSES)[number]
@@ -402,6 +422,22 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download',
     params: VersionParams,
     response: { kind: 'redirect' },
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * KB-1.3: the bytes of a version for the Knowledge page's inline preview, through platform-api (object storage takes
+   * no browser reads). Only a PDF, an image, Markdown or HTML (`knowledgePreviewKind`; another type answers 415
+   * `unsupported_media_type`), at most KNOWLEDGE_PREVIEW_MAX_BYTES (413 `payload_too_large`), always as
+   * `application/octet-stream` with `attachment` and `no-store`. 403 `feature_disabled` while `specs.knowledge_previews`
+   * is off.
+   */
+  'specs.knowledge.preview': defineRoute({
+    id: 'specs.knowledge.preview',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/preview',
+    params: VersionParams,
+    response: { kind: 'stream', contentTypes: [KNOWLEDGE_PREVIEW_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',
   }),

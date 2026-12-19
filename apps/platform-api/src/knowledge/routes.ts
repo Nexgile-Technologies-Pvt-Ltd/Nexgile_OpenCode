@@ -11,7 +11,7 @@
  * (`specs.project.view` or `specs.document.read` to list, `specs.workItem.write` or `specs.document.edit` to add);
  * removing a link checks `knowledge.read` on its file, then the write right on its target.
  */
-import type { SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, knowledgePreviewKind, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -22,7 +22,7 @@ import { specsCheckOf } from '../specs/authz.ts'
 import { actorOf, documentResource, traceProject } from '../specs/http.ts'
 import { findItem, itemResource, requireItem } from '../specs/work-items/records.ts'
 import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_LINK_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt } from './authz.ts'
-import { createNote, createUploads, deleteFile, fileDetail, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { createNote, createUploads, deleteFile, fileDetail, listFiles, previewObject, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
 
@@ -222,6 +222,25 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         ctx.audit.target = { org_id: params.orgId, knowledge_file_id: params.fileId }
         ctx.audit.details = { version: params.version, size_bytes: sizeBytes }
         return { location: link.url, allowOrigin: new URL(link.url).origin }
+      },
+    },
+
+    'specs.knowledge.preview': {
+      // KB-1.3: the bytes through platform-api, for the page's preview (object storage takes no browser reads). A read
+      // like `get` (not audited: no link leaves the session); the route gate answers 403 while specs.knowledge_previews
+      // is off. Always octet-stream, attachment and no-store: the browser never draws the bytes at the app's origin.
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
+      rateLimit: DOWNLOADS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const found = await deps.db.withOrg(params.orgId, (tx) => previewObject(tx, params.fileId, params.version), { name: 'knowledge.preview' })
+        if (!knowledgePreviewKind(found.contentType)) throw new ApiError('unsupported_media_type', 'This type of file has no preview: download it instead.')
+        if (found.sizeBytes > KNOWLEDGE_PREVIEW_MAX_BYTES) throw new ApiError('payload_too_large', 'This file is too large to preview: download it instead.', { details: { maxBytes: KNOWLEDGE_PREVIEW_MAX_BYTES, sizeBytes: found.sizeBytes } })
+        const body = await deps.objects.read(params.orgId, found.objectId)
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
+        ctx.responseHeaders.set('Content-Length', String(found.sizeBytes))
+        return { contentType: KNOWLEDGE_PREVIEW_MEDIA_TYPE, body, fileName: found.name }
       },
     },
 

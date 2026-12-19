@@ -30,6 +30,30 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - A project holds up to 1,000 files, and so does the organisation's own list. All of an organisation's knowledge
   files together, every version counted, hold up to 5 GB.
 
+## Previews
+
+**Preview** on a Ready file's row shows the file under the row, without a download (KB-1.3). Everyone who can see
+the file can preview it, Viewers included. **Hide preview** closes it. The preview is of the current version.
+
+- **PDF**: one page at a time, with **Previous page** and **Next page**. The words can be selected and copied. The
+  PDF's own links are not shown as links.
+- **Images** (PNG, JPEG, GIF, WebP): the image, with its description (or its name) as the text a screen reader reads.
+- **Markdown and notes**: drawn as text with headings, lists, tables and links, the way an agent's answer is drawn.
+  HTML in a Markdown file shows as text; an image in it shows as its alt text, and nothing is loaded from the
+  internet.
+- **HTML**: in a separate frame on the frames site, as a plain page. Its scripts do not run, its forms do not send,
+  its links do not open, and it cannot read the app's cookies or reach the app.
+- Markdown and HTML show their first 200,000 characters; the rest is in the download.
+- Word, PowerPoint, Excel, CSV and plain-text files have no preview yet: download them.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| This file is too large to preview | It is over 20 MB. | Download it. |
+| Previews are turned off for now | An operator turned them off (`specs.knowledge_previews`). Downloads still work. | Download the file. |
+| The preview could not be loaded | A network or server problem. | **Try again**, or download the file. |
+| This version is no longer available | Someone deleted the file, or its version is gone, since the page loaded. | Reload the page. |
+| This PDF could not be read for a preview | The PDF is damaged, encrypted or uses something the viewer cannot draw. | Download it. |
+
 ## What agents can see
 
 - **Spec drafts.** When the agent drafts or refines a spec document, it searches the project's files and the
