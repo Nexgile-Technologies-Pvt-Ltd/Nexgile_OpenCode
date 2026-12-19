@@ -7,7 +7,8 @@
 -- - delivery: `queue` or `steer`, on a person's message sent while an answer streamed; null on any other.
 -- - steered_into: the answer whose turn read a steer (a message of the same chat); null otherwise.
 -- - queued_at: when such a message was sent; `created_at` becomes the time its turn started, so the chat stays in order.
--- - A partial index finds a chat's waiting messages, oldest first.
+-- - The partial index that finds a chat's waiting messages, oldest first, is built concurrently in
+--   0145_agent_chat_queue_index.sql (no transaction), not here: a plain build would block the table's writes.
 --
 -- New nullable columns, and checks that allow more than before, added `not valid` and validated afterwards. The release
 -- before this one never writes the new values; it would read a waiting message as an unknown status, so a chat with
@@ -47,6 +48,3 @@ alter table spec_agent_chat_messages drop constraint if exists spec_agent_chat_m
 alter table spec_agent_chat_messages add constraint spec_agent_chat_messages_agent_status_check
   check (role = 'person' or status in ('streaming', 'done', 'failed', 'canceled')) not valid;
 alter table spec_agent_chat_messages validate constraint spec_agent_chat_messages_agent_status_check;
-
-create index if not exists spec_agent_chat_messages_waiting_idx
-  on spec_agent_chat_messages (org_id, chat_id, queued_at, id) where status in ('queued', 'steering');

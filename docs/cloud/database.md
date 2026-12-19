@@ -621,10 +621,12 @@ The base tables:
   (the answer whose turn read a steer; only on a `done` steer) and `queued_at` (when it was sent; `created_at` becomes
   when its turn started, so the chat stays in order). A person's message may now be `queued`, `steering` or `failed`
   (with a delivery only); an answer's four statuses are unchanged (the unnamed check that tied a person's message to
-  `done` is replaced by `spec_agent_chat_messages_person_check` and `_agent_status_check`, which allow more). The
-  partial index `spec_agent_chat_messages_waiting_idx` finds a chat's waiting messages, oldest first. Checks are added
-  `not valid` and validated afterwards. Expand only: the release before it reads a waiting message as an unknown
-  status, so during the deploy only a chat with one waiting answers 500 to that release.
+  `done` is replaced by `spec_agent_chat_messages_person_check` and `_agent_status_check`, which allow more). Checks
+  are added `not valid` and validated afterwards. Expand only: the release before it reads a waiting message as an
+  unknown status, so during the deploy only a chat with one waiting answers 500 to that release.
+- `0145_agent_chat_queue_index.sql` (AGT-9, no transaction) builds `spec_agent_chat_messages_waiting_idx` on `(org_id,
+  chat_id, queued_at, id) where status in ('queued', 'steering')` concurrently: a chat's waiting messages, oldest
+  first, for the turn that starts the next one when an answer ends. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
