@@ -56,8 +56,8 @@ describe('the tools of an agent_prompt action', () => {
     expect<string[]>([...AGENT_PROMPT_WRITE_TOOL_NAMES]).toEqual([...AGENT_PROMPT_WRITE_TOOLS])
   })
 
-  test("the chat's proposal tools (AGT-2.2, TST-2, WI-2) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
-    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes'] as const
+  test("the chat's proposal tools (AGT-2.2, TST-2, WI-2, UX-1) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
+    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe'] as const
     // GRN-1.1's workflow progress and TST-5's file_bug (the test agent's, in a person's chat) are not an automation's either
     expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'set_workflow_state', 'file_bug'])
     for (const t of [...proposals, 'file_bug']) expect(AGENT_PROMPT_TOOLS).not.toContain(t)

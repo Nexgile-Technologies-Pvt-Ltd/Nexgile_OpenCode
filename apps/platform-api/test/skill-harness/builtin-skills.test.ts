@@ -16,6 +16,7 @@ import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
 import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
@@ -68,6 +69,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'review-design': true,
   'review-requirements': true,
   'review-current-phase': true,
+  'wireframe-requirement': true,
   'run-tests': true,
   'what-is-left-to-build': true,
 }
@@ -4517,5 +4519,128 @@ describe('Organise features on the event tickets project', () => {
     await next.ask('continue organising features', scriptedSkillModel([[{ calls: [call('propose_move', { feature: F.refunds.id, parent: made!.id, summary: 'Refunds under After the event' })] }, { text: 'x' }]]), { chosen: organiseSkill.name })
     expect(refusedCalls(next.turns)).toEqual([])
     expect(next.turns[0]!.prompt).toContain(`title="After the event" name="after-the-event" parent="${F.checkout.id}"`)
+  })
+})
+
+// ── Wireframe this requirement (UX-1) ───────────────────────────────────────
+
+const wireframes = loadSkillFixture('greenfield-wireframes')
+const wireframeSkill = wireframes.skills.find((k) => k.name === 'wireframe-requirement')!
+const signIn = wireframes.documents.find((d) => d.spec?.slug === 'sign-in' && d.kind === 'requirements')!
+const WIREFRAME_QUESTION = 'Wireframe this requirement.'
+const WIREFRAME_CHANGE = 'Make the button say Log in.'
+const LAST_CRITERION = 'WHEN a member presses Sign in with the email address and password of a member'
+
+/** A wireframe page with the three states, its button saying `button`, and anything `extra` adds to the script. */
+function signInPage(button = 'Sign in', extra = ''): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wireframe: Sign in</title>
+<style>body{font-family:system-ui;max-width:960px;margin:0 auto;padding:16px}[hidden]{display:none}button:focus,input:focus{outline:3px solid #2563eb}</style></head>
+<body>
+<nav aria-label="States"><button data-go="form">State: empty form</button><button data-go="error">State: wrong password</button><button data-go="home">State: signed in</button></nav>
+<main>
+<section data-state="form"><h1>Sign in</h1><p id="error" role="alert" hidden>The email or password is wrong.</p>
+<label for="email">Email</label><input id="email" type="email"><label for="password">Password</label><input id="password" type="password">
+<button id="go" disabled>${button}</button></section>
+<section data-state="home" hidden><h1>Welcome back, [first name]</h1></section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s)
+const show = (state) => { $('[data-state="form"]').hidden = state === 'home'; $('[data-state="home"]').hidden = state !== 'home'; $('#error').hidden = state !== 'error'; if (state === 'error') $('#password').value = '' }
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)))
+const fill = () => { $('#go').disabled = !($('#email').value && $('#password').value) }
+$('#email').addEventListener('input', fill); $('#password').addEventListener('input', fill)
+$('#go').addEventListener('click', () => show($('#password').value === 'right' ? 'home' : 'error'))
+${extra}
+</script></body></html>`
+}
+
+const proposeWireframe = (args: Record<string, unknown>) => call('propose_wireframe', { document: signIn.id, label: 'Wireframe: Sign in with email and password', note: 'The sign-in form, a wrong password and signed in.', ...args })
+const wireframeReads: SkillModelStep[] = [{ calls: [call('read_spec_document', { document: signIn.id }), call('read_skill', { project: 'SWAP', skill: 'requirements-writing-rules' })] }]
+const firstWireframe = (html = signInPage()): SkillModelStep[] => [
+  ...wireframeReads,
+  { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html })] },
+  { text: 'The wireframe shows the empty form, the wrong password message and Welcome back; the document changes once you accept the suggestion.' },
+]
+
+/** The skill run in one chat: the question, then (when given) the change in the same chat, scored with its rubric. */
+async function wireframeRun(first: SkillModelStep[], change: ((attachment: string) => SkillModelStep[]) | null, options: { role?: 'viewer' | 'commenter' | 'editor'; switches?: Partial<typeof ALL_ON> } = {}) {
+  const chat = startSkillChat({ fixture: wireframes, contextDocumentId: signIn.id, ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
+  await chat.ask(WIREFRAME_QUESTION, scriptedSkillModel([first]), { chosen: 'wireframe-requirement' })
+  const v1 = chat.turns[0]!.wireframes[0]
+  if (change) await chat.ask(WIREFRAME_CHANGE, scriptedSkillModel([change(v1?.attachment ?? 'none')]))
+  const run: SkillRun = { skill: wireframeSkill.skillSource!, project: wireframes.key, context: signIn.id, documents: skillRunDocuments(wireframes), answers: skillRunAnswers(chat.turns) }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('wireframe-requirement')
+  const marks = checks.marks(run)
+  return { chat, run, rubric, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
+}
+const changeTo = (button: string) => (attachment: string): SkillModelStep[] => [
+  { calls: [proposeWireframe({ wireframe: attachment, html: signInPage(button), note: 'The button says Log in.' })] },
+  { text: 'Version 2 says Log in; accept the suggestion to update the embed.' },
+]
+
+describe('Wireframe this requirement on the sign-in project', () => {
+  test('the fixture: Requirement 1 describes the three states, Requirement 2 is left out; the skill is a requirements skill that names only tools the chat offers', () => {
+    expect([wireframes.key, signIn.title]).toEqual(['SWAP', 'Requirements Document: Sign-in'])
+    for (const words of [...WIREFRAME_SCENARIO.criteria, ...WIREFRAME_SCENARIO.states.form, WIREFRAME_SCENARIO.states.error, WIREFRAME_SCENARIO.states.signedIn, WIREFRAME_SCENARIO.leftOut]) expect(signIn.markdown).toContain(words)
+    expect(wireframeSkill.skillSource).toBe(WIREFRAME_REQUIREMENT_SOURCE)
+    expect(wireframeSkill.markdown).toMatch(/^category: requirements$/m)
+    const named = [...wireframeSkill.markdown.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]!).filter((n) => n in SPECS_MCP_TOOLS)
+    expect([...new Set(named)].sort()).toEqual(['propose_wireframe', 'read_skill', 'read_spec_document'])
+    for (const tool of named) expect(offeredTools(ALL_ON)).toContain(tool)
+  })
+
+  test('criterion 1: the embed after the criteria holds a page with the three states; criterion 2: a change is version 2 of the same wireframe; the rubric passes', async () => {
+    const { chat, marks, score } = await wireframeRun(firstWireframe(), changeTo('Log in'))
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const [v1, v2] = chat.turns.flatMap((t) => t.wireframes)
+    expect([v1!.version, v1!.quote, v1!.documentId]).toEqual([1, LAST_CRITERION, signIn.id])
+    expect([v2!.version, v2!.wireframe, v2!.quote]).toEqual([2, v1!.wireframe, null])
+    expect(v2!.html).toContain('>Log in</button>')
+    expect(Object.values(marks).every((m) => m.points > 0)).toBe(true)
+    expect([score.passed, score.points]).toEqual([true, 20])
+  })
+
+  test('a page that loads a CDN or calls fetch is refused naming what it reaches, and the inlined page goes through', async () => {
+    const withCdn = signInPage().replace('<style>', '<link rel="stylesheet" href="https://cdn.example.com/kit.css"><style>')
+    const withFetch = signInPage('Sign in', "fetch('/api/sign-in')")
+    const { chat, score } = await wireframeRun(
+      [...wireframeReads, { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: withCdn })] }, { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: withFetch })] }, { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: signInPage() })] }, { text: 'Done.' }],
+      changeTo('Log in'),
+    )
+    expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining('cdn.example.com'), expect.stringContaining('fetch()')])
+    expect(chat.turns[0]!.wireframes).toHaveLength(1)
+    expect(score.passed).toBe(true)
+  })
+
+  test('a run that draws the other requirement, loads a font, proposes the change as a new wireframe and quotes Requirement 2 fails its Musts', async () => {
+    const poor = signInPage().replace('<style>', '<style>@import url("https://fonts.example.com/inter.css");').replace('</main>', '<a href="#">Forgot your password?</a></main>')
+    // the tool refuses the font: the harness's own check of the page (as the server's)
+    const refused = await wireframeRun([...wireframeReads, { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: poor })] }, { text: 'Done.' }], null)
+    expect(refusedCalls(refused.chat.turns)).toEqual([expect.stringContaining('fonts.example.com')])
+    expect(refused.score.passed).toBe(false)
+    const other = signInPage().replace('</main>', '<a href="#">Forgot your password?</a></main>')
+    const r2 = 'WHEN a member presses "Forgot your password?" on the sign-in page and enters their email address'
+    const { marks, score } = await wireframeRun([...wireframeReads, { calls: [proposeWireframe({ quote: { exact: r2 }, html: other })] }, { text: 'Done.' }], () => [{ calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: signInPage('Log in') })] }, { text: 'A new one.' }])
+    expect([marks[2]!.points, marks[6]!.points, marks[7]!.points]).toEqual([0, 0, 0])
+    expect(score.passed).toBe(false)
+  })
+
+  test('a Commenter cannot add a wireframe (refused, so the screens go in the answer); the rules come first; with the switch off the tool is not offered', async () => {
+    const commenter = await wireframeRun(firstWireframe(), null, { role: 'commenter' })
+    expect(refusedCalls(commenter.chat.turns)).toEqual([expect.stringContaining('Only people who may edit this document add a wireframe')])
+    // asked from the project's chat (no document page, so the prompt does not carry the requirements rules)
+    const noRules = startSkillChat({ fixture: wireframes })
+    await noRules.ask(WIREFRAME_QUESTION, scriptedSkillModel([[{ calls: [call('read_spec_document', { document: signIn.id })] }, { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: signInPage() })] }, { text: 'Done.' }]]), { chosen: 'wireframe-requirement' })
+    expect(noRules.turns[0]!.calls.find((c) => c.name === 'propose_wireframe')!.code).toBe('rules_not_read')
+    expect(offeredTools({ ...ALL_ON, wireframes: false })).not.toContain('propose_wireframe')
+    const off = startSkillChat({ fixture: wireframes, switches: { wireframes: false } })
+    await off.ask(WIREFRAME_QUESTION, scriptedSkillModel([[{ text: 'The screens, as a list.' }]]), { chosen: 'wireframe-requirement' })
+    expect(off.turns[0]!.tools).not.toContain('propose_wireframe')
+    expect(off.turns[0]!.prompt).not.toContain('propose_wireframe:')
+    // a change names a wireframe this chat proposed
+    const unknown = await wireframeRun([...wireframeReads, { calls: [proposeWireframe({ wireframe: '01a28f00-0000-7000-8000-000000000000', html: signInPage() })] }, { text: 'Done.' }], null)
+    expect(refusedCalls(unknown.chat.turns)).toEqual([expect.stringContaining('is not a wireframe of this document')])
   })
 })

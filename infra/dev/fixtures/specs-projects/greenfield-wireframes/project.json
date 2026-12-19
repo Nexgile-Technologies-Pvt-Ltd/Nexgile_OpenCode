@@ -1,0 +1,6 @@
+{
+  "name": "Book swap",
+  "key": "SWAP",
+  "description": "A neighbourhood book swap: the requirements of sign-in describe one screen in three states (the empty form, a wrong password, signed in) for Wireframe this requirement, and a second requirement the wireframe leaves out.",
+  "kind": "greenfield"
+}

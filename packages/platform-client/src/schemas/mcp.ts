@@ -11,8 +11,11 @@
  */
 import { defineRoute } from '../define.ts'
 
-/** A request body of at most 1 MB (the tools' inputs are far smaller; `read_spec_document` answers in pages). */
-export const MCP_MAX_BODY_BYTES = 1_048_576
+/**
+ * A request body of at most 2 MB: UX-1's `propose_wireframe` carries an HTML page of up to 1 MB, which JSON escapes
+ * grow; the other tools' inputs are far smaller (`read_spec_document` answers in pages).
+ */
+export const MCP_MAX_BODY_BYTES = 2_097_152
 
 export const MCP_ROUTES = {
   'mcp.post': defineRoute({

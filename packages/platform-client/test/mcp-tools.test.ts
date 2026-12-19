@@ -21,6 +21,7 @@ import {
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
 import { ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
+import { WIREFRAME_LIMITS } from '../src/schemas/specs-attachments.ts'
 
 const ITEM = 'NEX-2'
 const DOC = '01900000-0000-7000-8000-000000000001'
@@ -72,6 +73,7 @@ const VALID: Record<string, Record<string, unknown>> = {
     ],
     summary: 'Plan the first phase',
   },
+  propose_wireframe: { document: DOC, quote: { exact: 'at its top' }, label: 'Wireframe: sign-in 🔐', html: '<!doctype html><main><button disabled>Sign in</button></main>', note: 'The three states of Requirement 1' },
   propose_test_cases: {
     spec: 'sign-in',
     cases: [{ title: 'Locks after five wrong passwords', preconditions: 'An active account `user@acme.test`', steps: [{ action: 'Sign in five times with a wrong password', expected: 'The fifth answer says the account is locked' }], criteria: ['2.1', '2.3'] }],
@@ -90,7 +92,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("forty-nine tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one and WI-2's one), snake_case, each read or write, with a title and a description", () => {
+  test("fifty tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one and UX-1's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -129,6 +131,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_move',
       'propose_delete',
       'propose_work_item_changes',
+      'propose_wireframe',
       'propose_test_cases',
       'ask_questions',
       'get_workflow_state',
@@ -142,7 +145,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'suggest_knowledge_change',
       'create_feedback_theme',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(49)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(50)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -471,7 +474,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_test_cases', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_test_cases', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -591,6 +594,34 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(input.safeParse({ ...base, changes: [{ ...one, status: 'done' }] }).success).toBe(false)
     expect(input.safeParse({ ...base, summary: '' }).success).toBe(false)
     expect(SPECS_MCP_TOOLS.propose_work_item_changes.output.safeParse({ proposal: { id: 'p1', kind: 'work_item_changes' } }).success).toBe(true)
+  })
+
+  test('UX-1: propose_wireframe takes a page of at most 1 MB, a one-line label of at most 200 characters, and where it goes or which wireframe it changes', () => {
+    const def = SPECS_MCP_TOOLS.propose_wireframe
+    const input = def.input
+    const base = VALID.propose_wireframe as Record<string, unknown>
+    expect(WIREFRAME_LIMITS).toEqual({ htmlBytes: 1024 * 1024, versions: 20, labelChars: 200 })
+    expect(def.access).toBe('write')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain('propose_wireframe')
+    // the page: 1 to 1,048,576 characters (the tool counts its UTF-8 bytes)
+    expect(input.safeParse({ ...base, html: '' }).success).toBe(false)
+    expect(input.safeParse({ ...base, html: 'x'.repeat(WIREFRAME_LIMITS.htmlBytes) }).success).toBe(true)
+    expect(input.safeParse({ ...base, html: 'x'.repeat(WIREFRAME_LIMITS.htmlBytes + 1) }).success).toBe(false)
+    // the label: trimmed, 1 to 200 characters of one line, any script
+    for (const label of ['', '   ', 'x'.repeat(201), 'two\nlines', 'tab\there', 'bell\u0007']) expect({ label, ok: input.safeParse({ ...base, label }).success }).toEqual({ label, ok: false })
+    for (const label of ['x'.repeat(200), 'ログイン画面 🔐', `  ${'é'.repeat(200)}  `]) expect({ label, ok: input.safeParse({ ...base, label }).success }).toEqual({ label, ok: true })
+    // quote, wireframe, or both; never neither; the wireframe is an attachment id
+    const { quote: _quote, ...noQuote } = base
+    expect(input.safeParse(noQuote).success).toBe(false)
+    expect(input.safeParse({ ...noQuote, wireframe: DOC }).success).toBe(true)
+    expect(input.safeParse({ ...base, wireframe: DOC }).success).toBe(true)
+    expect(input.safeParse({ ...noQuote, wireframe: 'sign-in.html' }).success).toBe(false)
+    // strict: no version or address of the caller's own
+    expect(input.safeParse({ ...base, version: 2 }).success).toBe(false)
+    expect(input.safeParse({ ...base, note: '' }).success).toBe(false)
+    const answer = { wireframe: { id: DOC, version: 2, attachment: { id: DOC, url: `/api/v1/orgs/${DOC}/attachments/${DOC}` } }, suggestion: { id: DOC, status: 'pending', url: 'https://app.example.test/o/acme/specs/NEX/s/sign-in/requirements?suggestion=x' } }
+    expect(def.output.safeParse(answer).success).toBe(true)
+    expect(def.output.safeParse({ ...answer, wireframe: { ...answer.wireframe, version: 21 } }).success).toBe(false)
   })
 
   test('WI-2: list_work_items answers each item\'s phase and waitsFor, and the project\'s phases', () => {

@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`) are the chat's alone: they are listed only for a
+  `propose_work_item_changes`) and UX-1's `propose_wireframe` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -667,6 +667,37 @@ for (each such pair is named: "BOOK-3 (Foundations) waits for BOOK-9 (Launch)").
 answers `feature_disabled`). Errors: `invalid_input`, `not_found`, `feature_disabled`, `forbidden`, `limit_reached`,
 `request_id_reused`.
 
+### `propose_wireframe`
+
+Write, Ask the agent turns only (UX-1, [skills.md](skills.md#wireframe-this-requirement)). Proposes a clickable
+wireframe of a requirement, for the built-in skill **Wireframe this requirement**: `document` (the spec document's id),
+`label` (the embed's label, one line of at most 200 characters), `html` (one self-contained HTML page, at most 1 MB of
+UTF-8) and `note` (what it shows, for the reviewer), with `quote` (a passage of the block the embed goes after, such as
+the requirement's last acceptance criterion) or `wireframe` (the attachment id of a version proposed before), or both.
+
+The page is checked as an HTML prototype's upload is ([attachments.md](attachments.md#embeds): UTF-8 text, the secret
+scan, `secret_found` with the rule) and refused with `invalid_input` when it loads anything from another site or calls
+the network (`details.reaches` names what, as the embed's note would): the frame it is drawn in blocks all of it, so
+the agent inlines it. It is then stored as an attachment of the document (counted toward the organisation's storage and
+the document's 200 files) and an embed of it, `[label](/api/v1/orgs/<org>/attachments/<id>){embed}`, is suggested after
+the top-level block that holds the quote, as a whole-block suggestion of the chat's agent (source `agent`): nothing in
+the document changes until a person accepts it in the editor.
+
+With `wireframe`, the page is the next version of that wireframe (version 2, 3, … up to 20): a new attachment, the
+earlier ones kept, and a suggestion that replaces the wireframe's embed (whichever version it shows) with the new
+version's, so accepting it updates the embed. While that embed is itself still a pending suggestion the call answers
+`needs_person` (the person accepts or rejects it first); when the embed is no longer in the document, `quote` places the
+new version (without it: `anchor_not_found`). The answer is `{ wireframe: { id, version, attachment: { id, url } },
+suggestion: { id, status, url } }`; `wireframe.id` is the first version's attachment id.
+
+Needs the token's `specs.document.suggest` (the embed is a suggestion; `specs:write` never edits a document) and a
+person whose role may edit the document (`specs.document.edit`, as an HTML prototype does: a Commenter's or a Viewer's
+turn answers `forbidden`), the document in the chat's project, the writing rules of its kind read (`rules_not_read`), and the turn's limits of suggestions. Not listed while
+the kill switch `specs.agent_wireframes` is off (a call by name then answers `feature_disabled`). Errors:
+`invalid_input`, `secret_found`, `too_large`, `not_found`, `anchor_not_found`, `anchor_ambiguous`, `needs_person`,
+`version_conflict`, `forbidden`, `rules_not_read`, `limit_reached` (20 versions, 200 files, the storage quota),
+`feature_disabled`, `request_id_reused`.
+
 ### `ask_questions`
 
 Read, Ask the agent turns of a person only (GRN-2). Shows the person a **Questions** card under the turn's answer and
@@ -894,7 +925,7 @@ retries; pass `organisation` when asked.
 | Tool calls of one sign-in (OAuth grant, or personal API token) | 600 an hour (`MCP_CALLS_PER_HOUR_PER_GRANT`) |
 | Write tool calls of one sign-in | 60 an hour (`MCP_WRITES_PER_HOUR_PER_GRANT`); an Ask the agent answer's writes have their own limits instead (AGT-2.3, above) |
 | A personal API token's requests | also PLT-14's 600 a minute per token and 3,000 a minute per organisation; 30 refused tokens a minute from one address answer 429 |
-| Request body | 1 MiB (413) |
+| Request body | 2 MiB (413) |
 | One tool call | 15 seconds (`timeout`) |
 | A document page | 100,000 characters; lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
@@ -942,6 +973,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   (a duplicate merged into the item kept) of up to 100 work items, applied when the person presses **Apply changes**.
   Kill switch `specs.agent_work_item_changes`. `list_work_items`' items have `phase` and `waitsFor` when they have
   them, and with `project` the answer has the project's `phases` in order (with the `current` one).
+- **2026-12 (UX-1):** `propose_wireframe`, a write tool of the Ask the agent chat only: a self-contained HTML wireframe
+  stored with the document and suggested as an embed, each change a new version replacing the embed. Kill switch
+  `specs.agent_wireframes`. The request body of `POST /mcp` may now hold 2 MB (it was 1 MB), so a 1 MB page fits.
 - **2026-12 (WI-1):** `list_work_items` takes `document`; `propose_work_items` takes `source` and each item's
   `acceptance` and `outOfScope`, and refuses an item twice in one call or one an item linked to `source` already has.
 - **2026-12 (KB-4):** `list_done_work_items`, a read tool of every client (`specs:read`, also on the Ask the agent

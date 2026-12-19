@@ -158,6 +158,8 @@ describe('create', () => {
       'run-tests',
       'triage',
       'what-is-left-to-build',
+      // UX-1's wireframe skill
+      'wireframe-requirement',
       'work-item-writing-rules',
     ])
   })

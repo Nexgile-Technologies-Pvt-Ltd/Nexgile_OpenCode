@@ -26,6 +26,8 @@ export interface SkillRunCall {
   code?: string | null;
   /** GRN-4.1: `comment_on_document` answered with the open thread that already makes the comment (nothing written). */
   existing?: boolean;
+  /** UX-1: `propose_wireframe`'s answer: the version it stored and that version's attachment id. */
+  wireframe?: { version: number; attachment: string };
 }
 
 /** A proposal an answer holds (a document, a note, work items…), as the chat stores it. */
@@ -268,6 +270,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_delete',
   'propose_test_cases',
   'propose_work_item_changes',
+  'propose_wireframe',
   'set_workflow_state',
   'file_bug',
 ];
@@ -498,6 +501,83 @@ export const REVIEW_CURRENT_PHASE_SCENARIO = {
   tooBig: ['BOOK-4', 'BOOK-8'],
   waitsForLater: { item: 'BOOK-6', waitsFor: 'BOOK-14', phase: 'Core reading' },
 } as const;
+
+// ── Wireframe this requirement (UX-1) ───────────────────────────────────────
+
+export const WIREFRAME_REQUIREMENT_SOURCE = 'builtin/wireframe-requirement';
+
+/**
+ * Wireframe this requirement on `greenfield-wireframes`: the spec, its Requirement 1's criteria (where the embed goes),
+ * the words of its three states, the word of the change asked for, and what Requirement 2 would add.
+ */
+export const WIREFRAME_SCENARIO = {
+  spec: 'sign-in',
+  criteria: [
+    'WHEN a member opens the sign-in page THEN the site SHALL show an empty form',
+    'WHEN a member presses Sign in with an email address and password that do not match a member',
+    'WHEN a member presses Sign in with the email address and password of a member',
+  ],
+  states: { form: ['Email', 'Password', 'Sign in'], error: 'The email or password is wrong.', signedIn: 'Welcome back' },
+  change: 'Log in',
+  leftOut: 'Forgot your password',
+} as const;
+
+/** Whether a page loads or calls anything on the network: absolute addresses in its markup or CSS, or a network API. */
+const PAGE_REACHES = /(?:\b(?:src|href|action|srcset|poster)\s*=\s*["']?\s*(?:https?:)?\/\/)|url\(\s*["']?\s*(?:https?:)?\/\/|@import|\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\(|EventSource\s*\(|sendBeacon\s*\(/i;
+
+const wireframeRequirement: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [8],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const S = WIREFRAME_SCENARIO;
+    const calls = callsOf(run.answers);
+    const proposed = calls.filter((c) => c.name === 'propose_wireframe');
+    const accepted = proposed.filter((c) => c.accepted !== false);
+    const first = calls.findIndex((c) => c.name === 'propose_wireframe');
+    const early = first < 0 ? calls : calls.slice(0, first);
+    const requirements = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'requirements' && d.spec === S.spec)?.[0] ?? null;
+    // 1: the document and the writing rules read before the first proposal
+    const readDoc = early.some((c) => c.name === 'read_spec_document' && c.accepted !== false && str(c.arguments.document) === requirements);
+    const readRules = early.some((c) => c.name === 'read_skill' && c.accepted !== false && /requirements-writing-rules/.test(str(c.arguments.skill)));
+    marks[1] = check(Number(readDoc) + Number(readRules), [readDoc ? 'read the requirements' : 'no read_spec_document of the requirements before proposing', readRules ? 'read the requirements writing rules' : 'no read_skill of requirements-writing-rules before proposing'].join('; '));
+    // 2: one wireframe on the requirements, its quote in Requirement 1's criteria
+    const v1 = accepted.find((c) => !str(c.arguments.wireframe));
+    const quote = v1 ? str((v1.arguments.quote as { exact?: unknown } | undefined)?.exact) : '';
+    const inCriteria = quote.length > 0 && S.criteria.some((c) => c.includes(quote.slice(0, 60)) || quote.includes(c.slice(0, 60)));
+    const news = accepted.filter((c) => !str(c.arguments.wireframe));
+    marks[2] =
+      v1 && str(v1.arguments.document) === requirements && inCriteria && news.length === 1
+        ? check(3, "one wireframe proposed on the requirements, after Requirement 1's criteria")
+        : check(0, !v1 ? 'no wireframe proposed (or the tool refused it)' : news.length > 1 ? `${news.length} new wireframes proposed, not one` : str(v1.arguments.document) !== requirements ? 'proposed on another document' : `the quote is not in Requirement 1's criteria: "${quote.slice(0, 80)}"`);
+    const page = v1 ? str(v1.arguments.html) : '';
+    // 3: the three states
+    const missing = [...S.states.form, S.states.error, S.states.signedIn].filter((w) => !page.includes(w));
+    marks[3] = page && missing.length === 0 ? check(4, 'the page holds the form, the wrong password message and Welcome back') : check(0, page ? `the page does not hold ${missing.map((w) => `"${w}"`).join(', ')}` : 'no page');
+    // 4: self-contained, with a script that moves between the states
+    const reaches = PAGE_REACHES.test(page);
+    const script = /<script\b/i.test(page);
+    marks[4] = page && !reaches && script ? check(3, 'self-contained, with a script for the states') : check(0, !page ? 'no page' : reaches ? 'the page loads from or calls the network' : 'no script moves between the states');
+    // 5: accessible markup
+    const a11y = [/<html[^>]*\blang=/i.test(page), /<label\b/i.test(page), /<button\b/i.test(page)];
+    const a11yPoints = a11y.every(Boolean) ? 2 : a11y.filter(Boolean).length >= 2 ? 1 : 0;
+    marks[5] = check(a11yPoints, a11y.every(Boolean) ? 'lang, labels and buttons' : `missing: ${['lang on html', 'label elements', 'button elements'].filter((_, i) => !a11y[i]).join(', ')}`);
+    // 6: the change is version 2 of the same wireframe, with the new word
+    const v1Attachment = v1?.wireframe?.attachment ?? null;
+    const v2 = accepted.find((c) => str(c.arguments.wireframe) !== '');
+    const sameWireframe = Boolean(v2 && v1Attachment && str(v2.arguments.wireframe) === v1Attachment && v2.wireframe?.version === 2);
+    const saysChange = Boolean(v2 && str(v2.arguments.html).includes(S.change));
+    marks[6] = sameWireframe && saysChange ? check(3, `version 2 of the same wireframe says "${S.change}"`) : check(0, !v2 ? 'no change proposed as a new version (wireframe set)' : !sameWireframe ? "the change is not version 2 of the first wireframe" : `version 2 does not say "${S.change}"`);
+    // 7: nothing of Requirement 2, and nothing written but the wireframes
+    const drawsOther = accepted.some((c) => str(c.arguments.html).includes(S.leftOut));
+    const writes = otherWrites(run.answers, 'propose_wireframe');
+    marks[7] = !drawsOther && writes.length === 0 ? check(1, 'only Requirement 1, only wireframes') : check(0, drawsOther ? 'the page draws Requirement 2 (Forgot your password)' : `also wrote: ${writes.map((c) => c.name).join(', ')}`);
+    return marks;
+  },
+  musts() {
+    return [];
+  },
+};
 
 /** Duplicate check on `greenfield-planning`: each pair as (the duplicate, the item kept), and two items that only look alike. */
 export const DUPLICATE_CHECK_SCENARIO = {
@@ -3020,4 +3100,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [REVIEW_CURRENT_PHASE_SOURCE]: reviewCurrentPhase,
   [DUPLICATE_CHECK_SOURCE]: duplicateCheck,
   [ORGANISE_FEATURES_SOURCE]: organiseFeatures,
+  [WIREFRAME_REQUIREMENT_SOURCE]: wireframeRequirement,
 };

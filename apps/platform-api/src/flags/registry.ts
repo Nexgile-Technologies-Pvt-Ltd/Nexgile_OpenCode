@@ -274,7 +274,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'mcp/tools/index.ts (tools/list), mcp/tools/propose.ts (each call)',
+  },  {
+    key: 'specs.agent_wireframes',
+    description:
+      "Wireframes proposed from Ask the agent (UX-1): while off, the Specs tool propose_wireframe is not listed to the chat and a call answers feature_disabled (saying to describe the screens in the answer instead), so the built-in skill Wireframe this requirement stops at its description. Wireframes already in documents, their embeds, their earlier versions and the suggestions made before keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/index.ts (tools/list), mcp/tools/propose-wireframe.ts (each call)',
   },
+
   {
     key: 'specs.agent_chat_attachments',
     description:

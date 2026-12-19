@@ -659,6 +659,11 @@ export interface AgentChatPromptInput {
    */
   itemChangesAvailable?: boolean;
   /**
+   * UX-1: the turn may propose wireframes (`propose_wireframe`: `specs.agent_wireframes` on). Only with
+   * `writesAvailable`.
+   */
+  wireframesAvailable?: boolean;
+  /**
    * AGT-4.2: the person attached files to questions of this chat: the agent reads them with `read_chat_attachment` (with
    * the tools) and cites them with `[file:<attachment id>]`.
    */
@@ -780,6 +785,13 @@ export const AGENT_CHAT_TEST_CASES_TOOL_LINE =
  * WI-2: the line of the instructions on `propose_work_item_changes` (with the writes, while the turn may propose work
  * item changes). A duplicate is merged or canceled, never deleted.
  */
+/**
+ * UX-1: the line of the instructions on `propose_wireframe` (with the writes, while the turn may propose wireframes).
+ * The page is self-contained: the frame it is drawn in reaches nothing.
+ */
+export const AGENT_CHAT_WIREFRAMES_TOOL_LINE =
+  "- propose_wireframe: a clickable wireframe of a requirement's screens and states, one self-contained HTML page (CSS and script inline, nothing loaded from another site), suggested as an embed after the block you quote. A change the person asks for is the next version of the same wireframe (give its attachment id as wireframe); the earlier versions are kept.";
+
 export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
   "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, or a merge of a duplicate into the item it duplicates. When the person presses Apply changes, all of them are made or none; a canceled item can be restored.";
 
@@ -984,6 +996,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- propose_delete: a spec, a product, steering or system design document, a work item, or a comment you made. The person confirms before anything is deleted.',
       ...(input.testCasesAvailable === true ? [AGENT_CHAT_TEST_CASES_TOOL_LINE] : []),
       ...(input.itemChangesAvailable === true ? [AGENT_CHAT_ITEM_CHANGES_TOOL_LINE] : []),
+      ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,
       `One answer makes at most ${limits.suggestions} suggestions, in at most ${limits.documents} documents, ${limits.comments} comments and ${limits.proposals} proposals. A tool that answers limit_reached has reached one: stop making that change, and say in your answer what you did not do, so that the person can ask for it in a new question.`,

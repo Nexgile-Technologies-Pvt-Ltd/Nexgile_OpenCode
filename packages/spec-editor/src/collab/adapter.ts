@@ -295,6 +295,14 @@ function rangeAt(t: DocText, at: number, length: number): { from: number; to: nu
   return first > last ? undefined : { from: t.pos[first]!, to: t.pos[last]! + 1 }
 }
 
+/**
+ * UX-1: where a quote is in a ProseMirror document of the spec schema (the document a transaction of `edit` holds), as
+ * `findQuote` finds it in the collaborative document: how often it occurs, and its range when once.
+ */
+export function findQuoteInDoc(pm: ProseMirrorNode, quote: SpecQuote): { count: number; from?: number; to?: number } {
+  return findQuoteIn(pm, quote)
+}
+
 function findQuoteIn(pm: ProseMirrorNode, quote: SpecQuote, t?: DocText): { count: number; from?: number; to?: number } {
   checkQuote(quote)
   if (!quote.exact) return { count: 0 }

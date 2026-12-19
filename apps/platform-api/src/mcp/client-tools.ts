@@ -57,6 +57,8 @@
  * skill Release notes reads.
  * WI-2 adds `propose_work_item_changes` (a phase or a cancel for several work items, which the person applies with
  * Apply changes), chat-only like the other proposal tools, for the planning skills.
+ * UX-1 adds `propose_wireframe` (a clickable wireframe of a requirement, stored with the document and suggested as an
+ * embed the person accepts), chat-only like the proposal tools, for the Wireframe this requirement skill.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -113,6 +115,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_delete',
   'propose_test_cases',
   'propose_work_item_changes',
+  'propose_wireframe',
   'set_workflow_state',
   'file_bug',
 ] as const)

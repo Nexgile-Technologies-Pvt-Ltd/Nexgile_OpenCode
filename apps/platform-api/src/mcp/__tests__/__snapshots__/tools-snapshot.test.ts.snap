@@ -6605,6 +6605,183 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Propose a wireframe",
+    },
+    "description": "Propose a clickable wireframe of a requirement's screens and states: one self-contained HTML page (CSS and script inline, nothing loaded from another site, at most 1 MB) stored with the document and suggested as an embed after the quoted block; the person accepts or rejects it in the editor. To change a wireframe, give its attachment id as wireframe: the new version replaces its embed (earlier versions are kept). Answers the version and the suggestion.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "document": {
+          "description": "A spec document's id (from get_work_item or list_spec_documents)",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "html": {
+          "description": "The whole page: one self-contained HTML document with its CSS and script inline, every state of the screens reachable by clicking, nothing loaded from another site, at most 1 MB",
+          "maxLength": 1048576,
+          "minLength": 1,
+          "type": "string",
+        },
+        "label": {
+          "description": "The embed's label, such as "Wireframe: sign-in"",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string",
+        },
+        "note": {
+          "description": "What the wireframe shows (or what changed in this version), for the person who reviews the suggestion",
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string",
+        },
+        "organisation": {
+          "description": "The organisation's slug (from whoami); without it, every organisation of yours is searched",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
+          "type": "string",
+        },
+        "quote": {
+          "additionalProperties": false,
+          "description": "Text of the block the embed goes after (such as the last acceptance criterion of the requirement); with wireframe, used only when its embed is no longer in the document",
+          "properties": {
+            "exact": {
+              "description": "The passage, exactly as in the document",
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "prefix": {
+              "description": "Text just before exact, when exact occurs more than once",
+              "maxLength": 64,
+              "type": "string",
+            },
+            "suffix": {
+              "description": "Text just after exact, when exact occurs more than once",
+              "maxLength": 64,
+              "type": "string",
+            },
+          },
+          "required": [
+            "exact",
+          ],
+          "type": "object",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "wireframe": {
+          "description": "The attachment id of a version of a wireframe proposed before (from this tool's answer or the embed's address): proposes its next version in place of its embed",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "document",
+        "label",
+        "html",
+        "note",
+      ],
+      "type": "object",
+    },
+    "name": "propose_wireframe",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "suggestion": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "status": {
+              "enum": [
+                "pending",
+                "accepted",
+                "rejected",
+                "outdated",
+                "withdrawn",
+              ],
+              "type": "string",
+            },
+            "url": {
+              "maxLength": 2048,
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "status",
+            "url",
+          ],
+          "type": "object",
+        },
+        "wireframe": {
+          "additionalProperties": false,
+          "properties": {
+            "attachment": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string",
+                },
+                "url": {
+                  "maxLength": 2048,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "url",
+              ],
+              "type": "object",
+            },
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "version": {
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "version",
+            "attachment",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "wireframe",
+        "suggestion",
+      ],
+      "type": "object",
+    },
+    "title": "Propose a wireframe",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Propose test cases",
     },
     "description": "Propose test cases for this chat's project, drafted from a spec's acceptance criteria (or from cases the person pasted or attached): each with a title, preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. Nothing is created until the person presses Create drafts under your answer; the cases are then Draft, for the team to review and activate. Or, with update, a change of one existing case. Answers the proposal id.",

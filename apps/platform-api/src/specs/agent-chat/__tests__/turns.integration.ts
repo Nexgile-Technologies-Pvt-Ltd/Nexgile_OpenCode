@@ -98,7 +98,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -237,7 +237,9 @@ beforeAll(async () => {
                   ? flags.web
                   : key === 'specs.agent_work_item_changes'
                     ? flags.itemChanges
-                    : flags.knowledge,
+                    : key === 'specs.agent_wireframes'
+                      ? flags.wireframes
+                      : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -2114,6 +2116,26 @@ describe('TST-2.1: the agent drafts test cases', () => {
       expect((await draftTurn(P.editor, [])).req.prompt).not.toContain('propose_work_item_changes')
     } finally {
       flags.itemChanges = true
+      flags.writes = true
+    }
+  })
+
+  test('UX-1: the prompt offers propose_wireframe with the write tools, and not with specs.agent_wireframes or specs.agent_writes off', async () => {
+    flags.writes = true
+    const on = await draftTurn(P.editor, [])
+    expect(on.req.prompt).toContain('propose_wireframe')
+    try {
+      flags.wireframes = false
+      const off = await draftTurn(P.editor, [])
+      expect(off.req.prompt).not.toContain('propose_wireframe')
+      // the other proposal tools stay
+      expect(off.req.prompt).toContain('suggest_spec_change')
+      expect(off.req.prompt).toContain('propose_work_item_changes')
+      flags.wireframes = true
+      flags.writes = false
+      expect((await draftTurn(P.editor, [])).req.prompt).not.toContain('propose_wireframe')
+    } finally {
+      flags.wireframes = true
       flags.writes = true
     }
   })

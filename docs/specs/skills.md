@@ -168,6 +168,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
+| Wireframe this requirement | UX-1 (#774) | Yes, version 1 |
 | Design system | UX-3 (#776) | Not yet |
 
 ### Plan
@@ -659,6 +660,39 @@ The three skills share:
   scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`. The order rule is one function,
   `phaseOrderProblems` (`packages/spec-model/src/phase-order.ts`), used by the tool, by Apply changes, by the harness
   and by the rubrics.
+
+### Wireframe this requirement
+
+`wireframe-requirement` (category Requirements, UX-1, issue #774) draws a clickable wireframe of one requirement: the
+screens its acceptance criteria describe, in each state they name (an empty form, an error, a success), so the team can
+click through it beside the criteria. The agent writes one self-contained HTML page (inline CSS and script, real labels
+and the criteria's own words, `<label>`s for fields, buttons for actions, text that is never only colour) and proposes
+it with `propose_wireframe` ([mcp.md](mcp.md#propose_wireframe)) after the requirement's last criterion. The page is
+stored as a prototype of the document and suggested as an embed block, which a person accepts in the editor like any
+suggestion; until then the document does not change. The wireframe is a sketch, not the product's code.
+
+- **A change.** Asked to change it in the same chat ("make the button say Save"), the agent proposes the next version
+  of the same wireframe (`wireframe`: the attachment id of any of its versions): a new prototype that replaces the
+  embed when it is accepted. The earlier versions are kept; the embed says **Wireframe** and "Version n", and its list
+  of versions shows an earlier one in the frame without changing the document ([attachments](attachments.md#wireframes)).
+  While a version's embed still waits for a person, the next one is refused with `needs_person`: the agent asks the
+  person to decide on it first.
+- **Refused before anything is stored:** a page that loads anything from another site or calls the network (a CDN
+  script, a web font, `fetch`: the frame would block it, so the agent inlines it and fakes the answers), a page over
+  1 MB, a credential in it, and text that is no HTML page. The agent then says what it drew instead, or describes the
+  screens in its answer.
+- **Who.** Only from Ask the agent (the tool is the chat's own), for people whose role may edit the document (EDT-3:
+  a Commenter's or a Viewer's turn is refused, and the agent describes the screens in its answer instead), after the
+  writing rules of requirements were read. At most 20 versions a wireframe, and a document's 200 files.
+- **Kill switch** `specs.agent_wireframes` ([kill switches](../runbooks/kill-switches.md#specsagent_wireframes)): while
+  it is off the tool is not offered and the agent describes the screens in its answer.
+- **Fixture and rubric:** `greenfield-wireframes` (**Book swap**, `SWAP`: the spec `sign-in`, whose Requirement 1 has
+  three criteria: the empty form with Sign in turned off, the wrong password message, and the welcome) and
+  [`wireframe-requirement.rubric.md`](../../packages/spec-model/src/skills/rubrics/wireframe-requirement.rubric.md)
+  (20 points, pass 15: the three states, one embed after the criteria, nothing from the network, accessible markup, a
+  change as version 2 of the same wireframe; the last criterion, whether it reads as a sketch of these criteria, is
+  judged), with scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`. When UX-3 (#776) ships
+  the project's design system, the skill draws with it.
 
 ### Draft test cases
 

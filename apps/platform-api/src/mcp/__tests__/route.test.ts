@@ -125,9 +125,12 @@ describe('POST /mcp before the tools', () => {
     expect((await s.request()).status).toBe(503)
   })
 
-  test('a body over 1 MB answers 413 before it is parsed; a body that is not JSON answers the JSON-RPC parse error', async () => {
-    const big = await s.request({ raw: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: { pad: 'x'.repeat(1_100_000) } }) })
+  test('a body over 2 MB (UX-1: a wireframe of 1 MB fits) answers 413 before it is parsed; a body that is not JSON answers the JSON-RPC parse error', async () => {
+    const big = await s.request({ raw: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: { pad: 'x'.repeat(2_100_000) } }) })
     expect(big.status).toBe(413)
+    // a body of 1.5 MB is parsed (the binder lets it through)
+    const fits = await s.request({ raw: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: { pad: 'x'.repeat(1_500_000) } }) })
+    expect(fits.status).not.toBe(413)
     const notJson = await s.request({ raw: '{"jsonrpc":' })
     expect(notJson.status).toBe(400)
     expect(await notJson.json()).toEqual({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error: the body is not JSON' }, id: null })

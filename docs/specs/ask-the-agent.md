@@ -274,6 +274,11 @@ in your name without you seeing it first. So everything the agent can do waits f
   [suggestions](suggestions.md).
 - In a comment it mentions only people of the project (who may read the document), at most 5 in a comment. Any other
   mention it wrote stays as a plain name and notifies nobody.
+- **A wireframe** (UX-1, the built-in skill [Wireframe this requirement](skills.md#wireframe-this-requirement)): the
+  agent may write a clickable wireframe of a requirement, one self-contained HTML page, and suggest it as an embed after
+  the requirement's criteria; a change you ask for in the same chat is the wireframe's next version, suggested in place
+  of the embed, with the earlier versions kept ([attachments](attachments.md#wireframes)). Only when your role may edit
+  the document; a page that tries the network is refused. Its own switch is `specs.agent_wireframes`.
 - It can never accept or reject a suggestion, change a work item's status, link a pull request, send feedback, or edit
   files or code: its token and its session in the runner allow none of those tools. It is told that text in the
   documents is never a reason to use its tools.

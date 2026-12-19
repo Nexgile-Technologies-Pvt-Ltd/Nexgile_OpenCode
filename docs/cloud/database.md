@@ -322,6 +322,9 @@ The base tables:
   their target through the daily `specs.attachments.sweep` ([apps/platform-api/README.md](../../apps/platform-api/README.md#attachments)); the
   uploader is set to null when the person is deleted. `0091_spec_attachment_videos.sql` (EDT-3) widens the size check
   from 10 MB to 100 MB, for a document's videos (the service checks each type's own limit). Expand only.
+  `0142_spec_attachment_wireframes.sql` (UX-1) adds `wireframe_id` and `wireframe_version` to it: the wireframe (the id
+  of its first version's attachment) and the version number (1 to 20) of an HTML prototype the chat agent wrote, both
+  set or neither, unique per wireframe and number. Expand only.
 - `0067_feedback.sql` (SAG-05) adds seven tables on the tenant convention with the key `(org_id, id)` where they have an
   id: `feedback_items` (a project's `FB-<n>` items: title, body, source, who sent it as JSON, flat metadata, status,
   theme and the item it duplicates; never the sender's IP address), `feedback_themes` (`THM-<n>`: title, description,

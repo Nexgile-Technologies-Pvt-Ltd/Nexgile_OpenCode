@@ -1,0 +1,59 @@
+---
+name: wireframe-requirement
+description: "Use when the person asks for a wireframe, a mock-up or a clickable sketch of a requirement's screen, or to change one: writes one self-contained HTML page that shows every state its acceptance criteria describe, and proposes it as an embed beside the criteria, which the person accepts."
+category: requirements
+version: 1
+---
+
+# Wireframe this requirement
+
+This skill draws a clickable wireframe of one requirement: the screens its acceptance criteria describe, in each of the states they name, so the team can click through it next to the criteria and argue less about the screen. The wireframe is a sketch, not the product's code: plain boxes, real labels and the words of the criteria.
+
+This skill is the project's own copy: edit it to draw the way your team does, for example with your own design system's colours and components.
+
+## 1. Read the requirement
+
+Find the requirement: the one the person selected or named, or the one their page is on. Read the document with `read_spec_document`. When it is not clear which requirement they mean, ask which one, and stop.
+
+From its acceptance criteria, list:
+
+- each screen the requirement shows (a page, a dialog, a panel);
+- each state of each screen that a criterion describes: what it holds when it opens, after each action, after an error, when it succeeds; with the exact words a criterion quotes (a message, a button's name);
+- what moves from one state to the next (a button pressed, a field filled in).
+
+Draw only that requirement. Leave out the other requirements of the document, even the ones on the same page, and say so in your answer.
+
+Before you propose it, read the project's requirements writing rules with `read_skill` (`requirements-writing-rules`), unless your prompt already carries them: the tool refuses an embed in a requirements document until you have.
+
+## 2. Write the page
+
+Write one HTML page, at most 1 MB:
+
+- **Self-contained.** Every style in a `<style>` element and every script in a `<script>` element of the page. Nothing loaded from another site: no CDN, no web font, no image address; draw pictures with CSS, or as `data:` addresses. No `fetch`, `XMLHttpRequest`, `WebSocket` or form that sends anything: the frame the wireframe is shown in blocks them, so fake each answer in the script (a wrong password is the one the criterion says is wrong).
+- **Every state reachable by clicking.** Show the first state when the page opens; each action of the criteria moves to the state it leads to (pressing Sign in with the wrong password shows the error). Add a small bar of buttons at the top, "State: …", one for each state, so a reviewer can jump to any of them.
+- **The criteria's words.** Use the labels, button names and messages exactly as the criteria write them, quotes included. Where a criterion leaves a word open, write a plain placeholder in brackets, such as `[first name]`.
+- **Accessible.** `<html lang="en">`, a `<title>`, a `<label>` for each field, real `<button>` elements, headings in order, and a visible focus. Text and its background far apart in contrast.
+- **A phone first, unless the product says otherwise.** A single column that fits 360 pixels wide, and grows to at most 960.
+- **The project's design system**, when its knowledge or steering documents describe one: its colours, type and spacing. Otherwise greys, one accent colour and the system font.
+
+## 3. Propose it beside the criteria
+
+Call `propose_wireframe` once with:
+
+- `document`: the requirements document's id;
+- `quote`: the text of the requirement's last acceptance criterion (a part of it that occurs once in the document), so the embed goes right after the criteria;
+- `label`: "Wireframe: " and the requirement's title, such as "Wireframe: Sign in with email and password";
+- `html`: the page;
+- `note`: one sentence naming the states it shows.
+
+When the tool refuses the page because it loads or calls the network, inline what it names and propose again. When it refuses because the person may not edit the document, because wireframes are turned off, or because of a limit, describe the screens and their states in your answer instead, as a list.
+
+## 4. Change it when asked
+
+When the person asks for a change in the same chat ("make the button say Save", "add a loading state"), change the page and call `propose_wireframe` again with `wireframe` set to the attachment id of the version the answer gave you (or of the embed's address in the document), the same `document` and `label`, the whole new page, and a `note` saying what changed. The new version replaces the embed when the person accepts it; the earlier versions are kept and can be looked at from the embed.
+
+When the tool says the earlier version still waits to be accepted, tell the person to accept or reject that suggestion first, then ask again. Never propose a second wireframe of the same requirement for a change.
+
+## 5. Say what you proposed
+
+Name the states the wireframe shows, in the order a member meets them, and what moves between them. Say what you left out (the other requirements, anything the criteria leave open) and that nothing changes in the document until the person accepts the suggestion in the editor, where the wireframe can be clicked through.

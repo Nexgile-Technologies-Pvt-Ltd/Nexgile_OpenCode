@@ -17,7 +17,7 @@ const READ_WRITE = ['specs:read', 'specs:write']
 const READ = ['specs:read']
 const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
 /** AGT-2.2's proposal tools and TST-2's, the chat's alone. */
-const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_item_changes', 'propose_work_items'] as const
+const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items'] as const
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state', 'file_bug']
 /** The chat's own tools: the proposals, GRN-2's Questions card and AGT-8's web tools. */
 const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_web_page'].sort()

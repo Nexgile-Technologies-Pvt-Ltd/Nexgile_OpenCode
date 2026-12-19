@@ -246,6 +246,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_test_cases',
   // WI-2: phases and cancels of work items the person applies in the chat
   'propose_work_item_changes',
+  // UX-1: a wireframe of a requirement, suggested as an embed the person accepts in the editor
+  'propose_wireframe',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)

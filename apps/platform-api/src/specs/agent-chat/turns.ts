@@ -100,7 +100,7 @@ export interface AgentChatTurnsDeps {
    * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card), and
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.tests' | 'specs.agent_web_search', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -313,6 +313,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const testCases = writes && deps.toolFlag('specs.agent_test_cases', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId })
   // WI-2: work item changes while their kill switch is on (the tool is not listed otherwise)
   const itemChanges = writes && deps.toolFlag('specs.agent_work_item_changes', { orgId: turn.orgId, userId: turn.userId })
+  // UX-1: wireframes while their kill switch is on (the tool is not listed otherwise)
+  const wireframes = writes && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
   const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
   return env.db.withOrg(
@@ -455,6 +457,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         questions,
         testCases,
         itemChanges,
+        wireframes,
         messages,
         skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
         followUpSkill: followUpLines,

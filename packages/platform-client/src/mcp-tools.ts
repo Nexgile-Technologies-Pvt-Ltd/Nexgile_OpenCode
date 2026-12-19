@@ -41,6 +41,7 @@ import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
 import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, WorkflowState } from './schemas/specs-workflows.ts'
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
+import { WIREFRAME_LIMITS } from './schemas/specs-attachments.ts'
 import {
   CRITERION_REF_PATTERN,
   TEST_AGENT_EVIDENCE_NAME_PATTERN,
@@ -553,6 +554,34 @@ const Quote = z.strictObject({
   prefix: z.string().max(SPECS_MCP_LIMITS.quoteContextChars).optional().describe('Text just before exact, when exact occurs more than once'),
   suffix: z.string().max(SPECS_MCP_LIMITS.quoteContextChars).optional().describe('Text just after exact, when exact occurs more than once'),
 })
+
+/**
+ * UX-1: a wireframe for a requirement: one self-contained HTML file (inline CSS and script, nothing loaded from the
+ * network), stored as an attachment of the document and proposed as an embed block, a suggestion the person accepts.
+ * With `wireframe` (a version's attachment id), the next version of that wireframe replaces its embed.
+ */
+const ProposeWireframeInput = z
+  .strictObject({
+    organisation: Organisation.optional(),
+    document: DocumentId,
+    quote: Quote.optional().describe('Text of the block the embed goes after (such as the last acceptance criterion of the requirement); with wireframe, used only when its embed is no longer in the document'),
+    wireframe: Id.optional().describe("The attachment id of a version of a wireframe proposed before (from this tool's answer or the embed's address): proposes its next version in place of its embed"),
+    label: z
+      .string()
+      .trim()
+      .min(1)
+      .max(WIREFRAME_LIMITS.labelChars)
+      .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), { message: 'must be one line without control characters' })
+      .describe('The embed\'s label, such as "Wireframe: sign-in"'),
+    html: z
+      .string()
+      .min(1)
+      .max(WIREFRAME_LIMITS.htmlBytes)
+      .describe('The whole page: one self-contained HTML document with its CSS and script inline, every state of the screens reachable by clicking, nothing loaded from another site, at most 1 MB'),
+    note: Note.describe('What the wireframe shows (or what changed in this version), for the person who reviews the suggestion'),
+    requestId: RequestId.optional(),
+  })
+  .refine((v) => v.quote !== undefined || v.wireframe !== undefined, { message: 'give quote (where the embed goes), or wireframe (the wireframe to change)' })
 
 const CommentOnDocumentInput = z.strictObject({
   organisation: Organisation.optional(),
@@ -1597,6 +1626,12 @@ const SuggestSpecChangeOutput = z.strictObject({
   suggestion: z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: Url }),
 })
 
+/** UX-1: the wireframe's version, its attachment, and the suggestion of its embed. */
+const ProposeWireframeOutput = z.strictObject({
+  wireframe: z.strictObject({ id: Id, version: z.number().int().min(1).max(WIREFRAME_LIMITS.versions), attachment: z.strictObject({ id: Id, url: Url }) }),
+  suggestion: z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: Url }),
+})
+
 const FileBugOutput = z.strictObject({
   bug: z.strictObject({ id: Id, key: z.string().regex(TEST_BUG_KEY_PATTERN), status: z.enum(TEST_BUG_STATUSES), evidence: z.number().int().min(0), url: Url }),
 })
@@ -2203,6 +2238,15 @@ export const SPECS_MCP_TOOLS = {
       "Propose changes of several work items of this chat's project at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), or a cancel, or a merge of a duplicate into the item it duplicates (canceled as its duplicate; never a deletion). Nothing changes until the person presses Apply changes under your answer; then all of them change, or none. Answers the proposal id.",
     input: ProposeWorkItemChangesInput,
     output: ProposalOutput,
+  }),
+  propose_wireframe: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose a wireframe',
+    description:
+      "Propose a clickable wireframe of a requirement's screens and states: one self-contained HTML page (CSS and script inline, nothing loaded from another site, at most 1 MB) stored with the document and suggested as an embed after the quoted block; the person accepts or rejects it in the editor. To change a wireframe, give its attachment id as wireframe: the new version replaces its embed (earlier versions are kept). Answers the version and the suggestion.",
+    input: ProposeWireframeInput,
+    output: ProposeWireframeOutput,
   }),
   propose_test_cases: tool({
     access: 'write',

@@ -355,6 +355,10 @@
  * and reason, the applied `changed` list, its two limits) and the `specs.agent_work_item_changes` flag, which the
  * chat's Apply changes card reads, add 810 bytes minified and 100 gzip (400,304 and 93,700 on Linux before them, with
  * FB-2; 401,114 and 93,800 with them), past 391 KB by 730 bytes. The budget is now 392 KB minified; 92 KB gzip holds.
+ * UX-1 (2026-12-19): a prototype's `wireframe` answer (its version and the earlier ones), `WIREFRAME_LIMITS` and the
+ * `specs.agent_wireframes` flag, which the embed's "Version n" and its list of versions read, add 312 bytes minified
+ * and 88 gzip (401,114 and 93,800 on Linux before them, with WI-2; 401,426 and 93,888 with them), past 392 KB by 18
+ * bytes. The budget is now 393 KB minified; 92 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -370,7 +374,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 392 * 1024, gzipBytes: 92 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 393 * 1024, gzipBytes: 92 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

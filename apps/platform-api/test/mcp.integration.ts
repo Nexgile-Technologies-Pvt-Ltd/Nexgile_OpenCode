@@ -648,19 +648,24 @@ describe('limits and sizes', () => {
     })
   })
 
-  test('invalid input: a 2,001-character quote, a javascript: url, an unknown argument; a 1.1 MB body answers 413', async () => {
+  test('invalid input: a 2,001-character quote, a javascript: url, an unknown argument; a 1.1 MB body is read (a wireframe of 1 MB fits, UX-1) and refused by the tool; a 2.2 MB body answers 413', async () => {
     await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
       expect(codeOf(await call(c, 'suggest_spec_change', { document: doc('requirements').id, kind: 'replace', quote: { exact: 'x'.repeat(2001) }, text: 'y', note: 'n' }))).toBe('invalid_input')
       expect(codeOf(await call(c, 'link_pull_request', { item: K[1]!, url: 'javascript:alert(1)' }))).toBe('invalid_input')
       expect(codeOf(await call(c, 'get_work_item', { item: K[1]!, extra: true }))).toBe('invalid_input')
     })
     const grant = await tokenOf(P.dana)
-    const big = await app.fetch(`${BASE}/mcp`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_comment', arguments: { item: K[1], body: 'x'.repeat(1_150_000) } } }),
-    })
-    expect(big.status).toBe(413)
+    const post = (chars: number) =>
+      app.fetch(`${BASE}/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_comment', arguments: { item: K[1], body: 'x'.repeat(chars) } } }),
+      })
+    // under MCP_MAX_BODY_BYTES (2 MiB): read, then the comment's 4,000 characters refuse it
+    const read = await post(1_150_000)
+    expect(read.status).toBe(200)
+    expect(await read.text()).toContain('invalid_input')
+    expect((await post(2_200_000)).status).toBe(413)
   })
 })
 

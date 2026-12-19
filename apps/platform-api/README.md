@@ -2352,7 +2352,7 @@ and when it was deleted. People read about it in [docs/specs/attachments.md](../
 | `POST /spec-projects/:projectId/attachments` `{ targetType, targetId, name, contentType, sizeBytes, sha256 }` | `specs.attachments.create` (201, `Idempotency-Key`) | a document: `specs.document.suggest` (images), and `specs.document.edit` too for an HTML prototype or a video; a comment: `specs.document.comment` and the caller's own comment; a work item: `specs.workItem.write`; a test case: `tests.write` (403 `feature_disabled` while `specs.tests` is off); an execution: what recording on it needs (its tester, nobody's, or the run's owner or `tests.manage`), 409 `run_completed` once its run is Completed, the same `feature_disabled` |
 | `GET /attachments/:attachmentId` | `specs.attachments.read` (302) | `specs.document.read` (document and comment targets), `specs.project.view` (work items) or `tests.read` (test cases and executions) |
 | `GET /attachments/:attachmentId/info` | `specs.attachments.info` | the same; an attachment not yet `ready` only to its uploader |
-| `GET /attachments/:attachmentId/html` | `specs.attachments.html` (JSON `{ id, html, reaches }`) | `specs.document.read`, for a document's HTML prototype (EDT-3) |
+| `GET /attachments/:attachmentId/html` | `specs.attachments.html` (JSON `{ id, html, reaches }`, and `wireframe` for a version of the agent's wireframe, UX-1) | `specs.document.read`, for a document's HTML prototype (EDT-3) |
 | `DELETE /attachments/:attachmentId` | `specs.attachments.delete` (204) | the uploader within 24 hours; after that `specs.comment.moderate` (a comment's), `specs.workItem.write` (a work item's), `tests.write` (a test case's) or the right to record on it (an execution's); an execution's evidence never once its run is Completed (409 `run_completed`) |
 | `GET /work-items/:key/attachments` | `specs.attachments.listForItem` | `specs.project.view` |
 | `GET /test-cases/:caseId/attachments` | `specs.testCases.attachments` (`testing/routes.ts`) | `tests.read` |
@@ -2424,6 +2424,20 @@ SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
   file and for anyone who may not read the document (as `…/info`). A video plays
   from the read route's redirect (the web app's `media-src` allows object storage). In a document's Markdown either is
   `[label](url){embed}` on a line of its own (`packages/spec-editor`, "Embeds").
+- **Wireframes (UX-1).** The chat agent's `propose_wireframe` (`src/mcp/tools/propose-wireframe.ts`, a chat-only write
+  tool under the kill switch `specs.agent_wireframes`) stores its page as a prototype of the document
+  (`addServerWireframe`: a `ready` `text/html` row with the object `putFromServer` stored, activity and audit
+  `specs.attachment.added`), one attachment per version: migration 0142 adds `wireframe_id` (the first version's
+  attachment id) and `wireframe_version` (1 to 20, both set or neither, unique per wireframe), and the embed is a whole-block
+  suggestion of the turn (`createBlockSuggestion`). Before anything is stored the page is checked: at most 1 MB
+  (`WIREFRAME_LIMITS`), UTF-8 and the secret scan as an upload's, and no `htmlNetworkReaches` at all (`invalid_input`
+  with `details.reaches`); the token's `specs.document.suggest` and the person's role's `specs.document.edit`; the turn's
+  limits and writing rules; 20 versions (`limit_reached`, `wireframe_versions`) and the document's 200 files. A change
+  names any version (`wireframe`) and replaces the wireframe's embed; while a version's embed is still a pending
+  suggestion the next is refused (`needs_person`), and an embed no longer in the document needs `quote`. A version
+  whose suggestion could not be written is deleted with its file. `…/html` answers a version with `wireframe: { id,
+  version, earlier }` (the earlier versions not deleted, newest first). The MCP route takes bodies up to 2 MiB
+  (`MCP_MAX_BODY_BYTES`) so a 1 MB page fits in its JSON.
 - **Repository sync.** An export commits a spec's images, prototypes and videos under `<slug>/assets/` (an embed's line
   points there, so the desktop opens the file; importing the commit restores it; at most 100 MB in all per export) and
   an import adds the new images it finds there (`addImportedImage`: a `ready` row of the document, with the object `putFromServer` stored and activity
@@ -2439,7 +2453,8 @@ deleted image, 400s and `Idempotency-Key`, thirty parallel uploads to one item, 
 sweep on a clock days ahead, activity, metrics and logs, the personal export, and the timings: a 10 MB upload to
 `ready` and the redirect; an export with its images, the import of the same files back, a new spec from them byte for
 byte, new images with each refusal, and a full quota; EDT-3: prototypes and videos by role, type, size and target,
-their inspection, `…/html` for every state, and an export and import of embeds). The route matrix of
+their inspection, `…/html` for every state, and an export and import of embeds). UX-1's wireframes are tested in
+`test/mcp-wireframes.integration.ts` (versions, rights, refusals, limits) and `src/mcp/__tests__/propose-wireframe.test.ts`. The route matrix of
 `api.integration.ts` covers the six routes for every role. The browser suite is
 `apps/web/e2e/specs/specs-attachments.e2e.ts` (paste in two browsers, another project's image never requested,
 comment and work item attachments, a full quota, paused uploads and storage unreachable with Retry), and

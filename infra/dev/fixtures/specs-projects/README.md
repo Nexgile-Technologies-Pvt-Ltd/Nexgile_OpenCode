@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Fourteen small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Sixteen small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -83,6 +83,10 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   (12 and 11 acceptance checks over several areas) and BOOK-6 waits for BOOK-14, in Core reading; BOOK-20 ("Improve
   things", in Launch) is vague. BOOK-21 to BOOK-30 have no phase; BOOK-24 duplicates BOOK-7 and BOOK-27 duplicates
   BOOK-12, while BOOK-16 and BOOK-29 only look alike (export and import).
+- `greenfield-wireframes/`: **Book swap** (`SWAP`, no repository), for **Wireframe this requirement** (UX-1): its
+  product document (a phone first) and the spec `sign-in`, whose Requirement 1 describes one screen in three states
+  (the empty form with its Sign in button off, a wrong password with "The email or password is wrong.", and the home
+  page with "Welcome back, <first name>"), and whose Requirement 2 (a forgotten password) the wireframe leaves out.
 
 - `greenfield-features/`: **Event tickets** (`TIX`, no repository), for **Organise features** (GRN-5.1): its product
   document and nine feature documents, Seat map under Event page and the others at the top. **Card payments** and

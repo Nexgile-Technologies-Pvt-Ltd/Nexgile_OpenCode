@@ -80,6 +80,8 @@ import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
+import { checkWireframeHtml } from '../../src/mcp/tools/propose-wireframe.ts'
+import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
@@ -111,6 +113,8 @@ export interface SkillChatSwitches {
   testCases: boolean
   /** WI-2: `specs.agent_work_item_changes`, `propose_work_item_changes`. */
   itemChanges: boolean
+  /** UX-1: `specs.agent_wireframes`, `propose_wireframe`. */
+  wireframes?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -119,7 +123,7 @@ export interface SkillChatSwitches {
   workflows: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, skills: true, rules: true, workflows: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, skills: true, rules: true, workflows: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -277,6 +281,19 @@ export interface SkillComment {
   quote: string | null
 }
 
+/** UX-1: a version of a wireframe a turn proposed (`propose_wireframe`): its wireframe, number, attachment and page. */
+export interface SkillWireframe {
+  wireframe: string
+  version: number
+  attachment: string
+  documentId: string
+  label: string
+  html: string
+  /** The quote it went after (a new embed), or null (a version in place of the earlier one's embed). */
+  quote: string | null
+  turn: number
+}
+
 /** WI-2: a comment in a work item's discussion (`add_comment`). */
 export interface SkillItemComment {
   id: string
@@ -308,6 +325,8 @@ export interface SkillTurn {
   comments: SkillComment[]
   /** WI-2: comments in work items' discussions. */
   itemComments: SkillItemComment[]
+  /** UX-1: the wireframe versions it proposed (`propose_wireframe`), in order. */
+  wireframes: SkillWireframe[]
   /** The skills it held as read: carried whole in the prompt, then read with `read_skill` (names, in order). */
   reads: string[]
   /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit. */
@@ -404,6 +423,8 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       code: c.code,
       // GRN-4.1: a comment an open thread already makes
       ...(c.name === 'comment_on_document' && (c.result as { existing?: boolean } | null)?.existing === true ? { existing: true } : {}),
+      // UX-1: the version a wireframe proposal stored
+      ...(c.name === 'propose_wireframe' && c.result ? { wireframe: { version: (c.result as { wireframe: { version: number } }).wireframe.version, attachment: (c.result as { wireframe: { attachment: { id: string } } }).wireframe.attachment.id } } : {}),
     })),
     card: t.card
       ? t.card.map((q) => ({
@@ -597,6 +618,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       questions: switches.tools && switches.questions,
       testCases: switches.tools && switches.writes && switches.testCases,
       itemChanges: switches.tools && switches.writes && switches.itemChanges,
+      wireframes: switches.tools && switches.writes && switches.wireframes !== false,
       messages: conversation(),
       skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
       followUpSkill: agentChatTurnSkillLines(skillInput, true).lines,
@@ -621,6 +643,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       suggestions: [],
       comments: [],
       itemComments: [],
+      wireframes: [],
       reads: contextRules.filter((k) => included.has(k.id)).map((k) => k.name),
       endedBy: 'steps',
     }
@@ -843,6 +866,32 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
+      }
+      case 'propose_wireframe': {
+        // UX-1: as the tool checks it (mcp/tools/propose-wireframe.ts): the person may edit the document, the rules were
+        // read, the page is self-contained; a change is the next version of a wireframe this chat proposed
+        const doc = documentOf(str('document')!)
+        if (!may('document.edit')) throw new Refusal('forbidden', 'Only people who may edit this document add a wireframe to it: describe the screens and their states in your answer instead.')
+        requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        try {
+          checkWireframeHtml(str('html')!)
+        } catch (err) {
+          if (err instanceof McpToolFailure) throw new Refusal(err.code, err.message)
+          throw err
+        }
+        const all = turns.flatMap((t) => t.wireframes)
+        const ref = str('wireframe')
+        const earlier = ref ? all.find((w) => w.attachment === ref && w.documentId === doc.id) : undefined
+        if (ref && !earlier) throw new Refusal('not_found', `wireframe: ${ref} is not a wireframe of this document; leave it out to propose a new one.`)
+        const quote = input.quote as QuotedPassage | undefined
+        if (!earlier) anchor(doc, quote!)
+        const wireframe = earlier?.wireframe ?? fixtureId(fixture.folder, 'wireframe', String(turn.index), String(turn.wireframes.length))
+        const version = earlier ? Math.max(...all.filter((w) => w.wireframe === wireframe).map((w) => w.version)) + 1 : 1
+        const attachment = version === 1 ? wireframe : fixtureId(fixture.folder, 'wireframe', wireframe, String(version))
+        turn.wireframes.push({ wireframe, version, attachment, documentId: doc.id, label: str('label')!, html: str('html')!, quote: earlier ? null : (quote?.exact ?? null), turn: turn.index })
+        const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
+        turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
+        return { wireframe: { id: wireframe, version, attachment: { id: attachment, url: `/api/v1/orgs/${fixtureId(fixture.folder, 'org')}/attachments/${attachment}` } }, suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
       }
       case 'comment_on_document': {
         const doc = documentOf(str('document')!)
@@ -1519,6 +1568,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.skills || !SKILL_TOOLS.includes(t)) &&
       (switches.testCases || t !== 'propose_test_cases') &&
       (switches.itemChanges || t !== 'propose_work_item_changes') &&
+      (switches.wireframes !== false || t !== 'propose_wireframe') &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)),
   )
 }

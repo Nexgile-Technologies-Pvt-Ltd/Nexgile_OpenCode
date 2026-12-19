@@ -41,6 +41,11 @@
  * TST-3.2: an execution takes what a work item takes and MP4 or WebM videos too (a screen recording of the failure, at
  * most `maxVideoBytes`, the documents' limit), never an HTML prototype; 10 files an execution. Setting the execution
  * back to Untested, or deleting its run, deletes them.
+ *
+ * UX-1: a wireframe is an HTML prototype the chat agent wrote (`propose_wireframe`, at most
+ * `WIREFRAME_LIMITS.htmlBytes`), stored by the server as an attachment of the document with its wireframe and version
+ * number; each change the agent proposes is a new version (a new attachment), the old ones kept. `specs.attachments.html`
+ * answers a version's `wireframe`: its number and the earlier versions, which the embed offers to look at.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -86,6 +91,16 @@ export const ATTACHMENT_FILE_TYPES = ['application/pdf', 'text/plain', 'text/mar
 /** The types a comment, a work item or a test case takes (SVG never: it can carry scripts; `.log` files are sent as `text/plain`). */
 export const ATTACHMENT_CONTENT_TYPES = [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_FILE_TYPES] as const
 export type AttachmentContentType = (typeof ATTACHMENT_CONTENT_TYPES)[number]
+
+/**
+ * UX-1: the agent's wireframes (`propose_wireframe`): one self-contained HTML file of at most 1 MB a version, at most 20
+ * versions of one wireframe (each an attachment of the document, counted in `imagesPerDocument`).
+ */
+export const WIREFRAME_LIMITS = {
+  htmlBytes: 1024 * 1024,
+  versions: 20,
+  labelChars: 200,
+} as const
 
 /** EDT-3: an HTML prototype, drawn in an isolated frame. */
 export const ATTACHMENT_HTML_TYPE = 'text/html'
@@ -275,6 +290,17 @@ export const AttachmentHtml = z.strictObject({
    * policy blocks every one of them; the web app says so under the prototype.
    */
   reaches: z.array(z.string().max(255)).max(HTML_REACHES_MAX),
+  /**
+   * UX-1: present when the prototype is a version of a wireframe the agent wrote: its wireframe (the id of its first
+   * version's attachment), its number, and the earlier versions that are still there, newest first.
+   */
+  wireframe: z
+    .strictObject({
+      id: Id,
+      version: z.number().int().min(1).max(WIREFRAME_LIMITS.versions),
+      earlier: z.array(z.strictObject({ version: z.number().int().min(1).max(WIREFRAME_LIMITS.versions), attachmentId: Id })).max(WIREFRAME_LIMITS.versions - 1),
+    })
+    .optional(),
 })
 export type AttachmentHtml = z.infer<typeof AttachmentHtml>
 
