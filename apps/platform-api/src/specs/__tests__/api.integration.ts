@@ -1805,12 +1805,7 @@ async function within(limitMs: number, check: () => Promise<boolean>): Promise<n
   throw new Error(`not within ${limitMs} ms`)
 }
 
-/**
- * A's Specs rows (a digest per table) and its Specs activity and audit counts: what a refused call must leave alone.
- * A document's authors since its last version (SPC-06, collab/authors.ts) are left out: a scene's suggestion loads the
- * document's room, and the room collects them when it unloads 60 s later, on its own clock, which on a slow machine
- * falls among the refused calls (seen with the kill switch's hundred or so fresh scenes on a loaded machine, 19 December 2026).
- */
+/** A's Specs rows (a digest per table) and its Specs activity and audit counts: what a refused call must leave alone. */
 async function specsRowsOfA(): Promise<Record<string, unknown>> {
   const [row] = (await w.t.admin`
     select
@@ -1818,9 +1813,7 @@ async function specsRowsOfA(): Promise<Record<string, unknown>> {
       (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_project_members t where org_id = ${A}) as members,
       (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_project_repositories t where org_id = ${A}) as repositories,
       (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from specs t where org_id = ${A}) as specs,
-      (select md5(coalesce(string_agg(d::text, ',' order by d::text), '')) from (
-        select to_jsonb(t) - 'authors_since_version' - 'sources_since_version' - 'authors_upto_update_id' - 'agent_chats_since_version' as d
-        from spec_documents t where org_id = ${A}) x) as documents,
+      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_documents t where org_id = ${A}) as documents,
       (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_document_versions t where org_id = ${A}) as versions,
       (select count(*)::int from spec_activity where org_id = ${A}) as activity,
       (select count(*)::int from audit_events where org_id = ${A} and action like 'specs.%') as audit`) as Array<Record<string, unknown>>
@@ -1839,6 +1832,9 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
       const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true, knowledge: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
+      // A scene's suggestion loads its document's room, which writes the Markdown, a version and the authors when it
+      // unloads 60 s later, on its own clock: on a slow machine among the refused calls. Unloaded now, they write first.
+      for (const { id } of (await w.t.admin`select id from spec_documents where org_id = ${A}`) as Array<{ id: string }>) await collab.unloadRoom(id)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)
       expect((await listA()).status).toBe(200)
 
