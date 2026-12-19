@@ -484,7 +484,7 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
     await expect(answer(viewer).locator('[data-answer-diagram="drawn"] svg')).toBeVisible({ timeout: 15_000 })
   })
 
-  test('feature document proposals: Create makes each under the parent it names once the parent exists, else at the top; a double click makes one; Open it leads to the feature; a Viewer cannot create', async ({ browser, specsTeam, scriptedModel }) => {
+  test('feature document proposals: Create makes each under the parent it names once the parent exists; one created first starts at the top and moves under its parent when that is created (BRN-1.3); a double click makes one; Open it leads to the feature; a Viewer cannot create', async ({ browser, specsTeam, scriptedModel }) => {
     test.setTimeout(240_000)
     const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
@@ -502,21 +502,32 @@ test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, featur
     const answer = chatPage(page).locator('[data-chat-message="agent"]').last()
     await expect(answer.locator('[data-proposal-kind="document"]')).toHaveCount(3, { timeout: 15_000 })
     await expect(answer.locator('[data-proposal-kind="document"]').first()).toContainText(en('specs.agent.chat.proposal.documentType.feature'))
-    // p1 first: its parent is not in the project yet, so it lands at the top
+    const featureTree = async () => {
+      const items = (await clientOf(team, team.people[ANA]!).call('specs.features.tree', { params: { orgId: team.orgId, projectId } })).items as Array<{ id: string; name: string; parentId: string | null }>
+      return { names: items.map((n) => n.name), byName: new Map(items.map((n) => [n.name, n])) }
+    }
+    // p1 first: its parent is not in the project yet, so it lands at the top (a double click makes one)
     await answer.locator('[data-proposal-apply="p1"]').dblclick()
     await expect(answer.locator('[data-proposal-kind="document"]').nth(0).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    const early = await featureTree()
+    expect(early.names, 'one feature for a double click').toEqual(['card-payment'])
+    expect(early.byName.get('card-payment')!.parentId, 'created before its parent: at the top for now').toBeNull()
+    // p2, the parent: BRN-1.3 moves the child created before it under it
     await answer.locator('[data-proposal-apply="p2"]').click()
     await expect(answer.locator('[data-proposal-kind="document"]').nth(1).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    const moved = await featureTree()
+    expect(moved.byName.get('checkout')!.parentId).toBeNull()
+    expect(moved.byName.get('card-payment')!.parentId, 'created before its parent: moves under it when the parent is created').toBe(moved.byName.get('checkout')!.id)
     await answer.locator('[data-proposal-apply="p3"]').click()
     const third = answer.locator('[data-proposal-kind="document"]').nth(2)
     await expect(third.locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
     await expect(answer.locator('[data-proposal-apply]')).toHaveCount(0)
 
-    const tree = (await clientOf(team, team.people[ANA]!).call('specs.features.tree', { params: { orgId: team.orgId, projectId } })).items as Array<{ id: string; name: string; parentId: string | null }>
-    const byName = new Map(tree.map((n) => [n.name, n]))
-    expect([...byName.keys()].sort()).toEqual(['card-payment', 'checkout', 'guest-checkout'])
+    const { names, byName } = await featureTree()
+    // in the tree's order: the parent, then its children in the order they came under it
+    expect(names).toEqual(['checkout', 'card-payment', 'guest-checkout'])
     expect(byName.get('checkout')!.parentId).toBeNull()
-    expect(byName.get('card-payment')!.parentId, 'created before its parent: at the top').toBeNull()
+    expect(byName.get('card-payment')!.parentId, 'created before its parent: under it now').toBe(byName.get('checkout')!.id)
     expect(byName.get('guest-checkout')!.parentId, 'created after its parent: under it').toBe(byName.get('checkout')!.id)
 
     // Open it: the feature's page
