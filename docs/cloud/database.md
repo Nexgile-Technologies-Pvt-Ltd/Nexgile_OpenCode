@@ -483,6 +483,14 @@ The base tables:
   `test_execution_events` (an execution's history, one row per field a change touched; a comment by its length). It
   lets `spec_attachments` hold the target `test_execution` (evidence, no document). Everything goes with its project
   and organisation; a person's ids become null when the person is deleted. Expand only.
+- `0112_agent_chat_attachments.sql` (AGT-4.2) adds `spec_agent_chat_attachments`: a file a person attached to a
+  question of their Ask the agent chat (25 MB at most; its bytes are a PLT-17 object of the class
+  `agent_chat_attachment`), with its name, type, size, SHA-256, status (`uploading`, `processing`, `ready`, `refused`,
+  `failed`), a short reason, the text it was converted to (2,000,000 characters at most; only when `ready`) and an
+  image's pixels. It goes with its chat, its question and its owner (cascades); `object_id` is set null when the
+  object's row goes. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. It also adds `attachments`
+  (jsonb, null for none) to `spec_agent_chat_messages`: the chips of the files a question sent (1 to 20, 64,000
+  characters at most). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

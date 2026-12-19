@@ -39,6 +39,7 @@ may read it.
 | `workspace_upload` | WEB-14 | `exports` | 480 MiB | any | a browser | 1 day | no | the person who uploaded it (the runner reads it over the internal API) | 5 minutes |
 | `workspace_download` | WEB-14 | `exports` | 2 GiB | any | the service, in parts | 1 day | no | the person who asked for it | 5 minutes |
 | `feedback_attachment` | SAG-05 | `objects` | 10 MiB | PNG, JPEG, GIF, WebP, PDF, `text/plain`, `application/json` | a browser or an API client | until its item is deleted | yes | whoever may read the feedback item, once the file passed its checks (before that, its uploader) | 5 minutes |
+| `agent_chat_attachment` | AGT-4.2 | `objects` | 25 MiB | the knowledge types (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, HTML) and PNG, JPEG, GIF, WebP | a browser or an API client | until its chat is deleted (at Delete chat), or 7 days when no question took it | yes | the chat's owner alone, while the chat is not deleted | 5 minutes |
 
 `dev_demo` exists only in `development` and `test` (`storage.ts demo` and the tests use it). `personal_export` is the
 one class that belongs to a person instead of an organisation: its rows have no organisation and its keys are under
@@ -47,7 +48,7 @@ and the workspace's runner ([files-in-the-browser.md](files-in-the-browser.md));
 where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
-`workspace_upload` and `workspace_download`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+`workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts

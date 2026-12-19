@@ -72,6 +72,7 @@ import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/ch
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
+import { ATTACHMENT_TEXT_MAX_CHARS, UNSENT_RETENTION_DAYS } from '../../apps/platform-api/src/specs/agent-chat/attachments.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 export const LIMITS_DOC = join(ROOT, 'docs', 'cloud', 'limits.md')
@@ -1041,7 +1042,12 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'A question to Ask the agent', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.messageChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SAG-09' },
     { what: 'Items a question to Ask the agent points at (the @ picker, Add to chat)', key: 'message', limit: num(AGENT_CHAT_LIMITS.referencesPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
     { what: 'Passages a question to Ask the agent adds (Add to chat), in all', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.passageBytes)} bytes`, window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
-    { what: "Text of a question's references in the agent's prompt, in all", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SOURCE_CHARS)} characters`, window: '—', over: 'the longest are cut; the agent reads the rest with its tools', owner: 'AGT-4' },
+    { what: "Text of a question's references and files in the agent's prompt, in all", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SOURCE_CHARS)} characters`, window: '—', over: 'the longest are cut; the agent reads the rest with its tools', owner: 'AGT-4' },
+    // AGT-4.2: files attached to a question
+    { what: 'Files a question to Ask the agent sends', key: 'message', limit: num(AGENT_CHAT_LIMITS.attachmentsPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4.2' },
+    { what: 'Files attached to an Ask the agent chat that no question took yet (refused and failed ones do not count)', key: 'chat', limit: num(AGENT_CHAT_LIMITS.attachmentsPerMessage), window: 'at once', over: '422 `limit_reached` (`details.limit`: `attachments_per_message`)', owner: 'AGT-4.2' },
+    { what: "Text of a file attached to Ask the agent, once converted", key: 'file', limit: `${num(ATTACHMENT_TEXT_MAX_CHARS)} characters`, window: '—', over: 'the file is `failed` / `too_large`', owner: 'AGT-4.2' },
+    { what: 'A file attached to Ask the agent that no question took', key: 'file', limit: `${num(UNSENT_RETENTION_DAYS)} days`, window: '—', over: 'the daily `agent_chat.attachments.sweep` deletes it (an upload never finished after 24 hours, a refused or failed file after a day)', owner: 'AGT-4.2' },
     { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
     // AGT-2.3: what one answer's turn writes through the Specs tools
     { what: 'Suggestions an Ask the agent answer makes through its tools', key: 'answer', limit: withVariable(num(a.chatSuggestionsPerTurn), 'SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'] },

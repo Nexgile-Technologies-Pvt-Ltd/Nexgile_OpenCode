@@ -20,14 +20,18 @@
  *
  * The proposal tools are the chat's alone (`chatOnly` in `SPECS_MCP_TOOLS`): no other client lists or calls them, and
  * the chat's client only with a token bound to a turn (tools/index.ts).
+ *
+ * AGT-4.2 adds the read tool `read_chat_attachment` (the files a person attached to their questions): the chat's client
+ * alone lists and calls it (`agentOnly`), with any of its tokens, since a turn's token is bound to its turn only while
+ * `specs.agent_writes` is on. The tool itself reads only the person's own files, of the turn's chat when it has one.
  */
-import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2), and GRN-2's Questions card. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2), and GRN-2's Questions card. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -39,6 +43,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'search_knowledge',
   'read_knowledge_file',
   'view_knowledge_image',
+  'read_chat_attachment',
   'list_feedback_themes',
   'list_document_comments',
   'list_test_cases',
@@ -71,6 +76,9 @@ const isWrite = (tool: string): boolean => Object.hasOwn(SPECS_MCP_TOOLS, tool) 
 /** AGT-2.2: a tool only an Ask the agent turn lists and calls. */
 export const isChatOnlyTool = (tool: string): boolean => (SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(tool)
 
+/** AGT-4.2: a tool only the Ask the agent chat's client lists and calls, with or without a turn. */
+export const isAgentOnlyTool = (tool: string): boolean => (SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(tool)
+
 /**
  * The tools `clientId` may call at most (its scopes may narrow them further), or null for every tool. With `scopes`, a
  * listed client's write tools are kept only when they hold `specs:write`.
@@ -84,11 +92,11 @@ export function allowedToolsOf(clientId: string, scopes?: readonly string[]): re
 
 /**
  * True when `clientId` may call `tool` by the allow-list (scopes are checked apart; with `scopes`, as `allowedToolsOf`).
- * A chat-only tool is the chat's client's alone.
+ * A chat-only or agent-only tool is the chat's client's alone.
  */
 export function clientMayCall(clientId: string, tool: string, scopes?: readonly string[]): boolean {
   const allowed = allowedToolsOf(clientId, scopes)
-  if (allowed === null) return !isChatOnlyTool(tool)
+  if (allowed === null) return !isChatOnlyTool(tool) && !isAgentOnlyTool(tool)
   return allowed.includes(tool)
 }
 

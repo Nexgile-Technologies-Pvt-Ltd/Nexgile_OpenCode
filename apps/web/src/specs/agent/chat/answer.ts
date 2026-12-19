@@ -142,6 +142,8 @@ export function citationHref(c: AgentChatCitation, place: ChatPlace | null): str
     if (!/^https?:\/\//i.test(c.url) || !isSafeHref(c.url) || c.url.includes('/../') || c.path.split('/').includes('..')) return null
     return c.url
   }
+  // AGT-4.2: a file the person attached to the chat (its chip names it; the chat panel opens it)
+  if (c.kind === 'file') return null
   if (!place) return null
   if (c.kind === 'kb') return knowledgePath(place.orgSlug, place.projectKey)
   // AGT-1: a work item of the chat's project
@@ -157,6 +159,7 @@ export function citationLabel(c: AgentChatCitation): string {
   if (c.kind === 'code') return `${c.repository}/${c.path}${c.line ? `:${c.line}` : ''}`
   if (c.kind === 'kb') return c.section ? `${c.title} › ${c.section}` : c.title
   if (c.kind === 'item') return `${c.key} ${c.title}`
+  if (c.kind === 'file') return c.name
   const doc = c.specName ? `${c.specName} › ${c.title}` : c.title
   return c.blockId ? `${doc} › ${c.blockId}` : doc
 }

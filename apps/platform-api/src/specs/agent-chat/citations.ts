@@ -23,6 +23,8 @@ import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
 export interface CitationReader {
   userId: string
   projectId: string
+  /** AGT-4.2: the chat whose attachments `[file:…]` may name (none: no file is cited). */
+  chatId?: string
 }
 
 export interface ResolvedCitations {
@@ -127,6 +129,14 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
         continue
       }
       citations.push({ kind: 'item', marker: c.marker, itemId: item.id, key: c.key, title: fitText(item.title, 300) })
+    } else if (c.kind === 'file') {
+      // AGT-4.2: a ready file a question of this chat carries, of the chat's owner
+      const file = who.chatId ? await chatFile(tx, who, c.attachmentId) : null
+      if (!file) {
+        dropped.add(c.marker)
+        continue
+      }
+      citations.push({ kind: 'file', marker: c.marker, attachmentId: c.attachmentId, name: fitText(file.name, 200), contentType: file.contentType })
     } else {
       repos ??= await projectRepositories(tx, who.projectId)
       const repo = repos.get(c.repository.toLowerCase())
@@ -139,6 +149,15 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
     }
   }
   return { citations, dropped }
+}
+
+/** AGT-4.2: a file a question of the chat took, ready, of the chat's owner; null otherwise. */
+async function chatFile(tx: OrgTx, who: CitationReader, attachmentId: string): Promise<{ name: string; contentType: string } | null> {
+  const rows = await tx.named('specs.agent_chat.citation_file')<{ name: string; contentType: string }>`
+    select name, content_type as "contentType" from spec_agent_chat_attachments
+    where id = ${attachmentId} and org_id = ${tx.orgId} and chat_id = ${who.chatId ?? null} and user_id = ${who.userId}
+      and message_id is not null and status = 'ready'`
+  return rows[0] ?? null
 }
 
 async function readableDocument(tx: OrgTx, userId: string, documentId: string): Promise<DocInfo | null> {

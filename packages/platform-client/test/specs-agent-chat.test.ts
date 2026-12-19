@@ -9,12 +9,15 @@ import {
   AGENT_CHAT_DECIDE_CODES,
   AGENT_CHAT_ERROR_CODES,
   AGENT_CHAT_LIMITS,
+  AGENT_CHAT_ATTACHMENT_TYPES,
   AgentChat,
   AgentChatAnswers,
+  AgentChatAttachment,
   AgentChatChanges,
   AgentChatCitation,
   AgentChatQuestion,
   AgentChatQuestions,
+  CreateAgentChatAttachmentBody,
   AgentChatMessage,
   AgentChatMessageReference,
   AgentChatProposal,
@@ -32,7 +35,7 @@ const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
 const AT = '2026-12-04T10:00:00.000Z'
 
 describe('the routes', () => {
-  test('ten organisation routes of a session, in ROUTES', () => {
+  test('fifteen organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files)', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
@@ -45,6 +48,11 @@ describe('the routes', () => {
       ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],
       ['specs.agentChats.changes', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes', 200],
       ['specs.agentChats.decideChanges', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide', 200],
+      ['specs.agentChats.createAttachment', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments', 201],
+      ['specs.agentChats.attachments', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments', 200],
+      ['specs.agentChats.attachment', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId', 200],
+      ['specs.agentChats.deleteAttachment', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId', 204],
+      ['specs.agentChats.readAttachment', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file', 302],
     ])
     for (const r of routes) {
       expect({ id: r.id, auth: r.auth, scope: r.scope, inRoutes: (ROUTES as Record<string, unknown>)[r.id] === r }).toEqual({ id: r.id, auth: 'session', scope: 'org', inRoutes: true })
@@ -343,5 +351,46 @@ describe('GRN-2: the Questions card', () => {
     expect(AgentChat.parse(chat)).toEqual(chat as never)
     const { needsInput: _, ...without } = chat
     expect(AgentChat.safeParse(without).success).toBe(false)
+  })
+})
+
+describe("AGT-4.2: a chat's files", () => {
+  const SHA = 'a'.repeat(64)
+  const body = (over: Record<string, unknown> = {}) => CreateAgentChatAttachmentBody.safeParse({ name: 'limits.md', contentType: 'text/markdown', sizeBytes: 10, sha256: SHA, ...over }).success
+
+  test('an upload names the file, its type, its size up to 25 MB and its SHA-256; the route checks the type itself (415)', () => {
+    expect(body()).toBe(true)
+    expect(body({ sizeBytes: AGENT_CHAT_LIMITS.attachmentMaxBytes })).toBe(true)
+    expect(AGENT_CHAT_LIMITS.attachmentMaxBytes).toBe(25 * 1024 * 1024)
+    expect(body({ sizeBytes: 0 })).toBe(false)
+    expect(body({ sha256: 'A'.repeat(64) })).toBe(false)
+    expect(body({ sha256: 'a'.repeat(63) })).toBe(false)
+    expect(body({ name: '' })).toBe(false)
+    expect(body({ name: 'n'.repeat(201) })).toBe(false)
+    expect(body({ extra: true })).toBe(false)
+    for (const t of ['application/pdf', 'text/markdown', 'image/png', 'image/webp']) expect(AGENT_CHAT_ATTACHMENT_TYPES).toContain(t)
+    expect(AGENT_CHAT_ATTACHMENT_TYPES).not.toContain('image/svg+xml')
+  })
+
+  test('a question sends at most 20 files, each once', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `0193a1b2-0000-7000-8000-${String(i).padStart(12, '0')}`)
+    const send = (attachmentIds: string[]) => SendAgentChatMessageBody.safeParse({ text: 'Read these', attachmentIds }).success
+    expect(send(ids(20))).toBe(true)
+    expect(send(ids(21))).toBe(false)
+    expect(send([ID, ID])).toBe(false)
+    expect(send(['not-an-id'])).toBe(false)
+    expect(AGENT_CHAT_LIMITS.attachmentsPerMessage).toBe(20)
+    // GRN-2's answers to a Questions card carry no files
+    const withAnswers = SendAgentChatMessageBody.safeParse({ answers: { messageId: ID, skipped: true }, attachmentIds: [ID] })
+    expect([withAnswers.success, withAnswers.error?.issues.map((i) => [i.path.join('.'), i.message])]).toEqual([false, [['attachmentIds', 'send files with a question, not with answers']]])
+  })
+
+  test('a file answers its status and a short reason code; a `file` citation names the file', () => {
+    const file = { id: ID, chatId: ID, name: 'screen.png', contentType: 'image/png', sizeBytes: 10, status: 'ready', reason: null, width: 4, height: 3, messageId: null, createdAt: AT }
+    expect(AgentChatAttachment.safeParse(file).success).toBe(true)
+    expect(AgentChatAttachment.safeParse({ ...file, status: 'refused', reason: 'secret_in_attachment' }).success).toBe(true)
+    expect(AgentChatAttachment.safeParse({ ...file, status: 'deleted' }).success).toBe(false)
+    expect(AgentChatCitation.safeParse({ kind: 'file', marker: `[file:${ID}]`, attachmentId: ID, name: 'screen.png', contentType: 'image/png' }).success).toBe(true)
+    expect(AgentChatCitation.safeParse({ kind: 'file', marker: `[file:${ID}]`, attachmentId: 'x', name: 'screen.png', contentType: 'image/png' }).success).toBe(false)
   })
 })

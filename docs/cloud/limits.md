@@ -175,14 +175,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sourceSignIns.listSources` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `specs.activity.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/activity) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.agentChats.apply` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.attachment` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.attachments` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.cancel` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/cancel) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.changes` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-1 |
 | `specs.agentChats.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.createAttachment` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/attachments) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.decideChanges` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-1 |
 | `specs.agentChats.delete` (DELETE /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.deleteAttachment` (DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.events` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.get` (GET /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.readAttachment` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.send` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentJobs.cancel` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/cancel) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-01 |
@@ -600,6 +605,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.create` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
+| A request body of `specs.agentChats.createAttachment` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.decideChanges` | request | 16 KiB | — | 413 `payload_too_large` | EDT-1 |
 | A request body of `specs.agentChats.send` | request | 512 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentJobs.create` | request | 32 KiB | — | 413 `payload_too_large` | SAG-01 |
@@ -706,6 +712,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `spec_attachment` | object | 100 MiB, kept until deleted | — | 413 `payload_too_large` | SPC-17 |
 | One object of class `feedback_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-05 |
 | One object of class `skill_bundle` | object | 10,641 KiB, kept until deleted | — | 413 `payload_too_large` | SAG-03 |
+| One object of class `agent_chat_attachment` | object | 25 MiB, kept until deleted | — | 413 `payload_too_large` | AGT-4.2 |
 
 ## Notifications and email
 
@@ -760,7 +767,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A question to Ask the agent | message | 4,000 characters | — | 400 `validation_failed` | SAG-09 |
 | Items a question to Ask the agent points at (the @ picker, Add to chat) | message | 30 | — | 400 `validation_failed` | AGT-4 |
 | Passages a question to Ask the agent adds (Add to chat), in all | message | 65,536 bytes | — | 400 `validation_failed` | AGT-4 |
-| Text of a question's references in the agent's prompt, in all | turn | 200,000 characters | — | the longest are cut; the agent reads the rest with its tools | AGT-4 |
+| Text of a question's references and files in the agent's prompt, in all | turn | 200,000 characters | — | the longest are cut; the agent reads the rest with its tools | AGT-4 |
+| Files a question to Ask the agent sends | message | 20 | — | 400 `validation_failed` | AGT-4.2 |
+| Files attached to an Ask the agent chat that no question took yet (refused and failed ones do not count) | chat | 20 | at once | 422 `limit_reached` (`details.limit`: `attachments_per_message`) | AGT-4.2 |
+| Text of a file attached to Ask the agent, once converted | file | 2,000,000 characters | — | the file is `failed` / `too_large` | AGT-4.2 |
+| A file attached to Ask the agent that no question took | file | 7 days | — | the daily `agent_chat.attachments.sweep` deletes it (an upload never finished after 24 hours, a refused or failed file after a day) | AGT-4.2 |
 | An Ask the agent chat kept without use | chat | 180 days (`SPECS_AGENT_CHAT_RETENTION_DAYS`) | — | the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) | SAG-09 |
 | Suggestions an Ask the agent answer makes through its tools | answer | 200 (`SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`) | — | the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do | AGT-2 |
 | Documents an Ask the agent answer's suggestions and comments are in | answer | 30 (`SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`) | — | a write in another document answers `limit_reached` (`documents_per_turn`) | AGT-2 |

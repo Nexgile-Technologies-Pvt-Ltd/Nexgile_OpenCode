@@ -8,7 +8,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import type { McpToolContext, McpToolDeps } from '../tools/define.ts'
@@ -17,11 +18,14 @@ import { principal } from './helpers.ts'
 
 const REPO = join(import.meta.dir, '../../../../..')
 
-/** The tools as listed; with `turn`, as an Ask the agent turn sees them (AGT-2.2's proposal tools and GRN-2's card too). */
-async function listedTools(turn = true): Promise<Array<Record<string, unknown>>> {
+/**
+ * The tools as listed; with `turn`, as an Ask the agent turn sees them (AGT-2.2's proposal tools and GRN-2's card too);
+ * with `clientId`, as that client sees them (the chat's own client also lists AGT-4.2's `read_chat_attachment`).
+ */
+async function listedTools(turn = true, clientId?: string): Promise<Array<Record<string, unknown>>> {
   const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
   const ctx: McpToolContext = {
-    principal: principal(),
+    principal: principal(undefined, clientId),
     actor: { userId: 'u', source: 'mcp' },
     client: null,
     requestId: 'r',
@@ -41,7 +45,9 @@ async function listedTools(turn = true): Promise<Array<Record<string, unknown>>>
 
 describe('the tools clients see', () => {
   test('tools/list matches the snapshot', async () => {
-    const tools = await listedTools()
+    // every tool: as a turn lists them (the proposal tools), and the chat's own client's file tool
+    const all = [...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID))]
+    const tools = SPECS_MCP_TOOL_NAMES.flatMap((n) => all.filter((t) => t.name === n).slice(0, 1))
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
   })
@@ -49,7 +55,14 @@ describe('the tools clients see', () => {
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card) are not listed', async () => {
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'ask_questions'])
     const tools = await listedTools(false)
-    expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n)))
+    expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
+  })
+
+  test("AGT-4.2: read_chat_attachment is listed for the chat's own client alone, with or without a turn", async () => {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment'])
+    expect((await listedTools(true)).map((t) => t.name)).not.toContain('read_chat_attachment')
+    expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain('read_chat_attachment')
+    expect((await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain('read_chat_attachment')
   })
 
   test('docs/specs/mcp.md describes every tool and keeps a Changes list', () => {

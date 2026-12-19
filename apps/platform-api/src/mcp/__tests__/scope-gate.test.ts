@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete']
 import { createCapturingLogger } from '../../observability/logger.ts'
@@ -105,7 +105,7 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     for (const t of reads) expect(SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access).toBe('read')
     for (const t of SPECS_MCP_WRITE_TOOLS) expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t, ['specs:read'])).toBe(false)
     expect(CLIENT_TOOL_ALLOW_LIST[SPECS_AGENT_CLIENT_ID]!.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual([...CHAT_WRITES].sort())
-    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('any-registered-client', t)).toBe(!SPECS_MCP_CHAT_ONLY_TOOLS.includes(t))
+    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('any-registered-client', t)).toBe(!SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(t))
   })
 
   test('tools/list of an allow-listed client holds only its tools, and a call of another answers forbidden', async () => {
@@ -145,7 +145,10 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     expect(reader.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
     expect(reader.forbidden.structuredContent?.code).toBe('forbidden')
     const other = await listed('client-1', undefined, undefined, false)
-    expect(other.names.sort()).toEqual(SPECS_MCP_TOOL_NAMES.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t)).sort())
+    expect(other.names.sort()).toEqual(SPECS_MCP_TOOL_NAMES.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(t)).sort())
+    // AGT-4.2: the chat's file tool is never another client's either, with or without a turn
+    expect((await listed('client-1', undefined, 'read_chat_attachment', false)).forbidden.structuredContent?.code).toBe('forbidden')
+    expect((await listed('client-1', undefined, 'read_chat_attachment', true)).forbidden.structuredContent?.code).toBe('forbidden')
     // AGT-2.2: a proposal tool is never another client's: tools/call answers forbidden
     const proposer = await listed('client-1', undefined, 'propose_delete', false)
     expect(proposer.forbidden.structuredContent?.code).toBe('forbidden')
@@ -153,6 +156,8 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     const noTurn = await listed(SPECS_AGENT_CLIENT_ID, undefined, 'propose_document', false)
     expect(noTurn.names.filter((t) => t.startsWith('propose_'))).toEqual([])
     expect(noTurn.forbidden.structuredContent?.code).toBe('forbidden')
+    // AGT-4.2: but it reads the person's chat files with a read-only token of a turn that is not bound (specs.agent_writes off)
+    expect((await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment', false)).names).toContain('read_chat_attachment')
     // GRN-2: the Questions card is a turn's too, with a read-only token as well; not listed while its kill switch is off
     expect(reader.names).toContain('ask_questions')
     expect(noTurn.names).not.toContain('ask_questions')

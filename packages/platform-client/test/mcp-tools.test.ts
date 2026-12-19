@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import {
   isSpecsMcpToolName,
+  SPECS_MCP_AGENT_ONLY_TOOLS,
   SPECS_MCP_CHAT_ONLY_TOOLS,
   SPECS_MCP_ERROR_CODES,
   SPECS_MCP_LIMITS,
@@ -32,6 +33,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   search_knowledge: { project: 'NEX', query: 'session expiry', limit: 5 },
   read_knowledge_file: { fileId: DOC, section: 'Login', cursor: '50000' },
   view_knowledge_image: { organisation: 'acme', fileId: DOC },
+  read_chat_attachment: { organisation: 'acme', attachmentId: DOC, cursor: '50000' },
   update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
   link_pull_request: { item: ITEM, url: 'https://github.com/acme/app/pull/12' },
   add_comment: { item: ITEM, body: 'Which branch?' },
@@ -52,7 +54,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("twenty-seven tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, AGT-2.2's five and GRN-2's one), snake_case, each read or write, with a title and a description", () => {
+  test("twenty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, AGT-2.2's five, GRN-2's one and AGT-4.2's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -64,6 +66,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'search_knowledge',
       'read_knowledge_file',
       'view_knowledge_image',
+      'read_chat_attachment',
       'list_feedback_themes',
       'list_document_comments',
       'list_test_cases',
@@ -225,6 +228,25 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(coveredPercent(2, 3)).toBe(66)
     expect(coveredPercent(995, 1000)).toBe(99)
     expect(coveredPercent(0, 0)).toBe(0)
+  })
+
+  test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment'])
+    expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
+    const input = SPECS_MCP_TOOLS.read_chat_attachment.input
+    expect(input.safeParse({ attachmentId: DOC }).success).toBe(true)
+    expect(input.safeParse({ attachmentId: 'not-an-id' }).success).toBe(false)
+    expect(input.safeParse({ attachmentId: DOC, cursor: '-1' }).success).toBe(false)
+    expect(input.safeParse({ attachmentId: DOC, cursor: '1234567890' }).success).toBe(false)
+    const output = SPECS_MCP_TOOLS.read_chat_attachment.output
+    const image = { attachmentId: DOC, name: 'screen.png', contentType: 'image/png', sizeBytes: 10, width: 4, height: 3, text: null, total: null, next: null, shown: true, notShown: null }
+    expect(output.safeParse(image).success).toBe(true)
+    expect(output.safeParse({ ...image, shown: false, notShown: 'too_large' }).success).toBe(true)
+    expect(output.safeParse({ ...image, notShown: 'not_ready' }).success).toBe(false)
+    expect(output.safeParse({ ...image, contentType: 'text/markdown', width: null, height: null, text: 'x'.repeat(50_000), total: 60_000, next: '50000', shown: false }).success).toBe(true)
+    expect(output.safeParse({ ...image, text: 'x'.repeat(50_001) }).success).toBe(false)
+    expect(output.safeParse({ ...image, contentType: 'application/x-msdownload' }).success).toBe(false)
   })
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {

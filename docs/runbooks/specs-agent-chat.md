@@ -26,6 +26,8 @@ text before the question, 200,000 characters in all, and fewer when the whole me
 characters the runner takes (kill switch
 [`specs.agent_chat_references`](kill-switches.md#specsagent_chat_references)). A prompt that is too large for the
 model shows as `turn_failed`: turn the switch off for the organisation while it is looked at.
+A question may also send up to 20 files the person attached (AGT-4.2: documents and images, 25 MB each); see
+[Attached files](#attached-files).
 Chats are personal: nobody else, project admins included, reads them.
 
 An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or the kill switch was turned off), or
@@ -108,6 +110,29 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `bun run admin flags kill specs.agent_chat --reason "<ticket>" --operator <your email>`. Starting a chat and sending a
   message answer 403 `feature_disabled`, streaming answers are canceled within 30 seconds, and reading chats, applying
   proposals and deleting chats keep working. One organisation can be turned off with `--deny-org <slug>`.
+
+### Attached files
+
+Files attached to a question (AGT-4.2) are PLT-17 objects of the class `agent_chat_attachment` and rows of
+`spec_agent_chat_attachments`. After the browser's upload is stored and checked, the job
+`agent_chat.attachments.extract` converts a document with the knowledge module's extractor (the same
+`KNOWLEDGE_EXTRACT_MODE` and caps as knowledge files) and keeps its text; an image keeps its pixels. The chip shows
+"Converting" until then, and the person cannot send the question with it before it is ready.
+
+- **Files stay `processing`**: the extractor is slow or down. Look at `specs_agent_chat_attachments_total{outcome}`
+  and the logs `specs.agent_chat.attachment_converted` (ids, outcome, reason; never a name or text), and at the
+  knowledge runbook's extractor checks ([specs-knowledge.md](specs-knowledge.md)). A job that cannot reach the extractor
+  retries three times, then ends the file `failed` / `convert_error`; the person attaches it again later.
+- **Many files `refused`**: `reason` starts with `secret_in_attachment` when their text holds a credential (the rule
+  and the line, never the value): that is the check working. `upload_rejected` means storage refused the bytes (their
+  type did not match, or the antivirus found something).
+- **A file misleads the agent** (a planted instruction in an attached document): the agent reads a file's text inside
+  `<untrusted_attachment>` tags as data. If it acts on one anyway, turn the files off for the organisation
+  ([`specs.agent_chat_attachments`](kill-switches.md#specsagent_chat_attachments)) and open an incident.
+- **Retention**: Delete chat deletes the chat's files at once; `agent_chat.purge` and the deletion step
+  `agent_chat.person` delete them with their chats. The daily `agent_chat.attachments.sweep` removes uploads never
+  finished (after 24 hours), refused and failed files (after a day), files no question took (after 7 days) and objects
+  of the class left without their row; it logs `specs.agent_chat.attachments_swept` with its counts.
 
 ### Answers without the Specs tools
 

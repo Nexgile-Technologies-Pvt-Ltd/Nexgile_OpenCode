@@ -12,7 +12,7 @@
  *   (citations.ts), the cost, the `specs.agent_chat.turn_finished` audit row, PLT-11's `specs.agent_chat_turns` meter;
  *   then the metrics and the log line once committed. Never the question, the answer or a citation in a log or audit row.
  * - `cancelTurn`, `deleteChat`: the owner ends a streaming answer (`canceled`), or deletes the chat (`deleted_at`;
- *   `agent_chat.purge` removes the rows 24 hours later).
+ *   `agent_chat.purge` removes the rows 24 hours later; AGT-4.2: its attached files are deleted at once).
  * - `applyProposal`: the owner turns one proposal into SPC-04 suggestions with source `agent` and the chat as source
  *   reference (`specs.document.suggest` checked as the person), or SPC-10 work items made by the person
  *   (`specs.workItem.write`), each proposal at most once (409 `proposal_applied`). AGT-2.2's kinds (proposals.ts): a new
@@ -65,6 +65,7 @@ import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJ
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { fitText, resolveCitations } from './citations.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
+import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
 import { checkedReferences } from './references.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
@@ -133,9 +134,10 @@ export interface AgentChatEnv {
   metrics: AgentChatMetrics
   /**
    * OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's
-   * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references.
+   * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
+   * AGT-4.2's `specs.agent_chat_attachments` for its files.
    */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -228,6 +230,8 @@ export interface SendOptions {
    * must be the chat's last message (else 409 `questions_closed`), and the platform writes the message from them.
    */
   answers?: AgentChatAnswers | undefined
+  /** AGT-4.2: ready attachments of the chat that no question took yet (attachments.ts). */
+  attachmentIds?: readonly string[] | undefined
 }
 
 /**
@@ -263,6 +267,13 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_references' } })
       }
       const references = asked.length > 0 ? await checkedReferences(tx, reader, asked) : []
+      // AGT-4.2: the chat's own ready files that no question took yet, behind their own kill switch
+      const attachmentIds = opts.attachmentIds ?? []
+      if (attachmentIds.length > 0 && !env.flagEnabled('specs.agent_chat_attachments', { orgId, userId: actor.userId })) {
+        throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_attachments' } })
+      }
+      if (attachmentIds.length > AGENT_CHAT_LIMITS.attachmentsPerMessage) throw invalid('body.attachmentIds', `must be at most ${AGENT_CHAT_LIMITS.attachmentsPerMessage} files`)
+      const attachments = attachmentIds.length > 0 ? await takeableAttachments(tx, chat.id, actor.userId, attachmentIds) : []
       if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
       // GRN-2: answers go to the card that is the chat's last message, once (the chat's lock orders the sends: the
       // first one's message is the last one after it); the platform writes them as the person's words
@@ -299,9 +310,10 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const at = new Date(nowMs)
       try {
         await tx.named('specs.agent_chat.insert_question')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, created_at, finished_at)
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, created_at, finished_at)
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
-                  ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb, ${at}, ${at})`
+                  ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb,
+                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${at}, ${at})`
         await tx.named('specs.agent_chat.insert_answer')`
           insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
           values (${answerId}, ${orgId}, ${chatId}, 'agent', '', 'streaming', ${cap}, ${at})`
@@ -310,6 +322,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         if (sqlState(err) === '23505') throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
         throw err
       }
+      await attachToQuestion(tx, questionId, attachments)
       if (env.startTurn) {
         // ends the answer `lost` if the instance that holds the turn goes away before it ends it
         await IN_TX.enqueue(
@@ -565,7 +578,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     text = found.text
     raw = found.proposals
   }
-  const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
+  const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
   // AGT-2.2: the proposals the turn's tools added stay first; an answer that did not finish carries none
@@ -697,6 +710,8 @@ export async function deleteChat(env: AgentChatEnv, orgId: string, actor: ChatAc
       const streaming = await streamingMessage(tx, chat.id, { lock: true })
       const ended = streaming ? await finishTurnIn(env, tx, streaming, { status: 'canceled' }) : null
       await tx.named('specs.agent_chat.delete')`update spec_agent_chats set deleted_at = ${new Date(env.now())} where id = ${chat.id} and org_id = ${orgId}`
+      // AGT-4.2: the chat's files go now (the rows go with the chat, in the purge)
+      if (env.knowledge) await deleteChatFiles(tx, env.knowledge.objects, chat.id)
       await env.audit.record(
         {
           action: 'specs.agent_chat.deleted',

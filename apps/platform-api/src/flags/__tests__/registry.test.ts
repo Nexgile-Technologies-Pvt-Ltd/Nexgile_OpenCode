@@ -65,6 +65,8 @@ describe('the registry', () => {
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
       'specs.feedback.addAttachment': 'cloud.uploads',
+      // AGT-4.2: a file attached to an Ask the agent question (its own switch specs.agent_chat_attachments is checked in the route)
+      'specs.agentChats.createAttachment': 'cloud.uploads',
       // SAG-04: creating, turning on and running an automation (reading, editing, turning off and pausing are not)
       'specs.automations.create': 'specs.automations',
       'specs.automations.enable': 'specs.automations',

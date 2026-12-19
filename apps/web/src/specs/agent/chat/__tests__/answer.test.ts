@@ -91,6 +91,18 @@ describe('citations', () => {
     expect(html).not.toContain('[item:')
   })
 
+  test('AGT-4.2: a file chip reads the file name, escaped, and is no link', () => {
+    const file = { kind: 'file' as const, marker: `[file:${DOC}]`, attachmentId: DOC, name: '<b>rate</b> "limits".pdf', contentType: 'application/pdf' }
+    expect(citationHref(file, place)).toBeNull()
+    expect(citationHref(file, null)).toBeNull()
+    expect(citationLabel(file)).toBe('<b>rate</b> "limits".pdf')
+    const html = render(createElement(AnswerMarkdown, { text: `See ${file.marker}.`, citations: [file], place }))
+    expect(html).toContain('&lt;b&gt;rate&lt;/b&gt;')
+    expect(html).not.toContain('<b>rate</b>')
+    expect(html).not.toContain('[file:')
+    expect(html).not.toContain('href=')
+  })
+
   test('a code chip is a link only to an http(s) address without ..', () => {
     expect(citationHref(code('https://github.com/acme/app/blob/abc/src/lock.ts#L12'), place)).toBe('https://github.com/acme/app/blob/abc/src/lock.ts#L12')
     expect(citationHref(code('https://github.com/acme/app/blob/abc/../x', '../x'), place)).toBeNull()

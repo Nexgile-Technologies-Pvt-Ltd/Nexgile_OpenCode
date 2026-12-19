@@ -211,6 +211,12 @@
  * bodies, `sourceVersion` and `newerVersion` on a skill's summary) and the `skill_present` and `skill_up_to_date`
  * errors, which the Skills tab calls, add 1,658 bytes minified and 253 gzip (348,458 and 83,349 on Linux before them,
  * with AGT-2.4; 350,116 and 83,602 with them), within 344 KB and 83 KB, leaving TST-3.2 about 2.1 KB and 1.4 KB gzip.
+ *
+ * AGT-4.2 (2026-12-19): the files of an Ask the agent chat (the five `specs.agentChats` attachment routes, their upload
+ * and file schemas, `attachmentIds` on send, the question's file chips and the `file` citation), which the chat's
+ * composer and its chips call, add 3,018 bytes minified and 336 gzip (350,116 and 83,602 on Linux before them, with
+ * SSK-3.1; 353,134 and 83,938 with them), past 344 KB. The budgets are now 348 KB and 83 KB, which leaves TST-3.2 about
+ * 3.2 KB and 1 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -226,7 +232,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 344 * 1024, gzipBytes: 83 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 348 * 1024, gzipBytes: 83 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

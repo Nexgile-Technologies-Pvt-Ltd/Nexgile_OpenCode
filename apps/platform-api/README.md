@@ -876,12 +876,17 @@ the same as a chat that is not there, to project members, admins and other organ
 | `POST /spec-projects/:projectId/agent-chats` `{ context? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
-| `POST /agent-chats/:chatId/messages` `{ text, context?, references? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; a body of 512 KiB |
+| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
 | `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
 | `GET /agent-chats/:chatId/changes` | `specs.agentChats.changes` (`{ chatId, documents, truncated, canDecide }`) | EDT-1; at most 200 documents, the first changed first |
 | `POST /agent-chats/:chatId/changes/decide` `{ decision, documentIds? }` | `specs.agentChats.decideChanges` (`{ decision, documents }`) | EDT-1; 30 a minute; per document the person's own `specs.suggestion.decide` |
+| `POST /agent-chats/:chatId/attachments` `{ name, contentType, sizeBytes, sha256 }` | `specs.agentChats.createAttachment` (201 `{ attachment, upload, objectId }`, `Idempotency-Key`) | AGT-4.2; 120 an hour; 25 MB, the knowledge types and images (413, 415); 20 not yet sent (422 `limit_reached`) |
+| `GET /agent-chats/:chatId/attachments` | `specs.agentChats.attachments` (`{ attachments }`) | AGT-4.2; the chat's files no question took yet, at most 40, oldest first |
+| `GET /agent-chats/:chatId/attachments/:attachmentId` | `specs.agentChats.attachment` (`{ attachment }`) | AGT-4.2; 600 a minute with the file route |
+| `DELETE /agent-chats/:chatId/attachments/:attachmentId` | `specs.agentChats.deleteAttachment` (204) | AGT-4.2; 120 a minute; 409 `attachment_sent` once a question took it |
+| `GET /agent-chats/:chatId/attachments/:attachmentId/file` | `specs.agentChats.readAttachment` (302 to a signed URL) | AGT-4.2; 409 `object_not_ready`, 404 once refused or failed, 410 `gone` |
 
 - **A chat's changes** (EDT-1, `changes.ts`): the suggestions with source `agent` and `sourceRef.agentChatId` = the
   chat (made by its agent through the Specs tools, AGT-2, or applied from its answers) and the comments its agent wrote,
@@ -932,6 +937,27 @@ the same as a chat that is not there, to project members, admins and other organ
   references' text gives way, down to their tags alone); one the person may no longer read is left out and counted. A new session's conversation names an earlier question's
   references, without their text. Kill switch `specs.agent_chat_references`: off, a question with references answers 403
   `feature_disabled` and a turn leaves them out. They are in the person's export, and go with the chat.
+- **Files** (AGT-4.2, attachments.ts, attachment-class.ts, migration 0112): files the person attaches to a question
+  (the web app's drop, paste and paperclip). Each is a PLT-17 object of the class `agent_chat_attachment` (25 MB, the
+  browser uploads it) and a row of `spec_agent_chat_attachments` (`uploading`, `processing`, `ready`, `refused`,
+  `failed`). The routes above answer 404 for anything but the caller's own live chat, whatever their role. Once stored
+  and checked, `agent_chat.attachments.extract` converts a document with the knowledge module's extractor
+  (KNOWLEDGE_EXTRACT_MODE, KNOWLEDGE_INGEST_CONCURRENCY) and keeps its text (at most 2,000,000 characters, `too_large`
+  past it); an image keeps its pixels and must be the type it was uploaded as; text with a credential is refused
+  (`secret_in_attachment:<rule>:<line>`, never the value); a refused or failed file is deleted. **send** takes
+  `attachmentIds` (20 at most; ready files of this chat no question took: 404 `attachment_not_found` with
+  `details.index`, 409 `attachment_not_ready` or `attachment_sent`) and keeps their chips on the question
+  (`spec_agent_chat_messages.attachments`: id, name, type, size, pixels; the messages answer them as `attachments`).
+  The turn puts each file in its `<untrusted_attachment>` tag before the question, a document's text within the
+  200,000 characters it shares with the references, an image as a line that says to look at it with the Specs tool
+  `read_chat_attachment` (mcp/tools/read-chat-attachment.ts, the chat's own client only: a document's text by pages,
+  an image as MCP `image` content for a model that takes images). A file is cited `[file:<id>]` (a `file` citation:
+  the file's id, name and type, only a file of the chat that a question sent). Delete chat deletes the files at once;
+  the purge and the deletion step `agent_chat.person` with their chats; the daily `agent_chat.attachments.sweep`
+  removes uploads never finished (24 hours), refused and failed files (a day), files no question took (7 days) and
+  objects left without their row. Kill switch `specs.agent_chat_attachments`: off, an upload and a question with files
+  answer 403 `feature_disabled`, a turn leaves the files out and `read_chat_attachment` finds nothing; files already
+  attached can still be listed, opened and deleted. The files are in the person's export (`agent-chat-files/`).
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's
@@ -993,15 +1019,17 @@ the same as a chat that is not there, to project members, admins and other organ
   token, revoked when the turn ends. The client is refused by the authorization endpoint, its grants are not in
   Connected apps, and HND-01's `CLIENT_TOOL_ALLOW_LIST` gives it the read tools only.
 - **Data** (privacy.ts): the daily `agent_chat.purge` removes deleted chats after 24 hours and chats unused for
-  `SPECS_AGENT_CHAT_RETENTION_DAYS` (180); OPS-07's deletion step `agent_chat.person` removes a person's chats; the
-  personal export holds `agent-chats.json`.
+  `SPECS_AGENT_CHAT_RETENTION_DAYS` (180); OPS-07's deletion step `agent_chat.person` removes a person's chats; both
+  delete the files of their questions with them (AGT-4.2). The personal export holds `agent-chats.json`, and
+  `agent-chat-files.json` with each file under `agent-chat-files/<chat id>/`.
 
 Audit: `specs.agent_chat.turn_finished`, `.proposal_applied` and `.deleted` (ids, status, counts, cost; never a
 question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outcome}`,
 `specs_agent_chat_first_token_seconds`, `specs_agent_chat_turn_seconds`, `specs_agent_chat_cost_usd`,
 `specs_agent_chat_sse_connections`, `specs_agent_chat_proposals_applied_total{kind}`,
 `specs_agent_chat_tools_unreachable_total` and `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`,
-`chat_daily_cost`, and AGT-2.3's `chat_suggestions_per_turn`, `chat_documents_per_turn`, `chat_comments_per_turn`). The alerts `SpecsAgentChatTurnsFailing` and `SpecsAgentChatToolsUnreachable` are in
+`chat_daily_cost`, and AGT-2.3's `chat_suggestions_per_turn`, `chat_documents_per_turn`, `chat_comments_per_turn`),
+and AGT-4.2's `specs_agent_chat_attachments_total{outcome}`. The alerts `SpecsAgentChatTurnsFailing` and `SpecsAgentChatToolsUnreachable` are in
 `infra/observability/alerts/specs-agent-chat.yaml` with the runbook
 [specs-agent-chat](../../docs/runbooks/specs-agent-chat.md).
 

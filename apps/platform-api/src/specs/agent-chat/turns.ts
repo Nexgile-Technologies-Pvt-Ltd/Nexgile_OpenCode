@@ -26,15 +26,18 @@ import { AGENT_CHAT_LIMITS } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
+  AGENT_CHAT_PROMPT_SOURCE_CHARS,
   agentChatContextLines,
   agentChatFitSources,
   agentChatHeadingSlugs,
   agentChatReferenceLines,
+  agentChatReferenceSummary,
   buildAgentChatInstructions,
   renderAgentChatQuestions,
   renderAgentChatTurn,
   type AgentChatPromptContext,
   type AgentChatPromptDocument,
+  type AgentChatPromptReference,
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
@@ -47,7 +50,8 @@ import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dis
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
-import { promptReferencesOf, referenceSummaryOf } from './references.ts'
+import { questionAttachments } from './attachments.ts'
+import { promptReferencesOf, referenceLabelsOf } from './references.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
@@ -271,18 +275,35 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // earlier question's references go by name into the conversation a new session gets
       const referencesOn = env.flagEnabled('specs.agent_chat_references', { orgId: turn.orgId, userId: turn.userId })
       const refs = referencesOn && question.references.length > 0 ? await promptReferencesOf(tx, reader, question.references) : { references: [], unavailable: 0 }
+      // AGT-4.2: the question's files (ready ones of the chat, text within the same budget), unless the kill switch is
+      // off; an earlier question's files go by name into the conversation a new session gets
+      const attachmentsOn = env.flagEnabled('specs.agent_chat_attachments', { orgId: turn.orgId, userId: turn.userId })
+      const files = attachmentsOn
+        ? await questionAttachments(tx, { id: question.id, attachmentIds: question.attachments.map((a) => a.id) }, AGENT_CHAT_PROMPT_SOURCE_CHARS)
+        : { attachments: [], unavailable: 0 }
+      const added: AgentChatPromptReference[] = [
+        ...refs.references,
+        ...files.attachments.map((a): AgentChatPromptReference => ({
+          kind: 'attachment',
+          attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text },
+        })),
+      ]
+      const attachmentsAvailable = attachmentsOn && all.some((m) => m.attachments.length > 0)
       const referenceLines = (withTools: boolean, budget: number) =>
-        agentChatReferenceLines(refs.references, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable, budget })
+        agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, budget })
       // each message within what the runner takes: the references' text gives way first
       const fit = (withTools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(referenceLines(withTools, budget)), Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS))
       // GRN-2: an answer that asked shows its Questions card after its text, so a new session knows what it asked
       const messages: AgentChatTurnMessage[] = all
         .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
-        .map((m) => ({
-          role: m.role,
-          text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
-          ...(referencesOn && m.references.length > 0 ? { references: referenceSummaryOf(m.references) } : {}),
-        }))
+        .map((m) => {
+          const labels = [...(referencesOn ? referenceLabelsOf(m.references) : []), ...(attachmentsOn ? m.attachments.map((a) => ({ kind: 'attachment', id: a.id, label: a.name })) : [])]
+          return {
+            role: m.role,
+            text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
+            ...(labels.length > 0 ? { references: agentChatReferenceSummary(labels) } : {}),
+          }
+        })
       messages.push({ role: 'person', text: question.text })
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
@@ -290,6 +311,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         documents: docs.others,
         repositories: facts.repositoryNames,
         knowledgeAvailable: knowledge,
+        attachmentsAvailable,
       }
       // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
       const writeLimits = {

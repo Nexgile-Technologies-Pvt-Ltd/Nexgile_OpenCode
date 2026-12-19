@@ -33,7 +33,13 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { FIRST_PARTY_CLIENT_ID, type OAuthScope, WorkItemComment, WorkItemEvent } from '@nexgile/platform-client'
-import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_SERVER_NAME, SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
+import {
+  SPECS_MCP_AGENT_ONLY_TOOLS,
+  SPECS_MCP_CHAT_ONLY_TOOLS,
+  SPECS_MCP_READ_TOOLS,
+  SPECS_MCP_SERVER_NAME,
+  SPECS_MCP_TOOL_NAMES,
+} from '@nexgile/platform-client/mcp-tools'
 import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
 import { auditEventProblems, createAuditSink } from '../src/audit/sink.ts'
 import { FlagService } from '../src/flags/flags.ts'
@@ -61,8 +67,13 @@ import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
-/** Every tool a client lists: all but the proposal tools of an Ask the agent turn (AGT-2.2), listed for a turn's token only. */
-const LISTED_TOOL_NAMES = SPECS_MCP_TOOL_NAMES.filter((name) => !(SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(name))
+/**
+ * Every tool a client lists: all but the proposal tools of an Ask the agent turn (AGT-2.2), listed for a turn's token
+ * only, and AGT-4.2's `read_chat_attachment`, listed for the chat's own client only.
+ */
+const LISTED_TOOL_NAMES = SPECS_MCP_TOOL_NAMES.filter(
+  (name) => !(SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(name) && !(SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(name),
+)
 
 setDefaultTimeout(30_000)
 

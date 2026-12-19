@@ -5,14 +5,26 @@
  *   SPECS_AGENT_CHAT_RETENTION_DAYS (180): the organisations are found with `Db.system('retention.sweep')` (ids only,
  *   in batches) and each is changed in its own `withOrg`, where the dates are checked again;
  * - the deletion step `agent_chat.person` removes every chat of a person whose account is deleted (every organisation);
+ * - AGT-4.2: the files attached to a chat's questions (`spec_agent_chat_attachments`) go with it: their objects are
+ *   deleted in the same transaction (PLT-17's delete) and their rows by cascade; the daily sweep of
+ *   specs/agent-chat/attachments.ts deletes any object of the class left without a row;
  * - the person's export holds `agent-chats.json` (part `agent_chats`): their chats that are not deleted, with every
- *   message; the organisation export holds none. The columns are `EXPORTED_COLUMNS.personal.spec_agent_chats` and
- *   `.spec_agent_chat_messages` (privacy/export-tables.ts).
+ *   message, each question with the files it sent (`attachments`), and the chats' files themselves under
+ *   `agent-chat-files/<chat id>/<file id>-<name>` (with `agent-chat-files.json`, every file's row); the organisation
+ *   export holds none. The columns are `EXPORTED_COLUMNS.personal.spec_agent_chats`, `.spec_agent_chat_messages` and
+ *   `.spec_agent_chat_attachments` (privacy/export-tables.ts).
  */
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { registerDeletionStep } from '../../privacy/deletion-job.ts'
 import { registerExportPart, type ExportPartContext } from '../../privacy/export-job.ts'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { safeAssetName } from '../attachment-names.ts'
+import { deleteFilesOfChats } from './attachments.ts'
+
+/** PLT-17's objects, for the files of the chats that go (AGT-4.2); absent in tests of the rows alone. */
+type ChatFileObjects = Pick<ObjectsService, 'delete'>
 
 export const AGENT_CHAT_PURGE_JOB = 'agent_chat.purge'
 export const AGENT_CHAT_DELETION_STEP = 'agent_chat.person'
@@ -26,8 +38,11 @@ const iso = (v: Date | string | null | undefined): string | null => (v ? new Dat
 
 // ---- retention ----
 
-/** Removes the chats deleted more than 24 hours before `nowMs`, and those not updated for `retentionDays`. Returns how many. */
-export async function purgeAgentChats(db: Db, nowMs: number, retentionDays: number): Promise<number> {
+/**
+ * Removes the chats deleted more than 24 hours before `nowMs`, and those not updated for `retentionDays`, with the files
+ * of their questions when `objects` is given. Returns how many chats.
+ */
+export async function purgeAgentChats(db: Db, nowMs: number, retentionDays: number, objects?: ChatFileObjects): Promise<number> {
   const deletedBefore = new Date(nowMs - DELETED_CHAT_GRACE_MS)
   const unusedBefore = new Date(nowMs - retentionDays * 86_400_000)
   let removed = 0
@@ -46,14 +61,18 @@ export async function purgeAgentChats(db: Db, nowMs: number, retentionDays: numb
       for (;;) {
         const rows = await db.withOrg(
           org_id,
-          (tx) => tx.named('specs.agent_chat.purge')<{ id: string }>`
-            delete from spec_agent_chats
-            where id in (
+          async (tx) => {
+            const due = await tx.named('specs.agent_chat.purge_ids')<{ id: string }>`
               select id from spec_agent_chats
               where org_id = ${org_id} and (deleted_at < ${deletedBefore} or updated_at < ${unusedBefore})
-              limit ${AGENT_CHAT_PURGE_BATCH}
-            )
-            returning id`,
+              order by id limit ${AGENT_CHAT_PURGE_BATCH}
+              for update`
+            if (due.length === 0) return []
+            const ids = due.map((d) => d.id)
+            if (objects) await deleteFilesOfChats(tx, objects, ids)
+            return tx.named('specs.agent_chat.purge')<{ id: string }>`
+              delete from spec_agent_chats where org_id = ${org_id} and id = any(${uuidArray(ids)}::uuid[]) returning id`
+          },
           { name: 'specs.agent_chat.purge' },
         )
         round += rows.length
@@ -66,14 +85,14 @@ export async function purgeAgentChats(db: Db, nowMs: number, retentionDays: numb
 }
 
 /** The daily `agent_chat.purge` job (the worker role). */
-export function registerAgentChatJobs(registry: JobRegistry, opts: { retentionDays: number }): void {
+export function registerAgentChatJobs(registry: JobRegistry, opts: { retentionDays: number; objects?: ChatFileObjects }): void {
   if (registry.has(AGENT_CHAT_PURGE_JOB)) return
   registry.register(AGENT_CHAT_PURGE_JOB, {
     samplePayload: {},
     schedule: { everySeconds: 86_400 },
     maxAttempts: 3,
     async handler(_payload, ctx) {
-      const removed = await purgeAgentChats(ctx.db, ctx.now().getTime(), opts.retentionDays)
+      const removed = await purgeAgentChats(ctx.db, ctx.now().getTime(), opts.retentionDays, opts.objects)
       ctx.log.info('Ask the agent chats purged', { event: 'specs.agent_chat.purged', removed, retention_days: opts.retentionDays })
     },
   })
@@ -81,8 +100,24 @@ export function registerAgentChatJobs(registry: JobRegistry, opts: { retentionDa
 
 // ---- a person's account deleted ----
 
-/** Removes every chat of the person, in every organisation (their messages go with them); returns how many. */
-export async function deleteAgentChatsOf(db: Db, userId: string): Promise<number> {
+/**
+ * Removes every chat of the person, in every organisation (their messages go with them), and with `objects` the files
+ * of their questions first, organisation by organisation; returns how many chats.
+ */
+export async function deleteAgentChatsOf(db: Db, userId: string, objects?: ChatFileObjects): Promise<number> {
+  if (objects) {
+    const chats = await db.system(
+      'privacy.deletion',
+      (tx) => tx.named('specs.agent_chat.person_chats')<{ orgId: string; id: string }>`
+        select org_id as "orgId", id from spec_agent_chats where user_id = ${userId}`,
+      { name: 'specs.agent_chat.person_chats' },
+    )
+    const byOrg = new Map<string, string[]>()
+    for (const c of chats) byOrg.set(c.orgId, [...(byOrg.get(c.orgId) ?? []), c.id])
+    for (const [orgId, ids] of byOrg) {
+      await db.withOrg(orgId, (tx) => deleteFilesOfChats(tx, objects, ids), { name: 'specs.agent_chat.person_files' })
+    }
+  }
   const rows = await db.system(
     'privacy.deletion',
     (tx) => tx.named('specs.agent_chat.person_delete')<{ id: string }>`delete from spec_agent_chats where user_id = ${userId} returning id`,
@@ -93,14 +128,17 @@ export async function deleteAgentChatsOf(db: Db, userId: string): Promise<number
 
 let deletionRegistered = false
 
-/** Adds `agent_chat.person` to the deletion job's steps for people; once per process (main.ts, the worker role). */
-export function registerAgentChatDeletionStep(): void {
+/**
+ * Adds `agent_chat.person` to the deletion job's steps for people; once per process (main.ts, the worker role). With
+ * `objects`, the files of the person's chats go too (AGT-4.2).
+ */
+export function registerAgentChatDeletionStep(objects?: ChatFileObjects): void {
   if (deletionRegistered) return
   registerDeletionStep(
     AGENT_CHAT_DELETION_STEP,
     async (ctx) => {
       if (ctx.request.subjectType !== 'user') return
-      return { chats_deleted: await deleteAgentChatsOf(ctx.deps.db, ctx.request.subjectId) }
+      return { chats_deleted: await deleteAgentChatsOf(ctx.deps.db, ctx.request.subjectId, objects) }
     },
     { subjects: ['user'] },
   )
@@ -137,9 +175,31 @@ interface MessageExportRow {
   refs: unknown
   questions: unknown
   answers: unknown
+  attachments: unknown
   created_at: Date
   finished_at: Date | null
 }
+
+interface AttachmentExportRow {
+  id: string
+  org_id: string
+  chat_id: string
+  user_id: string
+  message_id: string | null
+  object_id: string | null
+  name: string
+  content_type: string
+  size_bytes: number
+  sha256: string
+  status: string
+  width: number | null
+  height: number | null
+  created_at: Date
+  ready_at: Date | null
+}
+
+/** Where a chat file is in the archive. */
+const exportedFileOf = (a: Pick<AttachmentExportRow, 'id' | 'chat_id' | 'name'>): string => `agent-chat-files/${a.chat_id}/${a.id}-${safeAssetName(a.name)}`
 
 /** A person's export part: their chats that are not deleted, organisation by organisation, each with its messages. */
 export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<void> {
@@ -152,6 +212,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
     { name: 'specs.agent_chat.export_orgs' },
   )
   const out: Array<Record<string, unknown>> = []
+  const files: AttachmentExportRow[] = []
   let messages = 0
   for (const { org_id } of orgs) {
     if (ctx.signal.aborted) return
@@ -164,14 +225,22 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
-                 m.cost_usd::text as cost_usd, m.model, m.context, m.refs, m.questions, m.answers, m.created_at, m.finished_at
+                 m.cost_usd::text as cost_usd, m.model, m.context, m.refs, m.questions, m.answers, m.attachments, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by m.created_at, m.id`
-        return { chats, rows }
+        // AGT-4.2: the files of those chats (the text they were converted to is not exported: the file itself is)
+        const attachments = await tx.named('specs.agent_chat.export_attachments')<AttachmentExportRow>`
+          select a.id, a.org_id, a.chat_id, a.user_id, a.message_id, a.object_id, a.name, a.content_type, a.size_bytes::int as size_bytes, a.sha256,
+                 a.status, a.width, a.height, a.created_at, a.ready_at
+          from spec_agent_chat_attachments a join spec_agent_chats c on c.org_id = a.org_id and c.id = a.chat_id
+          where a.org_id = ${tx.orgId} and a.user_id = ${ctx.userId} and c.user_id = ${ctx.userId} and c.deleted_at is null
+          order by a.created_at, a.id`
+        return { chats, rows, attachments }
       },
       { name: 'specs.agent_chat.export', userId: ctx.userId },
     )
+    files.push(...part.attachments)
     const byChat = new Map<string, MessageExportRow[]>()
     for (const m of part.rows) byChat.set(m.chat_id, [...(byChat.get(m.chat_id) ?? []), m])
     for (const c of part.chats) {
@@ -206,6 +275,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           // GRN-2: an answer's Questions card, and the answers a person gave to one (null on every other message)
           questions: m.questions ?? null,
           answers: m.answers ?? null,
+          // AGT-4.2: the files a question sent (their chips: id, name, type, size, pixels; null: none)
+          attachments: m.attachments ?? null,
           createdAt: iso(m.created_at),
           finishedAt: iso(m.finished_at),
         })),
@@ -215,6 +286,40 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
   ctx.archive.addRedactedJson('agent-chats.json', out)
   ctx.count('agentChats', out.length)
   ctx.count('agentChatMessages', messages)
+  // AGT-4.2: the chats' files, and every file's row (a refused or failed one has no file)
+  const stored = (a: AttachmentExportRow) => a.object_id !== null && a.status === 'ready'
+  ctx.archive.addRedactedJson(
+    'agent-chat-files.json',
+    files.map((a) => ({
+      id: a.id,
+      orgId: a.org_id,
+      chatId: a.chat_id,
+      userId: a.user_id,
+      messageId: a.message_id,
+      name: a.name,
+      contentType: a.content_type,
+      sizeBytes: a.size_bytes,
+      sha256: a.sha256,
+      status: a.status,
+      width: a.width,
+      height: a.height,
+      createdAt: iso(a.created_at),
+      readyAt: iso(a.ready_at),
+      file: stored(a) ? exportedFileOf(a) : null,
+    })),
+  )
+  let written = 0
+  for (const a of files) {
+    if (!stored(a)) continue
+    try {
+      await ctx.archive.addStream(exportedFileOf(a), await ctx.deps.objects.read(a.org_id, a.object_id as string), ctx.signal)
+      written++
+    } catch (err) {
+      if (ctx.signal.aborted) throw err
+      ctx.note(AGENT_CHAT_EXPORT_PART, `The file ${a.id} of an Ask the agent chat could not be read; it is listed in agent-chat-files.json without it.`)
+    }
+  }
+  ctx.count('agentChatFiles', written)
 }
 
 let exportRegistered = false

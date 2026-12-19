@@ -272,6 +272,21 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_questions` (or `set specs.agent_questions --deny-org <slug>` for one
   organisation), then `set specs.agent_questions --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_chat_attachments
+
+- **When**: files attached to Ask the agent questions (AGT-4.2) misbehave: the conversion overloads the extractor or
+  the instances, files that should be refused get through, a planted text in an attached file that the agent acts on,
+  or prompts that grow too large or cost too much.
+- **What people see**: attaching a file, and a question that sends files, answer 403 `feature_disabled` ("This feature
+  is turned off for now"); a turn that starts leaves the files of its question out of the prompt, and the agent's
+  `read_chat_attachment` finds nothing. **Keeps working**: the chat itself, questions without files, references, and the
+  files already attached (they can still be listed, opened and deleted; they stay on their questions and in the
+  person's export, and go with their chat). Conversions already queued still run. To stop new uploads of every kind
+  instead, use `cloud.uploads`, which also gates this route.
+- **Command and back on**: `kill specs.agent_chat_attachments` (or `set specs.agent_chat_attachments --deny-org <slug>`
+  for one organisation), then `set specs.agent_chat_attachments --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#attached-files).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

@@ -860,7 +860,7 @@ describe('an answer that ends', () => {
     expect(message.text).not.toContain(otherDocId)
     expect(message.text).not.toContain('someone/else')
     expect(message.text).toContain(`[doc:${docId}#requirement-1-two-steps]`)
-    const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : c.kind === 'code' ? ['code', c.repository, c.url] : ['item', c.key, c.title]))
+    const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : c.kind === 'code' ? ['code', c.repository, c.url] : c.kind === 'item' ? ['item', c.key, c.title] : ['file', c.attachmentId, c.name]))
     // M3: where the chip leads (a spec document by its spec's slug; a project document would carry its name)
     expect(message.citations.find((c) => c.kind === 'doc')).toMatchObject({ specSlug: expect.stringMatching(/^[a-z0-9][a-z0-9-]*$/), documentName: null })
     expect(cites).toEqual([
@@ -1410,7 +1410,9 @@ describe("the person's data", () => {
       ['person', 'Export me'],
       ['agent', `Answer [doc:${docId}]`],
     ])
-    expect(counts).toEqual({ agentChats: 1, agentChatMessages: 2 })
+    // AGT-4.2: and the files of the chats (none here; attachments.integration.ts exports some)
+    expect(counts).toEqual({ agentChats: 1, agentChatMessages: 2, agentChatFiles: 0 })
+    expect(files['agent-chat-files.json']).toEqual([])
   })
 
   test("the deletion step removes every chat of the person and their messages", async () => {

@@ -11,6 +11,7 @@ import type {
   AgentChatCitation,
   AgentChatErrorCode,
   AgentChatMessage,
+  AgentChatMessageAttachment,
   AgentChatMessageRole,
   AgentChatMessageStatus,
   AgentChatProposal,
@@ -68,16 +69,19 @@ export interface AgentChatMessageRow {
   questions: AgentChatQuestions | null
   /** GRN-2: on a person's message that answered or skipped a card, the answers as given (null on any other). */
   answers: AgentChatAnswers | null
+  /** AGT-4.2: the files a question carries, as its chips show them (attachments.ts); empty for answers and questions without any. */
+  attachments: AgentChatMessageAttachment[]
   createdAt: Date
   finishedAt: Date | null
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments'> & {
   context: unknown
   refs: unknown
   questions: unknown
   answers: unknown
+  attachments: unknown
   maxCostUsd: string | null
   costUsd: string | null
   citations: unknown
@@ -88,7 +92,7 @@ const chatOf = (r: RawChat): AgentChatRow => ({ ...r, context: chatContextOf(r.c
 
 const num = (v: string | null): number | null => (v === null ? null : Number(v))
 
-const messageOf = ({ refs, ...r }: RawMessage): AgentChatMessageRow => ({
+const messageOf = ({ refs, attachments, ...r }: RawMessage): AgentChatMessageRow => ({
   ...r,
   citations: Array.isArray(r.citations) ? (r.citations as AgentChatCitation[]) : [],
   proposals: Array.isArray(r.proposals) ? (r.proposals as AgentChatProposal[]) : [],
@@ -98,13 +102,14 @@ const messageOf = ({ refs, ...r }: RawMessage): AgentChatMessageRow => ({
   references: r.role === 'person' ? storedReferencesOf(refs) : [],
   questions: Array.isArray(r.questions) && r.questions.length > 0 ? (r.questions as AgentChatQuestions) : null,
   answers: r.answers !== null && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as AgentChatAnswers) : null,
+  attachments: r.role === 'person' ? storedMessageAttachments(attachments) : [],
 })
 
 /** A message's columns (of `spec_agent_chat_messages` without an alias), as `RawMessage`. */
 const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
     tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
-    questions, answers, created_at as "createdAt", finished_at as "finishedAt"`
+    questions, answers, attachments, created_at as "createdAt", finished_at as "finishedAt"`
 
 /**
  * A chat's columns (of `spec_agent_chats c`), as `RawChat`: its message count, whether an answer streams, AUTO-1's
@@ -120,6 +125,26 @@ const chatColumns = (tx: OrgTx) =>
     (select a.name from automations a where a.org_id = c.org_id and a.id = c.automation_id) as "automationName",
     coalesce((select m.role = 'agent' and m.status = 'done' and m.questions is not null from spec_agent_chat_messages m
               where m.org_id = c.org_id and m.chat_id = c.id order by m.created_at desc, m.id desc limit 1), false) as "needsInput"`
+
+/** The chips a question's `attachments` column holds (empty for none, or for a value that is not a list of chips). */
+export function storedMessageAttachments(raw: unknown): AgentChatMessageAttachment[] {
+  if (!Array.isArray(raw)) return []
+  const out: AgentChatMessageAttachment[] = []
+  for (const v of raw) {
+    if (!v || typeof v !== 'object') continue
+    const a = v as Record<string, unknown>
+    if (typeof a.id !== 'string' || typeof a.name !== 'string' || typeof a.contentType !== 'string' || typeof a.sizeBytes !== 'number') continue
+    out.push({
+      id: a.id,
+      name: a.name,
+      contentType: a.contentType,
+      sizeBytes: a.sizeBytes,
+      width: typeof a.width === 'number' ? a.width : null,
+      height: typeof a.height === 'number' ? a.height : null,
+    })
+  }
+  return out
+}
 
 /** A chat of the transaction's organisation (deleted ones too; `lock` takes its row lock), or null. */
 export async function readChat(tx: OrgTx, chatId: string, opts: { lock?: boolean } = {}): Promise<AgentChatRow | null> {
@@ -260,6 +285,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.references.length > 0 ? { references: m.references.map(referenceJson) } : {}),
     ...(m.questions ? { questions: m.questions } : {}),
     ...(m.answers ? { answers: m.answers } : {}),
+    ...(m.attachments.length > 0 ? { attachments: m.attachments } : {}),
     ...(m.role === 'agent' && changes && changes.length > 0 ? { changes: [...changes] } : {}),
     costUsd: m.costUsd,
     model: m.model,

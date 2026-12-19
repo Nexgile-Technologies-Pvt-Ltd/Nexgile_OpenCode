@@ -275,6 +275,10 @@ export function referenceLabel(ref: StoredReference): string {
 
 /** An earlier question's references by name, for the conversation a new session gets ('' for none). */
 export function referenceSummaryOf(refs: readonly StoredReference[]): string {
-  const labels: AgentChatReferenceLabel[] = refs.map((r) => ({ kind: tagKind(r), id: r.id, label: referenceLabel(r) }))
-  return agentChatReferenceSummary(labels)
+  return agentChatReferenceSummary(referenceLabelsOf(refs))
+}
+
+/** The labels of a question's references, as `agentChatReferenceSummary` names them (AGT-4.2 adds its files to them). */
+export function referenceLabelsOf(refs: readonly StoredReference[]): AgentChatReferenceLabel[] {
+  return refs.map((r) => ({ kind: tagKind(r), id: r.id, label: referenceLabel(r) }))
 }

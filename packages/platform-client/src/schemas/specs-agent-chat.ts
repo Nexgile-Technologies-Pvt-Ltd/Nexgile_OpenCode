@@ -13,6 +13,11 @@
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with the right the proposal's change needs
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/changes                      specs.agentChats.changes  the owner (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide               specs.agentChats.decideChanges  the owner, per document with specs.suggestion.decide (EDT-1)
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/attachments                  specs.agentChats.createAttachment  the owner (201; Idempotency-Key; AGT-4.2)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments                  specs.agentChats.attachments  the owner: the ones no question took yet
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId    specs.agentChats.attachment  the owner
+ * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId    specs.agentChats.deleteAttachment  the owner, before a question took it (204)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file  specs.agentChats.readAttachment  the owner (302 to the file)
  *
  * Chats are personal: nobody else, not even an Admin, can list, open, stream or apply another person's chat (404).
  *
@@ -34,6 +39,15 @@
  * when the turn starts and puts their text in the prompt inside `<untrusted_reference>` tags (200,000 characters in all;
  * the agent reads the rest with its tools). Kill switch `specs.agent_chat_references` (403 `feature_disabled`).
  *
+ * AGT-4.2: a question may also carry up to 20 files the person attached (`attachmentIds`), each at most 25 MB, of the
+ * knowledge formats (PDF, Word, PowerPoint, Excel, CSV, Markdown, text, HTML) or an image (PNG, JPEG, GIF, WebP). The box
+ * uploads each one first (**createAttachment**: the attachment `uploading` and PLT-17's signed PUT, then PLT-17's
+ * `objects.complete`); the platform converts it with the knowledge module (`processing`, then `ready`, `refused` or
+ * `failed`) and a question takes only ready ones of its own chat that no question took yet. The text goes into the
+ * prompt inside `<untrusted_attachment>` tags (within the same 200,000 characters as the references); the agent reads
+ * the rest, and looks at an image where its model takes images, with the tool `read_chat_attachment`. Attachments are
+ * the chat's: they go with it. Kill switch `specs.agent_chat_attachments` (403 `feature_disabled`).
+ *
  * AGT-2 (decision SD-2): with `specs.agent_writes` on, the agent also proposes through its Specs tools a new document
  * (`document`: a spec, a product, steering or system design document, or a knowledge note, created with its starter
  * text and the agent's Markdown as suggestions), work items (`work_items`), a new title (`rename`), a new parent
@@ -50,8 +64,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
+import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
-import { KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
+import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
+import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES } from './specs-work-items.ts'
@@ -118,7 +134,23 @@ export const AGENT_CHAT_LIMITS = {
   answerChars: 2000,
   /** GRN-2: characters of the note sent with the answers. */
   noteChars: 2000,
+  /** AGT-4.2: files one question carries, and files a chat holds that no question took yet. */
+  attachmentsPerMessage: 20,
+  /** AGT-4.2: bytes of one attached file (25 MB). */
+  attachmentMaxBytes: 25 * 1024 * 1024,
+  /** AGT-4.2: characters of an attachment's name. */
+  attachmentNameChars: 200,
 } as const
+
+/** AGT-4.2: what a file attached to a question may be: the knowledge formats and the four image types. */
+export const AGENT_CHAT_ATTACHMENT_TYPES = KNOWLEDGE_CONTENT_TYPES
+
+/**
+ * AGT-4.2: an attachment's state: `uploading` until its upload is stored and checked, `processing` while it is converted,
+ * then `ready`, `refused` (PLT-17 refused the upload, or it holds a credential) or `failed` (it could not be converted).
+ */
+export const AGENT_CHAT_ATTACHMENT_STATUSES = ['uploading', 'processing', 'ready', 'refused', 'failed'] as const
+export type AgentChatAttachmentStatus = (typeof AGENT_CHAT_ATTACHMENT_STATUSES)[number]
 
 export const AGENT_CHAT_MESSAGE_ROLES = ['person', 'agent'] as const
 export type AgentChatMessageRole = (typeof AGENT_CHAT_MESSAGE_ROLES)[number]
@@ -135,8 +167,8 @@ export type AgentChatMessageStatus = (typeof AGENT_CHAT_MESSAGE_STATUSES)[number
 export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
-/** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1). */
-export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item'] as const
+/** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */
+export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file'] as const
 export type AgentChatCitationKind = (typeof AGENT_CHAT_CITATION_KINDS)[number]
 
 const Marker = z.string().min(1).max(600)
@@ -184,6 +216,14 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     itemId: Id,
     key: z.string().regex(WORK_ITEM_KEY_PATTERN),
     title: z.string().max(300),
+  }),
+  z.strictObject({
+    kind: z.literal('file'),
+    marker: Marker,
+    /** A file the person attached to a question of this chat (`[file:<id>]`, AGT-4.2); the chip opens it. */
+    attachmentId: Id,
+    name: z.string().max(AGENT_CHAT_LIMITS.attachmentNameChars),
+    contentType: z.string().max(100),
   }),
 ])
 export type AgentChatCitation = z.infer<typeof AgentChatCitation>
@@ -416,6 +456,39 @@ export const AgentChatMessageReference = z.discriminatedUnion('kind', [
 ])
 export type AgentChatMessageReference = z.infer<typeof AgentChatMessageReference>
 
+/** AGT-4.2: a file of the chat, as the box shows it while it uploads and is converted. */
+export const AgentChatAttachment = z.strictObject({
+  id: Id,
+  chatId: Id,
+  name: z.string().max(AGENT_CHAT_LIMITS.attachmentNameChars),
+  contentType: z.string().max(100),
+  sizeBytes: z.number().int().min(1),
+  status: z.enum(AGENT_CHAT_ATTACHMENT_STATUSES),
+  /**
+   * Why it is `refused` (`upload_rejected`, `secret_in_attachment`) or `failed` (`timeout`, `too_large`,
+   * `convert_error`); null otherwise.
+   */
+  reason: z.string().max(40).nullable(),
+  /** An image's size in pixels, when its header says. */
+  width: z.number().int().min(0).nullable(),
+  height: z.number().int().min(0).nullable(),
+  /** The question that took it (null: none yet). */
+  messageId: Id.nullable(),
+  createdAt: Timestamp,
+})
+export type AgentChatAttachment = z.infer<typeof AgentChatAttachment>
+
+/** AGT-4.2: a file a sent question carries, as its chip shows it (read it with `specs.agentChats.readAttachment`). */
+export const AgentChatMessageAttachment = z.strictObject({
+  id: Id,
+  name: z.string().max(AGENT_CHAT_LIMITS.attachmentNameChars),
+  contentType: z.string().max(100),
+  sizeBytes: z.number().int().min(1),
+  width: z.number().int().min(0).nullable(),
+  height: z.number().int().min(0).nullable(),
+})
+export type AgentChatMessageAttachment = z.infer<typeof AgentChatMessageAttachment>
+
 /** GRN-2: a question's id in its card (`q1` … `q8`), and an option's in its question (`a` … `f`). */
 const QuestionId = z.string().regex(/^q[1-8]$/)
 const OptionId = z.string().regex(/^[a-f]$/)
@@ -525,6 +598,8 @@ export const AgentChatMessage = z.strictObject({
    * left out). Absent on questions and on answers that changed no document.
    */
   changes: z.array(AgentChatTurnChange).max(AGENT_CHAT_LIMITS.changedDocuments).optional(),
+  /** AGT-4.2: the files a question carries. Absent on answers and on questions without any. */
+  attachments: z.array(AgentChatMessageAttachment).max(AGENT_CHAT_LIMITS.attachmentsPerMessage).optional(),
   costUsd: z.number().min(0).nullable(),
   model: z.string().max(100).nullable(),
   createdAt: Timestamp,
@@ -593,14 +668,45 @@ export const SendAgentChatMessageBody = z
         message: `the passages must be at most ${AGENT_CHAT_LIMITS.passageBytes} bytes in all`,
       })
       .optional(),
-    /** GRN-2: the answers to the chat's open Questions card, or its skip (with no text and no references). */
+    /** AGT-4.2: ready files of this chat that no question took yet (`createAttachment`), each once. */
+    attachmentIds: z
+      .array(Id)
+      .max(AGENT_CHAT_LIMITS.attachmentsPerMessage)
+      .refine((ids) => new Set(ids).size === ids.length, { message: 'must not name a file twice' })
+      .optional(),
+    /** GRN-2: the answers to the chat's open Questions card, or its skip (with no text, no references and no files). */
     answers: AgentChatAnswers.optional(),
   })
   .superRefine((body, ctx) => {
     if ((body.text === undefined) === (body.answers === undefined)) ctx.addIssue({ code: 'custom', path: ['text'], message: 'send either text or answers' })
     if (body.answers !== undefined && body.references !== undefined) ctx.addIssue({ code: 'custom', path: ['references'], message: 'send references with a question, not with answers' })
+    if (body.answers !== undefined && body.attachmentIds !== undefined) ctx.addIssue({ code: 'custom', path: ['attachmentIds'], message: 'send files with a question, not with answers' })
   })
 export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
+
+/** AGT-4.2: one file to attach, as its upload will carry it (PLT-17 checks the bytes against it). */
+export const CreateAgentChatAttachmentBody = z.strictObject({
+  name: AttachmentName,
+  /** One of `AGENT_CHAT_ATTACHMENT_TYPES` (415 `unsupported_media_type` otherwise). */
+  contentType: AttachmentMediaType,
+  /** At most `attachmentMaxBytes`; a larger size is 413 `payload_too_large` with `details.maxBytes`. */
+  sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  sha256: Sha256Hex,
+})
+export type CreateAgentChatAttachmentBody = z.infer<typeof CreateAgentChatAttachmentBody>
+
+/** AGT-4.2: the attachment (`uploading`) and PLT-17's signed `PUT`; after the PUT the box calls PLT-17's `objects.complete`. */
+export const AgentChatAttachmentUpload = z.strictObject({
+  attachment: AgentChatAttachment,
+  upload: z.strictObject({
+    url: z.string().max(8192),
+    method: z.literal('PUT'),
+    headers: z.record(z.string().max(64), z.string().max(1024)),
+    expiresAt: Timestamp,
+  }),
+  objectId: Id,
+})
+export type AgentChatAttachmentUpload = z.infer<typeof AgentChatAttachmentUpload>
 
 export const SentAgentChatMessage = z.strictObject({
   /** The agent's answer, streaming. */
@@ -711,6 +817,8 @@ export type DecideAgentChatChangesResult = z.infer<typeof DecideAgentChatChanges
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
+const AttachmentParams = z.strictObject({ orgId: Id, chatId: Id, attachmentId: Id })
+const AttachmentAnswer = z.strictObject({ attachment: AgentChatAttachment })
 
 export const SPECS_AGENT_CHAT_ROUTES = {
   'specs.agentChats.list': defineRoute({
@@ -820,5 +928,56 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     auth: 'session',
     scope: 'org',
     maxBodyBytes: 16_384,
+  }),
+  'specs.agentChats.createAttachment': defineRoute({
+    id: 'specs.agentChats.createAttachment',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments',
+    params: ChatParams,
+    body: CreateAgentChatAttachmentBody,
+    response: AgentChatAttachmentUpload,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 4096,
+  }),
+  'specs.agentChats.attachments': defineRoute({
+    id: 'specs.agentChats.attachments',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments',
+    params: ChatParams,
+    response: z.strictObject({ attachments: z.array(AgentChatAttachment).max(AGENT_CHAT_LIMITS.attachmentsPerMessage * 2) }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.attachment': defineRoute({
+    id: 'specs.agentChats.attachment',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId',
+    params: AttachmentParams,
+    response: AttachmentAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.deleteAttachment': defineRoute({
+    id: 'specs.agentChats.deleteAttachment',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId',
+    params: AttachmentParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentChats.readAttachment': defineRoute({
+    id: 'specs.agentChats.readAttachment',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file',
+    params: AttachmentParams,
+    response: { kind: 'redirect' },
+    status: 302,
+    auth: 'session',
+    scope: 'org',
   }),
 } as const

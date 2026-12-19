@@ -226,6 +226,17 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/turns.ts (the prompt), mcp/tools/index.ts (tools/list) and mcp/tools/ask-questions.ts (each call)',
   },
   {
+    key: 'specs.agent_chat_attachments',
+    description:
+      "Files attached to Ask the agent questions (AGT-4.2): while off, a new upload and a question that sends files answer 403 feature_disabled, a turn that starts leaves the files of its question out of the prompt, and the agent's read_chat_attachment finds nothing. Files already attached can still be listed, opened and deleted; the chat itself keeps working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn:
+      'specs/agent-chat/attachments.ts (the upload route), specs/agent-chat/service.ts (the send path), specs/agent-chat/turns.ts (the prompt of a turn that starts) and mcp/tools/read-chat-attachment.ts',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',
@@ -418,10 +429,10 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    // WEB-14's create route is the first route that starts a browser upload; SAG-02, SPC-17 and SAG-05 add theirs here.
-    gates: { routes: ['fileTransfers.create', 'specs.attachments.create', 'specs.feedback.addAttachment'] },
+    // WEB-14's create route is the first route that starts a browser upload; SAG-02, SPC-17, SAG-05 and AGT-4.2 add theirs here.
+    gates: { routes: ['fileTransfers.create', 'specs.attachments.create', 'specs.feedback.addAttachment', 'specs.agentChats.createAttachment'] },
     enforcedIn:
-      "WEB-14's file transfer create route (the web app shows web.flags.disabled), SPC-17's attachment upload (the editor shows specs.editor.attachments.uploadsPaused) and SAG-05's feedback attachment upload; downloads keep working",
+      "WEB-14's file transfer create route (the web app shows web.flags.disabled), SPC-17's attachment upload (the editor shows specs.editor.attachments.uploadsPaused), SAG-05's feedback attachment upload and AGT-4.2's chat file upload; downloads keep working",
   },
   {
     key: 'cloud.email',

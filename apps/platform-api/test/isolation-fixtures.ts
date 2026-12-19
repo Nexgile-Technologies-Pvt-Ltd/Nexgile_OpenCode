@@ -550,6 +550,38 @@ function agentChatFixture(make: (r: { chatId: string; messageId: string }, ctx: 
 }
 
 /**
+ * AGT-4.2: a ready file that A's owner attached to their chat and has not sent yet (its object and row, with a name of
+ * A's), with the chat's ids.
+ */
+async function anAgentChatAttachment(ctx: TwoOrgContext): Promise<{ chatId: string; attachmentId: string; ids: string[] }> {
+  const r = await anAgentChat(ctx)
+  const owner = ctx.members.A.owner.userId
+  const objectId = Bun.randomUUIDv7()
+  const attachmentId = Bun.randomUUIDv7()
+  const name = `a-secret-attachment-${++n}.png`
+  const sha = createHash('sha256').update(name).digest('hex')
+  await ctx.world.t.admin`
+    insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
+    values (${objectId}, ${ctx.orgA.id}, 'agent_chat_attachment', 'objects', ${`orgs/${ctx.orgA.id}/agent_chat_attachment/${objectId}`}, ${`agent_chat:${r.chatId}`},
+            ${name}, 'image/png', 1024, decode(${sha}, 'hex'), 'ready', ${owner}, now())`
+  await ctx.world.t.admin`
+    insert into spec_agent_chat_attachments (id, org_id, chat_id, user_id, object_id, name, content_type, size_bytes, sha256, status, width, height, ready_at)
+    values (${attachmentId}, ${ctx.orgA.id}, ${r.chatId}, ${owner}, ${objectId}, ${name}, 'image/png', 1024, ${sha}, 'ready', 10, 10, now())`
+  return { chatId: r.chatId, attachmentId, ids: [...r.ids, objectId, attachmentId, name] }
+}
+
+/** A fixture of a route that names a file of A's chat in its path. */
+function agentChatAttachmentFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await anAgentChatAttachment(ctx)
+      const input = { params: { orgId: A(ctx), chatId: a.chatId, attachmentId: a.attachmentId } }
+      return { input, ids: a.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/**
  * SAG-05: feedback of A's project: an item from an outsider (with a name and an email of A's), a theme linked to a work
  * item, and the project's form, on.
  */
@@ -2042,6 +2074,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.apply': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, body: { proposalId: 'p1' } })),
   'specs.agentChats.changes': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.decideChanges': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { decision: 'accept' } })),
+  // AGT-4.2: the files of A's chat; B's owner gets 404, uploads nothing into A's chat and reads or deletes none of A's files
+  'specs.agentChats.createAttachment': agentChatFixture((r, ctx) => ({
+    params: { orgId: A(ctx), chatId: r.chatId },
+    body: { name: 'b.png', contentType: 'image/png', sizeBytes: 1024, sha256: createHash('sha256').update('b').digest('hex') },
+  })),
+  'specs.agentChats.attachments': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.attachment': agentChatAttachmentFixture(),
+  'specs.agentChats.deleteAttachment': agentChatAttachmentFixture(),
+  'specs.agentChats.readAttachment': agentChatAttachmentFixture(),
   'specs.statusProposals.list': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
   'specs.statusProposals.accept': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
   'specs.statusProposals.reject': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),

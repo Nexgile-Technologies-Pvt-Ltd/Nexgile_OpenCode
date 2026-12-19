@@ -8,7 +8,7 @@
  * calls against PostgreSQL in test/mcp-agent-writes.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
-import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS } from '@nexgile/shared/specs/agent-chat-runner'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../client-tools.ts'
 import { writeToolsCalled } from '../route.ts'
@@ -89,11 +89,15 @@ describe('the list itself', () => {
     for (const t of DECIDES) expect(allowedByRunner(t)).toBe(false)
   })
 
-  test('a client not on the list may call every tool but the chat\'s own tools (its scopes decide)', () => {
+  test('a client not on the list may call every tool but the chat\'s own tools and its file tool (its scopes decide)', () => {
     expect(allowedToolsOf('client-1', READ_WRITE)).toBeNull()
-    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(!CHAT_ONLY.includes(t))
+    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(!CHAT_ONLY.includes(t) && t !== 'read_chat_attachment')
     for (const t of CHAT_ONLY) expect(clientMayCall('client-1', t, READ_WRITE)).toBe(false)
     expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort() as string[]).toEqual(CHAT_ONLY)
+    // AGT-4.2: the chat's file tool, for the chat's own client only
+    expect(clientMayCall('client-1', 'read_chat_attachment', READ_WRITE)).toBe(false)
+    expect(clientMayCall(SPECS_AGENT_CLIENT_ID, 'read_chat_attachment', READ)).toBe(true)
+    expect([...SPECS_MCP_AGENT_ONLY_TOOLS]).toEqual(['read_chat_attachment'])
   })
 
   test('GRN-2: the chat client may ask questions with a read-only token too (the card changes nothing of the project)', () => {

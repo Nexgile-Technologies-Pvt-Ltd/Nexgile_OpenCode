@@ -102,6 +102,7 @@ import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
 import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
 import { agentChatEgressHosts, registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
 import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
+import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs/agent-chat/attachments.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
@@ -569,9 +570,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WEB-14: unfinished transfers expire after a day; rows go after 30 days
     registerFileTransferJobs(registry, deps.objects)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
+    const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
     registerKnowledgeJobs(registry, {
       objects: deps.objects,
-      extractor: extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) }),
+      extractor: knowledgeExtractor,
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       auditSink: deps.auditSink,
@@ -620,11 +622,20 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }))
     // SAG-09: Ask the agent chats go 24 hours after Delete chat and after SPECS_AGENT_CHAT_RETENTION_DAYS without use;
     // they are part of their owner's personal export only, and go with their owner's account (`agent_chat.person`)
-    registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays })
+    // (AGT-4.2: the files of their questions go with them)
+    registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays, objects: deps.objects })
     // SAG-09: an answer still streaming two minutes after its turn's timeout ends `failed` / `lost`
     registerAgentChatTurnJobs(registry)
     registerAgentChatExportPart()
-    registerAgentChatDeletionStep()
+    registerAgentChatDeletionStep(deps.objects)
+    // AGT-4.2: each file attached to a question is converted as a knowledge file is (the same extractor), and the daily
+    // sweep removes abandoned, refused and unsent files and objects left without their row
+    registerChatAttachmentJobs(registry, () => ({
+      objects: deps.objects,
+      extractor: knowledgeExtractor,
+      concurrency: config.knowledge.ingestConcurrency,
+      metrics: createChatAttachmentMetrics(metrics.registry),
+    }))
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
     registerGroupFeedbackKind()
     registerAutomationExportParts()

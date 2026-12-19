@@ -29,6 +29,7 @@ import { specsCheckOf } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../http.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { workItemsContext } from '../work-items/routes.ts'
+import { chatAttachmentHandlers } from './attachments.ts'
 import { decideChatChanges, readChatChanges, turnChanges, type ChatChangesEnv } from './changes.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
 import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
@@ -76,6 +77,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
   const changesEnvOf = (): ChatChangesEnv => (changesEnv ??= { db: deps.db, suggestions: suggestionsEnv(deps), check: specsCheckOf(deps), logger: deps.logger })
   deps.lifecycle.onShutdown('specs.agent_chat.streams', () => streams.close())
   return {
+    // AGT-4.2: the files of a question (attachments.ts)
+    ...chatAttachmentHandlers(deps, agentChatResource),
     'specs.agentChats.list': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,
@@ -120,7 +123,12 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       rateLimit: AGENT_CHAT_SENDS,
       audit: { none: CHAT_AUDIT },
       async handle(ctx, { params, body }) {
-        const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', { context: body.context, references: body.references, ...(body.answers ? { answers: body.answers } : {}) })
+        const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', {
+          context: body.context,
+          references: body.references,
+          ...(body.answers ? { answers: body.answers } : {}),
+          attachmentIds: body.attachmentIds,
+        })
         traceProject(ctx, sent.chat.projectId)
         return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer) }
       },
