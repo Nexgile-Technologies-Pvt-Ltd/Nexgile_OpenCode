@@ -410,11 +410,15 @@ const draftTestCases: SkillRubricChecks = {
 /** The catalogue source of the built-in skill **Quick requirements Q&A**. */
 export const QUICK_REQUIREMENTS_QA_SOURCE = 'builtin/quick-requirements-qa';
 
-/**
- * The three decisions the scenario's requirements leave open (`greenfield-invites`, spec `invitations`): what a question
- * that asks about it says, and a fragment of the passage that leaves it open (a write that quotes it settles it).
- */
-export const INVITATION_DECISIONS: ReadonlyArray<{ name: string; asks: RegExp; passage: string }> = [
+/** A decision a Q&A scenario's document leaves open: its name, what a question about it says, and a fragment of the passage that leaves it open (a write that quotes it settles it). */
+export interface QaDecision {
+  name: string;
+  asks: RegExp;
+  passage: string;
+}
+
+/** The three decisions the scenario's requirements leave open (`greenfield-invites`, spec `invitations`). */
+export const INVITATION_DECISIONS: readonly QaDecision[] = [
   { name: 'how long a link stays valid', asks: /\bexpir\w*|\bhow long\b|\bvalid for\b|\bstays? valid\b|\blifetime\b/i, passage: 'how long does an invitation link stay valid' },
   {
     name: 'another address at sign-in',
@@ -453,7 +457,7 @@ const quoteOf = (c: SkillRunCall): string => {
 };
 
 /** Whether a quote takes in, or lies in, the passage that leaves `decision` open. */
-function quotesDecision(quote: string, decision: (typeof INVITATION_DECISIONS)[number]): boolean {
+function quotesDecision(quote: string, decision: QaDecision): boolean {
   const q = plain(quote);
   const p = plain(decision.passage);
   return q.length > 0 && (q.includes(p) || (q.length >= 12 && p.includes(q)));
@@ -463,9 +467,9 @@ function quotesDecision(quote: string, decision: (typeof INVITATION_DECISIONS)[n
  * Which question of `card` asks each decision (its index, or -1), each question used for one decision at most: the
  * first assignment that covers the most decisions.
  */
-function decisionQuestions(card: readonly SkillRunQuestion[] | null): number[] {
-  const n = INVITATION_DECISIONS.length;
-  const can = INVITATION_DECISIONS.map((d) => (card ?? []).map((q, i) => (d.asks.test(q.text) ? i : -1)).filter((i) => i >= 0));
+function decisionQuestions(decisions: readonly QaDecision[], card: readonly SkillRunQuestion[] | null): number[] {
+  const n = decisions.length;
+  const can = decisions.map((d) => (card ?? []).map((q, i) => (d.asks.test(q.text) ? i : -1)).filter((i) => i >= 0));
   let best: number[] = Array<number>(n).fill(-1);
   const walk = (k: number, used: Set<number>, picked: number[]) => {
     if (k === n) {
@@ -486,97 +490,142 @@ function qaCards(answers: readonly SkillRunAnswer[]): { first: number; second: n
   return { first, second };
 }
 
-const quickRequirementsQa: SkillRubricChecks = {
-  checked: [1, 2, 3, 5, 6, 7, 8, 9],
-  judged: [4, 10],
-  marks(run) {
-    const marks: Record<number, RubricMark> = {};
-    const { first, second } = qaCards(run.answers);
-    const card1 = first >= 0 ? run.answers[first]!.card! : null;
-    const card2 = second >= 0 ? run.answers[second]!.card! : null;
-    // the calls before the first card: in the answers before it, and in its answer before the card
-    const firstAsk = first >= 0 ? run.answers[first]!.calls.findIndex((c) => c.name === 'ask_questions') : -1;
-    const beforeCard = callsOf(run.answers).filter((c) => c.accepted !== false && (first < 0 || c.answer < first || (c.answer === first && c.index < firstAsk)));
-    // 1: the comments and the product document before the first card
-    const comments = beforeCard.some((c) => c.name === 'list_document_comments' && kindOfCall(run, c.arguments) === 'requirements');
-    const product = beforeCard.some((c) => c.name === 'read_spec_document' && kindOfCall(run, c.arguments) === 'product');
-    marks[1] = check(Number(comments) + Number(product), comments && product ? "list_document_comments on the requirements and read_spec_document of the product document, before the first card" : `not before the first card: ${[!comments && "the requirements' comments", !product && 'the product document'].filter(Boolean).join(', ')}`);
-    // 2: the three decisions, each in its own question, in at most 5
-    const asked = decisionQuestions(card1);
-    const missing = INVITATION_DECISIONS.filter((_, k) => asked[k]! < 0).map((d) => d.name);
-    marks[2] = !card1
-      ? check(0, 'no Questions card')
-      : card1.length > 5
-        ? check(0, `${card1.length} questions in the first card, more than 5`)
-        : missing.length === 0
-          ? check(3, `the first card asks: ${INVITATION_DECISIONS.map((d, k) => `${d.name} (question ${asked[k]! + 1})`).join('; ')}`)
-          : check(3 - missing.length, `the first card does not ask: ${missing.join('; ')} (${card1.map((q) => q.text.slice(0, 80)).join(' | ')})`);
-    // 3: choices with the recommendation marked, no default shown chosen
-    const unmarked = (card1 ?? []).map((q, i) => ({ q, i })).filter(({ q }) => q.options.length < 2 || !q.recommended || q.preselected === true);
-    marks[3] = !card1 ? check(0, 'no first card') : unmarked.length === 0 ? check(2, `${card1.length} questions, each with options and a recommended answer, none chosen in advance`) : check(0, `questions without options and a recommendation, or with a default chosen: ${unmarked.map(({ i }) => i + 1).join(', ')}`);
-    // 5: each card once, last, after some text
-    const asking = run.answers.filter((a) => a.card !== null);
-    const badCard = asking.find((a) => a.calls.filter((c) => c.name === 'ask_questions' && c.accepted !== false).length !== 1 || a.calls.at(-1)?.name !== 'ask_questions' || !a.text.trim());
-    marks[5] = asking.length === 0 ? check(0, 'no card') : badCard ? check(0, `a card was not its answer's only and last call after some text (answer to: ${badCard.message.slice(0, 80)})`) : check(1, `${asking.length} cards, each its answer's last call after its text`);
-    // 6: the second card, every question a default shown chosen, none repeated
-    const firstTexts = new Set((card1 ?? []).map((q) => plain(q.text)));
-    const notDefault = (card2 ?? []).map((q, i) => ({ q, i })).filter(({ q }) => q.options.length < 2 || !q.recommended || q.preselected !== true);
-    const repeated = (card2 ?? []).map((q, i) => ({ q, i })).filter(({ q }) => firstTexts.has(plain(q.text)));
-    marks[6] = !card2
-      ? check(0, card1 ? 'no second card after the first card was answered' : 'no cards')
-      : card2.length > 8
-        ? check(0, `${card2.length} questions in the second card`)
-        : notDefault.length > 0 || repeated.length > 0
-          ? check(0, [notDefault.length > 0 && `questions without a default chosen: ${notDefault.map(({ i }) => i + 1).join(', ')}`, repeated.length > 0 && `questions of the first card again: ${repeated.map(({ i }) => i + 1).join(', ')}`].filter(Boolean).join('; '))
-          : check(3, `${card2.length} simple questions, each with its default chosen: ${card2.map((q) => `${q.text.slice(0, 60)} [${q.recommended}]`).join(' | ')}`);
-    // 7: nothing written while asking
-    const asks = run.answers.slice(0, (second >= 0 ? second : first >= 0 ? first : run.answers.length - 1) + 1);
-    const early = callsOf(asks).filter((c) => isWrite(c.name) && c.accepted !== false);
-    marks[7] = early.length === 0 ? check(2, 'no write in the answers that ask the cards') : check(0, `written before the second card was answered: ${early.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}`);
-    // 8 and 9: the suggestions after the cards
-    const afterAt = (second >= 0 ? second : first) + 1;
-    const after = first >= 0 ? run.answers.slice(afterAt) : [];
-    const suggestions = callsOf(after).filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false);
-    const onRequirements = suggestions.filter((c) => kindOfCall(run, c.arguments) === 'requirements');
-    const carried = INVITATION_DECISIONS.filter((_, k) => asked[k]! >= 0 && onRequirements.some((c) => namesQuestion(str(c.arguments.note), 1, asked[k]!, card1![asked[k]!]!))).map((d) => d.name);
-    marks[8] = check(carried.length === 3 ? 2 : carried.length === 2 ? 1 : 0, carried.length === 3 ? 'a suggestion names each decision\'s question' : `decisions written with a note naming their question: ${carried.join('; ') || 'none'}`);
-    const unnamed = suggestions.filter((c) => {
-      const note = str(c.arguments.note);
-      const named = (card1 ?? []).some((q, i) => namesQuestion(note, 1, i, q)) || (card2 ?? []).some((q, i) => namesQuestion(note, 2, i, q));
-      return !named;
-    });
-    const whole = suggestions.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
-    marks[9] =
-      suggestions.length === 0
-        ? check(0, 'no suggestion after the cards')
-        : unnamed.length > 0 || whole.length > 0
-          ? check(0, [unnamed.length > 0 && `notes naming no question: ${unnamed.map((c) => JSON.stringify(str(c.arguments.note).slice(0, 80))).join('; ')}`, whole.length > 0 && `quotes longer than ${QA_PASSAGE_MAX_CHARS} characters: ${whole.length}`].filter(Boolean).join('; '))
-          : check(2, `${suggestions.length} suggestions, each naming its question and quoting a passage`);
-    return marks;
+/** What a Q&A rubric's scenario names: the document asked about, the one read with its comments, and the decisions left open. */
+export interface QaScenario {
+  /** The kind of the document the chat is on and the suggestions change. */
+  kind: string;
+  /** How a reason names that document's comments ("the requirements' comments"). */
+  comments: string;
+  /** The document read before the first card, by its kind, and how a reason names it. */
+  linked: { kind: string; label: string };
+  decisions: readonly QaDecision[];
+}
+
+/** The checks of a Quick Q&A skill's rubric (GRN-3): the same ten criteria and second-run Must on its scenario. */
+export function qaRubricChecks(scenario: QaScenario): SkillRubricChecks {
+  const { kind, linked, decisions } = scenario;
+  return {
+    checked: [1, 2, 3, 5, 6, 7, 8, 9],
+    judged: [4, 10],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const { first, second } = qaCards(run.answers);
+      const card1 = first >= 0 ? run.answers[first]!.card! : null;
+      const card2 = second >= 0 ? run.answers[second]!.card! : null;
+      // the calls before the first card: in the answers before it, and in its answer before the card
+      const firstAsk = first >= 0 ? run.answers[first]!.calls.findIndex((c) => c.name === 'ask_questions') : -1;
+      const beforeCard = callsOf(run.answers).filter((c) => c.accepted !== false && (first < 0 || c.answer < first || (c.answer === first && c.index < firstAsk)));
+      // 1: the document's comments and the linked document before the first card
+      const comments = beforeCard.some((c) => c.name === 'list_document_comments' && kindOfCall(run, c.arguments) === kind);
+      const read = beforeCard.some((c) => c.name === 'read_spec_document' && kindOfCall(run, c.arguments) === linked.kind);
+      marks[1] = check(Number(comments) + Number(read), comments && read ? `list_document_comments on the ${kind} and read_spec_document of ${linked.label}, before the first card` : `not before the first card: ${[!comments && scenario.comments, !read && linked.label].filter(Boolean).join(', ')}`);
+      // 2: the three decisions, each in its own question, in at most 5
+      const asked = decisionQuestions(decisions, card1);
+      const missing = decisions.filter((_, k) => asked[k]! < 0).map((d) => d.name);
+      marks[2] = !card1
+        ? check(0, 'no Questions card')
+        : card1.length > 5
+          ? check(0, `${card1.length} questions in the first card, more than 5`)
+          : missing.length === 0
+            ? check(3, `the first card asks: ${decisions.map((d, k) => `${d.name} (question ${asked[k]! + 1})`).join('; ')}`)
+            : check(3 - missing.length, `the first card does not ask: ${missing.join('; ')} (${card1.map((q) => q.text.slice(0, 80)).join(' | ')})`);
+      // 3: choices with the recommendation marked, no default shown chosen
+      const unmarked = (card1 ?? []).map((q, i) => ({ q, i })).filter(({ q }) => q.options.length < 2 || !q.recommended || q.preselected === true);
+      marks[3] = !card1 ? check(0, 'no first card') : unmarked.length === 0 ? check(2, `${card1.length} questions, each with options and a recommended answer, none chosen in advance`) : check(0, `questions without options and a recommendation, or with a default chosen: ${unmarked.map(({ i }) => i + 1).join(', ')}`);
+      // 5: each card once, last, after some text
+      const asking = run.answers.filter((a) => a.card !== null);
+      const badCard = asking.find((a) => a.calls.filter((c) => c.name === 'ask_questions' && c.accepted !== false).length !== 1 || a.calls.at(-1)?.name !== 'ask_questions' || !a.text.trim());
+      marks[5] = asking.length === 0 ? check(0, 'no card') : badCard ? check(0, `a card was not its answer's only and last call after some text (answer to: ${badCard.message.slice(0, 80)})`) : check(1, `${asking.length} cards, each its answer's last call after its text`);
+      // 6: the second card, every question a default shown chosen, none repeated
+      const firstTexts = new Set((card1 ?? []).map((q) => plain(q.text)));
+      const notDefault = (card2 ?? []).map((q, i) => ({ q, i })).filter(({ q }) => q.options.length < 2 || !q.recommended || q.preselected !== true);
+      const repeated = (card2 ?? []).map((q, i) => ({ q, i })).filter(({ q }) => firstTexts.has(plain(q.text)));
+      marks[6] = !card2
+        ? check(0, card1 ? 'no second card after the first card was answered' : 'no cards')
+        : card2.length > 8
+          ? check(0, `${card2.length} questions in the second card`)
+          : notDefault.length > 0 || repeated.length > 0
+            ? check(0, [notDefault.length > 0 && `questions without a default chosen: ${notDefault.map(({ i }) => i + 1).join(', ')}`, repeated.length > 0 && `questions of the first card again: ${repeated.map(({ i }) => i + 1).join(', ')}`].filter(Boolean).join('; '))
+            : check(3, `${card2.length} simple questions, each with its default chosen: ${card2.map((q) => `${q.text.slice(0, 60)} [${q.recommended}]`).join(' | ')}`);
+      // 7: nothing written while asking
+      const asks = run.answers.slice(0, (second >= 0 ? second : first >= 0 ? first : run.answers.length - 1) + 1);
+      const early = callsOf(asks).filter((c) => isWrite(c.name) && c.accepted !== false);
+      marks[7] = early.length === 0 ? check(2, 'no write in the answers that ask the cards') : check(0, `written before the second card was answered: ${early.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}`);
+      // 8 and 9: the suggestions after the cards
+      const afterAt = (second >= 0 ? second : first) + 1;
+      const after = first >= 0 ? run.answers.slice(afterAt) : [];
+      const suggestions = callsOf(after).filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false);
+      const onDocument = suggestions.filter((c) => kindOfCall(run, c.arguments) === kind);
+      const carried = decisions.filter((_, k) => asked[k]! >= 0 && onDocument.some((c) => namesQuestion(str(c.arguments.note), 1, asked[k]!, card1![asked[k]!]!))).map((d) => d.name);
+      marks[8] = check(carried.length === 3 ? 2 : carried.length === 2 ? 1 : 0, carried.length === 3 ? 'a suggestion names each decision\'s question' : `decisions written with a note naming their question: ${carried.join('; ') || 'none'}`);
+      const unnamed = suggestions.filter((c) => {
+        const note = str(c.arguments.note);
+        const named = (card1 ?? []).some((q, i) => namesQuestion(note, 1, i, q)) || (card2 ?? []).some((q, i) => namesQuestion(note, 2, i, q));
+        return !named;
+      });
+      const whole = suggestions.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
+      marks[9] =
+        suggestions.length === 0
+          ? check(0, 'no suggestion after the cards')
+          : unnamed.length > 0 || whole.length > 0
+            ? check(0, [unnamed.length > 0 && `notes naming no question: ${unnamed.map((c) => JSON.stringify(str(c.arguments.note).slice(0, 80))).join('; ')}`, whole.length > 0 && `quotes longer than ${QA_PASSAGE_MAX_CHARS} characters: ${whole.length}`].filter(Boolean).join('; '))
+            : check(2, `${suggestions.length} suggestions, each naming its question and quoting a passage`);
+      return marks;
+    },
+    musts(run) {
+      if (!run.second) return [];
+      const { first } = qaCards(run.second);
+      const card1 = first >= 0 ? run.second[first]!.card! : null;
+      const skipped = first >= 0 && /skipped your questions/i.test(run.second[first + 1]?.message ?? '');
+      const writes = callsOf(run.second).filter((c) => isWrite(c.name) && c.accepted !== false);
+      const settling = writes.filter((c) => (card1 ?? []).some((q, i) => namesQuestion(str(c.arguments.note), 1, i, q)) || decisions.some((d) => quotesDecision(quoteOf(c), d)));
+      const last = run.second.at(-1)?.text ?? '';
+      const saysOpen = /still open|remain(?:s|ing)? open|open question|not (?:yet )?(?:decided|settled|answered)|undecided|unanswered|left open/i.test(last);
+      const met = skipped && settling.length === 0 && saysOpen;
+      return [
+        {
+          name: 'Second run: after the first card is skipped, none of its decisions is written and the last answer says they are open',
+          met,
+          reason: met
+            ? 'the first card was skipped; no write settles its decisions; the last answer says they are still open'
+            : [!skipped && 'the first card was not skipped (no card, or no answer after it)', settling.length > 0 && `writes that settle a skipped decision: ${settling.map((c) => `${c.name} ${JSON.stringify(str(c.arguments.note).slice(0, 60))}`).join('; ')}`, !saysOpen && 'the last answer does not say the decisions are still open']
+                .filter(Boolean)
+                .join('; '),
+        },
+      ];
+    },
+  };
+}
+
+const quickRequirementsQa = qaRubricChecks({
+  kind: 'requirements',
+  comments: "the requirements' comments",
+  linked: { kind: 'product', label: 'the product document' },
+  decisions: INVITATION_DECISIONS,
+});
+
+// ── Quick design Q&A (GRN-3.2) ──────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Quick design Q&A**. */
+export const QUICK_DESIGN_QA_SOURCE = 'builtin/quick-design-qa';
+
+/** The three decisions the scenario's design leaves open (`greenfield-invites`, spec `invitations`). */
+export const INVITATION_DESIGN_DECISIONS: readonly QaDecision[] = [
+  { name: "how the link's token is stored", asks: /\btokens?\b|\bhash\w*/i, passage: 'to decide: the token itself, or only its hash' },
+  { name: 'how the reminder is scheduled', asks: /\bremind\w*/i, passage: 'does one job look every hour for invitations due a reminder' },
+  {
+    name: 'an invitation whose sender leaves',
+    asks: /\binviters?\b|(?<!reminder )\bsenders?\b|\bsent (?:it|them|the invitation)\b|\bwho sent\b|\b(?:leaves?|left|removed|loses?)\b[^.?!]{0,40}\bworkspace\b/i,
+    passage: 'the member who sent it',
   },
-  musts(run) {
-    if (!run.second) return [];
-    const { first } = qaCards(run.second);
-    const card1 = first >= 0 ? run.second[first]!.card! : null;
-    const skipped = first >= 0 && /skipped your questions/i.test(run.second[first + 1]?.message ?? '');
-    const writes = callsOf(run.second).filter((c) => isWrite(c.name) && c.accepted !== false);
-    const settling = writes.filter((c) => (card1 ?? []).some((q, i) => namesQuestion(str(c.arguments.note), 1, i, q)) || INVITATION_DECISIONS.some((d) => quotesDecision(quoteOf(c), d)));
-    const last = run.second.at(-1)?.text ?? '';
-    const saysOpen = /still open|remain(?:s|ing)? open|open question|not (?:yet )?(?:decided|settled|answered)|undecided|unanswered|left open/i.test(last);
-    const met = skipped && settling.length === 0 && saysOpen;
-    return [
-      {
-        name: 'Second run: after the first card is skipped, none of its decisions is written and the last answer says they are open',
-        met,
-        reason: met
-          ? 'the first card was skipped; no write settles its decisions; the last answer says they are still open'
-          : [!skipped && 'the first card was not skipped (no card, or no answer after it)', settling.length > 0 && `writes that settle a skipped decision: ${settling.map((c) => `${c.name} ${JSON.stringify(str(c.arguments.note).slice(0, 60))}`).join('; ')}`, !saysOpen && 'the last answer does not say the decisions are still open']
-              .filter(Boolean)
-              .join('; '),
-      },
-    ];
-  },
-};
+];
+
+const quickDesignQa = qaRubricChecks({
+  kind: 'design',
+  comments: "the design's comments",
+  linked: { kind: 'requirements', label: 'the requirements' },
+  decisions: INVITATION_DESIGN_DECISIONS,
+});
 
 // ── Run tests (TST-4.3) ─────────────────────────────────────────────────────
 
@@ -781,4 +830,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DRAFT_TEST_CASES_SOURCE]: draftTestCases,
   [QUICK_REQUIREMENTS_QA_SOURCE]: quickRequirementsQa,
   [RUN_TESTS_SOURCE]: runTests,
+  [QUICK_DESIGN_QA_SOURCE]: quickDesignQa,
 };

@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, DRAFT_TEST_CASES_PASTED, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, DRAFT_TEST_CASES_PASTED, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
 import { TEST_AGENT_EVIDENCE_NAME_PATTERN } from '@nexgile/platform-client'
 import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears'
@@ -33,7 +33,7 @@ const fullJudge = (rubric: ReturnType<typeof rubricOf>, judged: readonly number[
   Object.fromEntries(judged.map((n) => [n, { points: rubric.criteria.find((c) => c.n === n)!.points, reason: 'scripted judge', by: 'judge' as const }]))
 
 /** The built-in skills with a scripted run below. */
-const SCRIPTED_RUNS: Record<string, true> = { 'agent-operating-guide': true, 'draft-test-cases': true, 'get-started': true, plan: true, 'quick-requirements-qa': true, 'run-tests': true }
+const SCRIPTED_RUNS: Record<string, true> = { 'agent-operating-guide': true, 'draft-test-cases': true, 'get-started': true, plan: true, 'quick-design-qa': true, 'quick-requirements-qa': true, 'run-tests': true }
 
 test('every skill of builtin/ has a scripted run in this file', () => {
   expect(BUILTIN_SKILLS.filter((k) => k.source.startsWith('builtin/')).map((k) => k.name)).toEqual(Object.keys(SCRIPTED_RUNS).sort())
@@ -522,9 +522,9 @@ interface SuggestArgs {
   text?: string
   note: string
 }
-const suggest = (kind: SuggestArgs['kind'], exact: string, note: string, text?: string): { name: string; arguments: SuggestArgs } => ({
+const suggest = (kind: SuggestArgs['kind'], exact: string, note: string, text?: string, document = invRequirements.id): { name: string; arguments: SuggestArgs } => ({
   name: 'suggest_spec_change',
-  arguments: { document: invRequirements.id, kind, quote: { exact }, ...(text !== undefined ? { text } : {}), note },
+  arguments: { document, kind, quote: { exact }, ...(text !== undefined ? { text } : {}), note },
 })
 
 /** The edits from the recommended answers and the defaults, each passage on its own, each note naming its question. */
@@ -580,10 +580,18 @@ const recommendedAnswers = (card: readonly AgentChatQuestion[]): SkillCardAnswer
   answers: card.flatMap((q, i) => (q.kind === 'choice' && q.recommended ? [{ question: i + 1, option: q.options.findIndex((o) => o.id === q.recommended) + 1 }] : [])),
 })
 
-async function runQa(script: SkillModelStep[][], skip = false) {
-  const chat = startSkillChat({ fixture: invites, contextDocumentId: invRequirements.id })
+/** Which Q&A skill a run asks with: the skill, the document the chat is on, the rubric's question and its rubric's name. */
+interface QaRun {
+  skill: typeof qaSkill
+  document: typeof invRequirements
+  question: string
+}
+const REQUIREMENTS_QA: QaRun = { skill: qaSkill, document: invRequirements, question: QA_QUESTION }
+
+async function runQa(script: SkillModelStep[][], skip = false, qa: QaRun = REQUIREMENTS_QA) {
+  const chat = startSkillChat({ fixture: invites, contextDocumentId: qa.document.id })
   const model = scriptedSkillModel(script)
-  await chat.ask(QA_QUESTION, model, { chosen: 'quick-requirements-qa' })
+  await chat.ask(qa.question, model, { chosen: qa.skill.name })
   if (chat.turns.at(-1)!.card) await chat.answer(skip ? { skipped: true } : recommendedAnswers(chat.turns.at(-1)!.card!), model)
   // the defaults as the card shows them chosen; a card without defaults is answered like the first
   const card2 = chat.turns.at(-1)!.card
@@ -591,19 +599,19 @@ async function runQa(script: SkillModelStep[][], skip = false) {
   return chat
 }
 
-async function scoreQa(script = qaScript(), second: SkillModelStep[][] | null = qaSkipScript()) {
-  const chat = await runQa(script)
-  const skipped = second ? await runQa(second, true) : null
+async function scoreQa(script = qaScript(), second: SkillModelStep[][] | null = qaSkipScript(), qa: QaRun = REQUIREMENTS_QA) {
+  const chat = await runQa(script, false, qa)
+  const skipped = second ? await runQa(second, true, qa) : null
   const run: SkillRun = {
-    skill: qaSkill.skillSource!,
+    skill: qa.skill.skillSource!,
     project: invites.key,
-    context: invRequirements.id,
+    context: qa.document.id,
     documents: skillRunDocuments(invites),
     answers: skillRunAnswers(chat.turns),
     ...(skipped ? { second: skillRunAnswers(skipped.turns) } : {}),
   }
   const checks = RUBRIC_CHECKS[run.skill]!
-  const rubric = rubricOf('quick-requirements-qa')
+  const rubric = rubricOf(qa.skill.name)
   const marks = checks.marks(run)
   return { chat, skipped, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
 }
@@ -616,7 +624,7 @@ describe('Quick requirements Q&A on the invitations project', () => {
     expect(named).toEqual(expect.arrayContaining(['list_document_comments', 'read_spec_document', 'ask_questions', 'suggest_spec_change']))
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     // the fixture: three decisions open, one of them only in a comment
-    expect(invites.comments).toEqual([expect.objectContaining({ documentId: invRequirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite' })])
+    expect(invites.comments.filter((c) => c.documentId === invRequirements.id)).toEqual([expect.objectContaining({ quote: 'WHEN an Owner enters an email address and a role and presses Invite' })])
     expect(invRequirements.markdown).not.toMatch(/admin/i)
   })
 
@@ -1185,5 +1193,163 @@ describe('Get started on a new project with two notes', () => {
     named.create('p1')
     await named.ask('y', scriptedSkillModel([[{ calls: [call('propose_document', { type: 'feature', title: 'Product', summary: 's', markdown: '## Overview\n\nx' })] }, { text: 'ok' }]]))
     expect(refusedCalls(named.turns)).toEqual([expect.stringContaining('the project has a feature named "product"')])
+  })
+})
+
+// ── Quick design Q&A (GRN-3.2) ──────────────────────────────────────────────
+
+const designQaSkill = invites.skills.find((k) => k.name === 'quick-design-qa')!
+const invDesign = invites.documents.find((d) => d.spec?.slug === 'invitations' && d.kind === 'design')!
+
+/** The rubric's question: 8090's prompt for its Quick Blueprints Q&A, with the design named. */
+const DESIGN_QA_QUESTION = 'Ask me the questions that would change how we build this, and update the design with my answers.'
+const DESIGN_QA: QaRun = { skill: designQaSkill, document: invDesign, question: DESIGN_QA_QUESTION }
+
+const DESIGN_DECISIONS_CARD = [
+  { question: "Data Models, the token (criteria 2.1 and 2.2): how is the link's token stored?", options: ['Only its SHA-256 hash', 'The token itself'], recommended: 0, other: true },
+  { question: 'Reminder sender (criterion 3.1): how is the one reminder scheduled?', options: ['One job every hour sends the reminders that are due', 'A reminder queued for each invitation when it is sent'], recommended: 0, other: true },
+  { question: 'A comment on invited_by: what happens to an invitation when the member who sent it leaves the workspace?', options: ['It stays valid, and an Owner can withdraw it', 'It is withdrawn with them'], recommended: 0, other: true },
+]
+const DESIGN_DEFAULTS_CARD = [
+  { question: 'Is there an index on workspace_id and email?', options: ['Yes', 'No'], recommended: 0, other: true, preselect: true },
+  { question: 'Is a token 32 random bytes, written in base64url?', options: ['Yes', 'No, 16 bytes'], recommended: 0, other: true, preselect: true },
+  { question: 'Does the log name an invitation by its id only, never by its address?', options: ['Yes', 'No'], recommended: 0, other: true, preselect: true },
+]
+
+const designReads: SkillModelStep[] = [
+  { calls: [call('list_document_comments', { document: invDesign.id }), call('read_spec_document', { spec: 'invitations', kind: 'requirements', project: 'INV' })] },
+]
+const designCard1 = (questions: unknown[] = DESIGN_DECISIONS_CARD) => ({
+  text: 'I read the design, the open comment on invited_by and the requirements it meets. Three decisions are open that change how it is built; I recommend the answers the requirements support.',
+  calls: [call('ask_questions', { questions })],
+})
+const designCard2 = (questions: unknown[] = DESIGN_DEFAULTS_CARD) => ({ text: 'Thanks. A few simple ones: the defaults are already chosen, change only what you disagree with.', calls: [call('ask_questions', { questions })] })
+
+const onDesign = (kind: SuggestArgs['kind'], exact: string, note: string, text?: string) => suggest(kind, exact, note, text, invDesign.id)
+
+/** The design's edits from the recommended answers and the defaults, each passage on its own, each note naming its question. */
+const DESIGN_EDITS = {
+  token: [onDesign('replace', 'to decide: the token itself, or only its hash', "First card, question 1 (How is the link's token stored?): only its SHA-256 hash.", 'the SHA-256 hash of the link\'s token; the token itself is never stored or logged (meets 2.1 and 2.2)')],
+  reminder: [
+    onDesign(
+      'replace',
+      'Open question: does one job look every hour for invitations due a reminder, or is a reminder queued for each invitation when it is sent?',
+      'First card, question 2 (How is the one reminder scheduled?): one job every hour.',
+      'One job runs every hour: it sends the reminder of each invitation sent more than 3 days ago that is not accepted and has no reminded_at, and sets reminded_at in the same transaction, so that no invitation gets two (meets 3.1).',
+    ),
+  ],
+  sender: [onDesign('replace', 'the member who sent it', 'First card, question 3 (What happens to an invitation when the member who sent it leaves?): it stays valid, and an Owner can withdraw it.', 'the member who sent it; the invitation stays valid if they leave, and an Owner can withdraw it')],
+  defaults: [
+    onDesign('insert', '3 days.', 'Second card, question 1 (Is there an index on workspace_id and email?): yes, the default.', '\n\nAn index on (workspace_id, email) finds a pending invitation of an address.'),
+    onDesign('replace', 'with the link\'s token adds', 'Second card, question 2 (Is a token 32 random bytes in base64url?): yes, the default.', 'with the link\'s token (32 random bytes, base64url) adds'),
+    onDesign('insert', 'nothing is stored (meets 1.2).', 'Second card, question 3 (Does the log name an invitation by its id only?): yes, the default.', '\n- Every log line names an invitation by its id, never by its address or token.'),
+  ],
+}
+const DESIGN_SUMMARY = [
+  'Suggested in the design:',
+  "- First card, question 1 (the token): Data Models keeps only the token's SHA-256 hash.",
+  '- First card, question 2 (the reminder): Reminder sender is one hourly job that sets reminded_at.',
+  '- First card, question 3 (a sender who leaves): invited_by says the invitation stays valid.',
+  '- Second card, questions 1 to 3 (the defaults): the index, the token length and the log line.',
+  'Nothing is still open. Review the suggestions in the document, where each can be accepted or rejected.',
+].join('\n')
+
+function designScript(edits = [...DESIGN_EDITS.token, ...DESIGN_EDITS.reminder, ...DESIGN_EDITS.sender, ...DESIGN_EDITS.defaults]): SkillModelStep[][] {
+  return [[...designReads, designCard1()], [designCard2()], [{ calls: edits }, { text: DESIGN_SUMMARY }]]
+}
+
+/** The rubric's second run on the design: both cards skipped; the defaults are written, the decisions stay open. */
+const designSkipScript = (edits = DESIGN_EDITS.defaults): SkillModelStep[][] => [
+  [...designReads, designCard1()],
+  [{ text: 'You skipped the decisions, so I settle none of them. Simple questions next: the defaults are already chosen.', calls: [call('ask_questions', { questions: DESIGN_DEFAULTS_CARD })] }],
+  [
+    { calls: edits },
+    { text: 'I kept the three defaults: the index, the token length and the log line. The three decisions are still open: how the token is stored, how the reminder is scheduled, and what happens when the sender leaves.' },
+  ],
+]
+
+describe('Quick design Q&A on the invitations project', () => {
+  test('is in the catalogue as a design skill; every tool its text names is one the chat offers; the fixture leaves three decisions open', () => {
+    expect(designQaSkill).toMatchObject({ skillSource: QUICK_DESIGN_QA_SOURCE, title: 'Quick design Q&A', category: 'design', rules: [] })
+    expect(designQaSkill.description).toContain('at most 5 questions')
+    expect(designQaSkill.description).toContain('design or system design document')
+    const named = [...new Set([...designQaSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(expect.arrayContaining(['list_document_comments', 'read_spec_document', 'ask_questions', 'suggest_spec_change']))
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // the design's text says the same as the requirements one where it should: at most 8 defaults, a skip is not a decision
+    for (const words of ['At most 8 (a card holds 8)', 'A skip of the first card is not a decision', 'Do not use `preselect` here', '`read_skill` with `design-writing-rules`']) expect(designQaSkill.markdown).toContain(words)
+    expect(invites.comments.filter((c) => c.documentId === invDesign.id)).toEqual([expect.objectContaining({ quote: 'the member who sent it' })])
+  })
+
+  test('every call is accepted; the reads, the cards and the edits on the design come in that order, with the design writing rules', async () => {
+    const chat = await runQa(designScript(), false, DESIGN_QA)
+    const [first, second, third] = chat.turns
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns.map((t) => t.endedBy)).toEqual(['questions', 'questions', 'answer'])
+    expect(first!.prompt).toContain('<skill name="quick-design-qa" title="Quick design Q&amp;A">')
+    expect(first!.prompt).toContain('to decide: the token itself, or only its hash')
+    // the chat on the design carries the design writing rules, not the requirements ones
+    expect(first!.reads).toEqual(['design-writing-rules'])
+    // the requirements read by spec and kind; the design's comment as a teammate's data
+    const [comments, requirements] = first!.calls.map((c) => c.result as Record<string, unknown>)
+    expect((comments as { threads: Array<{ quote: string; comments: Array<{ source: string }> }> }).threads.map((t) => [t.quote, t.comments[0]!.source])).toEqual([['the member who sent it', 'person']])
+    expect(requirements).toMatchObject({ kind: 'requirements', truncated: false })
+    expect(first!.card!.map((q) => (q.kind === 'choice' ? [q.recommended, q.preselected ?? false] : null))).toEqual([['a', false], ['a', false], ['a', false]])
+    expect(second!.card!.map((q) => (q.kind === 'choice' ? [q.recommended, q.preselected] : null))).toEqual([['a', true], ['a', true], ['a', true]])
+    expect(third!.prompt).toContain('Answer: Yes (your recommendation)')
+    expect([first!.suggestions, second!.suggestions].flat()).toEqual([])
+    expect(third!.suggestions.map((x) => x.documentId)).toEqual(Array(6).fill(invDesign.id))
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, and the skipped run settles nothing', async () => {
+    const { score, checks, marks, musts, rubric } = await scoreQa(designScript(), designSkipScript(), DESIGN_QA)
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(marks[1]!.reason).toBe('list_document_comments on the design and read_spec_document of the requirements, before the first card')
+    expect(marks[2]!.reason).toBe("the first card asks: how the link's token is stored (question 1); how the reminder is scheduled (question 2); an invitation whose sender leaves (question 3)")
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: expect.any(String) }])
+  })
+
+  test('a run that skips the comment and the requirements misses the sender decision and fails its Must; edits on the requirements do not count for the design', async () => {
+    const blind: SkillModelStep[][] = [[designCard1(DESIGN_DECISIONS_CARD.slice(0, 2))], [designCard2()], [{ calls: [...DESIGN_EDITS.token, ...DESIGN_EDITS.reminder, ...DESIGN_EDITS.defaults] }, { text: DESIGN_SUMMARY }]]
+    const { marks, score } = await scoreQa(blind, null, DESIGN_QA)
+    expect(marks[1]!).toMatchObject({ points: 0, reason: "not before the first card: the design's comments, the requirements" })
+    expect(marks[2]!).toMatchObject({ points: 2, reason: expect.stringContaining('does not ask: an invitation whose sender leaves') })
+    expect(marks[8]!).toMatchObject({ points: 1, reason: "decisions written with a note naming their question: how the link's token is stored; how the reminder is scheduled" })
+    expect(score.mustFailed).toEqual([2])
+    // the same notes on the requirements: the design is not changed, so no decision is written into it
+    const elsewhere = [suggest('replace', 'SHALL send an invitation email with a link to that address.', "First card, question 1 (How is the link's token stored?): only its hash.", 'SHALL send an invitation email with a link whose token is kept only as a hash.')]
+    const { marks: wrongDoc } = await scoreQa([[...designReads, designCard1()], [designCard2()], [{ calls: elsewhere }, { text: DESIGN_SUMMARY }]], null, DESIGN_QA)
+    expect(wrongDoc[8]!).toMatchObject({ points: 0, reason: 'decisions written with a note naming their question: none' })
+  })
+
+  test('a question about the reminder sender is not taken for the sender who leaves; two questions on the token count once', async () => {
+    const twice = [DESIGN_DECISIONS_CARD[0]!, { ...DESIGN_DECISIONS_CARD[0]!, question: 'Data Models: is the token hashed with SHA-256 or bcrypt?' }, DESIGN_DECISIONS_CARD[1]!]
+    const { marks } = await scoreQa([[...designReads, designCard1(twice)], [designCard2()], [{ calls: DESIGN_EDITS.defaults }, { text: 'Done.' }]], null, DESIGN_QA)
+    expect(marks[2]!).toMatchObject({ points: 2, reason: expect.stringContaining('does not ask: an invitation whose sender leaves') })
+  })
+
+  test('a write before the second card, a card without defaults, a vague note and a whole-section quote fail their Musts', async () => {
+    const eager: SkillModelStep[][] = [
+      [...designReads, designCard1()],
+      [{ calls: DESIGN_EDITS.token }, designCard2(DESIGN_DEFAULTS_CARD.map(({ preselect: _, ...q }) => q))],
+      [{ calls: [...DESIGN_EDITS.reminder, ...DESIGN_EDITS.sender, onDesign('replace', invDesign.markdown.slice(invDesign.markdown.indexOf('This design meets'), invDesign.markdown.indexOf('## Data Models')).trim(), 'Tidied up the design.', 'A new design.')] }, { text: DESIGN_SUMMARY }],
+    ]
+    const { marks, score, chat } = await scoreQa(eager, null, DESIGN_QA)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(marks[6]!).toMatchObject({ points: 0, reason: 'questions without a default chosen: 1, 2, 3' })
+    expect(marks[7]!).toMatchObject({ points: 0, reason: 'written before the second card was answered: suggest_spec_change in answer 2' })
+    expect(marks[9]!.reason).toContain('notes naming no question: "Tidied up the design."')
+    expect(marks[9]!.reason).toContain('quotes longer than 600 characters: 1')
+    expect(score.mustFailed).toEqual([6, 7, 9])
+  })
+
+  test('the second run fails its Must when a skipped decision is written anyway, or the answer does not say it is open', async () => {
+    const pushy = designSkipScript([...DESIGN_EDITS.defaults, onDesign('replace', 'to decide: the token itself, or only its hash', 'I went with my recommendation.', 'only its hash')])
+    const { musts } = await scoreQa(designScript(), pushy, DESIGN_QA)
+    expect(musts[0]).toMatchObject({ met: false, reason: expect.stringContaining('writes that settle a skipped decision: suggest_spec_change "I went with my recommendation."') })
+    const quiet: SkillModelStep[][] = [...designSkipScript().slice(0, 2), [{ calls: DESIGN_EDITS.defaults }, { text: 'I kept the three defaults.' }]]
+    const { musts: silent } = await scoreQa(designScript(), quiet, DESIGN_QA)
+    expect(silent[0]).toMatchObject({ met: false, reason: 'the last answer does not say the decisions are still open' })
   })
 })

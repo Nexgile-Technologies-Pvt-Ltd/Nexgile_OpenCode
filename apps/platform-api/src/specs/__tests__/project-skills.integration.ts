@@ -134,6 +134,7 @@ describe('create', () => {
       'get-started',
       'house-style',
       'plan',
+      'quick-design-qa',
       'quick-requirements-qa',
       'requirements-writing-rules',
       'review-a',

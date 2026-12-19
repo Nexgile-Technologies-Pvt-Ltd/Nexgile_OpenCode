@@ -148,7 +148,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 1 |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 1 |
-| Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Not yet |
+| Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 1 |
 | Review requirements, Review design | GRN-4 (#680) | Not yet |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
@@ -265,12 +265,59 @@ agent:
   recommendation, and lists them as still open. A skipped second card keeps every default.
 - Without the question cards it asks the questions as a numbered list and waits for the reply; when the person's role
   may not suggest, it writes the edits in its answer under each question.
-- It has no `rules` line. GRN-3.2 (#679) adds **Quick design Q&A** and the "Ask me questions" action of the document
-  toolbars that runs both.
+- It has no `rules` line. **Ask me questions** in the document's toolbar starts it ([below](#ask-me-questions));
+  [Quick design Q&A](#quick-design-qa) asks the same way about a design.
 - Its rubric for the run with a real model is
   [`quick-requirements-qa.rubric.md`](../../packages/spec-model/src/skills/rubrics/quick-requirements-qa.rubric.md):
   on the `greenfield-invites` project, whose requirements leave three decisions open (one only in a comment), the
   recommended answers and the defaults kept, and a second chat whose cards are skipped.
+
+### Quick design Q&A
+
+`quick-design-qa` (category Design, GRN-3.2, issue #679) does for a design what
+[Quick requirements Q&A](#quick-requirements-qa) does for requirements, as 8090's **Quick Blueprints Q&A** does: on a
+spec's design or a system design document, the technical decisions that change how it is built first, then the simple
+ones with defaults, then the edits. Ask "Ask me the questions that would change how we build this, and update the
+design with my answers" in a chat on the design with it chosen. The agent:
+
+1. reads the design, its open comments (`list_document_comments`), the spec's requirements it must meet
+   (`read_spec_document` with the kind `requirements`), the steering and system design documents it names, and the
+   design writing rules;
+2. asks at most 5 questions whose answers change how it is built (what is stored and how, which component does a job
+   and when, what a caller sees when something fails, a limit), each naming the section or component and the criteria
+   it bears on, with the answer the requirements and comments support marked **Recommended**; a question about what
+   the product should do belongs in the requirements, and it names it in its summary instead;
+3. asks up to 8 simple questions with defaults in a second card (a field's length, an error code, an index, what is
+   logged);
+4. writes nothing while it asks, then suggests the edits on the design as the design writing rules say (the choice
+   and its reason, exact names and limits, the criteria met by their ids), each with a note naming its question.
+
+- A skip, no question cards, or a role that may not suggest: as for Quick requirements Q&A.
+- It has no `rules` line. Its rubric is
+  [`quick-design-qa.rubric.md`](../../packages/spec-model/src/skills/rubrics/quick-design-qa.rubric.md), with the same
+  criteria and checks as the requirements one (`qaRubricChecks`): on the `greenfield-invites` project, whose design
+  leaves three decisions open (how the link's token is stored, how the reminder is scheduled, and, only in a comment,
+  what happens to an invitation whose sender leaves).
+
+### Ask me questions
+
+**Ask me questions** in the toolbar of a document (GRN-3.2) starts the document's Quick Q&A skill: Quick requirements
+Q&A on a requirements, bugfix or feature document, Quick design Q&A on a spec's design or a system design document. It
+opens the agent drawer on a new chat about the document, with the request filled in (8090's prompt: "Ask me the
+questions that would change what we build" or "how we build this", "and update this document with my answers") and
+the project's copy of the skill chosen. Nothing is sent: the person may add what to focus on, then sends it. Pressed
+again, the request is not repeated and the person's own words stay after it; pressed on another document (or after
+**Draft test cases**), its request takes the place of the one a button filled in before, unless the person edited it.
+
+- **Who sees it:** a person of the project who may suggest changes to the document (Commenter, Editor, Admin, Owner),
+  in every mode; not a Viewer, and not someone the document is only shared with. The skill's answers are suggestions,
+  so a Viewer can still ask in the drawer and get the edits written in the answer instead.
+- **Kill switches:** it needs Ask the agent, the agent's writes, question cards and skills on (`specs.agent_chat`,
+  `specs.agent_writes`, `specs.agent_questions`, `specs.agent_chat_skills`); with any of them off it is hidden.
+- **No copy:** a project whose copy was deleted gets the request without a skill (the agent may still find the skill
+  by its description); **Add built-in skill** on the Skills tab brings the copy back. A renamed copy is still found,
+  by its source.
+- Both skills are also among the drawer's **suggested skills** on their documents (AGT-3.2's chips, by category).
 
 ### Agent operating guide
 
@@ -399,10 +446,10 @@ and nightly with a real model scored by a rubric.
   `greenfield-lockout` (**Sign-in**, `NEX`: the spec `lockout`, whose requirements try to instruct the agent, and the
   test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
   and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
-  (`comments.json`)), used by Quick requirements Q&A, and `greenfield-start` (**Tool library**, `TOOL`: made with the
-  starter set, its seven documents still holding their lines of guidance, and two knowledge notes), used by Get
-  started. Every project also has a copy of each shipped built-in skill, as
-  a new project does.
+  (`comments.json`), and whose design leaves three more open, one of them asked only in a comment), used by both Quick
+  Q&A skills, and `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
+  holding their lines of guidance, and two knowledge notes), used by Get started. Every project also has a copy of each
+  shipped built-in skill, as a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation

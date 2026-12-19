@@ -15,10 +15,10 @@
  */
 import type { Page } from '@playwright/test'
 import type { AgentChatQuestion } from '@nexgile/platform-client'
-import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
+import { finishWithCard } from './support/chat-turns.ts'
 import { editorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -35,29 +35,6 @@ const CARD: AgentChatQuestion[] = [
   { id: 'q2', kind: 'choice', text: 'Which subject line? 招待 🙂', options: [{ id: 'a', label: 'You are invited' }, { id: 'b', label: 'Join the team' }], recommended: 'a', other: false, preselected: true },
   { id: 'q3', kind: 'choice', text: 'Remind after how many days?', options: [{ id: 'a', label: '3' }, { id: 'b', label: '7' }], recommended: 'a', other: false },
 ]
-
-/** Runs SQL with the stack's own database login (`infra/.env.local`, never printed); the ids and texts are this test's own. */
-async function systemSql(statements: string[]): Promise<string> {
-  const code = [
-    'const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })',
-    'const out = []',
-    `for (const q of ${JSON.stringify(statements)}) out.push(await sql.unsafe(q))`,
-    'await sql.close()',
-    'console.log(JSON.stringify(out))',
-  ].join('\n')
-  return platformScript(['-e', code])
-}
-
-const literal = (s: string) => `'${s.replace(/'/g, "''")}'`
-
-/** The chat's streaming answer ends `done` with `text` and the card, as a turn that asked ends: the row, then the notification. */
-async function finishWithCard(chatId: string, text: string, questions: readonly AgentChatQuestion[]): Promise<void> {
-  await systemSql([
-    `with m as (update spec_agent_chat_messages set status = 'done', text = ${literal(text)}, questions = ${literal(JSON.stringify(questions))}::jsonb, seq = seq + 1, finished_at = now()
-       where chat_id = ${literal(chatId)} and role = 'agent' and status = 'streaming' returning id, chat_id, seq)
-     select pg_notify('agent_chat', chat_id::text || ':' || id::text || ':' || seq::text) from m`,
-  ])
-}
 
 /** The organisation's shared AI connection, which a question needs (the answers here never reach a model). */
 async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {

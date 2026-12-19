@@ -87,6 +87,19 @@ describe('the shipped rubrics', () => {
     expect(rubric.scenario).toContain('greenfield-start');
     expect(rubric.notes).toContain('Second run');
   });
+
+  it("Quick design Q&A's rubric as written (GRN-3.2): the same criteria and Musts as the requirements one, on the design of the same fixture", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'quick-design-qa.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/quick-design-qa', version: 1, points: 20, pass: 15, title: 'Rubric: Quick design Q&A (GRN-3.2, #679)' });
+    const requirements = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'quick-requirements-qa.rubric.md'), 'utf8'));
+    expect(rubric.criteria.map((c) => [c.n, c.points, c.must])).toEqual(requirements.criteria.map((c) => [c.n, c.points, c.must]));
+    expect(RUBRIC_CHECKS['builtin/quick-design-qa']!.judged).toEqual([4, 10]);
+    expect(RUBRIC_CHECKS['builtin/quick-design-qa']!.checked).toEqual(RUBRIC_CHECKS['builtin/quick-requirements-qa']!.checked);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([4, 10]);
+    expect(rubric.scenario).toContain('greenfield-invites');
+    expect(rubric.scenario.replace(/\s+/g, ' ')).toContain('to decide: the token itself, or only its hash');
+    expect(rubric.notes).toContain('Second run');
+  });
 });
 
 const GOOD = [

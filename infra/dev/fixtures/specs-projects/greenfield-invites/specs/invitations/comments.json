@@ -4,5 +4,11 @@
     "quote": "WHEN an Owner enters an email address and a role and presses Invite",
     "author": "Mia Member",
     "body": "Only Owners can invite? Our Admins add most people today. Should Admins be able to invite too, or even every member?"
+  },
+  {
+    "document": "design",
+    "quote": "the member who sent it",
+    "author": "Adam Admin",
+    "body": "What happens to an invitation when the member who sent it leaves the workspace or is removed? We remove people every month."
   }
 ]

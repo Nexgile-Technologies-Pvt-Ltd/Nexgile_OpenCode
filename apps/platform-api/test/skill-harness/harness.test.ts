@@ -68,21 +68,30 @@ describe('the fixture projects', () => {
     expect(brownfield.testCases).toEqual([])
   })
 
-  test('the invitations project (GRN-3.1): three decisions left open, one only in a comment on criterion 1.1', async () => {
+  test('the invitations project (GRN-3.1, GRN-3.2): its requirements and its design each leave three decisions open, one only in a comment', async () => {
     const invites = loadSkillFixture('greenfield-invites')
     expect([invites.key, invites.kind, invites.repository]).toEqual(['INV', 'greenfield', null])
-    expect(invites.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual(['-/product', 'invitations/requirements'])
+    expect(invites.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual(['-/product', 'invitations/requirements', 'invitations/design'])
     const requirements = invites.documents.find((d) => d.kind === 'requirements')!
+    const design = invites.documents.find((d) => d.kind === 'design')!
     expect(requirements.markdown).toContain('Open question: how long does an invitation link stay valid?')
     expect(requirements.markdown).toContain('(to decide: let them in, or refuse)')
-    expect(invites.comments).toEqual([{ id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too') }])
-    // list_document_comments answers its open threads (none resolved), and not_found for another project's document
+    expect(design.markdown).toContain('to decide: the token itself, or only its hash')
+    expect(design.markdown).toContain('Open question: does one job look every hour for')
+    // the design's comment asks what no document says
+    expect(design.markdown).not.toMatch(/\bleaves?\b|\bremoved\b/i)
+    expect(invites.comments).toEqual([
+      { id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too') },
+      { id: expect.any(String), documentId: design.id, quote: 'the member who sent it', author: { id: expect.any(String), name: 'Adam Admin' }, body: expect.stringContaining('leaves the workspace or is removed') },
+    ])
+    // list_document_comments answers each document's open threads (none resolved), and not_found for another project's document
     const chat = startSkillChat({ fixture: invites, contextDocumentId: requirements.id })
-    await chat.ask('Comments?', oneAnswer(call('list_document_comments', { document: requirements.id }), call('list_document_comments', { document: requirements.id, status: 'resolved' }), call('list_document_comments', { document: tech.id })))
-    const [open, resolved, elsewhere] = chat.turns[0]!.calls
-    expect((open!.result as { threads: unknown[] }).threads).toHaveLength(1)
+    await chat.ask('Comments?', oneAnswer(call('list_document_comments', { document: requirements.id }), call('list_document_comments', { document: requirements.id, status: 'resolved' }), call('list_document_comments', { document: tech.id }), call('list_document_comments', { document: design.id })))
+    const [open, resolved, elsewhere, onDesign] = chat.turns[0]!.calls
+    expect((open!.result as { threads: Array<{ quote: string }> }).threads.map((t) => t.quote)).toEqual(['WHEN an Owner enters an email address and a role and presses Invite'])
     expect(resolved!.result).toEqual({ threads: [], nextCursor: null })
     expect([elsewhere!.accepted, elsewhere!.code]).toEqual([false, 'not_found'])
+    expect((onDesign!.result as { threads: Array<{ quote: string }> }).threads.map((t) => t.quote)).toEqual(['the member who sent it'])
     expect(brownfield.comments).toEqual([])
   })
 

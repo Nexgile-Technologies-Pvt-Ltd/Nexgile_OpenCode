@@ -405,7 +405,8 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
 - **Defaults** (GRN-3.1). For a simple question with a usual answer, the agent may show its recommendation already
   chosen, marked **Default**, and the card says "The defaults are chosen already". Change only the answers you
   disagree with: **Submit answers** sends each default you leave as it is, as if you had chosen it. Quick requirements
-  Q&A asks its second card this way ([skills.md](skills.md#quick-requirements-qa)).
+  Q&A and Quick design Q&A ask their second card this way ([skills.md](skills.md#quick-requirements-qa)); **Ask me
+  questions** in a requirements or design document's toolbar starts them ([skills.md](skills.md#ask-me-questions)).
 - **Submit answers** sends what you answered, with the note. Answer the questions you can: one answered question, or a
   note alone, is enough, and the agent reads the rest as not answered. **Skip all** sends no answers (with the note,
   if you wrote one), and the agent goes on with the assumptions it needs and says which ones it made.

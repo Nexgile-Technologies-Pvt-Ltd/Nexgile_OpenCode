@@ -38,6 +38,7 @@ import { agentOperatingGuideScenario } from './skills-real/agent-operating-guide
 import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
 import { getStartedScenario } from './skills-real/get-started.ts'
 import { planScenario } from './skills-real/plan.ts'
+import { quickDesignQaScenario } from './skills-real/quick-design-qa.ts'
 import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { applyNote, contextDocument, createProposed, isJudge, judgeCriteria, reportScore, runDocuments, runSkillChat, type SkillScenario } from './support/skill-runs.ts'
@@ -46,7 +47,7 @@ import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, draftTestCasesScenario, getStartedScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, draftTestCasesScenario, getStartedScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 

@@ -62,15 +62,23 @@ export function requestTitle(title: string): string {
   return line.length <= 120 ? line : `${line.slice(0, 119).trimEnd()}…`
 }
 
-/** The box's text: the request, then what the person had typed (once: a second press does not repeat it). */
-export function draftWith(request: string, typed: string): string {
+/**
+ * The box's text: the request, then what the person had typed (once: a second press does not repeat it). `replaced` is
+ * the request another button filled in before (GRN-3.2: Ask me questions on the requirements, then on the design): left
+ * as it was, it gives way to this one instead of staying in front of the person's words.
+ */
+export function draftWith(request: string, typed: string, replaced?: string | null): string {
   if (typed === request || typed.startsWith(`${request}\n`)) return typed
+  if (replaced && replaced !== request && (typed === replaced || typed.startsWith(`${replaced}\n`))) typed = typed.slice(replaced.length).replace(/^\n+/, '')
   return typed.trim() ? `${request}\n\n${typed}` : request
 }
 
-/** The project's copy of the skill among its skills, or null. */
-export function draftSkillOf(skills: readonly ChatSkill[]): ChatSkill | null {
-  return skills.find((s) => s.source === DRAFT_TEST_CASES_SOURCE) ?? null
+/** What the buttons last put into each project's box: the request, and the skill they chose (null: none). */
+const lastFilled = new Map<string, { request: string; skillId: string | null }>()
+
+/** The project's copy of a built-in skill (Draft test cases unless another source is named) among its skills, or null. */
+export function draftSkillOf(skills: readonly ChatSkill[], source: string = DRAFT_TEST_CASES_SOURCE): ChatSkill | null {
+  return skills.find((s) => s.source === source) ?? null
 }
 
 /** A spec's requirements (or bugfix) document as a chip of the box: "<spec>: <document>". */
@@ -93,6 +101,8 @@ export interface DraftInput {
   projectId: string
   /** The request, filled in (`specs.tests.draft.request`). */
   request: string
+  /** The built-in skill whose project copy is chosen (its catalogue source): Draft test cases when absent; GRN-3.2's Ask me questions names a Q&A skill. */
+  source?: string
   /** The requirements document as a chip (the Test cases list); none on the document itself. */
   reference?: DraftReference | null
   from?: Element | null
@@ -133,8 +143,11 @@ export function watchDrawerClose(): DrawerCloseWatch {
   return { closed: () => closed, stop }
 }
 
-/** Opens the drawer on a new chat with the request, the skill and the reference; sends nothing. */
-export async function draftTestCasesWithAgent(input: DraftInput): Promise<DraftOutcome> {
+/**
+ * Opens the drawer on a new chat with the request, the skill and the reference; sends nothing. TST-2.2's two buttons,
+ * and GRN-3.2's **Ask me questions** with its Q&A skill's `source`.
+ */
+export async function openChatWithSkill(input: DraftInput): Promise<DraftOutcome> {
   const watch = input.watch ?? watchDrawerClose()
   try {
     return await draftWithWatch(input, watch)
@@ -142,6 +155,9 @@ export async function draftTestCasesWithAgent(input: DraftInput): Promise<DraftO
     if (!input.watch) watch.stop()
   }
 }
+
+/** TST-2.2: Draft test cases and Draft from requirements (`openChatWithSkill` with the Draft test cases skill). */
+export const draftTestCasesWithAgent = (input: DraftInput): Promise<DraftOutcome> => openChatWithSkill(input)
 
 async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promise<DraftOutcome> {
   if (watch.closed()) return 'closed'
@@ -151,14 +167,19 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   // the list may be a minute old: the server checks the choice again when the question is sent (skill_not_found)
   const loaded = skills.load()
   await store.open(null)
-  store.setDraft(draftWith(input.request, store.snapshot().draft))
+  const key = `${input.orgId}/${input.projectId}`
+  const before = lastFilled.get(key)
+  store.setDraft(draftWith(input.request, store.snapshot().draft, before?.request))
   const ref = input.reference
   const referencesOn = input.referencesOn ?? addToChatShown
   if (ref && referencesOn(input.orgId) && !store.snapshot().references.some((r) => r.key === ref.key)) store.addReferences([ref])
   // closed while the chats were read: the request waits in the box, and the drawer stays closed
   if (!watch.closed()) openAgentDrawer(input.from !== undefined ? { from: input.from } : {})
   await loaded
-  const skill = draftSkillOf(skills.snapshot().skills)
+  const skill = draftSkillOf(skills.snapshot().skills, input.source)
   if (skill) store.chooseSkill(skill)
+  // no copy: a skill another button chose must not run this request (one the person chose stays)
+  else if (before?.skillId && store.snapshot().skill?.id === before.skillId) store.chooseSkill(null)
+  lastFilled.set(key, { request: input.request, skillId: skill?.id ?? null })
   return skill ? 'skill' : 'noSkill'
 }

@@ -17,7 +17,10 @@ They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.js
   product document (Admins run membership; access is personal; links expire within a week) and the spec
   `invitations`, whose requirements leave three decisions open: how long an invitation link stays valid (an open
   question in the introduction), what happens when the teammate signs in with another address (criterion 2.3 says
-  "to decide"), and who may invite (asked only in a teammate's comment on criterion 1.1).
+  "to decide"), and who may invite (asked only in a teammate's comment on criterion 1.1). Its design, for **Quick design
+  Q&A** (GRN-3.2), leaves three more open: how the link's token is stored (the `token` field says "to decide"), how
+  the one reminder is scheduled (an open question), and what happens to an invitation whose sender leaves (asked only
+  in a teammate's comment on the `invited_by` field).
 - `greenfield-start/`: **Tool library** (`TOOL`, no repository), for **Get started** (GRN-1.2): made with the starter
   set, so its three steering and four product documents still hold only their lines of guidance, and two knowledge
   notes (interviews with neighbours, and a pilot plan). No spec yet.
