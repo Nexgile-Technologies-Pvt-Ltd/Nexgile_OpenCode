@@ -261,7 +261,9 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       let plan: AgentJobRequestPlan
       try {
         const specsTools = await specsToolsOf(env, tx, job)
-        plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0, specsTools, sources: await sourcesOf(env, tx, job, specsTools) })
+        // GRN-6.2: a draft or refine is asked where it had to guess while `specs.agent_job_guesses` is on for the person who asked
+        const guesses = Boolean(kind.takesSources && job.requestedBy && env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy }))
+        plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0, specsTools, sources: await sourcesOf(env, tx, job, specsTools), guesses })
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err
@@ -692,7 +694,7 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
     env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }
   }
-  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0 }
+  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0, guessCount: outcome.guessCount ?? 0 }
   const ended = await endJob(
     env,
     job.orgId,

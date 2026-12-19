@@ -526,6 +526,8 @@ The base tables:
   workflow)`, its `state` a JSON object of at most 16 KB (checked), with who started it and who last saved it and
   when. A composite foreign key takes a run away with its project; `started_by` and `updated_by` are set to null when
   the person is deleted. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
+- `0121_agent_job_guesses.sql` (GRN-6.2) adds `agent_jobs.guess_count` (`integer not null default 0`, 0 to 10): how
+  many comment threads a draft or refine left where it had to guess. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

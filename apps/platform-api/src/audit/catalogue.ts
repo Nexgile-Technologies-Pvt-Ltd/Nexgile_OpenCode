@@ -177,6 +177,7 @@ const AgentJobDetails = z.strictObject({
   has_selection: z.boolean().optional(),
   /** GRN-6.1: how many sources the person picked (absent: none). */
   source_count: z.number().int().min(1).max(20).optional(),
+  guess_count: z.number().int().min(1).max(10).optional(),
   max_cost_usd: z.number().min(0).max(1_000_000),
   cost_usd: z.number().min(0).max(1_000_000).optional(),
   /** The model's input and output tokens (named units: keys holding `token` are redacted as secrets). */

@@ -13,8 +13,9 @@
  * SAG-08 adds **Analyze requirements** in the toolbar of a spec's requirements and bugfix documents, with its own
  * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
  *
- * Draft with agent starts a job at once; Refine with agent and Ask agent open the instruction box in the Agent tab
- * (Ask agent with the selected passage). While the project's agent is known to have no AI connection it can use
+ * Draft with agent, Refine with agent and Ask agent open the box in the Agent tab (Ask agent with the selected
+ * passage), where the person may pick the sources the agent works from (GRN-6.2's "Use these sources") and write an
+ * instruction; its button starts the job. While the project's agent is known to have no AI connection it can use
  * (ACC-2, `readiness.ts`), each of them opens the Agent tab on its setup card instead. Imported once by the spec page and the project document page, in the
  * browser only; a hot reload removes the registrations before the module runs again.
  */
@@ -48,19 +49,19 @@ function unlessBlocked(ctx: SpecDocumentContext, then: () => void): void {
   })
 }
 
+/** GRN-6.2: Draft with agent opens its box first, for the sources to work from (and an instruction, both optional). */
 function draft(ctx: SpecDocumentContext): void {
-  const body = targetBody(ctx)
-  if (!body) return
+  if (!targetBody(ctx)) return
   unlessBlocked(ctx, () => {
+    agentJobStoreFor(platform, ctx).compose({ kind: 'draft', selection: null })
     showSpecSidePanel(AGENT_PANEL_ID)
-    void agentJobStoreFor(platform, ctx).start({ kind: 'draft', ...body })
   })
 }
 
 function refine(ctx: SpecDocumentContext): void {
   if (!targetBody(ctx)) return
   unlessBlocked(ctx, () => {
-    agentJobStoreFor(platform, ctx).compose({ selection: null })
+    agentJobStoreFor(platform, ctx).compose({ kind: 'refine', selection: null })
     showSpecSidePanel(AGENT_PANEL_ID)
   })
 }
@@ -79,7 +80,7 @@ function askWith(ctx: SpecDocumentContext, quote: ReturnType<typeof selectionQuo
     store.showProblem({ key: quote.reason === 'tooLong' ? 'specs.agent.errors.selectionTooLong' : 'specs.agent.errors.selectionEmpty' })
     return
   }
-  store.compose({ selection: quote.selection })
+  store.compose({ kind: 'refine', selection: quote.selection })
 }
 
 /**

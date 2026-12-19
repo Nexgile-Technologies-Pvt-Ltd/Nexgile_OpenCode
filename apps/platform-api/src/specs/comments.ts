@@ -6,7 +6,8 @@
  *   concurrent edits) or at the whole document. The editor sends the range it took from the selection; an agent or MCP
  *   client sends a quote alone, found in the live document (`findQuote`: 409 `anchor_ambiguous` with `details.count`,
  *   409 `anchor_not_found`) and turned into a range there.
- * - Orphans: after each new revision (SPC-02's `onDocumentMaterialized('comments.orphaned')`), the open threads of the
+ * - Orphans: after each stored change (SPC-02's `onDocumentMaterialized('comments.orphaned')`, a change of suggestion
+ *   marks alone included since GRN-6.2), the open threads of the
  *   document are placed with `resolveAnchors`; a thread whose text is gone gets `orphaned_at` (and loses it again when
  *   the text comes back). It stays listed and can still be resolved.
  * - Rights: reading needs `specs.document.read`; a new thread or a reply `specs.document.comment`; editing is the
@@ -786,15 +787,24 @@ export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMateria
   return out
 }
 
-/** Registers `comments.orphaned` (main.ts, where the co-editing service runs). Returns a function that removes it. */
+/**
+ * Registers `comments.orphaned` (main.ts, where the co-editing service runs). Returns a function that removes it. It
+ * also runs after stored updates that left the Markdown as it was (`unchanged`): a thread on a suggestion's inserted
+ * text (GRN-6.2's guesses are on the agent's) loses its text when the suggestion is rejected, and the Markdown, which
+ * holds no pending insertion, does not change then.
+ */
 export function startComments(env: CommentsEnv): () => void {
-  onDocumentMaterialized('comments.orphaned', async (e) => {
-    try {
-      await reconcileOrphans(env, e)
-    } catch (err) {
-      env.logger.warn('Comment orphan check failed', { event: 'specs.comment.orphan_check_failed', document_id: e.documentId, error_name: err instanceof Error ? err.name : typeof err })
-    }
-  })
+  onDocumentMaterialized(
+    'comments.orphaned',
+    async (e) => {
+      try {
+        await reconcileOrphans(env, e)
+      } catch (err) {
+        env.logger.warn('Comment orphan check failed', { event: 'specs.comment.orphan_check_failed', document_id: e.documentId, error_name: err instanceof Error ? err.name : typeof err })
+      }
+    },
+    { unchanged: true },
+  )
   return () => offDocumentMaterialized('comments.orphaned')
 }
 

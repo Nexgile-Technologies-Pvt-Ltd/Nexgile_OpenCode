@@ -346,6 +346,16 @@ describe('buildAgentChatInstructions', () => {
     }
   });
 
+  it('GRN-6.2: with the write tools, a guess made while drafting or changing a document becomes a comment on its passage', () => {
+    const p = buildAgentChatInstructions(input({ writesAvailable: true }));
+    const rule = 'Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it';
+    expect(p).toContain(rule);
+    expect(p.indexOf(rule)).toBeGreaterThan(p.indexOf('## What you may change'));
+    expect(p.indexOf(rule)).toBeLessThan(p.indexOf('## Sources'));
+    // without the write tools there is no comment to leave
+    expect(buildAgentChatInstructions(input())).not.toContain('Where you had to guess');
+  });
+
   it('AGT-2: without the write tools (the kill switch, or the tools unreachable), the agent changes nothing itself', () => {
     for (const p of [
       buildAgentChatInstructions(input()),

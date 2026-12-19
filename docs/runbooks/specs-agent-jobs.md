@@ -104,6 +104,11 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   source that should not reach the agent): `kill specs.agent_job_sources` (per organisation with a rule). New requests
   with sources answer 403 `feature_disabled`; jobs dispatched while it is off run without their sources, as before
   GRN-6; drafts without sources are not affected.
+- **The guesses' comments misbehave** (GRN-6.2: comments by "<name>'s agent" on the wrong passages, too many, or the log
+  line `specs.agent_job.guesses_stopped` often): `kill specs.agent_job_guesses` (per organisation with a rule). The
+  next jobs are not asked for guesses and an answer's guesses are ignored; suggestions are not affected. A job's
+  comments are the `spec_comment_threads` whose first comment (`spec_comments`) has `source = 'agent'` and
+  `source_ref->>'agentRunId'` the job's id; people resolve or delete them as any comment.
 
 ### The day's cost limit
 

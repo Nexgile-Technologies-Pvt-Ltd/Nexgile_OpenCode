@@ -1056,6 +1056,8 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Sources a Draft or Refine names ("Use these sources")', key: 'job', limit: num(AGENT_JOB_LIMITS.sourcesMax), window: '—', over: '400 `validation_failed`', owner: 'GRN-6' },
     { what: 'Passages among the sources of a Draft or Refine, in all', key: 'job', limit: `${num(AGENT_JOB_LIMITS.sourcePassageBytes)} bytes`, window: '—', over: '400 `validation_failed`', owner: 'GRN-6' },
     { what: "Text of a job's sources in the agent's prompt, in all", key: 'job', limit: `${num(JOB_SOURCE_PROMPT_CHARS)} characters`, window: '—', over: 'the longest are cut; with the Specs tools the agent reads the rest', owner: 'GRN-6' },
+    // GRN-6.2: where a Draft or Refine had to guess, a comment on the passage
+    { what: 'Guesses of one Draft or Refine that become comments', key: 'job', limit: num(AGENT_JOB_LIMITS.guessesMax), window: '—', over: 'the rest are left out; one that quotes no passage of the document, or holds a secret, is left out', owner: 'GRN-6' },
     // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
     { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },
     { what: 'An Ask the agent answer', key: 'answer', limit: withVariable(duration(a.chatTimeoutMs / 1000), 'SPECS_AGENT_CHAT_TIMEOUT_MS'), window: '—', over: 'the answer ends `failed` / `timeout`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TIMEOUT_MS'] },

@@ -777,6 +777,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sources a Draft or Refine names ("Use these sources") | job | 20 | — | 400 `validation_failed` | GRN-6 |
 | Passages among the sources of a Draft or Refine, in all | job | 65,536 bytes | — | 400 `validation_failed` | GRN-6 |
 | Text of a job's sources in the agent's prompt, in all | job | 100,000 characters | — | the longest are cut; with the Specs tools the agent reads the rest | GRN-6 |
+| Guesses of one Draft or Refine that become comments | job | 10 | — | the rest are left out; one that quotes no passage of the document, or holds a secret, is left out | GRN-6 |
 | An Ask the agent answer's model cost (reserved in the day's agent cost while it streams) | answer | 0.50 USD (`SPECS_AGENT_CHAT_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit` | SAG-09 |
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |
 | Ask the agent answers a person asks for (deleted chats count) | person and organisation | 60 (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`) | 1 day (UTC) | 429 `rate_limited` with `Retry-After` (the next UTC midnight) | SAG-09 |

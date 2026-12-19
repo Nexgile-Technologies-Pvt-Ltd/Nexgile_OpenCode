@@ -353,6 +353,21 @@ describe('threads on a live document', () => {
     expect((await activityOf(back.body.id)).filter((r) => r.verb === 'specs.comment.orphaned')).toHaveLength(1)
   })
 
+  test("GRN-6.2: a thread on a suggestion's inserted text stays placed while it waits, and is orphaned when the suggestion is rejected", async () => {
+    const doc = await newDoc('Sessions end after a period of inactivity.')
+    const made = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions`, { kind: 'insert', anchor: { quote: { exact: 'a period of inactivity.' } }, text: ' A locked account opens again after 15 minutes.' }, { 'idempotency-key': crypto.randomUUID() })
+    expect(made.status).toBe(201)
+    const agent: CommentActor = { userId: P.editor.userId, source: 'agent', sourceDetails: { agentRunId: crypto.randomUUID(), model: 'deepseek-chat' } }
+    const thread = await createThread(env, agent, A, doc.id, { anchor: { type: 'quote', quote: { exact: 'after 15 minutes' } }, body: kept('Assumed 15 minutes.') })
+    // stored updates of marks alone run the check too: the pending insertion still holds the words
+    await tick(3000)
+    expect((await one(P.ana, doc, thread.id)).orphanedAt).toBeNull()
+    const rejected = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${(made.body as { id: string }).id}/reject`, {})
+    expect(rejected.status).toBe(200)
+    await until(async () => (await one(P.ana, doc, thread.id)).orphanedAt !== null, 'orphaned after the reject', 15_000)
+    expect(await one(P.ana, doc, thread.id)).toMatchObject({ status: 'open', anchor: { quote: { exact: 'after 15 minutes' } } })
+  }, 60_000)
+
   test('a quote alone from a stub MCP actor makes a range thread with the MCP badge; a repeated quote is 409 anchor_ambiguous (AC7)', async () => {
     const doc = await newDoc('Retry the request. Then retry the request again: Retry the request.')
     const mcp: CommentActor = { userId: P.editor.userId, source: 'mcp', sourceRef: 'Test client', sourceDetails: { clientName: 'Test client', clientVersion: '1.0' } }

@@ -5,6 +5,11 @@
  * and the run's suggestions under "Agent run by <name>, <model>" with Accept all from this run and Reject all from
  * this run (SPC-04's bulk decision with the ids of the run's pending suggestions, after a confirmation).
  *
+ * GRN-6.2: Draft with agent opens the same box (its words say Draft), and the box of Draft and Refine has "Use these
+ * sources" (SourcesPicker.tsx) while `specs.agent_job_sources` is on. A finished draft or refine that had to guess
+ * says how many guesses it left as comments next to its suggestions ("Draft: Done, 3 suggestions, 2 guesses"), with
+ * a button that opens the Comments tab.
+ *
  * Nothing here changes the document: the agent's answer becomes SPC-04 suggestions, which reach the editor through
  * SPC-02's sync, and a person accepts or rejects them.
  */
@@ -18,11 +23,16 @@ import type { SpecDocumentContext } from '../editor/registries'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { bulkOutcome, shortText } from '../suggestions/panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from '../suggestions/records'
-import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds, isActive, jobErrorKey, KIND_KEYS, NOT_READY_PROBLEMS, STATUS_KEYS, suggestionsOfRun, targetBody, type AgentProblem } from './model'
+import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds, isActive, jobErrorKey, KIND_KEYS, namedSourceProblem, NOT_READY_PROBLEMS, STATUS_KEYS, suggestionsOfRun, targetBody, type AgentProblem } from './model'
 import { AgentSetupCard } from './AgentSetupCard'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady } from './readiness'
 import { agentJobStoreFor, type AgentJobStore, type Composing } from './store'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
+import { showSpecSidePanel } from '../editor/registries'
+import { COMMENTS_PANEL_ID } from '../comments/attach'
+import { SourcesPicker } from './SourcesPicker'
+import { sourcesBody, toggleSource, type PickableSource } from './sources'
 
 export type RunDecision = 'accept' | 'reject'
 
@@ -60,6 +70,10 @@ export interface AgentJobPanelViewProps {
   setup?: ReactNode
   /** ACC-2: the card went away on this page: "The agent is ready." */
   setupDone?: boolean
+  /** GRN-6.2: "Use these sources" in the box of Draft and Refine (absent while `specs.agent_job_sources` is off). */
+  sources?: ReactNode
+  /** GRN-6.2: opens the Comments tab, where the guesses of the job shown are. */
+  onOpenComments?(): void
   /** The heading takes the focus when the instruction box closes. */
   headingRef?: React.Ref<HTMLHeadingElement>
   instructionRef?: React.Ref<HTMLTextAreaElement>
@@ -91,12 +105,25 @@ function JobFacts({ job, now, locale }: { job: AgentJob; now: number; locale: st
   )
 }
 
-/** "Draft: Running", "Refine: Done, 3 suggestions". */
-function statusLine(job: AgentJob, t: (key: string, values?: Record<string, unknown>) => string): string {
+/** "Draft: Running", "Refine: Done, 3 suggestions", and with GRN-6.2's guesses "Draft: Done, 3 suggestions, 2 guesses". */
+export function statusLine(job: AgentJob, t: (key: string, values?: Record<string, unknown>) => string): string {
   const kind = t(KIND_KEYS[job.kind] ?? 'specs.agent.panel.kindOther')
   const status = t(STATUS_KEYS[job.status])
+  if (job.status === 'succeeded' && job.guessCount > 0)
+    return t('specs.agent.panel.statusDoneGuesses', {
+      kind,
+      status,
+      suggestions: t('specs.agent.panel.suggestionCount', { count: job.suggestionCount }),
+      guesses: t('specs.agent.panel.guessCount', { count: job.guessCount }),
+    })
   if (job.status === 'succeeded') return t('specs.agent.panel.statusDone', { kind, status, count: job.suggestionCount })
   return t('specs.agent.panel.statusLine', { kind, status })
+}
+
+/** The words of the box: Draft's, or Refine's (Ask agent's names the passage). */
+function composerKeys(composing: Composing): { label: string; hint: string; submit: string } {
+  if (composing.kind === 'draft') return { label: 'specs.agent.instruction.labelDraft', hint: 'specs.agent.instruction.hintDraft', submit: 'specs.agent.instruction.submitDraft' }
+  return { label: composing.selection ? 'specs.agent.instruction.labelSelection' : 'specs.agent.instruction.label', hint: 'specs.agent.instruction.hint', submit: 'specs.agent.instruction.submit' }
 }
 
 export function AgentJobPanelView(props: AgentJobPanelViewProps) {
@@ -104,6 +131,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
   const { job, composing } = props
   const errorKey = job ? jobErrorKey(job) : null
   const tooLong = props.instruction.length > AGENT_JOB_LIMITS.instructionChars
+  const words = composing ? composerKeys(composing) : null
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!tooLong && !props.busy) props.onSubmit()
@@ -125,9 +153,9 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
         </div>
       )}
       {composing !== null && !props.setup && (
-        <form className="flex flex-col gap-1.5 rounded-md border border-border p-2" onSubmit={submit} aria-labelledby="spec-agent-instruction-label" data-agent-instruction="">
+        <form className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border p-2" onSubmit={submit} aria-labelledby="spec-agent-instruction-label" data-agent-instruction={composing.kind ?? 'refine'}>
           <label id="spec-agent-instruction-label" htmlFor="spec-agent-instruction" className="text-label-sm font-medium">
-            {t(composing.selection ? 'specs.agent.instruction.labelSelection' : 'specs.agent.instruction.label')}
+            {t(words!.label)}
           </label>
           {composing.selection && (
             <blockquote className="border-l-2 border-border pl-2 text-label-sm text-foreground/80" data-agent-selection="">
@@ -145,16 +173,17 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
             className={`min-h-20 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
           />
           <p id="spec-agent-instruction-hint" className="text-label-sm text-foreground/70">
-            {t('specs.agent.instruction.hint')}
+            {t(words!.hint)}
           </p>
           {tooLong && (
             <p id="spec-agent-instruction-error" className="text-label-sm text-destructive" data-agent-instruction-error="">
               {t('specs.agent.instruction.tooLong', { max: formatNumber(AGENT_JOB_LIMITS.instructionChars, { locale: props.locale }), count: formatNumber(props.instruction.length, { locale: props.locale }) })}
             </p>
           )}
+          {props.sources}
           <div className="flex flex-wrap gap-1.5">
             <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={props.busy || tooLong} data-agent-submit="">
-              {t('specs.agent.instruction.submit')}
+              {t(words!.submit)}
             </PrimaryButton>
             <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onCloseComposer} data-agent-instruction-cancel="">
               {t('specs.agent.instruction.cancel')}
@@ -180,6 +209,16 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
             </p>
           )}
           {job.status === 'succeeded' && job.suggestionCount === 0 && <p className="text-label-sm text-foreground/80" data-agent-no-change="">{t('specs.agent.panel.noChange')}</p>}
+          {job.status === 'succeeded' && job.guessCount > 0 && (
+            <div className="flex flex-col items-start gap-1" data-agent-guesses={job.guessCount}>
+              <p className="text-label-sm text-foreground/80">{t('specs.agent.panel.guesses', { count: job.guessCount })}</p>
+              {props.onOpenComments && (
+                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onOpenComments} data-agent-open-comments="">
+                  {t('specs.agent.panel.openComments')}
+                </SecondaryButton>
+              )}
+            </div>
+          )}
           {job.skippedCount > 0 && (
             <p className="text-label-sm text-foreground/80" data-agent-skipped={job.skippedCount}>
               {t('specs.agent.panel.skipped', { count: job.skippedCount })}
@@ -263,6 +302,9 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   const session = useSession()
   const userId = session.session?.user.id ?? null
   const [instruction, setInstruction] = useState('')
+  const [picked, setPicked] = useState<readonly PickableSource[]>([])
+  // the sources as the last request named them: a refusal names one by its place there
+  const [sent, setSent] = useState<readonly PickableSource[]>([])
   const [confirming, setConfirming] = useState<RunDecision | null>(null)
   const [deciding, setDeciding] = useState(false)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
@@ -297,11 +339,12 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
     void records.refresh()
   }, [records, job?.id, state.finishedVersion])
 
-  // the instruction box takes the focus when it opens; a new box starts empty
+  // the instruction box takes the focus when it opens; a new box starts empty, without sources
   const composing = state.composing
   useEffect(() => {
     if (!composing) return
     setInstruction('')
+    setPicked([])
     box.current?.focus()
   }, [composing])
 
@@ -309,16 +352,25 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   // eslint-disable-next-line react-hooks/exhaustive-deps -- recordsVersion: the list changes with it
   const runPending = useMemo(() => (jobId ? suggestionsOfRun(records.list(), jobId) : []), [records, recordsVersion, jobId])
 
+  // GRN-6.2: the sources picked go with the job while the kill switch is on
+  const sourcesOn = useFlag('specs.agent_job_sources', orgId)
   const onSubmit = useCallback(() => {
     const body = targetBody(ctx)
     if (!body || !composing) return
     const text = instruction.trim()
+    setSent(sourcesOn ? picked : [])
     void store
-      .start({ kind: 'refine', ...body, ...(text ? { instruction: text } : {}), ...(composing.selection ? { selection: composing.selection } : {}) })
+      .start({
+        kind: composing.kind ?? 'refine',
+        ...body,
+        ...(text ? { instruction: text } : {}),
+        ...(composing.selection ? { selection: composing.selection } : {}),
+        ...(sourcesOn ? sourcesBody(picked) : {}),
+      })
       .then((started) => {
         if (started && alive.current) heading.current?.focus()
       })
-  }, [composing, ctx, instruction, store])
+  }, [composing, ctx, instruction, picked, sourcesOn, store])
 
   const onDecideRun = useCallback(
     (decision: RunDecision) => {
@@ -363,7 +415,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       composing={composing}
       instruction={instruction}
       busy={state.busy || deciding}
-      problem={state.problem}
+      problem={namedSourceProblem(state.problem, sent)}
       canCancel={job !== null && canCancel(job, userId, ctx.allowed)}
       canStart={canStart}
       setup={setup}
@@ -382,6 +434,8 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       onCancel={() => void store.cancel()}
       onConfirm={setConfirming}
       onDecideRun={onDecideRun}
+      sources={sourcesOn && composing ? <SourcesPicker client={client} orgId={orgId} projectId={projectId} documentId={documentId} picked={picked} disabled={state.busy} onToggle={(source) => setPicked((now) => toggleSource(now, source))} /> : undefined}
+      onOpenComments={() => showSpecSidePanel(COMMENTS_PANEL_ID)}
       headingRef={heading}
       instructionRef={box}
     />

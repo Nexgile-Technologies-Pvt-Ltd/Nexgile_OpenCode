@@ -153,6 +153,26 @@ export interface SpecAgentJobPromptInput {
   sourcesUnavailable?: number;
   /** GRN-9: the project's writing standard for requirements; absent: the default. */
   requirementsStandard?: RequirementsStandard;
+  /**
+   * GRN-6.2: ask for a `guesses` block after the document: each place where the agent had to guess, which becomes a
+   * comment on that passage (`parseSpecAgentGuesses`). Absent: the answer is the document alone, as before.
+   */
+  guesses?: boolean;
+}
+
+/** GRN-6.2: the guesses one Draft or Refine answer may report; each becomes a comment thread on its passage. */
+export const SPEC_AGENT_GUESSES_MAX = 10;
+/** GRN-6.2: the longest quote of a guess (the words of the document it is about), in characters. */
+export const SPEC_AGENT_GUESS_QUOTE_MAX_CHARS = 300;
+/** GRN-6.2: the longest text of a guess (what the agent assumed, and what would confirm it), in characters. */
+export const SPEC_AGENT_GUESS_TEXT_MAX_CHARS = 1_000;
+/** GRN-6.2: the tag of the answer's guesses block. */
+export const SPEC_AGENT_GUESSES_LANGUAGE = 'guesses';
+
+/** GRN-6.2: a place where the agent had to guess: the words of its document, and what it assumed. */
+export interface SpecAgentGuess {
+  quote: string;
+  text: string;
 }
 
 /** The tag of the reply's code block. */
@@ -443,11 +463,79 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   lines.push(
     '## Answer',
     '',
-    `Answer with exactly one fenced code block tagged \`${SPEC_AGENT_REPLY_LANGUAGE}\` that holds the whole of ${words}, and nothing after it.`,
+    `Answer with exactly one fenced code block tagged \`${SPEC_AGENT_REPLY_LANGUAGE}\` that holds the whole of ${words}, and nothing after it${input.guesses ? ' but the guesses block below' : ''}.`,
     'Open it with a fence longer than any fence inside the document (for example ````markdown with four backticks) and close it with the same fence.',
     `The document must be at most ${SPEC_AGENT_REPLY_MAX_CHARS.toLocaleString('en-US')} characters. Do not wrap it in any other text inside the block.`,
   );
+  if (input.guesses) lines.push('', ...guessesSection());
   return `${lines.join('\n')}\n`;
+}
+
+/** GRN-6.2: where the agent had to guess, it says so; each guess becomes a comment on its passage for the team to answer. */
+function guessesSection(): string[] {
+  return [
+    '## Where you had to guess',
+    '',
+    'Where your document states something that nothing you read gave you (a number, a limit, a rule, a name or a behaviour you chose), and you had to guess, say so: a person will confirm or correct it.',
+    `After the markdown block, add one fenced code block tagged \`${SPEC_AGENT_GUESSES_LANGUAGE}\` with one JSON object a line, the most important first, at most ${SPEC_AGENT_GUESSES_MAX}:`,
+    '{"quote": "<the words of your document that hold the guess>", "text": "<what you assumed, and what would confirm it>"}',
+    `The quote is at most ${SPEC_AGENT_GUESS_QUOTE_MAX_CHARS} characters, copied exactly from one paragraph, list item or heading of your document as it reads, without Markdown marks; the text is at most ${SPEC_AGENT_GUESS_TEXT_MAX_CHARS.toLocaleString('en-US')} characters.`,
+    'Each guess becomes a comment on that passage. Leave the block out when you guessed nothing; never report a guess about text you kept unchanged.',
+  ];
+}
+
+/**
+ * GRN-6.2: the guesses of an agent job's answer: the last top-level fenced block tagged `guesses`, one JSON object
+ * `{ "quote", "text" }` a line (or one JSON array of them). Lines that are not such an object, an empty quote or text,
+ * and a quote over `SPEC_AGENT_GUESS_QUOTE_MAX_CHARS` are left out; a text over `SPEC_AGENT_GUESS_TEXT_MAX_CHARS` is
+ * cut (never inside a surrogate pair); the same guess once; at most `SPEC_AGENT_GUESSES_MAX`, in the answer's order.
+ * No block, or one never closed: none.
+ */
+export function parseSpecAgentGuesses(text: string): SpecAgentGuess[] {
+  const body = lastFencedBlock(text, (info) => info.toLowerCase() === SPEC_AGENT_GUESSES_LANGUAGE);
+  if (body === null) return [];
+  let items: unknown[] = [];
+  const trimmed = body.trim();
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) items = parsed;
+    } catch {
+      items = [];
+    }
+  } else {
+    for (const line of trimmed.split('\n')) {
+      const l = line.trim().replace(/,$/, '');
+      if (!l.startsWith('{')) continue;
+      try {
+        items.push(JSON.parse(l));
+      } catch {
+        // not a guess
+      }
+    }
+  }
+  const out: SpecAgentGuess[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (out.length >= SPEC_AGENT_GUESSES_MAX) break;
+    if (!item || typeof item !== 'object') continue;
+    const { quote, text: note } = item as { quote?: unknown; text?: unknown };
+    if (typeof quote !== 'string' || typeof note !== 'string') continue;
+    const q = quote.replace(/\s+/g, ' ').trim();
+    const t = cutChars(note.trim(), SPEC_AGENT_GUESS_TEXT_MAX_CHARS);
+    if (!q || !t || [...q].length > SPEC_AGENT_GUESS_QUOTE_MAX_CHARS || /\u0000/.test(q + t)) continue;
+    const key = `${q}\u0000${t}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ quote: q, text: t });
+  }
+  return out;
+}
+
+/** The first `max` characters of `s` (code points, so never half of a surrogate pair). */
+function cutChars(s: string, max: number): string {
+  const chars = [...s];
+  return chars.length <= max ? s : chars.slice(0, max).join('').trimEnd();
 }
 
 /**
@@ -529,6 +617,35 @@ export function explainSpecAgentDocumentReply(text: string): SpecAgentReplyParse
     i = close;
   }
   return last ?? { ok: false, problem: 'missing' };
+}
+
+/**
+ * The body of the last top-level fenced code block whose tag (the first word of its info string) passes `test`, with
+ * the fence rules of `explainSpecAgentDocumentReply`; a block never closed ends the search. Null when there is none.
+ */
+function lastFencedBlock(text: string, test: (tag: string) => boolean): string | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  let last: string | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const open = OPEN_FENCE.exec(lines[i]!);
+    if (!open) continue;
+    const indent = open[1]!.length;
+    const fence = open[2]!;
+    const info = open[3]!.trim();
+    if (fence[0] === '`' && info.includes('`')) continue;
+    let close = -1;
+    for (let j = i + 1; j < lines.length; j++) {
+      const c = CLOSE_FENCE.exec(lines[j]!);
+      if (c && c[1]![0] === fence[0] && c[1]!.length >= fence.length) {
+        close = j;
+        break;
+      }
+    }
+    if (close < 0) break;
+    if (test(info.split(/\s+/)[0] ?? '')) last = lines.slice(i + 1, close).map((line) => (indent > 0 ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line)).join('\n');
+    i = close;
+  }
+  return last;
 }
 
 /** The document of an agent job reply, or null when there is no usable one (see `explainSpecAgentDocumentReply`). */

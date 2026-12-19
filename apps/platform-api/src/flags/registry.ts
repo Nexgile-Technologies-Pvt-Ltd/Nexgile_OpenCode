@@ -392,6 +392,16 @@ export const FLAGS = [
     enforcedIn: 'specs/feature-updates.ts (the specs.feature_update job, before it makes the agent job, per organisation)',
   },
   {
+    key: 'specs.agent_job_guesses',
+    description:
+      'Guess comments of Draft and Refine (GRN-6.2): while on, the prompt asks the agent to report where it had to guess, and each guess becomes a comment thread on its passage, by the agent for the person who asked. While off, the prompt asks for none and an answer\'s guesses are dropped (a job that ends while it is off writes no comment). Suggestions are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-jobs/dispatcher.ts (each dispatch: the prompt) and specs/agent-jobs/document-kinds.ts onResult (each answer: the comments), per organisation and the person who asked',
+  },
+  {
     key: 'specs.drift_checks',
     description:
       "Drift checks on pull requests (SAG-06): while off, a pull request event creates no check run, and checks already queued complete neutral with \"Drift checks are turned off for now\". specs.agent_drafting also stops the agent part (neutral, feature_disabled).",

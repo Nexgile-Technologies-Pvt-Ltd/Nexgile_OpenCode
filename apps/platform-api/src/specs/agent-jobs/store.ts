@@ -37,6 +37,8 @@ export interface AgentJobRow {
   maxCostUsd: number
   suggestionCount: number
   skippedCount: number
+  /** GRN-6.2: the comment threads a draft or refine left where it had to guess. */
+  guessCount: number
   errorCode: string | null
   errorDetail: string | null
   createdAt: Date
@@ -57,7 +59,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   j.requested_by as "requestedBy", u.display_name as "requestedByName", j.automation_id as "automationId", j.status, j.instruction, j.selection,
   j.base_versions as "baseVersions", j.workspace_id as "workspaceId", j.runner_session_id as "runnerSessionId", j.model,
   j.input_tokens as "inputTokens", j.output_tokens as "outputTokens", j.cost_usd::float8 as "costUsd", j.max_cost_usd::float8 as "maxCostUsd",
-  j.suggestion_count as "suggestionCount", j.skipped_count as "skippedCount", j.error_code as "errorCode", j.error_detail as "errorDetail",
+  j.suggestion_count as "suggestionCount", j.skipped_count as "skippedCount", j.guess_count as "guessCount", j.error_code as "errorCode", j.error_detail as "errorDetail",
   j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt", j.base_commit as "baseCommit", j.result, j.sources`
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -154,6 +156,7 @@ export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
     maxCostUsd: r.maxCostUsd,
     suggestionCount: r.suggestionCount,
     skippedCount: r.skippedCount,
+    guessCount: r.guessCount,
     errorCode: r.errorCode,
     errorDetail: r.errorDetail,
     createdAt: r.createdAt.toISOString(),

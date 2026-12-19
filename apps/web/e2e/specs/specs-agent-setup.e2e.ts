@@ -108,8 +108,9 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   const ready = await clientOf(team).call('specs.agentJobs.readiness', { params: { orgId: team.orgId, projectId: target.project.id } })
   expect(ready).toEqual({ ready: true, reason: null, canFix: true, connection: { name: 'Team model', lastError: null } })
 
-  // Draft with agent now starts a job
+  // Draft with agent now opens its box (GRN-6.2), and its button starts a job
   await toolbarAction(owner, 'agent.draft').click()
+  await panel(owner).locator('[data-agent-submit]').click()
   await expect(panel(owner).locator('[data-agent-status]')).toBeVisible()
   expect(await jobsOf(team, target.project.id)).toBe(1)
   if (runnerContainers()) {
@@ -215,6 +216,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   await expect(panel(editor)).toBeVisible()
   await expect(card(panel(editor))).toHaveCount(0)
   await toolbarAction(editor, 'agent.draft').click()
+  await panel(editor).locator('[data-agent-submit]').click()
   await expect(panel(editor).locator('[data-agent-problem]')).toContainText(en('specs.agent.errors.agentNotReady'), { timeout: 15_000 })
   expect(await jobsOf(team, target.project.id)).toBe(0)
   // the read answers again: the next refusal shows the card instead

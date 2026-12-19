@@ -703,6 +703,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       'You suggest; you never decide. Everything you change waits for a person of the team to accept or answer it:',
       '- suggest_spec_change proposes an insert, delete or replace in a document, anchored by quoting its text exactly. The document does not change until a person accepts the suggestion. Make one suggestion per change, in as many documents as the request needs.',
       '- comment_on_document starts a comment thread on a passage of a document (or the whole document): a question, a concern, a review note.',
+      '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',
       '- add_comment writes in a work item\'s discussion.',
       'What a suggestion or comment cannot do, you propose; the person sees each proposal under your answer and nothing happens until they apply it:',
       '- propose_document: a new spec (feature or bugfix), product, steering or system design document, or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).',

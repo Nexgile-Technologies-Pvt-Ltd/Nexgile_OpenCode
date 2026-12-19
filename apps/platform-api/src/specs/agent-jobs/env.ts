@@ -6,6 +6,7 @@ import { createAgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
 import { createPgKnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { specsCheckOf } from '../authz.ts'
 import { suggestionsEnv } from '../suggestions.ts'
+import { commentsEnv } from '../comments.ts'
 import { dailyCostRefusedOrgs } from './limits.ts'
 import type { AgentJobsEnv } from './service.ts'
 
@@ -32,6 +33,8 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     }),
     runners: deps.runners,
     suggestions: suggestionsEnv(deps),
+    // GRN-6.2: a draft's guesses become comment threads
+    comments: commentsEnv(deps),
     checkSpecs: specsCheckOf(deps),
     // KB-1.2: drafts read the project through the Specs tools, at the chat's address
     mcpUrl: deps.config.specsAgent.mcpUrl,

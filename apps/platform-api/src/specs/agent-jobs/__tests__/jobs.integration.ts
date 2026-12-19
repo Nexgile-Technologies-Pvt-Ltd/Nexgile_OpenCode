@@ -2405,6 +2405,201 @@ describe('chosen sources (GRN-6.1)', () => {
   }, 60_000)
 })
 
+describe('guesses (GRN-6.2)', () => {
+  /** An app of its own: the route's 30 requests an hour of earlier tests are not this group's. */
+  let app: WorldApp
+  const create = (who: Person | null, body: Record<string, unknown>) => app.call(who, 'POST', jobsPath(), body)
+  const guessFlag = { on: true }
+  const word = `astrolabe${Date.now().toString(36)}`
+  /** The draft the agent answers from a thin source: two places it had to guess. */
+  const DRAFTED = [
+    '# Requirements Document: Session timeout',
+    '',
+    '## Introduction',
+    '',
+    `Sign-in protection for the ${word} app, from a one-line note.`,
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: Lockout',
+    '',
+    '**User Story:** As an account owner, I want sign-in locked after repeated failures, so that guessing is slow.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN five sign-ins fail in a row THEN THE system SHALL lock the account for **fifteen minutes**',
+    '2. WHEN an account is locked THEN THE system SHALL email its owner 🔐 ロック通知',
+    '',
+  ].join('\n')
+  const ASSUMED_FIVE = 'I assumed five failures: the note says only "after a few tries". The security policy would confirm the number.'
+  const ASSUMED_TIME = 'Fifteen minutes is my guess; the note gives no time. Ask support how long customers wait today.'
+  const ASSUMED_MAIL = 'メールで知らせると仮定しました。 Support would confirm the channel 📧.'
+  const guessesBlock = (...items: Array<{ quote: string; text: string }>) => `\n\`\`\`guesses\n${items.map((g) => JSON.stringify(g)).join('\n')}\n\`\`\`\n`
+
+  interface ThreadRow {
+    anchor: { type: string; quote?: { exact: string } }
+    status: string
+    created_by: string
+    author_user_id: string
+    source: string
+    source_ref: Record<string, string> | null
+    body: string
+  }
+  const threadsOf = async (documentId: string) =>
+    (await w.t.admin`
+      select t.anchor, t.status, t.created_by, c.author_user_id, c.source, c.source_ref, c.body
+      from spec_comment_threads t join spec_comments c on c.thread_id = t.id
+      where t.document_id = ${documentId} order by t.created_at, t.id`) as ThreadRow[]
+  const withFlags = () => configureAgentJobs({ ...env, flagEnabled: (key) => (key === 'specs.agent_job_guesses' ? guessFlag.on : flag.on) })
+
+  beforeAll(async () => {
+    await cancelActive()
+    app = freshApp()
+    withFlags()
+  })
+  afterAll(() => {
+    guessFlag.on = true
+    configureAgentJobs(env)
+  })
+
+  test('a draft from a thin source leaves a comment on each passage it guessed, saying what it assumed, by the agent for the person who asked; the job counts them (AC2, AC4)', async () => {
+    const spec = await newSpec()
+    const documentId = spec.docs.requirements!
+    script = () => ({
+      reply:
+        replyWith(DRAFTED) +
+        guessesBlock(
+          { quote: 'WHEN five sign-ins fail in a row', text: ASSUMED_FIVE },
+          // quoted with its Markdown marks, as the agent wrote it: found without them
+          { quote: 'lock the account for **fifteen minutes**', text: ASSUMED_TIME },
+          { quote: 'email its owner 🔐 ロック通知', text: ASSUMED_MAIL },
+        ),
+    })
+    const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    expect(res.status).toBe(202)
+    expect(res.body.job.guessCount).toBe(0)
+    const id = res.body.job.id as string
+    await dispatchAll()
+    // the prompt asked for the guesses, after the answer's own rules
+    const prompt = requestOf(id)!.prompt
+    expect(prompt).toContain('## Where you had to guess')
+    expect(prompt.indexOf('## Where you had to guess')).toBeGreaterThan(prompt.indexOf('## Answer'))
+    const job = await app.call(P.editor, 'GET', jobPath(id))
+    expect(job.body.job).toMatchObject({ status: 'succeeded', guessCount: 3 })
+    expect(job.body.job.suggestionCount).toBeGreaterThan(0)
+    // each guess is an open thread on its passage, in the text the suggestions hold, written by the agent for the Editor
+    const threads = await threadsOf(documentId)
+    // (a quote is stored as the range it was found at, with the quote kept to find it again)
+    expect(threads.map((t) => [t.anchor.type, t.anchor.quote?.exact, t.body])).toEqual([
+      ['range', 'WHEN five sign-ins fail in a row', ASSUMED_FIVE],
+      ['range', 'lock the account for fifteen minutes', ASSUMED_TIME],
+      ['range', 'email its owner 🔐 ロック通知', ASSUMED_MAIL],
+    ])
+    for (const t of threads) {
+      expect(t).toMatchObject({ status: 'open', created_by: P.editor.userId, author_user_id: P.editor.userId, source: 'agent' })
+      expect(t.source_ref).toEqual({ agentRunId: id, model: 'deepseek-chat' })
+    }
+    // the threads answer through SPC-05's route as the agent's, with the run on the badge
+    const listed = await app.call(P.viewer, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/comment-threads`)
+    expect(listed.status).toBe(200)
+    const items = listed.body.items as Array<{ status: string; comments: Array<{ source: string; body: string; sourceRef?: Record<string, string> | null }> }>
+    expect(items.map((t) => [t.status, t.comments[0]!.source, t.comments[0]!.body])).toEqual([
+      ['open', 'agent', ASSUMED_FIVE],
+      ['open', 'agent', ASSUMED_TIME],
+      ['open', 'agent', ASSUMED_MAIL],
+    ])
+    // the finished event counts them, never says what they are
+    const [finished] = (await w.t.admin`select data from spec_activity where object_id = ${id} and verb = 'specs.agent_job.finished'`) as Array<{ data: Record<string, unknown> }>
+    expect(finished!.data.guess_count).toBe(3)
+    expect(JSON.stringify(finished!.data)).not.toContain('fifteen')
+    expect(Number(((await w.t.admin`select guess_count from agent_jobs where id = ${id}`) as Array<{ guess_count: number }>)[0]!.guess_count)).toBe(3)
+  }, 60_000)
+
+  test('a guess that cannot be placed is left out and the job still succeeds: not in the document, in it twice, a credential, the same guess twice; the first ten only', async () => {
+    const spec = await newSpec()
+    const documentId = spec.docs.requirements!
+    const key = kept(['sk', 'live', 'Zq8wE2rT4yU6iO8pA1sD'].join('-'))
+    const twelve = Array.from({ length: 12 }, (_, i) => ({ quote: 'WHEN an account is locked', text: `guess ${i}` }))
+    script = () => ({
+      reply:
+        replyWith(DRAFTED) +
+        guessesBlock(
+          { quote: 'a passage the document does not hold', text: 'nowhere' },
+          // "THE system SHALL" is in both criteria
+          { quote: 'THE system SHALL', text: 'twice' },
+          { quote: 'WHEN five sign-ins fail in a row', text: `Deploy with ${key}` },
+          { quote: 'WHEN five sign-ins fail in a row', text: ASSUMED_FIVE },
+          { quote: 'WHEN five sign-ins fail in a row', text: ASSUMED_FIVE },
+          ...twelve,
+        ),
+    })
+    const id = (await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })).body.job.id as string
+    await dispatchAll()
+    const job = (await jobRow(id))!
+    expect(job.status).toBe('succeeded')
+    // ten guesses at most: 4 refused or repeated, then 6 of the twelve
+    const threads = await threadsOf(documentId)
+    expect(threads.map((t) => t.body)).toEqual([ASSUMED_FIVE, 'guess 0', 'guess 1', 'guess 2', 'guess 3', 'guess 4', 'guess 5'])
+    expect(job.guessCount).toBe(7)
+    expect(JSON.stringify(await w.t.admin`select body from spec_comments where body like ${`%${key}%`}`)).toBe('[]')
+  }, 60_000)
+
+  test('the kill switch: off at dispatch, the prompt asks for none and an answer\'s guesses are dropped; turned off before the answer, none either', async () => {
+    const spec = await newSpec()
+    script = () => ({ reply: replyWith(DRAFTED) + guessesBlock({ quote: 'WHEN five sign-ins fail in a row', text: ASSUMED_FIVE }) })
+    guessFlag.on = false
+    const off = (await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })).body.job.id as string
+    await dispatchAll()
+    expect(requestOf(off)!.prompt).not.toContain('Where you had to guess')
+    expect((await jobRow(off))!).toMatchObject({ status: 'succeeded', guessCount: 0 })
+    expect(await threadsOf(spec.docs.requirements!)).toEqual([])
+    expect((await jobRow(off))!.suggestionCount).toBeGreaterThan(0)
+
+    // on at dispatch, off when the answer arrives
+    guessFlag.on = true
+    const late = await newSpec()
+    let release: () => void = () => {}
+    const answered = new Promise<void>((r) => (release = r))
+    script = async () => {
+      await answered
+      return { reply: replyWith(DRAFTED) + guessesBlock({ quote: 'WHEN five sign-ins fail in a row', text: ASSUMED_FIVE }) }
+    }
+    const lateId = (await create(P.editor, { kind: 'draft', target: 'requirements', specId: late.specId })).body.job.id as string
+    await runQueued()
+    expect(requestOf(lateId)!.prompt).toContain('## Where you had to guess')
+    guessFlag.on = false
+    release()
+    await agentJobWaitsIdle()
+    expect((await jobRow(lateId))!).toMatchObject({ status: 'succeeded', guessCount: 0 })
+    expect(await threadsOf(late.docs.requirements!)).toEqual([])
+    guessFlag.on = true
+  }, 60_000)
+
+  test('an answer that changes nothing leaves no guess; refine with a passage guesses too; an automation\'s refine comments as the automation', async () => {
+    const same = await newSpec({ markdown: { requirements: DRAFTED } })
+    script = () => ({ reply: replyWith(DRAFTED) + guessesBlock({ quote: 'WHEN five sign-ins fail in a row', text: ASSUMED_FIVE }) })
+    const unchanged = (await create(P.editor, { kind: 'refine', target: 'requirements', specId: same.specId })).body.job.id as string
+    await dispatchAll()
+    expect((await jobRow(unchanged))!).toMatchObject({ status: 'succeeded', suggestionCount: 0, guessCount: 0 })
+    expect(await threadsOf(same.docs.requirements!)).toEqual([])
+
+    // refine of a passage: the changed criterion carries the guess
+    const refined = DRAFTED.replace('lock the account for **fifteen minutes**', 'lock the account for **twenty minutes**')
+    script = () => ({ reply: replyWith(refined) + guessesBlock({ quote: 'lock the account for twenty minutes', text: 'Twenty is a guess.' }) })
+    const res = await create(P.editor, {
+      kind: 'refine',
+      target: 'requirements',
+      specId: same.specId,
+      instruction: 'make the lockout longer',
+      selection: { exact: 'lock the account for fifteen minutes' },
+    })
+    expect(res.status).toBe(202)
+    await dispatchAll()
+    expect((await jobRow(res.body.job.id))!).toMatchObject({ status: 'succeeded', guessCount: 1 })
+    expect((await threadsOf(same.docs.requirements!)).map((t) => [t.anchor.quote?.exact, t.body, t.source])).toEqual([['lock the account for twenty minutes', 'Twenty is a guess.', 'agent']])
+  }, 60_000)
+})
+
 describe('nothing left running', () => {
   test('every job of this file is final', async () => {
     await cancelActive()

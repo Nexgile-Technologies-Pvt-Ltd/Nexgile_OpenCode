@@ -25,8 +25,8 @@ text, and works on an approved document too.
 - The marker is a button: Tab reaches it, and Enter (or a click) opens its thread in the Comments tab. Screen readers
   read it as "Comment by <name>. Open the thread."
 - The highlight follows the words while anyone types before or inside them. Resolved threads show no highlight.
-- When the commented words are deleted, the thread says "The text this comment was on was removed" with the words it
-  was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
+- When the commented words are deleted, or were a suggestion's new text and the suggestion is rejected, the thread
+  says "The text this comment was on was removed" with the words it was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
 
 ## The Comments tab
 

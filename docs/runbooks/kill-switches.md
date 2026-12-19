@@ -407,6 +407,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   finish updates its features again (a finish while it was off is not run again). Runbook:
   [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.agent_job_guesses
+
+- **When**: the comments Draft and Refine leave where the agent had to guess (GRN-6.2) misbehave: they land on the
+  wrong passages, flood documents with comments, or the guesses block makes answers fail.
+- **What people see**: jobs dispatched while it is off are not asked for guesses, and an answer that arrives while it
+  is off leaves none: the job's status line counts suggestions only, as before GRN-6.2. Comments already made stay.
+  **Keeps working**: Draft and Refine with their suggestions and picked sources; comments people write; Ask the agent
+  (its prompt still suggests a comment where it guessed, through its own `comment_on_document`).
+- **Command and back on**: `kill specs.agent_job_guesses`, then `set specs.agent_job_guesses --enabled true`; the
+  next job dispatched asks again. Runbook: [specs-agent-jobs.md](specs-agent-jobs.md).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

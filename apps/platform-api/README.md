@@ -863,6 +863,26 @@ by the person who asked. Nothing is applied until a person accepts it.
   cite `(Source: <title>, <section>)`, and each suggestion's note lists the citations of picked sources its text holds
   (`specAgentSourceCitations`, `@nexgile/spec-model`). The kill switch `specs.agent_job_sources` (default on) refuses
   a request with sources (403 `feature_disabled`) and leaves the sources out of jobs dispatched while it is off.
+- **Guesses** (GRN-6.2, document-kinds.ts `writeGuessComments`): a `draft` or `refine` that a person asked for is
+  dispatched with `guesses` while `specs.agent_job_guesses` is on (default on): the prompt's "Where you had to guess"
+  asks for a fenced `guesses` block after the document, one JSON line `{ "quote", "text" }` per place where the agent
+  assumed something nothing it read gave it. `parseSpecAgentGuesses` (`@nexgile/spec-model`) reads the last such
+  block: at most `SPEC_AGENT_GUESSES_MAX` (10), a quote of at most 300 characters and a text of at most 1,000, the
+  same quote once. When the answer made suggestions, each guess becomes an SPC-05 thread (`createThread` with a quote
+  anchor, stored as a `range`) by the agent for the person who asked (`source: 'agent'`, `source_ref` with the run's
+  `agentRunId` and model; an automation's job, by the automation), with the person's rights, so the comment limits
+  and the secret check apply: a guess whose quote is not in the document, or is there twice, or whose text holds a
+  credential, is left out; any other error stops the rest (log `specs.agent_job.guesses_stopped`). The job keeps how
+  many it made in `agent_jobs.guess_count` (migration 0121) and answers `guessCount`; `specs.agent_job.finished`
+  carries `guess_count` when there were any. The kill switch is read at dispatch and again when the answer arrives:
+  off, the agent is not asked and an answer's guesses are ignored. Ask the agent (`agent-chat-prompt.ts`) is told
+  the same: a guess while it drafts or changes a document is a `comment_on_document` thread on that passage.
+- **The web app's box** (GRN-6.2, `apps/web/src/specs/agent/`): Draft with agent opens the Agent tab's box as Refine
+  does (`Composing.kind`), with **Use these sources** (`SourcesPicker.tsx`, `sources.ts`) while
+  `specs.agent_job_sources` is on: Ready knowledge files of the project and the organisation
+  (`specs.knowledge.*.list`), and with a search of two characters or more the project's documents and work items
+  (`specs.search.query`), the job's own document left out; at most 20. The status line counts suggestions and
+  guesses, and **Open comments** opens the Comments tab.
 - **The answer** (block-diff.ts): the reply's last fenced `markdown` block is diffed block by block against the
   Markdown the prompt used; each run of changed blocks is a suggestion (a run of new blocks split before each heading of
   its level), placed in the live document with SPC-02's `applyServerChange`. A block a person changed meanwhile is
@@ -898,8 +918,8 @@ token counts and cost; never an instruction, a document or an answer). Metrics: 
 `specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
 alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
 with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`
-(and `specs.agent_job_tools` for the Specs read tools of drafts, KB-1.2, and `specs.agent_job_sources` for the sources
-a person picks, GRN-6.1).
+(and `specs.agent_job_tools` for the Specs read tools of drafts, KB-1.2, `specs.agent_job_sources` for the sources
+a person picks, GRN-6.1, and `specs.agent_job_guesses` for the guesses that become comments, GRN-6.2).
 
 **Agent checks (SAG-08, `agent-jobs/kinds/`)**: two kinds that read a spec and report, in the job's `result` (at most
 256 KB; `specs.agent_job.retention` clears it 90 days after the job ended, keeping `counts`).
@@ -1244,8 +1264,9 @@ authenticated caller (`CommentActor`), never from a body.
   `yjsAdapter.anchorAt`, and the quoted text: at most 4,000, 64 and 64 characters), `{ type: 'quote', quote }` (agents
   and MCP clients: the one occurrence of `prefix + exact + suffix` in the live document, turned into a range there;
   more than one is 409 `anchor_ambiguous` with `details.count`, none 409 `anchor_not_found`), or `{ type: 'document' }`.
-- **Orphans.** After every Markdown copy the `comments.orphaned` handler places the document's open range threads with
-  `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
+- **Orphans.** After every Markdown copy, and after stored updates that changed suggestion marks only (a rejected
+  suggestion's inserted text, which the Markdown never held; GRN-6.2), the `comments.orphaned` handler places the
+  document's open range threads with `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
   `specs_comment_threads_orphaned_total`) and loses it when the text comes back. It stays listed and can be resolved.
 - **Bodies.** Markdown, 1 to 4,000 characters after trimming (400 beyond). A mention is written
   `@[Display Name](user:<uuid>)` (`commentMention`); every mentioned person must be able to read the document (422

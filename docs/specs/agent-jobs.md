@@ -11,12 +11,17 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Action | Where | What it does |
 |---|---|---|
-| **Draft with agent** | the document's toolbar | The agent writes the whole document from the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
+| **Draft with agent** | the document's toolbar | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
 | **Refine with agent** | the document's toolbar | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
 | **Ask agent** | the menu beside selected text | The same box, for the selected passage only (at most 2,000 characters). Only changes that touch the passage become suggestions; any other change the agent makes is counted as skipped. |
 
 - The buttons show to the project's Editors, Admins and Owners while they are editing or suggesting. Commenters,
   Viewers and anyone in **Viewing** mode do not see them, and the server refuses their requests (403).
+- The box of Draft and Refine has **Use these sources** (GRN-6): pick up to 20 knowledge files, documents or work
+  items for the agent to read first. Without a search it lists the project's and the organisation's Ready knowledge
+  files; type two characters or more to search files by name and the project's documents and work items (the
+  document you are drafting is left out). Each one is a checkbox; picked ones show above the search with a button
+  that takes them away. Enter in the search field does not start the job.
 - They work on a spec's requirements, bugfix, design and tasks documents, and on the project's `product`, `tech` and
   `structure` steering documents ([product-documents.md](product-documents.md)). Other project documents have no
   agent buttons.
@@ -34,6 +39,13 @@ or status proposals that a person accepts or rejects. The editor side is
   Failed, Cancelled, Not started), read out by screen readers as it changes; who started it; how long it has run; the
   model; and, once it ended, what it cost. **Cancel job** is there for the person who started it and for project
   Admins; the agent stops within seconds and nothing it was writing is suggested.
+- **Where the agent had to guess** (GRN-6): a draft or refine that had to assume something nothing it read said (a
+  number, a limit, a rule, a name, a behaviour) leaves a comment on that passage saying what it assumed and what
+  would confirm it, by "<your name>'s agent", next to its suggestions. The status line counts both ("Draft: Done, 3
+  suggestions, 2 guesses") and **Open comments** shows them. At most 10 a job; a guess whose words are not in the
+  document, or that holds something like a password or a key, is left out. Reply, resolve or correct the passage as
+  with any comment ([comments.md](comments.md)). A guess on text of a suggestion you reject stays as a comment whose
+  text is gone.
 - When the job is done, "Agent run by <name>, <model>" lists how many of its suggestions wait, with **Accept all from
   this run** and **Reject all from this run** (after you confirm; for Editors and above). They decide that run's
   suggestions only. To decide one at a time, use the **Suggestions** tab.
@@ -262,8 +274,8 @@ name the items and themes it was given; anything else in its answer is dropped a
   passages' versions only).
 - **Sources you pick** (GRN-6): a draft or refine can name up to 20 sources to work from: knowledge files, spec
   documents (whole, one section, or a quoted passage), work items, feedback items and feedback themes, the same things
-  Ask the agent's references name. For now they are picked through the REST API (`sources` of
-  `POST …/agent-jobs`, [rest-api.md](../cloud/rest-api.md)); the Draft box's picker follows. Each one is checked
+  Ask the agent's references name. The box's **Use these sources** picks knowledge files, documents and work items;
+  the REST API (`sources` of `POST …/agent-jobs`, [rest-api.md](../cloud/rest-api.md)) takes every kind. Each one is checked
   with your rights before the job is queued: one you cannot open, of another project, or deleted is refused ("A source
   is not in this project, or you may not read it", 404), and nothing is started or counted. When the job starts, each
   is read again as you; one removed meanwhile, or that you lost access to, is left out, and the agent is told how many
@@ -271,7 +283,11 @@ name the items and themes it was given; anything else in its answer is dropped a
   a feedback item and a theme are quoted in the prompt; without the tools, every source is quoted, 100,000
   characters in all, the longest cut). It is told to base the document on them and to cite each as `(Source: <name>,
   <section>)`; each suggestion's note lists the sources it cites. An operator can turn picked sources off with
-  `specs.agent_job_sources` ([kill-switches.md](../runbooks/kill-switches.md)).
+  `specs.agent_job_sources` ([kill-switches.md](../runbooks/kill-switches.md)); the box then has no picker.
+- A draft or refine is asked to list where it had to guess, after the document, in a `guesses` block (one JSON line
+  each: the words of its document, and what it assumed). Each becomes a comment thread by the agent for the person
+  who asked (the run's id and model on it), and the job keeps how many (`guess_count`). An operator can turn this off
+  with `specs.agent_job_guesses`: the agent is then not asked, and an answer's guesses are ignored.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

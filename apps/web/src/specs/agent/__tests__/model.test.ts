@@ -19,6 +19,7 @@ import {
   firstChars,
   jobErrorKey,
   lastChars,
+  namedSourceProblem,
   selectionQuote,
   suggestionsOfRun,
   targetBody,
@@ -199,6 +200,7 @@ const job = (o: Partial<AgentJob> = {}): AgentJob => ({
   costUsd: null,
   maxCostUsd: 1,
   suggestionCount: 0,
+  guessCount: 0,
   skippedCount: 0,
   errorCode: null,
   errorDetail: null,
@@ -281,6 +283,23 @@ describe('the sentence of a refused request', () => {
     expect(en('specs.agent.errors.agentConnectionFailing')).toBe("The organisation's AI connection is failing, so the agent can't work. Ask an organisation owner or admin to check it in the organisation's AI settings.")
     // an automation's job refused by the dispatcher
     expect(jobErrorKey({ status: 'refused', errorCode: 'no_ai_connection' })).toBe('specs.agent.errors.noAiConnection')
+  })
+
+  test('GRN-6.2: a picked source refused is named from what was sent; picking turned off says only that', () => {
+    const refused = agentProblem(err('not_found', 404, { reason: 'source_not_found', index: 1 }))
+    expect(refused).toEqual({ key: 'specs.agent.errors.sourceNotFound', values: { index: 1 } })
+    const sent = [{ label: 'interview.md' }, { label: 'support-notes-日本語-🔐.md' }]
+    expect(namedSourceProblem(refused, sent)).toEqual({ key: 'specs.agent.errors.sourceNotFoundNamed', values: { name: 'support-notes-日本語-🔐.md' } })
+    expect(en('specs.agent.errors.sourceNotFoundNamed', { name: 'support-notes-日本語-🔐.md' })).toBe('support-notes-日本語-🔐.md is gone, or you may no longer read it. Remove it from the sources and try again.')
+    // an index the box does not hold, or none: the sentence without a name
+    expect(namedSourceProblem(refused, sent.slice(0, 1))).toEqual(refused)
+    expect(namedSourceProblem(agentProblem(err('not_found', 404, { reason: 'source_not_found' })), sent)).toEqual({ key: 'specs.agent.errors.sourceNotFound', values: { index: -1 } })
+    expect(namedSourceProblem(agentProblem(err('not_found', 404, { reason: 'source_not_found', index: '0' })), sent)?.key).toBe('specs.agent.errors.sourceNotFound')
+    // any other problem passes through; a job or document gone keeps its own sentence
+    expect(namedSourceProblem(null, sent)).toBeNull()
+    expect(agentProblem(err('not_found', 404))).toEqual({ key: 'specs.agent.errors.gone' })
+    expect(agentProblem(err('feature_disabled', 403, { flag: 'specs.agent_job_sources' }))).toEqual({ key: 'specs.agent.errors.sourcesDisabled' })
+    expect(en('specs.agent.errors.sourcesDisabled')).toBe('Picking sources is turned off for now. Remove the sources you picked to start without them.')
   })
 
   test('job_running names who started it when the server says (A10)', () => {

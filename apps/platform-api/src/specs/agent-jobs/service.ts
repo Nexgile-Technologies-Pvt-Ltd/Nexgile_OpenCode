@@ -37,6 +37,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
 import { effectiveRole, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
+import type { CommentsEnv } from '../comments.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, type AgentLimit } from './limits.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
@@ -72,9 +73,13 @@ export interface AgentJobsEnv {
   /** OPS-16: `specs.agent_drafting` for the organisation (and the person who asked). */
   /**
    * `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch;
-   * GRN-6.1 reads `specs.agent_job_sources` at create and at dispatch.
+   * GRN-6.1 reads `specs.agent_job_sources` at create and at dispatch; GRN-6.2 `specs.agent_job_guesses` at dispatch
+   * and when the answer arrives.
    */
-  flagEnabled: (key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses',
+    ctx: { orgId: string; userId?: string },
+  ) => boolean
   /**
    * KB-1.2: the Specs MCP address a job's runner session reads the project through (`SPECS_AGENT_MCP_URL`, the chat's);
    * without it, jobs run without the Specs tools.
@@ -100,6 +105,8 @@ export interface AgentJobsEnv {
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
   suggestions: SuggestionsEnv
+  /** GRN-6.2: SPC-05's comments (a draft's guesses become comment threads); without it no job comments. */
+  comments?: CommentsEnv
   /** The kind's own check of the target (`specsCheckOf(deps)`: the app's authorizer); PLT-04's default registry without it. */
   checkSpecs?: SpecsCheck
   /** The dispatcher's wait: how often it reads the job's status (default 2 s) and the kill switch (default 10 s). */
@@ -217,12 +224,17 @@ export interface AgentJobBuildContext {
    * or no longer theirs; null for a job without any, or while `specs.agent_job_sources` is off.
    */
   sources?: { sources: SpecAgentSource[]; unavailable: number } | null
+  /** GRN-6.2: the prompt asks where the agent had to guess (`specs.agent_job_guesses` on for the person who asked). */
+  guesses?: boolean
 }
 
-/** What a kind's `onResult` answers: the suggestions made and skipped, or why the job failed. */
+/**
+ * What a kind's `onResult` answers: the suggestions made and skipped, or why the job failed. GRN-6.2: `guessCount`, the
+ * comment threads a draft or refine left where it had to guess.
+ */
 export type AgentJobOutcome =
-  | { suggestionCount: number; skippedCount: number }
-  | { error: AgentJobErrorCode; detail?: string; status?: 'failed' | 'canceled'; suggestionCount?: number; skippedCount?: number }
+  | { suggestionCount: number; skippedCount: number; guessCount?: number }
+  | { error: AgentJobErrorCode; detail?: string; status?: 'failed' | 'canceled'; suggestionCount?: number; skippedCount?: number; guessCount?: number }
 
 /** One kind of agent job: `draft` and `refine` here; SAG-05, SAG-06 and SAG-08 register theirs. */
 export interface AgentJobKind {
@@ -439,6 +451,8 @@ export interface FinishInput {
   errorDetail?: string | null
   suggestionCount?: number
   skippedCount?: number
+  /** GRN-6.2: the comment threads left where the agent had to guess. */
+  guessCount?: number
   usage?: { model?: string | undefined; inputTokens: number; outputTokens: number; costUsd: number } | null
 }
 
@@ -456,6 +470,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
     update agent_jobs set
       status = ${f.status}, error_code = ${f.errorCode ?? null}, error_detail = ${cutCode(f.errorDetail, 200)},
       suggestion_count = ${f.suggestionCount ?? job.suggestionCount}, skipped_count = ${f.skippedCount ?? job.skippedCount},
+      guess_count = ${f.guessCount ?? job.guessCount},
       model = coalesce(${cutCode(u?.model, 200)}, model),
       input_tokens = coalesce(${u ? Math.max(0, Math.round(u.inputTokens)) : null}::int, input_tokens),
       output_tokens = coalesce(${u ? Math.max(0, Math.round(u.outputTokens)) : null}::int, output_tokens),
@@ -484,7 +499,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
     ...base,
     verb: 'specs.agent_job.finished',
     ...jobActor(row),
-    data: jobEventData(row, { suggestion_count: row.suggestionCount, skipped_count: row.skippedCount, duration_ms: durationMs }),
+    data: jobEventData(row, { suggestion_count: row.suggestionCount, skipped_count: row.skippedCount, ...(row.guessCount > 0 ? { guess_count: row.guessCount } : {}), duration_ms: durationMs }),
   })
   return row
 }
@@ -508,6 +523,7 @@ export function observeFinished(env: AgentJobsEnv, row: AgentJobRow): void {
     cost_usd: row.costUsd,
     suggestion_count: row.suggestionCount,
     skipped_count: row.skippedCount,
+    guess_count: row.guessCount,
   })
 }
 
