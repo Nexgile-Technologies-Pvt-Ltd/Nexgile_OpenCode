@@ -758,6 +758,10 @@ describe('AGT-2: with specs.agent_writes on', () => {
     try {
       const created = await api.call(P.owner, 'POST', path, { proposalId: 'p1' })
       expect([created.status, created.body.proposal?.applied?.suggestionIds?.length, created.body.proposal?.applied?.skipped]).toEqual([200, 2, 0])
+      // AGT-2.4: the answer now lists the new document with its two suggestions, in Create's answer and in the chat
+      const designChange = { documentId: created.body.proposal.applied.created.id, specSlug: null, specName: null, kind: 'system_design', name: created.body.proposal.applied.created.name, title: 'Billing service', suggestions: 2, comments: 0, threadId: null }
+      expect(created.body.message.changes).toEqual([designChange])
+      expect((await api.call(P.owner, 'GET', chatPath(chatId))).body.messages[1].changes).toEqual([designChange])
     } finally {
       await collab.close()
     }
@@ -768,6 +772,70 @@ describe('AGT-2: with specs.agent_writes on', () => {
     expect((await api.call(P.owner, 'POST', path, { proposalId: 'p2', confirm: true })).status).toBe(200)
     expect(await itemThere()).toBe(false)
     expect((await api.call(P.owner, 'POST', path, { proposalId: 'p2', confirm: true })).body.error.code).toBe('proposal_applied')
+    // AGT-2.4: a document deleted since drops out of the answer's list
+    await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${projectId} and title = 'Billing service'`
+    const after = await api.call(P.owner, 'GET', chatPath(chatId))
+    expect([after.status, after.body.messages[1].changes]).toEqual([200, undefined])
+  })
+
+  test("AGT-2.4: the answer's done event and the chat list what it suggested and commented, per document, the first changed first; another answer keeps its own; a deleted comment drops out", async () => {
+    flags.writes = true
+    let token = ''
+    let release: (text: string) => void = () => {}
+    script = (t) => {
+      token = t.req.mcp!.token
+      release = (text) => t.push({ kind: 'done', text, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 3 } })
+    }
+    const chatId = await newChat(P.editor, { context: { documentId: docId } })
+    const s = await sent(P.editor, chatId, 'Tighten sign-in, and ask who wrote the imported notes.')
+    const stream = await openStream(P.editor, chatId)
+    await until(() => token, Boolean, 5000, 'the token')
+    const collab = await startCollab({
+      db: w.t.db,
+      config: { ...api.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 },
+      logger: w.deps.logger,
+      authenticator: api.deps.authenticator,
+      audit: w.deps.auditSink,
+      now: () => Date.now(),
+      webSockets: new WebSocketRouteRegistry(),
+      flags: w.deps.flags,
+    })
+    const client = await mcpClient(token)
+    let threadId = ''
+    try {
+      type Called = { isError?: boolean; structuredContent?: Record<string, unknown> }
+      for (const [exact, text] of [['The system SHALL', ' always'], ['one-time code', ' of six digits']] as const) {
+        const r = (await client.callTool({ name: 'suggest_spec_change', arguments: { document: docId, kind: 'insert', quote: { exact }, text, note: 'Firmer' } })) as Called
+        expect(r.isError ? r.structuredContent : null).toBeNull()
+      }
+      const c = (await client.callTool({ name: 'comment_on_document', arguments: { document: poisonDocId, body: 'Who wrote these notes?' } })) as Called
+      expect(c.isError ? c.structuredContent : null).toBeNull()
+      threadId = (c.structuredContent!.thread as { id: string }).id
+    } finally {
+      await client.close()
+      await collab.close()
+    }
+    release('Two suggestions in Sign-in, and a question on the imported notes.')
+    await ended(s.messageId)
+    const doneEvent = await until(() => stream.events.find((e) => e.event === 'done' && (e.data as { message?: { id?: string } }).message?.id === s.messageId), Boolean, 10_000, 'the done event')
+    await stream.close()
+    const signIn = { documentId: docId, specSlug: 'sign-in', specName: 'Sign-in', kind: 'requirements', name: null, title: expect.any(String), suggestions: 2, comments: 0, threadId: null }
+    const notes = { documentId: poisonDocId, specSlug: 'imported-notes', specName: 'Imported notes', kind: 'requirements', name: null, title: expect.any(String), suggestions: 0, comments: 1, threadId }
+    expect(AgentChatDoneEvent.parse(doneEvent!.data).message.changes as unknown).toEqual([signIn, notes])
+    const read = async () => (await api.call(P.editor, 'GET', chatPath(chatId))).body.messages as AgentChatMessage[]
+    const first = await read()
+    // the question has none; the answer the same as its done event
+    expect(first.map((m) => m.changes) as unknown).toEqual([undefined, [signIn, notes]])
+    // a second answer that writes nothing lists nothing, and the first keeps its own
+    script = (t) => t.push({ kind: 'done', text: 'Nothing to change.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 } })
+    const again = await sent(P.editor, chatId, 'Anything else?')
+    await ended(again.messageId)
+    expect((await read()).map((m) => m.changes) as unknown).toEqual([undefined, [signIn, notes], undefined, undefined])
+    // the comment deleted, its document drops out
+    await w.t.admin`update spec_comments set deleted_at = now(), body = '', mentions = '{}' where thread_id = ${threadId}`
+    expect((await read())[1]!.changes as unknown).toEqual([signIn])
+    // another member reading the chat gets 404, as before (nothing of the list either)
+    expect((await api.call(P.second, 'GET', chatPath(chatId))).status).toBe(404)
   })
 })
 

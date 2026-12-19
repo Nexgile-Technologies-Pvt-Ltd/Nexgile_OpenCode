@@ -66,6 +66,15 @@ export function takeSearchWords(url: string): string[] {
   return words
 }
 
+/**
+ * AGT-2.4: a link to a comment thread (`?thread=`) followed within the app, such as an agent answer's: the document open
+ * beside the drawer is told, since its address changes only in its query. Another document's page ignores it.
+ */
+export function announceThreadJump(documentId: string, threadId: string): void {
+  const jump: SearchJump = { documentId, block: null, threadId, words: [] }
+  for (const listener of [...listeners]) listener(jump)
+}
+
 /** Calls `fn` for each result opened while it is subscribed; returns the stop. */
 export function onSearchJump(fn: JumpListener): () => void {
   listeners.add(fn)

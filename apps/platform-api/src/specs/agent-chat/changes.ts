@@ -17,6 +17,10 @@
  *   refusal or failure never stops the others.
  *
  * Both are the chat owner's only (`ownChat`: 404 for anyone else, as every chat route).
+ *
+ * AGT-2.4: `turnChanges` is the same count per answer (`sourceRef.agentChatMessageId`, set by the turn's tools and by
+ * Create of a `document` proposal), every message route and the answer stream's `done` add it to an answer
+ * (`AgentChatMessage.changes`): the list under the answer of what it changed, per document.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
@@ -25,6 +29,7 @@ import {
   type AgentChatChanges,
   type AgentChatDecideCode,
   type AgentChatDocumentDecision,
+  type AgentChatTurnChange,
   type DecideAgentChatChangesResult,
 } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
@@ -94,6 +99,74 @@ async function changedDocuments(tx: OrgTx, chat: Pick<AgentChatRow, 'id' | 'proj
     outdated: Number(r.outdated),
     comments: Number(r.comments),
   }))
+}
+
+interface TurnChangeRow {
+  messageId: string
+  documentId: string
+  specSlug: string | null
+  specName: string | null
+  kind: SpecDocumentKind
+  name: string | null
+  title: string
+  suggestions: string | number
+  comments: string | number
+  threadId: string | null
+}
+
+/**
+ * AGT-2.4: per answer of the chat (or of the answers named), the documents its turn suggested or commented in, the
+ * first changed first, at most `AGENT_CHAT_LIMITS.changedDocuments` each. Deleted documents and specs, and documents of
+ * another project, are left out; an answer that changed nothing has no entry. Comments deleted since do not count.
+ */
+export async function turnChanges(tx: OrgTx, chatId: string, messageIds?: readonly string[]): Promise<Map<string, AgentChatTurnChange[]>> {
+  const out = new Map<string, AgentChatTurnChange[]>()
+  if (messageIds && messageIds.length === 0) return out
+  const rows = await tx.named('specs.agent_chat.turn_changes')<TurnChangeRow>`
+    with sug as (
+      select s.source_ref->>'agentChatMessageId' as message_id, s.document_id, count(*) as n, min(s.created_at) as first_at
+      from spec_suggestions s
+      where s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = ${chatId} and s.source_ref ? 'agentChatMessageId'
+      group by 1, 2
+    ), com as (
+      select c.source_ref->>'agentChatMessageId' as message_id, t.document_id, count(*) as n, min(c.created_at) as first_at,
+             (array_agg(t.id order by c.created_at, c.id))[1] as thread_id
+      from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
+      where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chatId} and c.source_ref ? 'agentChatMessageId'
+        and c.deleted_at is null
+      group by 1, 2
+    ), changed as (
+      select message_id, document_id from sug union select message_id, document_id from com
+    )
+    select changed.message_id as "messageId", d.id as "documentId", sp.slug as "specSlug", sp.title as "specName", d.kind, d.name, d.title,
+           coalesce(sug.n, 0) as suggestions, coalesce(com.n, 0) as comments, com.thread_id as "threadId"
+    from changed
+    join spec_agent_chats ch on ch.id = ${chatId} and ch.org_id = ${tx.orgId}
+    join spec_documents d on d.id = changed.document_id and d.org_id = ${tx.orgId}
+    left join specs sp on sp.id = d.spec_id and sp.org_id = d.org_id
+    left join sug on sug.message_id = changed.message_id and sug.document_id = changed.document_id
+    left join com on com.message_id = changed.message_id and com.document_id = changed.document_id
+    where d.project_id = ch.project_id and d.deleted_at is null and (d.spec_id is null or (sp.id is not null and sp.deleted_at is null))
+    order by changed.message_id, least(sug.first_at, com.first_at), d.id`
+  const wanted = messageIds ? new Set(messageIds) : null
+  for (const r of rows) {
+    if (wanted && !wanted.has(r.messageId)) continue
+    const list = out.get(r.messageId) ?? []
+    if (list.length >= AGENT_CHAT_LIMITS.changedDocuments) continue
+    list.push({
+      documentId: r.documentId,
+      specSlug: r.specSlug,
+      specName: r.specName,
+      kind: r.kind,
+      name: r.name,
+      title: r.title,
+      suggestions: Number(r.suggestions),
+      comments: Number(r.comments),
+      threadId: r.threadId,
+    })
+    out.set(r.messageId, list)
+  }
+  return out
 }
 
 function documentJson(r: ChangedRow): AgentChatChangedDocument {

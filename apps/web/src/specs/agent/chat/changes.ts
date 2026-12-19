@@ -15,10 +15,9 @@
  * Nothing here decides without the person: the box asks first (`ConfirmDialog`), naming the documents and suggestions.
  */
 import type { AgentChatChangedDocument, AgentChatChanges, AgentChatDocumentDecision, DecideAgentChatChangesResult, PlatformClient } from '@nexgile/platform-client'
-import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { codeOf, statusOf } from '../../../shell/errors'
-import { projectDocPath, specPath, SPEC_DOCUMENT_KINDS } from '../../paths'
 import type { ChatPlace } from './answer'
+import { documentPath } from './answer-changes'
 
 export type ChangesClient = Pick<PlatformClient, 'call'>
 export type ChangesDecision = 'accept' | 'reject'
@@ -76,12 +75,11 @@ export function documentLabel(d: Pick<AgentChatChangedDocument, 'specName' | 'ti
 }
 
 /** Where a document's link leads: the document, its Suggestions panel showing only this chat's (`?chat=`). */
-export function changedDocumentHref(d: Pick<AgentChatChangedDocument, 'specSlug' | 'kind' | 'name'>, place: ChatPlace | null, chatId: string): string | null {
+export function changedDocumentHref(d: Pick<AgentChatChangedDocument, 'documentId' | 'specSlug' | 'kind' | 'name'>, place: ChatPlace | null, chatId: string): string | null {
   if (!place) return null
-  const chat = `?chat=${encodeURIComponent(chatId)}`
-  if (d.specSlug && (SPEC_DOCUMENT_KINDS as readonly string[]).includes(d.kind)) return `${specPath(place.orgSlug, place.projectKey, d.specSlug, d.kind as SpecDocKind)}${chat}`
-  if (d.name) return `${projectDocPath(place.orgSlug, place.projectKey, d.name)}${chat}`
-  return null
+  // AGT-2.4: a system design's page is under /design/ and a skill's under /skills/, not /product/ (which has no such page)
+  const path = documentPath(d, place)
+  return path === null ? null : `${path}?chat=${encodeURIComponent(chatId)}`
 }
 
 /** Whether the box offers Accept and Reject for a document: the role may decide, something is pending, not approved. */

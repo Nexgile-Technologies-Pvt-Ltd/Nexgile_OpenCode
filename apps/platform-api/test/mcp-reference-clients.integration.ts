@@ -22,6 +22,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { FIRST_PARTY_CLIENT_ID } from '@nexgile/platform-client'
 import { CONNECT_TOKEN_ENV, connectSnippets } from '@nexgile/platform-client/connect-snippets'
+import { SPECS_MCP_CHAT_ONLY_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPECS_MCP_TOOL_MODULES } from '../src/mcp/tools/index.ts'
 import { setClientDocumentFetcherForTests } from '../src/modules/oauth/metadata-document.ts'
 import { startCollab, type CollabService } from '../src/specs/collab/index.ts'
@@ -37,7 +38,8 @@ setDefaultTimeout(60_000)
 
 const MCP_URL = `${BASE}/mcp`
 const DOCUMENT_URL = 'https://client.example.test/nexgile-ref.json'
-const TOOL_NAMES = SPECS_MCP_TOOL_MODULES.map((m) => m.name).sort()
+/** Every tool but the chat's own proposal tools (AGT-2.2, `chatOnly`), which only a token bound to a chat turn lists. */
+const TOOL_NAMES = SPECS_MCP_TOOL_MODULES.map((m) => m.name).filter((name) => !(SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(name)).sort()
 const previousEnv = process.env.NEXGILE_ENV
 
 let w: OrgsWorld

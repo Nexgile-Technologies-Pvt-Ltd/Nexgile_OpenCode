@@ -16,6 +16,7 @@ import type {
   AgentChatProposal,
   AgentChatAnswers,
   AgentChatQuestions,
+  AgentChatTurnChange,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
@@ -242,7 +243,8 @@ export function chatJson(c: AgentChatRow): AgentChat {
   }
 }
 
-export function messageJson(m: AgentChatMessageRow): AgentChatMessage {
+/** A message for the API; `changes` is what an answer changed (AGT-2.4, `turnChanges`), left out when it is empty. */
+export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChatTurnChange[]): AgentChatMessage {
   return {
     id: m.id,
     chatId: m.chatId,
@@ -258,6 +260,7 @@ export function messageJson(m: AgentChatMessageRow): AgentChatMessage {
     ...(m.references.length > 0 ? { references: m.references.map(referenceJson) } : {}),
     ...(m.questions ? { questions: m.questions } : {}),
     ...(m.answers ? { answers: m.answers } : {}),
+    ...(m.role === 'agent' && changes && changes.length > 0 ? { changes: [...changes] } : {}),
     costUsd: m.costUsd,
     model: m.model,
     createdAt: iso(m.createdAt),

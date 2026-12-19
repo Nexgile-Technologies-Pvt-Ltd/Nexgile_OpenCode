@@ -29,11 +29,11 @@ import { specsCheckOf } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../http.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { workItemsContext } from '../work-items/routes.ts'
-import { decideChatChanges, readChatChanges, type ChatChangesEnv } from './changes.ts'
+import { decideChatChanges, readChatChanges, turnChanges, type ChatChangesEnv } from './changes.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
 import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
-import { chatJson, listChats, messageJson, ownChat, readMessages } from './store.ts'
+import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 
 /** Step 11's route rules. */
 export const AGENT_CHAT_STARTS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
@@ -68,6 +68,11 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
   const envOf = (): AgentChatEnv => configuredAgentChatEnv() ?? (own ??= agentChatEnvOf(deps))
   const streams = new AgentChatStreams({ db: deps.db, logger: deps.logger, connections: deps.metrics.specsAgentChatSseConnections })
   let changesEnv: ChatChangesEnv | null = null
+  /** AGT-2.4: an answer with what it changed, read in a transaction of its own (the routes that hold none). */
+  const answerJson = async (orgId: string, userId: string, m: AgentChatMessageRow) =>
+    m.role !== 'agent'
+      ? messageJson(m)
+      : messageJson(m, (await deps.db.withOrg(orgId, (tx) => turnChanges(tx, m.chatId, [m.id]), { userId, name: 'specs.agent_chat.turn_changes' })).get(m.id))
   const changesEnvOf = (): ChatChangesEnv => (changesEnv ??= { db: deps.db, suggestions: suggestionsEnv(deps), check: specsCheckOf(deps), logger: deps.logger })
   deps.lifecycle.onShutdown('specs.agent_chat.streams', () => streams.close())
   return {
@@ -105,7 +110,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         const tx = orgScope(ctx).tx
         const chat = await ownChat(tx, params.chatId, actorOf(ctx).userId)
         traceProject(ctx, chat.projectId)
-        return { chat: chatJson(chat), messages: (await readMessages(tx, chat.id)).map(messageJson) }
+        const changes = await turnChanges(tx, chat.id)
+        return { chat: chatJson(chat), messages: (await readMessages(tx, chat.id)).map((m) => messageJson(m, changes.get(m.id))) }
       },
     },
 
@@ -140,7 +146,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       audit: { none: CHAT_AUDIT },
       async handle(ctx, { params }) {
         const out = await cancelTurn(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId)
-        return { canceled: out.canceled, message: out.message ? messageJson(out.message) : null }
+        // a canceled answer keeps what its turn wrote before
+        return { canceled: out.canceled, message: out.message ? await answerJson(params.orgId, actorOf(ctx).userId, out.message) : null }
       },
     },
 
@@ -169,7 +176,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           workItems: workItemsContext(deps, ctx),
           specs: specsContext(deps, ctx),
         })
-        return { message: messageJson(applied.message), proposal: applied.proposal }
+        // Create of a document proposal adds its suggestions to what the answer changed
+        return { message: await answerJson(params.orgId, actorOf(ctx).userId, applied.message), proposal: applied.proposal }
       },
     },
 

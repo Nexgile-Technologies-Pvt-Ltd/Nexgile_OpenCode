@@ -14,12 +14,15 @@
  * suggested or commented in, with **Accept all** and **Reject all** across them.
  * GRN-2: an answer that asked shows its Questions card (`QuestionsCard.tsx`), and a chat waiting for its answers has an
  * amber dot in the list ("Needs your input").
+ * AGT-2.4: under an answer, what it changed, per document (its suggestions and comments), each linking to the document.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { ShellLink } from '../../components/parts'
+import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { AgentChangesBox } from './AgentChangesBox'
@@ -31,6 +34,7 @@ import { NOT_READY_PROBLEMS } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { answerProblemKey, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
+import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
@@ -64,6 +68,11 @@ export interface AskAgentViewProps {
   chip?: ReactNode
   /** EDT-1.2: the open chat's Agent changes box, above the chip and the question box. */
   changes?: ReactNode
+  /**
+   * AGT-2.4: a link of an answer to a document (what it changed, a document it created) was followed; they move within
+   * the app, and the drawer closes where it lies over the page, as for the box's links.
+   */
+  onFollow?(): void
   /** AGT-1: the drawer puts the focus in the question box. */
   questionRef?: Ref<HTMLTextAreaElement>
   /** AGT-1: `split` (the project's Agent page) puts the chat list beside the chat from 768 px; `stack` (the drawer) above it. */
@@ -118,6 +127,7 @@ function ProposalCard({
   place,
   onApply,
   onAskConfirm,
+  onFollow,
 }: {
   message: AgentChatMessage
   proposal: AgentChatProposal
@@ -125,6 +135,7 @@ function ProposalCard({
   place: ChatPlace | null
   onApply(messageId: string, proposalId: string): void
   onAskConfirm?: AskAgentViewProps['onAskConfirm']
+  onFollow?(): void
 }) {
   const { t } = useTranslation()
   const applied = proposal.applied
@@ -161,9 +172,9 @@ function ProposalCard({
           {href && (
             <>
               {' '}
-              <a href={href} className="text-accent underline-offset-2 hover:underline" data-proposal-created="">
+              <ShellLink href={href} className="text-accent underline-offset-2 hover:underline" onClick={(event) => plainClick(event) && onFollow?.()} data-proposal-created="">
                 {t('specs.agent.chat.proposal.open')}
-              </a>
+              </ShellLink>
             </>
           )}
         </p>
@@ -173,6 +184,52 @@ function ProposalCard({
         </Button>
       )}
     </div>
+  )
+}
+
+/** AGT-2.4: the documents the answer suggested or commented in, with how much and a link to each. */
+function AnswerChanges({ message, place, onFollow }: { message: AgentChatMessage; place: ChatPlace | null; onFollow?(): void }) {
+  const { t } = useTranslation()
+  const headingId = useId()
+  const changes = message.changes ?? []
+  if (changes.length === 0) return null
+  return (
+    <section className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2" aria-labelledby={headingId} data-answer-changes="">
+      <h3 id={headingId} className="text-label-sm font-medium">
+        {t('specs.agent.chat.answerChanges.title')}
+      </h3>
+      <ul className="flex min-w-0 flex-col gap-0.5">
+        {changes.map((c) => {
+          const href = changeHref(c, message.chatId, place)
+          const label = changeLabel(c)
+          return (
+            <li key={c.documentId} className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-label-sm" data-answer-change={c.documentId}>
+              {href ? (
+                <ShellLink
+                  href={href}
+                  className="min-w-0 break-words text-accent underline-offset-2 hover:underline"
+                  onClick={(event) => {
+                    if (!plainClick(event)) return
+                    onFollow?.()
+                    const thread = changeThread(c)
+                    if (thread) announceThreadJump(c.documentId, thread)
+                  }}
+                  data-answer-change-link=""
+                >
+                  {label}
+                </ShellLink>
+              ) : (
+                <span className="min-w-0 break-words">{label}</span>
+              )}
+              <span className="text-foreground/70" data-answer-change-counts="">
+                {changeCounts(c, t)}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {changes.some((c) => c.suggestions > 0) && <p className="text-label-sm text-foreground/70">{t('specs.agent.chat.answerChanges.note')}</p>}
+    </section>
   )
 }
 
@@ -219,8 +276,9 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(note)}
         </p>
       )}
+      {!streaming && <AnswerChanges message={message} place={props.place} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />}
       {message.proposals.map((p) => (
-        <ProposalCard key={p.id} message={message} proposal={p} busy={props.state.busy} place={props.place} onApply={props.onApply} onAskConfirm={props.onAskConfirm} />
+        <ProposalCard key={p.id} message={message} proposal={p} busy={props.state.busy} place={props.place} onApply={props.onApply} onAskConfirm={props.onAskConfirm} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />
       ))}
       {message.questions && message.questions.length > 0 && !streaming && (
         <QuestionsCard
@@ -500,6 +558,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         setupDone={setupDone}
         chip={chip}
         changes={box}
+        {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
         {...(questionRef ? { questionRef } : {})}
         {...(layout ? { layout } : {})}
       />

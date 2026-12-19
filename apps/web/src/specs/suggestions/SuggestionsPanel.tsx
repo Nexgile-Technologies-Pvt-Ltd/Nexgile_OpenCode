@@ -6,6 +6,7 @@
  * document. Decided and outdated ones are listed under "Decided" with who and when. A drift check's link (SAG-06,
  * `?drift=<id>`) shows only that check's suggestions until "Show all"; its bulk decision names their ids. A document's
  * link in an Ask the agent chat's Agent changes box (EDT-1, `?chat=<id>`) does the same for that chat's suggestions.
+ * A suggestion the person's own agent made in a chat links back to the chat (AGT-2.4, **Open the chat**).
  *
  * The pending list is the page's records store (`records.ts`, shared with the marks' descriptions). It is read again
  * when a suggestion's marks leave the document (someone decided it, or its text was deleted and the server will call
@@ -25,6 +26,7 @@ import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useShellSearch } from '../../shell/router'
+import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import { driftFilterOf } from '../drift/model'
 import { suggestionErrorKey } from './errors'
@@ -36,6 +38,7 @@ import {
   bulkOutcome,
   changedIds,
   chatFilterOf,
+  chatLinkOf,
   decidedWords,
   driftCheckName,
   filterOptions,
@@ -53,6 +56,9 @@ import {
   type PanelFilter,
 } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
+import { useSession } from '../../shell/session'
+import { useAgentDrawer } from '../agent/chat/drawer-state'
+import { askPath } from '../paths'
 
 /** How many decided and outdated suggestions the Decided list shows (newest first). */
 export const DECIDED_SHOWN = 20
@@ -93,6 +99,8 @@ export interface SuggestionsPanelViewProps {
   onClearDrift?(): void
   /** EDT-1: the Ask the agent chat whose suggestions alone are shown (the address's `?chat=<id>`). */
   chat?: { id: string } | null
+  /** AGT-2.4: where a suggestion's chat is (`chatLinkOf`), or null when it has none the person may open. */
+  chatHref?(record: Suggestion): string | null
   onClearChat?(): void
   onShow(id: string): void
   onDecide(id: string, decision: Decision): void
@@ -102,13 +110,18 @@ export interface SuggestionsPanelViewProps {
   onRetry(): void
 }
 
-function Badge({ record }: { record: Pick<Suggestion, 'source' | 'sourceRef'> }) {
+function Badge({ record, chatHref }: { record: Pick<Suggestion, 'source' | 'sourceRef'>; chatHref?: string | null }) {
   const { t } = useTranslation()
   const badge = sourceBadge(record, t)
   return (
     <span className="inline-flex min-w-0 max-w-full items-baseline gap-1" data-source-badge={badge.source}>
       <span className="shrink-0 rounded border border-border bg-foreground/[0.04] px-1 text-label-sm font-medium">{badge.label}</span>
       {badge.name !== null && <span className="min-w-0 truncate text-label-sm" data-source-name="">{badge.name}</span>}
+      {chatHref && (
+        <ShellLink href={chatHref} className="shrink-0 text-label-sm text-accent underline-offset-2 hover:underline" aria-label={t('specs.suggestions.panel.openChatLabel')} data-suggestion-chat="">
+          {t('specs.suggestions.panel.openChat')}
+        </ShellLink>
+      )}
     </span>
   )
 }
@@ -153,7 +166,7 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: suggestionColour(record.source === 'person' ? (record.authorUserId ?? '') : `${record.source}:${record.authorUserId ?? ''}`) }} />
         <span className="min-w-0 truncate font-medium" data-suggestion-author="">{author}</span>
-        <Badge record={record} />
+        <Badge record={record} chatHref={props.chatHref?.(record) ?? null} />
         <When at={record.createdAt} now={props.now} />
       </div>
       <button
@@ -192,13 +205,13 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
   )
 }
 
-function DecidedItem({ record, now }: { record: Suggestion; now: number }) {
+function DecidedItem({ record, now, chatHref }: { record: Suggestion; now: number; chatHref?: string | null }) {
   const { t } = useTranslation()
   return (
     <li className="flex flex-col gap-1 px-2 py-2" data-suggestion-id={record.id} data-suggestion-status={record.status}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span className="min-w-0 truncate font-medium">{authorOf(record, t)}</span>
-        <Badge record={record} />
+        <Badge record={record} chatHref={chatHref ?? null} />
       </div>
       <Texts record={record} />
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80">
@@ -358,7 +371,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           </h3>
           <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-labelledby="spec-suggestions-decided" data-suggestions-decided="">
             {props.decided.map((r) => (
-              <DecidedItem key={r.id} record={r} now={props.now} />
+              <DecidedItem key={r.id} record={r} now={props.now} chatHref={props.chatHref?.(r) ?? null} />
             ))}
           </ol>
         </>
@@ -444,6 +457,11 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const [filter, setFilter] = useState<PanelFilter>(NO_FILTER)
   const [driftId, setDriftId] = useState<string | null>(() => (typeof window === 'undefined' ? null : driftFilterOf(window.location.search)))
   const [chatId, setChatId] = useState<string | null>(() => (typeof window === 'undefined' ? null : chatFilterOf(window.location.search)))
+  // AGT-2.4: the Agent page of this document's project (ProjectFrame names it), for a suggestion's chat
+  const { session } = useSession()
+  const me = session?.user.id ?? null
+  const { project } = useAgentDrawer()
+  const askPage = project && project.projectId === ctx.projectId && !ctx.shared ? askPath(project.orgSlug, project.projectKey) : null
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState<Decision | null>(null)
@@ -599,6 +617,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
       }}
       chat={chatId === null ? null : { id: chatId }}
+      chatHref={(record) => chatLinkOf(record, me, askPage)}
       onClearChat={() => {
         setChatId(null)
         setConfirming(null)

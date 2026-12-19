@@ -23,6 +23,12 @@ export function chatProblem(error: unknown): AgentProblem {
   return agentProblem(error)
 }
 
+/** AGT-2.4: opening a chat (a link to it, the Agent page's `?chat=<id>`): 404 is a chat deleted, or someone else's. */
+export function openProblem(error: unknown): AgentProblem {
+  if (!isHandledBySession(error) && (codeOf(error) === 'not_found' || statusOf(error) === 404) && detailString(error, 'reason') !== 'context_not_found') return { key: 'specs.agent.chat.errors.chatGone' }
+  return chatProblem(error)
+}
+
 /** Refusals of an apply whose registry sentence fits as it is. */
 const APPLY_REGISTRY_CODES = ['anchor_not_found', 'work_item_linked'] as const
 

@@ -118,6 +118,16 @@ export function ofAgentChat(record: Pick<Suggestion, 'source' | 'sourceRef'>, ch
   return chatId === null || (record.source === 'agent' && record.sourceRef.agentChatId?.toLowerCase() === chatId)
 }
 
+/**
+ * AGT-2.4: the Agent page with the chat a suggestion of the person's own agent came from open (`?chat=<id>`), or null:
+ * chats are their asker's alone, so only the suggestion's author gets the link, and only on a page of its project.
+ */
+export function chatLinkOf(record: Pick<Suggestion, 'source' | 'sourceRef' | 'authorUserId'>, me: string | null, askPage: string | null): string | null {
+  const chatId = record.source === 'agent' ? record.sourceRef.agentChatId : undefined
+  if (!chatId || !CHAT_ID.test(chatId) || !me || record.authorUserId !== me || !askPage) return null
+  return `${askPage}?chat=${encodeURIComponent(chatId.toLowerCase())}`
+}
+
 /** The body of a bulk decision on one drift check's (or agent chat's) suggestions: their ids (at most the bulk limit). */
 export function idsBulkBody(ids: readonly string[], decision: 'accept' | 'reject'): DecideSuggestionsBody {
   return { decision, ids: ids.slice(0, SUGGESTION_LIMITS.bulkMax) }

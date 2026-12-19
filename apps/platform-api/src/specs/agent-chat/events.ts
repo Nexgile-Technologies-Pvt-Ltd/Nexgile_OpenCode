@@ -4,7 +4,8 @@
  *
  * - `event: delta` `{ messageId, seq, offset, text }`: the text of a streaming answer from `offset` (0 when the stream
  *   does not know what the page has: a new stream, a reconnect, a new answer), then `event: done` `{ message }` once
- *   the answer ended (its citations, proposals, cost and status). The SSE `id` is `<messageId>:<seq>`.
+ *   the answer ended (its citations, proposals, cost and status, and AGT-2.4's `changes`). The SSE `id` is
+ *   `<messageId>:<seq>`.
  * - Delivery: the instance that holds a turn writes its text with `seq` + 1 and notifies `agent_chat` with
  *   `<chatId>:<messageId>:<seq>` in the same transaction (turns.ts; finishing does the same, service.ts). Each instance
  *   listens once and wakes the chat's streams, which read the row; every stream also reads every 5 s (notifications
@@ -19,7 +20,9 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Gauge } from '../../observability/metrics.ts'
+import type { AgentChatTurnChange } from '@nexgile/platform-client'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { turnChanges } from './changes.ts'
 import { AGENT_CHAT_CHANNEL, messageJson, ownChat, readChat, readMessage, type AgentChatMessageRow } from './store.ts'
 
 export const CHAT_EVENTS_POLL_MS = 5_000
@@ -232,7 +235,10 @@ export class AgentChatStreams {
         }
         const latest = await latestAnswer(tx, chat.id)
         if (latest && !answers.some((a) => a.id === latest.id)) answers.push(latest)
-        return answers
+        // AGT-2.4: what an answer that ended changed goes with its `done`, read only while `done` is still to be sent
+        const ending = answers.filter((a) => a.status !== 'streaming' && !(stream.at?.messageId === a.id && stream.at.done))
+        const changes = ending.length > 0 ? await turnChanges(tx, chat.id, ending.map((a) => a.id)) : new Map<string, AgentChatTurnChange[]>()
+        return { answers, changes }
       },
       { name: 'specs.agent_chat.stream_read' },
     )
@@ -242,10 +248,10 @@ export class AgentChatStreams {
       stream.end()
       return
     }
-    for (const a of out) this.sendAnswer(stream, a)
+    for (const a of out.answers) this.sendAnswer(stream, a, out.changes.get(a.id))
   }
 
-  private sendAnswer(stream: Stream, a: AgentChatMessageRow): void {
+  private sendAnswer(stream: Stream, a: AgentChatMessageRow, changes?: readonly AgentChatTurnChange[]): void {
     const at = stream.at && stream.at.messageId === a.id ? stream.at : null
     if (at?.done) return
     // an answer older than the one the page follows is not sent (a new stream after it ended)
@@ -263,7 +269,7 @@ export class AgentChatStreams {
       stream.at = { ...at, done: true }
       return
     }
-    stream.send(eventMessage('done', id, { message: messageJson(a) }))
+    stream.send(eventMessage('done', id, { message: messageJson(a, changes) }))
     stream.at = { messageId: a.id, seq: a.seq, chars: a.text.length, done: true }
   }
 

@@ -473,6 +473,28 @@ export const AgentChatAnswers = z.strictObject({
 })
 export type AgentChatAnswers = z.infer<typeof AgentChatAnswers>
 
+/**
+ * AGT-2.4: what one answer changed in one document: the suggestions and comment threads its turn made there through the
+ * Specs tools (and the suggestions a document it proposed got when the person pressed **Create**), for the list under
+ * the answer. Counted from the suggestions and comments that name the answer (`sourceRef.agentChatMessageId`), whatever
+ * became of them since.
+ */
+export const AgentChatTurnChange = z.strictObject({
+  documentId: Id,
+  /** The spec, its slug and name, for the link; null for a project document (product, steering, system design). */
+  specSlug: z.string().max(200).nullable(),
+  specName: z.string().max(200).nullable(),
+  kind: SpecDocumentKindSchema,
+  /** A project document's name (its file); null for a spec's document. */
+  name: z.string().max(64).nullable(),
+  title: z.string().max(200),
+  suggestions: z.number().int().min(0),
+  comments: z.number().int().min(0),
+  /** The first comment thread the answer started there (where the link goes when it made no suggestion there). */
+  threadId: Id.nullable(),
+})
+export type AgentChatTurnChange = z.infer<typeof AgentChatTurnChange>
+
 export const AgentChatMessage = z.strictObject({
   id: Id,
   chatId: Id,
@@ -498,6 +520,11 @@ export const AgentChatMessage = z.strictObject({
   questions: AgentChatQuestions.optional(),
   /** GRN-2: a person's message that answered or skipped a card: the answers as given (absent on any other). */
   answers: AgentChatAnswers.optional(),
+  /**
+   * AGT-2.4: the documents the answer suggested or commented in, the first changed first (deleted documents and specs
+   * left out). Absent on questions and on answers that changed no document.
+   */
+  changes: z.array(AgentChatTurnChange).max(AGENT_CHAT_LIMITS.changedDocuments).optional(),
   costUsd: z.number().min(0).nullable(),
   model: z.string().max(100).nullable(),
   createdAt: Timestamp,

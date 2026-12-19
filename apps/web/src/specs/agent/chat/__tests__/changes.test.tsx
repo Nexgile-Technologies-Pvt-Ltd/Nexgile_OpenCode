@@ -80,6 +80,12 @@ describe('the documents, their links and what may be decided', () => {
     expect(changedDocumentHref(doc({ specSlug: null, name: null }), place, CHAT)).toBeNull()
   })
 
+  test('a system design opens under /design/ and a skill under /skills/, not /product/ (no page there)', () => {
+    expect(changedDocumentHref(doc({ specSlug: null, kind: 'system_design', name: 'audit-service' }), place, CHAT)).toBe(`/o/acme/specs/AGT/design/audit-service?chat=${CHAT}`)
+    expect(changedDocumentHref(doc({ specSlug: null, kind: 'skill', name: 'review-rules' }), place, CHAT)).toBe(`/o/acme/specs/AGT/skills/review-rules?chat=${CHAT}`)
+    expect(changedDocumentHref(doc({ specSlug: null, kind: 'steering', name: 'tech.md' }), place, CHAT)).toBe(`/o/acme/specs/AGT/product/tech.md?chat=${CHAT}`)
+  })
+
   test('Accept and Reject need a role that decides, something pending, and a document not approved', () => {
     const c = three()
     expect(decidable(c, doc())).toBe(true)

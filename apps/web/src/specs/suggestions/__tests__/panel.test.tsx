@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, NO_FILTER, ofAgentChat, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, NO_FILTER, ofAgentChat, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { SuggestionsPanelView, withMarks, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
 const BEN = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -368,5 +368,40 @@ describe('an agent chat\'s suggestions (EDT-1, a document\'s link in the chat\'s
     expect([...items(markup).keys()]).toEqual([])
     expect(markup).not.toContain('data-suggestions-bulk=')
     expect(markup).not.toContain('data-suggestions-chat-clear')
+  })
+})
+
+describe("a suggestion of the person's own agent links back to its chat (AGT-2.4)", () => {
+  const CHAT = '01a2273d-97a2-7000-9e62-0000000000c1'
+  const ASK = '/o/acme/specs/AGT/ask'
+  const fromChat = (n: number, extra: Partial<Suggestion> = {}) => record(n, { source: 'agent', authorUserId: ANN, authorName: 'Ann Owner', sourceRef: { agentChatId: CHAT, agentChatMessageId: id(90 + n) }, ...extra })
+
+  test('only its author gets the link, to the Agent page with that chat open; nothing for anyone else or anything else', () => {
+    expect(chatLinkOf(fromChat(1), ANN, ASK)).toBe(`${ASK}?chat=${CHAT}`)
+    expect(chatLinkOf(fromChat(2, { sourceRef: { agentChatId: CHAT.toUpperCase() } }), ANN, ASK)).toBe(`${ASK}?chat=${CHAT}`)
+    // the chat is Ann's alone: Ben gets no link (it would answer 404)
+    expect(chatLinkOf(fromChat(3), BEN, ASK)).toBeNull()
+    expect(chatLinkOf(fromChat(4), null, ASK)).toBeNull()
+    // an agent run's suggestion, a person's that copied the field, a reference that is not an id, no Agent page here
+    expect(chatLinkOf(record(5, { source: 'agent', authorUserId: ANN, sourceRef: { agentRunId: 'run_1' } }), ANN, ASK)).toBeNull()
+    expect(chatLinkOf(record(6, { authorUserId: ANN, sourceRef: { agentChatId: CHAT } }), ANN, ASK)).toBeNull()
+    expect(chatLinkOf(fromChat(7, { sourceRef: { agentChatId: '../../admin' } }), ANN, ASK)).toBeNull()
+    expect(chatLinkOf(fromChat(8), ANN, null)).toBeNull()
+  })
+
+  test('the pending and the decided card show Open the chat beside the Spec agent badge, with a name that says where it goes', () => {
+    const decided = fromChat(12, { status: 'accepted', decidedBy: BEN, decidedByName: 'Ben', decidedAt: '2026-12-02T09:10:00.000Z' })
+    const chatHref = (r: Suggestion) => chatLinkOf(r, ANN, ASK)
+    const markup = render(<SuggestionsPanelView {...props({ pending: [fromChat(1), record(2)], decided: [decided], options: filterOptions([fromChat(1), record(2)], t), chatHref })} />)
+    const links = markup.match(/<a [^>]*data-suggestion-chat=""[^>]*>/g) ?? []
+    expect(links).toHaveLength(2)
+    for (const a of links) {
+      expect(a).toContain(`href="${ASK}?chat=${CHAT}"`)
+      expect(a).toContain(`aria-label="${t('specs.suggestions.panel.openChatLabel')}"`)
+    }
+    expect(items(markup).get(id(1))).toContain(t('specs.suggestions.panel.openChat'))
+    expect(items(markup).get(id(2))).not.toContain(t('specs.suggestions.panel.openChat'))
+    // without the function (an older caller), no link
+    expect(render(<SuggestionsPanelView {...props({ pending: [fromChat(1)], options: filterOptions([fromChat(1)], t) })} />)).not.toContain('data-suggestion-chat')
   })
 })

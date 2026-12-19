@@ -24,7 +24,7 @@ import { readSse, type SseEvent } from '../../../notifications/sse'
 import { codeOf } from '../../../shell/errors'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
-import { applyProblem, chatProblem } from './model'
+import { applyProblem, chatProblem, openProblem } from './model'
 import type { CardAnswers } from './questions'
 
 export const RECONNECT_MS = 1_000
@@ -267,7 +267,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       connect(chatId)
     } catch (error) {
       if (stopped || gen !== generation) return
-      set({ opening: false, problem: problemOf(error) })
+      set({ opening: false, problem: problemOf(error, openProblem) })
     }
   }
 

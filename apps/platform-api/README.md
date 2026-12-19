@@ -958,6 +958,12 @@ the same as a chat that is not there, to project members, admins and other organ
   writes do not count in the MCP grant's 60 writes an hour (its 600 calls still do), and SPC-04's hourly pause still
   counts the chat as one source (`agent:agent-chat:<chatId>`). A comment of the agent mentions at most 5 members of
   the project; any other mention is left as a plain name and listed in `droppedMentions`.
+- **What an answer changed** (AGT-2.4, `changes.ts` `turnChanges`): per answer, the documents its suggestions and
+  comments are in (`sourceRef.agentChatMessageId`, set by the turn's tools and by Create of a `document` proposal),
+  with their counts and the first comment thread, the first changed first; deleted documents and specs and deleted
+  comments are left out. Read from EDT-1's indexes on the chat reference in one query per chat; the chat route adds it
+  to every answer (`AgentChatMessage.changes`), the answer stream to its `done`, and cancel and apply to the answer
+  they return.
 - **The internal agent token** (`src/modules/oauth/internal-agent.ts`): the turn calls `/mcp` as the person with a token
   of the first-party client `nexgile-specs-agent` (migration 0073): `specs:read` only, at most 15 minutes, no refresh
   token, revoked when the turn ends. The client is refused by the authorization endpoint, its grants are not in

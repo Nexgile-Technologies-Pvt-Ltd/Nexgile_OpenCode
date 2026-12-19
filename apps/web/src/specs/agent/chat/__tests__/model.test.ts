@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_ERROR_CODES, ERROR_CODES } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { answerProblemKey, applyProblem, chatProblem, toolsNoteKey } from '../model'
+import { answerProblemKey, applyProblem, chatProblem, openProblem, toolsNoteKey } from '../model'
 
 const err = (code: string, status: number, details?: unknown, retryAfterSeconds?: number) => ({ code, status, details, retryAfterSeconds })
 
@@ -82,5 +82,16 @@ describe('an answer that did not end done', () => {
     expect(toolsNoteKey({ role: 'agent', status: 'streaming', toolsUnreachable: true })).toBeNull()
     expect(toolsNoteKey({ role: 'agent', status: 'done', toolsUnreachable: false })).toBeNull()
     expect(toolsNoteKey({ role: 'person', status: 'done', toolsUnreachable: true })).toBeNull()
+  })
+})
+
+describe('opening a chat (AGT-2.4: a link to it, the Agent page with ?chat=<id>)', () => {
+  test("404 is a chat that is gone or someone else's, in words of its own; anything else as the other chat calls", () => {
+    expect(openProblem(err('not_found', 404))).toEqual({ key: 'specs.agent.chat.errors.chatGone' })
+    expect(en('specs.agent.chat.errors.chatGone')).toBe("This chat is no longer there, or it is someone else's. Pick one of your chats, or start a new one.")
+    // a question's context gone keeps its own words
+    expect(openProblem(err('not_found', 404, { reason: 'context_not_found' }))).toEqual({ key: 'specs.agent.chat.errors.contextGone' })
+    expect(openProblem(err('feature_disabled', 403, { flag: 'specs.agent_chat' }))).toEqual({ key: 'specs.agent.chat.errors.featureDisabled' })
+    expect(openProblem(err('turn_in_progress', 409))).toEqual(chatProblem(err('turn_in_progress', 409)))
   })
 })

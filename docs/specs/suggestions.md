@@ -35,6 +35,8 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 | MCP "<client>" | a coding agent connected over MCP (its client name and version) |
 | API "<token name>" | a program using an API token |
 
+- A suggestion your own agent made in an [Ask the agent](ask-the-agent.md) chat shows **Open the chat**, which opens
+  that chat on the Agent page (only you see it: chats are yours alone).
 - Choosing a suggestion's text selects it in the document and scrolls to it.
 - **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above.
 - Filter by **Author** and **Source**, then **Accept all from…** or **Reject all from…** decides every suggestion
@@ -87,6 +89,6 @@ A document's link from the chat opens it with the Suggestions panel showing only
 - A program source (one agent run, automation, MCP client, API token, or one Ask the agent chat, all its answers
   together) that makes 200 suggestions in a document within an hour is paused for that document until the hour is
   over, and the people who may decide are told once. One Ask the agent answer also makes at most 200 suggestions in
-  all ([ask-the-agent.md](ask-the-agent.md#changes-are-proposals-and-you-decide)).
+  all ([ask-the-agent.md](ask-the-agent.md#what-the-agent-may-change)).
 - Operators can stop the agent's suggestions with the kill switch `specs.agent_drafting`, and all of Specs with
   `specs.enabled` ([kill-switches.md](../runbooks/kill-switches.md)).

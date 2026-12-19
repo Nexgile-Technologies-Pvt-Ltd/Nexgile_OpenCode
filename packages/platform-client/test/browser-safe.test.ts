@@ -201,6 +201,11 @@
  * rules and five error codes), which the Test runs pages call, add 9,456 bytes minified and about 1,580 gzip (348,103
  * and 83,299 on Linux with them, after BRN-2.1), past 334 KB and 81 KB. The budgets are now 344 KB and 83 KB, which
  * leaves room for TST-3.2's evidence target.
+ *
+ * AGT-2.4 (2026-12-19): an agent answer's `changes` (the documents the answer suggested or commented in, with their
+ * counts), which the chat lists under the answer, add 355 bytes minified and 50 gzip (348,103 and 83,299 on Linux
+ * before them, with TST-3.1; 348,458 and 83,349 with them), within 344 KB and 83 KB, leaving TST-3.2 about 3.7 KB and
+ * 1.6 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
