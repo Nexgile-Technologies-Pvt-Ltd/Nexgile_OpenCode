@@ -21,6 +21,13 @@
  *   and the uploader's description; the scripted model is a custom endpoint, which takes no images, so the request
  *   holds no image and says it was not shown). With a real model (`realModel`), the answer describes the screen.
  *
+ * - EDT-1.2: a scripted turn suggests in three documents (and comments in one) through the chat's tools. The chat's
+ *   **Agent changes** box lists the three with their counts; each document's link opens it with its Suggestions panel
+ *   showing only this chat's suggestions (the document already open too); a suggestion accepted in a document's own
+ *   panel changes the box's counts within a second; **Reject** on one document and **Accept all** (by keyboard) decide
+ *   after a confirmation naming the suggestions and documents, and the box says what was decided; axe on the box; where
+ *   the drawer lies over the page (1024 px), following a link closes it so the document's panel shows.
+ *
  * Each run prints one `[sag-09]` line with the times it measured (for the issue's closing comment).
  */
 import { createHash, randomUUID } from 'node:crypto'
@@ -154,6 +161,15 @@ function imagesSent(bodies: unknown[]): number {
   }
   return count
 }
+
+/** EDT-1.2: the question, and the design and tasks the turn suggests in (the requirements are REQUIREMENTS). */
+const CHANGES_QUESTION = 'Make the lockout 15 minutes everywhere.'
+const CHANGES_DESIGN = ['# Design Document', '', '## Overview', '', 'The lock lasts 10 minutes and is kept in the session store.', ''].join('\n')
+const CHANGES_TASKS = ['# Implementation Plan', '', '- [ ] 1. Add the lockout timer', ''].join('\n')
+const changesBox = (page: Page) => page.locator('[data-agent-changes]')
+const countsOf = (page: Page, documentId: string) => changesBox(page).locator(`[data-agent-changes-document="${documentId}"] [data-agent-changes-counts]`)
+const linkOf = (page: Page, documentId: string) => changesBox(page).locator(`[data-agent-changes-document="${documentId}"] [data-agent-changes-link]`)
+const rejectOf = (page: Page, documentId: string) => changesBox(page).locator(`[data-agent-changes-reject="${documentId}"]`)
 
 const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
@@ -396,5 +412,127 @@ test.describe('Ask the agent with runner containers', () => {
     expect(calls.some(name => name.endsWith('view_knowledge_image')), `tool calls: ${calls.join(', ')}`).toBe(true)
     expect(stored.text.toLowerCase()).toMatch(/pay now|card number/)
     console.log(`[kb-1] real model ${realModel.provider} ${realModel.upstreamModel}: ${stored.status}, tool calls ${calls.join(', ')}; answer: ${stored.text.slice(0, 300).replace(/\s+/g, ' ')}`)
+  })
+
+  test('EDT-1.2: the Agent changes box lists the three documents a turn suggested in, links each filtered to the chat, follows a decision made in a document, and decides after a confirmation', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    const docs = { requirements: '', design: '', tasks: '' }
+    let suggestTool: string | undefined
+    let commentTool: string | undefined
+    let toolResults: string[] = []
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(CHANGES_QUESTION)) return undefined
+      suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
+      commentTool ??= offeredToolName(body, /comment_on_document$/)
+      if (lastMessageRole(body) === 'tool') {
+        toolResults = toolResultTexts(body)
+        return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks, and asked one question.' }
+      }
+      if (lastMessageRole(body) !== 'user' || !suggestTool || !commentTool || !docs.tasks) return undefined
+      const suggest = (document: string, exact: string, text: string, n: number) => ({ name: suggestTool!, arguments: { document, kind: 'replace', quote: { exact }, text, note: 'The lock is 15 minutes now.', requestId: `edt12-suggest-${n}` } })
+      return {
+        toolCalls: [
+          suggest(docs.requirements, 'lock the account for 10 minutes', 'lock the account for 15 minutes', 1),
+          suggest(docs.design, 'The lock lasts 10 minutes', 'The lock lasts 15 minutes', 2),
+          suggest(docs.design, 'kept in the session store', 'kept in the database', 3),
+          suggest(docs.tasks, 'Add the lockout timer', 'Add the 15-minute lockout timer', 4),
+          { name: commentTool!, arguments: { document: docs.requirements, body: 'Should the timer be a setting?', requestId: 'edt12-comment-1' } },
+        ],
+      }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'EC')
+    docs.requirements = target.documents.requirements!
+    docs.design = target.documents.design!
+    await seedDocument(team, docs.requirements, REQUIREMENTS)
+    await seedDocument(team, docs.design, CHANGES_DESIGN)
+    await seedDocument(team, target.documents.tasks!, CHANGES_TASKS)
+    docs.tasks = target.documents.tasks!
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    await ask(ana, CHANGES_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    expect(toolResults, 'each tool call answered').toHaveLength(5)
+    for (const r of toolResults.slice(0, 4)) expect(r).toContain('it waits for a person to accept it')
+
+    // the box: the three documents with their counts (the first changed first: the agent may run its calls at once, so
+    // their order here is the route's, which changes.integration.ts checks)
+    const box = changesBox(ana)
+    await expect(box).toBeVisible({ timeout: 15_000 })
+    const chatId = (await box.getAttribute('data-agent-changes-chat'))!
+    await expect(box.locator('[data-agent-changes-document]')).toHaveCount(3)
+    expect((await box.locator('[data-agent-changes-document]').evaluateAll(els => els.map(el => el.getAttribute('data-agent-changes-document')))).sort()).toEqual([docs.requirements, docs.design, docs.tasks].sort())
+    await expect(countsOf(ana, docs.requirements)).toHaveText(`1 pending · 0 accepted · 0 rejected · ${en('specs.agent.chat.changes.comments_one', { n: 1 })}`)
+    await expect(countsOf(ana, docs.design)).toHaveText('2 pending · 0 accepted · 0 rejected')
+    await expect(countsOf(ana, docs.tasks)).toHaveText('1 pending · 0 accepted · 0 rejected')
+    await expectNoSeriousViolations(ana)
+
+    // the document open: its link opens its Suggestions panel with this chat's only
+    await linkOf(ana, docs.requirements).click()
+    await expect(ana).toHaveURL(new RegExp(`/requirements\\?chat=${chatId}$`))
+    await expect(ana.locator(`[data-suggestions-chat="${chatId}"]`)).toBeVisible()
+    await expect(ana.locator('[data-suggestions-panel] [data-suggestion-id]').filter({ has: ana.locator('[data-suggestion-accept]') })).toHaveCount(1)
+    // another document: the design, its two suggestions
+    await linkOf(ana, docs.design).click()
+    await expect(ana).toHaveURL(new RegExp(`/design\\?chat=${chatId}$`))
+    await expect(ana.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+    await expect(ana.locator(`[data-suggestions-chat="${chatId}"]`)).toBeVisible()
+    const designItems = ana.locator('[data-suggestions-panel] [data-suggestion-id]').filter({ has: ana.locator('[data-suggestion-accept]') })
+    await expect(designItems).toHaveCount(2)
+    await expect(changesBox(ana)).toBeVisible()
+
+    // accepted in the document's own panel: the box's counts follow within a second of the decision
+    const decidedThere = ana.waitForResponse(r => r.request().method() === 'POST' && /\/suggestions\/[0-9a-f-]{36}\/accept$/.test(new URL(r.url()).pathname), { timeout: 15_000 })
+    const clicked = Date.now()
+    await designItems.first().locator('[data-suggestion-accept]').click()
+    expect((await decidedThere).status()).toBe(200)
+    const decidedAt = Date.now()
+    await expect(countsOf(ana, docs.design)).toHaveText('1 pending · 1 accepted · 0 rejected', { timeout: 5_000 })
+    const followMs = Date.now() - decidedAt
+    const clickMs = Date.now() - clicked
+    expect(followMs, 'the box followed the decision within a second').toBeLessThan(1_000)
+
+    // Reject on one document: the confirmation names it; the outcome says what was rejected
+    await rejectOf(ana, docs.tasks).click()
+    const dialog = ana.getByRole('dialog')
+    await expect(dialog).toContainText('Reject 1 suggestion in ')
+    await dialog.getByRole('button', { name: 'Reject 1 suggestion' }).click()
+    await expect(box.locator('[data-agent-changes-summary]')).toHaveText('Rejected 1 suggestion in 1 document.')
+    await expect(countsOf(ana, docs.tasks)).toHaveText('0 pending · 0 accepted · 1 rejected')
+    await expect(rejectOf(ana, docs.tasks)).toHaveCount(0)
+
+    // Accept all by keyboard: Escape first changes nothing, then Enter decides; the focus goes to the outcome
+    await box.locator('[data-agent-changes-accept-all]').focus()
+    await ana.keyboard.press('Enter')
+    await expect(dialog).toContainText('Accept 2 suggestions in 2 documents?')
+    await ana.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    expect((await pending(team, docs.requirements)).length + (await pending(team, docs.design)).length).toBe(2)
+    await box.locator('[data-agent-changes-accept-all]').focus()
+    await ana.keyboard.press('Enter')
+    await expect(dialog.getByRole('button', { name: 'Accept 2 suggestions' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Accept 2 suggestions' }).press('Enter')
+    await expect(box.locator('[data-agent-changes-summary]')).toHaveText('Accepted 2 suggestions in 2 documents.')
+    await expect(box.locator('[data-agent-changes-outcome]')).toBeFocused()
+    await expect(countsOf(ana, docs.requirements)).toHaveText(`0 pending · 1 accepted · 0 rejected · ${en('specs.agent.chat.changes.comments_one', { n: 1 })}`)
+    await expect(countsOf(ana, docs.design)).toHaveText('0 pending · 2 accepted · 0 rejected')
+    await expect(box.locator('[data-agent-changes-accept-all]')).toHaveCount(0)
+    for (const id of [docs.requirements, docs.design, docs.tasks]) expect(await pending(team, id)).toEqual([])
+    expect(await untilStored(team, docs.design, md => md.includes('kept in the database'), 'the accepted design')).toContain('The lock lasts 15 minutes')
+    expect(await untilStored(team, docs.tasks, md => md.includes('Add the lockout timer'), 'the rejected task')).not.toContain('15-minute')
+    await expectNoSeriousViolations(ana)
+
+    // where the drawer lies over the page, following a link closes it so the document's panel shows
+    await ana.setViewportSize({ width: 1024, height: 768 })
+    await linkOf(ana, docs.requirements).click()
+    await expect(ana).toHaveURL(new RegExp(`/requirements\\?chat=${chatId}$`))
+    await expect(ana.locator('[data-agent-drawer]')).toHaveCount(0)
+    await expect(ana.locator(`[data-suggestions-chat="${chatId}"]`)).toBeVisible({ timeout: 30_000 })
+    console.log(`[edt-1.2] the box followed a decision in the document's panel ${followMs} ms after it was stored (${clickMs} ms after the click)`)
   })
 })

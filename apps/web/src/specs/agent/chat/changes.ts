@@ -1,0 +1,202 @@
+/**
+ * EDT-1.2: what the Agent changes box of an Ask the agent chat shows and does (`AgentChangesBox.tsx`).
+ *
+ * - `createChangesStore` reads the chat's changes (EDT-1.1's `specs.agentChats.changes`): every document where the
+ *   chat's agent suggested or commented, with the chat's suggestions by status and its comments, and whether the
+ *   person's role may decide (`canDecide`). It reads them again on `reload()`, which the box calls when the project's
+ *   event stream says that suggestions, comments, approvals or specs changed (someone decided in a document's own
+ *   panel, the agent suggested more), when the window gets the focus back, and after a decision. An answer older than
+ *   the one shown is dropped. A chat that answers 404 (deleted meanwhile) has nothing to show.
+ * - `decide(decision, documentId)` runs `specs.agentChats.decideChanges` for every listed document (`null`) or for
+ *   one, then reads the counts again. Its outcome names what was decided and, document by document, what was not:
+ *   suggestions someone typed in after the agent proposed them (still pending), a role that may not decide there, an
+ *   approved document, a document deleted meanwhile, or one whose change could not be stored (nothing changed there).
+ *
+ * Nothing here decides without the person: the box asks first (`ConfirmDialog`), naming the documents and suggestions.
+ */
+import type { AgentChatChangedDocument, AgentChatChanges, AgentChatDocumentDecision, DecideAgentChatChangesResult, PlatformClient } from '@nexgile/platform-client'
+import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { codeOf, statusOf } from '../../../shell/errors'
+import { projectDocPath, specPath, SPEC_DOCUMENT_KINDS } from '../../paths'
+import type { ChatPlace } from './answer'
+
+export type ChangesClient = Pick<PlatformClient, 'call'>
+export type ChangesDecision = 'accept' | 'reject'
+
+/** The project event types after which the box reads its counts again. */
+export const CHANGES_EVENT_TYPES: ReadonlySet<string> = new Set(['suggestion.changed', 'comment.changed', 'approval.changed', 'spec.changed'])
+/** How long the box waits after an event before it reads (a bulk decision sends one event per suggestion). */
+export const CHANGES_SETTLE_MS = 250
+
+/** One line of a decision's outcome: an i18n key and its values. */
+export interface ChangesLine {
+  key: string
+  values: Record<string, unknown>
+  documentId?: string
+}
+
+export interface ChangesOutcome {
+  decision: ChangesDecision
+  /** "Accepted 4 suggestions in 2 documents." (or that nothing was decided) */
+  summary: ChangesLine
+  /** What was left, document by document. */
+  lines: ChangesLine[]
+}
+
+export interface ChangesState {
+  /** The chat's changes as last read; null until the first answer (or when the chat is gone). */
+  changes: AgentChatChanges | null
+  /** The first read failed (an i18n key); the box offers Retry. Later failures keep what is shown. */
+  problem: string | null
+  /** A decision on its way: of every document (`documentId` null) or of one. */
+  deciding: { decision: ChangesDecision; documentId: string | null } | null
+  outcome: ChangesOutcome | null
+}
+
+export interface ChangesStore {
+  snapshot(): ChangesState
+  subscribe(listener: () => void): () => void
+  reload(): Promise<void>
+  /**
+   * Decides the chat's pending suggestions in every listed document the person may decide in, or in one; never
+   * throws. "Every" is the documents the confirmation counted, not ones the chat changed since.
+   */
+  decide(decision: ChangesDecision, documentId: string | null): Promise<void>
+  dismissOutcome(): void
+}
+
+export interface ChangesTarget {
+  orgId: string
+  chatId: string
+}
+
+/** A document's name in the box: "Sign-in › Requirements", or a project document's title. */
+export function documentLabel(d: Pick<AgentChatChangedDocument, 'specName' | 'title'>): string {
+  return d.specName ? `${d.specName} › ${d.title}` : d.title
+}
+
+/** Where a document's link leads: the document, its Suggestions panel showing only this chat's (`?chat=`). */
+export function changedDocumentHref(d: Pick<AgentChatChangedDocument, 'specSlug' | 'kind' | 'name'>, place: ChatPlace | null, chatId: string): string | null {
+  if (!place) return null
+  const chat = `?chat=${encodeURIComponent(chatId)}`
+  if (d.specSlug && (SPEC_DOCUMENT_KINDS as readonly string[]).includes(d.kind)) return `${specPath(place.orgSlug, place.projectKey, d.specSlug, d.kind as SpecDocKind)}${chat}`
+  if (d.name) return `${projectDocPath(place.orgSlug, place.projectKey, d.name)}${chat}`
+  return null
+}
+
+/** Whether the box offers Accept and Reject for a document: the role may decide, something is pending, not approved. */
+export function decidable(changes: Pick<AgentChatChanges, 'canDecide'>, d: Pick<AgentChatChangedDocument, 'suggestions' | 'locked'>): boolean {
+  return changes.canDecide && d.suggestions.pending > 0 && !d.locked
+}
+
+/** The documents and pending suggestions a decision of every document (or of one) would take: the dialog's numbers. */
+export function decisionScope(changes: AgentChatChanges, documentId: string | null): { documents: number; suggestions: number } {
+  const docs = changes.documents.filter((d) => (documentId === null || d.documentId === documentId) && decidable(changes, d))
+  return { documents: docs.length, suggestions: docs.reduce((n, d) => n + d.suggestions.pending, 0) }
+}
+
+/** The outcome's sentences: what was decided, then what each document left and why. */
+export function outcomeOf(result: DecideAgentChatChangesResult, documents: readonly AgentChatChangedDocument[]): ChangesOutcome {
+  const titles = new Map(documents.map((d) => [d.documentId, documentLabel(d)]))
+  const decided = result.documents.filter((d) => d.decided.length > 0)
+  const count = decided.reduce((n, d) => n + d.decided.length, 0)
+  const accept = result.decision === 'accept'
+  const summary: ChangesLine =
+    count === 0
+      ? { key: accept ? 'specs.agent.chat.changes.outcome.noneAccepted' : 'specs.agent.chat.changes.outcome.noneRejected', values: {} }
+      : { key: accept ? 'specs.agent.chat.changes.outcome.accepted' : 'specs.agent.chat.changes.outcome.rejected', values: { suggestions: count, documents: decided.length } }
+  const lines: ChangesLine[] = []
+  for (const d of result.documents) lines.push(...documentLines(d, titles.get(d.documentId) ?? '', result.decision))
+  return { decision: result.decision, summary, lines }
+}
+
+function documentLines(d: AgentChatDocumentDecision, title: string, decision: ChangesDecision): ChangesLine[] {
+  const at = { documentId: d.documentId }
+  if (d.outcome === 'refused') {
+    switch (d.code) {
+      case 'forbidden':
+        return [{ ...at, key: decision === 'accept' ? 'specs.agent.chat.changes.outcome.cannotAccept' : 'specs.agent.chat.changes.outcome.cannotReject', values: { title } }]
+      case 'document_locked':
+        return [{ ...at, key: 'specs.agent.chat.changes.outcome.locked', values: { title } }]
+      default:
+        return [{ ...at, key: 'specs.agent.chat.changes.outcome.gone', values: { title } }]
+    }
+  }
+  if (d.outcome === 'failed') return [{ ...at, key: 'specs.agent.chat.changes.outcome.failed', values: { title } }]
+  const out: ChangesLine[] = []
+  const changed = d.skipped.filter((s) => s.reason === 'changed_after_proposal').length
+  const other = d.skipped.length - changed
+  if (changed > 0) out.push({ ...at, key: 'specs.agent.chat.changes.outcome.changed', values: { title, count: changed } })
+  if (other > 0) out.push({ ...at, key: 'specs.agent.chat.changes.outcome.skipped', values: { title, count: other } })
+  return out
+}
+
+/** The chat is gone (deleted meanwhile, in another tab), or was never this person's: 404. */
+export function chatGone(error: unknown): boolean {
+  return statusOf(error) === 404 || codeOf(error) === 'not_found'
+}
+
+/** A read the box shows nothing for: the chat is gone, or the person may no longer read the project (403). */
+export function hidesBox(error: unknown): boolean {
+  return chatGone(error) || statusOf(error) === 403
+}
+
+export function createChangesStore(client: ChangesClient, target: ChangesTarget): ChangesStore {
+  let state: ChangesState = { changes: null, problem: null, deciding: null, outcome: null }
+  const listeners = new Set<() => void>()
+  let asked = 0
+  let shown = 0
+  const set = (next: Partial<ChangesState>) => {
+    state = { ...state, ...next }
+    for (const l of [...listeners]) l()
+  }
+  const params = { orgId: target.orgId, chatId: target.chatId }
+
+  async function reload(): Promise<void> {
+    const mine = ++asked
+    try {
+      const changes = await client.call('specs.agentChats.changes', { params })
+      if (mine < shown) return
+      shown = mine
+      set({ changes, problem: null })
+    } catch (error) {
+      if (mine < shown) return
+      if (hidesBox(error)) {
+        shown = mine
+        set({ changes: null, problem: null })
+        return
+      }
+      // a read that failed keeps what is shown; with nothing shown, the box says so with Retry
+      if (state.changes === null) set({ problem: 'specs.agent.chat.changes.loadFailed' })
+    }
+  }
+
+  async function decide(decision: ChangesDecision, documentId: string | null): Promise<void> {
+    if (state.deciding) return
+    const changes = state.changes
+    const documents = changes?.documents ?? []
+    // the documents the dialog counted: an approved one or one with nothing pending is not asked again
+    const documentIds = documentId ? [documentId] : changes ? documents.filter((d) => decidable(changes, d)).map((d) => d.documentId) : []
+    if (documentIds.length === 0) return
+    set({ deciding: { decision, documentId }, outcome: null })
+    try {
+      const result = await client.call('specs.agentChats.decideChanges', { params, body: { decision, documentIds } })
+      set({ deciding: null, outcome: outcomeOf(result, documents) })
+    } catch (error) {
+      const key = chatGone(error) ? 'specs.agent.chat.changes.outcome.chatGone' : 'specs.agent.chat.changes.outcome.requestFailed'
+      set({ deciding: null, outcome: { decision, summary: { key, values: {} }, lines: [] } })
+    }
+    await reload()
+  }
+
+  return {
+    snapshot: () => state,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    reload,
+    decide,
+    dismissOutcome: () => set({ outcome: null }),
+  }
+}

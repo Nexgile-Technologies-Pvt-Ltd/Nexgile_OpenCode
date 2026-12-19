@@ -5,10 +5,13 @@
  * answer's citation chips and its proposals with **Suggest this change** and **Create**, Delete chat, and the question
  * box. The streaming answer is announced in an `aria-live="polite"` region one whole sentence at a time.
  *
- * Chats are personal: the server answers only the person's own. Nothing here changes a document: a proposal becomes
- * SPC-04 suggestions or SPC-10 work items when the person presses its button, with the person's own permissions.
+ * Chats are personal: the server answers only the person's own. Nothing here changes a document unless the person
+ * presses a button, with their own permissions: a proposal becomes SPC-04 suggestions or SPC-10 work items, and the
+ * Agent changes box decides suggestions after a confirmation.
  * AGT-2.2: a new document (**Create**, its proposed text shown first), a new title (**Rename**), a move or a deletion;
  * **Move…** and **Delete…** open a dialog naming the item, and only its button applies them.
+ * EDT-1.2: above the question box, the chat's **Agent changes** box (`AgentChangesBox.tsx`): every document its agent
+ * suggested or commented in, with **Accept all** and **Reject all** across them.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,6 +20,7 @@ import { formatNumber } from '../../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import type { SpecDocumentContext } from '../../editor/registries'
+import { AgentChangesBox } from './AgentChangesBox'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
@@ -24,6 +28,7 @@ import { AgentSetupCard } from '../AgentSetupCard'
 import { NOT_READY_PROBLEMS } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { answerProblemKey, toolsNoteKey } from './model'
+import type { ChangesClient } from './changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
 import { streamingAnswer, type ChatState, type ChatStore, type SendOptions } from './store'
 
@@ -51,6 +56,8 @@ export interface AskAgentViewProps {
   setupDone?: boolean
   /** AGT-1: the drawer's context chip, above the question box. */
   chip?: ReactNode
+  /** EDT-1.2: the open chat's Agent changes box, above the chip and the question box. */
+  changes?: ReactNode
   /** AGT-1: the drawer puts the focus in the question box. */
   questionRef?: Ref<HTMLTextAreaElement>
   /** AGT-1: `split` (the project's Agent page) puts the chat list beside the chat from 768 px; `stack` (the drawer) above it. */
@@ -319,6 +326,7 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, submit, ids
           </SecondaryButton>
         </div>
       )}
+      {props.changes}
       {!props.setup && props.chip}
       {!props.setup && (
         <form className="flex flex-col gap-1.5" onSubmit={submit} data-chat-form="">
@@ -368,6 +376,22 @@ export interface AskAgentProps {
   chip?: ReactNode
   questionRef?: Ref<HTMLTextAreaElement>
   layout?: AskAgentViewProps['layout']
+  /** EDT-1.2: where the open chat's Agent changes box reads and decides; without it, no box. */
+  changes?: AgentChangesSource
+}
+
+export interface AgentChangesSource {
+  client: ChangesClient
+  orgId: string
+  projectId: string
+  /** A document's link in the box was followed. */
+  onFollow?(): void
+}
+
+/** The id and status of the chat's last answer: the box reads its counts again when it changes. */
+export function lastAnswerKey(messages: readonly AgentChatMessage[]): string {
+  const last = [...messages].reverse().find((m) => m.role === 'agent')
+  return last ? `${last.id}:${last.status}` : ''
 }
 
 /** ACC-2: the setup card while the project's agent has no AI connection it can use, and whether it just went away. */
@@ -382,7 +406,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   const { setup, setupDone } = useSetupCard(readiness)
@@ -395,6 +419,11 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     [store],
   )
   const copy = confirming ? confirmCopy(confirming.proposal, t) : null
+  const answerKey = lastAnswerKey(state.messages)
+  const box =
+    changes && state.chatId !== null ? (
+      <AgentChangesBox key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
+    ) : null
   return (
     <>
       {confirming && copy && (
@@ -433,6 +462,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         setup={setup}
         setupDone={setupDone}
         chip={chip}
+        changes={box}
         {...(questionRef ? { questionRef } : {})}
         {...(layout ? { layout } : {})}
       />

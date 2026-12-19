@@ -5,6 +5,7 @@
  */
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useShellSearch } from '../../shell/router'
 import { isShown, useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
 import { reportEditorProblem } from './report'
 
@@ -40,6 +41,15 @@ export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
     seen.current = request.seq
     setChosen(request.id)
   }, [request])
+  // a link to this document with a query that asks for a tab (EDT-1.2's `?chat=` from the agent drawer) opens it too
+  const search = useShellSearch()
+  const searched = useRef(search)
+  const asked = panels.find(panel => panel.openOnLoad?.(search))?.id ?? null
+  useEffect(() => {
+    if (search === searched.current) return
+    searched.current = search
+    if (asked) setChosen(asked)
+  }, [search, asked])
   if (panels.length === 0) return null
   const active = panels.find(panel => panel.id === chosen) ?? panels[0]!
   const Body = active.component as (props: { ctx: SpecDocumentContext }) => ReactNode

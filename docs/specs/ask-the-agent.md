@@ -148,6 +148,32 @@ Viewer's agent proposes nothing.
 - Each proposal is applied once; afterwards the chat shows what it made instead of the button. An answer carries at
   most 30 proposals. An answer that failed or was canceled carries none.
 
+### The Agent changes box
+
+Once a chat's agent has suggested or commented in the project's documents (while it answered, or through **Suggest
+this change** and **Create**), the chat shows an **Agent changes** box above its question box, in the drawer and on
+the project's Agent page (EDT-1):
+
+- Each document it changed, with the chat's suggestions there (pending, accepted, rejected; withdrawn and outdated
+  when there are some) and the comments its agent wrote. An approved document says **Approved**.
+- The document's name opens it with its Suggestions panel showing only this chat's suggestions (`?chat=`), also when
+  that document is already open beside the drawer. Below 1280 px, where the drawer lies over the page, the drawer
+  closes so that the document and its panel show.
+- **Accept all** and **Reject all** decide the chat's pending suggestions in every listed document, and **Accept** and
+  **Reject** on a document in that one. Each first asks, naming the number of suggestions and documents ("Accept 6
+  suggestions in 3 documents?"). Each document is decided on its own, all or nothing there, as the panel's **Accept
+  all** would: a suggestion someone typed in after the agent proposed it stays pending. Below the list the box says
+  what was decided and, document by document, what was not and why: changed after it was proposed, your role cannot
+  accept (or reject) suggestions there, the document is approved, it was deleted, or its change could not be stored
+  (nothing changed there; try again). The focus goes to that line.
+- Only a role that may accept and reject suggestions (Editors and above, [roles](roles.md)) gets the buttons; a
+  Commenter or a Viewer sees the counts and "Your role cannot accept or reject suggestions in this project."
+- The counts follow the documents without a reload: a decision in a document's own panel, a new suggestion of the
+  agent, an approval or a deleted spec shows within a second, and they are read again when the window gets the focus
+  back. A chat deleted meanwhile shows no box.
+
+The box reads the chat's two routes, described under [From an agent chat](suggestions.md#from-an-agent-chat).
+
 ## Limits
 
 | Limit | Value |

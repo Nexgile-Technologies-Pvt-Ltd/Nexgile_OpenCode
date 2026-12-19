@@ -33,10 +33,12 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   // ACC-2: the setup card instead of the question box while the agent has no AI connection it can use
   const readiness = useMemo(() => ({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id }), [client, org.orgId, org.slug, project.id])
   const place = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
+  // EDT-1.2: the open chat's Agent changes box
+  const changes = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">
       <div data-project-ask="">
-        <AskAgent store={store} place={place} readiness={readiness} layout="split" />
+        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} />
       </div>
     </ProjectFrame>
   )

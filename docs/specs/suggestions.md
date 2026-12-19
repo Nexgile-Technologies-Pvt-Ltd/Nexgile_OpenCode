@@ -51,7 +51,10 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 ## From an agent chat
 
 The suggestions and comments an **Ask the agent** chat makes in the project's documents carry the chat on their badge.
-Two routes of the chat (EDT-1; its owner only, like the chat) look at them across documents:
+The chat's **Agent changes** box, above its question box, lists every document it changed with its counts, links to
+each with this panel showing only the chat's suggestions, and has **Accept all** and **Reject all** across the
+documents after a confirmation naming how many suggestions and documents ([Ask the agent](ask-the-agent.md#the-agent-changes-box)).
+Two routes of the chat (EDT-1; its owner only, like the chat) do the work:
 
 - `GET /api/v1/orgs/:orgId/agent-chats/:chatId/changes` lists every document the chat changed, the first changed
   first: its title and spec, whether it is approved, the chat's suggestions by status (pending, accepted, rejected,

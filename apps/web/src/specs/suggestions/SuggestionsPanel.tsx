@@ -24,6 +24,7 @@ import { suggestionsIn } from '@nexgile/spec-editor'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useShellSearch } from '../../shell/router'
 import type { SpecDocumentContext } from '../editor/registries'
 import { driftFilterOf } from '../drift/model'
 import { suggestionErrorKey } from './errors'
@@ -446,6 +447,17 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState<Decision | null>(null)
+  // EDT-1.2: a chat's link to this document while it is open (the agent drawer beside it) names the chat in the query
+  const search = useShellSearch()
+  const searched = useRef(search)
+  useEffect(() => {
+    if (search === searched.current) return
+    searched.current = search
+    const next = chatFilterOf(search)
+    if (next === null) return
+    setChatId(next)
+    setConfirming(null)
+  }, [search])
   const [reopening, setReopening] = useState<{ id: string; decision: Decision } | null>(null)
   const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])

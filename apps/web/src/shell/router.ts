@@ -111,6 +111,16 @@ export function useShellPath(): string {
   return useSyncExternalStore(subscribe, currentPath, () => '/')
 }
 
+const currentSearch = () => window.location.search
+
+/**
+ * The current query (`?chat=…`), re-rendering when a move changes it: a link to the page already open with another
+ * query (EDT-1.2's link to the document shown, with `?chat=`) moves nothing else.
+ */
+export function useShellSearch(): string {
+  return useSyncExternalStore(subscribe, currentSearch, () => '')
+}
+
 
 // ---------------------------------------------------------------------------
 // The shell's routes

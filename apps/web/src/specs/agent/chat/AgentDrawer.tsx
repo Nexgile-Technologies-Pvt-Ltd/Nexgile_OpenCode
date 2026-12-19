@@ -23,6 +23,7 @@ import {
   agentShortcutLabel,
   chipOf,
   closeAgentDrawer,
+  DRAWER_BESIDE_MIN_PX,
   DRAWER_WIDTH,
   isAgentShortcut,
   openAgentDrawer,
@@ -172,6 +173,19 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   }, [store])
   const readiness = useMemo(() => ({ client, orgId: project.orgId, orgSlug: project.orgSlug, projectId: project.projectId }), [client, project.orgId, project.orgSlug, project.projectId])
   const place = useMemo(() => ({ orgSlug: project.orgSlug, projectKey: project.projectKey }), [project.orgSlug, project.projectKey])
+  // EDT-1.2: a document's link in the Agent changes box opens its Suggestions panel, which the drawer covers where it
+  // lies over the page (below 1280 px): there it closes, so the document and its panel show
+  const changes = useMemo(
+    () => ({
+      client,
+      orgId: project.orgId,
+      projectId: project.projectId,
+      onFollow: () => {
+        if (typeof window !== 'undefined' && window.innerWidth < DRAWER_BESIDE_MIN_PX) closeAgentDrawer({ restoreFocus: false })
+      },
+    }),
+    [client, project.orgId, project.projectId],
+  )
   const aside = useRef<HTMLElement>(null)
   const question = useRef<HTMLTextAreaElement | null>(null)
   // the setup card can take the question box's place while it has the focus (the agent's readiness arrives after the
@@ -247,6 +261,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           sendOptions={sendOptions}
           chip={<ContextChip chip={chip} removed={removed} />}
           questionRef={questionRef}
+          changes={changes}
           {...(onCiteHere ? { onCiteHere } : {})}
         />
       </div>
