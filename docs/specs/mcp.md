@@ -498,7 +498,10 @@ to insert, up to 2,000 characters, with `prefix` and `suffix` of up to 64 when i
 new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. KB-4: instead of `quote`,
 `at: "end"` with `kind: "insert"` adds `text` as whole blocks after the document's last block (new paragraphs, list
 items or sections: an entry appended to a note's log); it needs a text that makes at least one block, and one the
-document's kind allows (`invalid_input` otherwise). The answer is the suggestion's `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`,
+document's kind allows (`invalid_input` otherwise). KB-5: an addition that would take the document past its kind's
+size (200 KB for a knowledge note, 512 KB for a spec document, 256 KB for a project document) is `too_large`, and
+nothing is kept, since an accepted suggestion past the size could not be stored; the message says the note is full,
+to be renamed and started again. The answer is the suggestion's `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`,
 `too_large`, `rate_limited`, `request_id_reused`.
 
 ### `comment_on_document`

@@ -554,6 +554,10 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
   with runner containers, `apps/web/e2e/specs/specs-knowledge-skills.e2e.ts` drives the platform side with the
   scripted model: a meeting note linking the work items proposed with it, a decision log entry suggested at the end
   and accepted, and the release notes' list of a merged pull request's item.
+- Every Friday on their own (KB-5): the recommended automations **Weekly decision log** and **Release notes each
+  Friday** run Decision log and Release notes and suggest at the end of the team's `Decision log` and `Release notes`
+  notes ([automations.md](automations.md#knowledge-automations-kb-5)). An automation cannot propose a note, so their
+  instructions replace the skills' proposal step with that suggestion.
 
 ### Detect code drift
 

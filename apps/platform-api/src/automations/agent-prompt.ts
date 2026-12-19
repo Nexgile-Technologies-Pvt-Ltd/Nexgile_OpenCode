@@ -12,8 +12,9 @@
  *   Editor may not save a write tool as Allow for a run-as person whose role does not allow that write
  *   (`toolsTheRoleMayNotAllow`).
  * - The run's first message (`agentPromptMessage`): what the automation is, its instructions, what fired it (ids and
- *   codes only, never a title or text, which are data the agent reads through its tools), the tools it may not call or
- *   that wait for a person, and that open questions become comments (nobody answers in the conversation).
+ *   codes only, never a title or text, which are data the agent reads through its tools; KB-5: a schedule, a set time
+ *   or Run now has no record, and the message says so with the time it was due), the tools it may not call or that
+ *   wait for a person, and that open questions become comments (nobody answers in the conversation).
  * - AUTO-2: the project skill the instructions follow (`action.skill`): its text (front matter left out, at most
  *   `AUTOMATION_LIMITS.agentSkillChars` characters) in a `<skill>` section whose tags the text cannot write;
  *   a skill the project no longer has (deleted or renamed) is named as missing, and the run goes on with the
@@ -165,6 +166,23 @@ function skillLines(skill: { name: string; body: string | null }): string[] {
 /** One line of an automation's or a person's name: no line breaks or control characters, at most 200 characters. */
 const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
 
+/** KB-5: the triggers that start a run at a time, with no record: a schedule and a set time (`once`). */
+const TIMED_TRIGGERS: ReadonlySet<string> = new Set(['schedule', 'once'])
+
+/**
+ * What started the run. A record's trigger names the record's ids, to read with the tools. KB-5: a schedule, a set
+ * time and Run now (`manual`) have no record, so the agent is not sent to look for one: it is told when the run was
+ * due, from the summary's `dueAt`. Pure.
+ */
+function startedLine(summary: AgentPromptMessageInput['triggerSummary'], fired: readonly string[]): string {
+  const type = summary.type
+  const due = typeof summary.dueAt === 'string' && ID_OR_CODE.test(summary.dueAt) ? `, due ${summary.dueAt}` : ''
+  if (type === 'schedule') return `This run was started on its schedule${due}: no record started it.`
+  if (type === 'once') return `This run was started at its set time${due}: no record started it.`
+  if (type === 'manual') return 'This run was started by hand (Run now): no record started it.'
+  return fired.length > 0 ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.` : 'This run was started by hand or on a schedule.'
+}
+
 /** The first message of a run's chat: what the automation is, its instructions, what fired it and its tools. Pure. */
 export function agentPromptMessage(m: AgentPromptMessageInput): string {
   const fired = SUMMARY_KEYS.filter((k) => m.triggerSummary[k] !== undefined && m.triggerSummary[k] !== null)
@@ -182,11 +200,7 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
     m.instructions.replace(/\r\n?/g, '\n').trim(),
     ...(m.skill ? skillLines(m.skill) : []),
     '',
-    firstRun
-      ? `What started this run: ${fired.join(', ')}.`
-      : fired.length > 0
-        ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.`
-        : 'This run was started by hand or on a schedule.',
+    firstRun ? `What started this run: ${fired.join(', ')}.` : startedLine(m.triggerSummary, fired),
   ]
   // SYNC-1.2: the first run a person started when they added a Recommended automation: no record, the skill's own scope
   if (firstRun) {
@@ -195,8 +209,11 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
       "This is the automation's first run, started when a person added it: no push or record started it. Do what the instructions and the skill say for the first run (every design document with code links, against the code as it is now), and say how many documents you checked.",
     )
   }
-  // AUTO-3: a person's Test on a real record; what the run writes is marked "Test run" for the people who read it
-  if (m.triggerSummary.test === true) lines.push('', 'This is a Test run: a person started it on this record to try the automation. Work as you would for a real run.')
+  // AUTO-3: a person's Test on a real record; what the run writes is marked "Test run" for the people who read it.
+  // KB-5: a schedule's or a set time's Test has no record: it runs as if its time had come
+  if (m.triggerSummary.test === true) {
+    lines.push('', TIMED_TRIGGERS.has(String(m.triggerSummary.type)) ? 'This is a Test run: a person started it to try the automation, as if its time had come. Work as you would for a real run.' : 'This is a Test run: a person started it on this record to try the automation. Work as you would for a real run.')
+  }
   if (denied.length > 0) lines.push('', `These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: ${denied.join(', ')}.`)
   if (confirm.length > 0) {
     lines.push(

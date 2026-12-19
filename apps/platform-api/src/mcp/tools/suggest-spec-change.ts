@@ -10,8 +10,12 @@
  * read the current version of every skill tied to that kind (mcp/turn-rules.ts). KB-4: `at: 'end'` (an insert, no
  * quote) adds the text as whole blocks after the document's last one, through SPC-15's `createBlockSuggestion` (the
  * same checks, limits and record): an entry appended to a knowledge note's log, a row of a list, a new section.
+ * KB-5: an addition at the end that would take the document past its kind's size (`documentByteLimit`: 200 KB for a
+ * knowledge note) is refused `too_large` before anything is kept: accepted, it could not be stored (the collab store
+ * keeps no text past the limit), so a running log that is full says so and a new note is started.
  */
 import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
+import { documentByteLimit } from '@nexgile/spec-editor'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { suggestionJson, createBlockSuggestion, createSuggestion, type BlockSuggestionSkip } from '../../specs/suggestions.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
@@ -29,8 +33,8 @@ export const suggestSpecChangeTool = defineSpecsTool(
     const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${input.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, input.document))
     const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
       await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
-      const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null }>`
-        select p.key as "projectKey", s.slug as "specSlug"
+      const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; sizeBytes: number }>`
+        select p.key as "projectKey", s.slug as "specSlug", d.size_bytes::int as "sizeBytes"
         from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
         where d.org_id = ${tx.orgId} and d.id = ${found.hit.id}`
       return rows[0] ?? null
@@ -40,6 +44,8 @@ export const suggestSpecChangeTool = defineSpecsTool(
     // SSK-2.2: a turn suggests on a kind of document once it read the skills tied to it (turn-rules.ts)
     await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
     const write = { kind: 'suggestion' as const, documentId: found.hit.id }
+    // KB-5: a document that the addition would take past its size refuses it, so it is never accepted and lost
+    if (input.quote === undefined) checkRoomAtEnd(found.hit.kind, where.sizeBytes, input.text ?? '')
     const row =
       input.quote === undefined
         ? await withTurnWrite(deps, ctx, write, () => appendAtEnd(deps, ctx, found.org.id, found.hit.id, input.text ?? '', input.note))
@@ -87,6 +93,22 @@ const SKIPPED: Record<BlockSuggestionSkip, string> = {
   not_text: 'Nothing can be added at the end of this document.',
   marks_not_allowed: 'Nothing can be added at the end of this document.',
   misfit: 'The text would leave a document that does not fit its kind (for example a heading or a block it does not allow).',
+}
+
+/**
+ * KB-5: whether the document has room for `text` at its end: its stored size, a blank line and the text, in UTF-8
+ * bytes, within its kind's limit (`documentByteLimit`). Refused `too_large` with the sizes, never the text.
+ */
+export function checkRoomAtEnd(kind: Parameters<typeof documentByteLimit>[0], sizeBytes: number, text: string): void {
+  const limit = documentByteLimit(kind)
+  const after = sizeBytes + 2 + Buffer.byteLength(text, 'utf8')
+  if (after <= limit) return
+  const kb = (n: number) => `${Math.ceil(n / 1024).toLocaleString('en')} KB`
+  const what = kind === 'knowledge' ? 'note' : 'document'
+  throw new McpToolFailure(
+    'too_large',
+    `The ${what} has ${kb(sizeBytes)} and the addition would take it to ${kb(after)}, past the ${kb(limit)} a ${kind === 'knowledge' ? 'knowledge note' : `${kind} document`} may hold, so nothing was suggested. ${kind === 'knowledge' ? 'Say that the note is full: rename it and make a new note with its name for the next entries.' : 'Say that the document is full.'}`,
+  )
 }
 
 /** KB-4: `at: 'end'`: the text's blocks after the document's last one, as one whole-block suggestion. */

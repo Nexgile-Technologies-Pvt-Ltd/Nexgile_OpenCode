@@ -480,6 +480,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_drift` (or `set specs.code_drift --deny-org <slug>` for one organisation),
   then `set specs.code_drift --enabled true`; the next push runs again. Docs: [drift-checks.md](../specs/drift-checks.md#drift-on-push).
 
+### specs.knowledge_automations
+
+- **When**: the knowledge automations (KB-5) misbehave: **Weekly decision log** or **Release notes each Friday**
+  suggests wrong entries or sections, too many, or their runs cost too much.
+- **What people see**: neither is listed under Recommended on the Automations page (Add and its update answer 404 or
+  `not_offered`), and every run of an automation added from them is skipped `feature_disabled` (the run's page says
+  the feature is turned off). **Keeps working**: the automations themselves (people can still edit, turn off or delete
+  them), suggestions already made (a person still accepts or rejects them), the knowledge skills in a chat (KB-4) and
+  other automations.
+- **Command and back on**: `kill specs.knowledge_automations` (or `set specs.knowledge_automations --deny-org <slug>`
+  for one organisation), then `set specs.knowledge_automations --enabled true`; the next Friday's run goes ahead. Docs:
+  [automations.md](../specs/automations.md#knowledge-automations-kb-5).
+
 ### specs.knowledge
 
 - **When**: project knowledge (SAG-02) misbehaves: the converter endangers the service, files show up in search that

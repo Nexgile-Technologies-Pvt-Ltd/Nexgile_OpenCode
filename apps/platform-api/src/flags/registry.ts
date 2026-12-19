@@ -524,6 +524,16 @@ export const FLAGS = [
     enforcedIn: "automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)",
   },
   {
+    key: 'specs.knowledge_automations',
+    description:
+      'The Recommended automations Weekly decision log and Release notes each Friday (KB-5): while off, neither is listed, added (404) or updated, and the runs of automations added from them are skipped feature_disabled. The knowledge skills in a chat (KB-4), the notes and the suggestions already made are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entries)',
+  },
+  {
     key: 'specs.feedback_form',
     description:
       'The public feedback forms (SAG-05): while off, both public form routes answer 403 feature_disabled and the form page says "This form is closed for now". Feedback from members, the API and MCP keeps arriving.',

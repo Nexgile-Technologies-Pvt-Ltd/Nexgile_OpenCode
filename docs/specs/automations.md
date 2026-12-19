@@ -70,7 +70,10 @@ them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb
 `{{event.trigger}}` (the trigger's type) are there too. A webhook on **A test run ends** that posts
 `{"run": "{{event.testRunId}}", "failed": "{{event.fail}}"}` gets the run's id and how many of its cases failed.
 **Run the agent with a prompt** names the same ids and keys in its first message ("What started this run: …, bug:
-BUG-3"), so the agent reads the case with `get_test_case` before it acts. A run's page says what started it in words
+BUG-3"), so the agent reads the case with `get_test_case` before it acts. A schedule, a set time and **Run now** have
+no record: the first message says so, with the time the run was due ("This run was started on its schedule, due
+2026-12-18T16:00:00.000Z: no record started it."), and a **Test** of a schedule says it runs as if its time had come
+(KB-5). A run's page says what started it in words
 ("BUG-3 was reported", "A test run ended: 7 passed, 2 failed, 1 other") with a link to the case, the test run or the
 bug.
 
@@ -231,12 +234,12 @@ On the **Agent** page, a chat an automation started says "Started by the automat
 
 ## Recommended
 
-The **Recommended** automations are ready automations that come with Nexgile, for keeping specs up to date (AUTO-2):
-**Detect code drift**, **Requirements and design in step**, **Check design references** and **Triage feedback**, each
-listed once the story that ships its skill has landed (an automation whose skill is not there yet is not listed).
-Every member of the project sees them; Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each
-push to the default branch that changes a linked file it comments on the passages the code now contradicts
-([drift-checks.md](drift-checks.md#drift-on-push)).
+The **Recommended** automations are ready automations that come with Nexgile, for keeping specs and the project's
+knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**
+and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
+there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
+Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
+linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
 
 - **Add** creates the automation as you, **turned off**, with the recommended trigger, instructions, skill, tools and
   restrictions. Look it over, change what you like (its name, trigger, restrictions or tools), then press **Turn on**.
@@ -259,9 +262,40 @@ push to the default branch that changes a linked file it comments on the passage
 - **An entry's skill** is a built-in skill. A project made before that skill shipped, or whose team deleted its copy,
   gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
   no room for it, the automation is added all the same and its runs say the skill is missing.
-- **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`. While it is off for the
-  organisation the entry is not listed, Add answers 404, its update `not_offered`, and the runs of automations added
-  from it are skipped as turned off.
+- **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, and the two knowledge
+  automations (KB-5) `specs.knowledge_automations`. While it is off for the organisation the entry is not listed, Add
+  answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
+
+### Knowledge automations (KB-5)
+
+Two recommended automations keep a project's knowledge notes ([knowledge.md](knowledge.md)) current, each with a
+knowledge skill of KB-4 ([skills.md](skills.md#knowledge-skills)):
+
+| Recommended automation | When | Skill | What it suggests |
+|---|---|---|---|
+| **Weekly decision log** | Every Friday at 15:00 (UTC) | Decision log | The decisions settled in the week's resolved comment threads (of every document of the project's specs) and in the meeting notes whose name holds a day of the week, as dated entries at the end of the note **Decision log**. A decision the log holds is left out; earlier entries are never changed. |
+| **Release notes each Friday** | Every Friday at 16:00 (UTC) | Release notes | The work items done in the week, with their pull requests (`list_done_work_items`), as a section `## <from> to <to>` (New, Fixed, Other changes) at the end of the note **Release notes**. |
+
+- **Make the note first.** An automation cannot propose a new note (a proposal waits for the person reading the chat,
+  above), so each adds to a note the team keeps: a project note named exactly **Decision log** or **Release notes**,
+  made with **New note** on the Knowledge page. Without it, or with a note written before notes opened in the editor
+  (until someone opens it once), the run suggests nothing and its answer holds what it would have suggested, with what
+  to do. A note at its 200 KB limit refuses the suggestion the same way: rename it and make a new one.
+- **The week** is the seven whole days before the run's day, in UTC: Friday's run covers the Friday before to Thursday.
+  The next run starts where it ended, so every day is covered once whatever hour the run starts, and a suggestion
+  nobody accepted yet (the agent cannot see it) is never covered again. A week with no item done, or no new decision,
+  suggests nothing. A run that did not happen (the automation off or paused) leaves its week out: ask the agent for
+  that range in a chat.
+- **One write, a suggestion.** Their tools: the reads (Allow), **Suggest a change** set to **Allow** (the suggestion
+  itself is what a person accepts or rejects in the note, so it does not wait for approval first) and the two comment
+  tools set to **Deny**. A run-as person who may not suggest changes (a project Viewer) gets the suggestion as Deny.
+- **Test** runs one at once, as if Friday had come: its suggestion says "Test run" beside the automation's name.
+- Each follows the project's copy of its skill, which the team can edit. A project made before KB-4 gets the copy
+  when the automation is added (above). If the team deletes or renames it later, the run is told the skill is missing
+  and works from the instructions alone, which say the whole procedure.
+- Their kill switch is `specs.knowledge_automations` ([kill-switches.md](../runbooks/kill-switches.md)).
+- The time and the timezone are the recommended ones; change the trigger after adding it (an update of the
+  recommended automation keeps your trigger).
 
 ### On the Automations page (AUTO-2.2)
 

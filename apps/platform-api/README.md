@@ -2922,6 +2922,18 @@ made before the skill shipped); refused for room or a name, the automation is ad
 flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
 skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
 
+**Weekly decision log** and **Release notes each Friday** (KB-5: `recommended/weekly-decision-log.ts` and
+`recommended/release-notes-each-friday.ts`, skills `decision-log` and `release-notes` of KB-4): schedules, Fridays at
+15:00 and 16:00 UTC, each version 1, `suggest_spec_change` Allow and `comment_on_document` and `add_comment` Deny, at
+most $1 a run and 2 runs a day, no first run, and the flag `specs.knowledge_automations`. Their instructions read the
+seven whole days before the run and suggest at the end (`at: end`) of the project's note `Decision log` or
+`Release notes`; an automation cannot propose a note, so without one the run suggests nothing and says so. A
+schedule's, a set time's or Run now's first message says no record started the run, with its due time
+(`agent-prompt.ts`). `suggest_spec_change` with `at: end` refuses `too_large` an addition that would take the document
+past its kind's size (`checkRoomAtEnd`): accepted, it could not be stored. Tests: `recommended.test.ts` (KB-5),
+`room-at-end.test.ts`, the Add and Test runs in `agent-prompt.integration.ts`, and
+`apps/web/e2e/specs/specs-knowledge-automations.e2e.ts`.
+
 **Several triggers and Test** (AUTO-3, `test-runs.ts`, migration `0133`): `automations.triggers` (jsonb, one to five
 triggers, no two the same: `AutomationTriggers`) holds every trigger and `trigger` the first, written together; a row
 whose `triggers` is null or whose first entry is not `trigger` (written before AUTO-3, or by an older server during a

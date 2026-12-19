@@ -8,7 +8,9 @@
  * automation starts with. An entry whose skill does not ship yet is not listed.
  *
  * The entries themselves come with the stories that ship their skills: **Detect code drift** (SYNC-1.2),
- * **Requirements and design in step** (SYNC-2.2), **Check design references** (SYNC-3) and **Triage feedback** (FB-3).
+ * **Requirements and design in step** (SYNC-2.2), **Check design references** (SYNC-3) and **Triage feedback** (FB-3);
+ * KB-5 ships **Weekly decision log** and **Release notes each Friday** (the skills Decision log and Release notes of
+ * KB-4), which suggest knowledge at the end of the project's notes.
  * Each adds its file, `automations/recommended/<id>.ts` beside this one, and its line to `RECOMMENDED_AUTOMATIONS`. To
  * change an entry, change its file and raise its `version`: the projects that added it are offered the update; the
  * people's own trigger and restrictions stay.
@@ -17,6 +19,8 @@
  * it; the web app shows the catalogue the API lists.
  */
 import { DETECT_CODE_DRIFT_ENTRY } from './recommended/detect-code-drift.ts';
+import { RELEASE_NOTES_EACH_FRIDAY } from './recommended/release-notes-each-friday.ts';
+import { WEEKLY_DECISION_LOG } from './recommended/weekly-decision-log.ts';
 
 /** A tool's setting in an `agent_prompt` automation (`AGENT_PROMPT_TOOL_POLICIES` of platform-client). */
 export type RecommendedToolPolicy = 'allow' | 'confirm' | 'deny';
@@ -67,7 +71,7 @@ export const FIRST_RUN_DOCUMENT_KINDS: readonly string[] = ['design', 'system_de
 export const RECOMMENDED_ENTRY_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 /** The entries the app ships, in the order the catalogue lists them. */
-export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [DETECT_CODE_DRIFT_ENTRY];
+export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [DETECT_CODE_DRIFT_ENTRY, WEEKLY_DECISION_LOG, RELEASE_NOTES_EACH_FRIDAY];
 
 /** What is wrong with a catalogue as a whole (each entry's fields are checked against the API's schemas). Pure. */
 export function catalogueProblems(entries: readonly RecommendedAutomationEntry[]): string[] {

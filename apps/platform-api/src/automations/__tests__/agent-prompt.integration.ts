@@ -37,6 +37,12 @@
  * SYNC-1.2: Detect code drift added with its first run: the chat is the person's, its first message says it is the
  * first run and carries the project's copy of the skill; the agent lists the designs with code links, its comment is the
  * automation's by name as that person, and suggest_spec_change is refused.
+ * KB-5: the Recommended catalogue's knowledge automations from Add to a Test run: Weekly decision log and Release notes
+ * each Friday are listed for every member; an Editor adds one (off, as them, a Friday schedule in UTC, the entry's
+ * instructions, skill and tools); its Test runs as if Friday came, the first message carrying the project's copy of the
+ * KB-4 skill; the agent's reads (list_done_work_items, the note, the resolved threads) and its one write, a suggestion
+ * at the end of the team's note made at once and marked Test run; comments refused; the note unchanged until a person
+ * accepts; a project whose copy of the skill was deleted told it is missing.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -56,7 +62,9 @@ import { agentChatEnvOf, configureAgentChat } from '../../specs/agent-chat/env.t
 import type { AgentChatEnv } from '../../specs/agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle } from '../../specs/agent-chat/turns.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../specs/collab/index.ts'
+import { changeFlag } from '../../flags/store.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { createNote } from '../../knowledge/files.ts'
 import { createWorkItem } from '../../specs/work-items/service.ts'
 import { automationActionsOf } from '../actions/env.ts'
 import { registerAutomationActionJobs } from '../actions/index.ts'
@@ -1473,5 +1481,264 @@ describe('Test (AUTO-3)', () => {
     const before = (await runsOf(a.id)).length
     expect((await test(undefined, P.outsider)).status).toBe(404)
     expect((await runsOf(a.id)).length).toBe(before)
+  })
+})
+
+// ── KB-5: the knowledge automations of the Recommended catalogue ─────────────
+
+describe('Recommended knowledge automations (KB-5)', () => {
+  const DAY = 86_400_000
+  /** A day of the API's clock, `offset` days from today, as `2026-12-18`. */
+  const day = (offset: number) => new Date(Math.floor(w.clock.now / DAY) * DAY + offset * DAY).toISOString().slice(0, 10)
+  const at = (offset: number, hours: number) => new Date(Math.floor(w.clock.now / DAY) * DAY + offset * DAY + hours * 3_600_000)
+  const NOTES = ['# Release notes', '', 'What changed, week by week.', '', '## 2026-12-04 to 2026-12-10', '', 'One work item was done.', '', '### Fixed', '', '- Blank names are greeted as "world". APX-1, no pull request.', ''].join('\n')
+  const LOG = ['# Decision log', '', '- **2026-11-20**: The greeting is in English only. (comment on the requirements)', ''].join('\n')
+
+  const add = (who: Person, projectId: string, entryId: string) => w.call(who, 'POST', `${org()}/spec-projects/${projectId}/recommended-automations/${entryId}/add`, {})
+  const testRun = (automationId: string, who: Person = P.editor) => w.call(who, 'POST', `${org()}/automations/${automationId}/test`, { triggerIndex: 0 })
+  const stored = async (documentId: string) => ((await w.t.admin`select markdown from spec_documents where id = ${documentId}`) as Array<{ markdown: string }>)[0]!.markdown
+
+  /** A note of the editor (KB-3) in the project, as New note makes it. */
+  async function note(projectId: string, name: string, markdown: string): Promise<{ fileId: string; documentId: string }> {
+    const made = await createNote(w.t.db, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: P.owner.userId }, { orgId: A, projectId, name, markdown, documents: true })
+    const [row] = (await w.t.admin`select document_id::text as "documentId" from knowledge_files where id = ${made.id}`) as Array<{ documentId: string }>
+    expect(row?.documentId).toBeTruthy()
+    return { fileId: made.id, documentId: row!.documentId }
+  }
+
+  /** A work item made Done, its move to Done dated `when`, with the pull requests linked to it. */
+  async function doneItem(p: Project, title: string, type: 'feature' | 'bug' | 'docs', when: Date, pulls: Array<Record<string, unknown>> = []): Promise<string> {
+    const item = await w.t.db.withOrg(A, (tx) => createWorkItem(tx, { audit: sctx.audit, now: Date.now }, { userId: P.owner.userId, source: 'person' }, p.id, { title, type, status: 'done' }), { userId: P.owner.userId })
+    await w.t.admin`update work_item_events set at = ${when} where item_id = ${item.id} and field = 'created'`
+    for (const ref of pulls) {
+      await w.t.admin`
+        insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by)
+        values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${item.id}, 'pull_request', ${ref}::jsonb, 'manual', ${P.owner.userId})`
+    }
+    return `${p.key}-${item.number}`
+  }
+
+  test('both are listed for every member of the project; an Editor adds Release notes each Friday: off, as them, every Friday at 16:00 UTC, with the entry\'s instructions, skill and tools; a Viewer may not add it; a second Add is refused', async () => {
+    const p = await project()
+    for (const who of [P.viewer, P.commenter, P.editor]) {
+      const listed = await w.call(who, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)
+      expect(listed.status).toBe(200)
+      const ours = listed.body.items.filter((e: { id: string }) => e.id === 'weekly-decision-log' || e.id === 'release-notes-each-friday')
+      expect(ours.map((e: { id: string; skill: string; trigger: unknown; added: unknown[] }) => [e.id, e.skill, e.trigger, e.added])).toEqual([
+        ['weekly-decision-log', 'decision-log', { type: 'schedule', cron: '0 15 * * 5', timezone: 'UTC' }, []],
+        ['release-notes-each-friday', 'release-notes', { type: 'schedule', cron: '0 16 * * 5', timezone: 'UTC' }, []],
+      ])
+    }
+    expect((await add(P.viewer, p.id, 'release-notes-each-friday')).status).toBe(403)
+    expect((await add(P.commenter, p.id, 'release-notes-each-friday')).status).toBe(403)
+
+    const made = await add(P.editor, p.id, 'release-notes-each-friday')
+    expect(made.status).toBe(201)
+    const a = made.body.automation
+    expect(a).toMatchObject({
+      name: 'Release notes each Friday',
+      enabled: false,
+      state: 'disabled',
+      nextRunAt: null,
+      runAs: { userId: P.editor.userId },
+      trigger: { type: 'schedule', cron: '0 16 * * 5', timezone: 'UTC' },
+      action: { type: 'agent_prompt', skill: 'release-notes', tools: { suggest_spec_change: 'allow', comment_on_document: 'deny', add_comment: 'deny' } },
+      restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 2 },
+      recommended: { entryId: 'release-notes-each-friday', version: 1, latestVersion: 1, updateAvailable: false },
+    })
+    expect(a.action.instructions).toContain('suggest them at the end of this project\'s knowledge note "Release notes"')
+    // the project's copy of the skill is there (a new project gets every built-in skill)
+    const [copy] = (await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${p.id} and kind = 'skill' and name in ('release-notes', 'decision-log') and deleted_at is null`) as Array<{ n: number }>
+    expect(copy!.n).toBe(2)
+    const again = await add(P.editor, p.id, 'release-notes-each-friday')
+    expect([again.status, again.body.error?.code, again.body.error?.details?.reason, again.body.error?.details?.automationId]).toEqual([409, 'conflict', 'already_added', a.id])
+    // the decision log is added beside it
+    expect((await add(P.editor, p.id, 'weekly-decision-log')).status).toBe(201)
+  })
+
+  test("Release notes each Friday, Test (acceptance criterion): it runs as if Friday came; the agent lists the seven days' done items with their pull requests and suggests the section at the end of the note Release notes, at once and marked Test run; comments are refused; the note changes only when a person accepts", async () => {
+    const p = await project()
+    const notes = await note(p.id, 'Release notes', NOTES)
+    const greet = await doneItem(p, 'Greet people by name 👋', 'feature', at(-3, 10), [{ repo: 'acme/hello', number: 12, url: 'https://github.com/acme/hello/pull/12', title: 'Greet by name', state: 'merged', mergedAt: at(-3, 9).toISOString() }])
+    const guide = await doneItem(p, 'Install guide', 'docs', at(-7, 0))
+    await doneItem(p, 'Done today, next week\'s', 'feature', at(0, 0))
+    await doneItem(p, 'Done eight days ago, last week\'s', 'bug', at(-8, 12))
+    const a = (await add(P.editor, p.id, 'release-notes-each-friday')).body.automation
+
+    // Test on a schedule picks no record: it runs as if its time had come, while the automation is off
+    const res = await testRun(a.id)
+    expect([res.status, res.body.run.status, res.body.run.test]).toEqual([202, 'queued', true])
+    const run = await started(res.body.run.id)
+    expect((await runRow(run.runId)).permissions.agentTools).toMatchObject({ suggest_spec_change: 'allow', comment_on_document: 'deny', add_comment: 'deny', list_done_work_items: 'allow' })
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toContain(`This message comes from the automation "Release notes each Friday" of project ${p.key}`)
+    expect(question!.text).toContain('from the day 7 days before today to yesterday, both included')
+    expect(question!.text).toContain('The instructions follow the project\'s skill "release-notes".')
+    expect(question!.text).toContain('## 1. Settle the range')
+    // a schedule's Test has no record: the agent is not sent to read one
+    expect(question!.text).toContain('This run was started on its schedule: no record started it.')
+    expect(question!.text).toContain('This is a Test run: a person started it to try the automation, as if its time had come.')
+    expect(question!.text).not.toContain('Read the record')
+    expect(question!.text).toContain('never call them, and say so in your answer when the instructions need one: comment_on_document, add_comment.')
+    expect(question!.text).not.toContain("wait for a person's approval")
+
+    const section = [`## ${day(-7)} to ${day(-1)}`, '', 'Two work items were done.', '', '### New', '', `- People are greeted by name. ${greet}, acme/hello#12.`, '', '### Other changes', '', `- An install guide. ${guide}, no pull request.`].join('\n')
+    await asAgent(run.turn, async (c) => {
+      const names = await toolNames(c)
+      for (const t of ['list_done_work_items', 'search_knowledge', 'read_knowledge_file', 'read_spec_document', 'suggest_spec_change']) expect(names).toContain(t)
+      for (const t of ['comment_on_document', 'add_comment', 'propose_document', 'ask_questions']) expect(names).not.toContain(t)
+      // the seven whole days before today: the items of the range, oldest first, with their pull requests
+      const listed = await tool(c, 'list_done_work_items', { project: p.key, from: day(-7), to: day(-1) })
+      expect(codeOf(listed)).toBeNull()
+      expect(listed.structuredContent.items.map((i: { key: string; pullRequests: Array<{ number: number; state: string }> }) => [i.key, i.pullRequests.map((r) => `${r.number} ${r.state}`)])).toEqual([
+        [guide, []],
+        [greet, ['12 merged']],
+      ])
+      const read = await tool(c, 'read_knowledge_file', { fileId: notes.fileId })
+      expect(read.structuredContent).toMatchObject({ name: 'Release notes', documentId: notes.documentId })
+      // a comment is not this automation's
+      const comment = await tool(c, 'comment_on_document', { document: notes.documentId, body: 'Is this week done?' })
+      expect(codeOf(comment)).toBe('forbidden')
+      // the section, suggested at once (Allow) after the note's last block
+      const made = await tool(c, 'suggest_spec_change', { document: notes.documentId, kind: 'insert', at: 'end', text: section, note: `Release notes from ${day(-7)} to ${day(-1)}` })
+      expect(codeOf(made)).toBeNull()
+    })
+    expect(await callsOf(run.runId)).toEqual([])
+    expect(await suggestionsOf(notes.documentId)).toEqual([
+      { source: 'automation', ref: { automationId: a.id, automationName: 'Release notes each Friday', runId: run.runId, agentChatId: run.chatId, agentChatMessageId: run.messageId, testRun: true }, author: P.editor.userId, kind: 'insert' },
+    ])
+    expect((await commentsOf(notes.documentId)).length).toBe(0)
+    // the note is as it was until a person accepts
+    expect(await stored(notes.documentId)).toBe(NOTES)
+    finish(run.turn, { done: true, costUsd: 0.02 })
+    expect((await ended(run.messageId)).status).toBe('done')
+    await answerCheck(run.runId)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'succeeded', errorCode: null })
+    // the run counted toward nothing: the automation is still off, and the history marks it a Test
+    expect((await w.call(P.editor, 'GET', `${org()}/automations/${a.id}`)).body.automation.enabled).toBe(false)
+    expect((await runPage(run.runId)).body.run.test).toBe(true)
+
+    // the owner accepts it on the note: the earlier text exactly as it was, the section after it
+    const [pending] = (await w.t.admin`select id from spec_suggestions where document_id = ${notes.documentId} and status = 'pending'`) as Array<{ id: string }>
+    const accepted = await w.call(P.owner, 'POST', `${org()}/suggestions/${pending!.id}/accept`, {})
+    expect(accepted.status).toBe(200)
+    const after = await until(() => stored(notes.documentId), (md) => md.includes(greet), 10_000, 'the accepted section')
+    expect(after.startsWith(NOTES.trimEnd())).toBe(true)
+    expect(after.indexOf('## 2026-12-04 to 2026-12-10')).toBeLessThan(after.indexOf(`## ${day(-7)} to ${day(-1)}`))
+    expect(after).toContain(`${guide}, no pull request.`)
+  })
+
+  test("Weekly decision log, Test: the agent reads the week's resolved threads and suggests the new entry after the log's last one; a project whose copy of the skill was deleted is told it is missing and the run goes on", async () => {
+    const p = await project()
+    const log = await note(p.id, 'Decision log', LOG)
+    const made = await w.call(P.editor, 'POST', `${org()}/documents/${p.designId}/comment-threads`, { anchor: { type: 'document' }, body: 'Decided: a wrong code is refused three times, then the account waits an hour.' })
+    expect(made.status).toBe(201)
+    expect((await w.call(P.editor, 'POST', `${org()}/comment-threads/${made.body.id ?? made.body.thread?.id}/resolve`, {})).status).toBe(200)
+    const a = (await add(P.editor, p.id, 'weekly-decision-log')).body.automation
+    expect(a).toMatchObject({ trigger: { type: 'schedule', cron: '0 15 * * 5', timezone: 'UTC' }, action: { skill: 'decision-log' } })
+
+    const first = await started((await testRun(a.id)).body.run.id)
+    const [question] = await messagesOf(first.chatId)
+    expect(question!.text).toContain('The instructions follow the project\'s skill "decision-log".')
+    expect(question!.text).toContain('## 1. Find the log')
+    expect(question!.text).toContain('there is no chat to take decisions from')
+    const entry = `- **${day(0)}**: A wrong code is refused three times, then the account waits an hour. (comment on the design)`
+    await asAgent(first.turn, async (c) => {
+      const docs = await tool(c, 'list_spec_documents', { project: p.key })
+      expect(codeOf(docs)).toBeNull()
+      const threads = await tool(c, 'list_document_comments', { document: p.designId, status: 'resolved' })
+      expect(threads.structuredContent.threads.map((t: { status: string; comments: Array<{ body: string }> }) => [t.status, t.comments[0]!.body])).toEqual([['resolved', 'Decided: a wrong code is refused three times, then the account waits an hour.']])
+      expect((await tool(c, 'read_knowledge_file', { fileId: log.fileId })).structuredContent.documentId).toBe(log.documentId)
+      expect(codeOf(await tool(c, 'suggest_spec_change', { document: log.documentId, kind: 'insert', at: 'end', text: entry, note: `Decisions of ${day(-7)} to ${day(-1)}` }))).toBeNull()
+    })
+    expect((await suggestionsOf(log.documentId)).map((x) => [x.source, x.kind, x.ref.testRun, x.ref.automationName])).toEqual([['automation', 'insert', true, 'Weekly decision log']])
+    expect(await stored(log.documentId)).toBe(LOG)
+    finish(first.turn, { done: true, costUsd: 0.01 })
+    await ended(first.messageId)
+    await answerCheck(first.runId)
+    expect((await runRow(first.runId)).status).toBe('succeeded')
+
+    // a project made before KB-4 has no copy of the skill (here: deleted): the run is told, and works from the instructions
+    await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${p.id} and kind = 'skill' and name = 'decision-log'`
+    const second = await started((await testRun(a.id)).body.run.id)
+    const [asked] = await messagesOf(second.chatId)
+    expect(asked!.text).toContain('The instructions follow the project\'s skill "decision-log", which this project no longer has (it was deleted or renamed). Work from the instructions alone, and say in your answer that the skill is missing.')
+    expect(asked!.text).toContain('Add the decisions of the last seven days')
+    expect(asked!.text).not.toContain('## 1. Find the log')
+    finish(second.turn, { done: true, costUsd: 0.01 })
+    await ended(second.messageId)
+    await answerCheck(second.runId)
+    expect((await runRow(second.runId)).status).toBe('succeeded')
+  })
+
+  test('a note too full for the section (its 200 KB): the suggestion is refused too_large and nothing is kept, so it is never accepted and lost; a section that fits is suggested', async () => {
+    const p = await project()
+    const full = ['# Release notes', '', ...Array.from({ length: 1940 }, (_, i) => `- Line ${i} ${'x'.repeat(90)}`), ''].join('\n')
+    expect(Buffer.byteLength(full)).toBeGreaterThan(195_000)
+    const notes = await note(p.id, 'Release notes', full)
+    const a = (await add(P.editor, p.id, 'release-notes-each-friday')).body.automation
+    const run = await started((await testRun(a.id)).body.run.id)
+    await asAgent(run.turn, async (c) => {
+      const big = await tool(c, 'suggest_spec_change', { document: notes.documentId, kind: 'insert', at: 'end', text: `## ${day(-7)} to ${day(-1)}\n\n${'y'.repeat(19_000)}`, note: 'Release notes' })
+      expect(codeOf(big)).toBe('too_large')
+      expect(messageOf(big)).toContain('Say that the note is full')
+      expect(await suggestionsOf(notes.documentId)).toEqual([])
+      // a short section still fits
+      expect(codeOf(await tool(c, 'suggest_spec_change', { document: notes.documentId, kind: 'insert', at: 'end', text: `## ${day(-7)} to ${day(-1)}\n\nOne item.`, note: 'Release notes' }))).toBeNull()
+    })
+    expect((await suggestionsOf(notes.documentId)).length).toBe(1)
+    finish(run.turn, { done: true, costUsd: 0.01 })
+    await ended(run.messageId)
+    await answerCheck(run.runId)
+  })
+
+  /** The organisation's switch `specs.knowledge_automations` (KB-5's kill switch), on or off for A only. */
+  async function knowledgeAutomations(on: boolean): Promise<void> {
+    await changeFlag(
+      w.t.db,
+      'specs.knowledge_automations',
+      (before) => {
+        const { denyOrgs, enabled: _enabled, ...rest } = before ?? { enabled: true }
+        const deny = (denyOrgs ?? []).filter((id) => id !== A)
+        if (!on) deny.push(A)
+        return { ...rest, enabled: true, ...(deny.length > 0 ? { denyOrgs: deny } : {}) }
+      },
+      { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `KB-5 test: ${on ? 'on' : 'off'}` },
+    )
+    await w.deps.flags.refresh()
+  }
+
+  test('the kill switch specs.knowledge_automations off: neither entry is listed or added (404), an added one is kept but its runs are skipped feature_disabled with no chat; Detect code drift stays; back on, it runs again', async () => {
+    const p = await project()
+    const made = await add(P.editor, p.id, 'release-notes-each-friday')
+    expect(made.status).toBe(201)
+    const a = made.body.automation
+    await knowledgeAutomations(false)
+    try {
+      const listed = await w.call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)
+      expect(listed.status).toBe(200)
+      const ids = listed.body.items.map((e: { id: string }) => e.id)
+      expect(ids).toContain('detect-code-drift')
+      expect(ids.filter((id: string) => id === 'weekly-decision-log' || id === 'release-notes-each-friday')).toEqual([])
+      const refused = await add(P.editor, p.id, 'weekly-decision-log')
+      expect([refused.status, refused.body.error?.code]).toEqual([404, 'not_found'])
+      // the one added before stays, unchanged, for its owner to see or delete
+      const kept = await w.call(P.editor, 'GET', `${org()}/automations/${a.id}`)
+      expect([kept.status, kept.body.automation?.id]).toEqual([200, a.id])
+      // Run now and Test both begin a run that is skipped at once: no run job, no chat
+      const off = await runNow(a.id)
+      const tried = await testRun(a.id)
+      expect(tried.status).toBe(202)
+      for (const id of [off.id, tried.body.run.id]) {
+        expect(await runRow(id)).toMatchObject({ status: 'skipped', skippedReason: 'feature_disabled', threadRef: null })
+        expect(await queued(RUN_JOB, 'runId', id)).toEqual([])
+        expect(((await w.t.admin`select count(*)::int as n from spec_agent_chats where automation_run_id = ${id}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+      }
+    } finally {
+      await knowledgeAutomations(true)
+    }
+    const listed = await w.call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)
+    expect(listed.body.items.map((e: { id: string }) => e.id)).toEqual(expect.arrayContaining(['weekly-decision-log', 'release-notes-each-friday']))
+    expect((await add(P.editor, p.id, 'weekly-decision-log')).status).toBe(201)
   })
 })

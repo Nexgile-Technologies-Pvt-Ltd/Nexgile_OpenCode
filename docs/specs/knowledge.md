@@ -195,6 +195,10 @@ the project's `Decision log` note.
   `documentId`) and adds to it as a suggestion at its end (`suggest_spec_change` with `at: end`), which an Editor
   accepts or rejects as any suggestion. Decision log never replaces or deletes an earlier entry: a correction is a new
   entry. A note saved before notes opened in the editor has no document until someone opens it once.
+- **Every Friday, by itself** (KB-5). Two recommended automations ([automations.md](automations.md#knowledge-automations-kb-5))
+  run Decision log and Release notes every week: **Weekly decision log** suggests the week's decisions at the end of
+  the note `Decision log`, and **Release notes each Friday** the week's done work items at the end of the note
+  `Release notes`. Make the note with **New note** first: an automation adds to a note, it cannot propose one.
 
 ## Refused and failed files
 
