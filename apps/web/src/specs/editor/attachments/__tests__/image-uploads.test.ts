@@ -322,12 +322,12 @@ describe('the upload placeholders', () => {
     }
   })
 
-  test('a file that is not an image is refused before any request', () => {
+  test('a file that is not an image, a prototype or a video is refused before any request (EDT-3: the sentence names what a document takes)', () => {
     const w = world()
     const seen: string[] = []
     const { view, uploads } = editor(w, undefined, seen)
     uploads.start([new File(['%PDF'], 'spec.pdf', { type: 'application/pdf' })], endOf(view.state, 'login'))
-    expect(seen).toEqual(['specs.editor.attachments.typeNotAllowed'])
+    expect(seen).toEqual(['specs.editor.embeds.typeNotAllowed'])
     expect(placeholderPositions(view.state).size).toBe(0)
     expect(w.calls).toEqual([])
   })

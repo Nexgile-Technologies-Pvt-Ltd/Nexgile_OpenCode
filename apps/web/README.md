@@ -532,7 +532,8 @@ instead (WEB-13): `<frames origin>/frame.html`, which holds no session, no API a
 
 - **One component.** `IsolatedFrame` (`packages/ui/src/components/frames/`) replaces the ten `srcDoc=` frames. With no host set
   (the desktop) it renders the same `<iframe srcDoc …>` as before, attribute for attribute. `src/host/frames.ts`
-  (`installWebFrames`, before `mountApp`) sets the frames origin, so in the web it renders
+  (`installWebFrames`, before `mountApp`; `ensureWebFrames` on a page that draws frames without the shared app, such as a
+  spec document's prototype, EDT-3, which is never drawn without it) sets the frames origin, so in the web it renders
   `<iframe src="<frames origin>/frame.html#id=<32 hex>&app=<this page's origin>" sandbox="allow-scripts …" referrerpolicy="no-referrer">`: the caller's
   sandbox tokens plus `allow-scripts` (the frame host must run), never `allow-same-origin`.
 - **The protocol, `nexgile-frame/v1`** (`packages/shared/src/artifacts/frame-protocol.ts`). The frame host

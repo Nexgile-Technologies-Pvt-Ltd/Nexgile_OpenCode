@@ -7,6 +7,7 @@
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/attachments   specs.attachments.create
  * GET    /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.read
  * GET    /api/v1/orgs/:orgId/attachments/:attachmentId/info         specs.attachments.info
+ * GET    /api/v1/orgs/:orgId/attachments/:attachmentId/html         specs.attachments.html (EDT-3)
  * DELETE /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.delete
  * GET    /api/v1/orgs/:orgId/work-items/:key/attachments            specs.attachments.listForItem
  * and each comment of SPC-05's thread payload lists its ready attachments (`attachmentsOfComments`).
@@ -14,15 +15,19 @@
  * Rights. `authorize()` first resolves the project (the `spec_attachment` resolver: an attachment of a deleted document
  * or spec is gone) with `specs.project.view`, so anyone without a role on it gets 404. Then, by target:
  * - upload: a document needs `specs.document.suggest` (every role that may edit may suggest, and a suggestion may add an
- *   image to an approved document), and takes images only; a comment needs `specs.document.comment` on its document and
- *   must be the caller's own, not deleted; a work item needs `specs.workItem.write`;
+ *   image to an approved document), and takes images, HTML prototypes and videos (EDT-3); a prototype or a video needs
+ *   `specs.document.edit` too (it is added in Editing only, so not by a Commenter, nor to an approved document); a
+ *   comment needs `specs.document.comment` on its document and must be the caller's own, not deleted; a work item needs
+ *   `specs.workItem.write`;
  * - read: `specs.document.read` on the document (document and comment targets) or `specs.project.view` (work items);
  *   an attachment that is not `ready` is seen by its uploader only (404 for anyone else);
  * - delete: the uploader within 24 hours, or, after that, `specs.comment.moderate` (a comment's) and
  *   `specs.workItem.write` (a work item's); 403 otherwise.
  *
- * Upload. In one transaction: the target's row is locked (`for update`), the per-target count is taken (20 per work
- * item, 5 per comment, 200 images per document, not counting deleted or refused ones: 422 `limit_reached`), PLT-17's
+ * Upload. The type's own size limit first (`attachmentMaxBytes`: 10 MB, 5 MB for a prototype, 100 MB for a video; 413
+ * `payload_too_large` with `details.maxBytes`). In one transaction: the target's row is locked (`for update`), the
+ * per-target count is taken (20 per work item, 5 per comment, 200 images, prototypes and videos per document, not
+ * counting deleted or refused ones: 422 `limit_reached`), PLT-17's
  * `createUpload` signs the PUT (its 413, 415 and 402 pass through; OPS-16's `cloud.uploads` gates this route), and the
  * row is written `uploading`. 60 uploads per person an hour (the route's rate limit, 429). After the browser's PUT and
  * `objects.complete`, storage.verify makes the object `ready` and the class's `onReady` enqueues
@@ -33,6 +38,10 @@
  * transaction makes the attachment `ready` (with an image's width and height, and the `specs.attachment.added`
  * activity and audit row) or `refused`, and deletes a refused file. Safe to run twice; an attachment deleted meanwhile
  * has its file deleted.
+ *
+ * Prototype (EDT-3). `…/html` answers a ready HTML attachment's text as JSON (`{ id, html, reaches }`, never as a page
+ * of the app's origin), read with the same rule as the file itself; any other type is 415 `unsupported_media_type`. The
+ * web app hands the text to an isolated frame on the frames origin.
  *
  * Read. 302 to PLT-17's signed URL (5 minutes) with `Cache-Control: private, no-store`; 409 `object_not_ready` while
  * uploading; 404 once refused, or once deleted (a comment's or a work item's); 410 `gone` when the file is missing. A
@@ -50,10 +59,16 @@
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import {
+  ATTACHMENT_CONTENT_TYPES,
+  ATTACHMENT_EMBED_TYPES,
+  ATTACHMENT_HTML_TYPE,
   ATTACHMENT_IMAGE_TYPES,
   ATTACHMENT_LIMITS,
+  attachmentMaxBytes,
   attachmentUrl,
-  isAttachmentImageType,
+  isAttachmentEmbedType,
+  isAttachmentVideoType,
+  isDocumentAttachmentType,
   type AttachmentRefusal,
   type AttachmentStatus,
   type AttachmentSummary,
@@ -73,7 +88,7 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram, MetricsRegistry } from '../observability/metrics.ts'
 import { recordSpecsEvent, type SpecsEventSource } from './activity.ts'
-import { inspectAttachment, type InspectVerdict } from './attachment-inspect.ts'
+import { htmlNetworkReaches, inspectAttachment, VIDEO_HEAD_BYTES, type InspectVerdict } from './attachment-inspect.ts'
 import { allowedSpecsActions, findLiveProject, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
 import { findItem, itemResource, requireItem } from './work-items/records.ts'
@@ -448,6 +463,40 @@ async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise
   return out
 }
 
+/** At most the first `max` bytes of the stream (a video's header); the rest is not read. */
+async function readHead(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array> {
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < max) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const part = value.byteLength > max - size ? value.subarray(0, max - size) : value
+      chunks.push(part)
+      size += part.byteLength
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const c of chunks) {
+    out.set(c, at)
+    at += c.byteLength
+  }
+  return out
+}
+
+/** The bytes the inspection checks: a video's first `VIDEO_HEAD_BYTES` (a ranged read), the whole file of any other type. */
+async function bytesToInspect(objects: AttachmentJobsEnv['objects'], orgId: string, a: Pick<AttachmentRow, 'objectId' | 'contentType' | 'sizeBytes'>): Promise<Uint8Array> {
+  if (isAttachmentVideoType(a.contentType)) {
+    const length = Math.max(1, Math.min(VIDEO_HEAD_BYTES, a.sizeBytes))
+    return readHead(await objects.read(orgId, a.objectId!, { range: { offset: 0, length } }), VIDEO_HEAD_BYTES)
+  }
+  return readAll(await objects.read(orgId, a.objectId!), attachmentMaxBytes(a.contentType))
+}
+
 export type InspectOutcome = 'ready' | 'refused' | 'skipped'
 
 /** `specs.attachments.inspect` for one attachment (file comment). */
@@ -460,7 +509,7 @@ export async function inspectAttachmentJob(env: AttachmentJobsEnv, log: Pick<Log
     verdict = { ok: false, reason: 'upload_rejected' }
   } else {
     try {
-      verdict = inspectAttachment(await readAll(await env.objects.read(orgId, a.objectId), ATTACHMENT_LIMITS.maxBytes), a.contentType)
+      verdict = inspectAttachment(await bytesToInspect(env.objects, orgId, a), a.contentType)
     } catch (err) {
       // the object went (deleted with its attachment, or swept): nothing to inspect
       if (!(err instanceof ApiError && err.code === 'not_found')) throw err
@@ -722,6 +771,24 @@ function storageOrigins(config: AppDeps['config']): string[] {
   return out
 }
 
+/** Prototypes whose `reaches` this process keeps (an object's bytes never change, so the scan runs once per file). */
+const REACHES_KEPT = 256
+const reachesByObject = new Map<string, string[]>()
+
+/** `htmlNetworkReaches` of a prototype's text, kept for the last `REACHES_KEPT` files read. */
+function reachesOf(objectId: string, html: string): string[] {
+  const known = reachesByObject.get(objectId)
+  if (known) {
+    reachesByObject.delete(objectId)
+    reachesByObject.set(objectId, known)
+    return known
+  }
+  const reaches = htmlNetworkReaches(html)
+  reachesByObject.set(objectId, reaches)
+  if (reachesByObject.size > REACHES_KEPT) reachesByObject.delete(reachesByObject.keys().next().value as string)
+  return reaches
+}
+
 export function attachmentHandlers(deps: AppDeps): Handlers<R> {
   const metrics = () => createAttachmentMetrics(deps.metrics.registry)
   const check = specsCheckOf(deps)
@@ -735,10 +802,18 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
         const tx = orgScope(ctx).tx
-        if (body.targetType === 'document' && !isAttachmentImageType(body.contentType)) {
-          throw new ApiError('unsupported_media_type', 'Only images can be put into a document; attach other files to a comment or a work item.', { details: { accepted: [...ATTACHMENT_IMAGE_TYPES] } })
+        if (body.targetType === 'document' && !isDocumentAttachmentType(body.contentType)) {
+          throw new ApiError('unsupported_media_type', 'A document takes images, HTML prototypes and videos; attach other files to a comment or a work item.', { details: { accepted: [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_EMBED_TYPES] } })
         }
+        if (body.targetType !== 'document' && isAttachmentEmbedType(body.contentType)) {
+          throw new ApiError('unsupported_media_type', 'HTML prototypes and videos go into a document, not onto a comment or a work item.', { details: { accepted: [...ATTACHMENT_CONTENT_TYPES] } })
+        }
+        // each type's own limit (the class takes up to the largest, a video's)
+        const maxBytes = attachmentMaxBytes(body.contentType)
+        if (body.sizeBytes > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
         const target = await lockTarget(tx, actor.userId, params.projectId, body.targetType, body.targetId, check)
+        // a prototype or a video is added in Editing only (a suggestion holds text): Editors, and not to an approved document
+        if (isAttachmentEmbedType(body.contentType)) await check(tx, { userId: actor.userId, source: 'person' }, 'document.edit', { projectId: params.projectId, documentId: body.targetId })
         const limit = LIMITS[body.targetType]
         if ((await countOn(tx, body.targetType, body.targetId)) >= limit.max) {
           metrics().refused.inc({ reason: 'limit_reached' })
@@ -802,6 +877,44 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         // the file went (the sweep, or the organisation's storage was emptied): as the image itself answers
         if (a.status === 'ready' && !a.objectId) throw new ApiError('gone', 'This file is no longer available.')
         return attachmentJson(a)
+      },
+    },
+
+    'specs.attachments.html': {
+      // decides in the binder's transaction, then reads the file outside any transaction
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        const userId = userOf(ctx)
+        const a = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            // as the file itself is read: an old version may still show a prototype that was deleted from the text
+            const found = await visibleAttachment(tx, userId, params.attachmentId, check, { readDeletedImage: true })
+            if (found.status === 'refused') throw new ApiError('not_found')
+            if (found.contentType !== ATTACHMENT_HTML_TYPE) {
+              throw new ApiError('unsupported_media_type', 'Only an HTML prototype is read this way; other files are read from the attachment itself.', { details: { accepted: [ATTACHMENT_HTML_TYPE] } })
+            }
+            if (found.status === 'uploading') throw new ApiError('conflict', 'The file is not uploaded and checked yet.', { details: { reason: 'object_not_ready' } })
+            const object = found.objectId ? await deps.objects.find(tx, found.objectId) : null
+            if (!object || object.state !== 'ready') throw new ApiError('gone', 'This file is no longer available.')
+            return found
+          },
+          { userId, name: 'specs.attachments.html' },
+        )
+        let bytes: Uint8Array
+        try {
+          bytes = await readAll(await deps.objects.read(params.orgId, a.objectId!), ATTACHMENT_LIMITS.maxHtmlBytes)
+        } catch (err) {
+          if (err instanceof ApiError && (err.code === 'not_found' || err.code === 'gone')) throw new ApiError('gone', 'This file is no longer available.')
+          throw err
+        }
+        // checked at upload (UTF-8, no NUL byte); a byte order mark is not part of the page
+        const decoded = new TextDecoder('utf-8').decode(bytes)
+        const html = decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded
+        return { id: a.id, html, reaches: reachesOf(a.objectId!, html) }
       },
     },
 

@@ -12,7 +12,7 @@
  * tests (`frame-reports.ts`, which a production build leaves out).
  */
 import { setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
-import { setIsolatedFrameHost, type FrameProblemReport } from '@nexgile/ui/frames'
+import { isolatedFrameHost, setIsolatedFrameHost, type FrameProblemReport } from '@nexgile/ui/frames'
 import type { WebCrashReporter } from './crash'
 import { keepFrameReports, type FrameReportsWindow } from './frame-reports'
 
@@ -66,4 +66,14 @@ export function installWebFrames(options: InstallWebFramesOptions): { framesOrig
     },
   })
   return { framesOrigin }
+}
+
+/**
+ * The frames origin for a page that draws frames without the shared app (EDT-3: a spec document's prototype; only the
+ * workspace page installs them otherwise): installs it once when nothing did, so `IsolatedFrame` never falls back to a
+ * `srcdoc` frame of the app's origin. True when frames are drawn on the frames origin.
+ */
+export function ensureWebFrames(options: Pick<InstallWebFramesOptions, 'crash'>): boolean {
+  if (!isolatedFrameHost()) installWebFrames(options)
+  return isolatedFrameHost() !== null
 }

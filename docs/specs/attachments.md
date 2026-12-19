@@ -30,6 +30,39 @@ storage. Only people who may read the document (or the comment's document, or th
 - Deleting an image from the text does not delete its file at once: an older version of the document may still show it,
   and restoring that version brings it back. Files no version uses are deleted 30 days after the image was deleted.
 
+## Embeds
+
+A document can show an interactive HTML prototype or a video in place, as a block of its own (EDT-3).
+
+- Choose **Insert prototype or video** in the document toolbar, or drag the file onto the document, in Editing mode. A
+  prototype is one self-contained HTML file (`.html`, `.htm`) up to 5 MB, with its scripts, styles and pictures inside
+  it; a video is an MP4 or WebM file (`.mp4`, `.m4v`, `.webm`) up to 100 MB. The upload shows a placeholder as an image
+  does, and the embed goes in as a block of its own after the paragraph you were in (before it when the caret was at
+  its start, in place of an empty line). Prototypes, videos and images together count toward a document's 200 files.
+- A **prototype** runs in an isolated frame on another site (the frames origin of
+  [docs/cloud/files-in-the-browser.md](../cloud/files-in-the-browser.md)): its scripts run, but it cannot reach the app,
+  its cookies, the API or the network. If its text loads something from another site or calls the network, a line
+  under it names what it tries to reach ("parts of it may not work"). Its forms go nowhere.
+- Until you press **Interact**, the prototype does not take the pointer or the keyboard, so scrolling the document
+  never gets stuck in it and a click selects the block. **Interact** gives it both; **Stop interacting**, a click
+  outside it or Escape on its buttons gives them back. **Full screen** shows it on the whole screen, ready to use.
+- Drag the handle under a prototype or a video (or focus it and use the arrow keys, Home and End) to change its height,
+  from 160 to 2,000 pixels. The height is yours, for this page: it is not written into the document.
+- A **video** plays in the browser's own player, with its controls and full screen.
+- **Replace** (Editing mode only) uploads another prototype or video and points the block at it; its label follows the
+  new file's name unless you changed it. Viewers, Commenters and people in Suggesting mode see and use embeds
+  (Interact, Full screen, play) but cannot replace them. Suggesting cannot add one: an Editor in Suggesting is told
+  "Prototypes and videos are added in Editing mode."; a Commenter's Suggesting refuses a dropped file as it refuses any
+  drop, and nothing is uploaded.
+- An embed's line pasted as plain text in Editing (`[label](href){embed}`, as from the repository) becomes the embed,
+  on a line of its own at the top level: pasted inside a list or a quote, it splits the list or the quote there.
+- An embed whose address is another organisation's attachment, another project's, an `assets/` path or another site is
+  not loaded: "This embed comes from elsewhere and isn't shown here". One whose file was removed shows "This file is no
+  longer available"; an attachment that is neither a prototype nor a video says so.
+- In the Markdown, an embed is a line of its own: `[checkout.html](/api/v1/orgs/<organisation>/attachments/<id>){embed}`
+  (a link, then `{embed}` right after it). The same line inside a list, a quote or a table, with text around it, or
+  with two links, stays an ordinary link.
+
 ## Files on comments
 
 - Under the reply box, **Attach** adds files to your reply: up to 5, each up to 10 MB, images, PDFs and text files
@@ -49,10 +82,12 @@ storage. Only people who may read the document (or the comment's document, or th
 | What you see | Why |
 | --- | --- |
 | This file is larger than 10 MB. | The file is over the size limit. |
-| This file can't be attached: it isn't an image, PDF or text file of the type it says it is. | The type is not allowed (SVG, HTML, programs, archives), or the bytes are not what the name says. |
+| This file can't be attached: it isn't an image, PDF or text file of the type it says it is. | The type is not allowed (SVG, HTML, video, programs, archives) on a comment or a work item, or the bytes are not what the name says. |
+| A document takes images, HTML prototypes and MP4 or WebM videos of the type they say they are. | A document was given another kind of file (a PDF, a QuickTime film), or a file whose bytes are not what its name says (an HTML file that is binary or UTF-16, a video that is not MP4 or WebM inside). |
+| This prototype is larger than 5 MB. / This video is larger than 100 MB. | The prototype or the video is over its size limit. |
 | This image is too large to show (at most 20,000 pixels a side). | The image's header says it is too wide, too tall or has too many pixels. |
-| This file looks like it holds a credential, so it wasn't attached. Remove it and try again. | A key, token or private key was found in a text file. The file is deleted. |
-| No more files can be attached here. | 5 per comment, 20 per work item or 200 images per document. |
+| This file looks like it holds a credential, so it wasn't attached. Remove it and try again. | A key, token or private key was found in a text file or a prototype. The file is deleted. |
+| No more files can be attached here. | 5 per comment, 20 per work item or 200 images, prototypes and videos per document. |
 | You've uploaded many files in the last hour. Try again later. | 60 uploads per person an hour. |
 | Your organisation's storage is full | The organisation reached its storage quota. |
 | Uploads are paused for now. Try again later. | An operator turned uploads off (`cloud.uploads`). Images already there still show. |
@@ -64,6 +99,11 @@ to the spec's `assets/` folder as `assets/<id>-<name>`, and the Markdown in the 
 shows on GitHub next to the text. The document here keeps its own image addresses. `<name>` keeps only letters,
 digits, `.`, `_` and `-`, so a file name can never place the image outside the spec's folder. Importing the commit back
 gives the same document, byte for byte. A spec's download (zip) holds the images too.
+
+Prototypes and videos are exported the same way: the embed's line points at `assets/<id>-<name>` in the commit, so the
+desktop app opens the file from the repository, and importing the commit back restores the embed as it was. The images,
+prototypes and videos of one export add up to at most 100 MB (export fewer specs at once past that). A prototype or a
+video added in the repository itself is not imported as a new file: its line stays as written.
 
 An image added in the repository (a file in the spec's `assets/` folder that a document links to, such as
 `![Diagram](assets/diagram.png)`) is checked as an upload is when the import is previewed: the preview lists it as new,

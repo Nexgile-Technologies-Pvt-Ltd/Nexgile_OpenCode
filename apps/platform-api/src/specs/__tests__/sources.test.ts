@@ -112,6 +112,7 @@ describe('the specs module sources', () => {
         'specs.archives.spec specs.document.read spec',
         'specs.attachments.create specs.project.view spec_project',
         'specs.attachments.delete specs.project.view spec_attachment',
+        'specs.attachments.html specs.project.view spec_attachment',
         'specs.attachments.info specs.project.view spec_attachment',
         'specs.attachments.listForItem specs.project.view spec_work_item',
         'specs.attachments.read specs.project.view spec_attachment',

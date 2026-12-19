@@ -1888,6 +1888,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   })),
   'specs.attachments.read': attachmentFixture(),
   'specs.attachments.info': attachmentFixture(),
+  'specs.attachments.html': attachmentFixture(),
   'specs.attachments.delete': attachmentFixture(),
   'specs.attachments.listForItem': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),

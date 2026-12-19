@@ -104,7 +104,9 @@ export function webContentSecurityPolicy(o: WebSecurityOptions): string {
     `img-src 'self' data: blob: https:${objects ? ` ${objects}` : ''}`,
     `font-src 'self' data: ${kit}`,
     `connect-src ${connect.join(' ')}`,
-    "media-src 'self' data: blob:",
+    // Videos of documents play from object storage (EDT-3): the app's read route answers with a
+    // redirect to a signed URL there, as images do
+    `media-src 'self' data: blob:${objects ? ` ${objects}` : ''}`,
     "worker-src 'self' blob:",
     `frame-src ${frames}`,
     "object-src 'none'",

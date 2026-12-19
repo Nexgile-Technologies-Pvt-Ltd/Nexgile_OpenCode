@@ -118,6 +118,10 @@
  * built-in text), which the project settings' Templates tab calls, take the own code past 288 KB minified (292,876
  * before them, 295,535 with them; gzip 72,095 and 72,600, measured on Linux, a hundred bytes under 71 KB; 297,604 and
  * 73,024 once DOC-4's mentions landed beside them). The budgets are now 292 KB and 72 KB.
+ *
+ * EDT-3: the prototypes and videos of a document (their types, per-type limits, `attachmentMaxBytes` and the `…/html`
+ * route with its schema), which the editor's uploads and embeds use, add 961 bytes minified and 363 gzip (298,290 and
+ * 73,207 on Linux before them, 299,251 and 73,570 with them), 243 bytes past 292 KB. The minified budget is now 293 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -133,7 +137,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 292 * 1024, gzipBytes: 72 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 293 * 1024, gzipBytes: 72 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

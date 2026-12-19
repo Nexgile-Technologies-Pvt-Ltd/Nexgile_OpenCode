@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { createHash } from 'node:crypto'
 import { cpus } from 'node:os'
 import { CreateBucketCommand, DeleteBucketCommand, DeleteObjectsCommand, ListObjectVersionsCommand, PutBucketVersioningCommand, S3Client } from '@aws-sdk/client-s3'
-import { ATTACHMENT_LIMITS, AttachmentSummary, attachmentUrl, CreateAttachmentResponse, SpecCommentThreadList, type SpecImport } from '@nexgile/platform-client'
+import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_LIMITS, AttachmentSummary, attachmentUrl, CreateAttachmentResponse, SpecCommentThreadList, type SpecImport } from '@nexgile/platform-client'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
@@ -43,7 +43,7 @@ import { applyImport, previewImport, type ImportEnv } from '../repo-sync/import.
 import { followPullRequest } from '../repo-sync/webhook.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { createWorkItem } from '../work-items/service.ts'
-import { bytes, gif, jpeg, pad, png } from './attachment-fixtures.ts'
+import { bytes, gif, jpeg, mp4, pad, png, webm } from './attachment-fixtures.ts'
 
 setDefaultTimeout(60_000)
 
@@ -577,6 +577,188 @@ describe('delete', () => {
   })
 })
 
+// ---- EDT-3: prototypes and videos ----
+
+describe('EDT-3: an HTML prototype and a video in a document', () => {
+  /** A person of the project's own for this block (the uploads an hour are counted per person). */
+  let embedder: Person
+  const target = { type: 'document' as const, id: '' }
+  const enc = new TextEncoder()
+  const checkout = enc.encode(`<!doctype html>\n<html><head><title>Checkout</title></head><body>\n<button id="pay" onclick="document.getElementById('state').textContent='Paid'">Pay</button><p id="state">Not paid</p>\n</body></html>\n`)
+  const html = (name: string, body: Uint8Array = checkout, size?: number) => file(name, 'text/html', body, size)
+  const htmlOf = (who: Person | null, id: string, orgId = A) => api(who, 'GET', `${org(orgId)}/attachments/${id}/html`)
+
+  beforeAll(async () => {
+    embedder = await w.signIn(`att-embedder-${run}@a.test`)
+    await addMember(w, A, embedder, 'editor')
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await putMember(tx, sctx, actor, projectId, embedder.userId, 'editor')
+        const made = await createSpec(tx, sctx, actor, projectId, { name: 'Checkout prototype', type: 'feature', description: 'EDT-3' })
+        target.id = made.documents.find((d) => d.kind === 'design')!.id
+      },
+      { userId: P.owner.userId },
+    )
+  })
+
+  test('AC1: checkout.html to ready; …/html gives its text as JSON (no-store, never a page) to every role that reads the document; 404 to others, 401 signed out', async () => {
+    const u = await upload(embedder, target, html(`checkout-${run}.html`))
+    expect(u.outcome).toBe('ready')
+    const r = await row(u.id)
+    expect([r!.status, r!.width, r!.height]).toEqual(['ready', null, null])
+    for (const who of [P.owner, embedder, P.editor, P.commenter, P.viewer]) {
+      const answer = await htmlOf(who, u.id)
+      expect([answer.status, answer.headers.get('cache-control'), answer.headers.get('content-type')?.split(';')[0]]).toEqual([200, 'private, no-store', 'application/json'])
+      expect(answer.body).toEqual({ id: u.id, html: new TextDecoder().decode(checkout), reaches: [] })
+    }
+    // a member of the organisation without a role on the project, another organisation (by either address), nobody
+    expect(errorOf(await htmlOf(P.stranger, u.id))).toEqual([404, 'not_found'])
+    expect((await htmlOf(P.outsider, u.id)).status).toBe(404)
+    expect((await htmlOf(P.outsider, u.id, B)).status).toBe(404)
+    expect((await htmlOf(null, u.id)).status).toBe(401)
+    // the file itself only ever leaves through a signed URL of storage, as a download
+    const read302 = await read(P.viewer, u.id)
+    expect(read302.status).toBe(302)
+    expect(new URL(read302.headers.get('location')!).origin).toBe(storageOrigin())
+    const got = await fetchUrl(read302.headers.get('location')!)
+    expect(got.headers.get('content-disposition') ?? '').toStartWith('attachment')
+    expect(new Uint8Array(await got.arrayBuffer())).toEqual(checkout)
+  })
+
+  test('…/html in every other state: an image 415; uploading 409 to its uploader and 404 to others; refused 404; a file gone 410; deleted from the text still 200', async () => {
+    const pic = await upload(embedder, target, image(`not-a-prototype-${run}.png`))
+    expect([...errorOf(await htmlOf(P.viewer, pic.id)), (await htmlOf(P.viewer, pic.id)).body.error.details]).toEqual([415, 'unsupported_media_type', { accepted: ['text/html'] }])
+    const pending = await uploadOnly(embedder, target, html(`pending-${run}.html`))
+    expect([...errorOf(await htmlOf(embedder, pending.id)), (await htmlOf(embedder, pending.id)).body.error.details]).toEqual([409, 'conflict', { reason: 'object_not_ready' }])
+    expect(errorOf(await htmlOf(P.viewer, pending.id))).toEqual([404, 'not_found'])
+    const secret = await upload(embedder, target, html(`secret-${run}.html`, enc.encode(`<!doctype html><script>const key = '${AWS_KEY}'</script>`)))
+    expect(secret.outcome).toBe('refused')
+    const refusal = await info(embedder, secret.id)
+    expect([refusal.status, refusal.body.error.code, refusal.body.error.details.rule]).toEqual([422, 'secret_in_attachment', 'secret.aws-access-key'])
+    expect(refusal.text).not.toContain(AWS_KEY)
+    expect(errorOf(await htmlOf(embedder, secret.id))).toEqual([404, 'not_found'])
+    expect(await objectState(secret.objectId)).not.toBe('ready')
+    const lost = await upload(embedder, target, html(`lost-${run}.html`))
+    await w.t.admin`update spec_attachments set object_id = null where id = ${lost.id}`
+    expect(errorOf(await htmlOf(P.viewer, lost.id))).toEqual([410, 'gone'])
+    const removed = await upload(embedder, target, html(`removed-${run}.html`))
+    expect((await del(embedder, removed.id)).status).toBe(204)
+    // an old version may still show it, as an image
+    expect((await htmlOf(P.viewer, removed.id)).status).toBe(200)
+  })
+
+  test('…/html names what the prototype tries to reach; its markup is answered as it was uploaded, byte order mark aside', async () => {
+    const page = `<!doctype html><script src="https://cdn.tailwindcss.com"></script><img src="https://pics.example.com/a.png"><script>fetch('/api/v1/me')</script>`
+    const u = await upload(embedder, target, html(`reaching-${run}.html`, bytes([0xef, 0xbb, 0xbf], page)))
+    expect(u.outcome).toBe('ready')
+    expect((await htmlOf(P.viewer, u.id)).body).toEqual({ id: u.id, html: page, reaches: ['cdn.tailwindcss.com', 'pics.example.com', 'fetch()'] })
+  })
+
+  test('sizes: a prototype up to 5 MB and a video up to 100 MB (413 with the limit past them); an image keeps 10 MB', async () => {
+    const declared = (name: string, type: string, size: number) => create(embedder, target, file(name, type, new Uint8Array(8), size))
+    expect((await declared(`five-${run}.html`, 'text/html', 5 * MiB)).status).toBe(201)
+    const html413 = await declared(`five-plus-${run}.html`, 'text/html', 5 * MiB + 1)
+    expect([...errorOf(html413), html413.body.error.details]).toEqual([413, 'payload_too_large', { maxBytes: 5 * MiB }])
+    expect((await declared(`hundred-${run}.mp4`, 'video/mp4', 100 * MiB)).status).toBe(201)
+    const video413 = await declared(`hundred-plus-${run}.webm`, 'video/webm', 100 * MiB + 1)
+    expect([...errorOf(video413), video413.body.error.details]).toEqual([413, 'payload_too_large', { maxBytes: 100 * MiB }])
+    const image413 = await declared(`eleven-${run}.png`, 'image/png', 10 * MiB + 1)
+    expect([...errorOf(image413), image413.body.error.details]).toEqual([413, 'payload_too_large', { maxBytes: 10 * MiB }])
+  })
+
+  test('targets and types: a prototype or a video never on a comment or a work item; a document refuses PDFs and QuickTime (415 naming what it takes); nothing is written', async () => {
+    const before = (await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n
+    const comment = await newComment(embedder, target.id, 'The checkout flow')
+    const item = await newItem(`Embed item ${run}`)
+    const onComment = await create(embedder, { type: 'comment', id: comment }, html(`c-${run}.html`))
+    expect([...errorOf(onComment), onComment.body.error.details.accepted]).toEqual([415, 'unsupported_media_type', [...ATTACHMENT_CONTENT_TYPES]])
+    expect(errorOf(await create(embedder, { type: 'work_item', id: item.id }, file(`i-${run}.mp4`, 'video/mp4', mp4())))).toEqual([415, 'unsupported_media_type'])
+    expect(errorOf(await create(embedder, { type: 'work_item', id: item.id }, file(`i-${run}.webm`, 'video/webm', webm())))).toEqual([415, 'unsupported_media_type'])
+    const pdf = await create(embedder, target, file(`d-${run}.pdf`, 'application/pdf', enc.encode('%PDF-1.7')))
+    expect([...errorOf(pdf), pdf.body.error.details.accepted]).toEqual([415, 'unsupported_media_type', ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/html', 'video/mp4', 'video/webm']])
+    expect(errorOf(await create(embedder, target, file(`d-${run}.mov`, 'video/quicktime', mp4('qt  '))))).toEqual([415, 'unsupported_media_type'])
+    expect(errorOf(await create(embedder, target, file(`d-${run}.xhtml`, 'application/xhtml+xml', checkout)))).toEqual([415, 'unsupported_media_type'])
+    expect((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n).toBe(before)
+  })
+
+  test('rights: a Commenter adds an image but never a prototype or a video (403); a Viewer neither; an approved document takes no prototype, even from an Editor', async () => {
+    expect((await create(P.commenter, target, image(`commenter-${run}.png`))).status).toBe(201)
+    expect(errorOf(await create(P.commenter, target, html(`commenter-${run}.html`)))).toEqual([403, 'forbidden'])
+    expect(errorOf(await create(P.commenter, target, file(`commenter-${run}.mp4`, 'video/mp4', mp4())))).toEqual([403, 'forbidden'])
+    expect(errorOf(await create(P.viewer, target, html(`viewer-${run}.html`)))).toEqual([403, 'forbidden'])
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${target.id}`
+    try {
+      expect(errorOf(await create(embedder, target, html(`approved-${run}.html`)))).toEqual([403, 'forbidden'])
+      // an image may still be suggested into an approved document (SPC-17)
+      expect((await create(embedder, target, image(`approved-${run}.png`))).status).toBe(201)
+    } finally {
+      await w.t.admin`update spec_documents set lock = 'none' where id = ${target.id}`
+    }
+  })
+
+  test('a video is checked by its first 64 KB only (a ranged read): MP4 and WebM pass; another container, or one declared as the other, is refused and its file deleted', async () => {
+    const reads: Array<{ objectId: string; range?: { offset: number; length: number } }> = []
+    const objects = new Proxy(app.deps.objects, {
+      get(t, k) {
+        if (k === 'read') return (orgId: string, objectId: string, opts?: { range?: { offset: number; length: number } }) => (reads.push({ objectId, ...(opts?.range ? { range: opts.range } : {}) }), t.read(orgId, objectId, opts))
+        return Reflect.get(t, k)
+      },
+    })
+    const inspect = async (f: FileIn) => {
+      const u = await uploadOnly(embedder, target, f)
+      return { ...u, outcome: await inspectAttachmentJob({ ...jobsEnv(), objects }, log.logger, A, u.id) }
+    }
+    const big = await inspect(file(`demo-${run}.mp4`, 'video/mp4', mp4('isom', 3 * MiB)))
+    expect(big.outcome).toBe('ready')
+    expect(reads.filter((r) => r.objectId === big.objectId)).toEqual([{ objectId: big.objectId, range: { offset: 0, length: 64 * 1024 } }])
+    expect((await inspect(file(`demo-${run}.webm`, 'video/webm', webm()))).outcome).toBe('ready')
+    // a tiny video is read as it is (the range is cut at its end)
+    expect((await inspect(file(`tiny-${run}.mp4`, 'video/mp4', mp4('mp42', 0)))).outcome).toBe('ready')
+    for (const [name, type, body] of [
+      [`webm-as-mp4-${run}.mp4`, 'video/mp4', webm()],
+      [`mp4-as-webm-${run}.webm`, 'video/webm', mp4()],
+      [`quicktime-${run}.mp4`, 'video/mp4', mp4('qt  ')],
+      [`matroska-${run}.webm`, 'video/webm', webm('matroska')],
+      [`picture-${run}.mp4`, 'video/mp4', png(10, 10)],
+      [`page-${run}.webm`, 'video/webm', checkout],
+    ] as const) {
+      const u = await inspect(file(name, type, body))
+      expect({ name, outcome: u.outcome }).toEqual({ name, outcome: 'refused' })
+      expect((await row(u.id))!.refuse_reason).toBe('type_not_allowed')
+      expect(errorOf(await info(embedder, u.id))).toEqual([422, 'type_not_allowed'])
+    }
+  })
+
+  test('an HTML prototype that is not UTF-8 text (UTF-16, a NUL byte, a binary) is refused type_not_allowed', async () => {
+    for (const [name, body] of [
+      [`utf16-${run}.html`, bytes([0xff, 0xfe], '<\0h\0t\0m\0l\0>\0')],
+      [`nul-${run}.html`, bytes('<!doctype html><p>a', [0], 'b</p>')],
+      [`zip-${run}.html`, bytes([0x50, 0x4b, 0x03, 0x04], pad(64))],
+      [`latin1-${run}.html`, bytes('<!doctype html><p>caf', [0xe9], '</p>')],
+    ] as const) {
+      const u = await upload(embedder, target, html(name, body))
+      expect({ name, outcome: u.outcome, reason: (await row(u.id))!.refuse_reason }).toEqual({ name, outcome: 'refused', reason: 'type_not_allowed' })
+    }
+  })
+
+  test('prototypes and videos count toward the 200 of a document', async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const doc = await w.t.db.withOrg(A, async (tx) => (await createSpec(tx, sctx, actor, projectId, { name: 'Full of embeds', type: 'feature', description: 'EDT-3' })).documents.find((d) => d.kind === 'requirements')!.id, { userId: P.owner.userId })
+    const full = { type: 'document' as const, id: doc }
+    // 198 rows written directly (the route would take 198 uploads), then a prototype and a video through the route
+    await w.t.admin`
+      insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, status, created_by, created_at)
+      select gen_random_uuid(), ${A}, ${projectId}, 'document', ${doc}, ${doc}, 'x.png', 'image/png', 10, ${'0'.repeat(64)}, 'uploading', ${embedder.userId}, now()
+      from generate_series(1, 198)`
+    expect((await create(embedder, full, html(`199-${run}.html`))).status).toBe(201)
+    expect((await create(embedder, full, file(`200-${run}.mp4`, 'video/mp4', mp4()))).status).toBe(201)
+    const over = await create(embedder, full, file(`201-${run}.webm`, 'video/webm', webm()))
+    expect([...errorOf(over), over.body.error.details]).toEqual([422, 'limit_reached', { limit: 'images_per_document', max: 200 }])
+  })
+})
+
 // ---- AC9, AC10 ----
 
 describe('the route rules', () => {
@@ -1015,6 +1197,66 @@ describe('export and import', () => {
     const ex = await exportSpec()
     expect(host.fileAt(ex.branch, path)).toContain(`![Diagram](assets/${added[0]!.id}-diagram-${run}.png)`)
     expect(bytesAt(ex.branch, `${dir()}/assets/${added[0]!.id}-diagram-${run}.png`)).toEqual(png(200, 100))
+  })
+
+  test('EDT-3: an embedded prototype and video are exported beside the spec (the line points at assets/, the bytes are the upload) and come back byte for byte', async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const other = { id: '', slug: '', requirements: '' }
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const made = await createSpec(tx, sctx, actor, projectId, { name: 'Export embeds', type: 'feature', description: 'EDT-3' })
+        Object.assign(other, { id: made.spec.id, slug: made.spec.slug, requirements: made.documents.find((d) => d.kind === 'requirements')!.id })
+      },
+      { userId: P.owner.userId },
+    )
+    const page = new TextEncoder().encode(`<!doctype html><button>Pay ${run}</button>\n`)
+    const video = mp4('isom', 4096)
+    const proto = await upload(P.editor, { type: 'document', id: other.requirements }, file(`Checkout (v2) ${run}.html`, 'text/html', page))
+    const clip = await upload(P.editor, { type: 'document', id: other.requirements }, file(`demo ${run}.mp4`, 'video/mp4', video))
+    expect([proto.outcome, clip.outcome]).toEqual(['ready', 'ready'])
+    const text = await edit(other.requirements, (md) => `${md.trimEnd()}\n\n[Checkout \\(v2\\) ${run}.html](${proto.url}){embed}\n\nThe flow, recorded:\n\n[demo ${run}.mp4](${clip.url}){embed}\n`)
+    // the co-editing service read the lines as embeds and wrote them back as they were
+    expect(text).toContain(`[Checkout \\(v2\\) ${run}.html](${proto.url}){embed}\n\nThe flow, recorded:\n\n[demo ${run}.mp4](${clip.url}){embed}\n`)
+
+    const { exportId } = await startExport(exportEnv(), { orgId: A, projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId, specIds: [other.id] } as never })
+    await runExport(exportEnv(), A, exportId)
+    const [ex] = (await w.t.admin`select status, branch, pr_number as "prNumber", error from spec_exports where id = ${exportId}`) as Array<{ status: string; branch: string; prNumber: number; error: string | null }>
+    // the project's export pull request still open from the test before is updated with this spec
+    expect([['opened', 'updated'].includes(ex!.status), ex!.error]).toEqual([true, null])
+    const folder = `.nexgile/specs/${other.slug}`
+    const protoFile = `assets/${proto.id}-Checkout-v2-${run}.html`
+    const clipFile = `assets/${clip.id}-demo-${run}.mp4`
+    const committedText = host.fileAt(ex!.branch, `${folder}/requirements.md`)!
+    expect(committedText).toContain(`[Checkout \\(v2\\) ${run}.html](${protoFile}){embed}`)
+    expect(committedText).toContain(`[demo ${run}.mp4](${clipFile}){embed}`)
+    expect(bytesAt(ex!.branch, `${folder}/${protoFile}`)).toEqual(page)
+    expect(bytesAt(ex!.branch, `${folder}/${clipFile}`)).toEqual(video)
+    expect(await markdownOf(other.requirements)).toBe(text)
+
+    // merged, then imported back: nothing changes; as a new spec, its Markdown is the source byte for byte with the same embeds
+    const mergeSha = host.merge(ex!.prNumber)
+    await followPullRequest(
+      { db: w.t.db, logger: log.logger },
+      { provider: 'github', orgId: A, repositoryId: gitRepositoryId, event: 'pull_request', action: 'closed', deliveryId: Bun.randomUUIDv7(), payload: { number: ex!.prNumber, pull_request: { number: ex!.prNumber, merged: true, merge_commit_sha: mergeSha, head: { ref: ex!.branch } } } },
+    )
+    const back = await preview()
+    expect(back.files.filter((f) => f.path.startsWith(`${folder}/`)).map((f) => [f.path.slice(folder.length + 1), f.status])).toEqual([
+      ['design.md', 'unchanged'],
+      ['requirements.md', 'unchanged'],
+      ['tasks.md', 'unchanged'],
+      ['workflow.json', 'unchanged'],
+    ])
+    const copy = `${other.slug}-copy`
+    const files: Record<string, Uint8Array> = {}
+    for (const path of host.pathsAt('main').filter((p) => p.startsWith(`${folder}/`))) files[path.replace(`${folder}/`, `.nexgile/specs/${copy}/`)] = bytesAt('main', path)!
+    host.push('main', files, 'a copy of the embeds spec')
+    const before = (await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n
+    const imp = await preview()
+    expect((await apply(imp.id)).status).toBe('applied')
+    const [made] = (await w.t.admin`select d.markdown from spec_documents d join specs s on s.id = d.spec_id where s.project_id = ${projectId} and s.slug = ${copy} and d.kind = 'requirements'`) as Array<{ markdown: string }>
+    expect(made!.markdown).toBe(text)
+    expect((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n).toBe(before)
   })
 
   test('step 8: past the storage quota the image is left out with quota_exceeded, and the rest of the import is applied', async () => {

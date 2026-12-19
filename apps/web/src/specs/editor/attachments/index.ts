@@ -1,4 +1,7 @@
 /**
+ * EDT-3 adds **Insert prototype or video** beside it: the picker takes HTML, MP4 and WebM files, each uploaded where the
+ * caret is and placed as an embed block once ready.
+ *
  * SPC-17 on the document pages: **Insert image** in the document toolbar (`registerSpecDocumentAction`) while the
  * person edits a document of the web page's editor (its upload plugin is there). It opens the browser's file picker
  * for PNG, JPEG, GIF and WebP; each picked file is uploaded where the caret is, with its placeholder
@@ -6,9 +9,11 @@
  * registration before the module runs again.
  */
 import { registerSpecDocumentAction, type SpecDocumentContext } from '../registries'
+import { EMBED_ACCEPT } from './embed-files'
 import { IMAGE_ACCEPT, imageUploadsOf } from './image-uploads'
 
 export const INSERT_IMAGE_ACTION_ID = 'attachments.insert-image'
+export const INSERT_EMBED_ACTION_ID = 'attachments.insert-embed'
 
 export function insertImageVisible(ctx: SpecDocumentContext): boolean {
   return ctx.mode === 'editing' && ctx.editor !== null && !ctx.editor.isDestroyed && imageUploadsOf(ctx.editor.state) !== null
@@ -16,14 +21,23 @@ export function insertImageVisible(ctx: SpecDocumentContext): boolean {
 
 /** Opens the file picker; the picked images are uploaded at the caret. */
 export function pickImages(ctx: SpecDocumentContext, doc: Document = document): void {
+  pickFiles(ctx, IMAGE_ACCEPT, 'data-insert-image-input', doc)
+}
+
+/** EDT-3: opens the file picker for prototypes and videos; each is uploaded at the caret and placed as an embed. */
+export function pickEmbeds(ctx: SpecDocumentContext, doc: Document = document): void {
+  pickFiles(ctx, EMBED_ACCEPT, 'data-insert-embed-input', doc)
+}
+
+function pickFiles(ctx: SpecDocumentContext, accept: string, marker: string, doc: Document): void {
   const editor = ctx.editor
   if (!editor) return
   const input = doc.createElement('input')
   input.type = 'file'
-  input.accept = IMAGE_ACCEPT
+  input.accept = accept
   input.multiple = true
   input.hidden = true
-  input.setAttribute('data-insert-image-input', '')
+  input.setAttribute(marker, '')
   input.addEventListener(
     'change',
     () => {
@@ -48,5 +62,16 @@ if (typeof window !== 'undefined') {
     visible: insertImageVisible,
     run: (ctx) => pickImages(ctx),
   })
-  if (import.meta.hot) import.meta.hot.dispose(() => remove())
+  const removeEmbeds = registerSpecDocumentAction({
+    id: INSERT_EMBED_ACTION_ID,
+    labelKey: 'specs.editor.embeds.insert',
+    placement: 'toolbar',
+    visible: insertImageVisible,
+    run: (ctx) => pickEmbeds(ctx),
+  })
+  if (import.meta.hot)
+    import.meta.hot.dispose(() => {
+      remove()
+      removeEmbeds()
+    })
 }

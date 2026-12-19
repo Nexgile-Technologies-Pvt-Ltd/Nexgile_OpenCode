@@ -126,6 +126,8 @@ interface Scene {
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
   imageId: string | null
   itemFileId: string | null
+  /** EDT-3: a ready HTML prototype of the design document, the owner's, with the image. */
+  prototypeId: string | null
   /** SAG-02: a Markdown note of the project, the owner's, stored (its conversion never runs here), when asked for one. */
   knowledgeFileId: string | null
   /** SAG-02 M3: that note linked to the design document, when asked for one. */
@@ -196,6 +198,7 @@ async function scene(
         phaseId: opts.views ? (await createPhase(tx, wctx(), owner, project.id, { name: 'Beta' })).id : null,
         imageId: null as string | null,
         itemFileId: null as string | null,
+        prototypeId: null as string | null,
         knowledgeFileId: null as string | null,
         knowledgeLinkId: null as string | null,
       }
@@ -224,6 +227,7 @@ async function scene(
       ...result,
       imageId: await readyAttachment(made.projectId, 'document', made.designId, 'image/png', png(64, 32)),
       itemFileId: item ? await readyAttachment(made.projectId, 'work_item', item, 'text/plain', new TextEncoder().encode('build ok\n')) : null,
+      prototypeId: await readyAttachment(made.projectId, 'document', made.designId, 'text/html', new TextEncoder().encode('<!doctype html><button>Pay</button>\n')),
     }
   }
   if (opts.knowledge) result = { ...result, knowledgeFileId: await knowledgeNote(made.projectId, opts.knowledge === 'failed') }
@@ -258,7 +262,7 @@ const knowledgeUpload = () => ({ files: [{ name: `matrix-${nextKey()}.md`, conte
 /** SPC-17: the owner's upload through the routes and the in-memory store, then the inspection the class queued. */
 async function readyAttachment(projectId: string, targetType: 'document' | 'work_item', targetId: string, contentType: string, body: Uint8Array): Promise<string> {
   const sha256 = createHash('sha256').update(body).digest('hex')
-  const name = contentType === 'image/png' ? 'diagram.png' : 'build.log'
+  const name = contentType === 'image/png' ? 'diagram.png' : contentType === 'text/html' ? 'checkout.html' : 'build.log'
   const created = await api(P.owner, 'POST', `${org()}/spec-projects/${projectId}/attachments`, { targetType, targetId, name, contentType, sizeBytes: body.length, sha256 })
   expect(created.status).toBe(201)
   expect((await w.fetch(created.body.upload.url, { method: 'PUT', headers: created.body.upload.headers, body })).status).toBe(200)
@@ -632,6 +636,7 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.attachments.read': { action: 'document.read', ok: 302, call: (s, who) => api(who, 'GET', `${org()}/attachments/${s.imageId}`) },
   'specs.attachments.info': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/attachments/${s.imageId}/info`) },
+  'specs.attachments.html': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/attachments/${s.prototypeId}/html`) },
   'specs.attachments.delete': { action: 'workItem.write', ok: 204, fresh: { workItems: true, attachments: true }, call: (s, who) => api(who, 'DELETE', `${org()}/attachments/${s.itemFileId}`) },
   'specs.attachments.listForItem': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/attachments`) },
   // SAG-06 (the checks themselves, their skips, limits and GitHub writes: drift.integration.ts). Everyone who can see the

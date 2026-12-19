@@ -1483,7 +1483,7 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 
 `src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17). The bytes are
 PLT-17 objects of the class `spec_attachment` (10 MB, the types below, counted toward the storage quota, kept until
-deleted); `spec_attachments` (migration `0066_specs_attachments.sql`) says what each one belongs to (`target_type`
+deleted; up to 100 MB, for a video of a document: EDT-3, below); `spec_attachments` (migrations `0066_specs_attachments.sql`, `0091_spec_attachment_videos.sql`) says what each one belongs to (`target_type`
 `document`, `comment` or `work_item`, `target_id`, and `document_id` for the first two), its state (`uploading`,
 `ready`, `refused` with `refuse_reason` and, for a secret, `refuse_rule`), an image's `width` and `height`, who added it
 and when it was deleted. People read about it in [docs/specs/attachments.md](../../docs/specs/attachments.md).
@@ -1493,9 +1493,10 @@ and when it was deleted. People read about it in [docs/specs/attachments.md](../
 
 | Method and path | Route id | Who |
 |---|---|---|
-| `POST /spec-projects/:projectId/attachments` `{ targetType, targetId, name, contentType, sizeBytes, sha256 }` | `specs.attachments.create` (201, `Idempotency-Key`) | a document: `specs.document.suggest` (images only); a comment: `specs.document.comment` and the caller's own comment; a work item: `specs.workItem.write` |
+| `POST /spec-projects/:projectId/attachments` `{ targetType, targetId, name, contentType, sizeBytes, sha256 }` | `specs.attachments.create` (201, `Idempotency-Key`) | a document: `specs.document.suggest` (images), and `specs.document.edit` too for an HTML prototype or a video; a comment: `specs.document.comment` and the caller's own comment; a work item: `specs.workItem.write` |
 | `GET /attachments/:attachmentId` | `specs.attachments.read` (302) | `specs.document.read` (document and comment targets) or `specs.project.view` (work items) |
 | `GET /attachments/:attachmentId/info` | `specs.attachments.info` | the same; an attachment not yet `ready` only to its uploader |
+| `GET /attachments/:attachmentId/html` | `specs.attachments.html` (JSON `{ id, html, reaches }`) | `specs.document.read`, for a document's HTML prototype (EDT-3) |
 | `DELETE /attachments/:attachmentId` | `specs.attachments.delete` (204) | the uploader within 24 hours; after that `specs.comment.moderate` (a comment's) or `specs.workItem.write` (a work item's) |
 | `GET /work-items/:key/attachments` | `specs.attachments.listForItem` | `specs.project.view` |
 
@@ -1543,11 +1544,30 @@ SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
 - **Privacy.** Attachments are in the organisation export (PLT-17's lasting objects) and in the uploader's personal
   export (part `attachments`: `attachments.json` and `attachments/<id>-<safe name>`); when the uploader deletes their
   account, the attachments stay with the organisation and `created_by` becomes null.
-- **Repository sync.** An export commits a spec's images under `<slug>/assets/` and an import adds the new images it
-  finds there (`addImportedImage`: a `ready` row of the document, with the object `putFromServer` stored and activity
+- **Prototypes and videos (EDT-3).** A document also takes an HTML prototype (`text/html`, one self-contained file, at
+  most 5 MB) and a video (`video/mp4`, `video/webm`, at most 100 MB); a comment or a work item never does (415
+  `unsupported_media_type`, with `details.accepted`), and a document refuses every other type the same way. Each type's
+  limit is checked before anything is written (413 `payload_too_large`, `details.maxBytes`); they count toward the 200
+  of a document (`images_per_document`). Uploading either needs `specs.document.edit` (an Editor, not to an approved
+  document: 403), since an embed is added in Editing only. The inspection checks a prototype as text (UTF-8, no NUL, not
+  UTF-16, not a binary) and searches it for secrets (`secret_in_attachment`); a video by its first 64 KB, read with a
+  ranged read (an MP4's `ftyp` box, not QuickTime's `qt  ` brand; a WebM's EBML header with DocType `webm`): another
+  container, or one that does not match its declared type, is `type_not_allowed`. `…/html` answers a ready prototype's
+  text as JSON with `Cache-Control: private, no-store` (never as a page of the app's origin: the web app draws it in an
+  isolated frame of the frames origin, WEB-13) and `reaches`, at most 10 hosts and network calls its markup names
+  (`htmlNetworkReaches`: `src`/`href` of loading tags, CSS `url()` and `@import`, module imports, `fetch`, `XMLHttpRequest`,
+  `WebSocket`, `EventSource`, `sendBeacon`), which the editor shows under it; 415 for an attachment that is not HTML, 409
+  `conflict` (`object_not_ready`) while uploading (to its uploader), 410 `gone` when the file is missing, 404 for a refused
+  file and for anyone who may not read the document (as `…/info`). A video plays
+  from the read route's redirect (the web app's `media-src` allows object storage). In a document's Markdown either is
+  `[label](url){embed}` on a line of its own (`packages/spec-editor`, "Embeds").
+- **Repository sync.** An export commits a spec's images, prototypes and videos under `<slug>/assets/` (an embed's line
+  points there, so the desktop opens the file; importing the commit restores it; at most 100 MB in all per export) and
+  an import adds the new images it finds there (`addImportedImage`: a `ready` row of the document, with the object `putFromServer` stored and activity
   and audit `specs.attachment.added`); the class is `uploadedBy: 'both'` for it. See "Repository sync" above.
 
 **Tests.** `src/specs/__tests__/attachments-type.test.ts` (every allowed and refused type, image headers, secrets),
+`attachments-embed.test.ts` (EDT-3: the prototype and video types and limits, HTML and video inspection, `reaches`),
 `attachment-names.test.ts` (`safeAssetName`, the export paths), `attachment-alerts.test.ts`, `attachments-export.test.ts`
 (the `assets/` links both ways, folder names, the file checks), and
 `attachments.integration.ts` (PostgreSQL, the in-memory store and SPC-02's co-editing: an image to `ready`, reads by
@@ -1555,9 +1575,13 @@ role and organisation, every refusal, comment and item attachments, delete, a re
 deleted image, 400s and `Idempotency-Key`, thirty parallel uploads to one item, the quota and `cloud.uploads`, the
 sweep on a clock days ahead, activity, metrics and logs, the personal export, and the timings: a 10 MB upload to
 `ready` and the redirect; an export with its images, the import of the same files back, a new spec from them byte for
-byte, new images with each refusal, and a full quota). The route matrix of `api.integration.ts` covers the five routes for every role. The browser suite is
+byte, new images with each refusal, and a full quota; EDT-3: prototypes and videos by role, type, size and target,
+their inspection, `…/html` for every state, and an export and import of embeds). The route matrix of
+`api.integration.ts` covers the six routes for every role. The browser suite is
 `apps/web/e2e/specs/specs-attachments.e2e.ts` (paste in two browsers, another project's image never requested,
-comment and work item attachments, a full quota, paused uploads and storage unreachable with Retry).
+comment and work item attachments, a full quota, paused uploads and storage unreachable with Retry), and
+`specs-embeds.e2e.ts` (EDT-3: a prototype's isolation from the app, Interact, resize, full screen, a 20 MB video
+playing, a Viewer, Suggesting).
 
 ## Document templates
 

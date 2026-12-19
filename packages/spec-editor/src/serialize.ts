@@ -14,6 +14,7 @@
 
 import type { JSONContent } from '@tiptap/core'
 import { BOM, frontMatterText, isKnownSource, parseBlocks, parseOneBlock, rememberSource } from './blocks.ts'
+import { embedLine } from './embeds.ts'
 import { type FormCache, listItemContext, nodeHash, plainTextOf } from './fingerprint.ts'
 import { type InlineJSON, writeInline } from './inline.ts'
 import { isDefinitionStart, isTableDelimiterRow, isThematicBreak, metaLine, setextLevel, splitLines, taskLine } from './lines.ts'
@@ -516,6 +517,8 @@ function blockLines(node: JSONContent, w: Writer, listMarker?: string): string[]
       return codeBlockText(node, w, '').split(w.eol)
     case N.rawBlock:
       return plainTextOf(node).split('\n')
+    case N.specEmbed:
+      return [embedLine(attrs)]
     case N.frontMatter:
       return ['---', ...plainTextOf(node).split('\n'), '---']
     case N.specTaskList:

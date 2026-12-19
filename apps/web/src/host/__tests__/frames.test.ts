@@ -12,7 +12,7 @@ import {
 } from '@nexgile/shared/artifacts/frame-policy'
 import { isolatedFrameHost, setIsolatedFrameHost } from '@nexgile/ui/frames'
 import { FRAME_REPORTS_GLOBAL_TEXT } from '../../../build/guards'
-import { DEV_FRAMES_ORIGIN, FRAME_REPORTS_GLOBAL, FrameProblemError, installWebFrames, webFramesOrigin } from '../frames'
+import { DEV_FRAMES_ORIGIN, ensureWebFrames, FRAME_REPORTS_GLOBAL, FrameProblemError, installWebFrames, webFramesOrigin } from '../frames'
 
 afterEach(() => {
   setIsolatedFrameHost(null)
@@ -24,6 +24,17 @@ function crash() {
   const events: Array<{ error: unknown; hint: unknown }> = []
   return { events, captureException: (error: unknown, hint?: unknown) => { events.push({ error, hint }) } }
 }
+
+describe('ensureWebFrames (EDT-3: a spec page draws prototypes without the shared app)', () => {
+  test('installs the frames origin when nothing did, and keeps one that is set', () => {
+    expect(isolatedFrameHost()).toBeNull()
+    expect(ensureWebFrames({ crash: crash() })).toBe(true)
+    expect(isolatedFrameHost()?.framesOrigin).toBe(webFramesOrigin())
+    installWebFrames({ framesOrigin: 'https://frames.example.test', crash: crash(), keepReports: false })
+    expect(ensureWebFrames({ crash: crash() })).toBe(true)
+    expect(isolatedFrameHost()?.framesOrigin).toBe('https://frames.example.test')
+  })
+})
 
 describe('installWebFrames', () => {
   test('sets the frames origin for frames and the kit', () => {

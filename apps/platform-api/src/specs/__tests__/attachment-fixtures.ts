@@ -54,3 +54,8 @@ export const webpLossless = (w: number, h: number) => {
 }
 export const webpExtended = (w: number, h: number) => riff('VP8X', bytes([0x10, 0, 0, 0], le24(w - 1), le24(h - 1), pad(20)))
 
+/** EDT-3: an MP4's first box: size, `ftyp`, the major brand, a minor version and compatible brands; then `extra` bytes. */
+export const mp4 = (brand = 'isom', extra = 64) => bytes([0, 0, 0, 0x20], 'ftyp', brand, [0, 0, 2, 0], 'isomiso2mp41', pad(extra))
+/** EDT-3: a WebM's EBML header: the magic, a size, then EBMLVersion … and DocType (0x4282, length 4) `webm`; then `extra` bytes. */
+export const webm = (docType = 'webm', extra = 64) =>
+  bytes([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01, 0x42, 0xf2, 0x81, 0x04, 0x42, 0xf3, 0x81, 0x08, 0x42, 0x82, 0x84], docType, pad(extra))

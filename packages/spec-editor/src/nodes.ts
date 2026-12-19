@@ -21,6 +21,7 @@ export const N = {
   specMetaLine: 'specMetaLine',
   specListLine: 'specListLine',
   specCodeBlock: 'specCodeBlock',
+  specEmbed: 'specEmbed',
   rawBlock: 'rawBlock',
   frontMatter: 'frontMatter',
   link: 'link',
@@ -74,6 +75,7 @@ export const SOURCED_NODES: readonly string[] = [
   N.specMetaLine,
   N.specListLine,
   N.specCodeBlock,
+  N.specEmbed,
   N.rawBlock,
   N.frontMatter,
 ]
@@ -91,6 +93,7 @@ export const BLOCK_SUGGESTION_NODES: readonly string[] = [
   N.horizontalRule,
   N.specTaskList,
   N.specCodeBlock,
+  N.specEmbed,
   N.rawBlock,
 ]
 
@@ -115,6 +118,8 @@ export const NODE_ATTRS: Record<string, Record<string, unknown>> = {
   [N.specMetaLine]: { key: '', value: '', bullet: '-', indent: '' },
   [N.specListLine]: { marker: '-', indent: '' },
   [N.specCodeBlock]: { fence: '```', info: '', indent: '', closed: true },
+  // EDT-3: a prototype or a video of the document's attachments, `[label](href){embed}` (`embeds.ts`)
+  [N.specEmbed]: { href: '', label: '' },
   [N.rawBlock]: {},
   [N.frontMatter]: {},
 }

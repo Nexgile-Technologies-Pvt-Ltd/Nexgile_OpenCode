@@ -87,8 +87,8 @@ closed, and a download) expires after **one day** and does not count toward your
 person who started a transfer can read its copy.
 
 The web app's Content Security Policy allows the storage origin (`NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN`, the origin of
-`OBJECT_STORAGE_PUBLIC_ENDPOINT`) in `connect-src` and `img-src`, for the uploads and the PDF previews; the local stack sets
-it to its S3 server.
+`OBJECT_STORAGE_PUBLIC_ENDPOINT`) in `connect-src`, `img-src` and `media-src`, for the uploads, the PDF previews and the
+videos of documents ([docs/specs/attachments.md](../specs/attachments.md#embeds)); the local stack sets it to its S3 server.
 
 ## An HTML page and its files
 

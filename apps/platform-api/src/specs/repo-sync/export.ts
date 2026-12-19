@@ -160,7 +160,7 @@ export interface AssetFile {
 /**
  * The `assets/` files of the images the spec documents of `files` (as `exportFiles` wrote them) point at, sorted by
  * path, each path checked (422 `path_not_allowed`); 422 `limit_reached` when they and `files` pass the files limit,
- * or the images add up to more than 100 MB.
+ * or the images (prototypes and videos too, EDT-3) add up to more than 100 MB.
  */
 export function assetFiles(roots: ExportRoots, specs: readonly LayoutSpec[], files: readonly LayoutFile[], images: ExportImages): AssetFile[] {
   const out: AssetFile[] = []
@@ -177,7 +177,7 @@ export function assetFiles(roots: ExportRoots, specs: readonly LayoutSpec[], fil
   if (files.length + out.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
   const bytes = out.reduce((sum, a) => sum + (images.known.get(a.attachmentId)?.sizeBytes ?? 0), 0)
   if (bytes > ASSET_LIMITS.exportBytes) {
-    throw new ApiError('limit_reached', 'The images of an export add up to at most 100 MB: export fewer specs at once.', { details: { limit: 'export_asset_bytes', max: ASSET_LIMITS.exportBytes } })
+    throw new ApiError('limit_reached', 'The images, prototypes and videos of an export add up to at most 100 MB: export fewer specs at once.', { details: { limit: 'export_asset_bytes', max: ASSET_LIMITS.exportBytes } })
   }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }

@@ -59,11 +59,14 @@ const SpecAttributes = Extension.create({
   },
 })
 
+/** Blocks that stand at the top level of a document only (EDT-3's embeds: their Markdown is read there only). */
+const TOP_LEVEL_GROUP = 'topLevelBlock'
+
 function documentNode(kind: SpecDocumentKind) {
   return Node.create({
     name: N.doc,
     topNode: true,
-    content: kindHasFrontMatter(kind) ? `${N.frontMatter}? block+` : 'block+',
+    content: kindHasFrontMatter(kind) ? `${N.frontMatter}? (block | ${TOP_LEVEL_GROUP})+` : `(block | ${TOP_LEVEL_GROUP})+`,
   })
 }
 
@@ -192,6 +195,29 @@ const SpecCodeBlock = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-code' }), ['code', 0]],
 })
 
+/**
+ * EDT-3: a prototype or a video of the document's attachments, a block of its own (`embeds.ts`). The page draws it
+ * (the web app: an isolated frame or the browser's player, for this project's attachments only); this rendering is
+ * the label as text. Read back from HTML by its two attributes, so a cut and paste in the editor moves it. It stands at
+ * the top level only, as its Markdown is read there only.
+ */
+const SpecEmbed = Node.create({
+  name: N.specEmbed,
+  // never inside a list or a quote, where its line would read as a paragraph
+  group: TOP_LEVEL_GROUP,
+  atom: true,
+  selectable: true,
+  draggable: false,
+  addAttributes() {
+    return {
+      href: { default: '', keepOnSplit: false, renderHTML: (attrs: Record<string, unknown>) => ({ 'data-href': String(attrs.href ?? '') }), parseHTML: (el: { getAttribute(name: string): string | null }) => el.getAttribute('data-href') ?? '' },
+      label: { default: '', keepOnSplit: false, renderHTML: (attrs: Record<string, unknown>) => ({ 'data-label': String(attrs.label ?? '') }), parseHTML: (el: { getAttribute(name: string): string | null }) => el.getAttribute('data-label') ?? '' },
+    }
+  },
+  parseHTML: () => [{ tag: 'div[data-type="spec-embed"][data-href]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'spec-embed' }), String(node.attrs.label || node.attrs.href || '')],
+})
+
 /** Markdown the schema does not model, as text: drawn as monospace text, never as HTML. */
 const RawBlock = Node.create({
   name: N.rawBlock,
@@ -263,6 +289,7 @@ export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
     SpecMetaLine,
     SpecListLine,
     SpecCodeBlock,
+    SpecEmbed,
     RawBlock,
     suggestionMark(N.suggestionInsert, 'ins'),
     suggestionMark(N.suggestionDelete, 'del'),

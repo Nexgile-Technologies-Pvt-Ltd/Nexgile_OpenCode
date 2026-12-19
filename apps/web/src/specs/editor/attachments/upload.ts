@@ -14,10 +14,15 @@
  * URLs are never reported.
  */
 import {
+  ATTACHMENT_HTML_TYPE,
   ATTACHMENT_LIMITS,
   attachmentContentType,
+  attachmentMaxBytes,
   createIdempotencyKey,
+  isAttachmentEmbedType,
   isAttachmentImageType,
+  isAttachmentVideoType,
+  isDocumentAttachmentType,
   isPlatformApiError,
   type AttachmentSummary,
   type AttachmentTargetType,
@@ -73,6 +78,19 @@ const FAILURE_KEYS: Record<AttachmentFailure, string> = {
 
 /** The i18n key of a failure. */
 export function attachmentFailureKey(reason: AttachmentFailure): string {
+  return FAILURE_KEYS[reason]
+}
+
+/**
+ * The i18n key of a failure to upload `file` into a document (EDT-3): a prototype or a video too large says its own
+ * limit (5 MB, 100 MB), and a file a document does not take, or whose bytes are not its type, says what a document
+ * takes; anything else as `attachmentFailureKey`.
+ */
+export function uploadFailureKey(reason: AttachmentFailure, file: Pick<UploadFile, 'name'> & { type?: string }): string {
+  const type = attachmentContentType(file.name, file.type ?? '')
+  if (reason === 'tooLarge' && type === ATTACHMENT_HTML_TYPE) return 'specs.editor.embeds.tooLargeHtml'
+  if (reason === 'tooLarge' && isAttachmentVideoType(type)) return 'specs.editor.embeds.tooLargeVideo'
+  if (reason === 'typeNotAllowed' && !isAttachmentImageType(type)) return 'specs.editor.embeds.typeNotAllowed'
   return FAILURE_KEYS[reason]
 }
 
@@ -137,6 +155,9 @@ const EXTENSIONS: Record<string, string> = {
   'text/markdown': 'md',
   'text/csv': 'csv',
   'application/json': 'json',
+  'text/html': 'html',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
 }
 
 export interface UploadTarget {
@@ -166,6 +187,8 @@ export interface UploadOptions {
   onProgress?: (event: UploadProgressEvent) => void
   /** Kept for the retries of one file, so a retried create answers the same attachment. */
   idempotencyKey?: string
+  /** EDT-3's **Replace**: only a prototype or a video is taken. */
+  embedOnly?: boolean
 }
 
 const POLL_MS = 1000
@@ -188,9 +211,10 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
   const { signal, onProgress } = options
   const contentType = attachmentContentType(file.name, file.type ?? '')
   // refused here, before any byte is read (the server would answer the same)
-  if (file.size > ATTACHMENT_LIMITS.maxBytes) throw new AttachmentUploadError('tooLarge')
+  if (options.embedOnly && !isAttachmentEmbedType(contentType)) throw new AttachmentUploadError('typeNotAllowed')
+  if (target.targetType === 'document' ? !isDocumentAttachmentType(contentType) : isAttachmentEmbedType(contentType)) throw new AttachmentUploadError('typeNotAllowed')
+  if (file.size > attachmentMaxBytes(contentType)) throw new AttachmentUploadError('tooLarge')
   if (file.size === 0) throw new AttachmentUploadError('typeNotAllowed')
-  if (target.targetType === 'document' && !isAttachmentImageType(contentType)) throw new AttachmentUploadError('typeNotAllowed')
   const sleep = deps.sleep ?? ((ms: number) => defaultSleep(ms, signal))
   const now = deps.now ?? Date.now
   let attachmentId: string | undefined

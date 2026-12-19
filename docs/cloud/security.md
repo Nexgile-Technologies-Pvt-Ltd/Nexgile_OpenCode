@@ -95,7 +95,7 @@ written to a file.
 | `img-src` | `'self' data: blob: https: [<object storage>]` | Avatars, source icons and Markdown images from anywhere over HTTPS; an image cannot run a script. |
 | `font-src` | `'self' data: <frames>/kit/` | The app's own fonts (`src/fonts.css`, no font host) and the kit's. |
 | `connect-src` | `'self' <frames>/kit/ [<Sentry>] [<object storage>]` | The API and the gateway WebSocket on the same origin (`'self'` covers `wss:` in all three browsers, proven by the e2e suite), crash reports only when a DSN is set, signed uploads (PLT-17). Development adds `ws:` for HMR. |
-| `media-src`, `worker-src` | `'self' data: blob:`, `'self' blob:` | Recordings and previews; the app's workers. |
+| `media-src`, `worker-src` | `'self' data: blob: [<object storage>]`, `'self' blob:` | Recordings and previews; videos of documents, which the read route redirects to a signed URL of object storage (EDT-3). The app's workers. |
 | `frame-src` | the frames origin | Untrusted HTML is drawn only there (the section above). |
 | `object-src`, `base-uri` | `'none'` | No plugins; no `<base>` that would move every relative address. |
 | `form-action` | `'self'` | A form can only post to the app. |

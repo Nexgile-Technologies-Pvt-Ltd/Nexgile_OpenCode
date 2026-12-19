@@ -22,6 +22,7 @@ sources and builds the package for the browser).
 | `splitSpecBlocks(markdown, kind?)` | `codec.ts` | The top-level blocks byte for byte, each with the text after it; joined they equal the input (SPC-06, SPC-14) |
 | `blocksOfPastedMarkdown(markdown)` | `paste.ts` | Markdown pasted as plain text as the editor's blocks, without sources, front matter or unsafe links (EDT-5's smart paste) |
 | `combineDocuments(input)`, `HeadingAnchors` | `combine.ts` | Several documents as one Markdown file: a title, a line, a table of contents linking each heading (github-slugger's anchors, unique in the file) and each document with its headings moved down; front matter left out (EDT-6's Download as one file) |
+| `parseEmbedLine(text)`, `embedLine(attrs)`, `EMBED_MARKER` | `embeds.ts` | EDT-3's embed line `[label](href){embed}`: the embed a paragraph's text is, and the canonical line of one; see [Embeds](#embeds) |
 | `isSafeHref(href)`, `isSafeImageSrc(src)` | `links.ts` | The one rule for links and images: links open only for `http:`, `https:`, `mailto:` and relative references; images load only from `https:` and this project's attachments (SPC-17) |
 | `readSpecTasks(doc)`; `setTaskState`, `setTaskMeta`, `insertTask`, `removeTask` | `tasks.ts` | The tasks of a document's task lists as both `tasks.md` readers read them, and the edits that change one task (SPC-10, SPC-13); see [Tasks](#tasks) |
 | `yjsAdapter`, `SPEC_COLLAB_FIELD`, `SpecAnchor` | `collab/adapter.ts` | A spec document as a Yjs document: Markdown in and out, server-side edits, comment anchors and the check of incoming updates (SPC-02 to SPC-05, SPC-10, SPC-13); see [Collaboration](#collaboration-the-d5-adapter) |
@@ -45,6 +46,7 @@ back as written. The spec nodes:
 | `specMetaLine` | `key`, `value` (as written), `bullet` (`-` or none), `indent` | `- _Requirements: 1.1, 2.3_` |
 | `specListLine` | Any other line of a task region: `marker` (none for a detail line), `indent`; inline content | `  - Create the folders` |
 | `specCodeBlock` | `fence` (as written), `info`, `indent`, `closed`; the code as text (Mermaid among them) | a fenced block |
+| `specEmbed` (EDT-3) | `href`, `label`: a prototype (an HTML attachment) or a video of the document, an atom block at the top level | one line of its own, `[label](href){embed}` (`embeds.ts`): a link and a marker to any other reader |
 | `rawBlock` | The text of what the schema does not model: HTML blocks and comments, tables, link reference and footnote definitions, indented code, lists or quotes nested deeper than 100 levels | verbatim |
 | `frontMatter` | The YAML text of a steering or product document | `---` … `---` |
 | `image` (inline) | `src`, `alt`, `title` | an exclamation mark, then `[alt](src "title")` |
@@ -67,6 +69,21 @@ to three levels), then the Conductor's (`[~]`, `1.` markers, no id).
 repository content cannot run script in the browser. A link whose href `isSafeHref` refuses is drawn
 as a `<span>`, and an image whose source `isSafeImageSrc` refuses as its alt text; both are kept and
 written back as they were.
+
+## Embeds
+
+EDT-3: a prototype or a video in a document is a `specEmbed` block, written as a line of its own:
+`[Prototype: checkout](/api/v1/orgs/<org>/attachments/<id>){embed}`. A reader that knows nothing of embeds (the
+desktop app, GitHub, the grammar) shows a link and the marker as text; an export to the repository rewrites the link
+to the committed file, `[…](assets/<id>-checkout.html){embed}`, which the desktop app opens as a file, and an import
+rewrites it back. The line is an embed only when it is a whole top-level paragraph of one line, the link's text is
+plain (no emphasis, code span or image), the link has no title, its destination has no space, parenthesis, angle
+bracket or backslash, nothing but `{embed}` follows the link's closing parenthesis, and the line is one link (not two
+links to the same place). Every near miss stays a paragraph, as written. A new or edited embed is written as
+`[label](href){embed}`, its label escaped only where it would read otherwise and kept on one line (spaces at its edges
+dropped); a destination with a character it cannot hold is written percent-encoded. The codec keeps any destination;
+the web app loads only this project's attachments (`apps/web/src/specs/editor/attachments/embed-view.ts`).
+`embeds.test.ts` checks each case, 2,000 random labels and the block through the CRDT and a whole-block suggestion.
 
 ## The lossless rule
 

@@ -8,9 +8,12 @@
  *   under it, blank lines and fences are transparent, a heading or an unindented paragraph ends it.
  * - What it does not model (HTML blocks, tables, definitions, indented code, lists or quotes nested
  *   deeper than {@link MAX_NESTING}) is a `rawBlock`: its text, kept as written.
+ * - A top-level paragraph of one line that is a link followed by `{embed}` is an embed block (`specEmbed`, EDT-3,
+ *   `embeds.ts`).
  */
 
 import type { JSONContent } from '@tiptap/core'
+import { parseEmbedLine } from './embeds.ts'
 import { parseInline } from './inline.ts'
 import {
   atxHeading,
@@ -223,7 +226,11 @@ class BlockParser {
       if (text.includes('|') && j + 1 < lines.length && isTableDelimiterRow(lines[j + 1]!)) break
       last = j
     }
-    this.push(paragraphNode(paragraphText(lines, i, last)), i, last)
+    const text = paragraphText(lines, i, last)
+    // EDT-3: a top-level paragraph that is one embed line is an embed block
+    const embed = this.context.top && last === i ? parseEmbedLine(text) : undefined
+    if (embed) return this.push({ type: N.specEmbed, attrs: { href: embed.href, label: embed.label } }, i, last)
+    this.push(paragraphNode(text), i, last)
   }
 
   // ── Containers ───────────────────────────────────────────────────────────

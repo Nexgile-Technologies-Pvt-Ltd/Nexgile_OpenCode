@@ -50,6 +50,8 @@ import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
 import { imageUploadsPlugin } from './attachments/image-uploads'
 import { createImageView } from './attachments/image-view'
+import { createEmbedView } from './attachments/embed-view'
+import { isSuggesting } from '../suggestions/suggest-remote'
 import type { AttachmentUploadDeps } from './attachments/upload'
 import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
 import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
@@ -86,6 +88,11 @@ export interface SpecEditorAttachments {
   deps: AttachmentUploadDeps
   /** A sentence (an i18n key) to show and say aloud: a dropped or pasted file that is not an image. */
   onMessage?: (key: string) => void
+  /**
+   * EDT-3: whether prototypes can be drawn on the frames origin (installing it when the page has not yet); a prototype
+   * is never drawn otherwise. Without it, whether a frames host is set.
+   */
+  frames?: () => boolean
 }
 
 export type SpecEditRefusal = 'pasteTooLarge' | 'frontMatter'
@@ -123,6 +130,13 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
         if (!attachments) return extension
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
           addNodeView: () => ({ node }: { node: ProseMirrorNode }) => createImageView(node, { orgId: attachments.orgId, projectId: attachments.projectId, t, client: attachments.deps.client }),
+        })
+      case N.specEmbed:
+        // EDT-3: a prototype in an isolated frame or a video, this project's attachments only
+        if (!attachments) return extension
+        return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
+          addNodeView: () => ({ node, view, getPos }: { node: ProseMirrorNode; view: EditorView; getPos: () => number | undefined }) =>
+            createEmbedView(node, view, getPos, { orgId: attachments.orgId, projectId: attachments.projectId, documentId: attachments.documentId, t, client: attachments.deps.client, deps: attachments.deps, canEdit: canEditEmbeds, ...(attachments.frames ? { frames: attachments.frames } : {}) }),
         })
       default:
         return extension
@@ -270,20 +284,32 @@ function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], maxBytes: num
   })
 }
 
-/** Keeps the boxes, chips and buttons the editor draws in step with whether it is editable. */
+/** EDT-3: whether an embed may be replaced here now: the editor is editable and not Suggesting (a suggestion holds text only). */
+export function canEditEmbeds(view: EditorView): boolean {
+  return view.editable && !isSuggesting(view.state)
+}
+
+/**
+ * Keeps the boxes, chips and buttons the editor draws in step with whether it is editable; an embed's **Replace** is
+ * shown only while `canEditEmbeds`.
+ */
 function editableMirrorPlugin(): Plugin {
   return new Plugin({
     view(view) {
       let last = view.editable
+      let lastEmbeds = canEditEmbeds(view)
       const sync = () => {
         for (const element of view.dom.querySelectorAll('[data-task-box], [data-meta-chip], [data-duplicate-fix]')) element.setAttribute('aria-disabled', view.editable ? 'false' : 'true')
         view.dom.setAttribute('aria-readonly', view.editable ? 'false' : 'true')
+        for (const element of view.dom.querySelectorAll<HTMLElement>('[data-embed-replace]')) element.hidden = !lastEmbeds
       }
       sync()
       return {
         update(v) {
-          if (v.editable === last) return
+          const embeds = canEditEmbeds(v)
+          if (v.editable === last && embeds === lastEmbeds) return
           last = v.editable
+          lastEmbeds = embeds
           sync()
         },
       }

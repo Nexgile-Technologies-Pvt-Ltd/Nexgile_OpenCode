@@ -25,7 +25,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { SUGGESTION_LIMITS, type CreateSuggestionBody, type SuggestionAnchorInput } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
-import { flattenSlice, type SuggestRefusal } from './suggest-plugin'
+import { flattenSlice, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
 import { suggestionErrorKey } from './errors'
 
 /** A draft is sent this long after the last keystroke in it. */
@@ -224,6 +224,14 @@ interface RemoteState {
 }
 
 export const suggestRemoteKey = new PluginKey<RemoteState>('specSuggestRemote')
+
+/**
+ * Whether Suggesting is on for this editor, for a writer (`suggest-plugin.ts`) or for someone who may not write (this
+ * file): a suggestion holds text only, so EDT-3's embeds are neither dropped, pasted as files nor replaced then.
+ */
+export function isSuggesting(state: EditorState): boolean {
+  return suggestWriterKey.get(state) !== undefined || suggestRemoteKey.get(state) !== undefined
+}
 
 /** The drafts on an editor in Suggesting mode without write access. */
 export function draftsOf(state: EditorState): readonly Draft[] {

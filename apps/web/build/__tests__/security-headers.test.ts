@@ -66,10 +66,12 @@ describe('webContentSecurityPolicy (production)', () => {
     expect(withSentry.get('connect-src')).toEqual(["'self'", 'https://frames.example.com/kit/', 'https://o1.ingest.sentry.io'])
   })
 
-  test('object storage goes into img-src and connect-src only when set (WEB-14; http in the local stack)', () => {
+  test('object storage goes into img-src, media-src and connect-src only when set (WEB-14, EDT-3; http in the local stack)', () => {
     const withObjects = directives(webContentSecurityPolicy({ ...base, objectStorageOrigin: 'http://127.0.0.1:9500' }))
     expect(withObjects.get('img-src')).toEqual(["'self'", 'data:', 'blob:', 'https:', 'http://127.0.0.1:9500'])
+    expect(withObjects.get('media-src')).toEqual(["'self'", 'data:', 'blob:', 'http://127.0.0.1:9500'])
     expect(withObjects.get('connect-src')).toContain('http://127.0.0.1:9500')
+    expect(withObjects.get('frame-src')).not.toContain('http://127.0.0.1:9500')
   })
 
   test('upgrade-insecure-requests only in production', () => {

@@ -15,7 +15,7 @@
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
-import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_LIMITS } from '@nexgile/platform-client'
+import { ATTACHMENT_LIMITS, ATTACHMENT_STORED_TYPES } from '@nexgile/platform-client'
 import type { NexgileEnv } from '../../config.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { BucketName } from './object-store.ts'
@@ -209,8 +209,9 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   spec_attachment: {
     bucket: 'objects',
     owner: 'SPC-17',
-    maxBytes: ATTACHMENT_LIMITS.maxBytes,
-    contentTypes: ATTACHMENT_CONTENT_TYPES,
+    // the largest of its types (EDT-3's videos); the create route checks each type's own limit first
+    maxBytes: ATTACHMENT_LIMITS.maxVideoBytes,
+    contentTypes: ATTACHMENT_STORED_TYPES,
     uploadedBy: 'both',
     retentionDays: null,
     countsTowardQuota: true,

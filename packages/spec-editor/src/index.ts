@@ -45,6 +45,7 @@ export {
   type FrontMatterState,
 } from './front-matter.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
+export { EMBED_MARKER, embedLine, isEmbedHref, parseEmbedLine, type EmbedAttrs } from './embeds.ts'
 export {
   SUGGESTION_KINDS,
   SuggestionTargetError,

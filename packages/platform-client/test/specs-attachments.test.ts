@@ -7,6 +7,7 @@ import {
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_LIMITS,
   AttachmentName,
+  AttachmentHtml,
   attachmentContentType,
   attachmentUrl,
   CreateAttachmentRequest,
@@ -35,7 +36,14 @@ describe('attachmentContentType', () => {
     ['readme.png', 'text/plain', 'text/plain'],
     // a type the class refuses is sent as it is, so the server answers 415 instead of the browser guessing
     ['logo.svg', 'image/svg+xml', 'image/svg+xml'],
+    // EDT-3: a prototype and videos (a document takes them; the server refuses them on comments and items)
     ['page.html', 'text/html', 'text/html'],
+    ['page.htm', '', 'text/html'],
+    ['checkout.html', 'application/octet-stream', 'text/html'],
+    ['demo.mp4', 'video/mp4', 'video/mp4'],
+    ['demo.MP4', '', 'video/mp4'],
+    ['demo.webm', 'video/webm', 'video/webm'],
+    ['demo.mov', 'video/quicktime', 'video/quicktime'],
     ['evil.png', 'image/svg+xml', 'image/svg+xml'],
     ['archive.zip', '', 'application/octet-stream'],
     ['noext', '', 'application/octet-stream'],
@@ -118,10 +126,11 @@ describe('the create request', () => {
 })
 
 describe('attachment routes', () => {
-  test('five organisation routes of a session, in the route table', () => {
+  test('six organisation routes of a session, in the route table', () => {
     expect(Object.keys(SPECS_ATTACHMENT_ROUTES).sort()).toEqual([
       'specs.attachments.create',
       'specs.attachments.delete',
+      'specs.attachments.html',
       'specs.attachments.info',
       'specs.attachments.listForItem',
       'specs.attachments.read',
@@ -139,6 +148,14 @@ describe('attachment routes', () => {
     expect({ method: read.method, status: read.status, response: read.response }).toEqual({ method: 'GET', status: 302, response: { kind: 'redirect' } })
     const del = SPECS_ATTACHMENT_ROUTES['specs.attachments.delete']
     expect({ method: del.method, status: del.status }).toEqual({ method: 'DELETE', status: 204 })
+  })
+
+  test('EDT-3: a prototype is read as JSON (never as a page of the app), with what it tries to reach', () => {
+    const html = SPECS_ATTACHMENT_ROUTES['specs.attachments.html']
+    expect({ method: html.method, path: html.path }).toEqual({ method: 'GET', path: '/api/v1/orgs/:orgId/attachments/:attachmentId/html' })
+    expect(AttachmentHtml.parse({ id: ID, html: '<button>Pay</button>', reaches: ['cdn.example.com', 'fetch()'] }).reaches).toEqual(['cdn.example.com', 'fetch()'])
+    expect(AttachmentHtml.safeParse({ id: ID, html: 'x'.repeat(ATTACHMENT_LIMITS.maxHtmlBytes + 1), reaches: [] }).success).toBe(false)
+    expect(AttachmentHtml.safeParse({ id: ID, html: '', reaches: Array.from({ length: 11 }, (_, i) => `h${i}`) }).success).toBe(false)
   })
 
   test('the item list takes a key or an id', () => {
