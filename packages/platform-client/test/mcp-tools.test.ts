@@ -63,10 +63,11 @@ const VALID: Record<string, Record<string, unknown>> = {
   ask_questions: { questions: [{ question: 'Which database?', options: ['PostgreSQL', 'SQLite'], recommended: 0, other: true }, { question: 'Anything else? 🙂' }] },
   get_workflow_state: { organisation: 'acme', project: 'NEX', workflow: 'get_started' },
   set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
+  file_bug: { execution: DOC, title: 'Checkout total is wrong', description: '## What went wrong\n\nThe total ignores the coupon.\n\n1. Add a coupon\n2. Open checkout' },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("thirty-five tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two and GRN-1.1's two), snake_case, each read or write, with a title and a description", () => {
+  test("thirty-six tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two and TST-5's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -102,6 +103,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'ask_questions',
       'get_workflow_state',
       'set_workflow_state',
+      'file_bug',
       'submit_feedback',
     ])
     for (const name of SPECS_MCP_TOOL_NAMES) {
@@ -250,7 +252,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -406,6 +408,28 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(read.safeParse({ spec: 'demo' }).success).toBe(false)
     expect(read.safeParse({ document: DOC, spec: 'demo', kind: 'tasks' }).success).toBe(false)
     expect(read.safeParse({ document: DOC, limit: SPECS_MCP_LIMITS.documentPageChars + 1 }).success).toBe(false)
+  })
+
+  test("TST-5: file_bug is a write of the chat's own client: an execution id, a description of 1 to 20000 characters, an optional one-line title", () => {
+    const input = SPECS_MCP_TOOLS.file_bug.input
+    const base = VALID.file_bug!
+    expect(SPECS_MCP_TOOLS.file_bug.access).toBe('write')
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toContain('file_bug')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('file_bug')
+    expect(input.safeParse({ execution: DOC, description: 'x' }).success).toBe(true)
+    expect(input.safeParse({ description: 'x' }).success).toBe(false)
+    expect(input.safeParse({ execution: 'TC-3', description: 'x' }).success).toBe(false)
+    expect(input.safeParse({ ...base, description: '' }).success).toBe(false)
+    expect(input.safeParse({ ...base, title: 'two\nlines' }).success).toBe(false)
+    expect(input.safeParse({ ...base, description: 'bell \u0007' }).success).toBe(false)
+    expect(input.safeParse({ ...base, description: 'line one\n\tline two 🐞' }).success).toBe(true)
+    // the server counts code points: twice the limit in UTF-16 units passes here, more does not
+    expect(input.safeParse({ ...base, description: '🐞'.repeat(20_000) }).success).toBe(true)
+    expect(input.safeParse({ ...base, description: 'x'.repeat(40_001) }).success).toBe(false)
+    expect(input.safeParse({ ...base, title: 'x'.repeat(601) }).success).toBe(false)
+    const output = SPECS_MCP_TOOLS.file_bug.output
+    expect(output.safeParse({ bug: { id: DOC, key: 'BUG-3', status: 'unresolved', evidence: 2, url: 'https://app/o/acme/specs/NEX/tests/bugs/3' } }).success).toBe(true)
+    expect(output.safeParse({ bug: { id: DOC, key: 'TC-3', status: 'unresolved', evidence: 2, url: 'x' } }).success).toBe(false)
   })
 
   test('submit_feedback: a one-line title, a body, flat metadata; list_feedback_themes: a project and a theme status', () => {

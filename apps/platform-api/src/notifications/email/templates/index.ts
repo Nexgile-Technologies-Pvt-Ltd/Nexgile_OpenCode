@@ -296,6 +296,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
+  'specs.test_bug.assigned': (data, ctx) => testBugEmail(data, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -391,6 +392,25 @@ function testRunEmail(data: NotificationPayload<'specs.test_run.assigned'>, ctx:
     heading: subject,
     paragraphs: [{ key: `${P}.specs.test_run.assigned.body`, params }],
     action: { label: { key: `${P}.specs.test_run.action` }, href: testRunPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** TST-5: the bug's page (`/specs/<KEY>/tests/bugs/<n>`; `BUG-3` is 3). */
+export function testBugPath(ctx: RenderContext, data: { projectKey: string; bugKey: string }): string {
+  const number = /^BUG-([1-9][0-9]{0,8})$/.exec(data.bugKey)?.[1]
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests/bugs${number ? `/${number}` : ''}`
+}
+
+/** TST-5: a bug the recipient was made the assignee of (its key; never its title or description). */
+function testBugEmail(data: NotificationPayload<'specs.test_bug.assigned'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.test_case.someone`)), projectKey: data.projectKey, bugKey: data.bugKey }
+  const subject: Msg = { key: `${P}.specs.test_bug.assigned.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.test_bug.assigned.body`, params }],
+    action: { label: { key: `${P}.specs.test_bug.action` }, href: testBugPath(ctx, data) },
     reason: reason(ctx),
   }
 }

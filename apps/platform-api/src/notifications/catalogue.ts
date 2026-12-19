@@ -92,6 +92,14 @@ export const SpecsTestRunPayload = z.strictObject({
   runId: Id,
   actorName: Display.nullable(),
 })
+/** TST-5: a bug the recipient was made the assignee of (ids and keys; never its title or description). */
+export const SpecsTestBugPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  bugId: Id,
+  bugKey: z.string().regex(/^BUG-[1-9][0-9]{0,8}$/),
+  actorName: Display.nullable(),
+})
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
@@ -398,6 +406,15 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'TST-3',
     payload: SpecsTestRunPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
+  },
+  // TST-5: someone else made the recipient the assignee of a bug (when filed or changed; never its title or
+  // description). To people who may still read the project's tests.
+  'specs.test_bug.assigned': {
+    category: 'specs',
+    owner: 'TST-5',
+    payload: SpecsTestBugPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
   },

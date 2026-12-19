@@ -40,6 +40,7 @@ import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
 import { createTestRun, updateTestExecution } from '../src/testing/runs.ts'
+import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
@@ -735,6 +736,39 @@ function testRunFixture(
       const r = await aTestRun(ctx)
       const input = make(r, ctx)
       return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** TST-5: a bug of A's, filed from the execution of A's run, with a work item made from it. */
+async function aTestBug(ctx: TwoOrgContext): Promise<{ projectId: string; bugId: string; workItemId: string; executionId: string; ids: string[] }> {
+  const r = await aTestRun(ctx)
+  const owner = ctx.members.A.owner.userId
+  const env: TestsEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+  const actor = { userId: owner, source: 'person' as const }
+  const made = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const bug = await createTestBug(tx, env, actor, r.projectId, { title: 'A secret bug', description: 'A secret bug description', executionId: r.executionId })
+      const linked = await linkBugWorkItem(tx, env, actor, bug.id, { create: true }, true)
+      const [link] = await tx.named('test.bug_link')<{ id: string }>`select work_item_id as id from test_bug_work_items where org_id = ${ctx.orgA.id} and bug_id = ${linked.id}`
+      if (!link) throw new Error('isolation: the bug has no work item')
+      return { bugId: bug.id, workItemId: link.id }
+    },
+    { userId: owner },
+  )
+  return { projectId: r.projectId, executionId: r.executionId, ...made, ids: [...r.ids, made.bugId, made.workItemId, 'A secret bug', 'A secret bug description'] }
+}
+
+/** A fixture of a route that names A's bug, its work item, its execution or its project. */
+function testBugFixture(
+  make: (b: Awaited<ReturnType<typeof aTestBug>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const b = await aTestBug(ctx)
+      const input = make(b, ctx)
+      return { input, ids: b.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -2277,6 +2311,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testExecutions.attachments': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
   'specs.testExecutions.get': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
   'specs.testExecutions.update': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId }, body: { version: 2, result: 'pass' } })),
+  // TST-5: bugs (a result with a bug filed is the execution's PATCH above)
+  'specs.testBugs.list': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), projectId: b.projectId }, query: { q: 'secret' } })),
+  'specs.testBugs.create': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), projectId: b.projectId }, body: { description: 'Filed by B', executionId: b.executionId } })),
+  'specs.testBugs.get': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
+  'specs.testBugs.update': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId }, body: { version: 2, status: 'declined', declinedReason: 'Declined by B' } })),
+  'specs.testBugs.delete': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
+  'specs.testBugs.linkWorkItem': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId }, body: { create: true } })),
+  'specs.testBugs.unlinkWorkItem': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId, workItemId: b.workItemId } })),
+  'specs.testBugs.history': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
+  'specs.testBugs.comments': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
+  'specs.testBugs.comment': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId }, body: { body: 'Written by B' } })),
+  'specs.testBugs.attachments': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.feedback.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { limit: '20' } })),
   'specs.feedback.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId } })),
   'specs.feedback.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId }, body: { status: 'declined', updatedAt: new Date(ctx.world.clock.now).toISOString() } })),

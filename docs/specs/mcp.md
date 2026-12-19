@@ -46,8 +46,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   tools (the knowledge tools, `view_knowledge_image`, `list_feedback_themes`, `list_document_comments`, the test case
   tools and `get_code_coverage` included).
   With the kill switch `specs.agent_writes` on (AGT-2), a chat turn's token also holds `specs:write` and lists the
-  suggestions-only writes `suggest_spec_change`, `comment_on_document` and `add_comment`; they act as the person who
-  asked with source `agent`
+  suggestions-only writes `suggest_spec_change`, `comment_on_document` and `add_comment`, and TST-5's `file_bug` (a
+  bug the team triages); they act as the person who asked with source `agent`
   (the **Spec agent** badge, the chat and the answer as reference), only in the chat's project and only while the
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The six proposal tools (`propose_document`, `propose_work_items`,
@@ -56,7 +56,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
   GRN-1.1's `get_workflow_state` and `set_workflow_state` are never an automation's either: a guided workflow is
-  followed with the person reading the chat.
+  followed with the person reading the chat. Nor is TST-5's `file_bug` (the test agent's, in a person's chat): an
+  automation's tool settings cannot name it, so its turn does not list it and a call answers as Deny.
   One answer writes at most 200 suggestions, in at most 30 documents, and 20 comments (AGT-2.3); past one, the write
   answers `limit_reached` with `details.limit` (`suggestions_per_turn`, `documents_per_turn`, `comments_per_turn`)
   and `details.max`. A turn's writes do not count in the 60 writes an hour of a sign-in (below); its calls still
@@ -513,6 +514,24 @@ the project (Viewers and above); 120 items an hour per sign-in (a personal API t
 feedback route). Never put credentials or personal data in it. Errors: `not_found`, `ambiguous_item`, `invalid_input`
 (`details.field` and `details.rule` name a field over its limits), `rate_limited`, `request_id_reused`.
 
+### `file_bug`
+
+Write, the Ask the agent chat's own client only (TST-5, for TST-4's test agent). Files a bug (`BUG-<n>`) from an
+execution of a test run: `execution` (its id), `description` (Markdown, 1 to 20,000 characters: what went wrong, the
+steps, what was expected and what happened), `title` (optional, one line of at most 300 characters; without it the
+description's first line is shown), `organisation` and `requestId` optional. The bug keeps the execution's run, case
+and evidence files (links to the same files, not copies), starts **Unresolved** and is reported by the person who
+asked, with source `agent` and the chat and its answer as reference
+(`agent-chat:<chat id>:<answer id>`). The answer is the bug's `id`, `key`, `status`, `evidence` (how many files it
+links) and `url`. Only a turn's token with `specs:write` (`specs.agent_writes` on) lists it, only in the chat's
+project and while the answer streams; any other client gets `forbidden`. The person needs `tests.write` on the project
+(Editor and above); an execution they cannot read, of a deleted run, or in another organisation is `not_found`. An
+automation's turn (AUTO-1) never has it. At
+most 10 bugs an answer, and the project's 20,000. Until TST-4 (#765) binds a test agent's turn to its execution, any
+execution of the chat's project is accepted. Never put credentials or personal data in it ([tests.md](tests.md#bugs)).
+Errors: `not_found`, `ambiguous_item`, `forbidden`, `invalid_input` (`details.field`), `limit_reached`
+(`details.limit` `bugs_per_turn` or `bugs_per_project`), `feature_disabled` (`specs.tests` off), `request_id_reused`.
+
 ## Instructions
 
 `initialize` answers short instructions for the agent (at most 1,500 characters,
@@ -542,6 +561,7 @@ with `suggest_spec_change`, never by editing spec files in the repository; repor
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes |
 | Test cases | `list_test_cases`: pages of 100 cases |
+| Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders and 200 uncovered folders a repository |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 
@@ -570,6 +590,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (TST-5):** `file_bug`, a write tool (`specs:write`) of the Ask the agent chat's own client only: a bug
+  filed from an execution of a test run, with the execution's run, case and evidence. Not listed for any other client
+  or without `specs:write`, and not named in the instructions (TST-4's test agent prompt names it).
 - **2026-12 (GRN-1.1):** `get_workflow_state` (read) and `set_workflow_state` (write), the Ask the agent chat's own
   tools (`agentOnly`): the saved progress of a guided workflow in a project (`get_started`), so that a later chat
   resumes it. Never an automation's (AUTO-1). Kill switch `specs.agent_workflows`.

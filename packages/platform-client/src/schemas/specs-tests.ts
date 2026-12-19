@@ -32,6 +32,25 @@
  * PATCH  /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.update tests.write (another tester's: the run's owner or tests.manage)
  * GET    /api/v1/orgs/:orgId/test-executions/:executionId/attachments      specs.testExecutions.attachments tests.read (its evidence, TST-3.2)
  *
+ * Bugs (TST-5):
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-bugs            specs.testBugs.list       tests.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/test-bugs            specs.testBugs.create     tests.write
+ * GET    /api/v1/orgs/:orgId/test-bugs/:bugId                              specs.testBugs.get        tests.read
+ * PATCH  /api/v1/orgs/:orgId/test-bugs/:bugId                              specs.testBugs.update     tests.write
+ * DELETE /api/v1/orgs/:orgId/test-bugs/:bugId                              specs.testBugs.delete     tests.manage
+ * POST   /api/v1/orgs/:orgId/test-bugs/:bugId/work-items                   specs.testBugs.linkWorkItem   tests.write (to create one: specs.workItem.write too)
+ * DELETE /api/v1/orgs/:orgId/test-bugs/:bugId/work-items/:workItemId       specs.testBugs.unlinkWorkItem tests.write
+ * GET    /api/v1/orgs/:orgId/test-bugs/:bugId/history                      specs.testBugs.history    tests.read
+ * GET    /api/v1/orgs/:orgId/test-bugs/:bugId/comments                     specs.testBugs.comments   tests.read
+ * POST   /api/v1/orgs/:orgId/test-bugs/:bugId/comments                     specs.testBugs.comment    tests.comment
+ * GET    /api/v1/orgs/:orgId/test-bugs/:bugId/attachments                  specs.testBugs.attachments tests.read
+ *
+ * A bug needs a description (422 `invalid_test_bug`, rule `required`). `PATCH …/test-executions/:executionId` with
+ * `fileBug` records the result and files its bug in one change. Linking a work item moves an Unresolved bug to
+ * Planned; once every live linked item is Done, an Unresolved or Planned bug becomes Resolved by itself, with a comment
+ * that a retest is still needed (a Declined one never changes by itself).
+ *
  * A run picks Active cases only (422 `cases_not_active` naming the Draft, Deprecated or deleted ones, unless
  * `skipInactive` leaves them out and the answer names them in `skipped`), at most 500. Each execution copies its case's
  * title, preconditions and steps. A result other than Pass needs a comment (422 `comment_required`); Untested clears
@@ -493,6 +512,74 @@ export const TEST_RUN_LIMITS = {
   queryChars: 200,
 } as const
 
+// ---- bugs (TST-5) ----
+
+/**
+ * A bug's status: Unresolved (new), Planned (a work item is linked), Declined (with a reason; never changed by itself)
+ * or Resolved (by a person, or by itself once every live linked work item is Done).
+ */
+export const TEST_BUG_STATUSES = ['unresolved', 'planned', 'declined', 'resolved'] as const
+export type TestBugStatus = (typeof TEST_BUG_STATUSES)[number]
+
+/** The fields a bug's history and activity name. */
+export const TEST_BUG_FIELDS = ['created', 'title', 'description', 'status', 'assignee', 'workItems', 'deleted'] as const
+export type TestBugField = (typeof TEST_BUG_FIELDS)[number]
+
+/** How a bug came to name a work item: an existing one linked, or one made from the bug (Promote to work item). */
+export const TEST_BUG_LINK_ORIGINS = ['linked', 'created'] as const
+export type TestBugLinkOrigin = (typeof TEST_BUG_LINK_ORIGINS)[number]
+
+export const TEST_BUG_LIMITS = {
+  /** Live (not deleted) bugs of a project. */
+  bugsPerProject: 20_000,
+  titleChars: TEST_LIMITS.titleChars,
+  descriptionChars: 20_000,
+  declinedReasonChars: 2000,
+  /** Work items one bug is planned in. */
+  workItemsPerBug: 20,
+  /** Comments of one bug's discussion (as a case's). */
+  commentsPerBug: TEST_LIMITS.commentsPerCase,
+  /** Files of one bug (SPC-17's attachments, target `test_bug`): `ATTACHMENT_LIMITS.perTestBug`. */
+  attachmentsPerBug: ATTACHMENT_LIMITS.perTestBug,
+  /** Evidence files of the execution a bug links (TST-3.2's limit). */
+  evidencePerBug: ATTACHMENT_LIMITS.perTestExecution,
+  pageMax: 100,
+  queryChars: 200,
+  /** Bugs one Ask the agent turn may file with `file_bug` (the agent's own bound; the project's limit holds too). */
+  agentBugsPerTurn: 10,
+} as const
+
+/** A bug's key: `BUG-<number>`, per project. */
+export const TEST_BUG_KEY_PATTERN = /^BUG-[1-9][0-9]{0,8}$/
+export const testBugKey = (number: number): string => `BUG-${number}`
+
+/**
+ * TST-5's limits on a bug's fields: a description of 1 to 20,000 characters (required), a title of at most 300 on one
+ * line (optional: the web app shows the description's first line), a decline reason of at most 2,000.
+ */
+export function checkTestBugFields(input: { title?: string; description?: string; declinedReason?: string }, prefix = 'body'): TestFieldProblem[] {
+  const out: TestFieldProblem[] = []
+  const push = (p: TestFieldProblem | null) => {
+    if (p) out.push(p)
+  }
+  if (input.title !== undefined) push(text(`${prefix}.title`, input.title, { max: TEST_BUG_LIMITS.titleChars, singleLine: true }))
+  if (input.description !== undefined) push(text(`${prefix}.description`, input.description, { max: TEST_BUG_LIMITS.descriptionChars, required: true }))
+  if (input.declinedReason !== undefined) push(text(`${prefix}.declinedReason`, input.declinedReason, { max: TEST_BUG_LIMITS.declinedReasonChars }))
+  return out
+}
+
+/**
+ * The title a bug shows: its own, or the first line of its description without a heading or list marker, its tabs and
+ * runs of spaces made one space (cut to 300 characters).
+ */
+export function testBugTitle(bug: { title: string; description: string }): string {
+  const own = bug.title.trim()
+  if (own) return own
+  const first = bug.description.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? ''
+  const cleaned = first.replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+/, '').replace(/\s+/g, ' ').trim()
+  return [...cleaned].slice(0, TEST_BUG_LIMITS.titleChars).join('')
+}
+
 /** Whether a result needs a comment: every one but Pass and Untested. */
 export function resultNeedsComment(result: TestResult): boolean {
   return result !== 'pass' && result !== 'untested'
@@ -572,6 +659,18 @@ export const UpdateTestExecutionBody = z
     testerId: Id.nullable().optional(),
     /** When the tester began (the panel opened), kept with the first result to give its duration; the result's time when absent. */
     startedAt: Timestamp.optional(),
+    /**
+     * TST-5: file a bug with the result, in the same change (**Report & file bug**): its description (required) and
+     * optional title and assignee. The bug keeps the run, the execution, the case and the execution's evidence. Only
+     * with a result other than Pass and Untested (or on an execution that has one).
+     */
+    fileBug: z
+      .strictObject({
+        title: z.string().max(TEST_BUG_LIMITS.titleChars * 4).optional(),
+        description: z.string().max(TEST_BUG_LIMITS.descriptionChars * 4),
+        assigneeId: Id.nullable().optional(),
+      })
+      .optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'version' && k !== 'startedAt'), { message: 'must change at least one field' })
 export type UpdateTestExecutionBody = z.infer<typeof UpdateTestExecutionBody>
@@ -704,6 +803,8 @@ export const TestExecutionAnswer = z.strictObject({
   mayAssign: z.boolean(),
   /** The next Untested execution of the same tester in the run (by case number, after this one, then from the start); null when there is none. */
   nextUntestedId: Id.nullable(),
+  /** TST-5: the bug a change filed with its result (`fileBug`); absent otherwise. */
+  filedBug: z.strictObject({ id: Id, key: z.string().regex(/^BUG-[1-9][0-9]{0,8}$/) }).optional(),
 })
 export type TestExecutionAnswer = z.infer<typeof TestExecutionAnswer>
 
@@ -740,7 +841,133 @@ export type TestCaseExecution = z.infer<typeof TestCaseExecution>
 export const TestCaseExecutionsPage = z.strictObject({ items: z.array(TestCaseExecution).max(TEST_LIMITS.pageMax), nextCursor: z.string().min(1).max(512).nullable() })
 export type TestCaseExecutionsPage = z.infer<typeof TestCaseExecutionsPage>
 
+// ---- bugs: what the routes take and answer (TST-5) ----
+
+/**
+ * `POST …/test-bugs`: a description (required), an optional title and assignee (a project member who may write tests),
+ * and where it was found: an execution (which gives its run and case, and links its evidence), a run, or neither.
+ * The person who files it is its reporter. A new bug is Unresolved.
+ */
+export const CreateTestBugBody = z.strictObject({
+  title: z.string().max(TEST_BUG_LIMITS.titleChars * 4).optional(),
+  description: z.string().max(TEST_BUG_LIMITS.descriptionChars * 4),
+  assigneeId: Id.nullable().optional(),
+  runId: Id.optional(),
+  executionId: Id.optional(),
+})
+export type CreateTestBugBody = z.infer<typeof CreateTestBugBody>
+
+/** `PATCH …/test-bugs/:bugId`: the fields to change, with the `version` read. Declined takes a reason. */
+export const UpdateTestBugBody = z
+  .strictObject({
+    version: z.number().int().min(1),
+    title: z.string().max(TEST_BUG_LIMITS.titleChars * 4).optional(),
+    description: z.string().max(TEST_BUG_LIMITS.descriptionChars * 4).optional(),
+    status: z.enum(TEST_BUG_STATUSES).optional(),
+    declinedReason: z.string().max(TEST_BUG_LIMITS.declinedReasonChars * 4).optional(),
+    assigneeId: Id.nullable().optional(),
+  })
+  .refine((b) => Object.keys(b).some((k) => k !== 'version'), { message: 'must change at least one field' })
+export type UpdateTestBugBody = z.infer<typeof UpdateTestBugBody>
+
+/**
+ * `POST …/test-bugs/:bugId/work-items` (**Promote to work item**): link an existing work item of the project
+ * (`workItem`, its key such as `NEX-12` or its id), or make one (`create: true`, type `bug`, in the project's backlog,
+ * with the bug's description, the case's steps, the expected and actual result and a link back). Either moves an
+ * Unresolved bug to Planned.
+ */
+export const LinkTestBugWorkItemBody = z
+  .strictObject({
+    workItem: z.string().max(36).regex(WORK_ITEM_REF_PATTERN, { message: 'is not a work item key or id' }).optional(),
+    create: z.literal(true).optional(),
+  })
+  .refine((b) => (b.workItem === undefined) !== (b.create === undefined), { message: 'must name a work item or ask to create one, not both' })
+export type LinkTestBugWorkItemBody = z.infer<typeof LinkTestBugWorkItemBody>
+
+/** The bug list's filters: words of the title or description, or a key (`BUG-3`); status, assignee, reporter, where it was found. Newest first. */
+export const TestBugListQuery = z.strictObject({
+  q: z.string().trim().min(1).max(TEST_BUG_LIMITS.queryChars).optional(),
+  status: z.enum(TEST_BUG_STATUSES).optional(),
+  assignee: z.union([Id, z.literal('me'), z.literal('none')]).optional(),
+  reporter: z.union([Id, z.literal('me')]).optional(),
+  run: Id.optional(),
+  execution: Id.optional(),
+  case: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(TEST_BUG_LIMITS.pageMax).default(50),
+  cursor: z.string().min(1).max(512).optional(),
+})
+export type TestBugListQuery = z.infer<typeof TestBugListQuery>
+
+/** A work item a bug is planned in; `deleted` when the item is gone (it no longer counts for the bug's resolution). */
+export const TestBugWorkItem = z.strictObject({
+  id: Id,
+  key: z.string().regex(WORK_ITEM_KEY_PATTERN),
+  title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4).nullable(),
+  status: z.enum(WORK_ITEM_STATUSES).nullable(),
+  origin: z.enum(TEST_BUG_LINK_ORIGINS),
+  deleted: z.boolean(),
+  linkedAt: Timestamp,
+})
+export type TestBugWorkItem = z.infer<typeof TestBugWorkItem>
+
+export const TestBugSummary = z.strictObject({
+  id: Id,
+  projectId: Id,
+  number: z.number().int().min(1),
+  key: z.string().regex(TEST_BUG_KEY_PATTERN),
+  /** The bug's own title, empty when it has none (`displayTitle` is what to show). */
+  title: z.string().max(TEST_BUG_LIMITS.titleChars * 4),
+  displayTitle: z.string().max(TEST_BUG_LIMITS.titleChars * 4),
+  status: z.enum(TEST_BUG_STATUSES),
+  assignee: TestPerson.nullable(),
+  reporter: TestPerson.nullable(),
+  run: z.strictObject({ id: Id, name: z.string().max(TEST_RUN_LIMITS.nameChars * 4) }).nullable(),
+  execution: z.strictObject({ id: Id, result: z.enum(TEST_RESULTS) }).nullable(),
+  case: z.strictObject({ id: Id, key: z.string().regex(TEST_CASE_KEY_PATTERN), title: z.string().max(TEST_LIMITS.titleChars * 4) }).nullable(),
+  workItemCount: z.number().int().min(0),
+  source: z.enum(TEST_ACTOR_SOURCES),
+  version: z.number().int().min(1),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  resolvedAt: Timestamp.nullable(),
+})
+export type TestBugSummary = z.infer<typeof TestBugSummary>
+
+export const TestBug = TestBugSummary.extend({
+  description: z.string().max(TEST_BUG_LIMITS.descriptionChars * 4),
+  declinedReason: z.string().max(TEST_BUG_LIMITS.declinedReasonChars * 4),
+  workItems: z.array(TestBugWorkItem).max(TEST_BUG_LIMITS.workItemsPerBug),
+  /** The execution's evidence files the bug was filed with that are still there (the same files, not copies). */
+  evidence: AttachmentList.shape.items,
+  sourceRef: z.string().max(300).nullable(),
+})
+export type TestBug = z.infer<typeof TestBug>
+
+export const TestBugAnswer = z.strictObject({
+  bug: TestBug,
+  /** The caller's `tests.*` actions on the bug's project. */
+  allowed: z.array(z.enum(TESTS_ACTIONS)).max(TESTS_ACTIONS.length),
+  /** Whether the caller may make a work item from it (`specs.workItem.write` on the project besides `tests.write`). */
+  mayCreateWorkItem: z.boolean(),
+})
+export type TestBugAnswer = z.infer<typeof TestBugAnswer>
+
+export const TestBugPage = z.strictObject({
+  items: z.array(TestBugSummary).max(TEST_BUG_LIMITS.pageMax),
+  nextCursor: z.string().min(1).max(512).nullable(),
+  /** Every bug the filters match (not only this page). */
+  total: z.number().int().min(0),
+  allowed: z.array(z.enum(TESTS_ACTIONS)).max(TESTS_ACTIONS.length),
+})
+export type TestBugPage = z.infer<typeof TestBugPage>
+
+export const TestBugEvent = TestCaseEvent
+export type TestBugEvent = TestCaseEvent
+export const TestBugEventsPage = TestCaseEventsPage
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const BugParams = z.strictObject({ orgId: Id, bugId: Id })
+const BugWorkItemParams = z.strictObject({ orgId: Id, bugId: Id, workItemId: Id })
 const CaseParams = z.strictObject({ orgId: Id, caseId: Id })
 const RunParams = z.strictObject({ orgId: Id, runId: Id })
 const ExecutionParams = z.strictObject({ orgId: Id, executionId: Id })
@@ -1026,6 +1253,130 @@ export const SPECS_TESTS_ROUTES = {
     response: TestExecutionAnswer,
     auth: 'session_or_token',
     scopes: ['specs:write'],
+    scope: 'org',
+  }),
+
+  // ---- bugs (TST-5) ----
+  'specs.testBugs.list': defineRoute({
+    id: 'specs.testBugs.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-bugs',
+    params: ProjectParams,
+    query: TestBugListQuery,
+    response: TestBugPage,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testBugs.create': defineRoute({
+    id: 'specs.testBugs.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-bugs',
+    params: ProjectParams,
+    body: CreateTestBugBody,
+    response: TestBugAnswer,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.testBugs.get': defineRoute({
+    id: 'specs.testBugs.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId',
+    params: BugParams,
+    response: TestBugAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testBugs.update': defineRoute({
+    id: 'specs.testBugs.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId',
+    params: BugParams,
+    body: UpdateTestBugBody,
+    response: TestBugAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+  }),
+  'specs.testBugs.delete': defineRoute({
+    id: 'specs.testBugs.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId',
+    params: BugParams,
+    response: z.strictObject({ deleted: z.literal(true) }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.testBugs.linkWorkItem': defineRoute({
+    id: 'specs.testBugs.linkWorkItem',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId/work-items',
+    params: BugParams,
+    body: LinkTestBugWorkItemBody,
+    response: TestBugAnswer,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.testBugs.unlinkWorkItem': defineRoute({
+    id: 'specs.testBugs.unlinkWorkItem',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId/work-items/:workItemId',
+    params: BugWorkItemParams,
+    response: TestBugAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+  }),
+  'specs.testBugs.history': defineRoute({
+    id: 'specs.testBugs.history',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId/history',
+    params: BugParams,
+    query: TestPageQuery,
+    response: TestBugEventsPage,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testBugs.comments': defineRoute({
+    id: 'specs.testBugs.comments',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId/comments',
+    params: BugParams,
+    query: TestPageQuery,
+    response: TestCommentsPage,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testBugs.comment': defineRoute({
+    id: 'specs.testBugs.comment',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId/comments',
+    params: BugParams,
+    body: CreateTestCommentBody,
+    response: TestCommentAnswer,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.testBugs.attachments': defineRoute({
+    id: 'specs.testBugs.attachments',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId/attachments',
+    params: BugParams,
+    response: AttachmentList,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
     scope: 'org',
   }),
 } as const

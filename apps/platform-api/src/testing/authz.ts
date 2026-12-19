@@ -10,7 +10,8 @@
  *   anyone's execution, which a run's owner may do on their own run).
  *
  * The resolvers: `tests_project` (a project's id), `test_case` (the case's project; a deleted case is not found),
- * `test_run` (the run's project; a deleted run is not found) and `test_execution` (its run's project, likewise).
+ * `test_run` (the run's project; a deleted run is not found), `test_execution` (its run's project, likewise) and
+ * `test_bug` (TST-5: the bug's project; a deleted bug is not found).
  * A caller without a role there, an archived project or an id the organisation does not have gets null (404), so
  * nothing's existence leaks. API token and OAuth scopes only narrow the actions (`specs:read` keeps `tests.read`,
  * `specs:write` `tests.write` and `tests.comment`; no scope keeps `tests.manage`).
@@ -30,8 +31,9 @@ export const TESTS_PROJECT_RESOURCE = 'tests_project'
 export const TEST_CASE_RESOURCE = 'test_case'
 export const TEST_RUN_RESOURCE = 'test_run'
 export const TEST_EXECUTION_RESOURCE = 'test_execution'
+export const TEST_BUG_RESOURCE = 'test_bug'
 
-type TestsRowTable = 'test_cases' | 'test_runs' | 'test_executions'
+type TestsRowTable = 'test_cases' | 'test_runs' | 'test_executions' | 'test_bugs'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const COMMENTERS: readonly SpecsRole[] = ['owner', 'admin', 'editor', 'commenter']
@@ -94,6 +96,9 @@ async function projectOfRow(tx: OrgTx, table: TestsRowTable, id: string): Promis
         select e.project_id as "projectId" from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id
         where e.org_id = ${tx.orgId} and e.id = ${id} and r.deleted_at is null`
       break
+    case 'test_bugs':
+      rows = await tx.named('tests.authz.bug')<Row>`select project_id as "projectId" from test_bugs where org_id = ${tx.orgId} and id = ${id} and deleted_at is null`
+      break
   }
   return rows[0]?.projectId ?? null
 }
@@ -127,6 +132,7 @@ export function testsResolvers(): ResourceGrantResolver[] {
     rowResolver(TEST_CASE_RESOURCE, 'test_cases'),
     rowResolver(TEST_RUN_RESOURCE, 'test_runs'),
     rowResolver(TEST_EXECUTION_RESOURCE, 'test_executions'),
+    rowResolver(TEST_BUG_RESOURCE, 'test_bugs'),
   ]
 }
 
@@ -141,3 +147,4 @@ export const testsProjectResource = (i: Params<'projectId'>): ResourceRef => ({ 
 export const testCaseResource = (i: Params<'caseId'>): ResourceRef => ({ type: TEST_CASE_RESOURCE, id: i.params.caseId, orgId: i.params.orgId })
 export const testRunResource = (i: Params<'runId'>): ResourceRef => ({ type: TEST_RUN_RESOURCE, id: i.params.runId, orgId: i.params.orgId })
 export const testExecutionResource = (i: Params<'executionId'>): ResourceRef => ({ type: TEST_EXECUTION_RESOURCE, id: i.params.executionId, orgId: i.params.orgId })
+export const testBugResource = (i: Params<'bugId'>): ResourceRef => ({ type: TEST_BUG_RESOURCE, id: i.params.bugId, orgId: i.params.orgId })

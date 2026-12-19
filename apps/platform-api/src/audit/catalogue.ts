@@ -63,6 +63,9 @@ import {
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
   TEMPLATE_TYPES,
+  TEST_BUG_FIELDS,
+  TEST_BUG_LINK_ORIGINS,
+  TEST_BUG_STATUSES,
   TEST_CASE_FIELDS,
   TEST_CASE_STATUSES,
   TEST_RESULTS,
@@ -150,6 +153,20 @@ const TestCaseDetails = z.strictObject({
   fields: z.array(z.enum(TEST_CASE_FIELDS)).max(TEST_CASE_FIELDS.length),
   statusFrom: z.enum(TEST_CASE_STATUSES).optional(),
   statusTo: z.enum(TEST_CASE_STATUSES).optional(),
+})
+/** TST-5: a bug's ids and key, the field names a change touched, a status change, where it was found, the work item a link is about. */
+const TestBugDetails = z.strictObject({
+  projectId: Uuid,
+  bugId: Uuid,
+  bug: z.string().max(13).regex(/^BUG-[1-9][0-9]{0,8}$/),
+  fields: z.array(z.enum(TEST_BUG_FIELDS)).max(TEST_BUG_FIELDS.length),
+  statusFrom: z.enum(TEST_BUG_STATUSES).optional(),
+  statusTo: z.enum(TEST_BUG_STATUSES).optional(),
+  runId: Uuid.optional(),
+  executionId: Uuid.optional(),
+  caseId: Uuid.optional(),
+  workItemId: Uuid.optional(),
+  workItemOrigin: z.enum(TEST_BUG_LINK_ORIGINS).optional(),
 })
 const SavedViewDetails = z.strictObject({ viewId: Uuid, kind: z.enum(['table', 'board', 'roadmap']), shared: z.boolean() })
 const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate'])).max(4) })
@@ -1605,6 +1622,45 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, runId: Uuid, count: Count, changed: Count, testerId: Uuid.nullable() }),
     description: "Someone gave executions of a test run to a tester, or to nobody (how many were named and how many changed).",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', count: 5, changed: 4, testerId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  // TST-5: bugs (ids, keys, statuses and field names; never a title, a description, a reason or a comment's text).
+  'specs.test_bug.created': {
+    targetType: 'test_bug',
+    details: TestBugDetails,
+    description: 'Someone filed a bug in a project, on its own or from a run or an execution (which it names); `fields` names those set.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', bugId: '01a2273d-97a2-7000-9e62-918f72541cc0', bug: 'BUG-3', fields: ['description', 'status', 'title'], statusTo: 'unresolved', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', executionId: '01a2273d-97a2-7000-9e62-918f72541cb1', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0' },
+  },
+  'specs.test_bug.updated': {
+    targetType: 'test_bug',
+    details: TestBugDetails,
+    description: "A bug's fields changed (`fields`), or a work item was linked to it, made from it or removed from it (`workItemId`); a status change names the status before and after.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', bugId: '01a2273d-97a2-7000-9e62-918f72541cc0', bug: 'BUG-3', fields: ['workItems', 'status'], statusFrom: 'unresolved', statusTo: 'planned', workItemId: '01a2273d-97a2-7000-9e62-918f72541c95', workItemOrigin: 'created' },
+  },
+  'specs.test_bug.resolved': {
+    targetType: 'test_bug',
+    details: TestBugDetails,
+    description: 'A bug became Resolved: set by a person, or by itself (source automation) when every linked work item was done.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', bugId: '01a2273d-97a2-7000-9e62-918f72541cc0', bug: 'BUG-3', fields: ['status'], statusFrom: 'planned', statusTo: 'resolved' },
+  },
+  'specs.test_bug.deleted': {
+    targetType: 'test_bug',
+    details: TestBugDetails,
+    description: 'A project admin deleted a bug (it leaves the lists; its number is not used again; its history stays).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', bugId: '01a2273d-97a2-7000-9e62-918f72541cc0', bug: 'BUG-3', fields: ['deleted'] },
+  },
+  'specs.test_bug.commented': {
+    targetType: 'test_bug',
+    details: z.strictObject({
+      projectId: Uuid,
+      bugId: Uuid,
+      bug: TestBugDetails.shape.bug,
+      commentId: Uuid,
+      source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+      body_chars: Count,
+      mentions: Count,
+    }),
+    description: "Someone wrote in a bug's discussion (the comment's id, source, length and how many people it mentions; never its text).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', bugId: '01a2273d-97a2-7000-9e62-918f72541cc0', bug: 'BUG-3', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42, mentions: 0 },
   },
   // SPC-17: attachments of spec documents, comments and work items (ids, type and size; never a file name or bytes).
   'specs.attachment.added': {

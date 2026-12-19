@@ -74,6 +74,13 @@ describe("an automation's turn", () => {
     }
   })
 
+  test("TST-5: file_bug is never an automation's (its policy cannot name it): hidden and refused as Deny; a person's turn has it", () => {
+    expect([automationToolPolicy(turn(), 'file_bug'), automationHidesTool(turn(), 'file_bug')]).toEqual(['deny', true])
+    expect(automationToolRefusal(turn(), 'file_bug')).toBe('The automation "Design review" does not allow file_bug (its tool settings say Deny). Do not call it; say in your answer what you would have done.')
+    expect(automationHoldsCall(turn(), 'file_bug')).toBe(false)
+    expect([automationToolRefusal(turn(null), 'file_bug'), automationHidesTool(turn(null), 'file_bug')]).toEqual([null, false])
+  })
+
   test('a run that ended or is gone: every tool is refused with why, and listed, so the agent gets the reason rather than "unknown tool"', () => {
     const ended = turn(automation({ runStatus: 'canceled' }))
     expect(automationToolRefusal(ended, 'comment_on_document')).toBe('This automation run has ended; nothing more can be done from it.')

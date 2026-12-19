@@ -259,7 +259,17 @@ async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'tar
   if (a.targetType === 'work_item') return (await findItem(tx, a.targetId)) !== null
   if (a.targetType === 'test_case') return (await liveTestCase(tx, a.targetId)) !== null
   if (a.targetType === 'test_execution') return (await liveExecution(tx, a.targetId)) !== null
+  if (a.targetType === 'test_bug') return (await liveTestBug(tx, a.targetId)) !== null
   return true
+}
+
+/** TST-5: a bug that is not deleted, with its project (locked for an upload's count). */
+async function liveTestBug(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string } | null> {
+  if (!UUID.test(id)) return null
+  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const rows = await tx.named('specs.attachments.test_bug')<{ projectId: string }>`
+    select project_id as "projectId" from test_bugs where id = ${id} and org_id = ${tx.orgId} and deleted_at is null ${lock}`
+  return rows[0] ?? null
 }
 
 /** TST-3.2: an execution of a run that is not deleted, with its project and its run's status. */
@@ -290,11 +300,16 @@ export async function attachmentsOfTestExecution(tx: OrgTx, executionId: string)
   return (await readyAttachmentsOf(tx, 'test_execution', [executionId])).get(executionId) ?? []
 }
 
+/** TST-5: the ready files of a live bug, oldest first (`specs.testBugs.attachments`; the route checked `tests.read`). */
+export async function attachmentsOfTestBug(tx: OrgTx, bugId: string): Promise<AttachmentSummary[]> {
+  return (await readyAttachmentsOf(tx, 'test_bug', [bugId])).get(bugId) ?? []
+}
+
 /** Throws 404 (or 403) unless `userId` may read the attachment's target now. */
 async function checkRead(tx: OrgTx, userId: string, a: AttachmentRow, check: SpecsCheck): Promise<void> {
   const actor = { userId, source: 'person' as const }
   if (a.targetType === 'work_item') await check(tx, actor, 'project.view', { projectId: a.projectId })
-  else if (a.targetType === 'test_case' || a.targetType === 'test_execution') {
+  else if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug') {
     // a project role only: a document shared with someone (EDT-7) gives nothing on the project's test cases
     if (!(await mayOnTests(tx, userId, a.projectId, 'tests.read'))) throw new ApiError('not_found')
   } else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
@@ -391,7 +406,7 @@ export function createAttachmentMetrics(registry: MetricsRegistry): AttachmentMe
 // ── activity ────────────────────────────────────────────────────────────────
 
 async function specIdOf(tx: OrgTx, a: AttachmentRow): Promise<string | null> {
-  if (a.targetType === 'test_case' || a.targetType === 'test_execution') return null
+  if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug') return null
   const rows = a.documentId
     ? await tx.named('specs.attachments.spec_of_document')<{ specId: string | null }>`select spec_id as "specId" from spec_documents where id = ${a.documentId} and org_id = ${tx.orgId}`
     : await tx.named('specs.attachments.spec_of_item')<{ specId: string | null }>`select spec_id as "specId" from work_items where id = ${a.targetId} and org_id = ${tx.orgId}`
@@ -449,6 +464,7 @@ const LIMITS: Record<AttachmentTargetType, { max: number; limit: string }> = {
   work_item: { max: ATTACHMENT_LIMITS.perWorkItem, limit: 'attachments_per_work_item' },
   test_case: { max: ATTACHMENT_LIMITS.perTestCase, limit: 'attachments_per_test_case' },
   test_execution: { max: ATTACHMENT_LIMITS.perTestExecution, limit: 'attachments_per_test_execution' },
+  test_bug: { max: ATTACHMENT_LIMITS.perTestBug, limit: 'attachments_per_test_bug' },
   comment: { max: ATTACHMENT_LIMITS.perComment, limit: 'attachments_per_comment' },
   document: { max: ATTACHMENT_LIMITS.imagesPerDocument, limit: 'images_per_document' },
 }
@@ -482,6 +498,13 @@ async function lockTarget(tx: OrgTx, principal: Principal, userId: string, proje
     const found = await liveTestCase(tx, targetId, { forUpdate: true })
     if (!found || found.projectId !== projectId) throw new ApiError('not_found')
     if (!(await mayOnTests(tx, userId, projectId, 'tests.write'))) throw new ApiError('forbidden', 'You cannot attach files to this test case.')
+    return { documentId: null }
+  }
+  if (targetType === 'test_bug') {
+    const found = await liveTestBug(tx, targetId, { forUpdate: true })
+    if (!found || found.projectId !== projectId) throw new ApiError('not_found')
+    if (!(await mayOnTests(tx, userId, projectId, 'tests.read'))) throw new ApiError('not_found')
+    if (!(await mayOnTests(tx, userId, projectId, 'tests.write'))) throw new ApiError('forbidden', 'You cannot attach files to this bug.')
     return { documentId: null }
   }
   if (targetType === 'test_execution') {
@@ -707,6 +730,11 @@ export async function sweepAttachments(env: { db: Db; objects: Pick<ObjectsServi
          where a.target_type = 'test_execution' and a.status <> 'refused'
            and not exists (select 1 from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id
                            where e.id = a.target_id and e.org_id = a.org_id and r.deleted_at is null)
+         limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'test_bug' and a.status <> 'refused'
+           and not exists (select 1 from test_bugs b where b.id = a.target_id and b.org_id = a.org_id and b.deleted_at is null)
          limit ${batch})`,
       { name: 'specs.attachments.sweep.due' },
     )
@@ -893,7 +921,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         if (body.targetType === 'document' && !isDocumentAttachmentType(body.contentType)) {
           throw new ApiError('unsupported_media_type', 'A document takes images, HTML prototypes and videos; attach other files to a comment or a work item.', { details: { accepted: [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_EMBED_TYPES] } })
         }
-        if ((body.targetType === 'test_case' || body.targetType === 'test_execution') && !deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: actor.userId })) {
+        if ((body.targetType === 'test_case' || body.targetType === 'test_execution' || body.targetType === 'test_bug') && !deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: actor.userId })) {
           throw new ApiError('feature_disabled', 'Tests are turned off for now in this organisation.', { details: { flag: 'specs.tests' } })
         }
         if (body.targetType === 'test_execution') {
@@ -1035,7 +1063,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         const own = a.createdBy === actor.userId && deps.now() - a.createdAt.getTime() <= ATTACHMENT_LIMITS.deleteWindowHours * HOUR_MS
         if (!own) {
           let may: boolean
-          if (a.targetType === 'test_case') may = await mayOnTests(tx, actor.userId, a.projectId, 'tests.write')
+          if (a.targetType === 'test_case' || a.targetType === 'test_bug') may = await mayOnTests(tx, actor.userId, a.projectId, 'tests.write')
           else if (a.targetType === 'test_execution') may = evidence?.mayChange === true
           else {
             // KB-3: the project of a document, the organisation's knowledge project too

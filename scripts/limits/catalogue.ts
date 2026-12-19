@@ -43,6 +43,7 @@ import {
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPECS_SEARCH_LIMITS,
+  TEST_BUG_LIMITS,
   TEST_LIMITS,
   TEST_RUN_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
@@ -202,6 +203,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.testCases.executions', 'TST-3'],
   ['specs.testRuns.*', 'TST-3'],
   ['specs.testExecutions.*', 'TST-3'],
+  ['specs.testBugs.*', 'TST-5'],
   ['skills.library.*', 'SAG-03'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
@@ -698,6 +700,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...automationRows(c),
       ...testCaseRows(),
       ...testRunRows(),
+      ...testBugRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
         key: 'request',
@@ -1001,6 +1004,27 @@ function testRunRows(): Limit[] {
       owner: 'TST-3',
     },
     { what: 'Test cases a run create or add names, executions an assignment names', key: 'request', limit: num(r.idsPerRequest), window: '—', over: '400 `validation_failed`', owner: 'TST-3' },
+  ]
+}
+
+/** TST-5's bugs: how many a project holds, the fields of one bug, its work items and files, and the agent's bugs. */
+function testBugRows(): Limit[] {
+  const b = TEST_BUG_LIMITS
+  const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  return [
+    { what: 'Bugs (not deleted)', key: 'spec project', limit: num(b.bugsPerProject), window: '—', over: reached('bugs_per_project'), owner: 'TST-5' },
+    {
+      what: "A bug's title, description and decline reason",
+      key: 'bug',
+      limit: `${num(b.titleChars)}, ${num(b.descriptionChars)} and ${num(b.declinedReasonChars)} characters`,
+      window: '—',
+      over: '422 `invalid_test_bug` naming the field; nothing is stored',
+      owner: 'TST-5',
+    },
+    { what: 'Work items a bug is planned in', key: 'bug', limit: num(b.workItemsPerBug), window: '—', over: reached('work_items_per_bug'), owner: 'TST-5' },
+    { what: 'Files attached to a bug', key: 'bug', limit: num(b.attachmentsPerBug), window: '—', over: reached('attachments_per_test_bug'), owner: 'TST-5' },
+    { what: 'Comments on a bug', key: 'bug', limit: num(b.commentsPerBug), window: '—', over: reached('comments_per_bug'), owner: 'TST-5' },
+    { what: "Bugs the agent files in one Ask the agent answer (`file_bug`)", key: 'answer', limit: num(b.agentBugsPerTurn), window: '—', over: 'tool error `limit_reached` (`details.limit`: `bugs_per_turn`)', owner: 'TST-5' },
   ]
 }
 

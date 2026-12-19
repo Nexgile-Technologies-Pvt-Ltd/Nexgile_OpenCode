@@ -107,6 +107,8 @@ export const ERROR_CODES = {
   run_completed: { status: 409, i18nKey: 'specs.tests.runs.errors.runCompleted' },
   /** TST-3: only a run in progress can be ended (a draft one is started first; `details.status`). */
   run_not_in_progress: { status: 409, i18nKey: 'specs.tests.runs.errors.runNotInProgress' },
+  /** TST-5: a bug's field breaks its limits or rules (`details.field`, `details.rule`, `details.max`): no description, a work item of another project, a bug filed with Pass. */
+  invalid_test_bug: { status: 422, i18nKey: 'specs.tests.bugs.errors.invalid' },
   /** SAG-04: an automation's action names an agent job kind that cannot be automated, or a target its project does not have (`details.field`). */
   invalid_action: { status: 422, i18nKey: 'specs.automations.errors.invalidAction' },
   /** SAG-04: a webhook run was refused before any connection (scheme, host not allowed, a private address); a run's `errorCode`. */

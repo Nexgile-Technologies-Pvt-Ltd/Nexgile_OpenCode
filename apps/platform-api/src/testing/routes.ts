@@ -15,11 +15,17 @@
  * owner or `tests.manage` besides (`RunRights`) is checked in runs.ts with the caller's actions read here. Deleting a
  * run is `tests.manage`, a person's session only.
  *
- * Each change writes its own history, activity and audit rows (service.ts, runs.ts), so the routes declare
+ * TST-5 adds bugs (bugs.ts): the bug list and create on a project, a bug by id (read, change, delete, its work items,
+ * history, discussion and files), and **Report & file bug**: `fileBug` on the execution's PATCH saves the result and
+ * files a bug from it in one transaction (`recordResult`). Resolver `test_bug` gives the actions; making a work item
+ * from a bug also needs `specs.workItem.write` (`mayWriteWorkItems`), and deleting a bug is `tests.manage`, a person's
+ * session only.
+ *
+ * Each change writes its own history, activity and audit rows (service.ts, runs.ts, bugs.ts), so the routes declare
  * `audit: { none }`; the export records `specs.test_run.exported` itself. Rate limits: SPC-01's, 600 reads and 120
  * writes a minute per person; comments also 30 a minute; WI-6's 10 exports a minute.
  */
-import { TEST_LIMITS, type SPECS_TESTS_ROUTES, type TestsAction } from '@nexgile/platform-client'
+import { TEST_LIMITS, testBugKey, type SPECS_TESTS_ROUTES, type TestsAction } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -28,13 +34,15 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { cut } from '../modules/identity/store.ts'
 import { createSpecsNotifier } from '../notifications/producers.ts'
-import { attachmentsOfTestCase, attachmentsOfTestExecution } from '../specs/attachments.ts'
+import { attachmentsOfTestBug, attachmentsOfTestCase, attachmentsOfTestExecution } from '../specs/attachments.ts'
 import { OWN_AUDIT, READS, traceProject, WRITES } from '../specs/http.ts'
 import { EXPORTS } from '../specs/work-items/view-routes.ts'
-import { allowedTestsActions, testCaseResource, testExecutionResource, testRunResource, testsProjectResource } from './authz.ts'
+import { allowedTestsActions, testBugResource, testCaseResource, testExecutionResource, testRunResource, testsProjectResource } from './authz.ts'
+import { bugJson, listBugEvents, listBugs, readBug, type BugRow } from './bug-store.ts'
+import { addTestBugComment, createTestBug, deleteTestBug, linkBugWorkItem, mayWriteWorkItems, recordResult, unlinkBugWorkItem, updateTestBug, type TestBugsEnv } from './bugs.ts'
 import { runExportFileName, testRunCsv } from './run-csv.ts'
 import { allExecutions, caseExecutions, executionJson, listExecutions, listRuns, nextUntestedId, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
-import { addTestRunCases, assignTestExecutions, createTestRun, deleteTestRun, endTestRun, mayManageRun, startTestRun, updateTestExecution, updateTestRun, type RunRights } from './runs.ts'
+import { addTestRunCases, assignTestExecutions, createTestRun, deleteTestRun, endTestRun, mayManageRun, startTestRun, updateTestRun, type RunRights } from './runs.ts'
 import { addTestCaseComment, bulkTestCases, createTestCase, deleteTestCase, updateTestCase, type TestsActor, type TestsEnv } from './service.ts'
 import { caseJson, commentJson, criteriaTextOf, criterionCounts, eventJson, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
 
@@ -49,6 +57,23 @@ export function testsEnv(deps: AppDeps, ctx: RequestContext): TestsEnv {
     rateLimits: deps.rateLimitStore,
     logger: ctx.log,
     onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+  }
+}
+
+/** What the bug resolution's job needs (main.ts): the database, the same writes as a request, and the kill switch. */
+export function testBugsEnvOf(deps: AppDeps): TestBugsEnv {
+  return {
+    db: deps.db,
+    logger: deps.logger,
+    env: () => ({
+      audit: deps.auditSink,
+      now: deps.now,
+      notifier: createSpecsNotifier(deps.notifier),
+      rateLimits: deps.rateLimitStore,
+      logger: deps.logger,
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+    }),
+    enabled: (orgId) => deps.flags.isEnabled('specs.tests', { orgId }),
   }
 }
 
@@ -132,6 +157,26 @@ async function executionAnswer(ctx: RequestContext, tx: OrgTx, row: ExecutionRow
     mayAssign: manage,
     nextUntestedId: await nextUntestedId(tx, row),
   }
+}
+
+// ---- bugs (TST-5) ----
+
+const readBugAuthz = { action: 'tests.read', orgFrom: 'params.orgId', resource: testBugResource } as const
+const writeBugAuthz = { action: 'tests.write', orgFrom: 'params.orgId', resource: testBugResource } as const
+
+/** The live bug the route names, with its project on the request span (404 when it went away since `authorize()`). */
+async function locatedBug(ctx: RequestContext, tx: OrgTx, bugId: string): Promise<BugRow> {
+  const row = await readBug(tx, bugId)
+  if (!row) throw new ApiError('not_found')
+  traceProject(ctx, row.projectId)
+  return row
+}
+
+/** A bug with the caller's actions, and whether they may make a work item from it (Promote → Create). */
+async function bugAnswer(ctx: RequestContext, tx: OrgTx, row: BugRow) {
+  const allowed = await allowedTestsActions(tx, ctx.principal, row.projectId)
+  const mayCreateWorkItem = allowed.includes('tests.write') && (await mayWriteWorkItems(tx, ctx.principal, row.projectId))
+  return { bug: await bugJson(tx, row), allowed, mayCreateWorkItem }
 }
 
 export function testsHandlers(deps: AppDeps): Handlers<R> {
@@ -473,7 +518,139 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const row = await locatedExecution(ctx, tx, params.executionId)
         const { rights } = await rightsOf(ctx, tx, row.projectId)
-        return executionAnswer(ctx, tx, await updateTestExecution(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, body, rights))
+        // TST-5: with `fileBug`, the result and the bug are saved together or not at all
+        const out = await recordResult(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, body, rights)
+        const answer = await executionAnswer(ctx, tx, out.execution)
+        return out.bug ? { ...answer, filedBug: { id: out.bug.id, key: testBugKey(out.bug.number) } } : answer
+      },
+    },
+
+    // ---- bugs (TST-5) ----
+
+    'specs.testBugs.list': {
+      authz: readProject,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        const page = await listBugs(tx, params.projectId, query, viewerOf(ctx))
+        return { ...page, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
+      },
+    },
+
+    'specs.testBugs.create': {
+      authz: { action: 'tests.write', orgFrom: 'params.orgId', resource: testsProjectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        return bugAnswer(ctx, tx, await createTestBug(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, body))
+      },
+    },
+
+    'specs.testBugs.get': {
+      authz: readBugAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        return bugAnswer(ctx, tx, await locatedBug(ctx, tx, params.bugId))
+      },
+    },
+
+    'specs.testBugs.update': {
+      authz: writeBugAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        await locatedBug(ctx, tx, params.bugId)
+        const { row } = await updateTestBug(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.bugId, body)
+        return bugAnswer(ctx, tx, row)
+      },
+    },
+
+    'specs.testBugs.delete': {
+      authz: { action: 'tests.manage', orgFrom: 'params.orgId', resource: testBugResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        await locatedBug(ctx, tx, params.bugId)
+        await deleteTestBug(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.bugId)
+        return { deleted: true as const }
+      },
+    },
+
+    'specs.testBugs.linkWorkItem': {
+      authz: writeBugAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedBug(ctx, tx, params.bugId)
+        const mayCreate = body.create === true && (await mayWriteWorkItems(tx, ctx.principal, row.projectId))
+        return bugAnswer(ctx, tx, await linkBugWorkItem(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, body, mayCreate))
+      },
+    },
+
+    'specs.testBugs.unlinkWorkItem': {
+      authz: writeBugAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedBug(ctx, tx, params.bugId)
+        return bugAnswer(ctx, tx, await unlinkBugWorkItem(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, params.workItemId))
+      },
+    },
+
+    'specs.testBugs.history': {
+      authz: readBugAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedBug(ctx, tx, params.bugId)
+        const page = await listBugEvents(tx, row.id, query)
+        return { items: page.items.map(eventJson), nextCursor: page.nextCursor }
+      },
+    },
+
+    'specs.testBugs.comments': {
+      authz: readBugAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedBug(ctx, tx, params.bugId)
+        const page = await listComments(tx, 'test_bug', row.id, query)
+        return { items: page.items.map(commentJson), nextCursor: page.nextCursor }
+      },
+    },
+
+    'specs.testBugs.comment': {
+      authz: { action: 'tests.comment', orgFrom: 'params.orgId', resource: testBugResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        await locatedBug(ctx, tx, params.bugId)
+        const comment = await addTestBugComment(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.bugId, body)
+        return { comment: commentJson(comment) }
+      },
+    },
+
+    'specs.testBugs.attachments': {
+      authz: readBugAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedBug(ctx, tx, params.bugId)
+        return { items: await attachmentsOfTestBug(tx, row.id) }
       },
     },
   }

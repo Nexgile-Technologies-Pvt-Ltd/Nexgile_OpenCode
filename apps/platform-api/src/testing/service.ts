@@ -77,9 +77,9 @@ function checkFields(input: Parameters<typeof checkTestCaseFields>[0]): void {
 
 /**
  * The `source_ref` of a row an actor makes: the MCP client's name for source `mcp` (HND-01); for a case an Ask the agent
- * answer proposed (TST-2, source `agent`), its chat (`agent-chat:<chat id>`); null otherwise.
+ * answer proposed (TST-2, source `agent`), its chat (`agent-chat:<chat id>`); null otherwise. TST-5's bugs use it too.
  */
-function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName' | 'sourceRef'>): string | null {
+export function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName' | 'sourceRef'>): string | null {
   if (actor.source === 'mcp') return actor.clientName ? actor.clientName.slice(0, 300) : null
   if (actor.source === 'agent' && actor.sourceRef?.startsWith('agent-chat:')) return actor.sourceRef.slice(0, 300)
   return null
@@ -137,7 +137,7 @@ async function recordCase(tx: OrgTx, env: TestsEnv, verb: CaseVerb, row: Pick<Ca
 
 // ---- references: assignee, work items, criteria ----
 
-async function checkAssignee(tx: OrgTx, projectId: string, userId: string, field: string): Promise<void> {
+export async function checkAssignee(tx: OrgTx, projectId: string, userId: string, field: string): Promise<void> {
   if (!(await mayOnTests(tx, userId, projectId, 'tests.write'))) throw invalid(field, 'not_a_writer')
 }
 
@@ -214,12 +214,12 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 
 // ---- notifications ----
 
-async function displayName(tx: OrgTx, userId: string): Promise<string | null> {
+export async function displayName(tx: OrgTx, userId: string): Promise<string | null> {
   const [row] = await tx.named('tests.actor_name')<{ name: string | null }>`select display_name as name from users where id = ${userId}`
   return row?.name ? row.name.slice(0, 200) : null
 }
 
-async function projectKeyOf(tx: OrgTx, projectId: string): Promise<string> {
+export async function projectKeyOf(tx: OrgTx, projectId: string): Promise<string> {
   const [row] = await tx.named('tests.project_key')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
   if (!row) throw new ApiError('not_found')
   return row.key
@@ -458,12 +458,17 @@ async function recordBulk(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId
  * A comment on a case: SPC-05's checks (see the file comment), then the row, the activity entry and a notice to each
  * person mentioned (never the author).
  */
-export async function addTestCaseComment(tx: OrgTx, env: TestsEnv, actor: TestsActor, caseId: string, input: { body: string }): Promise<CommentRow> {
+/**
+ * SPC-05's checks of a comment on a test case or a bug (TST-5) before its row is read: no credential (422
+ * `secret_in_comment`), at most 10 mentions (422 `too_many_mentions`), 30 a minute per person (429). The trimmed body
+ * and the people it mentions.
+ */
+export async function checkTestComment(env: TestsEnv, actor: TestsActor, input: { body: string }, target: { kind: 'case' | 'bug'; id: string }): Promise<{ body: string; mentions: string[] }> {
   const body = input.body.trim()
   const found = findSecretsInContent(body)
   if (found.length > 0) {
     const first = found[0]!
-    env.logger?.info('Test case comment refused', { event: 'specs.tests.comment_refused', reason: 'secret', case_id: caseId })
+    env.logger?.info(target.kind === 'case' ? 'Test case comment refused' : 'Bug comment refused', { event: 'specs.tests.comment_refused', reason: 'secret', [`${target.kind}_id`]: target.id })
     throw new ApiError('secret_in_comment', `The comment looks like it holds a credential (${first.label}); it was not posted.`, { details: { rule: first.rule } })
   }
   const mentions = commentMentions(body)
@@ -475,11 +480,21 @@ export async function addTestCaseComment(tx: OrgTx, env: TestsEnv, actor: TestsA
       throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
     }
   }
+  return { body, mentions }
+}
+
+/** The people a comment mentions must be able to read the project's tests (422 `mention_not_member`). */
+export async function checkTestMentions(tx: OrgTx, projectId: string, mentions: readonly string[]): Promise<void> {
+  const outside: string[] = []
+  for (const userId of mentions) if (!(await mayOnTests(tx, userId, projectId, 'tests.read'))) outside.push(userId)
+  if (outside.length > 0) throw new ApiError('mention_not_member', 'A person mentioned cannot read the tests of this project.', { details: { userIds: outside } })
+}
+
+export async function addTestCaseComment(tx: OrgTx, env: TestsEnv, actor: TestsActor, caseId: string, input: { body: string }): Promise<CommentRow> {
+  const { body, mentions } = await checkTestComment(env, actor, input, { kind: 'case', id: caseId })
   const row = await readCase(tx, caseId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
-  const outside: string[] = []
-  for (const userId of mentions) if (!(await mayOnTests(tx, userId, row.projectId, 'tests.read'))) outside.push(userId)
-  if (outside.length > 0) throw new ApiError('mention_not_member', 'A person mentioned cannot read the tests of this project.', { details: { userIds: outside } })
+  await checkTestMentions(tx, row.projectId, mentions)
   const [{ n }] = (await tx.named('tests.comment_count')<{ n: number }>`
     select count(*)::int as n from test_comments where org_id = ${tx.orgId} and target_type = 'test_case' and target_id = ${row.id}`) as [{ n: number }]
   if (n >= TEST_LIMITS.commentsPerCase) throw new ApiError('limit_reached', 'This test case has as many comments as it may.', { details: { limit: 'comments_per_case', max: TEST_LIMITS.commentsPerCase } })

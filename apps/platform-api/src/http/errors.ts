@@ -54,6 +54,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   comment_required: 'A result other than Pass needs a comment.',
   run_completed: 'The test run has ended: its results are locked.',
   run_not_in_progress: 'Only a test run in progress can be ended.',
+  invalid_test_bug: 'A field of the bug is not accepted: see details.field and details.rule.',
   invalid_action: "The automation's action is not accepted: see details.field.",
   webhook_refused: 'The webhook was refused before any connection: its address is not allowed.',
   bundle_invalid: 'This skill breaks a rule of the Skills Library, so it was not published.',

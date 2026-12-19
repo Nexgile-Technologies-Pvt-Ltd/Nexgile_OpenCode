@@ -389,6 +389,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.testBugs.attachments` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.comment` (POST /api/v1/orgs/:orgId/test-bugs/:bugId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.comments` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-bugs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.delete` (DELETE /api/v1/orgs/:orgId/test-bugs/:bugId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.get` (GET /api/v1/orgs/:orgId/test-bugs/:bugId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.history` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.linkWorkItem` (POST /api/v1/orgs/:orgId/test-bugs/:bugId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-bugs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.unlinkWorkItem` (DELETE /api/v1/orgs/:orgId/test-bugs/:bugId/work-items/:workItemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
+| `specs.testBugs.update` (PATCH /api/v1/orgs/:orgId/test-bugs/:bugId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
 | `specs.testCases.attachments` (GET /api/v1/orgs/:orgId/test-cases/:caseId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.bulk` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/bulk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.comment` (POST /api/v1/orgs/:orgId/test-cases/:caseId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
@@ -855,6 +866,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A result's comment | execution | 10,000 characters | — | 422 `invalid_test_run` (`body.comment`) | TST-3 |
 | Evidence files of an execution (screenshots, logs, MP4 or WebM recordings) | execution | 10 files; a video 100 MiB, another file 10 MiB | — | 422 `limit_reached` (`details.limit`: `attachments_per_test_execution`); 413 `payload_too_large` (`details.maxBytes`) | TST-3 |
 | Test cases a run create or add names, executions an assignment names | request | 500 | — | 400 `validation_failed` | TST-3 |
+| Bugs (not deleted) | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `bugs_per_project`) | TST-5 |
+| A bug's title, description and decline reason | bug | 300, 20,000 and 2,000 characters | — | 422 `invalid_test_bug` naming the field; nothing is stored | TST-5 |
+| Work items a bug is planned in | bug | 20 | — | 422 `limit_reached` (`details.limit`: `work_items_per_bug`) | TST-5 |
+| Files attached to a bug | bug | 20 | — | 422 `limit_reached` (`details.limit`: `attachments_per_test_bug`) | TST-5 |
+| Comments on a bug | bug | 1,000 | — | 422 `limit_reached` (`details.limit`: `comments_per_bug`) | TST-5 |
+| Bugs the agent files in one Ask the agent answer (`file_bug`) | answer | 10 | — | tool error `limit_reached` (`details.limit`: `bugs_per_turn`) | TST-5 |
 | A search (`specs.search.query`, the MCP tool `search_specs`) | request | 200 characters, 50 results a page, 10 pages | — | 400 `validation_failed` | SPC-14 |
 | One search statement | request | 3 s | — | 503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`) | SPC-14 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |

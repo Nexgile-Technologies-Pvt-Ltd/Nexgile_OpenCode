@@ -11,7 +11,8 @@
  * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`. AGT-3.1 added
  * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`. GRN-1.1 added the chat's `get_workflow_state`
  * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off). TST-2 added the turn's
- * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off).
+ * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off). TST-5 added the write tool
+ * `file_bug`, agent-only too (TST-4's test agent files bugs with it).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -20,6 +21,7 @@ import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
 import { getPushChangesTool } from './get-push-changes.ts'
 import { getTestCaseTool } from './get-test-case.ts'
@@ -52,8 +54,8 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * AGT-3.1's two skill tools,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool,
  * SYNC-1.1's two push tools,
- * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions` and GRN-1.1's two workflow tools, in the order `tools/list`
- * names them.
+ * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools
+ * and TST-5's `file_bug`, in the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -90,6 +92,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   askQuestionsTool,
   getWorkflowStateTool,
   setWorkflowStateTool,
+  fileBugTool,
   submitFeedbackTool,
 ]
 

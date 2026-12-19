@@ -242,7 +242,9 @@ describe('specs:agentChatSend', () => {
     expect(config).toMatchObject({ slug, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
     expect(JSON.stringify(config)).not.toContain(TOKEN_1)
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(16) // GRN-1.1 added set_workflow_state, TST-2 propose_test_cases
+    // the read patterns, eleven write tools by name (GRN-1.1: set_workflow_state; TST-2: propose_test_cases; TST-5:
+    // file_bug) and the Questions card
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(17)
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,

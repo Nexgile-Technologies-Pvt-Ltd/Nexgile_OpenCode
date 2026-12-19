@@ -1,4 +1,4 @@
-/** TST-1 and TST-3: the test case and test run schemas, limits and helpers of `schemas/specs-tests.ts`. */
+/** TST-1, TST-3 and TST-5: the test case, test run and bug schemas, limits and helpers of `schemas/specs-tests.ts`. */
 import { describe, expect, test } from 'bun:test'
 import {
   AddTestRunCasesBody,
@@ -6,22 +6,31 @@ import {
   BulkTestCasesBody,
   checkResultComment,
   checkTestCaseFields,
+  checkTestBugFields,
   checkTestRunFields,
+  CreateTestBugBody,
   CreateTestRunBody,
   CreateTestCaseBody,
   CreateTestCommentBody,
   criterionRef,
+  LinkTestBugWorkItemBody,
   parseCriterionRef,
   resultNeedsComment,
   ROUTES,
+  TEST_BUG_KEY_PATTERN,
+  TEST_BUG_LIMITS,
   TEST_CASE_KEY_PATTERN,
   TEST_LIMITS,
   TEST_RESULTS,
   TEST_RUN_LIMITS,
+  TestBugListQuery,
+  testBugKey,
+  testBugTitle,
   TestCaseListQuery,
   testCaseKey,
   TestExecutionListQuery,
   TestRunListQuery,
+  UpdateTestBugBody,
   UpdateTestCaseBody,
   UpdateTestExecutionBody,
   UpdateTestRunBody,
@@ -205,6 +214,69 @@ describe('TST-3: test runs', () => {
     expect(TestExecutionListQuery.parse({})).toEqual({ groupBy: 'none', limit: 100 })
     expect(TestExecutionListQuery.safeParse({ tester: 'none', result: 'fail', groupBy: 'tester', q: 'TC-3' }).success).toBe(true)
     expect(TestExecutionListQuery.safeParse({ groupBy: 'status' }).success).toBe(false)
+  })
+})
+
+describe('TST-5: bugs', () => {
+  test('keys and limits', () => {
+    expect(testBugKey(3)).toBe('BUG-3')
+    expect(TEST_BUG_KEY_PATTERN.test('BUG-3')).toBe(true)
+    for (const k of ['BUG-0', 'BUG-03', 'bug-3', 'BUG-1234567890', 'TC-3']) expect(TEST_BUG_KEY_PATTERN.test(k)).toBe(false)
+    expect(TEST_BUG_LIMITS).toMatchObject({ bugsPerProject: 20_000, titleChars: 300, descriptionChars: 20_000, declinedReasonChars: 2000, workItemsPerBug: 20, attachmentsPerBug: 20, evidencePerBug: 10, agentBugsPerTurn: 10 })
+  })
+
+  test("the title shown: its own, else the description's first line without a heading or list marker, one line, 300 characters", () => {
+    expect(testBugTitle({ title: ' Own title ', description: 'x' })).toBe('Own title')
+    expect(testBugTitle({ title: '', description: '\n\n## Checkout\ttotal   is wrong\nmore' })).toBe('Checkout total is wrong')
+    expect(testBugTitle({ title: '   ', description: '- The cart forgets 🐞' })).toBe('The cart forgets 🐞')
+    expect([...testBugTitle({ title: '', description: '🐞'.repeat(400) })]).toHaveLength(300)
+    expect(testBugTitle({ title: '', description: '   ' })).toBe('')
+  })
+
+  test('the fields: a description is required (20,000 code points), a title one line of 300, a reason 2,000', () => {
+    expect(checkTestBugFields({ description: 'x' })).toEqual([])
+    expect(checkTestBugFields({ description: '   ' })[0]).toMatchObject({ field: 'body.description', rule: 'required' })
+    expect(checkTestBugFields({ description: '🐞'.repeat(20_000) })).toEqual([])
+    expect(checkTestBugFields({ description: 'x'.repeat(20_001) })[0]).toMatchObject({ field: 'body.description' })
+    expect(checkTestBugFields({ description: 'x', title: 'two\nlines' })[0]).toMatchObject({ field: 'body.title' })
+    expect(checkTestBugFields({ description: 'x', title: 'x'.repeat(301) })[0]).toMatchObject({ field: 'body.title' })
+    expect(checkTestBugFields({ declinedReason: 'x'.repeat(2001) }, 'body.fileBug')[0]).toMatchObject({ field: 'body.fileBug.declinedReason' })
+  })
+
+  test('the bodies: create needs a description field; update a version and a change; promote names one work item or create', () => {
+    expect(CreateTestBugBody.safeParse({ description: 'x' }).success).toBe(true)
+    expect(CreateTestBugBody.safeParse({}).success).toBe(false)
+    expect(CreateTestBugBody.safeParse({ description: 'x', runId: 'nope' }).success).toBe(false)
+    expect(UpdateTestBugBody.safeParse({ version: 1 }).success).toBe(false)
+    expect(UpdateTestBugBody.safeParse({ version: 1, status: 'declined', declinedReason: 'Works as designed' }).success).toBe(true)
+    expect(UpdateTestBugBody.safeParse({ version: 1, status: 'closed' }).success).toBe(false)
+    expect(LinkTestBugWorkItemBody.safeParse({ workItem: 'NEX-12' }).success).toBe(true)
+    expect(LinkTestBugWorkItemBody.safeParse({ workItem: '01900000-0000-7000-8000-000000000001' }).success).toBe(true)
+    expect(LinkTestBugWorkItemBody.safeParse({ create: true }).success).toBe(true)
+    expect(LinkTestBugWorkItemBody.safeParse({ workItem: 'NEX-12', create: true }).success).toBe(false)
+    expect(LinkTestBugWorkItemBody.safeParse({}).success).toBe(false)
+    expect(LinkTestBugWorkItemBody.safeParse({ create: false }).success).toBe(false)
+    expect(UpdateTestExecutionBody.safeParse({ version: 1, result: 'fail', comment: 'x', fileBug: { description: 'x' } }).success).toBe(true)
+    expect(UpdateTestExecutionBody.safeParse({ version: 1, fileBug: { title: 'x' } }).success).toBe(false)
+  })
+
+  test('the list: filters by status, assignee (an id, me, none), reporter, run; 50 a page', () => {
+    expect(TestBugListQuery.parse({})).toEqual({ limit: 50 })
+    expect(TestBugListQuery.safeParse({ status: 'planned', assignee: 'none', reporter: 'me', q: 'BUG-3' }).success).toBe(true)
+    expect(TestBugListQuery.safeParse({ assignee: 'nobody' }).success).toBe(false)
+    expect(TestBugListQuery.safeParse({ reporter: 'none' }).success).toBe(false)
+    expect(TestBugListQuery.safeParse({ limit: 101 }).success).toBe(false)
+  })
+
+  test('eleven routes: reads take specs:read, writes specs:write, delete a session only; create, promote and comment take an Idempotency-Key', () => {
+    const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testBugs.'))
+    expect(ids.sort()).toEqual(['attachments', 'comment', 'comments', 'create', 'delete', 'get', 'history', 'linkWorkItem', 'list', 'unlinkWorkItem', 'update'].map((x) => `specs.testBugs.${x}`))
+    for (const id of ids) {
+      const r = ROUTES[id as keyof typeof ROUTES] as { method: string; auth: string; scopes?: readonly string[]; idempotency?: string }
+      if (id === 'specs.testBugs.delete') expect(r.auth).toBe('session')
+      else expect(r.scopes).toEqual([r.method === 'GET' ? 'specs:read' : 'specs:write'])
+      expect(r.idempotency === 'supported').toBe(['specs.testBugs.create', 'specs.testBugs.linkWorkItem', 'specs.testBugs.comment'].includes(id))
+    }
   })
 })
 

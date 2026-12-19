@@ -1,8 +1,9 @@
-# Tests: test cases and test runs
+# Tests: test cases, test runs and bugs
 
 A project's **test cases** (TST-1) say how its requirements are checked: what to do, step by step, and what should
 happen. Each case can name the work items and the acceptance criteria it checks, so a reviewer sees which criteria have
-a test and which have none. Test runs (TST-3), bugs (TST-5) and drafting by the agent (TST-2) build on these cases.
+a test and which have none. [Test runs](#test-runs) (TST-3), [bugs](#bugs) (TST-5) and drafting by the agent (TST-2)
+build on these cases.
 
 ## A test case
 
@@ -38,8 +39,8 @@ Rights come from the person's role on the project ([roles.md](roles.md#tests)):
 |---|---|---|
 | `tests.read` | every role (Viewer and above) | See the cases, their history and discussion, and the counts on the requirements page |
 | `tests.comment` | Commenter and above | Comment on a case |
-| `tests.write` | Editor and above | Create and change cases; make runs, add cases to them, start them and record results ([Test runs](#test-runs)) |
-| `tests.manage` | Admin and Owner | Delete cases and runs; end anyone's run, give executions to testers and record on anyone's execution |
+| `tests.write` | Editor and above | Create and change cases; make runs, add cases to them, start them and record results ([Test runs](#test-runs)); file, change and promote bugs ([Bugs](#bugs)) |
+| `tests.manage` | Admin and Owner | Delete cases, runs and bugs; end anyone's run, give executions to testers and record on anyone's execution |
 
 A person without a role on the project gets 404, as for anything else of a project they cannot see. A personal API
 token or an OAuth client acts as its person, narrowed by its scopes: `specs:read` reads, `specs:write` also creates,
@@ -267,11 +268,119 @@ run does not take, `untested` for a comment with the result Untested); 422 `case
 `limit_reached` (`executions_per_run`, and `attachments_per_test_execution` for an 11th evidence file); 409
 `run_completed`, `run_not_in_progress`, `version_conflict`; 403 for a change that needs the run's owner or an admin.
 
+## Bugs
+
+A **bug** (TST-5) records something wrong that a test found, until the work that fixes it is done. It is filed from a
+result, from an execution, from a run or on its own, and then promoted to work items.
+
+| Field | What it holds | Limits |
+|---|---|---|
+| Key | `BUG-<n>`, numbered per project in the order bugs are filed; a deleted bug's number is not reused | |
+| Description | Markdown: what went wrong, the steps, what was expected and what happened. Required | 1 to 20,000 characters |
+| Title | One line, optional: without one, lists show the description's first line (a heading or list marker left out) | 300 characters |
+| Status | **Unresolved** (new), **Planned** (a work item is linked), **Declined** (with a reason; never changed by itself) or **Resolved** | reason 2,000 characters |
+| Assignee | A member of the project who may write tests, or nobody | |
+| Reporter | Who filed it (for the agent's bugs, the person the agent acts for) | |
+| Found in | The run, the execution and the case it was filed from, each optional | |
+| Evidence | The execution's evidence files when the bug was filed: links to the same files, not copies, so the bug shows those still there | 10 |
+| Work items | The work items it is planned in, linked or made from the bug | 20 per bug |
+| Files | Images and files of its own, as on a work item ([attachments.md](attachments.md)) | 20 per bug |
+
+A project holds at most 20,000 bugs (deleted ones not counted). A bug has a **history** (one entry per field a change
+touched, with who made it and how; the description is recorded by its length, never its text) and a **discussion**
+(comments as on a test case: at most 4,000 characters, mentions, a comment that looks like it holds a credential
+refused). Every change carries the bug's `version` (409 `version_conflict` with the bug as it is now in
+`details.current`). Deleting a bug (a project admin, signed in to the web app) removes it from every list.
+
+### Filing a bug
+
+- **Report & file bug**: a result other than Pass and Untested, saved with a bug in one change (`fileBug` on the
+  execution's `PATCH`, with the bug's description, and its title and assignee if given). Either both are saved or
+  neither: a bug without a description is refused with 422 `invalid_test_bug` and the result is not saved either. A
+  `fileBug` with Pass or Untested is refused (rule `result`).
+- **Log bug** on an execution, and **+ Bug** on a run: `POST …/test-bugs` with `executionId` or `runId`. From an
+  execution, the bug keeps its run, its case and its evidence; from a run, the run only.
+- **On its own**: `POST …/test-bugs` with neither.
+- **By the agent**: the MCP tool `file_bug` of Ask the agent ([Search and MCP](#search-and-mcp)).
+
+A new assignee other than the person acting is told through their notifications (`specs.test_bug.assigned`).
+
+### Promote to work item
+
+**Promote** links the bug to the work that fixes it, which moves an Unresolved bug to Planned:
+
+- **Link** an existing work item of the same project (`{ "workItem": "NEX-12" }`, a key or an id).
+- **Create** a new one (`{ "create": true }`): a work item of type `bug` in the project's backlog, titled
+  `BUG-<n>: <the bug's title>`, whose description says which bug it was made from (with a link back), what went wrong, the case's steps and
+  preconditions, the expected result and the actual one (the result and its comment); its acceptance criterion is that
+  the case passes when it is run again. Making one needs the right to create work items (`specs.workItem.write`, Editor
+  and above) besides `tests.write`: 403 without it, and nothing is made.
+
+A bug is planned in at most 20 work items (422 `limit_reached`, `work_items_per_bug`). Removing the last link moves a
+Planned bug back to Unresolved. A deleted work item stays on the bug as a link to a deleted item. The work item's page
+is described in [work-items.md](work-items.md#bugs-from-tests).
+
+### Resolved by itself
+
+When a linked work item moves to Done, is canceled or is deleted, or a link is removed, an Unresolved or Planned bug
+whose **live** linked work items (not canceled, not deleted) are all Done becomes **Resolved**, with a comment that the
+fix still needs a retest ("Resolved by itself: every linked work item is done (NEX-12). Retest the fix to confirm it,
+and set the bug back to Unresolved if it still fails."). Its history names the source `automation`. So:
+
+- One linked item Done and another In progress: the bug stays Planned until the second is Done too.
+- A **Declined** bug never changes by itself, nor does one that is already Resolved.
+- A bug with no live linked item (each canceled or deleted) is left as it is.
+- Linking an item that is already Done moves the bug to Planned and does not resolve it: the item's next move to Done
+  does, or a person.
+- A person may set any status by hand, Resolved and Unresolved included.
+
+The work is done by the subscriber `tests.bug-resolution` of the project's activity (a job of kind
+`specs.activity.tests.bug_resolution`, run by platform-api's worker), a few seconds after the change.
+
+### Who may do what with bugs
+
+| What | Who |
+|---|---|
+| See bugs, their work items, history, discussion and files | everyone with `tests.read` |
+| Comment | `tests.comment` (Commenter and above) |
+| File, change, decline, assign, link and unlink work items, add files | `tests.write` (Editor and above) |
+| Make a work item from a bug | `tests.write` and `specs.workItem.write` |
+| Delete a bug | `tests.manage` (Admin and Owner), signed in to the web app |
+
+Every change writes an activity and audit entry (`specs.test_bug.created`, `.updated`, `.resolved`, `.deleted`,
+`.commented`; ids, keys, statuses and field names, never a title, a description or a comment's text).
+
+### Bugs in the API
+
+| Route | Right | What it does |
+|---|---|---|
+| `GET /spec-projects/:projectId/test-bugs` | `tests.read` | The bugs, newest first. Filters: `q` (words of the title or description, or a key such as `BUG-3`), `status`, `assignee` (an id, `me` or `none`), `reporter` (an id or `me`), `run`, `execution`, `case`; `limit` up to 100, `cursor`; `total` |
+| `POST /spec-projects/:projectId/test-bugs` | `tests.write` | File a bug (201; `Idempotency-Key` supported): `description`, `title`, `assigneeId`, `runId`, `executionId` |
+| `GET /test-bugs/:bugId` | `tests.read` | The bug with its work items, the caller's `allowed` actions and `mayCreateWorkItem` |
+| `PATCH /test-bugs/:bugId` | `tests.write` | `title`, `description`, `status`, `declinedReason` (required to decline), `assigneeId`, with `version` |
+| `DELETE /test-bugs/:bugId` | `tests.manage` | Delete (soft); session only |
+| `POST /test-bugs/:bugId/work-items` | `tests.write` (to make one: `specs.workItem.write` too) | Promote: `workItem` (a key or id) or `create: true` |
+| `DELETE /test-bugs/:bugId/work-items/:workItemId` | `tests.write` | Remove a link |
+| `GET /test-bugs/:bugId/history` | `tests.read` | The history, oldest first (`limit`, `cursor`) |
+| `GET /test-bugs/:bugId/comments`, `POST` | `tests.read`; `tests.comment` to post | The discussion |
+| `GET /test-bugs/:bugId/attachments` | `tests.read` | The bug's files (upload and delete through [the attachments routes](attachments.md), target `test_bug`) |
+| `PATCH /test-executions/:executionId` | as for a result | `fileBug` with a result: **Report & file bug**; the answer's `filedBug` names the bug |
+
+Refusals: 422 `invalid_test_bug` names the field and the rule (`required`, `max_chars`, `control_characters`,
+`single_line`, `not_a_writer` for an assignee who may not write tests, `not_in_project` for a run, execution or work
+item of another project, `result` for a bug with Pass or Untested); 422 `limit_reached` (`bugs_per_project`,
+`work_items_per_bug`, `comments_per_bug`, `attachments_per_test_bug`); 409 `version_conflict`; 403 to make a work item
+without `specs.workItem.write`.
+
 ## Search and MCP
 
 Specs search finds a case by its title or its key (`TC-2`), as the person may see it ([search.md](search.md); `in:tests`
 keeps only test cases). Coding agents and Ask the agent read cases with the MCP tools `list_test_cases` and
 `get_test_case` ([mcp.md](mcp.md)); the text of a case reaches a model only as data.
+
+Ask the agent files bugs with `file_bug` ([mcp.md](mcp.md#file_bug)): from an execution of a run of the chat's project,
+as the person it acts for (who needs `tests.write`), with source `agent` and the chat's answer as its reference; at most
+10 bugs an answer. Only the chat's own turn lists it; other MCP clients do not.
 
 ## Drafting cases with the agent
 
@@ -287,7 +396,9 @@ who reads the project's tests may have the agent draft cases; Create drafts need
 ## Kill switch
 
 `specs.tests` ([kill-switches.md](../runbooks/kill-switches.md#specstests)): while it is off for an organisation, the
-Tests tab is hidden, every test case and test run route answers 403 `feature_disabled`, the two MCP tools answer
-`feature_disabled`, search finds no test case and no file can be attached to a case. No case, run or result is
-deleted. The agent's drafting has its own switch, `specs.agent_test_cases`
+Tests tab is hidden, every test case, test run and bug route answers 403 `feature_disabled`, the three MCP tools
+(`list_test_cases`, `get_test_case`, `file_bug`) answer `feature_disabled`, search finds no test case, no file can be
+attached to a case, an execution or a bug, and a work item done meanwhile does not resolve its bugs (they stay as they
+were; the item's next move to Done, or a link removed, resolves them once it is on again). No case, run, result or bug
+is deleted. The agent's drafting has its own switch, `specs.agent_test_cases`
 ([kill-switches.md](../runbooks/kill-switches.md#specsagent_test_cases)), which takes only `propose_test_cases` away.

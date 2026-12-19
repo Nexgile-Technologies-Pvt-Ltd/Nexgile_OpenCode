@@ -52,7 +52,7 @@ const cutName = (name: string | null | undefined): string | null => (name ? name
 // ---- numbers ----
 
 /** The next `TC` number of the project, taken in `tx` (the counter row stays locked until it ends). */
-export async function takeNumber(tx: OrgTx, projectId: string, kind: 'case'): Promise<number> {
+export async function takeNumber(tx: OrgTx, projectId: string, kind: 'case' | 'bug'): Promise<number> {
   const rows = await tx.named('tests.number')<{ number: number }>`
     insert into test_counters (org_id, project_id, kind, next_number) values (${tx.orgId}, ${projectId}, ${kind}, 2)
     on conflict (org_id, project_id, kind) do update set next_number = test_counters.next_number + 1
@@ -420,7 +420,7 @@ export interface CommentRow {
   createdAt: Date
 }
 
-export async function listComments(tx: OrgTx, targetType: 'test_case', targetId: string, page: { limit: number; cursor?: string }): Promise<{ items: CommentRow[]; nextCursor: string | null }> {
+export async function listComments(tx: OrgTx, targetType: 'test_case' | 'test_bug', targetId: string, page: { limit: number; cursor?: string }): Promise<{ items: CommentRow[]; nextCursor: string | null }> {
   const offset = decodeOffset(page.cursor)
   const rows = await tx.named('tests.comments')<CommentRow>`
     select c.id, c.author_user_id as "authorUserId", u.display_name as "authorName", c.source, c.source_ref as "sourceRef", c.body,

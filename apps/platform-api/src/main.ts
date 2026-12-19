@@ -77,6 +77,8 @@ import { linkCheckEnv } from './specs/design-docs/routes.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
+import { startTestBugs } from './testing/bugs.ts'
+import { testBugsEnvOf } from './testing/routes.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -503,6 +505,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
     deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
+    // TST-5: a work item done, canceled or deleted resolves the bugs planned in it (both roles enqueue the job)
+    const stopTestBugs = startTestBugs(testBugsEnvOf(deps))
+    deps.lifecycle.onShutdown('specs.test_bugs', async () => stopTestBugs())
     // SAG-04 M3: an automation's agent job that ends ends its run at once (the watchdog would within 30 seconds)
     const stopRunWatch = startAutomationRunWatch({ db, logger, env: () => automationsEnvOf(deps) })
     deps.lifecycle.onShutdown('specs.automations.runs', async () => stopRunWatch())

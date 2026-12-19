@@ -5909,6 +5909,111 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "File a bug",
+    },
+    "description": "File a bug (BUG-3) from an execution of a test run that did not pass: it keeps the execution's run, case and evidence files, and starts Unresolved for the team to triage. Say what went wrong, the steps, what was expected and what happened; never put credentials or personal data in it.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "What went wrong, the steps that show it, what was expected and what happened: 1 to 20000 characters of Markdown",
+          "maxLength": 40000,
+          "minLength": 1,
+          "type": "string",
+        },
+        "execution": {
+          "description": "The id of the execution of a test run the bug was found in (it gives the run, the case and its evidence)",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "organisation": {
+          "description": "The organisation's slug (from whoami); without it, every organisation of yours is searched",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "title": {
+          "description": "A one-line title of at most 300 characters; without it the description's first line is shown",
+          "maxLength": 600,
+          "type": "string",
+        },
+      },
+      "required": [
+        "execution",
+        "description",
+      ],
+      "type": "object",
+    },
+    "name": "file_bug",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "bug": {
+          "additionalProperties": false,
+          "properties": {
+            "evidence": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer",
+            },
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+            "key": {
+              "pattern": "^BUG-[1-9][0-9]{0,8}$",
+              "type": "string",
+            },
+            "status": {
+              "enum": [
+                "unresolved",
+                "planned",
+                "declined",
+                "resolved",
+              ],
+              "type": "string",
+            },
+            "url": {
+              "maxLength": 2048,
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "key",
+            "status",
+            "evidence",
+            "url",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "bug",
+      ],
+      "type": "object",
+    },
+    "title": "File a bug",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Send feedback",
     },
     "description": "Send feedback to a project's inbox (FB-12): a bug you ran into, something missing in the product, a request a person asked you to pass on. The team triages it with feedback from their users. Give a one-line title and a body that says what happened; never put credentials or personal data in it.",

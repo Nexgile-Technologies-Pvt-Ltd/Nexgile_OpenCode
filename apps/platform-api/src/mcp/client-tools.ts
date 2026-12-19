@@ -33,6 +33,10 @@
  * GRN-1.1 adds a guided workflow's progress (`agentOnly` too): `get_workflow_state` (read) and `set_workflow_state` (a
  * write: it changes no document, only the project's saved progress of the workflow). A workflow is followed with the
  * person reading the chat, so an automation's run never has them (`isWorkflowTool`, automations/agent-prompt.ts).
+ *
+ * TST-5 adds the write tool `file_bug` (a bug filed from an execution of a test run, for TST-4's test agent), the
+ * chat's client's alone (`agentOnly`): a write, so only with a turn's token that holds `specs:write`, in the chat's
+ * project, at most 10 bugs an answer. A bug is a record the team triages, not a change of a spec or a work item.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -68,7 +72,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
 
 /**
  * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's and TST-2's proposals
- * the person applies; GRN-1.1's saved progress of a workflow; nothing that decides.
+ * the person applies; GRN-1.1's saved progress of a workflow; nothing that decides. TST-5: `file_bug` (an Unresolved
+ * bug the team triages).
  */
 export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'suggest_spec_change',
@@ -81,6 +86,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_delete',
   'propose_test_cases',
   'set_workflow_state',
+  'file_bug',
 ] as const)
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({

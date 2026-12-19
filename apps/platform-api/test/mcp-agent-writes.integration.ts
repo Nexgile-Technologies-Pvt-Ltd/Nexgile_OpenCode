@@ -20,7 +20,11 @@
  * with the spec's id and title, the criteria checked against the spec now and an unknown one refused with its id and the
  * spec's, TST-1's field limits naming the field, 20 cases and 60,000 characters a proposal, any role that reads the
  * tests may propose, the kill switches `specs.agent_test_cases` and `specs.tests`, a `requestId` retried, an ended
- * answer); Create drafts is tested in specs/agent-chat/__tests__/turns.integration.ts.
+ * answer); Create drafts is tested in specs/agent-chat/__tests__/turns.integration.ts. TST-5: `file_bug` (a bug of the
+ * person from an execution of the chat's project, with source `agent` and the turn as its reference, a `requestId`
+ * retried, another project, a Viewer's and a Commenter's turn, every caller but a turn, the kill switches
+ * `specs.agent_writes` and `specs.tests`, an ended answer, the input's limits and 10 bugs an answer); the bug itself is
+ * tested in testing/__tests__/test-bugs.integration.ts.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -35,6 +39,8 @@ import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fi
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { createWorkItem } from '../src/specs/work-items/service.ts'
+import { createTestRun } from '../src/testing/runs.ts'
+import { createTestCase } from '../src/testing/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
@@ -204,10 +210,10 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 // ── the tools of a turn ─────────────────────────────────────────────────────
 
 describe('the tools of a turn', () => {
-  test("a turn's token lists the read tools, the three suggestions-only write tools, the six proposal tools and GRN-1.1's workflow progress; never a tool that decides", async () => {
+  test("a turn's token lists the read tools, the three suggestions-only write tools, the six proposal tools, GRN-1.1's workflow progress and TST-5's file_bug; never a tool that decides", async () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
-      expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change', 'set_workflow_state', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
+      expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'file_bug', 'suggest_spec_change', 'set_workflow_state', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
       // GRN-2's Questions card is the chat's own too
       expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_items'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
@@ -1360,5 +1366,167 @@ describe('GRN-2: ask_questions', () => {
         await c.close()
       }
     }
+  })
+})
+
+// ── TST-5: file_bug ─────────────────────────────────────────────────────────
+
+describe('TST-5: file_bug', () => {
+  const testsEnv = () => ({ audit: w.deps.auditSink, now: () => w.clock.now })
+  /** An Active case of `projectId` and a run of it, made by the owner: the run's execution. */
+  async function anExecution(projectId: string, title: string): Promise<{ id: string; runId: string; caseId: string }> {
+    const made = await f.inA(async (tx) => {
+      const testCase = await createTestCase(tx, testsEnv(), f.people.owner, projectId, { title, preconditions: 'A person with an account', steps: [{ action: 'Ask for a link', expected: 'It arrives within a minute' }], status: 'active' })
+      const { run } = await createTestRun(tx, testsEnv(), f.people.owner, projectId, { name: `Run of ${title}`, caseIds: [testCase.id] })
+      return { runId: run.id, caseId: testCase.id }
+    }, f.people.owner.userId)
+    const [e] = (await w.t.admin`select id from test_executions where run_id = ${made.runId}`) as Array<{ id: string }>
+    return { id: e!.id, ...made }
+  }
+  const bugCount = async (): Promise<number> => Number(((await w.t.admin`select count(*)::int as n from test_bugs where org_id in (${A}, ${f.orgB.id})`) as Array<{ n: number }>)[0]!.n)
+  const bugArgs = (execution: string, extra: Record<string, unknown> = {}) => ({ execution, description: 'The email came after 3 minutes.\n\nExpected: within a minute.', ...extra })
+
+  test("files an Unresolved bug of the person from an execution of the chat's project: its run and case, source agent and the turn as its reference; a requestId retried files it once", async () => {
+    const ex = await anExecution(f.project.id, 'Sign in with an emailed link')
+    const turn = await turnOf(f.people.editor)
+    const args = bugArgs(ex.id, { title: '  The link arrives late 🐢 ', requestId: 'bug-0001' })
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'file_bug', args)
+      expect(res.isError ? res.structuredContent : null).toBeNull()
+      const bug = res.structuredContent.bug
+      expect(bug).toMatchObject({ status: 'unresolved', evidence: 0 })
+      expect(bug.key).toMatch(/^BUG-[1-9][0-9]*$/)
+      expect(bug.url).toEndWith(`/specs/${f.project.key}/tests/bugs/${bug.key.slice(4)}`)
+      expect(res.content[0]!.text).toContain(`Bug **${bug.key}** filed in ${f.project.key}`)
+      const [row] = (await w.t.admin`
+        select reporter_id as reporter, created_by as by, source, source_ref as ref, run_id as run, execution_id as execution, case_id as "case", title, description, status
+        from test_bugs where id = ${bug.id}`) as Array<Record<string, unknown>>
+      expect(row).toEqual({
+        reporter: f.people.editor.userId,
+        by: f.people.editor.userId,
+        source: 'agent',
+        ref: `agent-chat:${turn.chatId}:${turn.messageId}`,
+        run: ex.runId,
+        execution: ex.id,
+        case: ex.caseId,
+        title: 'The link arrives late 🐢',
+        description: 'The email came after 3 minutes.\n\nExpected: within a minute.',
+        status: 'unresolved',
+      })
+      // its history says who, and how
+      const events = (await w.t.admin`select field, actor_user_id as actor, source, source_ref as ref from test_bug_events where bug_id = ${bug.id}`) as Array<Record<string, unknown>>
+      expect(events).toEqual([{ field: 'created', actor: f.people.editor.userId, source: 'agent', ref: `agent-chat:${turn.chatId}:${turn.messageId}` }])
+      // a retry in the turn files nothing new; the same requestId with another bug is refused
+      const before = await bugCount()
+      const again = await call(c, 'file_bug', args)
+      expect(again.structuredContent).toEqual(res.structuredContent)
+      expect(codeOf(await call(c, 'file_bug', { ...args, description: 'Something else' }))).toBe('request_id_reused')
+      expect(await bugCount()).toBe(before)
+    })
+  })
+
+  test("only the chat's project and the person's rights: another project's execution, a Viewer's or Commenter's turn answer forbidden; an unknown execution, or another organisation's, not_found; nothing is filed", async () => {
+    const here = await anExecution(f.project.id, 'Here')
+    const elsewhere = await anExecution(other.projectId, 'Elsewhere')
+    const before = await bugCount()
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const res = await call(c, 'file_bug', bugArgs(elsewhere.id))
+      expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('only the project of this chat')])
+      expect(codeOf(await call(c, 'file_bug', bugArgs(Bun.randomUUIDv7())))).toBe('not_found')
+      expect(codeOf(await call(c, 'file_bug', bugArgs(here.id, { organisation: f.orgB.slug })))).toBe('not_found')
+    })
+    for (const who of [f.people.viewer, f.people.commenter]) {
+      await withTurn(await turnOf(who), async (c) => {
+        const res = await call(c, 'file_bug', bugArgs(here.id))
+        expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('Editor role')])
+      })
+    }
+    expect(await bugCount()).toBe(before)
+  })
+
+  test('only the turn: a read-only turn, the chat client without a turn and another MCP client neither list it nor file with it', async () => {
+    const ex = await anExecution(f.project.id, 'Only the turn')
+    const before = await bugCount()
+    await withTurn(await turnOf(f.people.editor, { scopes: ['specs:read'] }), async (c) => expect((await c.listTools()).tools.map((t) => t.name)).not.toContain('file_bug'))
+    await withTurn(await turnOf(f.people.editor, { scopes: ['specs:read'] }), async (c) => expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id)))).toBe('forbidden'))
+    const agentGrant = await issueTestGrant({ db: w.t.db, userId: f.people.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now), clientId: SPECS_AGENT_CLIENT_ID })
+    const otherGrant = await issueTestGrant({ db: w.t.db, userId: f.people.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    tokens.push(agentGrant.accessToken, otherGrant.accessToken)
+    for (const token of [agentGrant.accessToken, otherGrant.accessToken]) {
+      const listing = await connect(token)
+      try {
+        expect((await listing.listTools()).tools.map((t) => t.name)).not.toContain('file_bug')
+      } finally {
+        await listing.close()
+      }
+      const c = await connect(token)
+      try {
+        expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id)))).toBe('forbidden')
+      } finally {
+        await c.close()
+      }
+    }
+    expect(await bugCount()).toBe(before)
+  })
+
+  test('refused with the writes and the Tests module: specs.agent_writes off, specs.tests off (feature_disabled), an ended answer, a deleted chat', async () => {
+    const ex = await anExecution(f.project.id, 'Switches')
+    const before = await bugCount()
+    const live = await turnOf(f.people.editor)
+    await withTurn(live, async (c) => {
+      await setFlag('specs.agent_writes', { enabled: false })
+      try {
+        const res = await call(c, 'file_bug', bugArgs(ex.id))
+        expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('turned off')])
+      } finally {
+        await setFlag('specs.agent_writes', null)
+      }
+      for (const rules of [{ enabled: false }, { enabled: true, denyOrgs: [A] }]) {
+        await setFlag('specs.tests', rules)
+        try {
+          const res = await call(c, 'file_bug', bugArgs(ex.id))
+          expect([codeOf(res), res.structuredContent.details]).toEqual(['feature_disabled', { flag: 'specs.tests' }])
+        } finally {
+          await setFlag('specs.tests', null)
+        }
+      }
+      expect(await bugCount()).toBe(before)
+      // on again: it files
+      expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id)))).toBeNull()
+    })
+    for (const end of ['done', 'canceled', 'deleted'] as const) {
+      const turn = await turnOf(f.people.editor)
+      await withTurn(turn, async (c) => {
+        if (end === 'deleted') await w.t.admin`update spec_agent_chats set deleted_at = now() where id = ${turn.chatId}`
+        else await w.t.admin`update spec_agent_chat_messages set status = ${end}, finished_at = now() where id = ${turn.messageId}`
+        const res = await call(c, 'file_bug', bugArgs(ex.id))
+        expect([end, codeOf(res), messageOf(res)]).toEqual([end, 'forbidden', expect.stringContaining('This answer has ended')])
+      })
+    }
+    expect(await bugCount()).toBe(before + 1)
+  })
+
+  test("the input: a blank description or title of 301 characters is invalid_input, a newline in the title too; 10 bugs an answer, then limit_reached; the next answer files again", async () => {
+    const ex = await anExecution(f.project.id, 'Limits')
+    const turn = await turnOf(f.people.editor)
+    const before = await bugCount()
+    await withTurn(turn, async (c) => {
+      const blank = await call(c, 'file_bug', bugArgs(ex.id, { description: ' \n\t ' }))
+      expect([codeOf(blank), blank.structuredContent.details]).toEqual(['invalid_input', { field: 'description' }])
+      const long = await call(c, 'file_bug', bugArgs(ex.id, { title: '🐢'.repeat(301) }))
+      expect([codeOf(long), long.structuredContent.details]).toEqual(['invalid_input', { field: 'title' }])
+      expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id, { title: 'Two\nlines' })))).toBe('invalid_input')
+      // 300 characters outside the BMP (600 UTF-16 units) are a title
+      expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id, { title: '🐢'.repeat(300) })))).toBeNull()
+      expect(await bugCount()).toBe(before + 1)
+      for (let i = 2; i <= 10; i++) expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id, { title: `Bug ${i}` })))).toBeNull()
+      const over = await call(c, 'file_bug', bugArgs(ex.id, { title: 'Bug 11' }))
+      expect([codeOf(over), over.structuredContent.details]).toEqual(['limit_reached', { limit: 'bugs_per_turn', max: 10 }])
+    })
+    expect(await bugCount()).toBe(before + 10)
+    await withTurn(await turnOf(f.people.editor), async (c) => expect(codeOf(await call(c, 'file_bug', bugArgs(ex.id, { title: 'Next answer' })))).toBeNull())
+    // every bug of the execution keeps its run and case
+    const rows = (await w.t.admin`select distinct run_id as run, case_id as "case" from test_bugs where execution_id = ${ex.id}`) as Array<Record<string, unknown>>
+    expect(rows).toEqual([{ run: ex.runId, case: ex.caseId }])
   })
 })

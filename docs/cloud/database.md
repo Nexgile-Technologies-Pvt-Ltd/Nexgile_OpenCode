@@ -528,6 +528,17 @@ The base tables:
   the person is deleted. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
 - `0121_agent_job_guesses.sql` (GRN-6.2) adds `agent_jobs.guess_count` (`integer not null default 0`, 0 to 10): how
   many comment threads a draft or refine left where it had to guess. Expand only.
+- `0122_specs_test_bugs.sql` (TST-5) adds three tables on the tenant convention for bugs
+  ([docs/specs/tests.md](../specs/tests.md#bugs)): `test_bugs` (`BUG-<n>` per project, numbered by `test_counters`
+  kind `bug`: a title of at most 300 characters, a Markdown description of 1 to 20,000, status `unresolved`,
+  `planned`, `declined` (with a reason of at most 2,000 characters) or `resolved` with a check tying `resolved_at` to
+  it, an assignee and a reporter, the run, execution and case it was filed from (each set null when that row goes),
+  the execution's evidence files it links, `version` for 409 `version_conflict`, soft-deleted with `deleted_at`),
+  `test_bug_work_items` (the work items a bug is planned in, linked or created from it; no foreign key to
+  `work_items`, so a deleted item stays named as a deleted link) and `test_bug_events` (a bug's history). It lets
+  `test_comments` hold the target `test_bug` and `spec_attachments` the target `test_bug` (files, no document).
+  Everything goes with its project and organisation; a person's ids become null when the person is deleted. Expand
+  only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

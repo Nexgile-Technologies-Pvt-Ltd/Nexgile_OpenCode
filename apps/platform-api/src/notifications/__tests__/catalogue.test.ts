@@ -73,6 +73,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', runId: Bun.randomUUIDv7(), actorName: null } as never, 'org-1')).toEqual({ type: 'tests_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.test_bug.')) {
+        // TST-5: the bug's project, read through the Tests rights
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', bugId: Bun.randomUUIDv7(), bugKey: 'BUG-1', actorName: null } as never, 'org-1')).toEqual({ type: 'tests_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('automations.')) {
         // SAG-04: the project of the automation
         const projectId = Bun.randomUUIDv7()

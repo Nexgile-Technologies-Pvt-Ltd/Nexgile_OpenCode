@@ -92,10 +92,10 @@ organisation owner or admin acts as at least Admin; no role is 404):
 
 | Tests action | Owner | Admin | Editor | Commenter | Viewer | What it allows |
 |---|---|---|---|---|---|---|
-| Read (`tests.read`) | yes | yes | yes | yes | yes | See test cases, their history and discussion, and the test counts on the requirements page |
-| Comment (`tests.comment`) | yes | yes | yes | yes |  | Comment on a test case |
-| Write (`tests.write`) | yes | yes | yes |  |  | Create and change test cases; make test runs, add cases, start them, and record results on executions of their own or of nobody |
-| Manage (`tests.manage`) | yes | yes |  |  |  | Delete test cases and runs; end anyone's run, give executions to testers and record on anyone's execution (a run's owner may do these on their own run) |
+| Read (`tests.read`) | yes | yes | yes | yes | yes | See test cases, runs and bugs, their history and discussion, and the test counts on the requirements page |
+| Comment (`tests.comment`) | yes | yes | yes | yes |  | Comment on a test case or a bug |
+| Write (`tests.write`) | yes | yes | yes |  |  | Create and change test cases; make test runs, add cases, start them, and record results on executions of their own or of nobody; file, change and promote bugs (making a work item from a bug also takes the right to create work items) |
+| Manage (`tests.manage`) | yes | yes |  |  |  | Delete test cases, runs and bugs; end anyone's run, give executions to testers and record on anyone's execution (a run's owner may do these on their own run) |
 
 API tokens and OAuth clients: `specs:read` keeps Read, `specs:write` Write and Comment; Manage needs a person signed in
 to the web app.

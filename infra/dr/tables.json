@@ -394,6 +394,15 @@
   "subprocessor_subscribers": {
     "optional": true
   },
+  "test_bug_events": {
+    "optional": true
+  },
+  "test_bug_work_items": {
+    "optional": true
+  },
+  "test_bugs": {
+    "optional": true
+  },
   "test_case_criteria": {
     "optional": true
   },

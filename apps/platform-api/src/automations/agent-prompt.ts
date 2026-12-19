@@ -3,7 +3,8 @@
  *
  * - The tools: the project agent's Specs tools (the Ask the agent chat's allow-list, mcp/client-tools.ts) except the
  *   chat's proposal tools (AGT-2.2, `chatOnly`): a proposal waits for the person reading the answer to apply it, and
- *   nobody reads an automation's chat. Nor GRN-1.1's workflow progress, a guided workflow followed with that person.
+ *   nobody reads an automation's chat. Nor GRN-1.1's workflow progress, a guided workflow followed with that person,
+ *   nor TST-5's `file_bug` (the test agent's, in a person's chat).
  *   A policy names some of them; the others get their default (read tools `allow`,
  *   write tools `confirm`). `effectiveAgentTools` is what a run uses: the policy with its defaults, each write the
  *   run-as person's role does not allow set to `deny`.
@@ -24,10 +25,14 @@ import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 
 export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt' }>
 
-/** An automation's run has no person reading its chat: never a tool that waits for one. */
-const forAutomations = (t: string): boolean => !isChatOnlyTool(t) && !isWorkflowTool(t)
+/**
+ * An automation's run has no person reading its chat: never a tool that waits for one. Nor TST-5's `file_bug`, which
+ * files bugs from a test run's execution for TST-4's test agent in a person's chat (an automation's policy cannot name
+ * it, so its turn never lists it and a call answers Deny).
+ */
+const forAutomations = (t: string): boolean => !isChatOnlyTool(t) && !isWorkflowTool(t) && t !== 'file_bug'
 
-/** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person, and GRN-1.1's workflow progress. */
+/** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person, GRN-1.1's workflow progress and TST-5's `file_bug`. */
 export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter(forAutomations))
 
 /** The project agent's reads an automation may use: all but GRN-2's ask_questions, which waits for a person too, and GRN-1.1's workflow progress. */

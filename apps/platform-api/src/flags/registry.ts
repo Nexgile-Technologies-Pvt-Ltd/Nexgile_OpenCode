@@ -445,7 +445,7 @@ export const FLAGS = [
   {
     key: 'specs.tests',
     description:
-      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case and test run route answers 403 feature_disabled, the MCP tools list_test_cases and get_test_case refuse with feature_disabled, and files cannot be attached to a test case or to an execution of a run. Test cases, runs, results and their evidence stay in the database and come back as they were when it is on again.",
+      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case, test run and bug route answers 403 feature_disabled, the MCP tools list_test_cases, get_test_case and file_bug refuse with feature_disabled, files cannot be attached to a test case, an execution of a run or a bug, and a work item done while it is off does not resolve its bugs. Test cases, runs, results, bugs and their evidence stay in the database and come back as they were when it is on again.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -479,9 +479,21 @@ export const FLAGS = [
         'specs.testExecutions.attachments',
         'specs.testExecutions.get',
         'specs.testExecutions.update',
+        // TST-5: bugs
+        'specs.testBugs.list',
+        'specs.testBugs.create',
+        'specs.testBugs.get',
+        'specs.testBugs.update',
+        'specs.testBugs.delete',
+        'specs.testBugs.linkWorkItem',
+        'specs.testBugs.unlinkWorkItem',
+        'specs.testBugs.history',
+        'specs.testBugs.comments',
+        'specs.testBugs.comment',
+        'specs.testBugs.attachments',
       ],
     },
-    enforcedIn: 'mcp/tools/list-test-cases.ts and get-test-case.ts (feature_disabled), specs/attachments.ts (an upload to a test case answers 403 feature_disabled) and the web app (the Tests tab)',
+    enforcedIn: 'mcp/tools/list-test-cases.ts, get-test-case.ts and file-bug.ts (feature_disabled), specs/attachments.ts (an upload to a test case, an execution or a bug answers 403 feature_disabled), testing/bugs.ts (the resolution job skips while off) and the web app (the Tests tab)',
   },
   {
     key: 'cloud.uploads',

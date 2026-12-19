@@ -100,6 +100,8 @@ Each of the project agent's tools has a setting:
   nobody reads an automation's chat. A call is refused with that reason.
 - Nor are the saved progress of a guided workflow (`get_workflow_state`, `set_workflow_state`; GRN-1.1): a guided
   workflow such as Get started is followed with the person reading the chat. A call is refused with that reason.
+- Nor is filing a bug (`file_bug`; TST-5): it is the test agent's, in a person's chat. The tool settings cannot name
+  it, and a call is refused as Deny.
 - The agent writes only in the automation's project, and only while its run is going: once the run ended, was canceled
   or its automation deleted, every tool answers why it cannot be used.
 - The run ends with the agent's answer: **Succeeded** with the answer's cost, **Failed** with its reason (for example

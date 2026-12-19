@@ -35,7 +35,7 @@ import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } f
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
 import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WorkflowState } from './schemas/specs-workflows.ts'
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
-import { CRITERION_REF_PATTERN, TEST_CASE_KEY_PATTERN, TEST_CASE_STATUSES, TEST_LIMITS } from './schemas/specs-tests.ts'
+import { CRITERION_REF_PATTERN, TEST_BUG_KEY_PATTERN, TEST_BUG_LIMITS, TEST_BUG_STATUSES, TEST_CASE_KEY_PATTERN, TEST_CASE_STATUSES, TEST_LIMITS } from './schemas/specs-tests.ts'
 import {
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_LIMITS,
@@ -476,6 +476,26 @@ const GetTestCaseInput = z.strictObject({
   organisation: Organisation.optional(),
   project: ProjectRef.optional().describe('A project key such as NEX, or its id: needed with a key such as TC-12'),
   case: TestCaseRef,
+})
+
+/** TST-5: a bug the agent files from an execution of a test run (the execution's evidence goes with it). */
+const FileBugInput = z.strictObject({
+  organisation: Organisation.optional(),
+  execution: Id.describe('The id of the execution of a test run the bug was found in (it gives the run, the case and its evidence)'),
+  // the server counts code points (a character outside the BMP is two UTF-16 units here) and answers invalid_input
+  title: z
+    .string()
+    .max(TEST_BUG_LIMITS.titleChars * 2)
+    .refine(oneLine, { message: 'must be one line without control characters' })
+    .optional()
+    .describe("A one-line title of at most 300 characters; without it the description's first line is shown"),
+  description: z
+    .string()
+    .min(1)
+    .max(TEST_BUG_LIMITS.descriptionChars * 2)
+    .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+    .describe('What went wrong, the steps that show it, what was expected and what happened: 1 to 20000 characters of Markdown'),
+  requestId: RequestId.optional(),
 })
 
 /** A Git commit id: 40 (SHA-1) or 64 (SHA-256) hexadecimal characters. */
@@ -982,6 +1002,10 @@ const SuggestSpecChangeOutput = z.strictObject({
   suggestion: z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: Url }),
 })
 
+const FileBugOutput = z.strictObject({
+  bug: z.strictObject({ id: Id, key: z.string().regex(TEST_BUG_KEY_PATTERN), status: z.enum(TEST_BUG_STATUSES), evidence: z.number().int().min(0), url: Url }),
+})
+
 const SubmitFeedbackOutput = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(FEEDBACK_KEY_PATTERN), url: Url }),
 })
@@ -1174,7 +1198,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * `comment_on_document`, TST-1 `list_test_cases` and `get_test_case`, AGT-2.2 the five `propose_` tools of an Ask the
  * agent turn (their modules are in platform-api's `SPECS_MCP_TOOL_MODULES`), GRN-2 the turn's `ask_questions`, BRN-2
  * `get_code_coverage`, AGT-4.2 `read_chat_attachment` of the chat's own client, SYNC-1.1 `get_push_changes` and
- * `list_linked_documents`, AGT-3.1 `list_skills` and `read_skill` of the chat's own client.
+ * `list_linked_documents`, AGT-3.1 `list_skills` and `read_skill` of the chat's own client, TST-5 `file_bug` of the
+ * chat's own client (TST-4's test agent).
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -1454,6 +1479,15 @@ export const SPECS_MCP_TOOLS = {
       "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so that a later chat resumes from there. It changes no document. The people of the project can see it: write the feature names and the note for them.",
     input: SetWorkflowStateInput,
     output: WorkflowStateOutput,
+  }),
+  file_bug: tool({
+    access: 'write',
+    agentOnly: true,
+    title: 'File a bug',
+    description:
+      "File a bug (BUG-3) from an execution of a test run that did not pass: it keeps the execution's run, case and evidence files, and starts Unresolved for the team to triage. Say what went wrong, the steps, what was expected and what happened; never put credentials or personal data in it.",
+    input: FileBugInput,
+    output: FileBugOutput,
   }),
   submit_feedback: tool({
     access: 'write',

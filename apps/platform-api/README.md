@@ -2011,10 +2011,10 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 ## Attachments
 
 `src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17), on test
-cases (TST-1), and the evidence of a test run's executions with its videos (TST-3.2). The bytes are
+cases (TST-1), the evidence of a test run's executions with its videos (TST-3.2), and bugs (TST-5). The bytes are
 PLT-17 objects of the class `spec_attachment` (10 MB, the types below, counted toward the storage quota, kept until
 deleted; up to 100 MB, for a video of a document: EDT-3, below); `spec_attachments` (migrations `0066_specs_attachments.sql`, `0091_spec_attachment_videos.sql`) says what each one belongs to (`target_type`
-`document`, `comment`, `work_item`, `test_case` or `test_execution` (migration `0110_specs_test_runs.sql`), `target_id`, and `document_id` for the first two), its state (`uploading`,
+`document`, `comment`, `work_item`, `test_case`, `test_execution` (migration `0110_specs_test_runs.sql`) or `test_bug` (migration `0122_specs_test_bugs.sql`), `target_id`, and `document_id` for the first two), its state (`uploading`,
 `ready`, `refused` with `refuse_reason` and, for a secret, `refuse_rule`), an image's `width` and `height`, who added it
 and when it was deleted. People read about it in [docs/specs/attachments.md](../../docs/specs/attachments.md).
 
@@ -2352,7 +2352,8 @@ and `test_comments` (migration `0096_specs_tests.sql`); the shapes and limits (`
 - `authz.ts`: the resource-only actions `tests.read` (every project role), `tests.comment` (Commenter and up),
   `tests.write` (Editor and up) and `tests.manage` (Admin and Owner), from SPC-01's effective role; the resolvers
   `tests_project`, `test_case` (a deleted case is not found), `test_run` and `test_execution` (TST-3; a deleted run and
-  its executions are not found). Token and OAuth scopes only narrow them.
+  its executions are not found), and `test_bug` (TST-5; a deleted bug is not found). Token and OAuth scopes only narrow
+  them.
 - `store.ts` the queries (the list's filters and grouping, offset cursors, the criteria counts), `service.ts` the
   checks and changes (each writes `test_case_events` and its activity and audit row with `recordSpecsEvent` in the
   same transaction), `routes.ts` the handlers. Search indexes a case's key and title (`specs/search/indexer.ts`,
@@ -2427,6 +2428,45 @@ than Pass needs a comment (422 `comment_required`); Untested clears the comment 
 project, or whose new role may not write tests, stops being the tester of their Untested executions in runs not
 completed. Each CSV download writes `specs.test_run.exported` (the number of rows). The `specs.tests` kill switch
 covers every route.
+
+**Bugs** (TST-5, [docs/specs/tests.md](../../docs/specs/tests.md#bugs)): `bugs.ts` the rules and changes (each writes
+`test_bug_events` and its activity and audit row in the same transaction), `bug-store.ts` the queries and answers.
+The tables are `test_bugs`, `test_bug_work_items` and `test_bug_events` (migration `0122_specs_test_bugs.sql`;
+comments in `test_comments` with target `test_bug`, files as SPC-17 attachments with target `test_bug`). The resolver
+`test_bug` gives the project's actions (a deleted bug is not found).
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/test-bugs?q&status&assignee&reporter&run&execution&case&limit&cursor` | `specs.testBugs.list` | `tests.read` |
+| `POST /spec-projects/:projectId/test-bugs` `{ description, title?, assigneeId?, runId?, executionId? }` | `specs.testBugs.create` (201, `Idempotency-Key`) | `tests.write` |
+| `GET /test-bugs/:bugId` | `specs.testBugs.get` (with `allowed` and `mayCreateWorkItem`) | `tests.read` |
+| `PATCH /test-bugs/:bugId` `{ version, title?, description?, status?, declinedReason?, assigneeId? }` | `specs.testBugs.update` | `tests.write` |
+| `DELETE /test-bugs/:bugId` | `specs.testBugs.delete` (session only) | `tests.manage` |
+| `POST /test-bugs/:bugId/work-items` `{ workItem }` or `{ create: true }` | `specs.testBugs.linkWorkItem` (201) | `tests.write`; `create` also `specs.workItem.write` (`mayWriteWorkItems`) |
+| `DELETE /test-bugs/:bugId/work-items/:workItemId` | `specs.testBugs.unlinkWorkItem` | `tests.write` |
+| `GET /test-bugs/:bugId/history` | `specs.testBugs.history` | `tests.read` |
+| `GET /test-bugs/:bugId/comments` | `specs.testBugs.comments` | `tests.read` |
+| `POST /test-bugs/:bugId/comments` | `specs.testBugs.comment` (201, `Idempotency-Key`) | `tests.comment` |
+| `GET /test-bugs/:bugId/attachments` | `specs.testBugs.attachments` | `tests.read` |
+
+**Report & file bug** is `fileBug` on `specs.testExecutions.update` (`recordResult`): the result and the bug in one
+transaction, the answer's `filedBug` naming the bug. Limits (`TEST_BUG_LIMITS`): 20,000 live bugs a project
+(`bugs_per_project`), descriptions of 1 to 20,000 characters, titles of 300 on one line, decline reasons of 2,000, 20
+work items a bug (`work_items_per_bug`), 20 files, the execution's 10 evidence files linked; 422 `invalid_test_bug`
+names the field and the rule. Notification (PLT-12): `specs.test_bug.assigned` to a new assignee other than the one
+acting. Audit and activity verbs: `specs.test_bug.created`, `.updated`, `.resolved`, `.deleted`, `.commented`.
+
+Resolution: `startTestBugs` (main.ts) subscribes `tests.bug-resolution` to the project activity (`onSpecsActivity`, job
+`specs.activity.tests.bug_resolution`, run by the worker). On a work item's status change, deletion or a link removed,
+`settleBugsOfItem` resolves each Unresolved or Planned bug whose live linked items (not canceled, not deleted) are all
+Done, with source `automation` and a comment that a retest is needed; a Declined bug is never changed. It skips an
+organisation while `specs.tests` is off for it.
+
+The agent files bugs with the MCP tool `file_bug` (`mcp/tools/file-bug.ts`): agent-only (the Ask the agent turn's
+token with `specs:write`), `checkTurnWrite` (the chat's project, the answer streaming, `specs.agent_writes`), the
+person's `tests.write`, source `agent` with reference `agent-chat:<chat>:<answer>`, 10 an answer
+(`TEST_BUG_LIMITS.agentBugsPerTurn`). The `specs.tests` kill switch covers every bug route, `file_bug` and the
+resolution.
 
 ## Automations
 
