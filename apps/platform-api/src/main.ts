@@ -72,6 +72,7 @@ import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
 import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startDesignDocs } from './specs/design-docs/index.ts'
 import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
+import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
 import { linkCheckEnv } from './specs/design-docs/routes.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
@@ -656,6 +657,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // SPC-09: checks of documents' links against their repository, off with the same kill switch
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it
+    registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    deps.lifecycle.onShutdown('specs.links.pushes', async () => removeLinkRecheckPushes())
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     startSearchChunksGauge({ db, gauge: metrics.specsSearchChunks, lifecycle: deps.lifecycle, logger })

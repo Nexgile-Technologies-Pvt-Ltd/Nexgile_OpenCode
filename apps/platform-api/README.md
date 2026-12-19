@@ -561,8 +561,8 @@ all under `/api/v1/orgs/:orgId`):
   attempts) checks a document's first 500 code links against the default branch head of its repository (a system
   design document's own, else the project's first), through SPC-13's `GitHostClient` with PLT-05's `spec_link_check`
   tokens (contents and metadata read, narrowed to the repository; 10 s per GitHub call). It is queued for the end of
-  the minute after a revision whose links changed and hold a code link (dedupe `specs-links:<id>:m:<minute>`) and by
-  the check route (`…:r:<minute>`). The recursive tree is read once per head commit and kept 10 minutes per instance
+  the minute after a revision whose links changed and hold a code link (dedupe `specs-links:<id>:m:<minute>`), by
+  the check route (`…:r:<minute>`) and, to run now, by a push (`…:p:<commit>`, below). The recursive tree is read once per head commit and kept 10 minutes per instance
   (20 trees); a path in it is `ok`, else `missing`, or `unchecked` when GitHub truncated the tree; a line anchor reads
   its file once per blob when at most 1 MB and keeps only the line count. Statuses are written by `href`, with the
   commit; `spec_document_link_checks` keeps the last success and the last try. A failure keeps the statuses and
@@ -573,6 +573,17 @@ all under `/api/v1/orgs/:orgId`):
   `specs_link_tree_cache_total{result}`, `specs_links_status_total{status}`; logs `specs.links.checked` and
   `specs.links.check_failed` (document id, counts, commit, GitHub status: never paths); alert `SpecsLinkChecksFailing`,
   runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
+- **Rechecks on a push** (BRN-3.1, `design-docs/push-rechecks.ts`): the Git event bus subscriber
+  `specs.links.pushes` (worker role) takes GitHub `push` deliveries to a repository's default branch (the branch the
+  payload names, else `repositories.default_branch`; not another branch, a tag or a deletion) and queues one
+  `specs.links.recheck` job (5 attempts) per project connected to the repository, payload `{ projectId, repositoryId,
+  commit }`, dedupe `specs-links-recheck:<projectId>:<repositoryId>:<commit>` (a redelivery or a second delivery of the
+  commit adds nothing). The job queues `specs.links.check` now for each live document of the project with a code link
+  that is checked against that connection (not deleted, not of a deleted spec), so statuses follow the push without an
+  edit and the links route's `nextCheckAt` shows the check. With `specs.repo_sync` off a push queues nothing and a
+  queued recheck queues no checks. GitLab pushes queue nothing (code links are checked on GitHub only). Logs
+  `specs.links.recheck_requested`, `specs.links.recheck_skipped` and `specs.links.recheck_queued` (ids, a short commit,
+  counts).
 - **Path picker.** The tree of the link checks, searched with `fuzzyFilter` (`@nexgile/shared/search`): a name that
   starts with the query's last word first, then the shorter name, then the fuzzy rank; the branch head is asked at
   most every 30 seconds per repository. `q` is 1 to 200 characters (400 otherwise); a repository not connected to the

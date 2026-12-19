@@ -12,6 +12,12 @@
  * - The picker: `billing inv` gives `src/billing/invoice.ts` first; the 95th percentile of 20 searches on a
  *   20,000-file repository (tree cached) is under 300 ms; 201 characters is 400; another organisation's or another
  *   project's repository is 404; the 61st search of a minute is 429 with Retry-After.
+ * - BRN-3.1, a push through the webhook route: a push to the default branch queues one `specs.links.recheck` per
+ *   project connected to the repository and commit, which queues a check of each live document with a code link into
+ *   it (not one into another repository, without code links, or deleted), and the statuses follow the push with no
+ *   edit; the same push again queues nothing more; another branch, a tag, a deletion and a push to a branch the payload
+ *   says is not the default queue nothing; with `specs.repo_sync` off a push queues nothing and a queued recheck
+ *   queues no checks.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -22,8 +28,8 @@ import { DocumentLinkList, LinkCheckStarted, RepositoryPathList } from '@nexgile
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
-import { testFixtures } from '../../../../test/helpers/github-world.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { sign, testFixtures } from '../../../../test/helpers/github-world.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -32,7 +38,9 @@ import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type
 import { startDesignDocs } from '../index.ts'
 import { LINK_CHECK_JOB, registerLinkCheckJobs } from '../jobs.ts'
 import { sharedTrees } from '../link-check.ts'
+import { LINK_RECHECK_JOB, recheckDedupeKey, registerLinkRecheckJobs, registerLinkRecheckPushes, runLinkRecheck } from '../push-rechecks.ts'
 import { linkCheckEnv } from '../routes.ts'
+import { runWebhookJob, WEBHOOK_JOB } from '../../../modules/git/github/webhooks.ts'
 
 setDefaultTimeout(60_000)
 
@@ -45,6 +53,7 @@ let w: OrgsWorld
 let c: TwoOrgContext
 let queue: JobQueue
 let stopLinks: () => void
+let stopPushes: () => void
 let sctx: SpecsContext
 let A = ''
 let B = ''
@@ -120,6 +129,10 @@ beforeAll(async () => {
   queue = createJobQueue(w.t.db)
   registerLinkCheckJobs(registry, { env: () => ({ ...linkCheckEnv(w.deps), logger: log.logger }), enabled: () => switchOn })
   stopLinks = startDesignDocs({ db: w.t.db, logger: log.logger, now: () => w.clock.now })
+  // BRN-3.1, as main.ts registers them for the worker role: the webhook job publishes pushes on the bus
+  registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
+  registerLinkRecheckJobs(registry, { enabled: () => switchOn })
+  stopPushes = registerLinkRecheckPushes({ bus: w.deps.git.bus, db: w.t.db, logger: log.logger, enabled: () => switchOn })
 
   // PLT-05's rows for the fake's installation 42 (octo-org) and its repositories alpha and beta
   const now = new Date()
@@ -137,6 +150,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   stopLinks?.()
+  stopPushes?.()
   // no file text, path or token is ever in a log line
   const lines = log.lines.join('\n')
   expect(lines).not.toContain('function todo')
@@ -388,5 +402,199 @@ describe('the path picker', () => {
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0)
     const refused = await off.call(P.editor, 'GET', `${org()}/spec-projects/${other.projectId}/repositories/${other.repositoryId}/paths?q=todo`)
     expect([refused.status, refused.body.error?.code]).toEqual([403, 'feature_disabled'])
+  })
+})
+
+// ── BRN-3.1: a push re-checks the code links ─────────────────────────────────
+
+const EXTERNAL = { alpha: 50001, beta: 50002 } as const
+const fakeSha = () => (Bun.randomUUIDv7() + Bun.randomUUIDv7()).replaceAll('-', '').slice(0, 40)
+
+/** A signed push delivery to the webhook route, then the webhook job (which publishes it on the bus). */
+async function deliverPush(repo: 'alpha' | 'beta', ref: string, after: string, extra: Record<string, unknown> = {}, deliveryId: string = Bun.randomUUIDv7()): Promise<string> {
+  const body = JSON.stringify({
+    ref,
+    before: '1'.repeat(40),
+    after,
+    installation: { id: 42 },
+    repository: { id: EXTERNAL[repo], full_name: repo === 'alpha' ? REPO : BIG, private: true, default_branch: 'main' },
+    ...extra,
+  })
+  const res = await w.fetch(`${BASE}/api/v1/webhooks/github`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-github-event': 'push', 'x-github-delivery': deliveryId, 'x-hub-signature-256': sign(gh.webhookSecret, body), 'user-agent': 'GitHub-Hookshot/test' },
+    body,
+  })
+  await res.body?.cancel()
+  expect(res.status).toBeLessThan(300)
+  expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+  return deliveryId
+}
+
+/** The rechecks queued for a commit (optionally of one project), as `{ payload, dedupe }`. */
+async function rechecksOf(commit: string, projectId?: string): Promise<Array<{ payload: Record<string, unknown>; dedupe: string }>> {
+  const rows = (await w.t.admin`
+    select payload, dedupe_key from jobs where kind = ${LINK_RECHECK_JOB} and payload->>'commit' = ${commit}
+    order by payload->>'projectId', payload->>'repositoryId'`) as Array<{ payload: Record<string, unknown>; dedupe_key: string }>
+  return rows.filter((r) => !projectId || r.payload.projectId === projectId).map((r) => ({ payload: r.payload, dedupe: r.dedupe_key }))
+}
+
+/** The documents a push's recheck queued a check of for `commit`. */
+async function pushChecksOf(commit: string): Promise<string[]> {
+  const rows = (await w.t.admin`select payload->>'documentId' as id from jobs where kind = ${LINK_CHECK_JOB} and dedupe_key like ${`specs-links:%:p:${commit}`} order by 1`) as Array<{ id: string }>
+  return rows.map((r) => r.id)
+}
+
+/** Another system design document of the project (made by the editor), written with `markdown`. */
+async function anotherDesign(projectId: string, markdown: string, body: Record<string, unknown> = {}): Promise<string> {
+  const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'system_design', name: `more-${++n}`, title: 'More', scope: 'service', ...body })
+  expect(res.status).toBe(201)
+  await write(res.body.id, markdown)
+  return res.body.id
+}
+
+/** Runs every queued check (rechecks of earlier tests' projects too); none fails. */
+async function runChecks(): Promise<void> {
+  expect((await run(LINK_CHECK_JOB)).filter(Boolean)).toEqual([])
+}
+
+describe('BRN-3.1: a push to the default branch', () => {
+  test('re-checks every document with a code link into the repository, in each project connected to it, with no edit', async () => {
+    const file = `src/brn31-${Date.now().toString(36)}.ts`
+    const text = `# Billing\n\nThe invoice: [invoice](../../${file}), the list: [todo](../../src/todo.ts).\n`
+    const one = await aProject()
+    const two = await aProject()
+    const other = await aProject(git.beta)
+    await write(one.designId, text)
+    await write(two.designId, text)
+    await write(other.designId, `# Beta\n\nThe same path elsewhere: [invoice](../../${file}).\n`)
+    // of one: a document with no code link, and a deleted one
+    const plain = await anotherDesign(one.projectId, '# Plain\n\nOnly [a site](https://example.com/y).\n')
+    const deleted = await anotherDesign(one.projectId, text)
+    await runChecks()
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${deleted}`
+    for (const m of [one, two]) expect(statusesOf(await links(m.designId))).toEqual({ [`../../${file}`]: 'missing', '../../src/todo.ts': 'ok' })
+
+    const pushedAt = Date.now()
+    const commit = await pushFiles(REPO, { [file]: 'export const invoice = 1\n' })
+    const delivery = await deliverPush('alpha', 'refs/heads/main', commit)
+    // one recheck per project connected to alpha (earlier tests' projects too), keyed by project, connection and
+    // commit; beta's project gets none
+    for (const m of [one, two]) {
+      expect(await rechecksOf(commit, m.projectId)).toEqual([
+        { payload: { projectId: m.projectId, repositoryId: m.repositoryId, commit }, dedupe: recheckDedupeKey(m.projectId, m.repositoryId, commit) },
+      ])
+    }
+    expect(await rechecksOf(commit, other.projectId)).toEqual([])
+    expect(log.entries().filter((e) => e.event === 'specs.links.recheck_requested' && e.project_id === one.projectId)).toEqual([
+      expect.objectContaining({ repository_id: one.repositoryId, commit: commit.slice(0, 12), delivery_id: delivery }),
+    ])
+
+    // each recheck queues a check of the documents with a code link into alpha, to run now
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    const queued = await pushChecksOf(commit)
+    expect(queued).toContain(one.designId)
+    expect(queued).toContain(two.designId)
+    for (const id of [other.designId, plain, deleted]) expect(queued).not.toContain(id)
+    const [due] = (await w.t.admin`select run_at from jobs where kind = ${LINK_CHECK_JOB} and dedupe_key = ${`specs-links:${one.designId}:p:${commit}`}`) as Array<{ run_at: Date }>
+    expect(due!.run_at.getTime() - pushedAt).toBeLessThan(60_000)
+    expect(log.entries().find((e) => e.event === 'specs.links.recheck_queued' && e.project_id === one.projectId)).toMatchObject({ documents: 1, commit: commit.slice(0, 12) })
+    // an open page sees the check coming, and reads the statuses again once it ran
+    expect((await links(one.designId)).check.nextCheckAt).not.toBeNull()
+    await runChecks()
+    for (const m of [one, two]) {
+      const now = await links(m.designId)
+      expect(statusesOf(now)).toEqual({ [`../../${file}`]: 'ok', '../../src/todo.ts': 'ok' })
+      expect(now.check).toMatchObject({ commitSha: commit, nextCheckAt: null, error: null })
+    }
+    expect(statusesOf(await links(other.designId))[`../../${file}`]).toBe('missing')
+
+    // the file is deleted on main: the next push finds it missing
+    const gone = await pushFiles(REPO, { [file]: null })
+    await deliverPush('alpha', 'refs/heads/main', gone)
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    await runChecks()
+    expect(statusesOf(await links(one.designId))).toEqual({ [`../../${file}`]: 'missing', '../../src/todo.ts': 'ok' })
+    expect((await links(two.designId)).check.commitSha).toBe(gone)
+  })
+
+  test('the same delivery again, another delivery of the same commit and a second run of the recheck add nothing', async () => {
+    const m = await aProject()
+    await write(m.designId, TEXT)
+    await runChecks()
+    const commit = await pushFiles(REPO, { [`src/brn31-dup-${Date.now().toString(36)}.ts`]: 'x\n' })
+    const delivery = await deliverPush('alpha', 'refs/heads/main', commit)
+    await deliverPush('alpha', 'refs/heads/main', commit, {}, delivery)
+    await deliverPush('alpha', 'refs/heads/main', commit)
+    expect(await rechecksOf(commit, m.projectId)).toHaveLength(1)
+    // and it is logged once, for the first delivery
+    expect(log.entries().filter((e) => e.event === 'specs.links.recheck_requested' && e.project_id === m.projectId)).toEqual([expect.objectContaining({ delivery_id: delivery })])
+    // a recheck that runs again (its retry after it queued the checks) queues each document's check once
+    const payload = { projectId: m.projectId, repositoryId: m.repositoryId, commit }
+    expect(await runLinkRecheck(w.t.db, A, payload, new Date(), log.logger)).toBe(1)
+    expect(await runLinkRecheck(w.t.db, A, payload, new Date(), log.logger)).toBe(1)
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    expect((await pushChecksOf(commit)).filter((id) => id === m.designId)).toHaveLength(1)
+    await runChecks()
+    expect((await links(m.designId)).check.commitSha).toBe(commit)
+  })
+
+  test("another branch, a tag, a deleted branch and a push to a branch the payload says is not the default change nothing", async () => {
+    const m = await aProject()
+    await write(m.designId, TEXT)
+    await runChecks()
+    const before = await links(m.designId)
+    const shas = [fakeSha(), fakeSha(), fakeSha(), fakeSha()]
+    await deliverPush('alpha', 'refs/heads/feature/x', shas[0]!)
+    await deliverPush('alpha', 'refs/heads/main-old', shas[1]!)
+    await deliverPush('alpha', 'refs/tags/v1.0.0', shas[2]!)
+    await deliverPush('alpha', 'refs/heads/main', '0'.repeat(40), { deleted: true })
+    // GitHub's payload names the default branch at the time of the push: develop, so main is another branch here
+    await deliverPush('alpha', 'refs/heads/main', shas[3]!, { repository: { id: EXTERNAL.alpha, full_name: REPO, private: true, default_branch: 'develop' } })
+    for (const sha of [...shas, '0'.repeat(40)]) expect(await rechecksOf(sha)).toEqual([])
+    expect((await w.t.admin`select count(*)::int as n from jobs where kind = ${LINK_CHECK_JOB} and payload->>'documentId' = ${m.designId} and status = 'queued'`)[0]).toEqual({ n: 0 })
+    expect(await links(m.designId)).toEqual(before)
+  })
+
+  test('a system design document of another connected repository is checked on pushes to that one only', async () => {
+    const m = await aProject()
+    const beta = await w.t.db.withOrg(A, async (tx) => (await connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, m.projectId, { gitRepositoryId: git.beta })).id, { userId: P.owner.userId })
+    await write(m.designId, TEXT)
+    const own = await anotherDesign(m.projectId, '# Beta service\n\nIts code: [x](../../src/x.ts).\n', { repositoryId: beta })
+    expect((await links(own)).repositoryId).toBe(beta)
+    await runChecks()
+    const alphaPush = fakeSha()
+    await deliverPush('alpha', 'refs/heads/main', alphaPush)
+    const betaPush = fakeSha()
+    await deliverPush('beta', 'refs/heads/main', betaPush)
+    expect((await rechecksOf(alphaPush, m.projectId)).map((r) => r.payload.repositoryId)).toEqual([m.repositoryId])
+    expect((await rechecksOf(betaPush, m.projectId)).map((r) => r.payload.repositoryId)).toEqual([beta])
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    expect(await pushChecksOf(alphaPush)).toContain(m.designId)
+    expect(await pushChecksOf(alphaPush)).not.toContain(own)
+    // (earlier tests' projects connected to beta are checked again too)
+    expect(await pushChecksOf(betaPush)).toContain(own)
+    expect(await pushChecksOf(betaPush)).not.toContain(m.designId)
+    await runChecks()
+  })
+
+  test('with specs.repo_sync off a push queues nothing, and a recheck queued before it was turned off queues no checks', async () => {
+    const m = await aProject()
+    await write(m.designId, TEXT)
+    await runChecks()
+    switchOn = false
+    const off1 = fakeSha()
+    await deliverPush('alpha', 'refs/heads/main', off1)
+    expect(await rechecksOf(off1)).toEqual([])
+    expect(log.entries().filter((e) => e.event === 'specs.links.recheck_skipped' && e.org_id === A && e.repository_id === git.alpha).length).toBeGreaterThan(0)
+
+    switchOn = true
+    const queuedOn = fakeSha()
+    await deliverPush('alpha', 'refs/heads/main', queuedOn)
+    expect(await rechecksOf(queuedOn, m.projectId)).toHaveLength(1)
+    switchOn = false
+    expect((await run(LINK_RECHECK_JOB)).filter(Boolean)).toEqual([])
+    expect(await pushChecksOf(queuedOn)).toEqual([])
+    expect((await w.t.admin`select count(*)::int as n from jobs where kind = ${LINK_CHECK_JOB} and payload->>'documentId' = ${m.designId} and status = 'queued'`)[0]).toEqual({ n: 0 })
   })
 })

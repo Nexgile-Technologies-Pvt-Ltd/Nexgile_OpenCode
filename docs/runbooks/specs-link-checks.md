@@ -1,6 +1,6 @@
 ---
 owner: SPC-09
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-19
 alerts: [SpecsLinkChecksFailing]
 ---
 # Code link checks failing
@@ -15,7 +15,10 @@ The links of a spec or project document that point into the repository (code lin
 [docs/specs/design-documents.md](../specs/design-documents.md).
 
 - **When.** A new revision whose links changed and hold a code link queues a `specs.links.check` job for the end of the
-  current minute (one check per document per minute). "Check again" on a document queues one now.
+  current minute (one check per document per minute). "Check again" on a document queues one now. A GitHub push to a
+  connected repository's default branch queues one `specs.links.recheck` per connected project and commit (BRN-3.1),
+  which queues a check now of each document whose code links point into that repository: after a busy push many
+  checks run at once, and they share one tree read per head commit.
 - **What it reads.** With PLT-05's `spec_link_check` installation token (contents and metadata read, narrowed to the one
   repository), the job reads the default branch head, the recursive tree once per head commit (kept 10 minutes per
   instance), and each file a line anchor points at once per blob (only its line count is kept).
@@ -48,7 +51,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   same kind.
 - Logs: Loki `{service_name="nexgile-platform-api"} | event = "specs.links.check_failed"` (`document_id`, `error`,
   `github_status`) and `| event = "specs.links.checked"` (counts per status, the commit, `duration_ms`). Neither ever
-  holds a path, a link or file text.
+  holds a path, a link or file text. Pushes: `| event = "specs.links.recheck_requested"` (a project's recheck queued,
+  with the delivery id), `"specs.links.recheck_queued"` (how many documents it queued) and
+  `"specs.links.recheck_skipped"` (the kill switch is off).
 
 ## First 5 minutes
 

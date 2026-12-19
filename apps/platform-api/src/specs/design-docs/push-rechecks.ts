@@ -1,0 +1,203 @@
+/**
+ * BRN-3 step 2: a push to the default branch of a connected repository re-checks the code links of every document
+ * that points into it, not only a document whose links changed (SPC-09's checks, link-check.ts and jobs.ts).
+ *
+ * - **The push.** `registerLinkRecheckPushes` subscribes to PLT-05's Git event bus (worker role, main.ts) for GitHub
+ *   `push` deliveries, the same pushes as SAG-07's code index (`push-events.ts`: `refs/heads/<default>`, the default
+ *   branch the payload names, else `repositories.default_branch`; not a deletion, a tag or another branch). For each
+ *   project the repository is connected to, it queues one `specs.links.recheck` job with `{ projectId, repositoryId,
+ *   commit }` (the project's connection, not the Git repository) and the dedupe key
+ *   `specs-links-recheck:<projectId>:<repositoryId>:<commit>`, so a redelivered webhook, a second delivery of the same
+ *   commit or a retried webhook job adds nothing.
+ * - **The recheck.** The job queues SPC-09's `specs.links.check` for each live document of the project (not deleted,
+ *   not of a deleted spec) that has a code link and checks against that connection (a system design document's own
+ *   repository, else the project's first connected one, as the check itself reads it), to run now, keyed
+ *   `specs-links:<documentId>:p:<commit>`. Each document's check then retries on its own, and the links route's
+ *   `nextCheckAt` shows the queued check, so an open page reads the statuses again once it has run.
+ * - **Turned off.** While `specs.repo_sync` is off for the organisation, a push queues nothing (logged
+ *   `specs.links.recheck_skipped`) and a recheck queued before it was turned off queues no checks.
+ *
+ * GitLab pushes queue nothing: code links are checked against GitHub only. Logs: `specs.links.recheck_requested` per
+ * job queued and `specs.links.recheck_queued` per job run (ids, a short commit and counts; never a branch or a path).
+ */
+import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
+import { payloadDefaultBranch, pushedDefaultCommit } from '../../code-index/push-events.ts'
+import { repositoryOf } from '../../code-index/store.ts'
+import type { JobRegistry } from '../../jobs/registry.ts'
+import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './jobs.ts'
+
+export const LINK_PUSH_SUBSCRIBER = 'specs.links.pushes'
+export const LINK_RECHECK_JOB = 'specs.links.recheck'
+/** The recheck only reads the database and queues checks: a few tries are enough. */
+export const LINK_RECHECK_MAX_ATTEMPTS = 5
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
+export const recheckDedupeKey = (projectId: string, repositoryId: string, commit: string) => `specs-links-recheck:${projectId}:${repositoryId}:${commit}`
+export const pushCheckDedupeKey = (documentId: string, commit: string) => `specs-links:${documentId}:p:${commit}`
+
+export interface RecheckPayload {
+  projectId: string
+  /** The project's connection (`spec_project_repositories.id`). */
+  repositoryId: string
+  commit: string
+}
+
+/** The payload of a `specs.links.recheck` job, or null when it is not one. */
+export function recheckPayloadOf(payload: Record<string, unknown>): RecheckPayload | null {
+  const { projectId, repositoryId, commit } = payload
+  if (typeof projectId !== 'string' || !UUID.test(projectId)) return null
+  if (typeof repositoryId !== 'string' || !UUID.test(repositoryId)) return null
+  if (typeof commit !== 'string' || !COMMIT.test(commit)) return null
+  return { projectId, repositoryId, commit }
+}
+
+export interface LinkRecheckPushOptions {
+  bus: GitEventBus
+  db: Db
+  logger: Pick<Logger, 'info'>
+  /** OPS-16's `specs.repo_sync` for the organisation. */
+  enabled: (orgId: string) => boolean
+  /** The queue the jobs go to; `createJobQueue(db)` by default. */
+  queue?: JobQueue
+}
+
+/** The projects' connections to a Git repository (`repositories.id`). */
+async function connectionsOf(tx: OrgTx, gitRepositoryId: string): Promise<Array<{ projectId: string; repositoryId: string }>> {
+  return tx.named('specs.links.push_connections')<{ projectId: string; repositoryId: string }>`
+    select c.project_id as "projectId", c.id as "repositoryId"
+    from spec_project_repositories c
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId}
+    order by c.project_id, c.id`
+}
+
+/** Queues the rechecks of one push; returns the projects it queued one for now (none on a redelivery). Idempotent. */
+export async function linkRechecksForPush(o: LinkRecheckPushOptions, e: GitEvent): Promise<string[]> {
+  if (e.provider !== 'github' || e.event !== 'push' || !e.repositoryId) return []
+  // The payload is checked before the switch is read, so a tag is never logged as skipped
+  const ref = (e.payload as { ref?: unknown } | null)?.ref
+  if (typeof ref !== 'string' || !ref.startsWith('refs/heads/')) return []
+  if (!o.enabled(e.orgId)) {
+    o.logger.info('A push did not re-check code links: specs.repo_sync is off', { event: 'specs.links.recheck_skipped', org_id: e.orgId, repository_id: e.repositoryId, reason: 'disabled' })
+    return []
+  }
+  const queue = o.queue ?? createJobQueue(o.db)
+  const gitRepositoryId = e.repositoryId
+  return o.db.withOrg(
+    e.orgId,
+    async (tx) => {
+      const repo = await repositoryOf(tx, gitRepositoryId)
+      // GitHub's payload names the default branch as it was at the push; the synced column is the fallback
+      const commit = repo ? pushedDefaultCommit(e.payload, payloadDefaultBranch(e.payload) ?? repo.defaultBranch) : null
+      if (!commit) return []
+      const out: string[] = []
+      for (const c of await connectionsOf(tx, gitRepositoryId)) {
+        const dedupeKey = recheckDedupeKey(c.projectId, c.repositoryId, commit)
+        // A redelivery, or another delivery of the commit: the recheck was queued then (and is not logged again)
+        const known = await tx.named('specs.links.recheck_known')`select 1 from jobs where dedupe_key = ${dedupeKey}`
+        if (known.length > 0) continue
+        await queue.enqueue(
+          { kind: LINK_RECHECK_JOB, orgId: e.orgId, payload: { projectId: c.projectId, repositoryId: c.repositoryId, commit }, dedupeKey, maxAttempts: LINK_RECHECK_MAX_ATTEMPTS },
+          tx,
+        )
+        out.push(c.projectId)
+        o.logger.info('A push to the default branch re-checks the code links of a project', {
+          event: 'specs.links.recheck_requested',
+          org_id: e.orgId,
+          project_id: c.projectId,
+          repository_id: c.repositoryId,
+          commit: commit.slice(0, 12),
+          delivery_id: e.deliveryId,
+        })
+      }
+      return out
+    },
+    { name: 'specs.links.pushes' },
+  )
+}
+
+/**
+ * The live documents of the project with a code link that are checked against `repositoryId`: a system design
+ * document's own repository, else the project's first connected one (`documentRepositoryOf`).
+ */
+export async function documentsLinkingInto(tx: OrgTx, projectId: string, repositoryId: string): Promise<string[]> {
+  const rows = await tx.named('specs.links.recheck_documents')<{ id: string }>`
+    select d.id
+    from spec_documents d
+    left join specs s on s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      and exists (select 1 from spec_document_links l where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null)
+      and coalesce(case when d.kind = 'system_design' then d.repository_id end,
+                   (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1)) = ${repositoryId}
+    order by d.id`
+  return rows.map((r) => r.id)
+}
+
+/** Runs one recheck: queues a check of each document (see the file comment); returns how many it queued. */
+export async function runLinkRecheck(db: Db, orgId: string, p: RecheckPayload, now: Date, logger: Pick<Logger, 'info'>): Promise<number> {
+  const queue = createJobQueue(db)
+  const documents = await db.withOrg(
+    orgId,
+    async (tx) => {
+      const ids = await documentsLinkingInto(tx, p.projectId, p.repositoryId)
+      for (const documentId of ids) {
+        await queue.enqueue({ kind: LINK_CHECK_JOB, payload: { documentId }, dedupeKey: pushCheckDedupeKey(documentId, p.commit), runAt: now, maxAttempts: LINK_CHECK_MAX_ATTEMPTS }, tx)
+      }
+      return ids.length
+    },
+    { name: 'specs.links.recheck' },
+  )
+  logger.info('A push queued checks of the code links of a project', {
+    event: 'specs.links.recheck_queued',
+    org_id: orgId,
+    project_id: p.projectId,
+    repository_id: p.repositoryId,
+    commit: p.commit.slice(0, 12),
+    documents: documents,
+  })
+  return documents
+}
+
+export interface LinkRecheckJobDeps {
+  /** The `specs.repo_sync` kill switch for an organisation. */
+  enabled: (orgId: string) => boolean
+}
+
+export function registerLinkRecheckJobs(registry: JobRegistry, deps: LinkRecheckJobDeps): void {
+  if (registry.has(LINK_RECHECK_JOB)) return
+  registry.register(LINK_RECHECK_JOB, {
+    samplePayload: { projectId: '00000000-0000-4000-8000-000000000001', repositoryId: '00000000-0000-4000-8000-000000000002', commit: 'a'.repeat(40) },
+    maxAttempts: LINK_RECHECK_MAX_ATTEMPTS,
+    async handler(payload, ctx) {
+      const orgId = ctx.orgId
+      const p = recheckPayloadOf(payload)
+      if (!orgId || !p || !deps.enabled(orgId)) return
+      await runLinkRecheck(ctx.db, orgId, p, ctx.now(), ctx.log)
+    },
+  })
+}
+
+const registered = new WeakMap<GitEventBus, () => void>()
+
+/**
+ * Subscribes the rechecks to the bus (worker role). Registering again on the same bus replaces the earlier
+ * subscription (a test that starts platform-api twice in one process). Returns the function that removes it.
+ */
+export function registerLinkRecheckPushes(o: LinkRecheckPushOptions): () => void {
+  registered.get(o.bus)?.()
+  const off = o.bus.subscribe(LINK_PUSH_SUBSCRIBER, { provider: 'github', events: ['push'] }, async (e) => {
+    await linkRechecksForPush(o, e)
+  })
+  let removed = false
+  const remove = () => {
+    if (removed) return
+    removed = true
+    off()
+    if (registered.get(o.bus) === remove) registered.delete(o.bus)
+  }
+  registered.set(o.bus, remove)
+  return remove
+}

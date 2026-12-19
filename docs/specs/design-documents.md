@@ -97,7 +97,10 @@ repository, else the project's first connected one. The service reads the branch
 A line anchor reads the file once to count its lines; the file's text is never stored, logged or returned.
 
 **When.** A change to a document whose links changed and hold a code link queues a check for the end of that minute,
-so a document is checked at most once a minute. **Check again** (`POST …/documents/:documentId/links/check`, anyone who
+so a document is checked at most once a minute. A push to the default branch of a connected repository checks again,
+right away, every document of each project connected to it whose code links point into that repository, so a file
+added, moved or deleted on the branch shows in the statuses without an edit; a push to another branch, a tag or a
+deleted branch changes nothing, and the same push delivered twice is checked once. **Check again** (`POST …/documents/:documentId/links/check`, anyone who
 can read the document, Viewers included) queues one now and answers 202 with the last check; asking again within the
 minute queues nothing more. The links route gives each link's commit and time, and the document's last check: its
 commit, when it ran, an error when the last try failed, and when the next queued check runs (`nextCheckAt`), so an
@@ -110,7 +113,7 @@ GitHub), `repository_removed` (the repository or its default branch is gone), or
 connected). The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.md).
 
 **Turned off.** While the `specs.repo_sync` kill switch is off for the organisation, Check again and the path search
-answer 403 `feature_disabled`, a queued check does nothing, the links keep their last status, and the links route says
+answer 403 `feature_disabled`, a push queues no checks, a queued check does nothing, the links keep their last status, and the links route says
 `paused`.
 
 ## Finding a path
