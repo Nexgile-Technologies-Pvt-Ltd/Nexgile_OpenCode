@@ -164,6 +164,13 @@ become document links, or code links again.
 **Backlinks.** A document's backlinks are the documents of the project whose links point at it, by its id or by its
 file's path, with each link as written.
 
+**Dependants** (SYNC-3). The agent's `list_backlinks` ([mcp.md](mcp.md#list_backlinks)) goes further: the documents
+that depend on a document are its backlinks, the documents that mention one of its components or models with `#`, and
+those whose own components' `depends_on` names one of them (names compared as the registry compares them), each with
+what ties it. With `get_document_changes` (what changed since a version, [versions.md](versions.md)) it is how the
+skill and automation **Check design references** find the passages a change affects
+([skills.md](skills.md#check-design-references)).
+
 ## Checking code links
 
 Code links are checked against the default branch of the repository they point into: a system design document's own

@@ -33,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start', 'greenfield-wireframes'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-marketplace', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start', 'greenfield-wireframes'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)

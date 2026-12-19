@@ -129,6 +129,8 @@ describe('create', () => {
     expect((await w.call(P.viewer, 'GET', docs(projectId))).body.items).toEqual([])
     expect((await w.call(P.viewer, 'GET', `${docs(projectId)}?kind=skill`)).body.items.map((d: { name: string }) => d.name)).toEqual([
       'agent-operating-guide',
+      // SYNC-3's design skill
+      'check-design-references',
       'decision-log',
       'design-writing-rules',
       'detect-code-drift',

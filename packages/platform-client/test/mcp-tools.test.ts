@@ -59,6 +59,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   get_code_index_status: { organisation: 'acme', project: 'NEX' },
   get_push_changes: { repository: 'acme/app', before: '6113728f27ae82c7b1a177c8d03f9e96e0adf246', after: '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c' },
   list_linked_documents: { project: 'NEX', repository: DOC, paths: ['src/api/limits.ts', 'README.md'] },
+  get_document_changes: { organisation: 'acme', document: DOC, sinceVersion: '01900000-0000-7000-8000-000000000002' },
+  list_backlinks: { organisation: 'acme', document: DOC },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
   propose_document: { type: 'system_design', title: 'Billing service', name: 'billing-service', scope: 'service', markdown: '## Overview\n\nCharges cards.', summary: 'A design document for billing' },
   propose_work_items: { spec: 'sign-in', items: [{ title: 'Lock after five tries', purpose: 'Stop guessing', type: 'feature' }], summary: 'Track the lockout' },
@@ -97,7 +99,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("fifty-five tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one and FB-3's five), snake_case, each read or write, with a title and a description", () => {
+  test("fifty-seven tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one and FB-3's five), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -127,6 +129,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_code_index_status',
       'get_push_changes',
       'list_linked_documents',
+      'get_document_changes',
+      'list_backlinks',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
@@ -155,7 +159,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(55)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(57)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -426,6 +430,37 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(output.safeParse({ ...image, contentType: 'text/markdown', width: null, height: null, text: 'x'.repeat(50_000), total: 60_000, next: '50000', shown: false }).success).toBe(true)
     expect(output.safeParse({ ...image, text: 'x'.repeat(50_001) }).success).toBe(false)
     expect(output.safeParse({ ...image, contentType: 'application/x-msdownload' }).success).toBe(false)
+  })
+
+  test('SYNC-3: get_document_changes takes a document and an optional version; list_backlinks a document; both read', () => {
+    const changes = SPECS_MCP_TOOLS.get_document_changes
+    const backlinks = SPECS_MCP_TOOLS.list_backlinks
+    expect([changes.access, backlinks.access]).toEqual(['read', 'read'])
+    expect(changes.input.safeParse({ document: DOC }).success).toBe(true)
+    expect(backlinks.input.safeParse({ document: DOC }).success).toBe(true)
+    for (const bad of ['NEX-1', 'design', '', 'x'.repeat(37)]) {
+      expect(changes.input.safeParse({ document: bad }).success).toBe(false)
+      expect(changes.input.safeParse({ document: DOC, sinceVersion: bad }).success).toBe(false)
+      expect(backlinks.input.safeParse({ document: bad }).success).toBe(false)
+    }
+    expect(changes.input.safeParse({}).success).toBe(false)
+    expect(backlinks.input.safeParse({ organisation: 'acme' }).success).toBe(false)
+    // a diff of the whole budget passes; a hunk with an empty side (text added at the end) starts on a line
+    const doc = { id: DOC, kind: 'system_design', title: 'Billing', spec: null, url: 'https://x.test/o/acme/specs/NEX', revision: 3 }
+    const out = {
+      document: doc,
+      from: { versionId: DOC, kind: 'auto', name: null, revision: 2, createdAt: '2026-12-19T10:00:00.000Z' },
+      hunks: [{ from: { startLine: 4, lineCount: 0 }, to: { startLine: 4, lineCount: 1 }, diff: '+'.repeat(SPECS_MCP_LIMITS.documentChangesBytes) }],
+      stats: { addedLines: 1, removedLines: 0, changedLines: 0, changedBlocks: 1 },
+      complete: true,
+    }
+    expect(changes.output.safeParse(out).success).toBe(true)
+    expect(changes.output.safeParse({ ...out, from: null, hunks: [] }).success).toBe(true)
+    expect(changes.output.safeParse({ ...out, hunks: [{ ...out.hunks[0], from: { startLine: 0, lineCount: 0 } }] }).success).toBe(false)
+    const { revision: _r, ...plain } = doc
+    const dependant = { ...plain, id: '01900000-0000-7000-8000-000000000003', links: [{ href: '../billing.md', lines: { from: 3, to: null } }], mentions: ['BillingService'], dependsOn: [{ component: 'Checkout', on: 'BillingService' }] }
+    expect(backlinks.output.safeParse({ document: plain, components: [{ name: 'BillingService', kind: 'component' }], documents: [dependant], truncated: false }).success).toBe(true)
+    expect(backlinks.output.safeParse({ document: plain, components: [{ name: 'Billing', kind: 'service' }], documents: [], truncated: false }).success).toBe(false)
   })
 
   test('SYNC-1.1: get_push_changes takes a repository and two commits; list_linked_documents a project and 1 to 500 paths', () => {

@@ -2999,6 +2999,18 @@ and `suggest_spec_change` and `add_comment` Deny, the default restrictions, no f
 passage already raises (`sameFinding` of `@nexgile/spec-model/skills/review`: a body starting `Contradicts`,
 `Not designed` or `Goes beyond` with the same requirement or criterion number), as it does a review finding.
 
+**Check design references** (SYNC-3: `recommended/check-design-references.ts`, skill `check-design-references`):
+`document_edited` on `design` and `system_design` with 10 quiet minutes, version 1, `comment_on_document` Allow and
+`suggest_spec_change` and `add_comment` Deny, the default restrictions, no first run, and the flag
+`specs.design_references`. Its instructions read the edits with `get_document_changes` (`specs/versions/changes.ts`:
+the text now against the newest version whose text differs, by revision then time, compared by SPC-06's
+`compareMarkdown`; at most 200 hunks and 200 KB of diff) and the dependants with `list_backlinks`
+(`specs/design-docs/dependants.ts`: `backlinksOf`, `#` mentions of the document's registry names in
+`spec_document_mentions`, and other components' `depends_on` in `spec_design_components`, in the project, at most 200
+documents and 20 ties each, each listed only when the caller may read it). Both need `specs:read` and
+`specs.document.read` on the document, as `read_spec_document`. Tests: `recommended.test.ts` (SYNC-3),
+`test/mcp-design-references.integration.ts`, `specs/versions/__tests__/changes.test.ts` and the skill harness.
+
 **Weekly decision log** and **Release notes each Friday** (KB-5: `recommended/weekly-decision-log.ts` and
 `recommended/release-notes-each-friday.ts`, skills `decision-log` and `release-notes` of KB-4): schedules, Fridays at
 15:00 and 16:00 UTC, each version 1, `suggest_spec_change` Allow and `comment_on_document` and `add_comment` Deny, at

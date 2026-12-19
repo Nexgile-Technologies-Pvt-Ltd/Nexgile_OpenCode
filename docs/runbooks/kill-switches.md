@@ -518,6 +518,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.design_in_step --enabled true`; the next edit runs again. Docs:
   [checks.md](../specs/checks.md#design-against-requirements).
 
+### specs.design_references
+
+- **When**: the **Check design references** automations (SYNC-3) misbehave: they comment wrongly or too much on the
+  documents that depend on an edited design, or their runs cost too much.
+- **What people see**: the Recommended automation **Check design references** is not listed on the Automations page
+  (Add and its update answer 404 or `not_offered`), and every run of an automation added from it is skipped
+  `feature_disabled` (the run's page says the feature is turned off). **Keeps working**: the automations themselves
+  (people can still edit, turn off or delete them), comments already made, other automations, the skill in a chat
+  (`specs.agent_chat_skills` turns that off) and the agent's read tools `get_document_changes` and `list_backlinks`.
+- **Command and back on**: `kill specs.design_references` (or `set specs.design_references --deny-org <slug>` for one
+  organisation), then `set specs.design_references --enabled true`; the next edit runs again. Docs:
+  [automations.md](../specs/automations.md#check-design-references-sync-3).
+
 ### specs.knowledge_automations
 
 - **When**: the knowledge automations (KB-5) misbehave: **Weekly decision log** or **Release notes each Friday**

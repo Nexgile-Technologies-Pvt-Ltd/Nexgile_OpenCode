@@ -345,6 +345,8 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'get_code_index_status',
   'get_push_changes',
   'list_linked_documents',
+  'get_document_changes',
+  'list_backlinks',
 ] as const
 export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 

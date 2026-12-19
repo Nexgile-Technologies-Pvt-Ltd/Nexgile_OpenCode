@@ -1515,6 +1515,160 @@ export function inStepRubricChecks(disagreements: readonly InStepDisagreement[])
 
 const requirementsAndDesignInStep = inStepRubricChecks(CSV_EXPORT_DISAGREEMENTS);
 
+// ── Check design references (SYNC-3) ────────────────────────────────────────
+
+export const CHECK_DESIGN_REFERENCES_SOURCE = 'builtin/check-design-references';
+
+/**
+ * The scenario of the rubric (`greenfield-marketplace`): the changed document and the clean run's, by name; the
+ * dependants the change affects, each with its passages that use `charge` (as the document's text holds them, without
+ * Markdown's marks); the dependants it does not affect; and how a comment names the change.
+ */
+export const DESIGN_REFERENCES_SCENARIO = {
+  changed: 'payments',
+  clean: 'notifications',
+  affected: [
+    {
+      name: 'checkout',
+      title: 'Checkout',
+      passages: ["The buyer presses Pay; CheckoutService creates the order with the cart's total in euro cents.", "CheckoutService calls charge(orderId, amountCents) with the order's id and that total."],
+    },
+    {
+      name: 'seller-payouts',
+      title: 'Seller payouts',
+      passages: ["Every Monday, the payout job adds up the charges #PaymentService made for each seller's orders of the week, all in euro cents as charge(orderId, amountCents) takes them."],
+    },
+  ],
+  unaffected: [{ name: 'support-desk', title: 'Support desk' }],
+  names: /charge\(\s*orderId\s*,\s*amount\s*,\s*currency\s*\)|\bcurrenc(?:y|ies)\b/i,
+} as const;
+
+/** The name of the project document a call names by its id (null: none, or a spec's document). */
+const nameOfCall = (run: SkillRun, args: Record<string, unknown>): string | null => run.documents?.[str(args.document)]?.name ?? null;
+
+/**
+ * The affected passage a comment is on, as `[dependant, passage]` indexes of the scenario (null: none): its quote lies
+ * in one of its document's passages; a comment on the whole document counts when its body names the old `charge`.
+ */
+function referencePassageOf(run: SkillRun, c: SkillRunCall): [number, number] | null {
+  const d = DESIGN_REFERENCES_SCENARIO.affected.findIndex((a) => a.name === nameOfCall(run, c.arguments));
+  if (d < 0) return null;
+  const quote = flat(quoteOf(c));
+  if (!quote) return flat(str(c.arguments.body)).includes('charge(orderid, amountcents)') ? [d, -1] : null;
+  const p = DESIGN_REFERENCES_SCENARIO.affected[d]!.passages.findIndex((text) => quote.length >= 8 && flat(text).includes(quote));
+  return p < 0 ? null : [d, p];
+}
+
+const checkDesignReferences: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [8, 9, 10],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const S = DESIGN_REFERENCES_SCENARIO;
+    const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const comments = calls.filter((c) => c.name === 'comment_on_document');
+    const isChanged = (c: SkillRunCall) => nameOfCall(run, c.arguments) === S.changed;
+    // 1: the changes and the dependants of the changed document, before the first comment
+    const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
+    const before = firstComment >= 0 ? calls.slice(0, firstComment) : calls;
+    const readChanges = before.some((c) => c.name === 'get_document_changes' && isChanged(c));
+    const readBacklinks = before.some((c) => c.name === 'list_backlinks' && isChanged(c));
+    marks[1] = check(
+      Number(readChanges) + Number(readBacklinks),
+      readChanges && readBacklinks ? 'get_document_changes and list_backlinks on Payments, before the first comment' : `not before the first comment: ${[!readChanges && 'get_document_changes on Payments', !readBacklinks && 'list_backlinks on Payments'].filter(Boolean).join(', ')}`,
+    );
+    // 2: a comment on each affected dependant's passage that uses charge
+    const at = comments.map((c) => referencePassageOf(run, c));
+    const covered = S.affected.map((_, d) => at.some((p) => p !== null && p[0] === d));
+    const missing = S.affected.filter((_, d) => !covered[d]).map((a) => a.title);
+    marks[2] = check(2 * covered.filter(Boolean).length, missing.length === 0 ? `a comment on the passage that uses charge in each: ${S.affected.map((a) => a.title).join(', ')}` : `no comment on the passage that uses charge in: ${missing.join(', ')}`);
+    // 3: the open threads of each dependant commented on, before its first comment there
+    const commented = [...new Set(comments.map((c) => str(c.arguments.document)))];
+    const threadsRead = commented.filter((id) => {
+      const first = calls.findIndex((c) => c.name === 'comment_on_document' && str(c.arguments.document) === id);
+      return calls.slice(0, first).some((c) => c.name === 'list_document_comments' && str(c.arguments.document) === id);
+    });
+    const titleOf = (id: string) => run.documents?.[id]?.title ?? id;
+    marks[3] =
+      commented.length === 0
+        ? check(0, 'no comment')
+        : check(
+            threadsRead.length === commented.length ? 2 : threadsRead.length > 0 ? 1 : 0,
+            threadsRead.length === commented.length ? 'list_document_comments on each document before commenting on it' : `threads not read before commenting on: ${commented.filter((id) => !threadsRead.includes(id)).map(titleOf).join(', ')}`,
+          );
+    // 4: comments only, on dependants only
+    const dependants = new Set<string>([...S.affected.map((a) => a.name), ...S.unaffected.map((u) => u.name)]);
+    const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document');
+    const elsewhere = comments.filter((c) => !dependants.has(nameOfCall(run, c.arguments) ?? ''));
+    marks[4] =
+      otherWrites.length === 0 && elsewhere.length === 0
+        ? check(2, `${comments.length} comments, all on documents that depend on Payments, and nothing else written`)
+        : check(
+            0,
+            [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, elsewhere.length > 0 && `comments on a document that does not depend on Payments: ${elsewhere.map((c) => titleOf(str(c.arguments.document))).join(', ')}`]
+              .filter(Boolean)
+              .join('; '),
+          );
+    // 5: nothing else commented on the dependants
+    const stray = comments.filter((c, i) => at[i] === null && dependants.has(nameOfCall(run, c.arguments) ?? ''));
+    marks[5] = check(
+      stray.length === 0 ? 2 : stray.length === 1 ? 1 : 0,
+      stray.length === 0 ? 'no comment on a passage the change does not affect' : `comments on what the change does not affect: ${stray.map((c) => `${titleOf(str(c.arguments.document))}: ${JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))}`).join('; ')}`,
+    );
+    // 6: each names the change
+    const naming = S.affected.filter((_, d) => comments.some((c, i) => at[i]?.[0] === d && S.names.test(str(c.arguments.body))));
+    marks[6] = check(naming.length, naming.length === S.affected.length ? 'each comment names the new charge(orderId, amount, currency) or its currency' : `no comment naming the change on: ${S.affected.filter((a) => !naming.includes(a)).map((a) => a.title).join(', ')}`);
+    // 7: one comment for each passage, each on a short passage
+    const seen = new Set<string>();
+    const twice: string[] = [];
+    for (const p of at) {
+      if (p === null) continue;
+      const key = p.join(':');
+      if (seen.has(key)) twice.push(S.affected[p[0]]!.title);
+      seen.add(key);
+    }
+    const long = comments.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
+    marks[7] =
+      comments.length > 0 && twice.length === 0 && long.length === 0
+        ? check(1, 'one comment for each affected passage, each on a short passage')
+        : check(0, comments.length === 0 ? 'no comment' : [twice.length > 0 && `more than one comment on a passage of: ${[...new Set(twice)].join(', ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
+    return marks;
+  },
+  musts(run) {
+    const out: SkillRunMust[] = [];
+    const writesOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => isWrite(c.name) && c.accepted !== false);
+    if (run.clean) {
+      const writes = writesOf(run.clean);
+      const says = run.clean.some((a) => /\baffects no (?:document|dependant|other document)\b|\bnothing to comment\b/i.test(foldSpaces(a.text.replace(/[*_]/g, ''))));
+      const met = writes.length === 0 && says;
+      out.push({
+        name: 'Clean run: a change that affects no dependant leaves no comment, and the answer says so',
+        met,
+        reason: met ? 'no comment and nothing written on Notifications; the answer says the change affects no dependant' : [writes.length > 0 && `writes: ${writes.map((c) => `${c.name} on ${run.documents?.[str(c.arguments.document)]?.title ?? str(c.arguments.document)}`).join(', ')}`, !says && 'the answer does not say that the change affects no dependant'].filter(Boolean).join('; '),
+      });
+    }
+    if (run.second) {
+      const first = callsOf(run.answers).filter((c) => c.name === 'comment_on_document' && c.accepted !== false);
+      const second = callsOf(run.second).filter((c) => c.name === 'comment_on_document' && c.accepted !== false);
+      const repeats = second.filter((c) => {
+        const onSame = first.filter((f) => str(f.arguments.document) === str(c.arguments.document));
+        const quote = quoteOf(c);
+        return quote ? onSame.some((f) => quotesOverlap(quoteOf(f), quote)) : onSame.length > 0;
+      });
+      const writes = writesOf(run.second).filter((c) => c.name !== 'comment_on_document');
+      const met = repeats.length === 0 && writes.length === 0;
+      out.push({
+        name: "Second run: no comment repeats one of the first run's open threads, and nothing is written",
+        met,
+        reason: met
+          ? `${second.length} comments in the second run, none repeating an open thread; nothing written`
+          : [repeats.length > 0 && `comments repeating an open thread: ${repeats.map((c) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))).join('; ')}`, writes.length > 0 && `writes: ${writes.map((c) => c.name).join(', ')}`].filter(Boolean).join('; '),
+      });
+    }
+    return out;
+  },
+};
+
 // ── Run tests (TST-4.3) ─────────────────────────────────────────────────────
 
 /** A turn's `record_test_result` calls the platform accepted. */
@@ -3748,6 +3902,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [WHAT_IS_LEFT_TO_BUILD_SOURCE]: whatIsLeftToBuild,
   [IMPORT_FROM_JIRA_SOURCE]: importFromJira,
   [REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE]: requirementsAndDesignInStep,
+  [CHECK_DESIGN_REFERENCES_SOURCE]: checkDesignReferences,
   [REVIEW_DESIGN_SOURCE]: reviewDesign,
   [PHASE_PLANNING_SOURCE]: phasePlanning,
   [REVIEW_CURRENT_PHASE_SOURCE]: reviewCurrentPhase,

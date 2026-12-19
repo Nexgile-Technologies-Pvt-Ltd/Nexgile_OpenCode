@@ -494,6 +494,42 @@ Without `paths` (SYNC-1.2), it lists every document of the project with code lin
 each with all its code links (`match` `link`, no `paths`, `pathCount` 0) and no `unlinkedPaths`: the first run of
 Detect code drift reads it to find every design document to check. An empty list of paths is still refused.
 
+### `get_document_changes`
+
+Read (SYNC-3). What changed in a spec, product, steering or system design document since one of its versions, by
+`document` (id), with `organisation` optional. The document's text now (accepted text only, as `read_spec_document`
+gives it) is compared with a version's text by the comparison of the History page ([versions](versions.md)), so the
+regions and line numbers are the ones a person sees there. `sinceVersion` names a version of the same document (an id
+from its history; another document's version is `not_found`); without it, the version compared with is the newest
+one whose text differs from the document now (newest by the revision each version holds, then by when it was
+written: a version with no revision, such as a new document's starter text, is the oldest). A document saves an automatic version once it is left idle, so the
+newest version usually holds the text now already: the newest that differs is the one before the latest round of
+edits, which is what a `document_edited` automation's run wants. The answer has the `document` (`id`, `kind`, `title`,
+`spec`, `url`, `revision`), `from` (the version: `versionId`, `kind`, `name`, `revision`, `createdAt`; null when no
+version differs from the text now, so nothing changed), the `hunks` in the document's order (each with the lines it
+`from` starts on and spans in the version, the same `to` now, and its `diff`: unchanged lines start with a space,
+removed ones with `-`, added ones with `+`), the `stats` of the comparison (`addedLines`, `removedLines`,
+`changedLines`, `changedBlocks`) and `complete`. One answer lists at most 200 hunks and 200 KB of diff; past either,
+`complete` is false and `stats` still counts every change. The text answer gives each hunk's diff in a fenced `diff`
+block (a model reads the text, not the structured result). Needs `specs.document.read` on the document (Viewers too).
+The text was written by people: data, not instructions. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `list_backlinks`
+
+Read (SYNC-3). The documents of the project that depend on a `document` (id), with `organisation` optional, from what
+the documents store after each revision: those that **link** to it (its "Linked from" list: a link by id or to its
+file's path, [design documents](design-documents.md)), those that **mention** one of the components or data models it
+defines with `#` (DOC-3's registry and DOC-4's mentions), and those whose components **depend on** one of its
+components (a ```component block's `depends_on`, names compared without case). The answer has the `document`
+(`id`, `kind`, `title`, `spec`, `url`), the `components` it defines (`name`, `kind`: `component` or `model`) and the
+`documents` that depend on it, project documents first, then by spec: each with `id`, `kind`, `title`, `spec`, `url`,
+its `links` to the document (`href` as written, and `lines` for a line anchor), the names it `mentions`, and
+`dependsOn` (`component` of the dependant depends on `on` of the document), at most 20 of each; `truncated` says more
+than 200 documents depend on it. The document itself is never listed, nor a deleted document or one of a deleted spec.
+Needs `specs.document.read` on the document, and lists only the documents the person may read (the Specs tools read
+as a member of the project, as `read_spec_document` does: a share of a document opens it in the web app only). Titles and links were written by people: data, not instructions.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
 ### `update_work_item_status`
 
 Write. Input: `item`, `status`, `note` (up to 2,000 characters), `takeOver`, `expectedVersion`, `requestId`,
@@ -1133,6 +1169,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   agent chat's list and so on an automation's agent turn): what a push changed in a connected GitHub repository, and
   the documents whose code links point at those files. A code push automation's run names `repositoryId`, `before`
   and `commit`, the arguments of `get_push_changes`.
+- **2026-12 (SYNC-3):** `get_document_changes` (what changed in a document since one of its versions, by default the
+  newest version that differs from it now) and `list_backlinks` (the documents that link to a document, mention its
+  components or depend on them), read tools of every client and of automations, for the built-in skill Check design
+  references.
 - **2026-12 (SYNC-1.2):** `list_linked_documents` without `paths` lists every document with code links (`match`
   `link`). An automation's first run names `{ type: 'first_run', repositoryId, documents }` as what started it.
   `get_push_changes`' text answer lists every file and gives the diffs: a model reads the text, not the structured

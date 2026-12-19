@@ -1,0 +1,6 @@
+{
+  "name": "Craft market",
+  "key": "MKT",
+  "description": "A market where makers sell handmade goods: five system design documents, two of which depend on the payment service whose interface just changed.",
+  "kind": "greenfield"
+}

@@ -55,6 +55,9 @@
  * reorganisation with `propose_move`.
  * KB-4 adds `list_done_work_items` (the items done in a range of dates, with their pull requests), which the built-in
  * skill Release notes reads.
+ * SYNC-3 adds `get_document_changes` and `list_backlinks` (what changed in a document since a version, and the
+ * documents that link to it, mention its components or depend on them), which the built-in skill Check design references
+ * reads.
  * WI-2 adds `propose_work_item_changes` (a phase or a cancel for several work items, which the person applies with
  * Apply changes), chat-only like the other proposal tools, for the planning skills.
  * UX-1 adds `propose_wireframe` (a clickable wireframe of a requirement, stored with the document and suggested as an
@@ -66,7 +69,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -96,6 +99,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'get_code_index_status',
   'get_push_changes',
   'list_linked_documents',
+  'get_document_changes',
+  'list_backlinks',
   'ask_questions',
   'get_workflow_state',
 ] as const)

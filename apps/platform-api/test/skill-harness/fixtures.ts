@@ -185,6 +185,20 @@ export interface FixturePush {
   files: FixturePushFile[]
 }
 
+/**
+ * SYNC-3: a version of a system design document in its history, as `get_document_changes` compares with it: the text
+ * before its latest edits (`versions/<name>.md`, revision 1), and the text now (the document's own, revision 2).
+ */
+export interface FixtureVersion {
+  id: string
+  documentId: string
+  kind: 'auto'
+  name: null
+  revision: number
+  createdAt: string
+  markdown: string
+}
+
 /** FB-3: a feedback theme of the project (`feedback/feedback.json`), with SAG-05's and FB-2's fields. */
 export interface FixtureTheme {
   id: string
@@ -254,6 +268,8 @@ export interface SkillFixture {
   phases: FixturePhase[]
   /** SYNC-1.2: pushes to the repository (`pushes.json`). */
   pushes: FixturePush[]
+  /** SYNC-3: the versions of the system design documents that have an earlier text (`versions/`), oldest first. */
+  versions: FixtureVersion[]
   /** SYNC-1.2: files the repository holds for the project beyond the fake GitHub's copy (`repository/`), by path. */
   repositoryOverlay: Record<string, string>
   /** FB-3: the feedback themes and items (`feedback/feedback.json`). */
@@ -287,6 +303,8 @@ const read = (path: string) => readFileSync(path, 'utf8').replace(/\r\n?/g, '\n'
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/
 const isIso = (v: unknown): v is string => typeof v === 'string' && ISO.test(v)
 const COMMENT_STAMP = '2026-12-01T00:00:00.000Z'
+/** SYNC-3: when a document's earlier version (`versions/`) and the version of its text now were written. */
+export const FIXTURE_VERSION_STAMPS = { before: '2026-12-18T09:00:00.000Z', now: '2026-12-19T11:50:00.000Z' } as const
 
 const SPEC_DOCUMENTS: readonly ('requirements' | 'bugfix' | 'design' | 'tasks')[] = ['requirements', 'bugfix', 'design', 'tasks']
 
@@ -366,6 +384,21 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     const markdown = read(join(root, 'system-design', file))
     const docName = file.replace(/\.md$/, '')
     documents.push({ id: fixtureId(folder, 'system_design', docName), kind: 'system_design', title: titleOf(markdown, docName), name: docName, spec: null, markdown, revision: 1, skillSource: null })
+  }
+  // SYNC-3: a system design document's text before its latest edits (`versions/<name>.md`): its history holds that
+  // version (revision 1) and one of its text now (revision 2, the document's revision)
+  const versions: FixtureVersion[] = []
+  for (const file of markdownFiles(join(root, 'versions'))) {
+    const docName = file.replace(/\.md$/, '')
+    const doc = documents.find((d) => d.kind === 'system_design' && d.name === docName)
+    if (!doc) throw new Error(`${folder}/versions/${file}: names no system design document of system-design/`)
+    const markdown = read(join(root, 'versions', file))
+    if (markdown === doc.markdown) throw new Error(`${folder}/versions/${file}: the same text as system-design/${file}`)
+    doc.revision = 2
+    versions.push(
+      { id: fixtureId(folder, 'version', docName, '1'), documentId: doc.id, kind: 'auto', name: null, revision: 1, createdAt: FIXTURE_VERSION_STAMPS.before, markdown },
+      { id: fixtureId(folder, 'version', docName, '2'), documentId: doc.id, kind: 'auto', name: null, revision: 2, createdAt: FIXTURE_VERSION_STAMPS.now, markdown: doc.markdown },
+    )
   }
   const specsDir = join(root, 'specs')
   for (const slug of existsSync(specsDir) ? readdirSync(specsDir).filter((s) => statSync(join(specsDir, s)).isDirectory()).sort() : []) {
@@ -566,6 +599,7 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     workItems,
     phases,
     pushes,
+    versions,
     repositoryFiles,
     repositoryOverlay,
     themes,

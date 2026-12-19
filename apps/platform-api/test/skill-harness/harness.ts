@@ -99,6 +99,13 @@ import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/propo
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
+import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
+import { itemMentionsOfLinks } from '../../src/specs/design-docs/mentions.ts'
+import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.ts'
+import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '../../src/specs/store.ts'
+import { changesHunks } from '../../src/specs/versions/changes.ts'
+import { compareMarkdown } from '../../src/specs/versions/compare.ts'
+import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
 import { coverageOf } from '../../src/specs/design-docs/coverage.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
@@ -763,6 +770,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return d
   }
 
+  /** SYNC-3: a document as `get_document_changes` and `list_backlinks` answer it. */
+  function documentOut(d: FixtureDocument) {
+    return { id: d.id, kind: d.kind, title: d.title, spec: d.spec ? { slug: d.spec.slug, title: d.spec.title } : null, url: `https://app.test/documents/${d.id}` }
+  }
+
   /** KB-3: the notes' documents, which `read_spec_document` reads and `suggest_spec_change` suggests on. */
   function noteDocuments(): FixtureDocument[] {
     if (!switches.knowledge) return []
@@ -1111,6 +1123,49 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           unlinkedPaths: grouped.unlinkedPaths,
           truncated: grouped.truncated,
         }
+      }
+      case 'get_document_changes': {
+        // SYNC-3: the document now against a version of its history (the fixture's `versions/`), as changes.ts compares
+        const doc = documentOf(str('document')!)
+        const history = fixture.versions.filter((v) => v.documentId === doc.id)
+        const since = str('sinceVersion')
+        const from = since !== undefined ? history.find((v) => v.id === since) : history.filter((v) => v.markdown !== doc.markdown).at(-1)
+        if (since !== undefined && !from) throw new Refusal('not_found', `The version ${since} is not a version of this document.`)
+        const compared = from ? compareMarkdown(from.markdown, doc.markdown, doc.kind) : null
+        const cut = compared ? changesHunks(compared) : { hunks: [], complete: true }
+        return {
+          document: { ...documentOut(doc), revision: doc.revision },
+          from: from ? { versionId: from.id, kind: from.kind, name: from.name, revision: from.revision, createdAt: from.createdAt } : null,
+          hunks: cut.hunks,
+          stats: compared?.stats ?? { addedLines: 0, removedLines: 0, changedLines: 0, changedBlocks: 0 },
+          complete: cut.complete,
+        }
+      }
+      case 'list_backlinks': {
+        // SYNC-3: the documents that link to it, mention its components or depend on them (dependants.ts), from the
+        // fixture's text as SPC-09 and DOC-3 store it after each revision
+        const doc = documentOf(str('document')!)
+        const defined = registryBlocksOfMarkdown(doc.markdown)
+        const nameOf = new Map(defined.map((b) => [b.nameKey, b.name]))
+        const pathOf = (d: FixtureDocument) => documentFilePath({ specsRoot: DEFAULT_SPECS_ROOT, steeringRoot: DEFAULT_STEERING_ROOT }, { kind: d.kind, name: d.name, specSlug: d.spec?.slug ?? null, exportPath: null })
+        const project = docs().filter((d) => d.kind !== 'skill')
+        const files = new Map(project.flatMap((d) => (pathOf(d) ? [[pathOf(d)!, d.id] as const] : [])))
+        const dependants = project
+          .map((d, i) => ({ d, i }))
+          .filter(({ d }) => d.id !== doc.id)
+          .sort((a, b) => Number(a.d.spec !== null) - Number(b.d.spec !== null) || (a.d.spec?.slug ?? '').localeCompare(b.d.spec?.slug ?? '') || a.d.kind.localeCompare(b.d.kind) || (a.d.name ?? '').localeCompare(b.d.name ?? '') || a.i - b.i)
+          .flatMap(({ d }) => {
+            const found = linksOfMarkdown(d.markdown, d.kind)
+            const path = pathOf(d)
+            const links = path ? found.map((l) => resolveLink(l, path, files)).filter((r) => r !== null && r.targetDocumentId === doc.id) : []
+            const mentions = [...new Set(itemMentionsOfLinks(found, new Set([fixture.org.slug]), fixture.key).filter((m) => m.kind === 'component' && nameOf.has(m.ref)).map((m) => nameOf.get(m.ref)!))]
+            const dependsOn = registryBlocksOfMarkdown(d.markdown).flatMap((b) =>
+              b.details.kind === 'component' ? b.details.dependsOn.filter((on) => nameOf.has(designBlockNameKey(on.trim()))).map((on) => ({ component: b.name, on: nameOf.get(designBlockNameKey(on.trim()))! })) : [],
+            )
+            if (links.length === 0 && mentions.length === 0 && dependsOn.length === 0) return []
+            return [{ ...documentOut(d), links: links.map((l) => ({ href: l!.href, lines: l!.lineFrom === null ? null : { from: l!.lineFrom, to: l!.lineTo } })), mentions, dependsOn }]
+          })
+        return { document: documentOut(doc), components: defined.map((b) => ({ name: b.name, kind: b.kind })), documents: dependants, truncated: false }
       }
       case 'list_work_items': {
         // WI-1: the project's items (the fixture's and the chat's), as list-work-items.ts filters them; nobody is assigned

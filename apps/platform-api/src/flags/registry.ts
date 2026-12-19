@@ -554,6 +554,16 @@ export const FLAGS = [
     enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)',
   },
   {
+    key: 'specs.design_references',
+    description:
+      'The Recommended automation Check design references (SYNC-3): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. The skill in a chat and the read tools get_document_changes and list_backlinks are not affected (specs.agent_chat_skills turns the skill off).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)',
+  },
+  {
     key: 'specs.knowledge_automations',
     description:
       'The Recommended automations Weekly decision log and Release notes each Friday (KB-5): while off, neither is listed, added (404) or updated, and the runs of automations added from them are skipped feature_disabled. The knowledge skills in a chat (KB-4), the notes and the suggestions already made are not affected.',

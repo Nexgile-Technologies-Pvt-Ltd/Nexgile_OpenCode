@@ -274,7 +274,7 @@ document it comments on the design wherever it and the requirements disagree (be
   gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
   no room for it, the automation is added all the same and its runs say the skill is missing.
 - **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, Requirements and design in step
-  `specs.design_in_step`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
+  `specs.design_in_step`, Check design references (SYNC-3) `specs.design_references`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
   answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
 
 ### Requirements and design in step (SYNC-2.2)
@@ -297,6 +297,28 @@ skill of the same name ([checks.md](checks.md#design-against-requirements)).
 - **The same check by hand**: **Check design against requirements** in a design's toolbar.
 - **Kill switch**: `specs.design_in_step` (the entry and the runs of automations added from it; the button and the
   skill in a chat stay).
+
+### Check design references (SYNC-3)
+
+**Check design references** keeps the documents that depend on a design true when it changes, with the built-in
+skill of the same name ([skills.md](skills.md#check-design-references)).
+
+- **When**: a spec's design or a system design document was edited and then left alone for 10 minutes (**A document
+  is edited**; at most once an hour for each document). Requirements are not its business (Requirements and design in
+  step checks those). The edit's document is what started the run.
+- **What it does**: reads the latest round of edits (the text now against its newest version that differs) and the
+  documents that depend on it (links to it, `#` mentions of its components, components whose `depends_on` names one
+  of them), then comments on each passage of those documents that the change affects, naming the change before and
+  after. A change that affects no dependant (wording, the owner, the document's own internal details) leaves no
+  comment, and a passage an open thread already raises is not commented again. Its comments are on other documents
+  and save no revision, so they start no run.
+- **Tools**: the reads (Allow), **Comment on a document** set to **Allow**, and **Suggest a change** and **Comment on
+  a work item** set to **Deny**: it never changes a document. A run-as person who may not comment (a project Viewer)
+  gets the comments as Deny, and the run's answer lists the affected passages instead.
+- **Restrictions**: the defaults. Change the kinds or the quiet minutes on the automation after you add it; an
+  **Update** of the entry keeps them.
+- **Kill switch**: `specs.design_references` (the entry and the runs of automations added from it; the skill in a
+  chat and the agent's read tools stay).
 
 ### Knowledge automations (KB-5)
 

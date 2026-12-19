@@ -19,6 +19,7 @@
  * Pure and browser-safe: platform-api checks each entry against `CreateAutomationBody` (its unit test) and adds from
  * it; the web app shows the catalogue the API lists.
  */
+import { CHECK_DESIGN_REFERENCES_ENTRY } from './recommended/check-design-references.ts';
 import { DETECT_CODE_DRIFT_ENTRY } from './recommended/detect-code-drift.ts';
 import { RELEASE_NOTES_EACH_FRIDAY } from './recommended/release-notes-each-friday.ts';
 import { REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY } from './recommended/requirements-and-design-in-step.ts';
@@ -77,6 +78,7 @@ export const RECOMMENDED_ENTRY_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [
   DETECT_CODE_DRIFT_ENTRY,
   REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY,
+  CHECK_DESIGN_REFERENCES_ENTRY,
   WEEKLY_DECISION_LOG,
   RELEASE_NOTES_EACH_FRIDAY,
   TRIAGE_FEEDBACK_ENTRY,

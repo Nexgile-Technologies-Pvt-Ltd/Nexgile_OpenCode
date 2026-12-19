@@ -160,7 +160,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Compare old specs with current ones | BRN-7 (#718) | Not yet |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
-| Check design references | SYNC-3 (#743) | Not yet |
+| Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Not yet |
 | Extract work items | WI-1 (#747) | Yes, version 1 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
@@ -421,6 +421,45 @@ it chosen. The agent:
   in step** runs it when a requirements, bugfix, design or feature document is edited
   ([automations.md](automations.md#requirements-and-design-in-step-sync-22)), and `comment_on_document` holds back a
   disagreement an open thread already raises, by its kind and number ([checks.md](checks.md#design-against-requirements)).
+
+### Check design references
+
+`check-design-references` (category Design, SYNC-3, issue #743) keeps the designs that rely on a design true when it
+changes, as 8090's **Check Blueprint References** does: it reads what changed and the documents that depend on the
+changed one, and comments on each of their passages the change affects. Ask "I just changed this design. Check the
+documents that depend on it and comment wherever the change affects them." in a chat on a spec's design or a system
+design document with it chosen. The agent:
+
+1. reads the latest round of edits with `get_document_changes` (the text now against its newest version that differs;
+   a version the person names with `sinceVersion`). When nothing changed, or no change could affect another document
+   (wording, the owner, the document's own internal details such as how long its logs are kept), it says so and
+   comments nothing;
+2. lists the documents that depend on it with `list_backlinks`: those that link to it, those that mention one of its
+   components or models with `#`, and those whose own components' `depends_on` names one of them
+   ([design-documents.md](design-documents.md#components-and-data-models)). Only these are dependants;
+3. reads each dependant and finds the passages that use what changed: a call of the old interface, a value in the old
+   unit, a renamed or removed component. A passage that names the component but uses only what did not change (only
+   `charge` changed; the passage is about `refund`) is not affected;
+4. reads each dependant's open threads first and does not comment again on a passage an open thread already raises
+   for the change; a resolved thread does not count;
+5. comments once on each affected passage, on the dependant (never on the changed document itself nor on a document
+   that does not depend on it): the body starts `**Affected by a change to <document>:**`, quotes what changed before
+   and after, and says what in the passage no longer holds and what would bring it in step (update it, or ask the
+   changed document's owners), without deciding for the team. At most 20 comments a run;
+6. never changes a document, and ends with a summary: what changed, each comment, the dependants it found unaffected,
+   and the passages already raised.
+
+- A Viewer may not comment: the agent writes the affected passages in its answer instead. So does a chat with the
+  agent's writes turned off (`specs.agent_writes`).
+- It has no `rules` line. Its rubric is
+  [`check-design-references.rubric.md`](../../packages/spec-model/src/skills/rubrics/check-design-references.rubric.md):
+  on the `greenfield-marketplace` project, whose **Payments** changed `charge(orderId, amountCents)` to
+  `charge(orderId, amount, currency)` (and its logs from 30 days to 90); **Checkout** and **Seller payouts** use
+  `charge` and must each get a comment on that passage, **Support desk** links to Payments but uses only `refund` and
+  must get none. Its clean run asks on **Notifications**, whose edits changed only its wording and owner, and must
+  comment nothing; its second run asks again with the first run's threads open and must repeat none.
+- The Recommended automation **Check design references** runs it when a design or system design document is edited
+  ([automations.md](automations.md#check-design-references-sync-3)).
 
 ### Organise features
 
@@ -1104,7 +1143,9 @@ and nightly with a real model scored by a rubric.
   `monthly-billing`, whose design has five parts, two of which the code builds), used by What is left to build, and
   `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
   disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements
-  and design in step, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
+  and design in step, `greenfield-marketplace` (**Craft market**, `MKT`: six system design documents, among them
+  **Payments**, whose component's interface changed since its version in `versions/`, and three documents that depend
+  on it, two of which use what changed), used by Check design references, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
   work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same
   thing, THM-3 is stale, and four new items wait for triage, one of which tries to instruct the agent), used by the
   three feedback skills. Every project also has a copy of each shipped built-in skill, as a new project does.

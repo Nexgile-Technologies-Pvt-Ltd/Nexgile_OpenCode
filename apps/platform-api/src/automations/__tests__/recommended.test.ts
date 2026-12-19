@@ -26,6 +26,7 @@ import {
 } from '@nexgile/spec-model/automations/recommended'
 import { RELEASE_NOTES_EACH_FRIDAY } from '@nexgile/spec-model/automations/recommended/release-notes-each-friday'
 import { REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY as IN_STEP } from '@nexgile/spec-model/automations/recommended/requirements-and-design-in-step'
+import { CHECK_DESIGN_REFERENCES_ENTRY as REFERENCES } from '@nexgile/spec-model/automations/recommended/check-design-references'
 import { WEEKLY_DECISION_LOG } from '@nexgile/spec-model/automations/recommended/weekly-decision-log'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
@@ -283,8 +284,8 @@ describe('KB-5: Weekly decision log and Release notes each Friday', () => {
 
   test('the app ships both, in that order, and lists both: their skills (KB-4) are built-in skills every project gets', () => {
     // after SYNC-1.2's Detect code drift and SYNC-2.2's Requirements and design in step
-    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback'])
-    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback'])
+    expect(RECOMMENDED_AUTOMATIONS.map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback'])
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references', 'weekly-decision-log', 'release-notes-each-friday', 'triage-feedback'])
     expect(KB5.map((e) => [e.skill, builtinSkillShips(e.skill!)])).toEqual([
       ['decision-log', true],
       ['release-notes', true],
@@ -447,6 +448,75 @@ describe('SYNC-2.2: Requirements and design in step', () => {
     // FB-3: only the feedback writes (Confirm by default, never named by this entry) wait for a person; no other tool does
     expect(text).toContain("These tools wait for a person's approval in this automation")
     expect(text).toContain('After such a call, finish your answer: triage_feedback, update_feedback_theme, merge_feedback_themes.')
+  })
+})
+
+describe('SYNC-3: Check design references', () => {
+  test('its skill ships, so it is listed, after Requirements and design in step', () => {
+    expect(REFERENCES).toMatchObject({ id: 'check-design-references', version: 1, name: 'Check design references', skill: 'check-design-references' })
+    expect(builtinSkillShips(REFERENCES.skill!)).toBe(true)
+    expect(entryOf(RECOMMENDED_AUTOMATIONS, REFERENCES.id)).toBe(REFERENCES)
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id).slice(0, 3)).toEqual(['detect-code-drift', 'requirements-and-design-in-step', 'check-design-references'])
+    expect(catalogueProblems(RECOMMENDED_AUTOMATIONS)).toEqual([])
+  })
+
+  test('it runs when a design or a system design document was edited and left alone for 10 minutes, never on requirements (SYNC-2 checks those)', () => {
+    expect(REFERENCES.trigger).toEqual({ type: 'document_edited', kinds: ['design', 'system_design'], quietMinutes: 10 })
+    expect(entryNeedsRepository(REFERENCES)).toBe(false)
+    const body = entryCreateBody(REFERENCES)
+    expect(body.trigger).toEqual({ type: 'document_edited', kinds: ['design', 'system_design'], quietMinutes: 10 })
+    expect(body.enabled).toBe(false)
+    expect(CreateAutomationBody.safeParse(body).success).toBe(true)
+    for (const kind of ['requirements', 'bugfix', 'feature', 'tasks']) expect(REFERENCES.trigger.kinds as string[]).not.toContain(kind)
+  })
+
+  test('it only comments: suggestions and work item comments are Deny, a Viewer as the run-as person comments nothing; the default restrictions', () => {
+    const tools = effectiveAgentTools(entryAction(REFERENCES), 'editor')
+    expect([tools.comment_on_document, tools.suggest_spec_change, tools.add_comment]).toEqual(['allow', 'deny', 'deny'])
+    expect([tools.get_document_changes, tools.list_backlinks, tools.read_spec_document, tools.list_document_comments]).toEqual(['allow', 'allow', 'allow', 'allow'])
+    expect(effectiveAgentTools(entryAction(REFERENCES), 'commenter').comment_on_document).toBe('allow')
+    expect(effectiveAgentTools(entryAction(REFERENCES), 'viewer').comment_on_document).toBe('deny')
+    expect(entryCreateBody(REFERENCES).restrictions).toEqual(DEFAULT_AUTOMATION_RESTRICTIONS)
+    expect(REFERENCES.firstRun).toBeUndefined()
+  })
+
+  test('its own kill switch, specs.design_references: a kill switch of the registry, on by default', () => {
+    expect(REFERENCES.flag).toBe('specs.design_references')
+    expect((FLAG_KEYS as readonly string[]).includes('specs.design_references')).toBe(true)
+    expect(FLAGS.find((f) => f.key === 'specs.design_references')).toMatchObject({ killSwitch: true, defaultOn: true })
+  })
+
+  test('every tool its instructions name is one it may call; it never asks the agent to suggest, propose or ask', () => {
+    const tools = new Set<string>(SPECS_MCP_TOOL_NAMES)
+    const named = [...new Set(REFERENCES.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])].filter((w) => tools.has(w))
+    const allowed = effectiveAgentTools(entryAction(REFERENCES), 'editor')
+    expect(named.filter((t) => allowed[t] !== 'allow')).toEqual([])
+    expect(named.sort()).toEqual(['comment_on_document', 'get_document_changes', 'list_backlinks', 'list_document_comments', 'read_spec_document'])
+    expect(REFERENCES.instructions).not.toMatch(/suggest_spec_change|propose_document|ask_questions|propose_work_items/)
+    expect(REFERENCES.instructions).toContain('these instructions win')
+    expect(REFERENCES.instructions).toContain('never comment again on a passage an open thread already raises')
+    expect(REFERENCES.instructions).toContain('Never comment on the edited document itself or on a document that does not depend on it')
+  })
+
+  test("the first message of a run on an edit names the document, carries the skill's text whole and denies the other writes", () => {
+    const skill = BUILTIN_SKILLS.find((s) => s.name === REFERENCES.skill)!
+    const body = bodyOfMarkdown(skill.markdown)
+    expect(skillSectionText(body).cut).toBe(false)
+    const doc = '0190a1b2-0000-7000-8000-0000000000d2'
+    const text = agentPromptMessage({
+      automationName: REFERENCES.name,
+      runAsName: 'Eddie Editor',
+      projectKey: 'MKT',
+      instructions: REFERENCES.instructions,
+      triggerSummary: { type: 'document_edited', verb: 'specs.document.changed', objectType: 'spec_document', objectId: doc, documentId: doc, lastEditAt: '2026-12-19T10:00:00.000Z' },
+      tools: effectiveAgentTools(entryAction(REFERENCES), 'editor'),
+      skill: { name: REFERENCES.skill!, body },
+    })
+    expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
+    expect(text).toContain(REFERENCES.instructions)
+    expect(text).toContain(`documentId: ${doc}`)
+    expect(text).toContain('The instructions follow the project\'s skill "check-design-references"')
+    expect(text).toContain('These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: suggest_spec_change, add_comment.')
   })
 })
 

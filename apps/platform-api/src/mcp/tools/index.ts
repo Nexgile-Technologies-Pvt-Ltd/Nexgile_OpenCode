@@ -8,7 +8,8 @@
  * AGT-2.2 added the five proposal tools of an Ask the agent turn, which are registered only for a call with a turn's
  * token (`chatOnly`). GRN-2 added the turn's `ask_questions` (chat-only too, and not listed while `specs.agent_questions`
  * is off). BRN-2 added the read tool `get_code_coverage`. AGT-4.2 added `read_chat_attachment`, registered only for the
- * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`. AGT-3.1 added
+ * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`, SYNC-3
+ * `get_document_changes` and `list_backlinks`. AGT-3.1 added
  * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`. GRN-1.1 added the chat's `get_workflow_state`
  * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off). TST-2 added the turn's
  * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off); WI-2 the turn's
@@ -44,12 +45,14 @@ import { getCodeCoverageTool } from './get-code-coverage.ts'
 import { getCodeIndexStatusTool } from './get-code-index-status.ts'
 import { getFeedbackItemTool } from './get-feedback-item.ts'
 import { getFeedbackThemeTool } from './get-feedback-theme.ts'
+import { getDocumentChangesTool } from './get-document-changes.ts'
 import { getPushChangesTool } from './get-push-changes.ts'
 import { getTestCaseTool } from './get-test-case.ts'
 import { getWorkItemTool } from './get-work-item.ts'
 import { linkPullRequestTool } from './link-pull-request.ts'
 import { listDocumentCommentsTool } from './list-document-comments.ts'
 import { listFeedbackThemesTool } from './list-feedback-themes.ts'
+import { listBacklinksTool } from './list-backlinks.ts'
 import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
@@ -82,7 +85,7 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * The ten tools of step 4, KB-4's done items, SPC-14's search, SAG-02's two knowledge tools, KB-2's knowledge folders, KB-1's image tool, AGT-4.2's chat file tool,
  * AGT-3.1's two skill tools,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
- * SYNC-1.1's two push tools,
+ * SYNC-1.1's two push tools, SYNC-3's two document change tools,
  * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools,
  * TST-5's `file_bug`, TST-4's `record_test_result`, CAG-1's five write tools, FB-3's two feedback reads (after
  * `list_feedback_themes`) and its three feedback writes, in the order `tools/list` names them.
@@ -116,6 +119,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getCodeIndexStatusTool,
   getPushChangesTool,
   listLinkedDocumentsTool,
+  getDocumentChangesTool,
+  listBacklinksTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
   addCommentTool,
