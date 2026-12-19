@@ -21,6 +21,7 @@ import { useSession } from '../../shell/session'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
+import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { specsProblem } from '../specs-errors'
@@ -119,8 +120,8 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   if (doc.status === 'notFound') return <NotFoundPage />
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
-  return (
-    <ProjectFrame orgSlug={org.slug} project={project} current={tab} title={title}>
+  const body = (
+    <>
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
       {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
       {ready && (
@@ -154,6 +155,18 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
             />
           )}
         </div>
+      )}
+    </>
+  )
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current={tab} title={title}>
+      {/* DOC-2.2: a feature's page has the feature tree in its left rail */}
+      {tab === 'features' ? (
+        <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentFeatureId={ready?.id ?? null}>
+          {body}
+        </WithFeatureNavigator>
+      ) : (
+        body
       )}
     </ProjectFrame>
   )

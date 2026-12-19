@@ -1,20 +1,21 @@
 /**
- * DOC-1.3 in the web app, rendered with `react-dom/server` and the real English strings: the Features page per right
- * (empty, the list with each feature's file, Rename and Delete only for who may, the project's limit), the Changes tab
+ * DOC-1.3 and DOC-2.2 in the web app, rendered with `react-dom/server` and the real English strings: the Features page
+ * per right (empty, the tree with each feature's file, specs and unread marks, the views and the filter, the toolbar
+ * that acts on the selected feature, the project's limit), the Changes tab
  * (open and finished specs, an update queued, running, done, and "Not updated automatically" with its reason), the
  * spec header's Features, the feature picker of New spec (its count and limit, the filter), and the pure helpers.
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { PlatformApiError, SPEC_FEATURE_LIMITS, type FeatureChange, type ProjectDocumentSummary, type SpecFeature } from '@nexgile/platform-client'
+import { PlatformApiError, SPEC_FEATURE_LIMITS, type PlatformErrorCode, type FeatureChange, type FeatureTreeNode, type ProjectDocumentSummary, type SpecFeature } from '@nexgile/platform-client'
 import { formatDate } from '../../../format'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { NEW_SPEC_DEFAULTS, newSpecBody } from '../../new-spec-form'
 import { NewSpecFields } from '../../components/NewSpecDialog'
 import { ChangesList } from '../ChangesPanel'
 import { FeatureFields, FeaturePicker } from '../FeatureDialogs'
-import { FeatureList, type FeatureListProps } from '../FeaturesPage'
-import { changeStateLine, checkFeature, featureFile, featureNameOf, featureProblem, NEW_FEATURE_DEFAULTS, newFeatureBody, updateLine, updatePending, updateReasonKey, withTitle } from '../model'
+import { FeatureList, readTreeQuery, treeQueryHref, type FeatureListProps } from '../FeaturesPage'
+import { changeStateLine, checkFeature, featureFile, featureNameOf, featureProblem, moveProblem, NEW_FEATURE_DEFAULTS, newFeatureBody, updateLine, updatePending, updateReasonKey, withTitle } from '../model'
 import { SpecFeaturesValue } from '../SpecFeaturesField'
 
 const noop = () => {}
@@ -38,19 +39,48 @@ const feature = (name: string, title: string, o: Partial<ProjectDocumentSummary>
   ...o,
 })
 
+const ID = (n: number) => `0190000${n}-0000-7000-8000-000000000000`
+const node = (n: number, name: string, title: string, parent: number | null, level: number, o: Partial<FeatureTreeNode> = {}): FeatureTreeNode => ({
+  id: ID(n),
+  name,
+  title,
+  parentId: parent === null ? null : ID(parent),
+  position: 'i',
+  level,
+  updatedAt: T0,
+  unreadThreads: 0,
+  specs: [],
+  specCount: 0,
+  ...o,
+})
+const treeSpec = (slug: string, title: string, state: 'open' | 'finished', unread = 0) => ({ id: `00000000-0000-4000-8000-0000000009${slug.length}${slug.charCodeAt(0)}`.slice(0, 36), slug, title, type: 'feature' as const, state, finishedAt: state === 'finished' ? T0 : null, updatedAt: T0, unreadThreads: unread })
+const NODES: FeatureTreeNode[] = [
+  node(1, 'checkout', 'Checkout 💳 チェックアウト', null, 1, { unreadThreads: 2, specs: [treeSpec('pay-by-link', 'Pay by link', 'open', 1), treeSpec('apple-pay', 'Apple Pay', 'finished')], specCount: 2 }),
+  node(2, 'saved-cards', 'Saved cards', 1, 2),
+  node(3, 'search', 'Search', null, 1),
+]
+
 function list(o: Partial<FeatureListProps> = {}): string {
   return render(
     createElement(FeatureList, {
       orgSlug: 'acme-dev',
       projectKey: 'NEX',
-      state: { status: 'ready', items: [feature('search', 'Search'), feature('checkout', 'Checkout 💳 チェックアウト')], error: null },
+      state: { status: 'ready', nodes: NODES, error: null },
       now: NOW,
+      view: 'tree',
+      filter: '',
+      selected: null,
       mayCreate: true,
       mayEdit: true,
       mayDelete: true,
+      onView: noop,
+      onFilter: noop,
+      onSelect: noop,
       onNew: noop,
       onRename: noop,
       onDelete: noop,
+      onMoveButton: noop,
+      onMove: async () => ({ ok: true as const }),
       onRetry: noop,
       ...o,
     }),
@@ -58,44 +88,105 @@ function list(o: Partial<FeatureListProps> = {}): string {
 }
 
 describe('the Features page', () => {
-  test('lists the features by title with their file, newest change; New feature, Rename and Delete for who may', () => {
+  test('DOC-2.2: a tree of the features with their sub-features, then their specs (open first), their files and unread marks', () => {
     const html = list()
     const text = textOf(html)
-    // sorted by title
-    expect(text.indexOf('Checkout 💳 チェックアウト')).toBeLessThan(text.indexOf('Search'))
+    expect(html).toContain('role="tree"')
+    expect(html).toContain('aria-label="Features"')
+    // the server's order, depth first
+    expect(text.indexOf('Checkout 💳 チェックアウト')).toBeLessThan(text.indexOf('Saved cards'))
+    expect(text.indexOf('Saved cards')).toBeLessThan(text.indexOf('Pay by link'))
+    expect(text.indexOf('Apple Pay')).toBeLessThan(text.indexOf('Search'))
     expect(text).toContain('.nexgile/features/checkout.md')
     expect(html).toContain('href="/o/acme-dev/specs/NEX/features/checkout"')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/s/pay-by-link"')
+    // levels, positions and what a screen reader hears
+    expect(html).toMatch(/role="treeitem" aria-level="1" aria-posinset="1" aria-setsize="2" aria-expanded="true"[^>]*aria-label="Checkout 💳 チェックアウト, 2 unread comment threads"/)
+    expect(html).toMatch(/role="treeitem" aria-level="2" aria-posinset="1" aria-setsize="3"[^>]*aria-label="Saved cards"/)
+    expect(html).toMatch(/role="treeitem" aria-level="2" aria-posinset="2" aria-setsize="3"[^>]*aria-label="Spec Pay by link, open, 1 unread comment thread"/)
+    expect(html).toMatch(/aria-label="Spec Apple Pay, finished"/)
+    expect(html).toContain('data-unread-mark="2"')
+    // one row in the tab order
+    expect(html.match(/tabindex="0"/g)?.length).toBe(1)
     expect(html).toContain('data-new-feature=""')
-    expect(html).toContain('aria-label="Rename Checkout 💳 チェックアウト"')
-    expect(html).toContain('aria-label="Delete Search"')
+    expect(text).toContain(en('specs.features.tree.helpMove'))
   })
 
-  test('a Viewer reads the list without its buttons; an Editor renames but does not delete', () => {
+  test('the toolbar acts on the selected feature: Rename, Delete and the moves name it; without one they are off', () => {
+    const none = list()
+    expect(none).toMatch(/disabled=""[^>]*data-feature-rename|data-feature-rename=""[^>]*disabled/)
+    expect(textOf(none)).toContain(en('specs.features.page.noneSelected'))
+    const chosen = list({ selected: NODES[1] })
+    expect(chosen).toContain('aria-label="Rename Saved cards"')
+    expect(chosen).toContain('aria-label="Delete Saved cards"')
+    expect(chosen).toContain('aria-label="Move Saved cards up"')
+    expect(chosen).toContain('aria-label="Move Saved cards under the feature before it"')
+    expect(chosen).toContain('aria-label="Move Saved cards one level up"')
+    expect(chosen).toMatch(/aria-selected="true"[^>]*aria-label="Saved cards"/)
+    // the moves are the Tree view's
+    expect(list({ selected: NODES[1], view: 'az' })).not.toContain('data-feature-move')
+  })
+
+  test('a Viewer reads the tree without buttons or moves; an Editor renames and moves but does not delete', () => {
     const viewer = list({ mayCreate: false, mayEdit: false, mayDelete: false })
     expect(viewer).not.toContain('data-new-feature')
     expect(viewer).not.toContain('data-feature-rename')
     expect(viewer).not.toContain('data-feature-delete')
+    expect(viewer).not.toContain('data-feature-move')
+    expect(viewer).not.toContain('draggable="true"')
+    expect(textOf(viewer)).toContain(en('specs.features.tree.help'))
     const editor = list({ mayDelete: false })
     expect(editor).toContain('data-feature-rename')
+    expect(editor).toContain('data-feature-move="ArrowUp"')
     expect(editor).not.toContain('data-feature-delete')
+    expect(editor).toContain('draggable="true"')
+  })
+
+  test('A-Z and Recently edited list every feature at the first level; the filter narrows them and says when nothing matches', () => {
+    const az = list({ view: 'az' })
+    expect(az).not.toMatch(/data-feature-row="saved-cards"[^>]*data-level="2"/)
+    expect(az).toMatch(/aria-level="1"[^>]*aria-label="Saved cards"/)
+    expect(az).toContain('data-feature-tree="az"')
+    const filtered = textOf(list({ filter: 'saved' }))
+    expect(filtered).toContain('Saved cards')
+    expect(filtered).not.toContain('Search')
+    expect(textOf(list({ filter: 'zzz' }))).toContain('No feature title holds “zzz”.')
   })
 
   test('empty: what a feature is and New feature for who may create; read only otherwise', () => {
-    const empty = { status: 'ready' as const, items: [], error: null }
+    const empty = { status: 'ready' as const, nodes: [], error: null }
     expect(textOf(list({ state: empty }))).toContain(en('specs.features.page.emptyCreate'))
     expect(list({ state: empty })).toContain('data-new-feature')
     expect(textOf(list({ state: empty, mayCreate: false }))).toContain('This project has no feature documents yet.')
     expect(list({ state: empty, mayCreate: false })).not.toContain('data-new-feature')
   })
 
-  test('at the project limit New feature is disabled and the page says why; a failed quiet read is said under the list', () => {
-    const items = Array.from({ length: SPEC_FEATURE_LIMITS.perProject }, (_, i) => feature(`f${i}`, `Feature ${i}`, { id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }))
-    const full = list({ state: { status: 'ready', items, error: null } })
+  test('at the project limit New feature is disabled and the page says why; a failed quiet read is said under the tree', () => {
+    const nodes = Array.from({ length: SPEC_FEATURE_LIMITS.perProject }, (_, i) => node(1, `f${i}`, `Feature ${i}`, null, 1, { id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }))
+    const full = list({ state: { status: 'ready', nodes, error: null } })
     expect(full).toMatch(/data-new-feature=""[^>]*disabled|disabled=""[^>]*data-new-feature/)
     expect(textOf(full)).toContain('This project has 200 features, the most it can hold.')
-    const quiet = list({ state: { status: 'ready', items: [feature('search', 'Search')], error: new Error('offline') } })
+    const quiet = list({ state: { status: 'ready', nodes: [node(3, 'search', 'Search', null, 1)], error: new Error('offline') } })
     expect(textOf(quiet)).toContain('Search')
     expect(quiet).toContain('role="alert"')
+  })
+
+  test('the view and the filter live in the address', () => {
+    expect(readTreeQuery('?view=az&q=card')).toEqual({ view: 'az', filter: 'card' })
+    expect(readTreeQuery('?view=nonsense')).toEqual({ view: 'tree', filter: '' })
+    expect(readTreeQuery(`?q=${'x'.repeat(300)}`).filter).toHaveLength(200)
+    expect(treeQueryHref('/o/a/specs/NEX/features', '', 'tree', '')).toBe('/o/a/specs/NEX/features')
+    expect(treeQueryHref('/o/a/specs/NEX/features', '?view=az', 'recent', 'saved cards')).toBe('/o/a/specs/NEX/features?view=recent&q=saved+cards')
+  })
+
+  test('a refused move says why', () => {
+    const err = (status: number, code: PlatformErrorCode, details?: Record<string, unknown>) => new PlatformApiError({ status, code, message: 'x', ...(details ? { details } : {}) })
+    expect(moveProblem(err(409, 'tree_invalid', { reason: 'cycle' })).key).toBe('specs.features.tree.refused.cycle')
+    expect(moveProblem(err(409, 'tree_invalid', { reason: 'too_deep', max: 5 }))).toEqual({ key: 'specs.features.tree.refused.tooDeep', values: { max: 5 } })
+    expect(moveProblem(err(409, 'tree_invalid', { reason: 'not_sibling' })).key).toBe('specs.features.tree.refused.changed')
+    expect(moveProblem(err(403, 'forbidden')).key).toBe('specs.features.tree.refused.forbidden')
+    expect(moveProblem(err(404, 'not_found')).key).toBe('specs.features.tree.refused.gone')
+    expect(en('specs.features.tree.refused.tooDeep', { max: 5 })).toBe('Features go at most 5 levels deep.')
   })
 })
 

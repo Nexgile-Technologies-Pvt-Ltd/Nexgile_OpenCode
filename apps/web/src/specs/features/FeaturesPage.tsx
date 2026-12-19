@@ -1,67 +1,80 @@
 /**
- * A project's living feature documents, `/o/:orgSlug/specs/:projectKey/features` (DOC-1 step 6, DOC-1.3; DOC-2 builds
- * a tree on it): each feature by title with its file in a repository (`.nexgile/features/<name>.md`) and when it last
- * changed. **New feature** for people allowed `spec.create`, **Rename** for `document.edit` and **Delete** for
- * `spec.delete` (the server checks each; a Viewer or Commenter sees the list read only). A feature opens on its own
- * page (`ProjectDocPage`: the collaborative editor with the Changes tab, the specs that change it).
+ * A project's living feature documents, `/o/:orgSlug/specs/:projectKey/features` (DOC-1 step 6, DOC-1.3), as a tree
+ * (DOC-2.2): the features and their sub-features, each with the specs that change it (open ones first) and a mark for
+ * comment threads the person has not read, in three views (**Tree**, **A-Z**, **Recently edited**) with a title
+ * filter. **New feature** for people allowed `spec.create`; **Rename** and the moves for `document.edit`; **Delete** for
+ * `spec.delete` (the server checks each; a Viewer or Commenter reads the tree). Rename, Delete and the move buttons act
+ * on the selected feature, which follows the focus in the tree; a feature also moves with Alt and the arrow keys or by
+ * dragging its row (`FeatureTree`). A feature opens on its own page (`ProjectDocPage`).
  *
- * The list is read again when SPC-02's project event stream says something changed, and every minute. A failure
- * reading it shows the Specs sentence with Retry; a quiet read that fails keeps the list and says so under it.
+ * The view and the filter are kept in the address (`?view=az&q=card`), so a reload or Back keeps them. The tree is read
+ * again on the project's events and every minute (`useFeatureTree`).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SPEC_FEATURE_LIMITS, type ProjectDocumentSummary, type SpecProjectDetail } from '@nexgile/platform-client'
-import { relativeTime } from '../../cloud/agents/relative-time'
+import { SPEC_FEATURE_LIMITS, type FeatureTreeNode, type MoveFeatureBody, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { PrimaryButton } from '../../pages/page-parts'
-import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import { nameProps } from '../../shell/display'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
-import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
-import { featureFile } from './model'
+import { FeatureTree, FeatureTreeControls, type MoveOutcome } from './FeatureTree'
+import { FEATURE_VIEWS, keyMove, shownInTree, visibleRows, type FeatureView, type MovePlan } from './tree-model'
+import { useFeatureTree, type FeatureTreeState } from './useFeatureTree'
 
-/** How often an open Features page reads its list again when no event came. */
-export const FEATURES_REFRESH_MS = 60_000
-
-export type FeatureListState = { status: 'loading' } | { status: 'ready'; items: ProjectDocumentSummary[]; error: unknown } | { status: 'error'; error: unknown }
+const MOVE_BUTTONS = [
+  { arrow: 'ArrowUp', key: 'specs.features.page.move.up', label: 'specs.features.page.move.upOf' },
+  { arrow: 'ArrowDown', key: 'specs.features.page.move.down', label: 'specs.features.page.move.downOf' },
+  { arrow: 'ArrowRight', key: 'specs.features.page.move.in', label: 'specs.features.page.move.inOf' },
+  { arrow: 'ArrowLeft', key: 'specs.features.page.move.out', label: 'specs.features.page.move.outOf' },
+] as const
 
 export interface FeatureListProps {
   orgSlug: string
   projectKey: string
-  state: FeatureListState
+  state: FeatureTreeState
   now: number
+  view: FeatureView
+  filter: string
+  selected: FeatureTreeNode | null
   mayCreate: boolean
   mayEdit: boolean
   mayDelete: boolean
+  request?: { plan: MovePlan; seq: number } | null
+  onView(view: FeatureView): void
+  onFilter(filter: string): void
+  onSelect(feature: FeatureTreeNode | null): void
   onNew(): void
-  onRename(feature: ProjectDocumentSummary): void
-  onDelete(feature: ProjectDocumentSummary): void
+  onRename(feature: FeatureTreeNode): void
+  onDelete(feature: FeatureTreeNode): void
+  onMoveButton(arrow: (typeof MOVE_BUTTONS)[number]['arrow']): void
+  onMove(featureId: string, body: MoveFeatureBody): Promise<MoveOutcome>
   onRetry(): void
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function FeatureList({ orgSlug, projectKey, state, now, mayCreate, mayEdit, mayDelete, onNew, onRename, onDelete, onRetry }: FeatureListProps) {
+export function FeatureList(props: FeatureListProps) {
+  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onView, onFilter, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, onRetry } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
-  const items = [...state.items].sort((a, b) => a.title.localeCompare(b.title, locale) || a.name.localeCompare(b.name))
-  const full = items.length >= SPEC_FEATURE_LIMITS.perProject
+  const nodes = state.nodes
+  const full = nodes.length >= SPEC_FEATURE_LIMITS.perProject
   const newButton = mayCreate && (
     <PrimaryButton onClick={onNew} disabled={full} aria-disabled={full} data-new-feature="">
       {t('specs.features.page.newFeature')}
     </PrimaryButton>
   )
-  if (items.length === 0) {
+  if (nodes.length === 0) {
     return (
       <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6" data-features-empty="">
         <h2 className="text-label-lg font-semibold">{t('specs.features.page.emptyTitle')}</h2>
@@ -70,96 +83,109 @@ export function FeatureList({ orgSlug, projectKey, state, now, mayCreate, mayEdi
       </div>
     )
   }
-  const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
-  const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
-  const action = 'rounded-sm text-label-sm text-accent underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  const shown = visibleRows(nodes, { view, filter, collapsed: new Set(), locale }).some((r) => r.kind === 'feature')
+  const chosen = selected && nodes.some((n) => n.id === selected.id) ? selected : null
+  const moves = mayEdit && view === 'tree'
   return (
-    <div className="flex flex-col gap-4" data-features-list={items.length}>
+    <div className="flex flex-col gap-4" data-features-list={nodes.length}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-label-sm text-foreground/70">{t('specs.features.page.intro')}</p>
         {newButton}
       </div>
       {full && mayCreate && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
-      <table className="w-full border-collapse text-label-sm max-md:block">
-        <caption className="sr-only">{t('specs.features.page.title')}</caption>
-        <thead className="max-md:sr-only">
-          <tr>
-            <th scope="col" className={head}>{t('specs.productDocs.page.columnTitle')}</th>
-            <th scope="col" className={head}>{t('specs.productDocs.document.file')}</th>
-            <th scope="col" className={head}>{t('specs.productDocs.page.columnUpdated')}</th>
-            {(mayEdit || mayDelete) && <th scope="col" className={head}><span className="sr-only">{t('specs.features.page.actions')}</span></th>}
-          </tr>
-        </thead>
-        <tbody className="max-md:block">
-          {items.map((doc) => (
-            <tr key={doc.id} className="border-t border-border max-md:mb-2 max-md:block max-md:rounded-md max-md:border max-md:p-3" data-feature={doc.name}>
-              <th scope="row" className={`${cell} text-left font-medium`}>
-                <ShellLink href={featurePath(orgSlug, projectKey, doc.name)} className="break-words underline-offset-2 hover:underline" data-feature-link="">
-                  <span {...nameProps(doc.title, 120)} />
-                </ShellLink>
-              </th>
-              <td className={`${cell} break-all font-mono`}>{featureFile(doc.name)}</td>
-              <td className={`${cell} text-foreground/70`}>
-                <span className="md:hidden">{t('specs.productDocs.page.columnUpdated')}: </span>
-                <time dateTime={doc.updatedAt}>{relativeTime(doc.updatedAt, now, locale) ?? ''}</time>
-              </td>
-              {(mayEdit || mayDelete) && (
-                <td className={cell}>
-                  <span className="flex flex-wrap gap-3">
-                    {mayEdit && (
-                      <button type="button" className={action} onClick={() => onRename(doc)} aria-label={t('specs.features.page.renameOf', { title: doc.title })} data-feature-rename="">
-                        {t('specs.features.page.rename')}
-                      </button>
-                    )}
-                    {mayDelete && (
-                      <button type="button" className={action} onClick={() => onDelete(doc)} aria-label={t('specs.features.page.deleteOf', { title: doc.title })} data-feature-delete="">
-                        {t('specs.features.page.delete')}
-                      </button>
-                    )}
-                  </span>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <FeatureTreeControls view={view} filter={filter} onView={onView} onFilter={onFilter} />
+      {(mayEdit || mayDelete) && (
+        <div role="toolbar" aria-label={t('specs.features.page.actions')} className="flex flex-wrap items-center gap-2 text-label-sm" data-feature-actions={chosen?.name ?? ''}>
+          <span className="min-w-0 max-w-full truncate text-foreground/70" data-feature-selected="">
+            {chosen ? t('specs.features.page.selected', { title: chosen.title }) : t('specs.features.page.noneSelected')}
+          </span>
+          {mayEdit && (
+            <SecondaryButton disabled={!chosen} onClick={() => chosen && onRename(chosen)} aria-label={chosen ? t('specs.features.page.renameOf', { title: chosen.title }) : undefined} data-feature-rename="">
+              {t('specs.features.page.rename')}
+            </SecondaryButton>
+          )}
+          {mayDelete && (
+            <SecondaryButton disabled={!chosen} onClick={() => chosen && onDelete(chosen)} aria-label={chosen ? t('specs.features.page.deleteOf', { title: chosen.title }) : undefined} data-feature-delete="">
+              {t('specs.features.page.delete')}
+            </SecondaryButton>
+          )}
+          {moves &&
+            MOVE_BUTTONS.map((b) => (
+              <SecondaryButton key={b.arrow} disabled={!chosen} onClick={() => onMoveButton(b.arrow)} aria-label={chosen ? t(b.label, { title: chosen.title }) : undefined} data-feature-move={b.arrow}>
+                {t(b.key)}
+              </SecondaryButton>
+            ))}
+        </div>
+      )}
+      {shown ? (
+        <FeatureTree
+          nodes={nodes}
+          view={view}
+          filter={filter}
+          orgSlug={orgSlug}
+          projectKey={projectKey}
+          mayMove={mayEdit}
+          label={t('specs.features.page.title')}
+          now={now}
+          selectedId={chosen?.id ?? null}
+          onSelect={onSelect}
+          onMove={onMove}
+          request={request}
+        />
+      ) : (
+        <p className="text-label-sm text-foreground/70" data-features-no-match="">
+          {t('specs.features.tree.noMatch', { filter: filter.trim() })}
+        </p>
+      )}
       {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
     </div>
   )
 }
 
+/** The view and the filter from the address. */
+export function readTreeQuery(search: string): { view: FeatureView; filter: string } {
+  const params = new URLSearchParams(search)
+  const view = params.get('view')
+  return { view: (FEATURE_VIEWS as readonly string[]).includes(view ?? '') ? (view as FeatureView) : 'tree', filter: (params.get('q') ?? '').slice(0, 200) }
+}
+
+/** The address with the view and the filter (the defaults left out). */
+export function treeQueryHref(pathname: string, search: string, view: FeatureView, filter: string): string {
+  const params = new URLSearchParams(search)
+  if (view === 'tree') params.delete('view')
+  else params.set('view', view)
+  if (filter === '') params.delete('q')
+  else params.set('q', filter)
+  const query = params.toString()
+  return `${pathname}${query ? `?${query}` : ''}`
+}
+
+function focusAfterDelete(): void {
+  const target = document.querySelector<HTMLElement>('[data-features-list] [role="tree"] [tabindex="0"]') ?? document.querySelector<HTMLElement>('[data-new-feature]')
+  target?.focus()
+}
+
 function FeaturesView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
-  const { t } = useTranslation()
-  const [state, setState] = useState<FeatureListState>({ status: 'loading' })
-  const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'rename' | 'delete'; feature: ProjectDocumentSummary } | null>(null)
-  const round = useRef(0)
-  const mounted = useRef(true)
+  const { t, i18n } = useTranslation()
+  const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
+  const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
+  const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
+  const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
+  const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'rename' | 'delete'; feature: FeatureTreeNode } | null>(null)
 
-  const load = useCallback(
-    async (quiet: boolean) => {
-      const mine = ++round.current
-      if (!quiet) setState({ status: 'loading' })
-      try {
-        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: { kind: 'feature' } })
-        if (mine === round.current && mounted.current) setState({ status: 'ready', items: list.items, error: null })
-      } catch (error) {
-        if (mine !== round.current || !mounted.current) return
-        // a quiet read that fails keeps the list and says so under it
-        setState((prev) => (quiet && prev.status === 'ready' ? { ...prev, error } : { status: 'error', error }))
-      }
-    },
-    [client, org.orgId, project.id],
-  )
-
+  // the view and filter in the address, replaced as they change so that Back leaves the page
   useEffect(() => {
-    mounted.current = true
-    void load(false)
-    return () => {
-      mounted.current = false
-    }
-  }, [load])
-  useProjectEvents(org.orgId, project.id, () => void load(true))
-  usePeriodicRefresh(() => void load(true), FEATURES_REFRESH_MS)
+    if (typeof window === 'undefined') return
+    const href = treeQueryHref(window.location.pathname, window.location.search, query.view, query.filter)
+    if (href !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', href)
+  }, [query])
+  // the selected feature as the tree has it now (renamed, moved or deleted by someone)
+  const nodes = state.status === 'ready' ? state.nodes : null
+  useEffect(() => {
+    if (!nodes || !selected) return
+    const now = nodes.find((n) => n.id === selected.id) ?? null
+    if (now !== selected) setSelected(now)
+  }, [nodes, selected])
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}>
@@ -168,13 +194,26 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
         projectKey={project.key}
         state={state}
         now={Date.now()}
+        view={query.view}
+        filter={query.filter}
+        selected={selected}
         mayCreate={projectAllows(project, 'spec.create')}
         mayEdit={projectAllows(project, 'document.edit')}
         mayDelete={projectAllows(project, 'spec.delete')}
+        request={request}
+        onView={(view) => setQuery((q) => ({ ...q, view }))}
+        onFilter={(filter) => setQuery((q) => ({ ...q, filter }))}
+        onSelect={setSelected}
         onNew={() => setDialog({ kind: 'new' })}
         onRename={(feature) => setDialog({ kind: 'rename', feature })}
         onDelete={(feature) => setDialog({ kind: 'delete', feature })}
-        onRetry={() => void load(false)}
+        onMoveButton={(arrow) => {
+          if (!selected || !nodes) return
+          const plan = keyMove(nodes, selected.id, arrow, shownInTree(nodes, query.filter, i18n.language || 'en'))
+          setRequest((prev) => ({ plan, seq: (prev?.seq ?? 0) + 1 }))
+        }}
+        onMove={move}
+        onRetry={() => void reload(false)}
       />
       {dialog?.kind === 'new' && (
         <NewFeatureDialog
@@ -196,7 +235,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           onClose={() => setDialog(null)}
           onRenamed={() => {
             setDialog(null)
-            void load(true)
+            void reload(true)
           }}
         />
       )}
@@ -208,7 +247,9 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           onClose={() => setDialog(null)}
           onDeleted={() => {
             setDialog(null)
-            void load(true)
+            setSelected(null)
+            // Delete is off once nothing is selected: the focus goes to the tree (or New feature when none is left)
+            void reload(true).then(() => requestAnimationFrame(focusAfterDelete))
           }}
         />
       )}

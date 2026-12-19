@@ -4,7 +4,7 @@
  * words for the errors of the features routes. The pages and panels are `FeaturesPage.tsx`, `ChangesPanel.tsx`,
  * `FeatureDialogs.tsx` and `SpecFeaturesField.tsx`.
  */
-import { AGENT_JOB_ERRORS, PROJECT_DOC_NAME_PATTERN, SPEC_FEATURE_LIMITS, type CreateProjectDocBody, type FeatureChange } from '@nexgile/platform-client'
+import { AGENT_JOB_ERRORS, FEATURE_TREE_MAX_DEPTH, PROJECT_DOC_NAME_PATTERN, SPEC_FEATURE_LIMITS, type CreateProjectDocBody, type FeatureChange } from '@nexgile/platform-client'
 import { featureFilePath } from '@nexgile/spec-model/features'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { codeOf, detailString } from '../../shell/errors'
@@ -124,3 +124,21 @@ export function updateLine(update: FeatureChange['update']): ChangeLine | null {
 
 /** Whether a change waits for its update: the panel reads the list again until it ends. */
 export const updatePending = (changes: readonly Pick<FeatureChange, 'update'>[]): boolean => changes.some((c) => c.update.state === 'queued' || c.update.state === 'running')
+
+/**
+ * DOC-2.2: the words for a move the server refused: the tree's own reasons (409 `tree_invalid`: `cycle`, `too_deep`;
+ * `not_sibling` when the features changed meanwhile), a role that may not move (403), a feature or parent deleted
+ * meanwhile (404), else the Specs words.
+ */
+export function moveProblem(error: unknown): SpecsProblem {
+  const code = codeOf(error)
+  if (code === 'tree_invalid') {
+    const reason = detailString(error, 'reason')
+    if (reason === 'cycle') return { key: 'specs.features.tree.refused.cycle' }
+    if (reason === 'too_deep') return { key: 'specs.features.tree.refused.tooDeep', values: { max: FEATURE_TREE_MAX_DEPTH } }
+    return { key: 'specs.features.tree.refused.changed' }
+  }
+  if (code === 'forbidden') return { key: 'specs.features.tree.refused.forbidden' }
+  if (code === 'not_found') return { key: 'specs.features.tree.refused.gone' }
+  return specsProblem(error)
+}

@@ -12,12 +12,14 @@ The web side is `apps/web/src/specs/features/`; the API is the "Feature document
 
 ## The Features tab
 
-A project's **Features** tab (`/o/<org>/specs/<KEY>/features`) lists its feature documents by title, with the file each
-one becomes in a repository (`.nexgile/features/<name>.md`) and when it last changed. Everyone in the project sees the
-list. People who may create specs (Editors and above) see **New feature** and **Rename** on each row; Admins and
-Owners also see **Delete**. A project holds at most 200 features: at 200 the page says so and New feature is off
-until one is deleted. The list follows changes made by others (another tab, another person) without a reload: a
-new or renamed feature shows within seconds, and one that was deleted is gone within a minute.
+A project's **Features** tab (`/o/<org>/specs/<KEY>/features`) shows its feature documents as a tree (see
+[The feature tree](#the-feature-tree)), each with the file it becomes in a repository (`.nexgile/features/<name>.md`)
+and when it last changed. Everyone in the project sees it. People who may create specs (Editors and above) see **New
+feature**, and **Rename** and the move buttons in the bar above the tree; Admins and Owners also see **Delete**. These
+act on the selected feature: the one you last clicked or reached with the arrow keys. A project holds at most 200
+features: at 200 the page says so and New feature is off until one is deleted. The tree follows changes made by
+others (another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a
+second or two.
 
 **New feature** asks for a title and a name. The name follows the title (lower-case letters, digits and dashes) until
 you change it, and the dialog shows the file it becomes. A title in a script without Latin letters, such as "支払い",
@@ -138,6 +140,34 @@ someone moves it.
 - **Copy project** keeps the tree of the features it copies.
 
 The features a project had before the tree came were put in the order of their titles.
+
+### On the page
+
+The Features tab and the left side of a feature's or a spec's page show the same tree (DOC-2.2):
+
+- **Views.** **Tree** shows the features under their parents. **A-Z** lists every feature at one level by title, and
+  **Recently edited** lists them with the last edited first. Each feature keeps its specs under it in every view.
+- **Filter by title** narrows all three views to the features whose title holds the text, in any case and in any
+  script ("ｗａｌｌｅｔ" finds "Wallet"). In Tree, the features above a match stay so that you can see where it is.
+  The view and the filter are kept in the page's address, so a reload, Back or a shared link keeps them.
+- **Unread comments.** A feature or spec with a comment thread you have not read shows a dot with the number of such
+  threads. It is yours alone: the others see their own. Opening the thread clears it.
+- **Moving a feature** (Editors and above, in the Tree view):
+  - drag the feature onto another one: onto its middle to put it under it, onto its top or bottom edge to put it
+    before or after it;
+  - or select it and press **Alt** with an arrow: Up and Down move it before or after the feature beside it, Right
+    puts it last under the feature above it, Left takes it out to just after its parent;
+  - or use the **Up**, **Down**, **In** and **Out** buttons above the tree, which do the same.
+  With a filter on, Up and Down pass over the features the filter hides. Each move shows at once and says where the
+  feature went ("Saved cards moved under Checkout: level 2, 1 of 1."). A move that cannot be made says why under the
+  view and filter, for example "A feature cannot go under itself or one of its own sub-features." If the server
+  refuses a move (someone else changed the tree meanwhile), the feature goes back and the sentence says so.
+- **Keys.** The tree is one stop of the Tab key. Up and Down go through the rows, Home and End to the first and last,
+  Right opens a closed feature and then goes to its first row, Left closes an open one and then goes to its parent,
+  and Enter opens the feature or spec. A screen reader announces each row's level and position ("level 2, 1 of 3").
+- **Beside a feature or a spec.** From 1280 pixels wide, the tree stands on the left of a feature's page and of a
+  spec's page, with that feature or spec marked. Narrower, it is a **Features** section above the page, closed until
+  you open it. A project without features shows neither.
 
 ## Renaming and deleting
 

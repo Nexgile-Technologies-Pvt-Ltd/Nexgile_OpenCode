@@ -232,7 +232,9 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
    `spec_activity` in the change's transaction; each stream also reads every 5 s and sends a heartbeat comment every
    25 s. A reconnect with `Last-Event-ID` (or `?lastEventId=`) gets every event after it. Each read checks the
    person's access again: a stream ends when they lose the project, and events of documents they cannot read are
-   left out. At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
+   left out, apart from the delete row of a project's own document (`specs.project_document.deleted`,
+   `specs.design_document.deleted`: a feature, product or design document, which everyone who reads the project could
+   read), so an open feature tree or list drops it at once (DOC-2.2). At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
    KB-3: the organisation's knowledge project streams too, to every member (its notes' comments, versions and
    changes reach everyone who has the note open), while its other project routes answer 404.
 
@@ -698,7 +700,8 @@ create route per role and other organisation).
   feature still holds is `name_reserved`, and a new feature past the project's 200 stops the apply as any failed file
   does (`limit_reached`).
 - **Web app** (`apps/web/src/specs/features/`): the project's **Features** tab (`/o/:org/specs/:key/features`: the
-  list, **New feature**, Rename and Delete by right), the feature's page in the editor
+  feature tree of DOC-2.2 below, **New feature**, and Rename, Delete and the moves on the selected feature by right),
+  the feature's page in the editor
   (`/o/:org/specs/:key/features/:name`) with its **Changes** side panel (the changes route, read again on the
   project's events and every 15 seconds while an update is queued or running), the **Features** choice in New spec,
   and the **Features** field of a spec's header with Edit (`specs.features.setForSpec`). People read about it in
@@ -751,6 +754,23 @@ is; cycles, depth, siblings, 400s and 404s; two moves at once; a deleted parent;
 and on its specs; rights per role and another organisation), `project-copy.integration.ts` (the copy keeps the
 tree), `test/mcp-agent-writes.integration.ts` and `agent-chat/__tests__/chat.integration.ts` (`propose_move` of a
 feature, and applying it), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
+
+**The feature tree in the web app (DOC-2.2, `apps/web/src/specs/features/`).** `FeatureTree.tsx` draws the tree route's
+answer as an ARIA tree (`role="tree"`, rows with `aria-level`, `aria-posinset`, `aria-setsize` and `aria-expanded`,
+one row in the tab order) on the Features tab and, through `FeatureNavigator.tsx`, beside a feature's and a spec's
+page (from 1280 px; a disclosure below that). `tree-model.ts` holds what is pure: the rows of the Tree, A-Z and Recently
+edited views, the title filter (NFKC, any case; in Tree a match's parents stay), the keyboard model (arrows, Home,
+End, Enter; Alt with the arrows moves), where a drop goes (top or bottom quarter of a row: before or after; the
+middle: under), and the tree after a move. `useFeatureTree.ts` reads the tree route at once, on the project's events,
+when the person opens an unread comment thread on the page, and every minute; a move (`specs.features.move`) shows at
+once, goes back with the reason when refused (`moveProblem` of `model.ts`), and moves made quickly one after another are
+sent in order. The view and filter are in the address (`?view=az&q=card`). People read about it in
+[docs/specs/features.md](../../docs/specs/features.md#on-the-page). Tests: `src/specs/features/__tests__/tree-model.test.ts`
+(the views, the filter, the keyboard model, drops and refusals), `features.test.tsx` (the page per right, the toolbar,
+the address, the refusal sentences), `src/specs/collab/__tests__/collab.integration.ts` (a project document's delete
+reaches the stream) and `e2e/specs/specs-features.e2e.ts` (drag, Alt+arrows, the toolbar, a reload, a second person
+within a second, the refused cycle, the views and the filter, Mia's unread mark, the specs under a feature, a slow and
+a failed move, a deleted feature leaving another's tree, a Viewer, 320 px, axe, the navigator on a feature and a spec).
 
 ## System design documents
 
