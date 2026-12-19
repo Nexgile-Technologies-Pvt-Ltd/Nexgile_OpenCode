@@ -278,6 +278,11 @@
  * the chat's Share dialog and the item's Agent chats section call, add 2,444 bytes minified and 411 gzip (375,663 and
  * 88,657 on Linux before them, with ACC-4; 378,107 and 89,068 with them), past 368 KB by 1,275 bytes. The minified
  * budget is now 370 KB.
+ *
+ * AGT-5 (2026-12-19): a person's chat history (the chat's `unread`, `pinnedAt` and `archivedAt`, the list's `archived`,
+ * `UpdateAgentChatBody`, and the update, read and export routes), which the agent drawer's list, tabs and chat menu
+ * use, add 1,460 bytes minified and 289 gzip (378,107 and 89,068 on Linux before them, with AGT-6; 379,567 and 89,357
+ * with them), past 370 KB by 687 bytes and 87 KB gzip by 269. The budget is now 372 KB minified and 88 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -293,7 +298,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 370 * 1024, gzipBytes: 87 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 372 * 1024, gzipBytes: 88 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

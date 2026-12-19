@@ -8,6 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type {
   AgentChat,
+  AgentChatArchivedFilter,
   AgentChatCitation,
   AgentChatErrorCode,
   AgentChatMessage,
@@ -44,6 +45,12 @@ export interface AgentChatRow {
   automationMessageId: string | null
   /** GRN-2: the chat's last message is a Questions card nobody answered or skipped yet. */
   needsInput: boolean
+  /** AGT-5: the person's own state of the chat (migration 0130). */
+  pinnedAt: Date | null
+  archivedAt: Date | null
+  lastReadAt: Date
+  /** AGT-5: an answer finished (done or failed) after `lastReadAt`. */
+  unread: boolean
 }
 
 export interface AgentChatMessageRow {
@@ -129,8 +136,9 @@ const messageColumns = (tx: OrgTx) =>
 
 /**
  * A chat's columns (of `spec_agent_chats c`), as `RawChat`: its message count, whether an answer streams, AUTO-1's
- * automation, its name, its run and the run's turn, and GRN-2's `needsInput` (the last message is an answer that ended
- * with a Questions card; the person's answers or skip come after it).
+ * automation, its name, its run and the run's turn, GRN-2's `needsInput` (the last message is an answer that ended
+ * with a Questions card; the person's answers or skip come after it), and AGT-5's pin, archive and `unread` (an answer
+ * that finished, done or failed, after the person last read the chat; a canceled one they ended themselves).
  */
 const chatColumns = (tx: OrgTx) =>
   tx.fragment`c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
@@ -140,7 +148,10 @@ const chatColumns = (tx: OrgTx) =>
     c.automation_id as "automationId", c.automation_run_id as "automationRunId", c.automation_message_id as "automationMessageId",
     (select a.name from automations a where a.org_id = c.org_id and a.id = c.automation_id) as "automationName",
     coalesce((select m.role = 'agent' and m.status = 'done' and m.questions is not null from spec_agent_chat_messages m
-              where m.org_id = c.org_id and m.chat_id = c.id order by m.created_at desc, m.id desc limit 1), false) as "needsInput"`
+              where m.org_id = c.org_id and m.chat_id = c.id order by m.created_at desc, m.id desc limit 1), false) as "needsInput",
+    c.pinned_at as "pinnedAt", c.archived_at as "archivedAt", c.last_read_at as "lastReadAt",
+    exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
+              and m.status in ('done', 'failed') and m.finished_at > c.last_read_at) as unread`
 
 /** The chips a question's `attachments` column holds (empty for none, or for a value that is not a list of chips). */
 export function storedMessageAttachments(raw: unknown): AgentChatMessageAttachment[] {
@@ -186,34 +197,47 @@ export interface ListChatsInput {
   projectId: string
   userId: string
   documentId?: string | undefined
+  /** AGT-5: archived chats left out (the default), with the others, or alone. */
+  archived?: AgentChatArchivedFilter | undefined
   limit: number
   cursor?: string | undefined
 }
 
-/** The list's cursor: the last chat's `updated_at` and id (newest first). */
-export function encodeChatCursor(row: Pick<AgentChatRow, 'updatedAt' | 'id'>): string {
-  return Buffer.from(`${row.updatedAt.toISOString()}|${row.id}`, 'utf8').toString('base64url')
+/** The list's cursor: the last chat's group (AGT-5: pinned first), `updated_at` and id (newest first). */
+export function encodeChatCursor(row: Pick<AgentChatRow, 'updatedAt' | 'id' | 'pinnedAt'>): string {
+  return Buffer.from(`${row.pinnedAt ? 1 : 0}|${row.updatedAt.toISOString()}|${row.id}`, 'utf8').toString('base64url')
 }
 
-/** The cursor's position; RangeError for anything that is not a cursor of this list. */
-export function decodeChatCursor(cursor: string): { updatedAt: Date; id: string } {
+/**
+ * The cursor's position; RangeError for anything that is not a cursor of this list. A cursor made before AGT-5
+ * (`<updated_at>|<id>`) continues among the chats that are not pinned.
+ */
+export function decodeChatCursor(cursor: string): { pinned: boolean; updatedAt: Date; id: string } {
   const text = Buffer.from(cursor, 'base64url').toString('utf8')
-  const [at, id, extra] = text.split('|')
+  const parts = text.split('|')
+  const [group, at, id] = parts.length === 2 ? ['0', ...parts] : parts
   const updatedAt = new Date(at ?? '')
-  if (extra !== undefined || !id || !/^[0-9a-f-]{36}$/.test(id) || Number.isNaN(updatedAt.getTime())) throw new RangeError('not a chat cursor')
-  return { updatedAt, id }
+  if (parts.length > 3 || (group !== '0' && group !== '1') || !id || !/^[0-9a-f-]{36}$/.test(id) || Number.isNaN(updatedAt.getTime())) throw new RangeError('not a chat cursor')
+  return { pinned: group === '1', updatedAt, id }
 }
 
-/** The person's live chats in a project, newest first (only those started on `documentId` when given). */
+/**
+ * The person's live chats in a project: AGT-5's pinned ones first, then the others, each newest first (by the last
+ * question or answer); archived ones as `archived` says (left out by default); only those started on `documentId` when
+ * given.
+ */
 export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ items: AgentChatRow[]; nextCursor: string | null }> {
   const after = input.cursor ? decodeChatCursor(input.cursor) : null
+  const archived = input.archived ?? 'exclude'
   const rows = await tx.named('specs.agent_chat.list')<RawChat>`
     select ${chatColumns(tx)}
     from spec_agent_chats c
     where c.org_id = ${tx.orgId} and c.project_id = ${input.projectId} and c.user_id = ${input.userId} and c.deleted_at is null
       and (${input.documentId ?? null}::text is null or c.context->>'documentId' = ${input.documentId ?? null}::text)
-      and (${after?.updatedAt ?? null}::timestamptz is null or (c.updated_at, c.id) < (${after?.updatedAt ?? null}::timestamptz, ${after?.id ?? null}::uuid))
-    order by c.updated_at desc, c.id desc
+      and (${archived}::text = 'include' or (c.archived_at is null) = (${archived}::text = 'exclude'))
+      and (${after?.updatedAt ?? null}::timestamptz is null
+           or ((c.pinned_at is not null)::int, c.updated_at, c.id) < (${after ? (after.pinned ? 1 : 0) : null}::int, ${after?.updatedAt ?? null}::timestamptz, ${after?.id ?? null}::uuid))
+    order by (c.pinned_at is not null)::int desc, c.updated_at desc, c.id desc
     limit ${input.limit + 1}`
   const items = rows.slice(0, input.limit).map(chatOf)
   const last = items[items.length - 1]
@@ -279,6 +303,9 @@ export function chatJson(c: AgentChatRow): AgentChat {
     messageCount: c.messageCount,
     streaming: c.streaming,
     needsInput: c.needsInput,
+    unread: c.unread,
+    pinnedAt: c.pinnedAt ? iso(c.pinnedAt) : null,
+    archivedAt: c.archivedAt ? iso(c.archivedAt) : null,
     createdAt: iso(c.createdAt),
     updatedAt: iso(c.updatedAt),
   }

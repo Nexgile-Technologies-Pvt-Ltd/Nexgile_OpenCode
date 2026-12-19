@@ -10,8 +10,8 @@ The web side is `apps/web/src/specs/agent/chat/`; the service and its API are th
 
 | Where | What it shows |
 |---|---|
-| The **agent drawer**, beside every page of a project: the work item table and each work item, the feedback inbox, each feedback item and theme, the knowledge, product, design, skills, automations, history and settings pages, and the spec editor | every chat of yours in the project and the one open, with a chip that says what the agent reads first |
-| The project's **Agent** page (the **Agent** tab of the project, `/o/<organisation>/specs/<KEY>/ask`) | every chat of yours in the project, newest first, with the chat open beside them (above it on a phone) |
+| The **agent drawer**, beside every page of a project: the work item table and each work item, the feedback inbox, each feedback item and theme, the knowledge, product, design, skills, automations, history and settings pages, and the spec editor | your chats in the project ([Your chat history](#your-chat-history)), the chats you opened there as tabs, and the one open, with a chip that says what the agent reads first |
+| The project's **Agent** page (the **Agent** tab of the project, `/o/<organisation>/specs/<KEY>/ask`) | your chats in the project, grouped by day, with the chat open beside them (above it on a phone) |
 
 **The drawer** (AGT-1) opens with the **Ask the agent** button at the top right of a project's page, with **Alt+J**
 (**⌥J** on a Mac) from anywhere in the project, the editor included, and with **Ask the agent** in the editor's toolbar
@@ -45,6 +45,35 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   and its answers.
 - Screen readers hear the answer one whole sentence at a time (a polite live region), then that it ended or why not.
   While an answer is written, Tab reaches **Cancel**.
+
+## Your chat history
+
+The list of your chats (AGT-5) is the same in the drawer and on the **Agent** page.
+
+- **Groups:** **Pinned** first, then **Today**, **Yesterday** and each earlier day, in your browser's time zone. A
+  chat sits on the day of its last question or answer; pinning, renaming or archiving it does not move it.
+- **Marks:** a pulsing dot while an answer is being written (**Working on an answer**), and a dot with the title in
+  bold once it finished and you have not opened it (**Unread answer**); a Questions card that waits for you keeps its
+  own mark. Opening the chat, or watching the answer finish in it, reads it. A canceled answer leaves no mark. The
+  list reads itself again every 5 seconds while another chat's answer is being written, so the marks follow without a
+  reload. Screen readers hear the mark's words with the title.
+- **The chat menu** (**⋯** on each chat, and in the open chat's header): **Rename…**, **Pin** or **Unpin**,
+  **Archive** or **Unarchive**, and **Download as Markdown**. It opens on its first item with Enter, Space or Down (on
+  its last with Up); the arrows, Home and End move; Escape closes it and gives the focus back to **⋯**. Screen readers
+  hear what was done ("Pinned …").
+  - **Rename…** takes a name of 1 to 200 characters; line breaks become spaces.
+  - **Pin** keeps up to 10 chats of a project at the top; past that, unpin one first.
+  - **Archive** hides the chat from the list; tick **Show archived** to see it (marked **Archived**) and **Unarchive**
+    it. A question asked in an archived chat brings it back. Archiving unpins; pinning unarchives.
+  - **Download as Markdown** saves `<the chat's name>.md`: the project, when the chat started, every question and
+    answer in order with its time (in your time zone), the items, files and skill it carried, what the answer
+    proposed, and each citation as a link to the web app.
+- **Show more** reads the next 30 chats.
+- **Tabs (drawer only):** each chat you open in the drawer becomes a tab above the list, with its mark, kept in this
+  browser for you and the project (at most 8; the oldest goes). **×** closes the tab only, never the chat; closing the
+  open one opens the tab beside it. A chat deleted or archived elsewhere leaves the tabs.
+- Your history is yours alone like the chats: nobody else can rename, pin, archive, mark or download your chat (the
+  server answers "not found"). Viewers have the same history as everyone else.
 
 ## What the agent can see
 
@@ -385,6 +414,7 @@ The rules:
 | Items a question points at (AGT-4) | 30; the passages added with **Add to chat** 64 KB in all |
 | Files of a question (AGT-4) | 20, each at most 25 MB; 120 uploads per person an hour |
 | Shared chats (AGT-6) | 20 on one work item; 400,000 characters in one copy; 60 shares and unshares per person an hour |
+| Your history (AGT-5) | 10 pinned chats in a project; a name of 200 characters; 10 downloads a minute |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).
@@ -407,7 +437,10 @@ switch.
   question pointed at is kept with the question as its chips show it (each item's name when you asked) and, for a
   passage you added, its text; it goes when the chat goes.
 - Operators can turn Ask the agent off (the `specs.agent_chat` switch): asking then says "Ask the agent is turned off
-  for now.", an answer being written stops within 30 seconds, and you can still read, apply and delete your chats.
+  for now.", an answer being written stops within 30 seconds, and you can still read, apply and delete your chats,
+  and rename, pin, archive and download them.
+- Pinning or archiving a chat does not keep it longer: a chat with no question or answer for 180 days is deleted, pinned
+  and archived ones too.
 - Where a guided workflow stands (Get started, GRN-1) is the project's, not a chat's (GRN-1.1): the step, the
   features chosen and a short note the agent saves for the next chat. Everyone in the project who may suggest
   (Commenters and above) can pick it up in a later chat of their own, and sees who started it and who saved it last.

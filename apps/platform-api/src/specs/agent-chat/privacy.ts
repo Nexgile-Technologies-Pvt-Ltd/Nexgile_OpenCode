@@ -156,6 +156,9 @@ interface ChatExportRow {
   context: Record<string, unknown>
   created_at: Date
   updated_at: Date
+  pinned_at: Date | null
+  archived_at: Date | null
+  last_read_at: Date
 }
 
 interface MessageExportRow {
@@ -221,7 +224,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
       org_id,
       async (tx) => {
         const chats = await tx.named('specs.agent_chat.export_chats')<ChatExportRow>`
-          select id, org_id, project_id, user_id, title, context, created_at, updated_at
+          select id, org_id, project_id, user_id, title, context, created_at, updated_at, pinned_at, archived_at, last_read_at
           from spec_agent_chats where org_id = ${tx.orgId} and user_id = ${ctx.userId} and deleted_at is null
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
@@ -256,6 +259,10 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
         context: c.context,
         createdAt: iso(c.created_at),
         updatedAt: iso(c.updated_at),
+        // AGT-5: the person's own order of their chats
+        pinnedAt: c.pinned_at ? iso(c.pinned_at) : null,
+        archivedAt: c.archived_at ? iso(c.archived_at) : null,
+        lastReadAt: iso(c.last_read_at),
         messages: own.map((m) => ({
           id: m.id,
           orgId: m.org_id,

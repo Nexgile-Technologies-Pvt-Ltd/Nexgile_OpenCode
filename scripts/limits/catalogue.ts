@@ -158,6 +158,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentChats.itemShares', 'AGT-6'],
   ['specs.agentChats.itemShare', 'AGT-6'],
   ['specs.agentChats.unshare', 'AGT-6'],
+  ['specs.agentChats.update', 'AGT-5'],
+  ['specs.agentChats.read', 'AGT-5'],
+  ['specs.agentChats.export', 'AGT-5'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -1116,6 +1119,9 @@ function agentRows(c: PlatformConfig): Limit[] {
     // AGT-6: chats shared on work items
     { what: 'Ask the agent chats shared on one work item', key: 'work item', limit: num(AGENT_CHAT_LIMITS.sharedChatsPerItem), window: 'at once', over: '422 `limit_reached` (`details.limit`: `shared_chats_per_item`): unshare one first', owner: 'AGT-6' },
     { what: 'Text of the copy of a chat shared on a work item', key: 'shared chat', limit: `${num(AGENT_CHAT_LIMITS.sharedChatChars)} characters`, window: '—', over: '422 `limit_reached` (`details.limit`: `shared_chat_chars`): start a new chat', owner: 'AGT-6' },
+    // AGT-5: a person's chat history
+    { what: 'Ask the agent chats a person pins in a project', key: 'person and project', limit: num(AGENT_CHAT_LIMITS.pinnedChats), window: 'at once', over: '422 `limit_reached` (`details.limit`: `pinned_chats`): unpin one first', owner: 'AGT-5' },
+    { what: 'The title of an Ask the agent chat (Rename)', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.titleChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'AGT-5' },
     { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
     // AGT-2.3: what one answer's turn writes through the Specs tools
     { what: 'Suggestions an Ask the agent answer makes through its tools', key: 'answer', limit: withVariable(num(a.chatSuggestionsPerTurn), 'SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'] },

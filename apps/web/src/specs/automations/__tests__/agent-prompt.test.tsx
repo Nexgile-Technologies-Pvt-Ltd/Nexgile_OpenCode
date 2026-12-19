@@ -541,7 +541,7 @@ describe('the run page of an agent prompt', () => {
 // ── the Agent page ──────────────────────────────────────────────────────────
 
 describe("the Agent page's chat an automation started", () => {
-  const chat = (automationRef: AgentChat['automation']): AgentChat => ({ id: CHAT, projectId: PROJECT, title: 'Review the design', context: null, automation: automationRef, messageCount: 2, streaming: false, needsInput: false, createdAt: T0, updatedAt: T0 })
+  const chat = (automationRef: AgentChat['automation']): AgentChat => ({ id: CHAT, projectId: PROJECT, title: 'Review the design', context: null, automation: automationRef, messageCount: 2, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, createdAt: T0, updatedAt: T0 })
   const view = (c: AgentChat) => {
     const props: AskAgentViewProps = {
       state: { chats: [c], chatId: CHAT, messages: [message()], draft: '', skill: null, busy: false, opening: false, problem: null, references: [], files: [], notices: [] },

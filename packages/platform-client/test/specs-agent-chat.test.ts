@@ -32,13 +32,14 @@ import {
   SharedAgentChat,
   SharedAgentChatMessage,
   SPECS_AGENT_CHAT_ROUTES,
+  UpdateAgentChatBody,
 } from '@nexgile/platform-client'
 
 const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
 const AT = '2026-12-04T10:00:00.000Z'
 
 describe('the routes', () => {
-  test('twenty organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files, AGT-6 the five of chats shared on work items)', () => {
+  test('twenty-three organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items)', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
@@ -48,6 +49,9 @@ describe('the routes', () => {
       ['specs.agentChats.events', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/events', 200],
       ['specs.agentChats.cancel', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel', 200],
       ['specs.agentChats.delete', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId', 204],
+      ['specs.agentChats.update', 'PATCH', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],
+      ['specs.agentChats.read', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/read', 204],
+      ['specs.agentChats.export', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/export.md', 200],
       ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],
       ['specs.agentChats.changes', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes', 200],
       ['specs.agentChats.decideChanges', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide', 200],
@@ -168,7 +172,7 @@ describe('starting a chat and the list', () => {
   })
 
   test('the list takes 1 to 100 a page, 30 by default', () => {
-    expect(AgentChatsQuery.parse({})).toEqual({ limit: 30 })
+    expect(AgentChatsQuery.parse({})).toEqual({ limit: 30, archived: 'exclude' })
     expect(AgentChatsQuery.parse({ limit: '100' }).limit).toBe(100)
     expect(AgentChatsQuery.safeParse({ limit: '101' }).success).toBe(false)
     expect(AgentChatsQuery.safeParse({ limit: '0' }).success).toBe(false)
@@ -355,10 +359,47 @@ describe('GRN-2: the Questions card', () => {
     expect(AgentChatMessage.parse(card)).toEqual(card as never)
     const answered = { ...base, role: 'person', costUsd: null, model: null, answers: { messageId: ID, skipped: false, answers: [{ questionId: 'q1', text: 'Because.' }] } }
     expect(AgentChatMessage.parse(answered)).toEqual(answered as never)
-    const chat = { id: ID, projectId: ID, title: 'T', context: null, automation: null, messageCount: 2, streaming: false, needsInput: true, createdAt: AT, updatedAt: AT }
+    const chat = { id: ID, projectId: ID, title: 'T', context: null, automation: null, messageCount: 2, streaming: false, needsInput: true, unread: false, pinnedAt: null, archivedAt: null, createdAt: AT, updatedAt: AT }
     expect(AgentChat.parse(chat)).toEqual(chat as never)
     const { needsInput: _, ...without } = chat
     expect(AgentChat.safeParse(without).success).toBe(false)
+  })
+})
+
+describe("AGT-5: a person's chat history", () => {
+  test('the list leaves archived chats out unless asked for, with them or alone', () => {
+    expect(AgentChatsQuery.parse({ archived: 'include' }).archived).toBe('include')
+    expect(AgentChatsQuery.parse({ archived: 'only' }).archived).toBe('only')
+    expect(AgentChatsQuery.safeParse({ archived: 'all' }).success).toBe(false)
+  })
+
+  test('Rename takes one to 200 characters (emoji count as one); Pin and Archive are booleans; something must change', () => {
+    const ok = (body: unknown) => UpdateAgentChatBody.safeParse(body).success
+    expect(ok({ title: 'Sign-in review' })).toBe(true)
+    expect(ok({ title: '😀'.repeat(AGENT_CHAT_LIMITS.titleChars) })).toBe(true)
+    expect(ok({ title: 'x'.repeat(AGENT_CHAT_LIMITS.titleChars + 1) })).toBe(false)
+    expect(ok({ title: `  ${'x'.repeat(AGENT_CHAT_LIMITS.titleChars)}  ` })).toBe(true)
+    expect(ok({ title: '' })).toBe(false)
+    expect(ok({ title: ' \n ' })).toBe(false)
+    expect(ok({ pinned: true })).toBe(true)
+    expect(ok({ archived: false, title: 'T' })).toBe(true)
+    expect(ok({})).toBe(false)
+    expect(ok({ pinned: true, archived: true })).toBe(false)
+    expect(ok({ pinned: true, archived: false })).toBe(true)
+    expect(ok({ pinned: 'yes' })).toBe(false)
+    expect(ok({ title: 'T', other: 1 })).toBe(false)
+    expect(AGENT_CHAT_LIMITS.pinnedChats).toBe(10)
+  })
+
+  test('the download is Markdown and takes a time zone name', () => {
+    const route = SPECS_AGENT_CHAT_ROUTES['specs.agentChats.export']
+    expect(route.response).toEqual({ kind: 'stream', contentTypes: ['text/markdown'] })
+    expect(route.query.safeParse({ timeZone: 'Asia/Kolkata' }).success).toBe(true)
+    expect(route.query.safeParse({ timeZone: 'America/Argentina/Buenos_Aires' }).success).toBe(true)
+    expect(route.query.safeParse({ timeZone: 'Etc/GMT+5' }).success).toBe(true)
+    expect(route.query.safeParse({}).success).toBe(true)
+    expect(route.query.safeParse({ timeZone: '<script>' }).success).toBe(false)
+    expect(route.query.safeParse({ timeZone: 'x'.repeat(65) }).success).toBe(false)
   })
 })
 

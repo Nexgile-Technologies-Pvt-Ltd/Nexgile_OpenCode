@@ -14,12 +14,19 @@
  * - Not on the project's own Agent page, which shows the same chats in full.
  * - AGT-3.2: above the question box, the skills of the page's categories (a work item's, a requirements document's…).
  * - AGT-6: the chat's Share on work item offers the work item the page shows.
+ * - AGT-5: above the list, the chats opened in the drawer as tabs (at most 8, kept per person and project in this
+ *   browser), each with its mark; × closes the tab only, and the tab beside it opens. A tab whose chat was deleted or
+ *   archived goes once the whole list is known.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import { platform } from '../../../shell/platform'
+import { useKnownSession } from '../../../shell/session'
+import type { AgentChat } from '@nexgile/platform-client'
 import { AskAgent } from './AskAgentPanel'
+import { ChatTabs } from './ChatHistory'
+import { chatTabsKey, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
   agentDrawerSnapshot,
   agentShortcutLabel,
@@ -32,12 +39,13 @@ import {
   questionContext,
   removeAgentChip,
   restoreAgentChip,
+  safeStorage,
   setAgentDrawerWidth,
   useAgentDrawer,
   type AgentProject,
   type AgentTarget,
 } from './drawer-state'
-import { chatStoreFor, type ChatClient } from './store'
+import { chatStoreFor, type ChatClient, type ChatStore } from './store'
 import { contextSkillCategories } from './skill-menu'
 import type { SkillCategoryName } from '@nexgile/platform-client'
 
@@ -121,6 +129,46 @@ function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: Age
       {chip.quoteTooLong && <p className="text-label-sm text-destructive" data-agent-chip-too-long="">{t('specs.agent.drawer.quoteTooLong')}</p>}
     </div>
   )
+}
+
+/**
+ * AGT-5: the drawer's tabs: the chats opened there (the open one joins them), kept per person and project in this
+ * browser; a tab of a chat no longer in the list (deleted, archived) goes once the whole list is known.
+ */
+function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: string; projectId: string }) {
+  const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  const key = scope.userId ? chatTabsKey({ userId: scope.userId, orgId: scope.orgId, projectId: scope.projectId }) : null
+  const [tabs, setTabs] = useState<{ key: string | null; ids: string[] }>(() => ({ key, ids: key ? readChatTabs(safeStorage(), key) : [] }))
+  const ids = useMemo(() => (tabs.key === key ? tabs.ids : key ? readChatTabs(safeStorage(), key) : []), [tabs, key])
+  const save = useCallback(
+    (next: string[]) => {
+      setTabs({ key, ids: next })
+      if (key) writeChatTabs(safeStorage(), key, next)
+    },
+    [key],
+  )
+  const chatId = state.chatId
+  useEffect(() => {
+    if (chatId && !ids.includes(chatId)) save(openChatTab(ids, chatId))
+  }, [chatId, ids, save])
+  const byId = new Map<string, AgentChat>((state.chats ?? []).map((c) => [c.id, c]))
+  if (state.current) byId.set(state.current.id, state.current)
+  const whole = state.chats !== undefined && !state.nextCursor
+  const gone = whole ? ids.filter((id) => !byId.has(id) && id !== chatId) : []
+  useEffect(() => {
+    if (gone.length > 0) save(ids.filter((id) => !gone.includes(id)))
+  }, [gone.join(','), ids, save]) // eslint-disable-line react-hooks/exhaustive-deps -- `gone` is read from its ids
+  const shown = ids.flatMap((id) => {
+    const chat = byId.get(id)
+    return chat && (chat.archivedAt === null || id === chatId) ? [chat] : []
+  })
+  const close = (id: string) => {
+    const out = closeChatTab(ids, id)
+    save(out.tabs)
+    if (id === chatId) void store.open(out.next)
+    return out.next
+  }
+  return { shown, open: chatId, close }
 }
 
 /** The drawer's left edge: drag it, or use the arrow keys on it, to change the width. */
@@ -245,6 +293,26 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   }, [])
 
   const sendOptions = useCallback(() => ({ context: questionContext(agentDrawerSnapshot()) }), [])
+  // AGT-5: the chats opened here, as tabs
+  const session = useKnownSession()
+  const drawerTabs = useDrawerTabs(store, { userId: session.session?.user.id ?? null, orgId: project.orgId, projectId: project.projectId })
+  const tabs = (
+    <ChatTabs
+      tabs={drawerTabs.shown}
+      open={drawerTabs.open}
+      onOpen={(id) => void store.open(id)}
+      onClose={(id) => {
+        const next = drawerTabs.close(id)
+        // the × went with its tab: the focus goes to the tab beside it, or to New chat
+        queueMicrotask(() => {
+          const root = aside.current
+          if (!root) return
+          const target = (next && root.querySelector<HTMLElement>(`[data-chat-tab="${next}"] [data-chat-tab-open]`)) || root.querySelector<HTMLElement>('[data-chat-new]')
+          target?.focus()
+        })
+      }}
+    />
+  )
   // AGT-4.3: the @ picker searches the project, and files are attached to its chats
   const pick = useMemo(() => ({ client, orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   const removed = chip === null && s.removed !== null ? shown : null
@@ -292,6 +360,8 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           pick={pick}
           skills={skills}
           share={share}
+          tabs={tabs}
+          canDownload={typeof client.download === 'function'}
           {...(onCiteHere ? { onCiteHere } : {})}
         />
       </div>

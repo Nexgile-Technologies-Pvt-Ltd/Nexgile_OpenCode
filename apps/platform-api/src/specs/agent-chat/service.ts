@@ -211,8 +211,8 @@ export async function startChat(env: AgentChatEnv, tx: OrgTx, actor: ChatActor, 
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
   await tx.named('specs.agent_chat.insert')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at})`
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at}, ${at})`
   const chat = await readChat(tx, id)
   if (!chat) throw new Error('spec_agent_chats: the insert returned no row')
   return chat
@@ -346,7 +346,15 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         )
       }
       const title = chat.title || fitText(oneLine(question), AGENT_CHAT_LIMITS.titleChars)
-      await tx.named('specs.agent_chat.touch')`update spec_agent_chats set updated_at = ${at}, title = ${title} where id = ${chatId} and org_id = ${orgId}`
+      // AGT-5: the person who asks has read the answers before this one (the new answer is still streaming, so it has
+      // no finished_at yet and its end can still be unread, whatever the clock), and a question brings an archived
+      // chat back to the list
+      await tx.named('specs.agent_chat.touch')`
+        update spec_agent_chats c set updated_at = ${at}, title = ${title}, archived_at = null,
+          last_read_at = greatest(c.last_read_at, (
+            select max(m.finished_at) from spec_agent_chat_messages m
+            where m.org_id = ${orgId} and m.chat_id = c.id and m.role = 'agent'))
+        where c.id = ${chatId} and c.org_id = ${orgId}`
       const q = await readMessage(tx, questionId)
       const a = await readMessage(tx, answerId)
       const updated = await readChat(tx, chatId)
@@ -411,9 +419,9 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const at = new Date(nowMs)
   const title = fitText(oneLine(input.automationName), AGENT_CHAT_LIMITS.titleChars)
   await tx.named('specs.agent_chat.insert_automation')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, created_at, updated_at)
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, created_at, updated_at, last_read_at)
     values (${chatId}, ${tx.orgId}, ${input.projectId}, ${input.userId}, ${title}, ${stored}::text::jsonb,
-      ${input.automationId}, ${input.runId}, ${answerId}, ${at}, ${at})`
+      ${input.automationId}, ${input.runId}, ${answerId}, ${at}, ${at}, ${at})`
   await tx.named('specs.agent_chat.insert_question')`
     insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
     values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${fitText(input.text.replace(/\r\n?/g, '\n'), AGENT_CHAT_LIMITS.textChars)}, 'done', ${stored}::text::jsonb, ${at}, ${at})`

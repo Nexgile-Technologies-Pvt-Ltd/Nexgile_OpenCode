@@ -66,7 +66,7 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">
       <div data-project-ask="">
-        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} />
+        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} canDownload={typeof client.download === 'function'} />
       </div>
     </ProjectFrame>
   )

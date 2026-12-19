@@ -108,6 +108,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'in one short transaction and audited (specs.test_run.exported). 10 a minute per person; tests.read.',
   },
   {
+    route: 'specs.agentChats.export',
+    bound: 'exports',
+    reason:
+      'AGT-5\'s Download as Markdown of one Ask the agent chat, not OPS-07\'s data export: the person\'s own chat (404 for ' +
+      'anyone else), which they already read on the page, at most 200 messages, built in one short transaction. 10 a ' +
+      'minute per person; specs.project.view and the chat\'s owner.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:

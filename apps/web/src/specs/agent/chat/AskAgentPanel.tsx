@@ -26,6 +26,9 @@
  * AGT-6: **Share on work item…** beside Delete (`ShareChatDialog.tsx`): a read-only copy of the chat on a work item, for
  * everyone who can open it; only by the chat's owner, once an answer is finished, while `specs.agent_chat_sharing` is on
  * and the person's role may comment.
+ * AGT-5: the list is the person's history (`ChatHistory.tsx`): Pinned, Today, Yesterday and earlier days, each chat
+ * with its mark (working, needs your input, unread) and its menu (Rename…, Pin, Archive, Download), **Show archived**
+ * and **Show more**; the open chat's header has the same menu, and says when the chat is archived.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -46,7 +49,7 @@ import { AnswerMarkdown } from './AnswerMarkdown'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
-import { NOT_READY_PROBLEMS } from '../model'
+import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { answerProblemKey, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
@@ -56,6 +59,7 @@ import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, streamingAnswer, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
+import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { canShareChat } from './share'
@@ -113,6 +117,16 @@ export interface AskAgentViewProps {
   onChooseSkill?(skill: ChatSkill | null): void
   /** AGT-6: opens the Share dialog of the open chat; absent where the person may not share (or sharing is off). */
   onShare?(): void
+  /** AGT-5: the chat menu's Rename…, Pin, Archive and Download (absent: no menu). */
+  onChatAction?(chat: AgentChat, action: ChatAction): void
+  /** AGT-5: Download is offered (the client can download). */
+  canDownload?: boolean
+  /** AGT-5: items a later story adds to the chat menu (AGT-6's Share). */
+  chatMenuItems?(chat: AgentChat): readonly ChatMenuItem[]
+  onShowArchived?(on: boolean): void
+  onLoadMore?(): void
+  /** AGT-5: the drawer's tabs, above the list. */
+  tabs?: ReactNode
 }
 
 /** AGT-4.3: a file's chip in the box: its name, size and state (with its progress while it uploads), and ×. */
@@ -232,44 +246,25 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: AskAg
   )
 }
 
-function ChatList({ chats, open, onOpen, tall = false }: { chats: AgentChat[] | undefined; open: string | null; onOpen(id: string | null): void; tall?: boolean }) {
-  const { t } = useTranslation()
+/** AGT-5: the person's chats, grouped by day, with their marks and menus (`ChatHistory.tsx`). */
+function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: boolean }) {
+  const { state } = props
   return (
-    <nav aria-label={t('specs.agent.chat.chats')} className="flex flex-col gap-1" data-chat-list="">
-      <SecondaryButton className="h-7 self-start px-2 text-label-sm" onClick={() => onOpen(null)} aria-pressed={open === null} data-chat-new="">
-        {t('specs.agent.chat.newChat')}
-      </SecondaryButton>
-      {chats === undefined ? (
-        <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.loading')}</p>
-      ) : chats.length === 0 ? (
-        <p className="text-label-sm text-foreground/60" data-chat-none="">
-          {t('specs.agent.chat.noChats')}
-        </p>
-      ) : (
-        <ul className={`flex flex-col overflow-y-auto ${tall ? 'max-h-40 md:max-h-[60vh]' : 'max-h-40'}`}>
-          {chats.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(c.id)}
-                aria-current={c.id === open ? 'true' : undefined}
-                title={c.title || undefined}
-                className={`flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-left text-label-sm hover:bg-foreground/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${c.id === open ? 'bg-foreground/[0.07] font-medium' : ''}`}
-                data-chat-item={c.id}
-              >
-                {c.needsInput && (
-                  <span className="flex shrink-0 items-center" data-chat-needs-input="">
-                    <span aria-hidden="true" className="size-2 rounded-full bg-info" />
-                    <span className="sr-only">{t('specs.agent.chat.needsInput')}</span>
-                  </span>
-                )}
-                <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </nav>
+    <ChatHistoryList
+      chats={state.chats}
+      open={state.chatId}
+      locale={props.locale}
+      showArchived={state.showArchived ?? false}
+      nextCursor={state.nextCursor ?? null}
+      loadingMore={state.loadingMore ?? false}
+      canDownload={props.canDownload ?? false}
+      onOpen={props.onOpen}
+      {...(props.onShowArchived ? { onShowArchived: props.onShowArchived } : {})}
+      {...(props.onLoadMore ? { onLoadMore: props.onLoadMore } : {})}
+      {...(props.onChatAction ? { onAction: props.onChatAction } : {})}
+      {...(props.chatMenuItems ? { extraItems: props.chatMenuItems } : {})}
+      tall={tall}
+    />
   )
 }
 
@@ -564,7 +559,7 @@ export function AskAgentView(props: AskAgentViewProps) {
     e.preventDefault()
     if (canSend) props.onSend()
   }
-  const open = state.chats?.find((c) => c.id === state.chatId) ?? null
+  const open = (state.current?.id === state.chatId ? state.current : null) ?? state.chats?.find((c) => c.id === state.chatId) ?? null
   // the drawer and a page may both show the view: ids of their own
   const id = useId()
   const headingId = `${id}-heading`
@@ -581,7 +576,7 @@ export function AskAgentView(props: AskAgentViewProps) {
       {split ? (
         <div className="flex min-w-0 flex-col gap-3 md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:items-start md:gap-6" data-chat-split="">
           <div className="min-w-0 md:sticky md:top-0">
-            <ChatList chats={state.chats} open={state.chatId} onOpen={props.onOpen} tall />
+            <ChatList props={props} tall />
           </div>
           <div className="flex min-w-0 flex-col gap-2" data-chat-column="">
             {chat}
@@ -589,7 +584,8 @@ export function AskAgentView(props: AskAgentViewProps) {
         </div>
       ) : (
         <>
-          <ChatList chats={state.chats} open={state.chatId} onOpen={props.onOpen} />
+          {props.tabs}
+          <ChatList props={props} />
           {chat}
         </>
       )}
@@ -654,6 +650,12 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
           <span className="min-w-0 flex-1 truncate text-label-sm font-medium" data-chat-title="">
             {open?.title || t('specs.agent.chat.untitled')}
           </span>
+          {open?.archivedAt && (
+            <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/60" data-chat-title-archived="">
+              {t('specs.agent.chat.history.archived')}
+            </span>
+          )}
+          {open && props.onChatAction && <ChatMenu chat={open} canDownload={props.canDownload ?? false} onAction={props.onChatAction} extraItems={props.chatMenuItems?.(open) ?? []} place="header" />}
           {props.confirmingDelete === state.chatId ? (
             <span className="flex items-center gap-1.5" data-chat-delete-confirm="">
               <span className="text-label-sm">{t('specs.agent.chat.deleteConfirm')}</span>
@@ -811,6 +813,28 @@ export interface AskAgentProps {
   skills?: AgentSkillsSource
   /** AGT-6: where the open chat is shared on work items; without it, no Share. */
   share?: ShareSource
+  /** AGT-5: the drawer's tabs, above the list. */
+  tabs?: ReactNode
+  /** AGT-5: Download is offered (the client can download). */
+  canDownload?: boolean
+  /** AGT-5: items a later story adds to the chat menu (AGT-6's Share). */
+  chatMenuItems?(chat: AgentChat): readonly ChatMenuItem[]
+}
+
+/** AGT-5: what Pin, Archive and their undoing change, as the menu's buttons send it. */
+export const CHAT_ACTION_CHANGES = {
+  pin: { pinned: true },
+  unpin: { pinned: false },
+  archive: { archived: true },
+  unarchive: { archived: false },
+} as const satisfies Partial<Record<ChatAction, { pinned?: boolean; archived?: boolean }>>
+
+/** AGT-5: the sentence a screen reader hears once a menu action is done. */
+const ACTION_SAID: Record<keyof typeof CHAT_ACTION_CHANGES, string> = {
+  pin: 'specs.agent.chat.history.said.pinned',
+  unpin: 'specs.agent.chat.history.said.unpinned',
+  archive: 'specs.agent.chat.history.said.archived',
+  unarchive: 'specs.agent.chat.history.said.unarchived',
 }
 
 export interface PickSource {
@@ -898,9 +922,56 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
+  // AGT-5: answers that end while this view shows the chat are read
+  useEffect(() => store.attach(), [store])
+  const [renaming, setRenaming] = useState<AgentChat | null>(null)
+  const [said, setSaid] = useState('')
+  // the sentence of a menu action that was refused or failed: the next action takes it away (it would read as its own)
+  const actionProblem = useRef<AgentProblem | null>(null)
+  const showActionProblem = useCallback(
+    (problem: AgentProblem) => {
+      actionProblem.current = problem
+      store.showProblem(problem)
+    },
+    [store],
+  )
+  const clearActionProblem = useCallback(() => {
+    if (actionProblem.current !== null && store.snapshot().problem === actionProblem.current) store.showProblem(null)
+    actionProblem.current = null
+  }, [store])
+  const onChatAction = useCallback(
+    (chat: AgentChat, action: ChatAction) => {
+      const title = chat.title || t('specs.agent.chat.untitled')
+      clearActionProblem()
+      if (action === 'rename') {
+        setRenaming(chat)
+        return
+      }
+      setSaid('')
+      if (action === 'download') {
+        void store.download(chat.id).then((out) => {
+          if (out.ok) setSaid(t('specs.agent.chat.history.said.downloaded', { title }))
+          else if (out.problem) showActionProblem(out.problem)
+        })
+        return
+      }
+      // the row of a chat archived out of the list goes away with its menu button: the focus goes to New chat
+      const view = document.activeElement instanceof Element ? document.activeElement.closest('[data-agent-chat]') : null
+      void store.update(chat.id, CHAT_ACTION_CHANGES[action]).then((out) => {
+        if (!out.ok) {
+          if (out.problem) showActionProblem(out.problem)
+          return
+        }
+        setSaid(t(ACTION_SAID[action], { title }))
+        const now = document.activeElement
+        if (view?.isConnected && (now === null || now === document.body || !now.isConnected)) view.querySelector<HTMLElement>('[data-chat-new]')?.focus()
+      })
+    },
+    [store, t, clearActionProblem, showActionProblem],
+  )
   // AGT-4.3: the picker, the files and the box's own hold of the question (the focus goes back to it)
   const referencesOn = useFlag('specs.agent_chat_references', pick?.orgId ?? null) && !!pick
   const filesOn = useFlag('specs.agent_chat_attachments', pick?.orgId ?? null) && !!pick
@@ -987,6 +1058,25 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
         />
       )}
+      {renaming && (
+        <RenameChatDialog
+          chat={renaming}
+          locale={i18n.language}
+          onClose={() => setRenaming(null)}
+          onSave={async (title) => {
+            const out = await store.update(renaming.id, { title })
+            if (out.ok) {
+              setRenaming(null)
+              setSaid(t('specs.agent.chat.history.said.renamed', { title: title.trim() }))
+              return null
+            }
+            return out.problem ?? { key: 'specs.agent.errors.unexpected' }
+          }}
+        />
+      )}
+      <p className="sr-only" role="status" data-chat-history-said="">
+        {said}
+      </p>
       {confirming && copy && (
         <ConfirmDialog
           name="agent-chat-proposal"
@@ -1038,6 +1128,12 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         skills={offer}
         onChooseSkill={store.chooseSkill}
         {...(sharingOn ? { onShare: () => state.chatId && setSharing(state.chatId) } : {})}
+        onChatAction={onChatAction}
+        canDownload={canDownload ?? false}
+        {...(chatMenuItems ? { chatMenuItems } : {})}
+        onShowArchived={(on) => void store.setShowArchived(on)}
+        onLoadMore={() => void store.loadMore()}
+        {...(tabs ? { tabs } : {})}
       />
     </>
   )

@@ -3,7 +3,7 @@
  * not end `done`. Every refusal has its sentence under `specs.agent.chat.errors.*` (step 11), or SAG-01's agent words
  * where they mean the same (the runner, the network, the session).
  */
-import { ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
 import { codeOf, detailString, isHandledBySession, statusOf } from '../../../shell/errors'
 import { agentProblem, type AgentProblem } from '../model'
 
@@ -49,6 +49,19 @@ export function sendProblem(error: unknown): AgentProblem {
 /** AGT-2.4: opening a chat (a link to it, the Agent page's `?chat=<id>`): 404 is a chat deleted, or someone else's. */
 export function openProblem(error: unknown): AgentProblem {
   if (!isHandledBySession(error) && (codeOf(error) === 'not_found' || statusOf(error) === 404) && detailString(error, 'reason') !== 'context_not_found') return { key: 'specs.agent.chat.errors.chatGone' }
+  return chatProblem(error)
+}
+
+/**
+ * AGT-5: the sentence of a refused Rename, Pin, Archive or Download: the pinned chats' limit, a title the platform
+ * did not take, a chat deleted meanwhile (another tab), or what any chat call says.
+ */
+export function historyProblem(error: unknown): AgentProblem {
+  if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
+  const code = codeOf(error)
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'pinned_chats') return { key: 'specs.agent.chat.history.errors.pinLimit', values: { max: AGENT_CHAT_LIMITS.pinnedChats } }
+  if (code === 'validation_failed') return { key: 'specs.agent.chat.history.errors.title', values: { max: AGENT_CHAT_LIMITS.titleChars } }
+  if (code === 'not_found' || statusOf(error) === 404) return { key: 'specs.agent.chat.errors.chatGone' }
   return chatProblem(error)
 }
 

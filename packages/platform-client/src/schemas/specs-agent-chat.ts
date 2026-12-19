@@ -10,6 +10,9 @@
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/events                       specs.agentChats.events   the owner (Server-Sent Events)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/cancel                       specs.agentChats.cancel   the owner
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.delete   the owner (204)
+ * PATCH  /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.update   the owner: title, pinned, archived (AGT-5)
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/read                         specs.agentChats.read     the owner (204; AGT-5)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/export.md                    specs.agentChats.export   the owner (text/markdown; AGT-5)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with the right the proposal's change needs
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/changes                      specs.agentChats.changes  the owner (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide               specs.agentChats.decideChanges  the owner, per document with specs.suggestion.decide (EDT-1)
@@ -20,6 +23,13 @@
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file  specs.agentChats.readAttachment  the owner (302 to the file)
  *
  * Chats are personal: nobody else, not even an Admin, can list, open, stream or apply another person's chat (404).
+ *
+ * AGT-5: the person keeps their chats in order: **update** renames, pins (at most 10 per project; 422 `limit_reached`
+ * with `details.limit` `pinned_chats`) and archives a chat, and their undoing; **list** gives pinned chats first, then
+ * the others, each by its last question or answer, and leaves archived ones out unless `archived` asks for them. Each
+ * chat says whether it is `unread` (an answer finished since the person last read it: **read**, or a question they
+ * sent); `streaming` and GRN-2's `needsInput` are its other marks. **export** downloads it as Markdown. None of these is
+ * behind the kill switch: the person can still tidy and download their chats while new answers are switched off.
  *
  * AGT-1: what the agent reads first. A chat keeps the target it was started on (`AgentChatContext`: a document, a work
  * item, a feedback item, a theme, a knowledge file or a list page of the project), and each question may carry its own
@@ -79,7 +89,7 @@ import { DesignScopeSchema } from './specs-project-docs.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
-import { SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
+import { SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -94,6 +104,8 @@ export const AGENT_CHAT_LIMITS = {
   titleChars: 200,
   /** Chats one page of the list holds. */
   listMax: 100,
+  /** AGT-5: chats one person may pin in a project (then 422 `limit_reached`, `pinned_chats`). */
+  pinnedChats: 10,
   /** Proposals one answer may carry (more are dropped; AGT-2 raised it from 10 for the proposal tools). */
   proposalsPerMessage: 30,
   /** Changes of one Suggest this change. */
@@ -706,7 +718,14 @@ export const AgentChat = z.strictObject({
   streaming: z.boolean(),
   /** GRN-2: the chat's last message is a Questions card nobody answered or skipped yet. */
   needsInput: z.boolean(),
+  /** AGT-5: an answer finished (done or failed) since the person last read the chat (`read`, or a question they sent). */
+  unread: z.boolean(),
+  /** AGT-5: when the person pinned it (the list shows pinned chats first), or null. */
+  pinnedAt: Timestamp.nullable(),
+  /** AGT-5: when the person archived it (the list leaves it out unless `archived` asks for it), or null. */
+  archivedAt: Timestamp.nullable(),
   createdAt: Timestamp,
+  /** The last question or answer (renaming, pinning and archiving leave it). */
   updatedAt: Timestamp,
 })
 export type AgentChat = z.infer<typeof AgentChat>
@@ -718,12 +737,39 @@ export const AgentChatDetail = z.strictObject({
 })
 export type AgentChatDetail = z.infer<typeof AgentChatDetail>
 
+/** AGT-5: which chats the list holds: without the archived ones (the default), with them, or only them. */
+export const AGENT_CHAT_ARCHIVED_FILTERS = ['exclude', 'include', 'only'] as const
+export type AgentChatArchivedFilter = (typeof AGENT_CHAT_ARCHIVED_FILTERS)[number]
+
 export const AgentChatsQuery = z.strictObject({
   /** Only chats started on this document (the editor's panel). */
   documentId: Id.optional(),
+  /** AGT-5: archived chats are left out unless asked for. */
+  archived: z.enum(AGENT_CHAT_ARCHIVED_FILTERS).default('exclude'),
   limit: z.coerce.number().int().min(1).max(AGENT_CHAT_LIMITS.listMax).default(30),
   cursor: z.string().min(1).max(512).optional(),
 })
+
+/** AGT-5: a chat's title as the person writes it: one line once its line breaks are spaces, 1 to 200 characters. */
+const ChatTitle = z
+  .string()
+  .max(AGENT_CHAT_LIMITS.titleChars * 2)
+  .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
+  .refine((t) => [...t.trim()].length <= AGENT_CHAT_LIMITS.titleChars, { message: `must be at most ${AGENT_CHAT_LIMITS.titleChars} characters` })
+
+/**
+ * AGT-5: Rename, Pin and Archive of the chat's menu, one or more at once. Archiving unpins; pinning an archived chat
+ * brings it back from the archive. `pinned: true` with `archived: true` is refused (400).
+ */
+export const UpdateAgentChatBody = z
+  .strictObject({
+    title: ChatTitle.optional(),
+    pinned: z.boolean().optional(),
+    archived: z.boolean().optional(),
+  })
+  .refine((b) => b.title !== undefined || b.pinned !== undefined || b.archived !== undefined, { message: 'names nothing to change' })
+  .refine((b) => !(b.pinned === true && b.archived === true), { message: 'a chat cannot be pinned and archived at once', path: ['pinned'] })
+export type UpdateAgentChatBody = z.infer<typeof UpdateAgentChatBody>
 
 export const CreateAgentChatBody = z.strictObject({ context: z.union([AgentChatContext, LegacyAgentChatContext]).optional() })
 export type CreateAgentChatBody = z.infer<typeof CreateAgentChatBody>
@@ -1040,6 +1086,44 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     params: ChatParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** AGT-5: Rename, Pin, Archive (and their undoing) of the owner's chat; the chat as it is now. */
+  'specs.agentChats.update': defineRoute({
+    id: 'specs.agentChats.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId',
+    params: ChatParams,
+    body: UpdateAgentChatBody,
+    response: z.strictObject({ chat: AgentChat }),
+    auth: 'session',
+    scope: 'org',
+    maxBodyBytes: 4096,
+  }),
+  /** AGT-5: the owner read the chat: every answer finished so far is read (the chat is no longer `unread`). */
+  'specs.agentChats.read': defineRoute({
+    id: 'specs.agentChats.read',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/read',
+    params: ChatParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * AGT-5: the owner's chat as one Markdown file (`text/markdown`, attachment `chat-<title>.md`): its title, then every
+   * message in order with its time, each answer's citations as links into the app, the files of a question by name.
+   */
+  'specs.agentChats.export': defineRoute({
+    id: 'specs.agentChats.export',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/export.md',
+    params: ChatParams,
+    /** The person's IANA time zone for the messages' times (UTC when absent or not one the platform knows). */
+    query: z.strictObject({ timeZone: z.string().min(1).max(64).regex(/^[A-Za-z0-9_+\-/]+$/).optional() }),
+    response: { kind: 'stream', contentTypes: [SPEC_MARKDOWN_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',
   }),

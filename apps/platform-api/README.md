@@ -1141,13 +1141,16 @@ the same as a chat that is not there, to project members, admins and other organ
 
 | Route | Id | Notes |
 |---|---|---|
-| `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=` | `specs.agentChats.list` | the caller's chats, newest first |
+| `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=&archived=` | `specs.agentChats.list` | the caller's chats, pinned first, then newest first; `archived` `exclude` (the default), `include` or `only` (AGT-5) |
 | `POST /spec-projects/:projectId/agent-chats` `{ context? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
 | `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
+| `PATCH /agent-chats/:chatId` `{ title?, pinned?, archived? }` | `specs.agentChats.update` (`{ chat }`) | AGT-5; 60 a minute; a title of 1 to 200 characters (400); 10 pinned a person and project (422 `limit_reached`, `details.limit` `pinned_chats`); not `pinned` and `archived` both true; a body of 4 KiB |
+| `POST /agent-chats/:chatId/read` | `specs.agentChats.read` (204) | AGT-5; 120 a minute; the chat's finished answers are read |
+| `GET /agent-chats/:chatId/export.md?timeZone=` | `specs.agentChats.export` (`text/markdown`, an attachment `<title>.md`) | AGT-5; 10 a minute; every message in order, citations as links, times in `timeZone` (an IANA name; UTC otherwise) |
 | `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403); `tests.write` for test cases |
 | `GET /agent-chats/:chatId/changes` | `specs.agentChats.changes` (`{ chatId, documents, truncated, canDecide }`) | EDT-1; at most 200 documents, the first changed first |
 | `POST /agent-chats/:chatId/changes/decide` `{ decision, documentIds? }` | `specs.agentChats.decideChanges` (`{ decision, documents }`) | EDT-1; 30 a minute; per document the person's own `specs.suggestion.decide` |
@@ -1162,6 +1165,18 @@ the same as a chat that is not there, to project members, admins and other organ
 | `GET /work-items/:key/shared-chats/:shareId` | `specs.agentChats.itemShare` (the summary with `messages`) | AGT-6; the copy as shared |
 | `DELETE /work-items/:key/shared-chats/:shareId` | `specs.agentChats.unshare` (204) | AGT-6; the sharer or `specs.project.manage` (403); 404 once gone |
 
+- **A person's history** (AGT-5, `history.ts`, migration `0130_agent_chat_history.sql`): the chat's own
+  `pinned_at`, `archived_at` and `last_read_at`, since a chat is its person's alone. **update** renames (bidirectional
+  controls taken out, control characters and line breaks made spaces, then trimmed), pins (at most 10 live pinned
+  chats a person has in a project, counted under an advisory lock of the person and project, so two tabs cannot pass
+  it together) and archives; archiving unpins, pinning unarchives, and none of them moves the chat in the list
+  (`updated_at` stays). A chat is `unread` while an answer finished (done or failed; a canceled one does not count)
+  after `last_read_at`; **read** moves it to the latest finished answer, and each question marks the answers before it
+  read and brings an archived chat back. **export** writes the chat as Markdown (`Content-Disposition` with the title,
+  reserved characters taken out, `chat.md` when nothing is left; `nosniff`, `private, no-store`): the project, the
+  start, every question and answer with its time, its items, files and skill, the proposals and a Questions card's
+  questions, and citations as links to the web app. None of the three is behind the kill switch `specs.agent_chat`;
+  each is the chat's owner's alone (404 for anyone else), with no audit event (a person's own view of their chat).
 - **A chat's changes** (EDT-1, `changes.ts`): the suggestions with source `agent` and `sourceRef.agentChatId` = the
   chat (made by its agent through the Specs tools, AGT-2, or applied from its answers) and the comments its agent wrote,
   found through two partial indexes (`0097_spec_agent_chat_changes_indexes.sql`). **changes** lists each document the

@@ -18,7 +18,7 @@ const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
 const AT = '2026-12-04T10:00:00.000Z'
 const place = { orgSlug: 'acme', projectKey: 'AGT' }
 
-const chat: AgentChat = { id: CHAT, projectId: DOC, title: 'How does sign-in work?', context: null, automation: null, messageCount: 2, streaming: false, needsInput: false, createdAt: AT, updatedAt: AT }
+const chat: AgentChat = { id: CHAT, projectId: DOC, title: 'How does sign-in work?', context: null, automation: null, messageCount: 2, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, createdAt: AT, updatedAt: AT }
 const answer = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
   id: '01a2273d-97a2-7000-9e62-0000000000b2',
   chatId: CHAT,

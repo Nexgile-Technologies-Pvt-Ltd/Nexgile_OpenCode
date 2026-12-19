@@ -71,7 +71,8 @@ export const DRAWER_SHEET_MAX_PX = 768
 
 const STORAGE_KEY = 'nexgile.specs.agentDrawer'
 
-function safeStorage(): Storage | null {
+/** The browser's `localStorage`, or null where it is refused (AGT-5's tabs keep their chats there too). */
+export function safeStorage(): Storage | null {
   try {
     // eslint-disable-next-line craft-agent/no-localstorage -- the web app keeps per-browser choices here (WEB-02); it has no preferences file
     return typeof localStorage === 'undefined' ? null : localStorage

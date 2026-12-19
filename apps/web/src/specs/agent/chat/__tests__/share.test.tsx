@@ -19,7 +19,7 @@ const AT = '2026-12-19T10:00:00.000Z'
 const NOW = Date.parse('2026-12-19T10:05:00.000Z')
 const place = { orgSlug: 'acme', projectKey: 'NEX' }
 
-const chat: AgentChat = { id: CHAT, projectId: CHAT, title: 'Why 15 minutes?', context: null, automation: null, messageCount: 2, streaming: false, needsInput: false, createdAt: AT, updatedAt: AT }
+const chat: AgentChat = { id: CHAT, projectId: CHAT, title: 'Why 15 minutes?', context: null, automation: null, messageCount: 2, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, createdAt: AT, updatedAt: AT }
 const message = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
   id: '01a2273d-97a2-7000-9e62-0000000000b2',
   chatId: CHAT,
