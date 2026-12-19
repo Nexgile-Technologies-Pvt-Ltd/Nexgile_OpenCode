@@ -137,6 +137,11 @@
  * page), which the Share dialog, the Specs home and the shared document page call, take the own code past 297 KB
  * minified and 73 KB gzip (303,404 and 74,586 on Linux before them, 305,393 and 75,003 with them). The budgets are now
  * 300 KB and 74 KB.
+ *
+ * AUTO-1.1: the `agent_prompt` action (its instructions and per-tool settings), a run's agent tools and a chat's
+ * automation, which the Automations pages and Ask the agent read, add 919 bytes minified and 182 gzip (305,393 and
+ * 75,003 on Linux before them, 306,312 and 75,185 with them; 306,851 and 75,276 once KB-1.3's previews landed beside
+ * them), within 300 KB and 74 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

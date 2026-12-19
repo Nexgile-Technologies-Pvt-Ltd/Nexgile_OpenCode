@@ -11,6 +11,12 @@
  *   `openPullRequest: mayOpenPullRequests`, `budgetUsd` the cost limit, `runAs`, `automationRunId` (so the cloud run is
  *   found again after a crash) and exactly `allowedSourceSlugs` as the session's sources.
  * - `webhook`: actions/webhook.ts, with the immediate retries, then `automations.webhook_retry` jobs.
+ * - `agent_prompt` (AUTO-1): SAG-09's chat of the run-as person, marked as the automation's, in the transaction that marks
+ *   the run `running` (`storeAgentTurn`), with the first message of agent-prompt.ts (the instructions, what fired the
+ *   run as ids, the tools it may not call) and the run's cost limit; the turn goes to the runner once that committed.
+ *   The run keeps the chat and its answer in `thread_ref` (`agentChatId`, `agentChatMessageId`) and ends with the answer:
+ *   done succeeds with its cost, a stop cancels it, anything else fails it with the answer's code. The Specs MCP server
+ *   applies the run's tools (`effective_permissions.agentTools`) to that turn's calls (mcp/agent-turn.ts).
  *
  * A refusal of SAG-01 or HND-02 ends the run (`refusalEnd`): `quota_exceeded` (and `rate_limited`) skips it with the
  * limit key as its code and counts towards `failing`, `feature_disabled` and `run_as_no_access` skip it (the latter
@@ -25,7 +31,7 @@
  * agent job's run at once (`onAgentJobFinished`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AUTOMATION_PERMISSION_MODES, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
+import { AUTOMATION_PERMISSION_MODES, type AgentChatContext, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
 import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
 import { isFinal, readRun as readCloudRun, type RunRow as CloudRunRow } from '../../handoff/store.ts'
 import { isApiError, type ApiError } from '../../http/errors.ts'
@@ -34,7 +40,10 @@ import type { CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
 import { projectRoleOf } from '../authz.ts'
 import { endRun, type AutomationsEnv } from '../service.ts'
-import { cloudRunOfRun, lockRun, markRunStarted, noteWebhookStatus, readAutomation, readOrgPause, runOfAgentJob, type AutomationRow, type RunEnd, type RunRow } from '../store.ts'
+import type { AgentChatTurnStart } from '../../specs/agent-chat/service.ts'
+import { readMessage } from '../../specs/agent-chat/store.ts'
+import { agentPromptMessage } from '../agent-prompt.ts'
+import { cloudRunOfRun, lockRun, markRunStarted, noteWebhookStatus, peopleNames, projectKeyOf, readAutomation, readOrgPause, runOfAgentJob, type AutomationRow, type RunEnd, type RunRow } from '../store.ts'
 import { documentFacts, workItemFacts } from '../triggers/store.ts'
 import type { AutomationRunEnv } from './env.ts'
 import { enqueueStop, enqueueWatchdog, enqueueWebhookRetry } from './queue.ts'
@@ -176,9 +185,71 @@ export function cloudTaskInput(orgId: string, automation: AutomationRow, run: Ru
   }
 }
 
+/** The document a run's trigger names (a document trigger's, or an activity on a document), or null. Pure. */
+export function triggerDocumentOf(summary: RunRow['triggerSummary']): string | null {
+  return str(summary.documentId) ?? (summary.objectType === 'spec_document' ? str(summary.objectId) : null)
+}
+
+/**
+ * What an `agent_prompt` run's chat is about (AGT-1's context): the trigger's document, work item, feedback item or
+ * knowledge file; null for a schedule, a push or Run now. Pure.
+ */
+export function triggerContextOf(summary: RunRow['triggerSummary']): AgentChatContext | null {
+  const documentId = triggerDocumentOf(summary)
+  if (documentId) return { kind: 'document', documentId }
+  const id = str(summary.objectId)
+  if (!id) return null
+  if (summary.objectType === 'work_item') return { kind: 'workItem', itemId: id }
+  if (summary.objectType === 'feedback_item') return { kind: 'feedbackItem', itemId: id }
+  if (summary.objectType === 'knowledge_file') return { kind: 'knowledgeFile', fileId: id }
+  return null
+}
+
+/** The chat turn of an `agent_prompt` run: its first message, the run-as person, the document and the cost limit. */
+async function agentTurnInput(tx: OrgTx, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions) {
+  const a = automation.action
+  if (a.type !== 'agent_prompt' || !p.runAsUserId) throw new Error('automations: not an agent prompt run')
+  const runAs = p.runAsUserId
+  const names = await peopleNames(tx, [runAs])
+  const text = agentPromptMessage({
+    automationName: automation.name,
+    runAsName: names.get(runAs)?.name ?? null,
+    projectKey: (await projectKeyOf(tx, automation.projectId)) ?? '',
+    instructions: a.instructions,
+    triggerSummary: run.triggerSummary,
+    tools: p.agentTools ?? {},
+  })
+  return {
+    projectId: automation.projectId,
+    userId: runAs,
+    automationId: automation.id,
+    automationName: automation.name,
+    runId: run.id,
+    text,
+    context: triggerContextOf(run.triggerSummary),
+    maxCostUsd: p.maxCostUsd,
+  }
+}
+
+/** How a run ends with its chat's answer (null while it streams). Pure. */
+export function agentTurnEnd(answer: { status: string; errorCode: string | null; costUsd: number | null } | null): RunEnd | null {
+  if (!answer) return { status: 'failed', errorCode: 'lost' }
+  if (answer.status === 'streaming') return null
+  if (answer.status === 'done') return { status: 'succeeded', costUsd: answer.costUsd }
+  if (answer.status === 'canceled') return { status: 'canceled', errorCode: answer.errorCode, costUsd: answer.costUsd }
+  return { status: 'failed', errorCode: answer.errorCode ?? 'turn_failed', costUsd: answer.costUsd }
+}
+
+/** The answer an `agent_prompt` run waits for (its `thread_ref`), or null. */
+export const agentChatMessageOf = (run: Pick<RunRow, 'threadRef'>): string | null => str(run.threadRef?.agentChatMessageId)
+
 // ── the run job ───────────────────────────────────────────────────────────────
 
-type Claim = { kind: 'done' } | { kind: 'cloud'; run: RunRow; automation: AutomationRow } | { kind: 'webhook'; run: RunRow; automation: AutomationRow; req: WebhookRequest }
+type Claim =
+  | { kind: 'done' }
+  | { kind: 'cloud'; run: RunRow; automation: AutomationRow }
+  | { kind: 'webhook'; run: RunRow; automation: AutomationRow; req: WebhookRequest }
+  | { kind: 'chat'; turn: AgentChatTurnStart }
 
 const DONE: Claim = { kind: 'done' }
 
@@ -221,6 +292,14 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
     await enqueueWatchdog(tx, run.id, now)
     logStarted(env, started, automation)
     return DONE
+  }
+  if (automation.action.type === 'agent_prompt') {
+    // a refusal throws: the transaction rolls back and the run job records it (`refused`)
+    const turn = await env.actions.storeAgentTurn(tx, await agentTurnInput(tx, automation, run, p))
+    const started = await markRunStarted(tx, run.id, new Date(now), { threadRef: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId } })
+    await enqueueWatchdog(tx, run.id, now)
+    logStarted(env, started, automation)
+    return { kind: 'chat', turn }
   }
   const started = await markRunStarted(tx, run.id, new Date(now))
   logStarted(env, started, automation)
@@ -338,6 +417,10 @@ export async function runRunJob(env: AutomationRunEnv, orgId: string, runId: str
     return 'refused'
   }
   if (claim.kind === 'cloud') return startCloud(env, orgId, claim)
+  if (claim.kind === 'chat') {
+    await env.actions.startAgentTurn(claim.turn)
+    return 'started'
+  }
   if (claim.kind === 'webhook') {
     const p = permissionsOf(claim.run)
     const url = (claim.automation.action as WebhookAction).url
@@ -405,6 +488,11 @@ async function waitingEnd(tx: OrgTx, run: RunRow, automation: AutomationRow, now
     }
     case 'webhook':
       return since > WEBHOOK_RUN_MAX_MS + LOST_AFTER_MS ? { status: 'failed', errorCode: 'lost' } : null
+    case 'agent_prompt': {
+      const messageId = agentChatMessageOf(run)
+      const answer = messageId ? await readMessage(tx, messageId) : null
+      return agentTurnEnd(answer)
+    }
   }
 }
 
@@ -436,9 +524,14 @@ export async function runWatchdogJob(env: AutomationRunEnv, orgId: string, runId
 
 /**
  * `automations.stop`: the work of a canceled run is stopped: its agent job canceled through SAG-01 (as the automation
- * that started it) and its cloud run stopped through HND-02 (`stopped`, `thread_stopped`), each with its runner told.
+ * that started it), its cloud run stopped through HND-02 (`stopped`, `thread_stopped`) and its chat's answer canceled
+ * through SAG-09 (AUTO-1), each with its runner told.
  */
-export async function runStopJob(env: AutomationRunEnv, orgId: string, p: { runId: string; automationId: string; agentJobId: string | null }): Promise<{ agentJob: boolean; cloudRun: boolean }> {
+export async function runStopJob(
+  env: AutomationRunEnv,
+  orgId: string,
+  p: { runId: string; automationId: string; agentJobId: string | null; agentChatMessageId?: string | null },
+): Promise<{ agentJob: boolean; cloudRun: boolean; agentTurn: boolean }> {
   let agentJob = false
   if (p.agentJobId) {
     try {
@@ -450,7 +543,9 @@ export async function runStopJob(env: AutomationRunEnv, orgId: string, p: { runI
   }
   const cloudRunId = await env.db.withOrg(orgId, (tx) => cloudRunOfRun(tx, p.runId), { name: 'automations.stop_cloud_run' })
   const cloudRun = cloudRunId ? await env.actions.stopCloudRun(orgId, cloudRunId) : false
-  return { agentJob, cloudRun }
+  // AUTO-1: the answer of an agent_prompt run's chat ends `canceled`, and its runner is told
+  const agentTurn = p.agentChatMessageId ? await env.actions.cancelAgentTurn(orgId, p.agentChatMessageId) : false
+  return { agentJob, cloudRun, agentTurn }
 }
 
 /** SAG-01's `specs.agent_job.finished` of an automation's job: its run ends with it (status and cost). */

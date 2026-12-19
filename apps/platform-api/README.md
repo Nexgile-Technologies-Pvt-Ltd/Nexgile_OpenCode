@@ -1827,7 +1827,7 @@ limits, hostile queries, the timeout, the MCP tool, and the time of 100 searches
 ## Automations
 
 `src/automations/` is a spec project's cloud automations (SAG-04): a trigger (a schedule, a time, a push, a project
-event), one action (an agent job, a cloud task or a signed webhook), the member it runs as and the restrictions they
+event), one action (an agent job, a cloud task, a signed webhook or, AUTO-1, the project agent with a prompt), the member it runs as and the restrictions they
 agreed to. The tables are `automations`, `automation_runs` and `automation_debounce`, and two columns of
 `organizations` (migration `0074_automations.sql`); the shapes are in `packages/platform-client/src/automations.ts`.
 
@@ -1918,11 +1918,28 @@ minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_dis
     `X-Nexgile-Run` let a receiver tell a retry from a new run. Only the status code is kept. After a 5xx, a timeout or
     no connection: 2 retries after 1 and 2 seconds, then `automations.webhook_retry` 5, 30 and 60 minutes after each
     failed send; then `webhook_unreachable`. A 4xx is `webhook_rejected`, a refusal by the guard `webhook_refused`.
-  - The watchdog (`automations.run_watchdog`, every 30 seconds while a run is going) ends a run with its agent job or
-    cloud run, cancels it within a minute when the kill switch is off or the organisation is paused, and ends it
-    `lost` when its work cannot be found after 5 minutes (a webhook run after its last retry and 5 minutes).
-  - `automations.stop` cancels a canceled run's agent job (SAG-01's cancel) and stops its cloud run (HND-02's Stop,
-    `thread_stopped`).
+  - `agent_prompt` (AUTO-1.1, `agent-prompt.ts`): SAG-09's chat of the run-as person (`storeAutomationTurn`, in the
+    claim's transaction; `spec_agent_chats.automation_id`, `automation_run_id`, `automation_message_id`, migration
+    `0095`), titled with the automation's name, on the trigger's document when the person reads it, with the first
+    message of `agentPromptMessage` (the instructions, what fired the run as ids and codes, the tools it may not call)
+    and the answer's cost limit `maxCostUsdPerRun`; the turn goes to the runner once that committed (`startStoredTurn`).
+    The kill switch `specs.agent_chat`, ACC-2's readiness and SAG-01's day's cost apply as to a person's question; the
+    person's turns per day do not count it. The run's `thread_ref` is `{ agentChatId, agentChatMessageId }` and its
+    `effective_permissions` carry `mayRunAgentPrompt` (any project role) and `agentTools`: each tool of the project
+    agent with its setting (reads `allow` and writes `confirm` by default), a write the role does not allow `deny`.
+    Saving a write as `allow` for a run-as person (or a member asked to take over) whose role does not allow it is 422
+    `invalid_action` (`reason: run_as_not_allowed`, the tool and the person); an unknown tool is 400. The Specs MCP
+    server reads the run with the turn's token (`mcp/store.ts`): the turn acts with source `automation`
+    (`automation:<id>`, depth plus one; comments and suggestions keep the automation, its name, the run and the chat),
+    does not list a tool set to `deny`, refuses it and a `confirm` tool with the reason (approvals: AUTO-1.2), and
+    refuses every tool once the run ended or is gone. The answer ending enqueues the run's watchdog at once
+    (`automation-watchdog:<runId>:answer`): done succeeds with the cost, failed fails with the answer's code, canceled
+    cancels.
+  - The watchdog (`automations.run_watchdog`, every 30 seconds while a run is going) ends a run with its agent job,
+    cloud run or chat answer, cancels it within a minute when the kill switch is off or the organisation is paused, and
+    ends it `lost` when its work cannot be found after 5 minutes (a webhook run after its last retry and 5 minutes).
+  - `automations.stop` cancels a canceled run's agent job (SAG-01's cancel), stops its cloud run (HND-02's Stop,
+    `thread_stopped`) and cancels its chat's answer (SAG-09, the runner told).
 - **Pause all** stops every automation of the organisation and cancels its queued and running runs (`org_paused`),
   and stops their agent jobs and cloud runs within a minute; Resume undoes it. Deleting an automation does the same
   for its runs.

@@ -75,6 +75,7 @@ export const ACTION_TYPE_KEYS: Readonly<Record<AutomationActionType, string>> = 
   agent_job: 'specs.automations.actionType.agentJob',
   cloud_task: 'specs.automations.actionType.cloudTask',
   webhook: 'specs.automations.actionType.webhook',
+  agent_prompt: 'specs.automations.actionType.agentPrompt',
 }
 
 export const JOB_KIND_KEYS: Readonly<Record<(typeof AUTOMATABLE_JOB_KINDS)[number], string>> = {
@@ -155,6 +156,8 @@ const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   runner_unavailable: 'specs.automations.runErrors.runnerUnavailable',
   invalid_target: 'specs.automations.runErrors.invalidTarget',
   refused: 'specs.automations.runErrors.refused',
+  // the project's agent has no AI connection it can use (ACC-2's readiness)
+  agent_not_ready: 'specs.agent.errors.agentNotReady',
 }
 
 const STATE_KEYS = {
@@ -278,6 +281,8 @@ export function actionWords(action: AutomationAction, t: (key: string) => string
       return { key: action.useTriggerWorkItem ? 'specs.automations.action.cloudTaskItem' : 'specs.automations.action.cloudTask' }
     case 'webhook':
       return { key: 'specs.automations.action.webhook', values: { host: webhookHost(action.url) } }
+    case 'agent_prompt':
+      return { key: 'specs.automations.action.agentPrompt' }
   }
 }
 
@@ -289,13 +294,25 @@ export function stateWords(a: Pick<Automation, 'state' | 'pausedReason'>): Words
   return { key: STATE_KEYS[a.pausedReason ?? 'failing'], tone: 'attention' }
 }
 
+/** AUTO-1: the codes of an `agent_prompt` run's answer (SAG-09's), in a sentence about the agent. */
+const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
+  cost_limit: 'specs.automations.runErrors.budgetReached',
+  timeout: 'specs.automations.runErrors.agentTimeout',
+  turn_failed: 'specs.automations.runErrors.agentFailed',
+  runner_unavailable: 'specs.automations.runErrors.runnerUnavailable',
+}
+
+/** Whether a run is an `agent_prompt` run's chat (its `threadRef` names the answer). */
+const isAgentChatRun = (run: { threadRef?: AutomationRun['threadRef'] }): boolean => typeof run.threadRef?.agentChatMessageId === 'string'
+
 /** Why a run ended as it did (null for one that succeeded or is going). */
-export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'>): Words | null {
+export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'> & { threadRef?: AutomationRun['threadRef'] }): Words | null {
   if (run.status === 'skipped') return run.skippedReason ? { key: SKIP_REASON_KEYS[run.skippedReason] } : null
   if (run.status !== 'failed' && run.status !== 'canceled') return null
   const code = run.errorCode
   if (!code) return null
   if (code === 'webhook_rejected' && run.webhookStatus !== null) return { key: 'specs.automations.runErrors.webhookRejectedStatus', values: { status: run.webhookStatus } }
+  if (isAgentChatRun(run) && Object.hasOwn(AGENT_ANSWER_ERROR_KEYS, code)) return { key: AGENT_ANSWER_ERROR_KEYS[code]! }
   if (Object.hasOwn(RUN_ERROR_KEYS, code)) return { key: RUN_ERROR_KEYS[code as keyof typeof RUN_ERROR_KEYS] }
   if (Object.hasOwn(WORK_ERROR_KEYS, code)) return { key: WORK_ERROR_KEYS[code]! }
   // a cost or quota refusal keeps its limit key as the code (`specs.agent.daily_cost`)
@@ -465,6 +482,8 @@ export interface AutomationDraft {
   method: 'POST' | 'PUT'
   headers: HeaderDraft[]
   bodyTemplate: string
+  /** AUTO-1: an `agent_prompt` action, kept as it was (its editor comes with AUTO-1.3). */
+  agentPrompt: Extract<AutomationAction, { type: 'agent_prompt' }> | null
   maxCostUsdPerRun: string
   maxRunsPerDay: string
   cloudTaskPermissionMode: AutomationPermissionMode
@@ -597,6 +616,7 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
         ? Object.entries(act.headers).map(([name, v]) => (typeof v === 'string' ? { name, value: v, secret: false } : { name, value: v.secretRef, secret: true }))
         : [],
     bodyTemplate: act?.type === 'webhook' ? act.bodyTemplate : '',
+    agentPrompt: act?.type === 'agent_prompt' ? act : null,
     maxCostUsdPerRun: String(r.maxCostUsdPerRun),
     maxRunsPerDay: String(r.maxRunsPerDay),
     cloudTaskPermissionMode: r.cloudTaskPermissionMode,
@@ -657,6 +677,8 @@ function actionInput(d: AutomationDraft): unknown {
         headers: Object.fromEntries(d.headers.filter((h) => h.name.trim()).map((h) => [h.name.trim(), h.secret ? { secretRef: h.value.trim() } : h.value])),
         bodyTemplate: d.bodyTemplate,
       }
+    case 'agent_prompt':
+      return d.agentPrompt ?? { type: 'agent_prompt', instructions: '', tools: {} }
   }
 }
 

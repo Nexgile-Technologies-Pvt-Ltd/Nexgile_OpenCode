@@ -7,6 +7,7 @@
  * AGT-2 added `list_document_comments` and `comment_on_document`.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { automationHidesTool } from '../agent-turn.ts'
 import { allowedToolsOf } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -55,7 +56,9 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
   const allowed = allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
-  for (const m of modules) if (allowed === null || allowed.includes(m.name)) m.register(server, deps, ctx)
+  // AUTO-1: an automation's turn does not list the tools its run denies
+  const listed = (name: string) => (allowed === null || allowed.includes(name)) && !automationHidesTool(ctx.agentTurn ?? null, name)
+  for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   installToolCalls(
     server,
     modules.map((m) => m.name),

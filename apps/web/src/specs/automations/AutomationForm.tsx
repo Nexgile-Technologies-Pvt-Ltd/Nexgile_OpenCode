@@ -210,7 +210,8 @@ export function AutomationForm(p: AutomationFormProps) {
 
       <Section title={t('specs.automations.editor.then')}>
         <Select id={`${uid}-action`} field="actionType" label={t('specs.automations.editor.actionType')} value={d.actionType} disabled={off || webhookLocked} hint={!p.canSetRisky ? t('specs.automations.editor.webhookAdminOnly') : undefined} onChange={(v) => set({ actionType: v as AutomationActionType })}>
-          {(['agent_job', 'cloud_task', 'webhook'] as const).map((type) => (
+          {/* AUTO-1: an agent_prompt action is shown as it is; its editor comes with AUTO-1.3 */}
+          {([...(['agent_job', 'cloud_task', 'webhook'] as const), ...(d.actionType === 'agent_prompt' ? (['agent_prompt'] as const) : [])] as const).map((type) => (
             <option key={type} value={type} disabled={type === 'webhook' && !p.canSetRisky && d.actionType !== 'webhook'}>
               {t(ACTION_TYPE_KEYS[type])}
             </option>

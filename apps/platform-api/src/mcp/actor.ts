@@ -99,9 +99,14 @@ export const HISTORY_CLIENT_NAME_MAX_CHARS = 200
 
 /**
  * The actor of a call: the person through the MCP client (source `mcp`), or, for an Ask the agent turn's token
- * (AGT-2, agent-turn.ts), the person who asked through their chat's agent (source `agent`, `agent-chat:<chat id>`).
+ * (AGT-2, agent-turn.ts), the person who asked through their chat's agent (source `agent`, `agent-chat:<chat id>`), or,
+ * for an automation's `agent_prompt` turn (AUTO-1), its run-as person through the automation (source `automation`).
  */
 export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | null, turn: AgentTurnRef | null = null): SpecsActor {
+  // AUTO-1: an automation's turn acts as its run-as person with source `automation`, one deeper than its run
+  if (turn?.automation) {
+    return { userId: principal.userId, source: 'automation', sourceRef: `automation:${turn.automation.automationId}`, chainDepth: turn.automation.chainDepth + 1, scopes: specsScopesOf(principal) }
+  }
   if (turn) return { userId: principal.userId, source: 'agent', sourceRef: agentChatSourceRef(turn), scopes: specsScopesOf(principal) }
   const clientName = historyClientNameOf(principal)
   return { userId: principal.userId, source: 'mcp', sourceRef: sourceRefOf(principal, client), ...(clientName ? { clientName } : {}), scopes: specsScopesOf(principal) }

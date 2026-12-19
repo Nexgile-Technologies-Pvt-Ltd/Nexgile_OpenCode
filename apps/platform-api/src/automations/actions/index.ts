@@ -76,8 +76,13 @@ export function registerAutomationActionJobs(registry: JobRegistry, envOf: () =>
       async handler(payload, ctx) {
         const automationId = uuidOf(payload.automationId)
         if (!automationId) throw new Error(`${STOP_JOB} needs automationId`)
-        const stopped = await runStopJob(envFor(envOf(), ctx), orgOf(ctx), { runId: runIdOf(STOP_JOB, payload), automationId, agentJobId: uuidOf(payload.agentJobId) })
-        ctx.log.info('Automation run work stopped', { event: 'automations.run_stopped', run_id: payload.runId, agent_job: stopped.agentJob, cloud_run: stopped.cloudRun })
+        const stopped = await runStopJob(envFor(envOf(), ctx), orgOf(ctx), {
+          runId: runIdOf(STOP_JOB, payload),
+          automationId,
+          agentJobId: uuidOf(payload.agentJobId),
+          agentChatMessageId: uuidOf(payload.agentChatMessageId),
+        })
+        ctx.log.info('Automation run work stopped', { event: 'automations.run_stopped', run_id: payload.runId, agent_job: stopped.agentJob, cloud_run: stopped.cloudRun, agent_turn: stopped.agentTurn })
       },
     })
   }

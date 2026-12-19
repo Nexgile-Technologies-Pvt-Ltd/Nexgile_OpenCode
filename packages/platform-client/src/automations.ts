@@ -10,8 +10,9 @@
  *
  * Checked here (structure and limits): every field below. Checked by platform-api, which has what it takes: the cron
  * expression (5 fields, through croner), the timezone (an IANA name), the agent job kind (a kind SAG-01's registry marks
- * automatable), the repository, spec and document ids (of the automation's project), and who may set the risky
- * restrictions (`RISKY_RESTRICTIONS`).
+ * automatable), the repository, spec and document ids (of the automation's project), who may set the risky
+ * restrictions (`RISKY_RESTRICTIONS`), and an `agent_prompt` action's tools (the project agent's, a write set to Allow
+ * only for a run-as person whose role allows it).
  */
 import { z } from 'zod'
 
@@ -28,7 +29,7 @@ export const AUTOMATION_TRIGGER_TYPES = [
 ] as const
 export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number]
 
-export const AUTOMATION_ACTION_TYPES = ['agent_job', 'cloud_task', 'webhook'] as const
+export const AUTOMATION_ACTION_TYPES = ['agent_job', 'cloud_task', 'webhook', 'agent_prompt'] as const
 export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number]
 
 export const AUTOMATION_RUN_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'skipped', 'canceled'] as const
@@ -98,6 +99,10 @@ export const AUTOMATION_LIMITS = {
   nameChars: 120,
   /** A cloud task's prompt and an agent job's instruction. */
   promptChars: 4000,
+  /** AUTO-1: the instructions of an `agent_prompt` action. */
+  agentInstructionsChars: 8000,
+  /** AUTO-1: the tools an `agent_prompt` action's policy may name. */
+  agentTools: 50,
   bodyTemplateBytes: 16 * 1024,
   webhookHosts: 20,
   webhookHeaders: 20,
@@ -219,6 +224,23 @@ export const WebhookUrl = z
     { message: 'must be an https:// address without a user name or password' },
   )
 
+/**
+ * AUTO-1: what an `agent_prompt` run may do with one of the project agent's Specs tools. `allow` calls it, `confirm`
+ * waits for a person's approval (AUTO-1.2), `deny` never calls it. A tool the policy leaves out gets its default: read
+ * tools `allow`, write tools `confirm`. platform-api checks that every name is a tool of the project agent.
+ */
+export const AGENT_PROMPT_TOOL_POLICIES = ['allow', 'confirm', 'deny'] as const
+export type AgentPromptToolPolicy = (typeof AGENT_PROMPT_TOOL_POLICIES)[number]
+
+/** The name of a Specs MCP tool (`suggest_spec_change`). */
+export const AgentToolName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'is not a tool name')
+
+export const AgentPromptTools = z
+  .record(AgentToolName, z.enum(AGENT_PROMPT_TOOL_POLICIES))
+  .default({})
+  .refine((t) => Object.keys(t).length <= AUTOMATION_LIMITS.agentTools, { message: `names at most ${AUTOMATION_LIMITS.agentTools} tools` })
+export type AgentPromptTools = z.output<typeof AgentPromptTools>
+
 export const AutomationAction = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('agent_job'),
@@ -244,6 +266,20 @@ export const AutomationAction = z.discriminatedUnion('type', [
       .regex(NoControl, 'holds control characters'),
     /** Run on the work item that fired the trigger (work item triggers only). */
     useTriggerWorkItem: z.boolean().default(false),
+  }),
+  z.strictObject({
+    /**
+     * AUTO-1: a turn of the project agent, as its run-as person, with `instructions` as its first message and the
+     * trigger's record named in it; `tools` sets each Specs tool to Allow, Confirm or Deny.
+     */
+    type: z.literal('agent_prompt'),
+    instructions: z
+      .string()
+      .max(AUTOMATION_LIMITS.agentInstructionsChars * 2)
+      .refine((s) => s.trim().length > 0, { message: 'must not be empty' })
+      .refine((s) => codePoints(s) <= AUTOMATION_LIMITS.agentInstructionsChars, { message: `must be at most ${AUTOMATION_LIMITS.agentInstructionsChars} characters` })
+      .regex(NoControl, 'holds control characters'),
+    tools: AgentPromptTools,
   }),
   z.strictObject({
     type: z.literal('webhook'),

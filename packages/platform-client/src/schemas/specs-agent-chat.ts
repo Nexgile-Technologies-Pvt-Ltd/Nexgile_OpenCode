@@ -231,13 +231,21 @@ export const AgentChatMessage = z.strictObject({
 })
 export type AgentChatMessage = z.infer<typeof AgentChatMessage>
 
+/**
+ * AUTO-1: the automation whose `agent_prompt` run started the chat (its run-as person owns it). `runId` is null once the
+ * run was deleted (after 90 days). Null for a chat a person started, and once the automation was deleted.
+ */
+export const AgentChatAutomation = z.strictObject({ id: Id, name: z.string().max(200), runId: Id.nullable() })
+export type AgentChatAutomation = z.infer<typeof AgentChatAutomation>
+
 export const AgentChat = z.strictObject({
   id: Id,
   projectId: Id,
-  /** The start of the first question; '' until there is one. */
+  /** The start of the first question; '' until there is one. An automation's chat: the automation's name. */
   title: z.string().max(AGENT_CHAT_LIMITS.titleChars),
   /** The target the chat was started on (null: none). */
   context: AgentChatContext.nullable(),
+  automation: AgentChatAutomation.nullable(),
   messageCount: z.number().int().min(0),
   /** True while an answer streams. */
   streaming: z.boolean(),

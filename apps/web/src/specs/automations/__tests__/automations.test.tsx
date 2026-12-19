@@ -183,6 +183,18 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'failed', errorCode: SCRIPT })))).toBe(`Failed (${SCRIPT}).`)
   })
 
+  test("AUTO-1: an agent prompt run's answer codes read as the agent's; the same codes of a cloud task keep their words", () => {
+    const chat = { agentChatId: '0190a1b2-0000-7000-8000-0000000000c1', agentChatMessageId: '0190a1b2-0000-7000-8000-0000000000c2' }
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'turn_failed', threadRef: chat })))).toBe('The agent could not finish its answer.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout', threadRef: chat })))).toBe('The agent took too long and was stopped.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'cost_limit', threadRef: chat })))).toBe('The run reached its cost limit and was stopped.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'runner_unavailable', threadRef: chat })))).toBe('No agent was free to run it.')
+    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused', threadRef: chat })))).toContain('paused')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'turn_failed', threadRef: { cloudRunId: chat.agentChatId } })))).toBe('The cloud task failed.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout' })))).toBe('Failed (timeout).')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'agent_not_ready' })))).toContain('The agent has no AI connection to work with.')
+  })
+
   test('a run is going while queued or running', () => {
     expect(runIsGoing({ status: 'queued' })).toBe(true)
     expect(runIsGoing({ status: 'running' })).toBe(true)

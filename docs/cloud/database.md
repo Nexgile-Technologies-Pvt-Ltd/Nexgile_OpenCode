@@ -410,6 +410,11 @@ The base tables:
   `(org_id, document_id, user_id)`: one document shared with one member of the organisation as `viewer` or
   `commenter`, and who shared it. Rows go with their document, their project and the person's account; `shared_by` is
   set to null when that person is deleted. Expand only.
+- `0095_automation_agent_prompt.sql` (AUTO-1.1) lets `automations.action` be `agent_prompt` (instructions and a
+  setting per tool of the project agent) and adds to `spec_agent_chats` the automation whose run started the chat
+  (`automation_id`, set to null when it is deleted), the run (`automation_run_id`, set to null when it is deleted) and
+  the answer of that run's turn (`automation_message_id`, no foreign key; it stays, so that turn never acts as the
+  person's), with a partial index on each of the first two. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -129,3 +129,11 @@ switch.
 - A chat nobody used for 180 days is deleted.
 - Operators can turn Ask the agent off (the `specs.agent_chat` switch): asking then says "Ask the agent is turned off
   for now.", an answer being written stops within 30 seconds, and you can still read, apply and delete your chats.
+
+## Chats an automation started
+
+An automation that runs the agent with a prompt ([automations.md](automations.md#run-the-agent-with-a-prompt)) starts
+a chat of its run-as person for each run, titled with the automation's name and marked with it (`automation` on the
+chat: the automation, its name and the run). Its first message is the automation's, and its tools follow the
+automation's settings; what the agent writes in that turn is the automation's ("Automation <name>"), not your chat
+agent's. A question you ask in that chat afterwards is yours, as in any chat. Deleting the automation leaves the chat.

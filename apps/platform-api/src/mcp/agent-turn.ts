@@ -13,15 +13,71 @@
  * - once the turn's answer stopped streaming (it ended, was cancelled or the chat was deleted);
  * - anything outside the chat's own project (another project or organisation): the agent changes only the project the
  *   person asked in.
+ *
+ * AUTO-1.1: an automation's `agent_prompt` turn (a chat its run started, `automation` on the turn) acts as the run-as
+ * person with source `automation` (`automation:<id>`, the run's chain depth plus one, so the loop guard sees its work),
+ * the automation, its name and the run on the badge. Its tools are the run's: a tool set to Deny is not listed and
+ * answers `forbidden`; one set to Confirm answers `forbidden` until AUTO-1.2 makes it a pending call; every tool
+ * answers `forbidden` once the run ended or its automation was deleted.
  */
+import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
 import { McpToolFailure } from './errors.ts'
 
-/** The chat turn a token was issued for. */
+/**
+ * AUTO-1: the automation run whose `agent_prompt` turn this is. `tools` are the run's (its `effective_permissions`);
+ * `runStatus` is null when the run or its automation is gone (deleted meanwhile): the turn then calls nothing.
+ */
+export interface AutomationTurnRef {
+  automationId: string
+  name: string
+  runId: string
+  runStatus: string | null
+  chainDepth: number
+  tools: Readonly<Record<string, AgentPromptToolPolicy>>
+}
+
+/** The chat turn a token was issued for (and, for an automation's turn, its run). */
 export interface AgentTurnRef {
   orgId: string
   chatId: string
   messageId: string
+  automation?: AutomationTurnRef | null
+}
+
+/** A tool's policy in an automation's turn: what the run set, `deny` for anything else and once the run is gone. */
+export function automationToolPolicy(turn: AgentTurnRef | null, tool: string): AgentPromptToolPolicy | null {
+  const a = turn?.automation
+  if (!a) return null
+  if (a.runStatus === null) return 'deny'
+  return Object.hasOwn(a.tools, tool) ? (a.tools[tool] as AgentPromptToolPolicy) : 'deny'
+}
+
+/**
+ * Whether an automation's turn leaves `tool` out of its list: a tool its run's settings deny. A run that is gone or
+ * ended still lists its tools, so that a call gets the reason (`automationToolRefusal`) rather than "unknown tool".
+ */
+export function automationHidesTool(turn: AgentTurnRef | null, tool: string): boolean {
+  const a = turn?.automation
+  return Boolean(a && a.runStatus !== null && automationToolPolicy(turn, tool) === 'deny')
+}
+
+/** Where a refused call of an automation's turn is recorded: the turn's organisation (null for any other caller). */
+export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation ? turn.orgId : null, projectId: null })
+
+/**
+ * The refusal of a tool an automation's turn may not call now (null: it may): Deny, Confirm until approvals exist
+ * (AUTO-1.2), and every tool once the run ended or is gone. A sentence the agent can pass on.
+ */
+export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): string | null {
+  const a = turn?.automation
+  if (!a) return null
+  if (a.runStatus === null) return 'This automation run is gone (the automation was deleted); nothing more can be done from it.'
+  if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
+  const policy = automationToolPolicy(turn, tool)
+  if (policy === 'deny') return `The automation "${a.name}" does not allow ${tool} (its tool settings say Deny). Do not call it; say in your answer what you would have done.`
+  if (policy === 'confirm') return `The automation "${a.name}" needs a person's approval for ${tool}, and approvals cannot be asked for in this run. Put what you would have done in your answer instead.`
+  return null
 }
 
 /** `sourceRef` of a turn's actor (as SAG-09's applied proposals keep it). */

@@ -7,12 +7,12 @@
  * and sees only that organisation (`onlyOrgId`). An Ask the agent turn's token knows its turn (AGT-2, `agentTurn`).
  */
 import type { Db } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import type { AgentPromptToolPolicy, OrgRole } from '@nexgile/platform-client'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
 import { agentChatTurnOfToken } from '../modules/oauth/store.ts'
 import { hashCredential, isCredential } from '../modules/oauth/tokens.ts'
 import type { McpClientInfo, McpPrincipal } from './actor.ts'
-import type { AgentTurnRef } from './agent-turn.ts'
+import type { AgentTurnRef, AutomationTurnRef } from './agent-turn.ts'
 
 /**
  * The key of `oauth_grants.last_client_info` (HND-06 keeps `userAgent` there too) and of
@@ -56,6 +56,45 @@ function clientInfoOfValue(value: unknown): McpClientInfo | null {
   const info = value as { name?: unknown; version?: unknown } | null | undefined
   if (!info || typeof info.name !== 'string' || info.name === '') return null
   return { name: info.name, version: typeof info.version === 'string' ? info.version : '' }
+}
+
+interface AutomationTurnRow {
+  automationId: string | null
+  name: string | null
+  runId: string | null
+  runStatus: string | null
+  chainDepth: number | null
+  tools: Record<string, AgentPromptToolPolicy> | null
+}
+
+/**
+ * AUTO-1: the automation run of a turn, when the turn is the one an `agent_prompt` run started in its chat
+ * (`automation_message_id`); null for a person's turn. The run's tools, status and chain depth come with it; a run or
+ * automation deleted meanwhile leaves `runStatus` null (the turn calls nothing).
+ */
+async function automationOfTurn(db: Db, turn: AgentTurnRef): Promise<AutomationTurnRef | null> {
+  const rows = await db.withOrg(
+    turn.orgId,
+    (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow>`
+      select a.id as "automationId", a.name, r.id as "runId", r.status as "runStatus", r.chain_depth as "chainDepth",
+             r.effective_permissions->'agentTools' as tools
+      from spec_agent_chats c
+      left join automation_runs r on r.org_id = c.org_id and r.id = c.automation_run_id
+      left join automations a on a.org_id = c.org_id and a.id = c.automation_id
+      where c.org_id = ${tx.orgId} and c.id = ${turn.chatId} and c.automation_message_id = ${turn.messageId}`,
+    { name: 'mcp.agent_turn.automation' },
+  )
+  const r = rows[0]
+  if (!r) return null
+  const live = r.automationId !== null && r.runId !== null && r.name !== null
+  return {
+    automationId: r.automationId ?? '',
+    name: r.name ?? '',
+    runId: r.runId ?? '',
+    runStatus: live ? r.runStatus : null,
+    chainDepth: r.chainDepth ?? 0,
+    tools: r.tools && typeof r.tools === 'object' ? r.tools : {},
+  }
 }
 
 export function dbMcpStore(db: Db): McpStore {
@@ -122,7 +161,10 @@ export function dbMcpStore(db: Db): McpStore {
       )
     },
     async agentTurn(accessToken) {
-      return isCredential(accessToken, 'access') ? agentChatTurnOfToken(db, hashCredential(accessToken)) : null
+      const turn = isCredential(accessToken, 'access') ? await agentChatTurnOfToken(db, hashCredential(accessToken)) : null
+      if (!turn) return null
+      const automation = await automationOfTurn(db, turn)
+      return automation ? { ...turn, automation } : turn
     },
     async organisations(userId, limit, onlyOrgId = null) {
       const rows = await db.withUser(

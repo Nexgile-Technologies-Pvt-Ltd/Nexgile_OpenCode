@@ -57,6 +57,36 @@ An automation has one action.
   private, loopback and link-local addresses, also after a redirect. Only the status code the endpoint answered is
   kept. After a server error or a timeout the webhook is sent again a few times over about an hour and a half.
 
+- **Run the agent with a prompt** (AUTO-1): the project agent of [Ask the agent](ask-the-agent.md) works on the
+  automation's instructions (up to 8,000 characters). Each run is a chat of the run-as person, titled with the
+  automation's name and marked as the automation's; it is started on the document the trigger is about, if any. The
+  first message says which automation it is, gives the instructions and what fired the run (ids only, never a title or
+  text), and lists the tools the agent may not use. What the agent writes is the automation's: a comment or suggestion
+  reads "Automation <name> (runs as <person>)", like an agent job's. See [Run the agent with a prompt](#run-the-agent-with-a-prompt).
+
+## Run the agent with a prompt
+
+Each of the project agent's tools has a setting:
+
+| Setting | What the agent may do | Default |
+|---|---|---|
+| Allow | Call it. | The tools that read (documents, work items, knowledge, feedback, comments) |
+| Confirm | Not yet in this run: the agent is told the tool waits for a person's approval and puts what it would have done in its answer. Approvals come with AUTO-1.2. | The tools that write: suggest a change, comment on a document, comment on a work item |
+| Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | |
+
+- A write is made only if the run-as person may make it in the project now: a write their role does not allow is
+  **Deny** in the run, whatever the setting says. Saving a write tool as **Allow** for a run-as person whose role does
+  not allow it (a project Viewer) is refused: "<Name> may not comment on documents in this project, so
+  comment_on_document cannot be set to Allow."
+- The agent writes only in the automation's project, and only while its run is going: once the run ended, was canceled
+  or its automation deleted, every tool answers why it cannot be used.
+- The run ends with the agent's answer: **Succeeded** with the answer's cost, **Failed** with its reason (for example
+  the cost limit), or **Canceled**. Pause all, the kill switch and deleting the automation cancel the answer.
+- The run's cost limit is the answer's. The organisation's agent cost for the day and Ask the agent's kill switch
+  (`specs.agent_chat`) apply as for a person's question; the person's own questions per day do not count it.
+- The chat stays the run-as person's: they read it in Ask the agent, and a question they ask in it afterwards is theirs
+  (their chat agent's, with their rights). Deleting the automation leaves the chat.
+
 ## Run as and restrictions
 
 An automation runs **as a person**: it may do only what that person may do in the project now, and only what its
@@ -89,7 +119,8 @@ over** again; narrowing one applies at once.
 
 ## The loop guard
 
-Work an automation does (a suggestion, a document edit, a status change, a cloud run) is marked as that automation's.
+Work an automation does (a suggestion, a comment, a document edit, a status change, a cloud run, what its agent writes
+through its tools) is marked as that automation's.
 An automation never runs for its own work, and work made three automations deep starts nothing: the run shows as
 **Skipped** with "it was fired by work of another automation three levels deep, or by its own work".
 
@@ -100,8 +131,8 @@ Every run, also one that did not start, is in the automation's **Run history**, 
 seconds while a run is going. **Run now** starts a run at once.
 
 A run's page shows what started it, when it was queued, started and finished, what it cost, what it was allowed, and
-what it did: the agent job and its document, the cloud task's thread and work item, or the code the webhook's endpoint
-answered. Runs are kept for 90 days.
+what it did: the agent job and its document, the agent's chat, the cloud task's thread and work item, or the code the
+webhook's endpoint answered. Runs are kept for 90 days.
 
 | What a run says | Why | What to do |
 |---|---|---|

@@ -31,6 +31,11 @@ export interface AgentChatRow {
   deletedAt: Date | null
   messageCount: number
   streaming: boolean
+  /** AUTO-1: the automation whose run started the chat (null once it is deleted), its name, the run and its turn. */
+  automationId: string | null
+  automationName: string | null
+  automationRunId: string | null
+  automationMessageId: string | null
 }
 
 export interface AgentChatMessageRow {
@@ -77,6 +82,11 @@ const messageOf = (r: RawMessage): AgentChatMessageRow => ({
   context: r.role === 'person' ? messageContextOf(r.context) : undefined,
 })
 
+/** AUTO-1: the chat's automation, its name, its run and the run's turn (a chat of `c`). */
+const automationColumns = (tx: OrgTx) =>
+  tx.fragment`c.automation_id as "automationId", c.automation_run_id as "automationRunId", c.automation_message_id as "automationMessageId",
+    (select a.name from automations a where a.org_id = c.org_id and a.id = c.automation_id) as "automationName"`
+
 /** A chat of the transaction's organisation (deleted ones too; `lock` takes its row lock), or null. */
 export async function readChat(tx: OrgTx, chatId: string, opts: { lock?: boolean } = {}): Promise<AgentChatRow | null> {
   const rows = opts.lock
@@ -84,14 +94,16 @@ export async function readChat(tx: OrgTx, chatId: string, opts: { lock?: boolean
         select c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
                c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt",
                (select count(*)::int from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id) as "messageCount",
-               exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming
+               exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
+               ${automationColumns(tx)}
         from spec_agent_chats c where c.id = ${chatId} and c.org_id = ${tx.orgId}
         for update of c`
     : await tx.named('specs.agent_chat.read')<RawChat>`
         select c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
                c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt",
                (select count(*)::int from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id) as "messageCount",
-               exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming
+               exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
+               ${automationColumns(tx)}
         from spec_agent_chats c where c.id = ${chatId} and c.org_id = ${tx.orgId}`
   return rows[0] ? chatOf(rows[0]) : null
 }
@@ -132,7 +144,8 @@ export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ ite
     select c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
            c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt",
            (select count(*)::int from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id) as "messageCount",
-           exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming
+           exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
+           ${automationColumns(tx)}
     from spec_agent_chats c
     where c.org_id = ${tx.orgId} and c.project_id = ${input.projectId} and c.user_id = ${input.userId} and c.deleted_at is null
       and (${input.documentId ?? null}::text is null or c.context->>'documentId' = ${input.documentId ?? null}::text)
@@ -199,6 +212,7 @@ export function chatJson(c: AgentChatRow): AgentChat {
     projectId: c.projectId,
     title: c.title,
     context: c.context,
+    automation: c.automationId && c.automationName !== null ? { id: c.automationId, name: c.automationName, runId: c.automationRunId } : null,
     messageCount: c.messageCount,
     streaming: c.streaming,
     createdAt: iso(c.createdAt),

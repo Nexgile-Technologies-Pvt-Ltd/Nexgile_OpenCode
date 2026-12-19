@@ -26,9 +26,14 @@ import {
 } from '@nexgile/platform-client'
 import { Cron } from 'croner'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
+import { effectiveAgentTools } from './agent-prompt.ts'
 
-/** What a run may do: the run-as person's rights now, narrowed by the restrictions they agreed to. Pure. */
-export function effectivePermissions(runAsUserId: string | null, role: SpecsRole | null, r: AutomationRestrictions): AutomationEffectivePermissions {
+/**
+ * What a run may do: the run-as person's rights now, narrowed by the restrictions they agreed to. For an `agent_prompt`
+ * action (AUTO-1), also whether they may run the project agent (a role on the project) and the tools the run uses
+ * (agent-prompt.ts). Pure.
+ */
+export function effectivePermissions(runAsUserId: string | null, role: SpecsRole | null, r: AutomationRestrictions, action?: AutomationAction): AutomationEffectivePermissions {
   // An agent job proposes suggestions as the person (SPC-04's `document.suggest`); a cloud task and a webhook act on the
   // project's behalf, which needs what creating them needs (Editor and above, `automations.manage`).
   const suggests = role !== null && runAsUserId !== null && roleAllowsSpecs(role, 'document.suggest')
@@ -45,6 +50,9 @@ export function effectivePermissions(runAsUserId: string | null, role: SpecsRole
     maxCostUsd: r.maxCostUsdPerRun,
     webhookAllowedHosts: [...r.webhookAllowedHosts],
     allowedSourceSlugs: [...r.allowedSourceSlugs],
+    ...(action?.type === 'agent_prompt'
+      ? { mayRunAgentPrompt: role !== null && runAsUserId !== null && roleAllowsSpecs(role, 'project.view'), agentTools: effectiveAgentTools(action, runAsUserId === null ? null : role) }
+      : {}),
   }
 }
 
@@ -52,6 +60,7 @@ export function effectivePermissions(runAsUserId: string | null, role: SpecsRole
 export function permitsAction(p: AutomationEffectivePermissions, action: Pick<AutomationAction, 'type'>): boolean {
   if (action.type === 'agent_job') return p.mayRunAgentJob
   if (action.type === 'cloud_task') return p.mayStartCloudTask
+  if (action.type === 'agent_prompt') return p.mayRunAgentPrompt === true
   return p.maySendWebhook
 }
 

@@ -35,6 +35,15 @@ export function suggestionsEnvOf(deps: McpToolDeps): SuggestionsEnv {
  */
 export function changeActorOf(ctx: McpToolContext): WorkItemActor & SuggestionActor {
   const turn = agentTurnOf(ctx)
+  const automation = turn?.automation
+  if (turn && automation) {
+    // AUTO-1: shown "Automation <name> (runs as <person>)", with the run and its chat
+    return {
+      ...ctx.actor,
+      meta: ctx.meta,
+      sourceDetails: { automationId: automation.automationId, automationName: automation.name.slice(0, 200), runId: automation.runId, agentChatId: turn.chatId, agentChatMessageId: turn.messageId },
+    }
+  }
   if (turn) return { ...ctx.actor, meta: ctx.meta, sourceDetails: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId } }
   return {
     ...ctx.actor,

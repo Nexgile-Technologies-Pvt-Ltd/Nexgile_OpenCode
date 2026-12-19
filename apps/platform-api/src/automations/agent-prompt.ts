@@ -1,0 +1,109 @@
+/**
+ * AUTO-1.1: the rules of an `agent_prompt` action that need no database (unit tests cover them alone).
+ *
+ * - The tools: the project agent's Specs tools (the Ask the agent chat's allow-list, mcp/client-tools.ts). A policy
+ *   names some of them; the others get their default (read tools `allow`, write tools `confirm`). `effectiveAgentTools`
+ *   is what a run uses: the policy with its defaults, each write the run-as person's role does not allow set to `deny`.
+ * - The writes and the permission each needs (`AGENT_WRITE_ACTIONS`), as the MCP tools check them as the person: an
+ *   Editor may not save a write tool as Allow for a run-as person whose role does not allow that write
+ *   (`toolsTheRoleMayNotAllow`).
+ * - The run's first message (`agentPromptMessage`): what the automation is, its instructions, what fired it (ids and
+ *   codes only, never a title or text, which are data the agent reads through its tools), the tools it may not call or
+ *   that wait for a person, and that open questions become comments (nobody answers in the conversation).
+ */
+import type { AgentPromptToolPolicy, AutomationAction, SpecsAction } from '@nexgile/platform-client'
+import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
+import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
+
+export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt' }>
+
+/** The tools a policy may name: the project agent's read tools, then its writes. */
+export const AGENT_PROMPT_TOOLS: readonly string[] = Object.freeze([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS])
+
+/** The permission each write of the project agent needs (as the MCP tool checks it as the person). */
+export const AGENT_WRITE_ACTIONS: Readonly<Record<string, SpecsAction>> = Object.freeze({
+  suggest_spec_change: 'document.suggest',
+  comment_on_document: 'document.comment',
+  add_comment: 'document.comment',
+})
+
+/** What the write tools do, for the first message and refusals. */
+const WRITE_WORDS: Readonly<Record<string, string>> = Object.freeze({
+  suggest_spec_change: 'suggest changes to documents',
+  comment_on_document: 'comment on documents',
+  add_comment: 'comment on work items',
+})
+
+export const isAgentWriteTool = (tool: string): boolean => (SPECS_AGENT_WRITE_TOOLS as readonly string[]).includes(tool)
+
+/** The policy's names that are not tools of the project agent, in order. */
+export function unknownAgentTools(tools: Readonly<Record<string, AgentPromptToolPolicy>>): string[] {
+  return Object.keys(tools).filter((t) => !AGENT_PROMPT_TOOLS.includes(t))
+}
+
+/** A tool's policy: the action's, else its default (reads `allow`, writes `confirm`). */
+export function agentToolPolicy(tools: Readonly<Record<string, AgentPromptToolPolicy>>, tool: string): AgentPromptToolPolicy {
+  return Object.hasOwn(tools, tool) ? (tools[tool] as AgentPromptToolPolicy) : isAgentWriteTool(tool) ? 'confirm' : 'allow'
+}
+
+/** Whether `role` allows the write `tool` (true for a read tool). */
+export function roleAllowsAgentTool(role: SpecsRole | null, tool: string): boolean {
+  const action = AGENT_WRITE_ACTIONS[tool]
+  if (!action) return !isAgentWriteTool(tool)
+  return role !== null && roleAllowsSpecs(role, action)
+}
+
+/** The tools a run uses: every tool of the project agent with its policy, writes the role does not allow `deny`. Pure. */
+export function effectiveAgentTools(action: Pick<AgentPromptAction, 'tools'>, role: SpecsRole | null): Record<string, AgentPromptToolPolicy> {
+  const out: Record<string, AgentPromptToolPolicy> = {}
+  for (const tool of AGENT_PROMPT_TOOLS) out[tool] = roleAllowsAgentTool(role, tool) ? agentToolPolicy(action.tools, tool) : 'deny'
+  return out
+}
+
+/** The write tools the policy sets to `allow` that `role` does not allow (refused at save), in order. Pure. */
+export function toolsTheRoleMayNotAllow(action: Pick<AgentPromptAction, 'tools'>, role: SpecsRole | null): string[] {
+  return SPECS_AGENT_WRITE_TOOLS.filter((t) => agentToolPolicy(action.tools, t) === 'allow' && !roleAllowsAgentTool(role, t))
+}
+
+/** The words of a write tool ("comment on documents"); the tool's name for a read tool. */
+export const agentToolWords = (tool: string): string => WRITE_WORDS[tool] ?? tool
+
+/** Trigger summary keys the first message names (ids and codes; never a title or text). */
+const SUMMARY_KEYS = ['type', 'verb', 'objectType', 'objectId', 'documentId', 'statusFrom', 'statusTo', 'commit', 'dueAt'] as const
+
+const ID_OR_CODE = /^[A-Za-z0-9_.:-]{1,100}$/
+
+export interface AgentPromptMessageInput {
+  automationName: string
+  runAsName: string | null
+  projectKey: string
+  instructions: string
+  triggerSummary: Record<string, string | number | boolean | null>
+  tools: Readonly<Record<string, AgentPromptToolPolicy>>
+}
+
+/** One line of an automation's or a person's name: no line breaks or control characters, at most 200 characters. */
+const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
+
+/** The first message of a run's chat: what the automation is, its instructions, what fired it and its tools. Pure. */
+export function agentPromptMessage(m: AgentPromptMessageInput): string {
+  const fired = SUMMARY_KEYS.filter((k) => m.triggerSummary[k] !== undefined && m.triggerSummary[k] !== null)
+    .map((k) => [k, String(m.triggerSummary[k])] as const)
+    .filter(([, v]) => ID_OR_CODE.test(v))
+    .map(([k, v]) => `${k}: ${v}`)
+  const denied = AGENT_PROMPT_TOOLS.filter((t) => m.tools[t] === 'deny')
+  const confirm = AGENT_PROMPT_TOOLS.filter((t) => m.tools[t] === 'confirm')
+  const who = m.runAsName ? ` as ${oneLine(m.runAsName)}` : ''
+  const lines = [
+    `This message comes from the automation "${oneLine(m.automationName)}" of project ${oneLine(m.projectKey)}, which runs${who}. Nobody reads this conversation while you work, and nobody answers questions in it.`,
+    '',
+    "The automation's instructions:",
+    m.instructions.replace(/\r\n?/g, '\n').trim(),
+    '',
+    fired.length > 0 ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.` : 'This run was started by hand or on a schedule.',
+  ]
+  if (denied.length > 0) lines.push('', `These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: ${denied.join(', ')}.`)
+  if (confirm.length > 0) lines.push('', `These tools wait for a person's approval in this automation and cannot be used in this run; put what you would have done with them in your answer instead: ${confirm.join(', ')}.`)
+  lines.push('', 'Where you would ask a person a question, leave it as a comment on the document or work item it is about, if you may comment; otherwise put it in your answer.')
+  return lines.join('\n')
+}

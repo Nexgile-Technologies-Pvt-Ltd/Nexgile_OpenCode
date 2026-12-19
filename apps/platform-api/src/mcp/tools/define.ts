@@ -7,6 +7,7 @@
  * - input that does not match the tool's strict schema answers the tool error `invalid_input` with the issues (the
  *   SDK answers a text-only error);
  * - a tool the client's allow-list leaves out (client-tools.ts) answers `forbidden`, an unknown tool a JSON-RPC error;
+ * - in an automation's turn (AUTO-1), a tool its run does not allow now answers `forbidden` with the reason;
  * - a call that takes longer than 15 seconds answers `timeout`;
  * - SPC refusals become tool errors (errors.ts), and anything else a JSON-RPC internal error with the request id, logged;
  * - each call runs with its own `scope` (where it acted) and ends in one `recordCall` (audit.ts: the `mcp.tool_called`
@@ -23,7 +24,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
-import { turnCallerKey, type AgentTurnRef } from '../agent-turn.ts'
+import { automationRefusalScope, automationToolRefusal, turnCallerKey, type AgentTurnRef } from '../agent-turn.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -192,6 +193,12 @@ export async function runTool(
     await ctx.recordCall?.({ tool: name, code, durationMs: performance.now() - started, input: args, scope: call.scope })
     return out
   }
+  // AUTO-1: an automation's turn calls only what its run allows (Deny, Confirm until approvals exist, an ended run)
+  const refusal = automationToolRefusal(ctx.agentTurn ?? null, name)
+  if (refusal) {
+    call.scope = automationRefusalScope(ctx.agentTurn ?? null)
+    return finish('forbidden', toolError('forbidden', refusal))
+  }
   const parsed = def.input.safeParse(args ?? {})
   if (!parsed.success) {
     const issues = issuesOf(parsed.error)
@@ -235,8 +242,9 @@ export function installToolCalls(server: McpServer, known: readonly string[], ct
     const call = calls.get(name)
     if (call) return call(request.params.arguments)
     if (known.includes(name)) {
-      await ctx?.recordCall?.({ tool: name, code: 'forbidden', durationMs: 0, input: request.params.arguments, scope: newCallScope() })
-      return toolError('forbidden', `This client may not call ${name}.`)
+      const refusal = automationToolRefusal(ctx?.agentTurn ?? null, name)
+      await ctx?.recordCall?.({ tool: name, code: 'forbidden', durationMs: 0, input: request.params.arguments, scope: refusal ? automationRefusalScope(ctx?.agentTurn ?? null) : newCallScope() })
+      return toolError('forbidden', refusal ?? `This client may not call ${name}.`)
     }
     throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`)
   })

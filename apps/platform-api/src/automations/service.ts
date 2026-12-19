@@ -40,6 +40,7 @@ import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { agentJobKind } from '../specs/agent-jobs/service.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
+import { agentToolWords, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTime, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
 import {
@@ -132,6 +133,11 @@ async function checkTrigger(tx: OrgTx, env: AutomationsEnv, projectId: string, t
 }
 
 async function checkAction(tx: OrgTx, projectId: string, action: AutomationAction): Promise<void> {
+  if (action.type === 'agent_prompt') {
+    const unknown = unknownAgentTools(action.tools)
+    if (unknown.length > 0) throw invalid(`body.action.tools.${unknown[0]}`, 'is not a tool of the project agent')
+    return
+  }
   if (action.type !== 'agent_job') return
   if (!agentJobKind(action.kind)?.automatable) {
     throw new ApiError('invalid_action', 'This agent job kind cannot be run by an automation.', { details: { path: 'body.action.kind', kind: action.kind } })
@@ -141,6 +147,24 @@ async function checkAction(tx: OrgTx, projectId: string, action: AutomationActio
     const doc = await documentOfProject(tx, projectId, action.documentId)
     if (!doc) throw invalid('body.action.documentId', 'is not a document of this project')
     if (action.specId && doc.specId !== action.specId) throw invalid('body.action.documentId', 'is not a document of that spec')
+  }
+}
+
+/**
+ * AUTO-1: an `agent_prompt` action may set a write tool to Allow only when everyone who would run it (the run-as person,
+ * and a member asked to take it over) may make that write on the project; else 422 `invalid_action` naming the tool
+ * and the person. Confirm and Deny are always accepted: a write the role does not allow is never made (the run's
+ * tools set it to `deny`).
+ */
+async function checkAgentToolRights(tx: OrgTx, projectId: string, action: AutomationAction, people: ReadonlyArray<string | null>): Promise<void> {
+  if (action.type !== 'agent_prompt') return
+  for (const userId of new Set(people.filter((p): p is string => p !== null))) {
+    const tool = toolsTheRoleMayNotAllow(action, await projectRoleOf(tx, userId, projectId))[0]
+    if (!tool) continue
+    const name = (await peopleNames(tx, [userId])).get(userId)?.name ?? 'The run-as person'
+    throw new ApiError('invalid_action', `${name} may not ${agentToolWords(tool)} in this project, so ${tool} cannot be set to Allow.`, {
+      details: { path: `body.action.tools.${tool}`, reason: 'run_as_not_allowed', tool, userId },
+    })
   }
 }
 
@@ -353,6 +377,7 @@ export async function createAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
   await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions: body.restrictions })
   const asks = body.runAsUserId !== undefined && body.runAsUserId !== callerId ? body.runAsUserId : null
   if (asks) await checkRunAsCandidate(tx, projectId, asks)
+  await checkAgentToolRights(tx, projectId, body.action, [callerId, asks])
 
   const now = new Date(env.now())
   const row = await insertAutomation(tx, {
@@ -429,6 +454,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     ...(runAsChange !== undefined ? { runAsUserId: runAsChange } : {}),
     ...(fields.includes('restrictions') ? { restrictions: next.restrictions } : {}),
   })
+  if (fields.includes('action') || runAsChange !== undefined) await checkAgentToolRights(tx, row.projectId, next.action, [outcome.runAsUserId, outcome.pendingRunAsUserId])
   // `runAs` is a field the editor changed; a wider-restrictions request it caused shows as `awaiting_take_over`
   const runAsChanged = outcome.runAsUserId !== row.runAsUserId || outcome.pendingRunAsUserId !== row.pendingRunAsUserId
   if (runAsChange !== undefined && runAsChanged) fields.push('runAs')
@@ -571,7 +597,7 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
 
   if (!reason && row.runAsUserId) {
     const role = await projectRoleOf(tx, row.runAsUserId, row.projectId)
-    permissions = effectivePermissions(row.runAsUserId, role, row.acceptedRestrictions)
+    permissions = effectivePermissions(row.runAsUserId, role, row.acceptedRestrictions, row.action)
     if (!role) reason = 'run_as_no_access'
     else if (!permitsAction(permissions, row.action)) reason = 'not_permitted'
     else if ((await countAutomationRunsSince(tx, row.id, startOfUtcDay(now))) >= row.acceptedRestrictions.maxRunsPerDay) reason = 'daily_limit'

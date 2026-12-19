@@ -3,11 +3,13 @@
  * in the transaction that decides it, so a rolled-back change enqueues nothing:
  *
  * - `automations.run` `{ runId }`, key `automation-run:<runId>`: a queued run does its action (startRun enqueues it);
- * - `automations.run_watchdog` `{ runId }` every 30 seconds while a run waits for its agent job, cloud run or a
- *   webhook retry, key `automation-watchdog:<runId>:<due, ms>`: it ends the run when its work ended, cancels it when
- *   the organisation paused or the kill switch is off, and ends it `lost` when its work cannot be found;
- * - `automations.stop` `{ runId, automationId, agentJobId }`, key `automation-stop:<runId>`: a canceled run's agent job is
- *   canceled through SAG-01 and its cloud run stopped through HND-02 (Pause all, the kill switch, a deleted automation);
+ * - `automations.run_watchdog` `{ runId }` every 30 seconds while a run waits for its agent job, cloud run, chat answer
+ *   or a webhook retry, key `automation-watchdog:<runId>:<due, ms>`: it ends the run when its work ended, cancels it
+ *   when the organisation paused or the kill switch is off, and ends it `lost` when its work cannot be found; an
+ *   `agent_prompt` run's answer that ends enqueues one more at once (key `automation-watchdog:<runId>:answer`);
+ * - `automations.stop` `{ runId, automationId, agentJobId, agentChatMessageId? }`, key `automation-stop:<runId>`: a
+ *   canceled run's agent job is canceled through SAG-01, its cloud run stopped through HND-02 and its chat's answer
+ *   canceled through SAG-09 (Pause all, the kill switch, a deleted automation);
  * - `automations.webhook_retry` `{ runId, attempt }` at 5, 30 and 60 minutes after a failed send (the desktop's schedule,
  *   not PLT-02's backoff), key `automation-webhook:<runId>:<attempt>`;
  * - `automations.retention` daily (registered with a schedule): runs older than 90 days are deleted.
@@ -45,14 +47,28 @@ export async function enqueueWatchdog(tx: OrgTx, runId: string, nowMs: number): 
 }
 
 /**
+ * AUTO-1: the watchdog's look at a run now (its chat's answer just ended, in this transaction), so the run ends with the
+ * answer rather than up to 30 seconds later. Once per run: a later look is the 30-second one.
+ */
+export async function enqueueRunEndCheck(tx: OrgTx, runId: string): Promise<void> {
+  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId }, dedupeKey: `automation-watchdog:${runId}:answer`, maxAttempts: 3 }, tx)
+}
+
+/**
  * Stops the work of a run that was canceled while it was going (its agent job or cloud run). `again` names a later stop
  * of the same run (a cloud run that started after the first stop looked), since a key is never used twice.
  */
-export async function enqueueStop(tx: OrgTx, run: { id: string; automationId: string; agentJobId: string | null }, again?: 'started' | 'error'): Promise<void> {
+export async function enqueueStop(
+  tx: OrgTx,
+  run: { id: string; automationId: string; agentJobId: string | null; threadRef?: Record<string, string | number | null> | null },
+  again?: 'started' | 'error',
+): Promise<void> {
+  // AUTO-1: an agent_prompt run's answer, in the payload: the run row may be gone when the job runs (a deleted automation)
+  const agentChatMessageId = typeof run.threadRef?.agentChatMessageId === 'string' ? run.threadRef.agentChatMessageId : null
   await IN_TX.enqueue(
     {
       kind: STOP_JOB,
-      payload: { runId: run.id, automationId: run.automationId, agentJobId: run.agentJobId },
+      payload: { runId: run.id, automationId: run.automationId, agentJobId: run.agentJobId, ...(agentChatMessageId ? { agentChatMessageId } : {}) },
       dedupeKey: `automation-stop:${run.id}${again ? `:${again}` : ''}`,
       maxAttempts: 5,
     },

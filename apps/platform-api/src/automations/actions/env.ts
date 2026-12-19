@@ -1,7 +1,7 @@
 /**
  * What SAG-04's actions call outside the automations module (step 5), as one environment so tests give doubles: SAG-01's
- * `createAgentJob` and cancel, HND-02's `startCloudTask` and Stop, PLT-09's organisation secrets, and the webhook's
- * transport (`safeFetch` with the system resolver in production).
+ * `createAgentJob` and cancel, HND-02's `startCloudTask` and Stop, SAG-09's chat turn of an `agent_prompt` run (AUTO-1),
+ * PLT-09's organisation secrets, and the webhook's transport (`safeFetch` with the system resolver in production).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
@@ -10,6 +10,8 @@ import { endRun as endCloudRun, handoffEnv, stopRunnerThread } from '../../hando
 import type { AppDeps } from '../../http/deps.ts'
 import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
 import { actingForOf, agentJobsEnv, cancelAgentJobWith, createAgentJob, observeFinished, stopRunnerJob, type CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
+import { configuredAgentChatEnv } from '../../specs/agent-chat/env.ts'
+import { cancelAnswer, startStoredTurn, storeAutomationTurn, type AgentChatTurnStart, type AutomationTurnInput } from '../../specs/agent-chat/service.ts'
 import type { AutomationsEnv } from '../service.ts'
 import type { WebhookTransport } from './webhook.ts'
 
@@ -22,6 +24,14 @@ export interface AutomationActionsEnv {
   startCloudTask(input: StartCloudTaskInput): Promise<{ runId: string }>
   /** HND-02's Stop of a cloud run (`stopped`, `thread_stopped`) and of its thread; true when this call ended it. */
   stopCloudRun(orgId: string, cloudRunId: string): Promise<boolean>
+  /**
+   * AUTO-1: SAG-09's chat of the run-as person for an `agent_prompt` run, in the run's transaction (its refusals are
+   * `ApiError`s); `startAgentTurn` hands it to the runner once that committed; `cancelAgentTurn` ends its answer
+   * `canceled` and tells the runner (true when this call ended it).
+   */
+  storeAgentTurn(tx: OrgTx, input: AutomationTurnInput): Promise<AgentChatTurnStart>
+  startAgentTurn(turn: AgentChatTurnStart): Promise<void>
+  cancelAgentTurn(orgId: string, messageId: string): Promise<boolean>
   /** PLT-09: organisation secrets by name (a webhook header's `secretRef`). */
   resolveSecrets(tx: OrgTx, names: readonly string[]): Promise<Record<string, string>>
   webhook: WebhookTransport
@@ -30,7 +40,14 @@ export interface AutomationActionsEnv {
 /** What the action jobs need: the service's environment, the database and the actions. */
 export type AutomationRunEnv = AutomationsEnv & { db: Db; actions: AutomationActionsEnv }
 
-/** The actions of platform-api: SAG-01's and HND-02's configured environments (main.ts sets both). */
+/** SAG-09's configured environment (main.ts sets it where automations run). */
+function agentChat() {
+  const env = configuredAgentChatEnv()
+  if (!env) throw new Error('Ask the agent is not configured in this process (configureAgentChat)')
+  return env
+}
+
+/** The actions of platform-api: SAG-01's, HND-02's and SAG-09's configured environments (main.ts sets them). */
 export function automationActionsOf(deps: Pick<AppDeps, 'keys'>): AutomationActionsEnv {
   return {
     createAgentJob: (tx, input) => createAgentJob(tx, input),
@@ -55,6 +72,9 @@ export function automationActionsOf(deps: Pick<AppDeps, 'keys'>): AutomationActi
       await stopRunnerThread(env, row)
       return true
     },
+    storeAgentTurn: (tx, input) => storeAutomationTurn(agentChat(), tx, input),
+    startAgentTurn: (turn) => startStoredTurn(agentChat(), turn),
+    cancelAgentTurn: (orgId, messageId) => cancelAnswer(agentChat(), orgId, messageId),
     resolveSecrets: (tx, names) => deps.keys.secrets.resolveOrgSecrets(tx, names),
     webhook: {},
   }

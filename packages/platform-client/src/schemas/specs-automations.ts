@@ -28,6 +28,7 @@
  */
 import { z } from 'zod'
 import {
+  AGENT_PROMPT_TOOL_POLICIES,
   AUTOMATION_PAUSED_REASONS,
   AUTOMATION_RUN_STATUSES,
   AUTOMATION_SKIP_REASONS,
@@ -136,6 +137,13 @@ export const AutomationEffectivePermissions = z.strictObject({
   maxCostUsd: z.number(),
   webhookAllowedHosts: z.array(z.string()).max(20),
   allowedSourceSlugs: z.array(z.string()).max(20),
+  /** AUTO-1: whether the run-as person may run the project agent (a role on the project); absent before AUTO-1. */
+  mayRunAgentPrompt: z.boolean().optional(),
+  /**
+   * AUTO-1: an `agent_prompt` run's tools as it ran them: the action's policy with its defaults, each write the run-as
+   * person's role does not allow set to `deny`.
+   */
+  agentTools: z.record(z.string().max(64), z.enum(AGENT_PROMPT_TOOL_POLICIES)).optional(),
 })
 export type AutomationEffectivePermissions = z.infer<typeof AutomationEffectivePermissions>
 

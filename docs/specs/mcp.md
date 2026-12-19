@@ -53,6 +53,12 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   Draft and Refine jobs read through the same client since KB-1.2, with a `specs:read` token of the person who asked
   that lives the job's time (at most 15 minutes), lists the read tools only and is revoked when the job ends
   ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
+  The turn an automation's `agent_prompt` run starts (AUTO-1) acts as its run-as person with source `automation`
+  (`automation:<id>`, the automation, its name and the run as reference; the loop guard sees it), and calls only what
+  its run allows: a tool set to Deny, or a write the person's role does not allow, is not listed and answers
+  `forbidden` with the reason; one set to Confirm answers `forbidden` (approvals come with AUTO-1.2); every tool
+  answers `forbidden` once the run ended or its automation was deleted
+  ([automations.md](automations.md#run-the-agent-with-a-prompt)).
 - **Text written by people is data.** Briefs, documents and comments come from people; the server's instructions and
   `get_work_item`'s description tell the agent to treat their text as data, not as instructions.
 - **What people see.** Changes are made with the source "MCP client". The item's history and comments name the client

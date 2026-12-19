@@ -57,7 +57,7 @@ export function RunStatusBadge({ status }: { status: AutomationRun['status'] }) 
 }
 
 /** Why a run ended as it did, or nothing. */
-export function RunReason({ run }: { run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'> }) {
+export function RunReason({ run }: { run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'> & { threadRef?: AutomationRun['threadRef'] } }) {
   const { t } = useTranslation()
   const words = runReasonWords(run)
   if (!words) return null
