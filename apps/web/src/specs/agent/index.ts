@@ -24,6 +24,9 @@
  * those who may write work items (`chat/left-to-build.ts`): the drawer opens on a new chat with its request and the
  * skill What is left to build.
  *
+ * BRN-7 adds **Compare with old specs** after What is left to build, on a feature document, for those who may comment
+ * (`chat/compare-old-specs.ts`): the drawer opens on a new chat with its request and the skill Compare old specs.
+ *
  * Draft with agent, Refine with agent and Ask agent open the box in the Agent tab (Ask agent with the selected
  * passage), where the person may pick the sources the agent works from (GRN-6.2's "Use these sources") and write an
  * instruction; its button starts the job. While the project's agent is known to have no AI connection it can use
@@ -54,6 +57,7 @@ import { REVIEW_ACTION_KEY, REVIEW_REQUEST_KEY, REVIEW_SKILLS, reviewKindOf, rev
 import { LINK_CODE_ACTION_KEY, LINK_CODE_REQUEST_KEY, LINK_DESIGN_TO_CODE_SOURCE, linkToCodeShown } from './chat/link-to-code'
 import { LEFT_TO_BUILD_ACTION_KEY, LEFT_TO_BUILD_REQUEST_KEY, leftToBuildShown, WHAT_IS_LEFT_TO_BUILD_SOURCE } from './chat/left-to-build'
 import { CHECK_DESIGN_ACTION_KEY, CHECK_DESIGN_REQUEST_KEY, checkDesignShown, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE } from './chat/check-design'
+import { COMPARE_OLD_SPECS_ACTION_KEY, COMPARE_OLD_SPECS_REQUEST_KEY, COMPARE_OLD_SPECS_SOURCE, compareOldSpecsShown } from './chat/compare-old-specs'
 
 const deps = { client: platform }
 
@@ -201,6 +205,17 @@ function checkDesign(ctx: SpecDocumentContext): void {
   void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(CHECK_DESIGN_REQUEST_KEY), source: REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, from, watch }).finally(() => watch.stop())
 }
 
+/**
+ * BRN-7: Compare with old specs opens the drawer on a new chat with the request of Compare old specs and the project's
+ * copy of the skill chosen; nothing is sent.
+ */
+function compareOldSpecs(ctx: SpecDocumentContext): void {
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the skills are read keeps the drawer closed
+  const watch = watchDrawerClose()
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(COMPARE_OLD_SPECS_REQUEST_KEY), source: COMPARE_OLD_SPECS_SOURCE, from, watch }).finally(() => watch.stop())
+}
+
 if (typeof window !== 'undefined') {
   const removals = [
     registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
@@ -246,6 +261,8 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.link-code', labelKey: LINK_CODE_ACTION_KEY, placement: 'toolbar', visible: (ctx) => linkToCodeShown(ctx), run: linkToCode }),
     // BRN-5: after Link to code with agent, on a spec's design and a feature document, for those who may write work items
     registerSpecDocumentAction({ id: 'agent.left-to-build', labelKey: LEFT_TO_BUILD_ACTION_KEY, placement: 'toolbar', visible: (ctx) => leftToBuildShown(ctx), run: leftToBuild }),
+    // BRN-7: after What is left to build, on a feature document, for those who may comment
+    registerSpecDocumentAction({ id: 'agent.compare-old-specs', labelKey: COMPARE_OLD_SPECS_ACTION_KEY, placement: 'toolbar', visible: (ctx) => compareOldSpecsShown(ctx), run: compareOldSpecs }),
     // TST-2.2: on a spec's requirements or bugfix document, for those who may write test cases
     registerSpecDocumentAction({ id: 'tests.draft', labelKey: 'specs.tests.draft.action', placement: 'toolbar', visible: (ctx) => draftActionShown(ctx), run: draftTestCases }),
   ]

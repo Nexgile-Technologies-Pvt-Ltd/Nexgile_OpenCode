@@ -221,19 +221,22 @@ export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, 
 
 /**
  * A spec document's page (`…/s/<spec>/<kind>`); KB-4: a knowledge note's (KB-3, `<PLATFORM_PUBLIC_URL>/o/<slug>/specs/knowledge/<id>`)
- * when its id is given; the project's page for another document without a spec (steering).
+ * when its id is given; BRN-7: a project document's own page when its `name` is given, as the web app's paths have it
+ * (a feature's `…/features/<name>`, a system design's `…/design/<name>`, a skill's `…/skills/<name>`, a product or
+ * steering document's `…/product/<name>`: `specs/search/query.ts`); the project's page otherwise.
  */
-export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string | null, kind: string, documentId?: string): string =>
-  specSlug
-    ? `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}`
-    : kind === 'knowledge' && documentId
-      ? `${issuerOf(deps.app.config.publicUrl)}/o/${enc(orgSlug)}/specs/knowledge/${enc(documentId)}`
-      : projectUrl(deps, orgSlug, projectKey)
+export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string | null, kind: string, documentId?: string, name?: string | null): string => {
+  if (specSlug) return `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}`
+  if (kind === 'knowledge' && documentId) return `${issuerOf(deps.app.config.publicUrl)}/o/${enc(orgSlug)}/specs/knowledge/${enc(documentId)}`
+  if (!name) return projectUrl(deps, orgSlug, projectKey)
+  const part = kind === 'feature' ? 'features' : kind === 'system_design' ? 'design' : kind === 'skill' ? 'skills' : 'product'
+  return `${projectUrl(deps, orgSlug, projectKey)}/${part}/${enc(name)}`
+}
 
-/** Where a document's page is: its project's key and its spec's slug (null for a project document). */
-export async function documentPlaceOf(tx: OrgTx, documentId: string): Promise<{ projectKey: string; specSlug: string | null } | null> {
-  const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null }>`
-    select p.key as "projectKey", s.slug as "specSlug"
+/** Where a document's page is: its project's key, its spec's slug and its name (null for a spec's document). */
+export async function documentPlaceOf(tx: OrgTx, documentId: string): Promise<{ projectKey: string; specSlug: string | null; name: string | null } | null> {
+  const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null }>`
+    select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null then d.name end as "name"
     from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.id = ${documentId}`
   return rows[0] ?? null

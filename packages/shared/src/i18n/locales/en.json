@@ -7993,6 +7993,8 @@
   "specs.agent.check.verdict.partial": "Partly done",
   "specs.agent.checkDesign.action": "Check design against requirements",
   "specs.agent.checkDesign.request": "Check this design against the requirements and comment wherever they disagree.",
+  "specs.agent.compareOldSpecs.action": "Compare with old specs",
+  "specs.agent.compareOldSpecs.request": "Compare the old specs with this document and comment wherever they disagree.",
   "specs.agent.drawer.about": "About",
   "specs.agent.drawer.button": "Ask the agent",
   "specs.agent.drawer.buttonHint": "Open the agent beside this page ({{keys}})",

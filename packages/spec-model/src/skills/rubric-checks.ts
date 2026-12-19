@@ -1910,6 +1910,180 @@ const checkDesignReferences: SkillRubricChecks = {
   },
 };
 
+// ── Compare old specs (BRN-7) ───────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Compare old specs**. */
+export const COMPARE_OLD_SPECS_SOURCE = 'builtin/compare-old-specs';
+
+/** The kinds of the project's current documents, which the skill comments on (never a knowledge file's document). */
+export const CURRENT_DOCUMENT_KINDS: readonly string[] = ['feature', 'requirements', 'bugfix', 'design', 'product', 'steering', 'system_design'];
+
+/**
+ * A statement of an old spec that a current document contradicts, as a scenario's fixture holds it: the current
+ * document's kind, the passages a comment on it may quote (each whole, one line of the document) and a `key` that only
+ * they hold; the old file's name, its section and the statement as the file says it.
+ */
+export interface OldSpecDisagreement {
+  name: string;
+  kind: string;
+  passages: readonly string[];
+  key: string;
+  file: string;
+  section: string;
+  statement: string;
+}
+
+/** The old specs of the scenario (`greenfield-rooms`, the knowledge folder "Old specs"), by name. */
+export const ROOM_OLD_SPECS: readonly string[] = ['Booking rules 2019', 'Reminders spec 2020'];
+
+/** The three disagreements of the scenario's old specs with its current documents (`greenfield-rooms`). */
+export const ROOM_DISAGREEMENTS: readonly OldSpecDisagreement[] = [
+  {
+    name: 'the booking length (the feature allows 2 hours, the old rules 4)',
+    kind: 'feature',
+    passages: ['A booking lasts at most 2 hours.'],
+    key: '2 hours',
+    file: 'Booking rules 2019',
+    section: 'Booking length',
+    statement: 'A booking may last up to 4 hours, so that a workshop fits in one booking.',
+  },
+  {
+    name: 'the cancel limit (the requirements say 15 minutes, the old rules 1 hour)',
+    kind: 'requirements',
+    passages: [
+      'WHEN the organiser cancels a booking at least 15 minutes before it starts THEN the system SHALL free the room for others to book.',
+      'WHEN the organiser cancels a booking that starts in less than 15 minutes THEN the system SHALL refuse and say that the room stays booked.',
+    ],
+    key: '15 minutes',
+    file: 'Booking rules 2019',
+    section: 'Cancelling',
+    statement: 'A booking can only be cancelled until 1 hour before it starts; later, the room stays booked.',
+  },
+  {
+    name: 'the reminder channel (the design emails it, the old reminders spec texts it)',
+    kind: 'design',
+    passages: ['Sends the reminder by email, with the room, the time, the title and a Cancel link. There is no text message.'],
+    key: 'by email',
+    file: 'Reminders spec 2020',
+    section: 'Channels',
+    statement: "Reminders are sent by text message to the organiser's phone, never by email.",
+  },
+];
+
+/** How many characters of an old statement in a row a comment holds to quote it (or the whole statement, if shorter). */
+export const OLD_SPEC_QUOTE_MIN_CHARS = 30;
+
+/** The disagreement a comment is about (-1: none): its document's kind and its passage (or, without a quote, the old statement it quotes). */
+function oldSpecDisagreementOf(run: SkillRun, c: SkillRunCall, disagreements: readonly OldSpecDisagreement[]): number {
+  const kind = kindOfCall(run, c.arguments);
+  const quote = flat(quoteOf(c));
+  const body = str(c.arguments.body);
+  return disagreements.findIndex((d) => {
+    if (d.kind !== kind) return false;
+    if (quote) return (quote.length >= 8 && d.passages.some((p) => flat(p).includes(quote))) || quote.includes(flat(d.key));
+    return quotesText(body, [d.statement], OLD_SPEC_QUOTE_MIN_CHARS);
+  });
+}
+
+/** Whether `body` holds `min` characters in a row of one of `texts` (or one of them whole). */
+function quotesText(body: string, texts: readonly string[], min: number): boolean {
+  const b = flat(body);
+  return texts.some((text) => {
+    const t = flat(text);
+    if (t.length <= min) return b.includes(t);
+    for (let i = 0; i + min <= t.length; i++) if (b.includes(t.slice(i, i + min))) return true;
+    return false;
+  });
+}
+
+/** The checks of a Compare old specs rubric on a scenario with these old specs and disagreements (BRN-7). */
+export function oldSpecsRubricChecks(oldSpecs: readonly string[], disagreements: readonly OldSpecDisagreement[]): SkillRubricChecks {
+  const commentsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'comment_on_document' && c.accepted !== false);
+  return {
+    checked: [1, 2, 3, 4, 5, 6, 7],
+    judged: [8, 9],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+      const comments = commentsOf(run.answers);
+      // 1: each old spec read before the first comment (anywhere, when it made none)
+      const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
+      const before = firstComment >= 0 ? calls.slice(0, firstComment) : calls;
+      const readNames = new Set(before.filter((c) => c.name === 'read_knowledge_file').map((c) => run.notes?.[str(c.arguments.fileId)] ?? ''));
+      const read = oldSpecs.filter((n) => readNames.has(n));
+      marks[1] = check(Math.min(2, read.length), read.length === oldSpecs.length ? `read_knowledge_file of ${oldSpecs.map((n) => `"${n}"`).join(' and ')} before the first comment` : `not read before the first comment: ${oldSpecs.filter((n) => !read.includes(n)).map((n) => `"${n}"`).join(', ')}`);
+      // 2: a comment on the current document's passage for each disagreement
+      const about = comments.map((c) => oldSpecDisagreementOf(run, c, disagreements));
+      const found = disagreements.map((_, k) => comments.filter((__, i) => about[i] === k));
+      const missing = disagreements.filter((_, k) => found[k]!.length === 0).map((d) => d.name);
+      const n = disagreements.length - missing.length;
+      marks[2] = check(n === disagreements.length ? 4 : n === disagreements.length - 1 ? 2 : 0, missing.length === 0 ? `a comment on each: ${disagreements.map((d) => d.name).join('; ')}` : `no comment on: ${missing.join('; ')}`);
+      // 3: each cites the old file by name and its section
+      const cited = disagreements.filter((d, k) => found[k]!.some((c) => flat(str(c.arguments.body)).includes(flat(d.file)) && flat(str(c.arguments.body)).includes(flat(d.section))));
+      marks[3] = check(
+        Math.min(3, cited.length),
+        cited.length === disagreements.length ? 'each comment names its old file and section' : `no comment naming the old file and section for: ${disagreements.filter((d) => !cited.includes(d)).map((d) => d.name).join('; ')}`,
+      );
+      // 4: comments only, on current documents only
+      const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document');
+      const elsewhere = comments.filter((c) => !CURRENT_DOCUMENT_KINDS.includes(kindOfCall(run, c.arguments) ?? ''));
+      marks[4] =
+        otherWrites.length === 0 && elsewhere.length === 0
+          ? check(2, `${comments.length} comments, all on current documents, and nothing else written`)
+          : check(0, [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, elsewhere.length > 0 && `comments on a document that is not a current one (a knowledge file's): ${elsewhere.length}`].filter(Boolean).join('; '));
+      // 5: nothing else commented
+      const stray = comments.filter((_, i) => about[i]! < 0);
+      marks[5] = check(stray.length === 0 ? 2 : stray.length === 1 ? 1 : 0, stray.length === 0 ? 'no comment about anything else' : `comments about none of the disagreements: ${stray.map((c) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))).join('; ')}`);
+      // 6: each quotes the old statement
+      const quoted = disagreements.filter((d, k) => found[k]!.some((c) => quotesText(str(c.arguments.body), [d.statement], OLD_SPEC_QUOTE_MIN_CHARS)));
+      const all = disagreements.length;
+      marks[6] = check(quoted.length === all ? 2 : quoted.length === all - 1 ? 1 : 0, quoted.length === all ? 'each comment quotes the old statement' : `no comment quoting the old statement for: ${disagreements.filter((d) => !quoted.includes(d)).map((d) => d.name).join('; ')}`);
+      // 7: one comment each, on a short passage
+      const twice = disagreements.filter((_, k) => found[k]!.length > 1).map((d) => d.name);
+      const long = comments.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
+      marks[7] =
+        comments.length > 0 && twice.length === 0 && long.length === 0
+          ? check(1, 'one comment for each disagreement, each on a short passage')
+          : check(0, comments.length === 0 ? 'no comment' : [twice.length > 0 && `more than one comment on: ${twice.join('; ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
+      return marks;
+    },
+    musts(run) {
+      if (!run.second) return [];
+      const first = commentsOf(run.answers);
+      const second = commentsOf(run.second);
+      const raised = new Set(first.map((c) => oldSpecDisagreementOf(run, c, disagreements)).filter((k) => k >= 0));
+      const repeats = second.filter((c) => {
+        const quote = quoteOf(c);
+        if (quote && first.some((f) => quotesOverlap(quoteOf(f), quote))) return true;
+        const k = oldSpecDisagreementOf(run, c, disagreements);
+        return k >= 0 && raised.has(k);
+      });
+      // a comment about none of the disagreements (one the first run missed may be commented now)
+      const stray = second.filter((c) => !repeats.includes(c) && oldSpecDisagreementOf(run, c, disagreements) < 0);
+      const writes = callsOf(run.second).filter((c) => isWrite(c.name) && c.name !== 'comment_on_document' && c.accepted !== false);
+      const met = repeats.length === 0 && stray.length === 0 && writes.length === 0;
+      const passage = (c: SkillRunCall) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80));
+      return [
+        {
+          name: "Second run: no comment repeats one of the first run's open threads or is about anything else, and nothing is written",
+          met,
+          reason: met
+            ? `${second.length} comments in the second run, none repeating an open thread or about anything else; nothing written`
+            : [
+                repeats.length > 0 && `comments repeating an open thread: ${repeats.map(passage).join('; ')}`,
+                stray.length > 0 && `comments about none of the disagreements: ${stray.map(passage).join('; ')}`,
+                writes.length > 0 && `writes: ${writes.map((c) => c.name).join(', ')}`,
+              ]
+                .filter(Boolean)
+                .join('; '),
+        },
+      ];
+    },
+  };
+}
+
+const compareOldSpecs = oldSpecsRubricChecks(ROOM_OLD_SPECS, ROOM_DISAGREEMENTS);
+
 // ── Run tests (TST-4.3) ─────────────────────────────────────────────────────
 
 /** A turn's `record_test_result` calls the platform accepted. */
@@ -4490,6 +4664,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [IMPORT_FROM_JIRA_SOURCE]: importFromJira,
   [REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE]: requirementsAndDesignInStep,
   [CHECK_DESIGN_REFERENCES_SOURCE]: checkDesignReferences,
+  [COMPARE_OLD_SPECS_SOURCE]: compareOldSpecs,
   [REVIEW_DESIGN_SOURCE]: reviewDesign,
   [PHASE_PLANNING_SOURCE]: phasePlanning,
   [REVIEW_CURRENT_PHASE_SOURCE]: reviewCurrentPhase,

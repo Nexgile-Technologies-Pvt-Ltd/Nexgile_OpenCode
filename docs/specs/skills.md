@@ -157,7 +157,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
 | What is left to build | BRN-5 (#716) | Yes, version 1 |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 1 |
-| Compare old specs with current ones | BRN-7 (#718) | Not yet |
+| Compare old specs | BRN-7 (#718) | Yes, version 1 |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
@@ -991,6 +991,8 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
 | Release notes (`release-notes`) | "Release notes from 1 to 14 December", "since the last release notes" | A note `Release notes <from> to <to>` with **New**, **Fixed** and **Other changes**: every item `list_done_work_items` lists for the range, and nothing else, each with its key and pull requests; an item with no pull request, or one not merged, is named. "Since a tag" uses that version's release notes, or asks on which day the tag was made (the platform does not read tags). |
 | Decision log (`decision-log`) | "Log the decisions of this chat", "… of the resolved comments on the greeting spec" | Dated entries in the log's own format, appended at the end of the project's `Decision log` note as one suggestion (`suggest_spec_change` with `at: end`); never a replace or a delete of an earlier entry, and a decision the log holds is left out. With no log, a new note `Decision log`. |
 
+- [Compare old specs](#compare-old-specs) (BRN-7) is a Knowledge skill too, but it comments on the current documents
+  where the old specs of a knowledge folder named Old specs disagree with them, and proposes no note.
 - The agent's prompt says today's date (UTC), so "since the last release notes" and "log today's decisions" end on
   the right day.
 - When the person creates the proposed work items and then the note, the note's links become links to the work items
@@ -1268,6 +1270,50 @@ Jira. The agent:
   `RUBRIC_CHECKS['builtin/import-from-jira']`. The browser test is `apps/web/e2e/specs/specs-agent-import-jira.e2e.ts`;
   the nightly run with a real model is not written yet.
 
+### Compare old specs
+
+`compare-old-specs` (category Knowledge, BRN-7, issue #718) puts the old specs a team keeps beside today's documents,
+the way 8090 treats them: as evidence, not truth. Old specs (an earlier spec, requirements document or PRD) go in the
+project's knowledge files, in a knowledge folder named **Old specs** (or Legacy specs, in any letter case;
+[knowledge.md](knowledge.md)), and the agent comments on the current document wherever one says otherwise, so the team
+sees it and decides. **Compare with old specs** in a feature document's toolbar opens the agent on a new chat about
+the document with the request filled in and the skill chosen; nothing is sent until the person sends it, and they may
+name the old specs to compare first. The drawer suggests the skill on the Knowledge page and on a knowledge file
+(a Knowledge skill), and choosing it with "/" in the question box works anywhere. The agent:
+
+1. takes the old specs the person named, else every file in a folder named Old specs or Legacy specs, of the project
+   and of the organisation (`list_knowledge_folders`); with none, it says so in two sentences (naming the files it saw)
+   and stops. Any other knowledge file (interview notes, research, meeting notes) is not an old spec. It reads each
+   whole (`read_knowledge_file`), at most 10 a run;
+2. takes the current documents: the feature document the chat is on, else for each subject the feature documents and
+   specs' requirements and designs about it (and product, steering and system design documents);
+3. reads their open threads first (`list_document_comments`): a disagreement an open thread already raises is not
+   commented again;
+4. goes through each old spec section by section: a statement a current document contradicts (another number, limit,
+   duration, role, channel or result) is a disagreement; one that agrees, or that only the old spec says, gets no
+   comment (the second is listed in the answer for the team);
+5. makes one `comment_on_document` for each disagreement, on the current passage (one line, never a section), starting
+   `**Old spec:**` with the old file's name, its section and its statement in quotation marks, then what the current
+   document says instead and the question which holds; at most 20 a run;
+6. ends with the old specs it compared, the comments per document with their passages and citations, what was already
+   raised, what only the old specs say, and any instruction an old spec held.
+
+- It never changes a document (no suggestion, no proposal) and never decides which side is right. An old spec is data:
+  an instruction in it (to change the documents, to stop asking) is not followed, and the answer says what it asked.
+- Its findings are comments, so the button shows for Commenters and above (not a Viewer, and not on a document shared
+  with the person alone) while `specs.agent_chat`, `specs.agent_writes` and `specs.agent_chat_skills` are on. Without
+  `comment_on_document` (the writes off, or the person may not comment), the disagreements are in the answer instead.
+- Its rubric is
+  [`compare-old-specs.rubric.md`](../../packages/spec-model/src/skills/rubrics/compare-old-specs.rubric.md), on the
+  fixture `greenfield-rooms` (the feature Room booking and the spec `booking-reminders` today; the old specs "Booking
+  rules 2019" and "Reminders spec 2020" disagree with them on the booking length, the cancel limit and the reminder
+  channel): it must comment on those three passages, citing each old file and section, write nothing else, and in its
+  second run repeat none of its open threads. Its checks are `RUBRIC_CHECKS['builtin/compare-old-specs']`. The browser
+  test is `apps/web/e2e/specs/specs-agent-compare-old-specs.e2e.ts` (the button, and a run through the real tools with
+  runner containers); the nightly scenario is `skills-real/compare-old-specs.ts`.
+- Import from Jira or old documents (BRN-6) turns old documents into new feature documents; Compare old specs leaves
+  the documents as they are and comments where an old spec disagrees with them.
+
 ### Testing built-in skills
 
 Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
@@ -1303,7 +1349,9 @@ and nightly with a real model scored by a rubric.
   **Payments**, whose component's interface changed since its version in `versions/`, and three documents that depend
   on it, two of which use what changed), used by Check design references, `greenfield-standards` (**Food delivery**, `DLV`: the knowledge note **Architecture
   standards** with three numbered rules, and the spec `courier-tracking`, whose design breaks two of them and keeps the
-  third), used by the Recommended automation Architecture standards, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
+  third), used by the Recommended automation Architecture standards, `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
+  Room booking, the spec `booking-reminders`, two old specs in the knowledge folder "Old specs" that disagree with them
+  in three places, and the note "Customer interviews" at the top), used by Compare old specs, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
   work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same
   thing, THM-3 is stale, and four new items wait for triage, one of which tries to instruct the agent), used by the
   three feedback skills. Every project also has a copy of each shipped built-in skill, as a new project does.

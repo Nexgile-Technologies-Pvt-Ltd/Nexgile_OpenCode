@@ -113,8 +113,11 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     threads.push({ id: thread.id, documentId: documentId!, quote: c.quote, body: c.body, status: c.status })
   }
   const noteIds: Record<string, string> = {}
+  // BRN-7: a note in a folder (`knowledge/<folder>/`) goes in that folder of the project's knowledge, made once
+  const folderIds: Record<string, string> = {}
   for (const note of fixture.knowledge) {
-    const made = await client.call('specs.knowledge.project.createNote', { params, body: { name: note.name, markdown: note.markdown } })
+    if (note.folder && !folderIds[note.folder]) folderIds[note.folder] = (await client.call('specs.knowledge.project.folders.create', { params, body: { name: note.folder } })).folder.id
+    const made = await client.call('specs.knowledge.project.createNote', { params, body: { name: note.name, markdown: note.markdown, ...(note.folder ? { folderId: folderIds[note.folder] } : {}) } })
     noteIds[note.name] = made.file.id
   }
   for (const [name, id] of Object.entries(noteIds)) {

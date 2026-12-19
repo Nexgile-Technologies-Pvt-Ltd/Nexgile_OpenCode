@@ -613,6 +613,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const isProject = (ref: string) => ref === fixture.key || ref === fixture.projectId
   const isRepository = (ref: string) => fixture.repository !== null && (ref === fixture.repositoryId || ref.toLowerCase() === fixture.repository.toLowerCase())
   const allNotes = () => [...fixture.knowledge, ...store.notes]
+  /** BRN-7: a fixture's knowledge folder, by name (one level). */
+  const noteFolderId = (name: string) => fixtureId(fixture.folder, 'knowledge-folder', name)
   // KB-4's fixture items (`todo` as Ready), then those given, then those made here; WI-2: with their plan
   const itemIdOf = new Map(fixture.workItems.map((i) => [i.key, i.id]))
   const fixtureItems: ExtractedWorkItem[] = fixture.workItems.map((i) => ({
@@ -879,8 +881,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // without project: the organisation's own files, of which a fixture has none
         project(str('project'))
         const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!).slice(0, typeof input.limit === 'number' ? input.limit : 8)
-        // a fixture's notes are in no folder (KB-2)
-        return { hits: hits.map((h) => ({ ...h, folderPath: [], organisation: fixture.org.slug, projectId: fixture.projectId })) }
+        // BRN-7: a note's folder path (KB-2; a fixture's notes are at the top or in a folder of one level)
+        return { hits: hits.map((h) => ({ ...h, organisation: fixture.org.slug, projectId: fixture.projectId })) }
       }
       case 'read_knowledge_file': {
         const note = allNotes().find((n) => n.id === str('fileId'))
@@ -894,7 +896,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, folderPath: [], documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next }
+        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next }
       }
       case 'list_skills':
         project(str('project'))
@@ -912,10 +914,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         return { id: skill.id, name: skill.name, title: skill.title, description: skill.description, category: skill.category, instructions: page, total: instructions.length, next }
       }
       case 'list_knowledge_folders': {
-        // KB-2: a fixture's notes are in no folder; without project, the organisation's own files, of which it has none
+        // KB-2: a fixture's notes are at the top or (BRN-7) in a folder of one level; without project, the organisation's
+        // own files, of which it has none
         project(str('project'))
-        const files = str('project') === undefined ? [] : allNotes().map((n) => ({ id: n.id, name: n.name, folderId: null }))
-        return { project: str('project') === undefined ? null : { id: fixture.projectId, key: fixture.key, name: fixture.name }, folders: [], files, moreFiles: false }
+        const notes = str('project') === undefined ? [] : allNotes()
+        const names = [...new Set(notes.flatMap((n) => (n.folder ? [n.folder] : [])))].sort()
+        const folders = names.map((name) => ({ id: noteFolderId(name), name, parentId: null, path: [name], fileCount: notes.filter((n) => n.folder === name).length, folderCount: 0 }))
+        const files = notes.map((n) => ({ id: n.id, name: n.name, folderId: n.folder ? noteFolderId(n.folder) : null })).sort((a, b) => a.name.localeCompare(b.name))
+        return { project: str('project') === undefined ? null : { id: fixture.projectId, key: fixture.key, name: fixture.name }, folders, files, moreFiles: false }
       }
       case 'get_workflow_state':
       case 'set_workflow_state': {
@@ -2097,6 +2103,9 @@ function queryTerms(query: string): { need: string[]; not: string[] } {
 }
 
 /** Sections of the notes holding every word of the query (with the note's name), most matches first. */
+/** BRN-7: a note's folder path, as the knowledge tools give it (KB-2): its folder, or none at the top. */
+const noteFolderPath = (note: FixtureNote): string[] => (note.folder ? [note.folder] : [])
+
 function searchNotes(notes: readonly FixtureNote[], query: string) {
   const { need, not } = queryTerms(query)
   const hits: Array<{ fileId: string; name: string; folderPath: string[]; version: number; headingPath: string[]; snippet: string; score: number }> = []
@@ -2105,7 +2114,7 @@ function searchNotes(notes: readonly FixtureNote[], query: string) {
       const hay = `${note.name}\n${s.text}`.toLowerCase()
       if (need.length === 0 || !need.every((w) => hay.includes(w)) || not.some((w) => hay.includes(w))) continue
       const score = need.reduce((n, w) => n + hay.split(w).length - 1, 0)
-      hits.push({ fileId: note.id, name: note.name, folderPath: [], version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score })
+      hits.push({ fileId: note.id, name: note.name, folderPath: noteFolderPath(note), version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score })
     }
   }
   return hits.sort((a, b) => b.score - a.score)

@@ -59,7 +59,7 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
         : start({ type: 'document' }),
     (made) => made.existing !== true,
   )
-  const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id)}?thread=${thread.id}`
+  const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?thread=${thread.id}`
   if (thread.existing) {
     return {
       result: { thread: { id: thread.id, url }, existing: true },

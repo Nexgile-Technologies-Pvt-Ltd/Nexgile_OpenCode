@@ -1,0 +1,6 @@
+{
+  "name": "Room bookings",
+  "key": "ROOM",
+  "description": "Meeting rooms of an office, booked by its people: the feature Room booking and the spec booking-reminders are today's documents; two old specs from the first booking tool, in the knowledge folder Old specs, say otherwise in three places.",
+  "kind": "greenfield"
+}

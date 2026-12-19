@@ -1127,6 +1127,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (BRN-7):** the addresses that `comment_on_document`, `suggest_spec_change` and `list_document_comments`
+  answer for a feature, product, steering, system design or skill document are that document's own page
+  (`…/features/<name>`, `…/product/<name>`, `…/design/<name>`, `…/skills/<name>`), not the project's. No tool's name,
+  description or schema changed.
 - **2026-12 (GRN-7):** the tool error code `insufficient_scope`: a write tool of the Ask the agent chat called in a
   Plan first turn (its token holds `specs:read` alone) answers it with why, instead of `forbidden`. No tool's name,
   description or schema changed.

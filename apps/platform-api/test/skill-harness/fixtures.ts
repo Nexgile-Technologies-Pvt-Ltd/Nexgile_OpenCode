@@ -77,6 +77,8 @@ export interface FixtureNote {
   markdown: string
   /** KB-3: the document that holds its text (`read_knowledge_file`'s `documentId`). */
   documentId: string
+  /** BRN-7: the knowledge folder it is in (`knowledge/<folder>/<name>.md`, one level), or null at the top (KB-2). */
+  folder?: string | null
 }
 
 /**
@@ -448,10 +450,16 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     }
   }
   const skills = (options.catalogue ?? BUILTIN_SKILLS).map((k) => skillCopy(folder, k))
-  const knowledge = markdownFiles(join(root, 'knowledge')).map((file) => {
+  const knowledgeDir = join(root, 'knowledge')
+  const noteOf = (dir: string, file: string, inFolder: string | null): FixtureNote => {
     const noteName = file.replace(/\.md$/, '')
-    return { id: fixtureId(folder, 'knowledge', noteName), name: noteName, markdown: read(join(root, 'knowledge', file)), documentId: fixtureId(folder, 'knowledge-document', noteName) }
-  })
+    return { id: fixtureId(folder, 'knowledge', noteName), name: noteName, markdown: read(join(dir, file)), documentId: fixtureId(folder, 'knowledge-document', noteName), folder: inFolder }
+  }
+  // BRN-7: a note in a folder of the project's knowledge is in `knowledge/<folder>/` (one level)
+  const noteFolders = existsSync(knowledgeDir) ? readdirSync(knowledgeDir).filter((f) => statSync(join(knowledgeDir, f)).isDirectory()).sort() : []
+  const knowledge = [...markdownFiles(knowledgeDir).map((file) => noteOf(knowledgeDir, file, null)), ...noteFolders.flatMap((f) => markdownFiles(join(knowledgeDir, f)).map((file) => noteOf(join(knowledgeDir, f), file, f)))]
+  const names = knowledge.map((n) => n.name)
+  if (new Set(names).size !== names.length) throw new Error(`${folder}/knowledge: a note's name is used twice`)
   const attachmentsDir = join(root, 'attachments')
   const attachmentFiles = existsSync(attachmentsDir) ? readdirSync(attachmentsDir).filter((f) => attachmentType(f) !== undefined || extname(f).toLowerCase() in IMAGE_TYPES).sort() : []
   const attachments = attachmentFiles.map((file): FixtureAttachment => {

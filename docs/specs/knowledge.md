@@ -121,6 +121,10 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
   agent can propose a reorganisation with `propose_move`: filing a file in a folder, taking it out, or moving a folder.
   Each proposal waits for a person, who confirms it in a dialog naming the file or folder; it needs the right to manage
   the project's knowledge files ([ask-the-agent.md](ask-the-agent.md), [mcp.md](mcp.md#list_knowledge_folders)).
+- **Old specs.** Keep earlier specs, requirements documents and PRDs in a folder named **Old specs** (or Legacy specs):
+  the built-in skill Compare old specs (BRN-7) reads the files there beside today's feature documents, requirements and
+  designs, and comments wherever one disagrees with them, citing the old file and section
+  ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's toolbar starts it.
 - **Turned off.** An operator can turn folders off for an organisation (`specs.knowledge_folders`). The folders and the
   files in them still show, and a file can still be taken out of its folder, but no folder is made, renamed, moved or
   deleted, and nothing goes into a folder, until it is back on.

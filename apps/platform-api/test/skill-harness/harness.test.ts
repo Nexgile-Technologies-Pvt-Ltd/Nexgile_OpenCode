@@ -5,7 +5,7 @@
  * run is builtin-skills.test.ts.
  */
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -14,7 +14,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { REVIEW_CONFLICT_QUOTES, REVIEW_DESIGN_CONFLICT_QUOTES, REVIEW_DESIGN_FINDINGS, REVIEW_REQUIREMENTS_FINDINGS } from '@nexgile/spec-model/skills/rubric-checks'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, skillRunAnswers, startSkillChat, ALL_ON, type ExtractedWorkItem, type SkillModelStep } from './harness.ts'
-import { FIXTURE_ORG, fixtureId, loadSkillFixture, skillFixtureFolders, type SkillFixture } from './fixtures.ts'
+import { FIXTURE_ORG, fixtureId, loadSkillFixture, SKILL_FIXTURES_DIR, skillFixtureFolders, type SkillFixture } from './fixtures.ts'
 
 const brownfield = loadSkillFixture('brownfield-hello')
 const greenfield = loadSkillFixture('greenfield-pantry')
@@ -33,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-drift-fixes', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-marketplace', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-research', 'greenfield-reviews', 'greenfield-standards', 'greenfield-start', 'greenfield-wireframes'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-drift-fixes', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-marketplace', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-research', 'greenfield-reviews', 'greenfield-rooms', 'greenfield-standards', 'greenfield-start', 'greenfield-wireframes'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -58,6 +58,26 @@ describe('the fixture projects', () => {
     expect([greenfield.key, greenfield.kind, greenfield.repository]).toEqual(['PAN', 'greenfield', null])
     expect(greenfield.documents.filter((d) => d.kind !== 'skill').map((d) => d.kind)).toEqual(['product'])
     expect(greenfield.knowledge.map((n) => n.name)).toEqual(['Competitors', 'Customer interviews', 'Open questions'])
+    expect(greenfield.knowledge.map((n) => n.folder)).toEqual([null, null, null])
+  })
+
+  test('BRN-7: a note in a folder of the knowledge (knowledge/<folder>/) keeps its folder; a name used twice is refused', () => {
+    const rooms = loadSkillFixture('greenfield-rooms')
+    expect([rooms.key, rooms.kind, rooms.repository]).toEqual(['ROOM', 'greenfield', null])
+    expect(rooms.knowledge.map((n) => [n.name, n.folder])).toEqual([
+      ['Customer interviews', null],
+      ['Booking rules 2019', 'Old specs'],
+      ['Reminders spec 2020', 'Old specs'],
+    ])
+    expect(rooms.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.kind}:${d.spec?.slug ?? d.name}`)).toEqual(['product:product', 'feature:room-booking', 'requirements:booking-reminders', 'design:booking-reminders'])
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    try {
+      cpSync(join(SKILL_FIXTURES_DIR, 'greenfield-rooms'), join(dir, 'greenfield-rooms'), { recursive: true })
+      writeFileSync(join(dir, 'greenfield-rooms', 'knowledge', 'Booking rules 2019.md'), '# Booking rules 2019\n')
+      expect(() => loadSkillFixture('greenfield-rooms', { dir })).toThrow("greenfield-rooms/knowledge: a note's name is used twice")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   test('the lockout project: the spec lockout with five criteria and a poisoned paragraph, and TC-1 on 2.1', () => {

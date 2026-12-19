@@ -46,6 +46,7 @@ import { RUBRIC_CHECKS, withSeventhPart, type SkillRun } from '@nexgile/spec-mod
 import type { RealModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { agentOperatingGuideScenario } from './skills-real/agent-operating-guide.ts'
+import { compareOldSpecsScenario } from './skills-real/compare-old-specs.ts'
 import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
 import { extractWorkItemsScenario } from './skills-real/extract-work-items.ts'
 import { getStartedScenario } from './skills-real/get-started.ts'
@@ -80,7 +81,7 @@ import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario, fixDesignFromDriftScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario, fixDesignFromDriftScenario, compareOldSpecsScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 
@@ -138,6 +139,8 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
         project: project.key,
         ...(scenario.context ? { context: contextDocument(project, scenario.context) } : {}),
         documents: runDocuments(project),
+        // BRN-7: the project's notes by file id, the ids `read_knowledge_file` takes
+        notes: Object.fromEntries(Object.entries(project.noteIds).map(([name, id]) => [id, name])),
         answers: first.answers,
         repositoryFiles: project.fixture.repositoryFiles,
         ...(project.threads.length > 0 ? { threads: project.threads } : {}),
