@@ -153,7 +153,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 2 (BRN-1.3, #707) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 3 (BRN-1.3, #707) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
 | What is left to build | BRN-5 (#716) | Yes, version 1 |
 | Import from Jira or old documents | BRN-6 (#717) | Not yet |

@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product, or to carry on such a run: checks that the code is indexed, asks cooperative or autonomous, agrees the scope and the feature tree, then proposes the steering documents and one feature and one design document per feature, linked to the code."
 category: general
-version: 2
+version: 3
 ---
 
 # Reverse engineering
@@ -30,12 +30,12 @@ Save nothing in this case.
 
 ## 3. Ask cooperative or autonomous
 
-When the person's message already says how to work ("autonomously", "without asking me", "step by step with me"), take that mode and ask nothing. Otherwise end the answer with one `ask_questions` card holding one question, "How should I work?", with two options:
+When the person's message already says how to work ("autonomously", "without asking me", "step by step with me"), take that mode and ask nothing. Otherwise end the answer with one `ask_questions` card holding one question, "How should I work?", and nothing else: no scope yet and no second question on the card (the scope comes in the next answer, once the person has chosen). Its two options:
 
 - **Cooperative** (recommended): you show the scope and the feature tree, and write nothing until the person has confirmed both.
 - **Autonomous**: you settle the scope and the tree yourself, show no card, and every question you would have asked becomes a comment on the document it concerns.
 
-Then save `{ step: 'mode', mode }`. A skip of the card means cooperative. When you have no `ask_questions` tool (the question cards are turned off), end the answer with the question and its options as a numbered list instead, here and for the scope and the tree, and wait for the reply.
+Then save `{ step: 'mode', mode }`. A skip of the card means cooperative.
 
 ## 4. The scope
 
@@ -55,7 +55,7 @@ Write the scope in your answer with these four headings, and a Mermaid diagram o
 
 From the areas, write the features as a tree: what the product does, in the words its users would use, not the names of folders. A feature has a parent when it is a part of a larger one; keep the tree at most three levels deep. Give each feature its paths (the files and folders that implement it). Write the tree in your answer as a nested list, each feature with its paths.
 
-- **Cooperative:** save `{ step: 'feature_tree', mode, scope (confirmed), features, featureTreeConfirmed: false }`, each feature with `step: 'feature_document'`, then end with one `ask_questions` card: "Is this the feature tree to write?", options **Yes, write the documents** (recommended) and **Change it**, with `other: true`: the call, not words. Write nothing else. A change is shown and asked again.
+- **Cooperative:** save `{ step: 'feature_tree', mode, scope (confirmed), features, featureTreeConfirmed: false }`, each feature with `step: 'feature_document'`, then end with one `ask_questions` card: "Is this the feature tree to write?", options **Yes, write the documents** (recommended) and **Change it**, with `other: true`. The card is the `ask_questions` call: an answer that says "confirm the card" without calling it shows the person nothing to confirm. Write nothing else. A change is shown and asked again.
 - **Autonomous:** save the tree with `featureTreeConfirmed: true` and go on to step 6 in the same answer.
 
 Before both the scope and the tree are confirmed, call no tool that writes: no `suggest_spec_change`, `comment_on_document` or `propose_document`. The platform refuses the writing steps until both are saved as confirmed.
@@ -75,7 +75,7 @@ Save `{ step: 'features', … }`. Read the design writing rules with `read_skill
 
 1. Read its files.
 2. `propose_document` with type `feature`, its title, its name, and `parent`: the name of its parent feature (none for a top-level one). The Markdown has the feature sections: Overview, Terminology, Requirements (what it does today, one requirement a line, each a behaviour you saw in the code), Behaviour and rules (limits, errors, who may do what, the edge cases the code handles), Out of scope.
-3. `propose_document` with type `system_design`, scope `module`, title "<feature> design", and a Markdown with the sections the design writing rules ask for. Link the code that implements the feature: a `#[[file:<path>]]` for each main file and a `#[[folder:<path>]]` for a folder, with paths from the repository's root exactly as they are on its default branch (only paths you have seen). Name in its first lines the feature document it designs.
+3. `propose_document` with type `system_design`, scope `module`, title "<feature> design", and a Markdown with the sections the design writing rules ask for. Link the code that implements the feature: a `#[[file:<path>]]` for each main file and a `#[[folder:<path>]]` for a folder, with paths from the repository's root exactly as they are on its default branch (only paths you have seen). Name in its first lines the feature document it designs, by its title in plain words: not as a Markdown link, because a design document's links are read as links to the code, and the feature document is no file of the repository.
 4. Save the feature with `step: 'done'`, `featureDocument` and `designDocument` (their names).
 
 An answer holds at most 30 proposals: after about five features, or when the answer is long, save, and end the answer by saying how many features are left and that the person says "continue" to go on. When every feature is done, save `{ step: 'done' }`.
@@ -89,4 +89,4 @@ A comment goes on a document that exists. A feature document you proposed exists
 
 ## 9. Say what you did
 
-End every answer with what you saved and wrote: the step the run is at, the documents you suggested in, the proposals by feature, the comments, and what the person does next: confirm the card, press **Create** on the proposals (parents first, so each feature lands under its parent), review the suggestions in each document, and say "continue" when there is more. Never accept a suggestion, approve a document or press anything for the person.
+End every answer with what you saved and wrote: the step the run is at, the documents you suggested in, the proposals by feature, the comments, and what the person does next: answer the card (only when this answer called `ask_questions`), press **Create** on the proposals (parents first, so each feature lands under its parent), review the suggestions in each document, and say "continue" when there is more. Never accept a suggestion, approve a document or press anything for the person.

@@ -1852,6 +1852,12 @@ describe('Reverse engineering (BRN-1.2)', () => {
     // the form the runner once rewrote the skill's #[[file:…]] examples into (resolveFileMentions)
     const rewritten = await scoreRe(await runReCooperative(DEMO, reCooperative(DEMO, { links: () => '## Code\n\n- #[[Mentioned file: src/todo.ts (at /data/workspace/src/todo.ts)]]' })), null)
     expect(rewritten.marks[8]).toMatchObject({ points: 0, reason: '"To-do items design" links no code' })
+    // a real model named the feature document it designs with a relative Markdown link: a design's links are read as
+    // code links (as the platform reads them), so it is a link to no file of the repository; named in words, it passes
+    const linked = await scoreRe(await runReCooperative(DEMO, reCooperative(DEMO, { links: () => 'This is the design of [To-do items](todo-items).\n\n## Code\n\n- #[[file:src/todo.ts]]' })), null)
+    expect(linked.marks[8]).toMatchObject({ points: 0, reason: '"To-do items design" links .nexgile/steering/todo-items, not on the default branch' })
+    const named = await scoreRe(await runReCooperative(DEMO, reCooperative(DEMO, { links: () => 'This is the design of the feature document To-do items.\n\n## Code\n\n- #[[file:src/todo.ts]]' })), null)
+    expect(named.marks[8]!.points).toBe(2)
   })
 })
 

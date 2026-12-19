@@ -34,7 +34,8 @@ the platform refuses the run's tools, and the agent says so and saves nothing.
 While an operator has turned guided workflows off for the organisation (kill switch `specs.agent_workflows`), the
 skill still runs, with the usual caps, but its progress is not saved: the agent says so, and a new chat cannot carry the
 run on. Progress saved before is kept for when they are on again. While the question cards are off
-(`specs.agent_questions`), the agent asks the mode, the scope and the tree as a numbered list in its answer instead.
+(`specs.agent_questions`), the agent asks the mode, the scope and the tree in its answer's text instead, as in any
+chat.
 
 ## Before you start
 
@@ -149,8 +150,8 @@ new question. Operators see the caps an answer had in the log line `specs.agent_
 What a run costs depends on the model and the code. The scope's estimate (0.02 USD a file, at least 2 USD) is a
 ceiling for the budget, not a price. Measured on 19 December 2026 with DeepSeek (`deepseek-chat`), the nightly test's
 two runs together (cooperative on the one-file `specs-demo`, then autonomous on the six-file shop with "continue") took
-about 100 to 170 model requests, 7 to 15 million prompt tokens of which 97% were read from the provider's cache, and
-35,000 to 60,000 tokens of reply: about 0.16 to 0.23 USD at DeepSeek's peak list price, in 5 to 8 minutes. Each turn
+about 80 to 170 model requests, 6.5 to 15 million prompt tokens of which 97% were read from the provider's cache, and
+35,000 to 60,000 tokens of reply: about 0.14 to 0.23 USD at DeepSeek's peak list price, in 4 to 8 minutes. Each turn
 rereads the conversation, so most of the prompt is cached; a model or provider without a prompt cache costs many
 times more.
 
