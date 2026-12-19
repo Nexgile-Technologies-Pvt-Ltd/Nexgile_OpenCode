@@ -10,8 +10,26 @@ The web side is `apps/web/src/specs/agent/chat/`; the service and its API are th
 
 | Where | What it shows |
 |---|---|
-| The **Ask the agent** tab beside a document in the editor | the chats started on that document, the newest open; the agent reads that document first |
+| The **agent drawer**, beside every page of a project: the work item table and each work item, the feedback inbox, each feedback item and theme, the knowledge, product, design, skills, automations, history and settings pages, and the spec editor | every chat of yours in the project and the one open, with a chip that says what the agent reads first |
 | The project's **Ask the agent** page (`/o/<organisation>/specs/<KEY>/ask`, the **Ask the agent** tab of the project) | every chat of yours in the project, newest first |
+
+**The drawer** (AGT-1) opens with the **Ask the agent** button at the top right of a project's page, with **Alt+J**
+(**⌥J** on a Mac) from anywhere in the project, the editor included, and with **Ask the agent** in the editor's toolbar
+or its side panel's tab. The shortcut and the button put the focus in the question box.
+
+- **The chip** above the question box says what the agent reads first: the work item, feedback item or theme open, the
+  document open (in the editor: the spec and the document, and the passage you selected, shortened), or the list page.
+  Its **×** sends your next questions without it, until you look at something else; **Ask about … again** puts it
+  back. A selected passage longer than 2,000 characters does not go: the chip says so and the question carries the
+  document only.
+- **Escape** or the close button (**×**) closes it and gives the focus back to where it was. Closing it never stops an
+  answer: the agent keeps writing, and the drawer shows the answer, finished or still being written, when it opens again.
+  The drawer stays open as you move between the project's pages, and the chat with it.
+- **Where it sits:** on screens 1280 px and wider it stands beside the page, which narrows; from 768 px it lies over the
+  page's right side; below 768 px it fills the screen. Drag its left edge, or use the arrow keys on it (Home for the
+  widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
+  browser.
+- It is not on the project's Ask the agent page, which shows the same chats.
 
 - Everyone with a role on the project may ask, Viewers included.
 - **Chats are yours alone.** Nobody else sees them: not other members, not project or organisation admins, and the

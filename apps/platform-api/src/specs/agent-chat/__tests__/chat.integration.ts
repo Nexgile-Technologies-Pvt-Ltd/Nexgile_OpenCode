@@ -426,7 +426,8 @@ describe('AGT-1: the context of a chat and of a question', () => {
     // the organisation's owner may read the other project: the target must be in the chat's own project
     for (const context of refused) {
       const res = await create(P.owner, context)
-      expect([context, res.status, res.body.error?.code]).toEqual([context, 404, 'not_found'])
+      // the reason lets the web app say that the target is gone, not the chat
+      expect([context, res.status, res.body.error?.code, res.body.error?.details]).toEqual([context, 404, 'not_found', { reason: 'context_not_found' }])
     }
     // knowledge files while specs.knowledge is off for the organisation
     flag.knowledge = false
@@ -487,6 +488,7 @@ describe('AGT-1: the context of a chat and of a question', () => {
     ] as const) {
       const res = await send(P.editor, chatId, 'Should not be stored', undefined, api, { context })
       expect([context, res.status]).toEqual([context, status])
+      if (status === 404) expect(res.body.error?.details).toEqual({ reason: 'context_not_found' })
     }
     expect(await messageCount(chatId)).toBe(count)
     const got = await detail(P.editor, chatId)

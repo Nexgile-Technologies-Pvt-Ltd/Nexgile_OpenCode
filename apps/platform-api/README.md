@@ -798,7 +798,8 @@ the same as a chat that is not there, to project members, admins and other organ
   selected, `{ exact, prefix?, suffix? }`), `{}` for none and null for questions from before. `readableContext` checks
   that the target is the chat's project's (a knowledge file may be the organisation's), not deleted (a work item of a
   deleted spec neither) and the person's to read (`documentAccess`, `knowledge.read` with `specs.knowledge` on); any
-  other answers 404 `not_found`, on create and send alike, and nothing is stored. The turn reads it again as the person
+  other answers 404 `not_found` with `details.reason` `context_not_found` (so the web app tells it from a chat that is
+  gone), on create and send alike, and nothing is stored. The turn reads it again as the person
   (`promptContextOf`) and puts it first in the instructions inside its `<untrusted_…>` tag: a work item with its
   description, a feedback item with its theme (never its submitter), a theme with its newest 20 items, a knowledge
   file's text, a page's name; a heading the document no longer has is left out. A follow-up (`followUp`) carries the

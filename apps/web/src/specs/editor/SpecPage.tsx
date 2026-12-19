@@ -224,6 +224,7 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
                         allowed={project.allowed}
                         specId={ready.id}
                         document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
+                        agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
                         approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
                         approvedBy={approvedBy}
                         user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}

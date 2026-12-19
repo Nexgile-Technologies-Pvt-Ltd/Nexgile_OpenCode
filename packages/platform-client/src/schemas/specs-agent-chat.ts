@@ -184,7 +184,7 @@ export const AGENT_CHAT_CONTEXT_KINDS = ['document', 'workItem', 'feedbackItem',
 export type AgentChatContextKind = (typeof AGENT_CHAT_CONTEXT_KINDS)[number]
 
 /** The project's list pages a `page` context names (the project tabs of the web app; the agent gets the name only). */
-export const AGENT_CHAT_CONTEXT_PAGES = ['specs', 'items', 'feedback', 'product', 'design', 'knowledge', 'automations', 'history', 'settings'] as const
+export const AGENT_CHAT_CONTEXT_PAGES = ['specs', 'items', 'feedback', 'product', 'design', 'skills', 'knowledge', 'automations', 'history', 'settings'] as const
 export type AgentChatContextPage = (typeof AGENT_CHAT_CONTEXT_PAGES)[number]
 
 /** A heading of a document, as its slug (`agentChatHeadingSlug`, the `#<heading>` of a `[doc:…]` citation). */

@@ -1,0 +1,280 @@
+/**
+ * The agent drawer (AGT-1 steps 3 and 4): the project's agent beside every page of a project, the spec editor
+ * included. It shows the person's chats of the project, the chat open and its answer (`AskAgent`), and a chip naming
+ * what the agent reads first: the page's target (`useAgentContext`: a work item, a feedback item, a theme, a document
+ * with the passage selected) or the list page. The × on the chip sends the next questions without it.
+ *
+ * - Opened by the **Agent** button of `ProjectFrame`'s header, by **Ask the agent** in the editor (its toolbar and its
+ *   side panel's tab) and by Alt+J (⌥J), which also puts the focus in the question box. Escape or the close button
+ *   closes it and gives the focus back to where it was. Closing it never stops an answer: the chat's store keeps
+ *   reading it, and the drawer shows it again when it opens.
+ * - At 1280 px and wider it stands beside the page, which narrows; from 768 px it lies over the page's right side; below
+ *   768 px it is a full-screen sheet. Its width (320 to 720 px, by dragging its edge or with the arrow keys on it) and
+ *   whether it is open are kept per browser.
+ * - Not on the project's own Agent page, which shows the same chats in full.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { isMac } from '@/lib/platform'
+import { platform } from '../../../shell/platform'
+import { AskAgent } from './AskAgentPanel'
+import {
+  agentDrawerSnapshot,
+  agentShortcutLabel,
+  chipOf,
+  closeAgentDrawer,
+  DRAWER_WIDTH,
+  isAgentShortcut,
+  openAgentDrawer,
+  questionContext,
+  removeAgentChip,
+  restoreAgentChip,
+  setAgentDrawerWidth,
+  useAgentDrawer,
+  type AgentProject,
+  type AgentTarget,
+} from './drawer-state'
+import { chatStoreFor, type ChatClient } from './store'
+
+/** The drawer's element id (the Agent button's `aria-controls`). */
+export const AGENT_DRAWER_ID = 'spec-agent-drawer'
+/** How far one arrow key press moves the drawer's edge. */
+const WIDTH_STEP = 16
+/** The last focus request the drawer answered (it outlives a drawer that closed). */
+let handledFocus = 0
+
+/**
+ * Alt+J anywhere in a project (the editor included, before it sees the key): opens the drawer and focuses its question
+ * box; with the focus already in the drawer, closes it.
+ */
+export function useAgentShortcut(): void {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isAgentShortcut(event) || event.repeat) return
+      const s = agentDrawerSnapshot()
+      if (!s.project) return
+      event.preventDefault()
+      event.stopPropagation()
+      const inside = document.activeElement instanceof Element && document.activeElement.closest('[data-agent-drawer]') !== null
+      if (s.open && inside) closeAgentDrawer()
+      else openAgentDrawer()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+}
+
+/** The area's drawer: shown while a project's page is open and the person opened it. */
+export function AgentDrawerHost({ client = platform }: { client?: ChatClient }) {
+  const s = useAgentDrawer()
+  useAgentShortcut()
+  if (!s.project || !s.open) return null
+  return <AgentDrawer key={`${s.project.orgId}:${s.project.projectId}`} project={s.project} client={client} />
+}
+
+function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: AgentTarget | null }) {
+  const { t } = useTranslation()
+  if (!chip) {
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm text-foreground/70" data-agent-chip-none="">
+        <span>{t('specs.agent.drawer.noContext')}</span>
+        {removed && (
+          <button type="button" onClick={restoreAgentChip} className="min-w-0 break-words text-left text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-agent-chip-restore="">
+            {t('specs.agent.drawer.restoreChip', { label: removed.label })}
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-agent-chip={chip.context.kind}>
+      <div className="flex min-w-0 max-w-full items-center gap-1 self-start rounded-full border border-border bg-foreground/[0.03] py-0.5 pl-2 pr-0.5 text-label-sm">
+        <span className="shrink-0 text-foreground/60">{t('specs.agent.drawer.about')}</span>
+        <span className="min-w-0 truncate font-medium" title={chip.label} data-agent-chip-label="">
+          {chip.label}
+        </span>
+        <button
+          type="button"
+          onClick={removeAgentChip}
+          aria-label={t('specs.agent.drawer.removeChip', { label: chip.label })}
+          className="ml-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          data-agent-chip-remove=""
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      {chip.quote && (
+        <p className="min-w-0 break-words pl-2 text-label-sm text-foreground/80">
+          <span className="text-foreground/60">{t('specs.agent.drawer.selected')} </span>
+          <span className="italic" data-agent-chip-quote="">
+            “{chip.quote}”
+          </span>
+        </p>
+      )}
+      {chip.quoteTooLong && <p className="text-label-sm text-destructive" data-agent-chip-too-long="">{t('specs.agent.drawer.quoteTooLong')}</p>}
+    </div>
+  )
+}
+
+/** The drawer's left edge: drag it, or use the arrow keys on it, to change the width. */
+function ResizeEdge({ width }: { width: number }) {
+  const { t } = useTranslation()
+  const drag = useRef<{ x: number; width: number } | null>(null)
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    drag.current = { x: e.clientX, width }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return
+    // the edge is on the left: moving it left widens the drawer
+    setAgentDrawerWidth(drag.current.width + (drag.current.x - e.clientX))
+  }
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    drag.current = null
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+  }
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const by = e.key === 'ArrowLeft' ? WIDTH_STEP : e.key === 'ArrowRight' ? -WIDTH_STEP : 0
+    if (e.key === 'Home') setAgentDrawerWidth(DRAWER_WIDTH.max)
+    else if (e.key === 'End') setAgentDrawerWidth(DRAWER_WIDTH.min)
+    else if (by) setAgentDrawerWidth(width + by)
+    else return
+    e.preventDefault()
+  }
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('specs.agent.drawer.resize')}
+      aria-valuemin={DRAWER_WIDTH.min}
+      aria-valuemax={DRAWER_WIDTH.max}
+      aria-valuenow={width}
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onKeyDown={onKeyDown}
+      className="absolute inset-y-0 -left-1 hidden w-2 cursor-col-resize touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent md:block"
+      data-agent-drawer-resize=""
+    />
+  )
+}
+
+function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
+  const { t } = useTranslation()
+  const s = useAgentDrawer()
+  const store = useMemo(() => chatStoreFor(client, { orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
+  const readiness = useMemo(() => ({ client, orgId: project.orgId, orgSlug: project.orgSlug, projectId: project.projectId }), [client, project.orgId, project.orgSlug, project.projectId])
+  const place = useMemo(() => ({ orgSlug: project.orgSlug, projectKey: project.projectKey }), [project.orgSlug, project.projectKey])
+  const aside = useRef<HTMLElement>(null)
+  const question = useRef<HTMLTextAreaElement | null>(null)
+  // the setup card can take the question box's place while it has the focus (the agent's readiness arrives after the
+  // drawer opened): the focus goes to the drawer's title, never to the page's body
+  const questionRef = useCallback((node: HTMLTextAreaElement | null) => {
+    const was = question.current
+    question.current = node
+    if (node || !was || typeof document === 'undefined' || document.activeElement !== was) return
+    queueMicrotask(() => {
+      const now = document.activeElement
+      if (aside.current?.isConnected && (now === null || now === document.body || !now.isConnected)) aside.current.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+    })
+  }, [])
+  const titleId = useId()
+  const chip = chipOf(s)
+  const shown = s.target ?? s.frame
+  const onCiteHere = shown?.onCiteHere
+
+  // the button and Alt+J ask for the question box (the heading while the setup card stands in its place); a drawer
+  // open when the page loads takes no focus
+  useEffect(() => {
+    if (s.focusRequest === handledFocus) return
+    handledFocus = s.focusRequest
+    const box = question.current
+    if (box) box.focus()
+    else aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+  }, [s.focusRequest])
+
+  // Escape inside the drawer closes it (not one in a dialog the drawer opened, which closes the dialog)
+  const onKeyDown = useCallback((e: ReactKeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return
+    if (!(e.target instanceof Node) || !aside.current?.contains(e.target)) return
+    e.preventDefault()
+    closeAgentDrawer()
+  }, [])
+
+  const sendOptions = useCallback(() => ({ context: questionContext(agentDrawerSnapshot()) }), [])
+  const removed = chip === null && s.removed !== null ? shown : null
+
+  return (
+    <aside
+      ref={aside}
+      id={AGENT_DRAWER_ID}
+      aria-labelledby={titleId}
+      onKeyDown={onKeyDown}
+      style={{ '--agent-drawer-w': `${s.width}px` } as CSSProperties}
+      className="fixed inset-0 z-panel flex min-w-0 flex-col bg-background text-foreground md:inset-auto md:bottom-0 md:right-0 md:top-12 md:w-[var(--agent-drawer-w)] md:max-w-[calc(100vw-2rem)] md:border-l md:border-border md:shadow-elev-2 xl:sticky xl:top-0 xl:h-[calc(100dvh-3rem)] xl:max-w-none xl:shrink-0 xl:self-start xl:shadow-none"
+      data-agent-drawer=""
+    >
+      <ResizeEdge width={s.width} />
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+        <h2 id={titleId} tabIndex={-1} className="min-w-0 flex-1 truncate text-label font-semibold outline-none" data-agent-drawer-title="">
+          {t('specs.agent.drawer.title')}
+        </h2>
+        <span className="hidden text-label-sm text-foreground/60 sm:inline" aria-hidden="true">
+          {agentShortcutLabel(isMac)}
+        </span>
+        <button
+          type="button"
+          onClick={() => closeAgentDrawer()}
+          aria-label={t('specs.agent.drawer.close')}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground/70 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          data-agent-drawer-close=""
+        >
+          <span aria-hidden="true" className="text-title leading-none">×</span>
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+        <AskAgent
+          store={store}
+          place={place}
+          readiness={readiness}
+          sendOptions={sendOptions}
+          chip={<ContextChip chip={chip} removed={removed} />}
+          questionRef={questionRef}
+          {...(onCiteHere ? { onCiteHere } : {})}
+        />
+      </div>
+    </aside>
+  )
+}
+
+/**
+ * The editor's **Ask the agent** tab: the agent is in the drawer now, so choosing the tab opens it (and puts the focus
+ * in its question box); the tab says where it went and opens it again after it was closed.
+ */
+export function AgentDrawerTab() {
+  const { t } = useTranslation()
+  const { open } = useAgentDrawer()
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    // the person chose the tab (the side panel opens on another one): the focus came from its tab button
+    openAgentDrawer()
+  }, [])
+  return (
+    <div className="flex flex-col items-start gap-2 text-label-sm" data-agent-drawer-tab="">
+      <p className="text-foreground/80">{t('specs.agent.drawer.tabNote', { keys: agentShortcutLabel(isMac) })}</p>
+      {!open && (
+        <button
+          ref={button}
+          type="button"
+          onClick={() => openAgentDrawer({ from: button.current })}
+          className="rounded-md border border-border px-2.5 py-1 font-medium hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          data-agent-drawer-open=""
+        >
+          {t('specs.agent.drawer.openButton')}
+        </button>
+      )}
+    </div>
+  )
+}

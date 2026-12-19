@@ -2,11 +2,19 @@
  * The frame of a project's pages (SPC-16): a way back to the Specs home (and to the project, on a spec), the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and the
  * project's tabs (Specs, Work items, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
+ *
+ * AGT-1: the header's **Agent** button opens the agent drawer (`agent/chat/AgentDrawer.tsx`, also Alt+J), and the frame
+ * tells the drawer which project it is in and which list page shows (the chip, unless the page names something of its
+ * own with `useAgentContext`). Not on the Agent page itself.
  */
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { isMac } from '@/lib/platform'
 import { nameProps } from '../../shell/display'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
+import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { askPath, automationsPath, designPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, skillsPath, specsHomePath, workItemsPath } from '../paths'
@@ -37,6 +45,20 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
     { id: 'history', label: t('specs.project.tabs.history'), href: projectHistoryPath(orgSlug, project.key) },
     { id: 'settings', label: t('specs.project.tabs.settings'), href: projectSettingsPath(orgSlug, project.key, firstTab) },
   ]
+  // AGT-1: the drawer's project and the list page its chip names
+  const org = useOptionalCurrentOrg()
+  const page = framePageOf(current)
+  const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
+  const drawer = useAgentDrawer()
+  const withDrawer = org !== null && current !== 'ask'
+  useEffect(() => {
+    if (!withDrawer) {
+      setAgentProject(null, null)
+      return
+    }
+    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
+  }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, page, pageLabel])
+  useEffect(() => () => setAgentProject(null, null), [])
   return (
     <div className={`mx-auto flex w-full ${full ? 'max-w-none' : wide ? 'max-w-5xl' : 'max-w-3xl'} flex-col gap-4 px-4 py-8 font-sans text-foreground`} data-project-page={project.key}>
       <header className="flex flex-col gap-2">
@@ -60,6 +82,21 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
           <KeyBadge projectKey={project.key} />
           <span className="sr-only">{t('specs.project.yourRole')}</span>
           <RoleBadge role={project.myRole} />
+          {withDrawer && (
+            <button
+              type="button"
+              onClick={e => toggleAgentDrawer({ from: e.currentTarget })}
+              aria-expanded={drawer.open}
+              aria-controls={drawer.open ? AGENT_DRAWER_ID : undefined}
+              aria-keyshortcuts="Alt+J"
+              title={t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })}
+              className={`ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${drawer.open ? 'border-accent bg-accent/10 text-foreground' : 'border-border text-foreground hover:bg-foreground/[0.05]'}`}
+              data-agent-drawer-toggle=""
+            >
+              {t('specs.agent.drawer.button')}
+              <span className="hidden text-foreground/60 sm:inline" aria-hidden="true">{agentShortcutLabel(isMac)}</span>
+            </button>
+          )}
         </div>
         {project.description && title === undefined && <p className="whitespace-pre-line break-words text-label-sm text-foreground/70" data-project-description="">{project.description}</p>}
         {/* six tabs are wider than a phone: the row scrolls by itself, not the page (its focus ring drawn inside) */}

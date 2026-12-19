@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatMessage } from '@nexgile/platform-client'
-import { createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, type ChatClient } from '../store'
+import { chatTitleOf, createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, type ChatClient } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-000000000002'
@@ -164,6 +164,51 @@ describe('asking', () => {
     expect(await store.send()).toBe(false)
     expect(calls).toEqual([`specs.agentChats.create {"context":{"kind":"document","documentId":"${OTHER}"}}`, 'specs.agentChats.send {"text":"Why?"}'])
     store.stop()
+  })
+
+  test('AGT-1: a question carries the chip; a new chat starts on it without the passage; null starts one on nothing', async () => {
+    const bodies: string[] = []
+    const made = (title: string) =>
+      createChatStore({
+        client: {
+          async call(route: string, input: { body?: unknown }) {
+            bodies.push(`${route} ${JSON.stringify(input.body ?? null)}`)
+            return route === 'specs.agentChats.create' ? { chat: chat({ title }) } : { messageId: A, question: question('Why?'), answer: message() }
+          },
+          async events() {
+            return new Response(new ReadableStream())
+          },
+        } as unknown as ChatClient,
+        orgId: ORG,
+        projectId: PROJECT,
+        documentId: OTHER,
+        newKey: () => 'k',
+      })
+    const selection = { exact: 'Locks for 10', suffix: ' minutes.' }
+    const withPassage = made('')
+    withPassage.setDraft('Why?')
+    expect(await withPassage.send({ context: { kind: 'document', documentId: Q, headingId: 'lockout', selection } })).toBe(true)
+    // the chat's title shows at once (the server gives it the same one), not "New chat" until a reload
+    expect(withPassage.snapshot().chats?.[0]!.title).toBe('Why?')
+    withPassage.stop()
+    const onNothing = made('Kept title')
+    onNothing.setDraft('And?')
+    expect(await onNothing.send({ context: null })).toBe(true)
+    expect(onNothing.snapshot().chats?.[0]!.title).toBe('Kept title')
+    onNothing.stop()
+    expect(bodies).toEqual([
+      `specs.agentChats.create {"context":{"kind":"document","documentId":"${Q}","headingId":"lockout"}}`,
+      `specs.agentChats.send {"text":"Why?","context":{"kind":"document","documentId":"${Q}","headingId":"lockout","selection":{"exact":"Locks for 10","suffix":" minutes."}}}`,
+      'specs.agentChats.create {}',
+      'specs.agentChats.send {"text":"And?","context":null}',
+    ])
+  })
+
+  test("AGT-1: a chat's title from its first question is the server's: one line, 200 characters, never half an emoji", () => {
+    expect(chatTitleOf('  How\ndoes\tsign-in   work? ')).toBe('How does sign-in work?')
+    expect(chatTitleOf('x'.repeat(250))).toBe('x'.repeat(200))
+    expect(chatTitleOf(`${'x'.repeat(199)}😀`)).toBe('x'.repeat(199))
+    expect(chatTitleOf('\u0007')).toBe('')
   })
 
   test('a refused question keeps the draft and shows its sentence', async () => {

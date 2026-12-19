@@ -27,6 +27,7 @@ import { feedbackProblem, mayTriage, THEME_STATUS_KEYS, type FeedbackProblem } f
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge, ThemeStatusBadge } from './parts'
 import { QuoteList } from './quotes'
 import { countsWords, ThemeForm } from './ThemesPage'
+import { useAgentContext } from '../agent/chat/drawer-state'
 
 export const THEME_ITEMS_PAGE = 100
 
@@ -190,6 +191,8 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
   useEffect(() => {
     void read()
   }, [read])
+  // the agent drawer reads this theme first (AGT-1)
+  useAgentContext(load.status === 'ready' ? { context: { kind: 'theme', themeId: load.theme.id }, label: `${load.theme.key} ${load.theme.title}` } : null)
 
   if (load.status === 'notFound') return <NotFoundPage />
   if (load.status !== 'ready') {

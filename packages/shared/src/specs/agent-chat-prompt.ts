@@ -425,6 +425,7 @@ export const AGENT_CHAT_PROMPT_PAGES = {
   feedback: 'feedback inbox',
   product: 'product documents',
   design: 'design documents',
+  skills: 'project skills',
   knowledge: 'knowledge files',
   automations: 'automations',
   history: 'history',

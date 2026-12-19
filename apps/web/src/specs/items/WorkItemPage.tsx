@@ -53,6 +53,7 @@ import { workItemProblem, type WorkItemProblem } from './errors'
 import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
+import { useAgentContext } from '../agent/chat/drawer-state'
 import {
   historyWords,
   ITEM_TYPE_KEYS,
@@ -683,6 +684,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   }
 
   const item = state.item
+  // AGT-1: the agent drawer's chip names this item
+  useAgentContext(item ? { context: { kind: 'workItem', itemId: item.id }, label: `${item.key} ${item.title}` } : null)
   if (state.status === 'notFound') return <NotFoundPage />
   const title = item ? <span className="flex min-w-0 flex-wrap items-baseline gap-2"><span className="font-mono">{item.key}</span><span className="min-w-0 break-words" {...nameProps(item.title, 300)} /></span> : itemKey
   const slug = item?.specId ? specs.items.find(s => s.id === item.specId)?.slug : undefined

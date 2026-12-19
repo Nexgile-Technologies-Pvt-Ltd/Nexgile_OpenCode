@@ -3,8 +3,10 @@
  * panel), the chat open, its messages and the answer that streams.
  *
  * - `load()` lists the chats (`specs.agentChats.list`, newest first); `open(id)` reads one (`specs.agentChats.get`).
- * - `send()` starts a chat first when none is open (`specs.agentChats.create`, on the document of the panel), then
- *   sends the question with an `Idempotency-Key` made for that press, so a retried request starts one answer.
+ * - `send()` starts a chat first when none is open (`specs.agentChats.create`, on the document of the panel, or on
+ *   what the drawer's chip names), then sends the question with an `Idempotency-Key` made for that press, so a retried
+ *   request starts one answer. AGT-1: the drawer sends each question with its own context (`context: null` once the
+ *   person removed the chip); the chat's title is its first question, as the server makes it.
  * - A streaming answer is read from the answer stream (`specs.agentChats.events`, Server-Sent Events): `delta`
  *   `{ messageId, seq, offset, text }` puts text at `offset` (0: the whole text so far), `done` `{ message }` gives the
  *   answer as stored, with its citations and proposals. The stream is opened again after a break with
@@ -12,7 +14,7 @@
  * - `cancel()`, `remove(id)` and `apply(messageId, proposalId)` are the chat's buttons. Nothing here changes a
  *   document: Suggest this change and Create run as the person on the server.
  */
-import { createIdempotencyKey, type AgentChat, type AgentChatMessage, type AgentChatProposal, type PlatformClient } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatContext, type AgentChatMessage, type AgentChatMessageContext, type AgentChatProposal, type PlatformClient } from '@nexgile/platform-client'
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import type { AgentProblem } from '../model'
 import { chatProblem } from './model'
@@ -55,12 +57,35 @@ export interface ChatStore {
   load(): Promise<void>
   open(chatId: string | null): Promise<void>
   setDraft(text: string): void
-  send(): Promise<boolean>
+  send(opts?: SendOptions): Promise<boolean>
   cancel(): Promise<void>
   remove(chatId: string): Promise<boolean>
   apply(messageId: string, proposalId: string): Promise<AgentChatProposal | null>
   showProblem(problem: AgentProblem | null): void
   stop(): void
+}
+
+export interface SendOptions {
+  /**
+   * AGT-1: what the question is about (the drawer's chip): absent, the chat's own; null, nothing in particular. A new
+   * chat is started on it (without a document's selected passage, which belongs to the question).
+   */
+  context?: AgentChatMessageContext | null
+}
+
+/** A chat's context from a question's: a document's without the selected passage. */
+export function chatContextOf(context: AgentChatMessageContext): AgentChatContext {
+  if (context.kind !== 'document') return context
+  return { kind: 'document', documentId: context.documentId, ...(context.headingId ? { headingId: context.headingId } : {}) }
+}
+
+/** The title the server gives a chat from its first question (`sendMessage`, service.ts): one line, 200 characters. */
+export function chatTitleOf(question: string): string {
+  const line = question.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+  if (line.length <= AGENT_CHAT_LIMITS.titleChars) return line
+  const cut = line.slice(0, AGENT_CHAT_LIMITS.titleChars)
+  const last = cut.charCodeAt(cut.length - 1)
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
 }
 
 /** The answer of the open chat that streams now, or null. */
@@ -239,24 +264,26 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ draft: text })
     },
 
-    async send() {
+    async send(opts = {}) {
       const text = state.draft
       if (state.busy || stopped || !text.trim() || streamingAnswer(state.messages)) return false
       set({ busy: true, problem: null })
       let chatId = state.chatId
       try {
         if (!chatId) {
-          const made = await o.client.call('specs.agentChats.create', { params: scope, body: o.documentId ? { context: { kind: 'document', documentId: o.documentId } } : {} }, { idempotencyKey: newKey() })
+          const startOn: AgentChatContext | null = opts.context !== undefined ? (opts.context ? chatContextOf(opts.context) : null) : o.documentId ? { kind: 'document', documentId: o.documentId } : null
+          const made = await o.client.call('specs.agentChats.create', { params: scope, body: startOn ? { context: startOn } : {} }, { idempotencyKey: newKey() })
           if (stopped) return false
           chatId = made.chat.id
           generation++
           set({ chatId, messages: [], chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)] })
         }
-        const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body: { text } }, { idempotencyKey: newKey() })
+        const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body: { text, ...(opts.context !== undefined ? { context: opts.context } : {}) } }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
         const known = new Set(state.messages.map((m) => m.id))
         set({ busy: false, draft: '', messages: [...state.messages, ...[sent.question, sent.answer].filter((m) => !known.has(m.id))] })
-        touchChat({ id: chatId, streaming: sent.answer.status === 'streaming', messageCount: state.messages.length, updatedAt: sent.answer.createdAt })
+        const title = state.chats?.find((c) => c.id === chatId)?.title || chatTitleOf(text)
+        touchChat({ id: chatId, title, streaming: sent.answer.status === 'streaming', messageCount: state.messages.length, updatedAt: sent.answer.createdAt })
         connect(chatId)
         return true
       } catch (error) {

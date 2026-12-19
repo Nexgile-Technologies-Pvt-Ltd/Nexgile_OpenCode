@@ -1,0 +1,250 @@
+/**
+ * The agent drawer's state (AGT-1 step 3): which project's agent it talks to, what the person is looking at, and
+ * whether it is open, kept in this module so that it outlives a page: moving from a work item to the feedback inbox
+ * keeps the drawer, its chat and a streaming answer.
+ *
+ * - `ProjectFrame` names the project and its list page (`setAgentProject`, `frameContextOf`); a page that shows one
+ *   thing names it with `useAgentContext` (a work item, a feedback item, a theme, a document with the heading at the
+ *   caret and the selected passage). The page's own target wins over the frame's list page.
+ * - The chip shows that target; the person can remove it (`removeAgentChip`), and the question is then sent without
+ *   one (`context: null`) until they look at something else.
+ * - Open and width are kept per browser (`localStorage`, `nexgile.specs.agentDrawer`); a browser that refuses storage
+ *   only loses that convenience.
+ * - `openAgentDrawer` remembers where the focus was, so Escape and the close button give it back.
+ *
+ * The shortcut is Alt+J (⌥J on a Mac), which no browser of the policy keeps (docs/cloud/supported-browsers.md).
+ */
+import { useEffect, useSyncExternalStore } from 'react'
+import type { AgentChatCitation, AgentChatContextPage, AgentChatMessageContext } from '@nexgile/platform-client'
+
+/** The project whose agent the drawer talks to. */
+export interface AgentProject {
+  orgId: string
+  orgSlug: string
+  projectId: string
+  projectKey: string
+}
+
+/** What a page says the person is looking at, and the chip's words for it. */
+export interface AgentTarget {
+  context: AgentChatMessageContext
+  /** The chip's words: the item's key and title, the document's title, the page's name. */
+  label: string
+  /** A document's selected passage as the chip quotes it (shortened). */
+  quote?: string | null
+  /** The passage cannot go with the question (longer than 2,000 characters): the chip says so. */
+  quoteTooLong?: boolean
+  /** The context as the question is sent (the editor's: with the heading at the caret then), when it is more than `context`. */
+  contextNow?: () => AgentChatMessageContext
+  /** The editor's: a doc citation of the document open moves the editor to its heading instead of leaving the page. */
+  onCiteHere?: (citation: Extract<AgentChatCitation, { kind: 'doc' }>) => boolean
+}
+
+export interface AgentDrawerState {
+  project: AgentProject | null
+  /** The frame's list page (ProjectFrame's tab). */
+  frame: AgentTarget | null
+  /** What the page shows (a work item, a document…), over the frame's. */
+  target: AgentTarget | null
+  /** The key of the target whose chip the person removed. */
+  removed: string | null
+  open: boolean
+  /** In CSS pixels, for screens 768 px and wider. */
+  width: number
+  /** Raised each time the drawer should put the focus in its question box. */
+  focusRequest: number
+}
+
+export const DRAWER_WIDTH = { min: 320, max: 720, initial: 400 } as const
+/** The page narrows beside the drawer from this width; below it the drawer lies over the page. */
+export const DRAWER_BESIDE_MIN_PX = 1280
+/** Below this width the drawer is a full-screen sheet. */
+export const DRAWER_SHEET_MAX_PX = 768
+
+const STORAGE_KEY = 'nexgile.specs.agentDrawer'
+
+function safeStorage(): Storage | null {
+  try {
+    // eslint-disable-next-line craft-agent/no-localstorage -- the web app keeps per-browser choices here (WEB-02); it has no preferences file
+    return typeof localStorage === 'undefined' ? null : localStorage
+  } catch {
+    return null
+  }
+}
+
+export function clampWidth(width: number): number {
+  if (!Number.isFinite(width)) return DRAWER_WIDTH.initial
+  return Math.round(Math.min(DRAWER_WIDTH.max, Math.max(DRAWER_WIDTH.min, width)))
+}
+
+/** The kept open state and width (none kept, or unreadable: closed, 400 px). */
+export function readKept(storage: Pick<Storage, 'getItem'> | null = safeStorage()): { open: boolean; width: number } {
+  try {
+    const raw = storage?.getItem(STORAGE_KEY)
+    const v = raw ? (JSON.parse(raw) as { open?: unknown; width?: unknown }) : {}
+    return { open: v.open === true, width: typeof v.width === 'number' ? clampWidth(v.width) : DRAWER_WIDTH.initial }
+  } catch {
+    return { open: false, width: DRAWER_WIDTH.initial }
+  }
+}
+
+function keep(open: boolean, width: number, storage: Pick<Storage, 'setItem'> | null = safeStorage()): void {
+  try {
+    storage?.setItem(STORAGE_KEY, JSON.stringify({ open, width }))
+  } catch {
+    // a full or blocked storage only loses the convenience
+  }
+}
+
+/** A context's identity: the same target, heading and passage. */
+export function contextKey(context: AgentChatMessageContext | null | undefined): string {
+  return context ? JSON.stringify(context) : ''
+}
+
+const kept = readKept()
+let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: kept.open, width: kept.width, focusRequest: 0 }
+const listeners = new Set<() => void>()
+/** Where the focus was when the drawer opened (given back when it closes). */
+let returnFocus: HTMLElement | null = null
+
+function set(patch: Partial<AgentDrawerState>): void {
+  state = { ...state, ...patch }
+  for (const listener of [...listeners]) listener()
+}
+
+export function agentDrawerSnapshot(): AgentDrawerState {
+  return state
+}
+
+export function subscribeAgentDrawer(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function useAgentDrawer(): AgentDrawerState {
+  return useSyncExternalStore(subscribeAgentDrawer, agentDrawerSnapshot, agentDrawerSnapshot)
+}
+
+/** What the chip shows and the question carries: the page's target, else the frame's list page; null once removed. */
+export function chipOf(s: Pick<AgentDrawerState, 'frame' | 'target' | 'removed'>): AgentTarget | null {
+  const shown = s.target ?? s.frame
+  if (!shown) return null
+  return s.removed !== null && s.removed === contextKey(shown.context) ? null : shown
+}
+
+/** What a question sent now carries: the chip's context as it is now, or null without a chip. */
+export function questionContext(s: Pick<AgentDrawerState, 'frame' | 'target' | 'removed'>): AgentChatMessageContext | null {
+  const chip = chipOf(s)
+  if (!chip) return null
+  return chip.contextNow ? chip.contextNow() : chip.context
+}
+
+/** The chip removed comes back. */
+export function restoreAgentChip(): void {
+  if (state.removed !== null) set({ removed: null })
+}
+
+/** The project of the page (ProjectFrame), or null when the page is not a project's. */
+export function setAgentProject(project: AgentProject | null, frame: AgentTarget | null): void {
+  const same = state.project?.projectId === project?.projectId && state.project?.orgId === project?.orgId && state.project?.orgSlug === project?.orgSlug && state.project?.projectKey === project?.projectKey
+  if (same && contextKey(state.frame?.context) === contextKey(frame?.context) && state.frame?.label === frame?.label) return
+  // a page's own target is not touched: its page sets it and takes it away (its effects may run before the frame's)
+  set({ project: same ? state.project : project, frame })
+}
+
+function setTarget(target: AgentTarget | null): void {
+  const before = contextKey(state.target?.context)
+  const after = contextKey(target?.context)
+  // another target: a chip removed for the last one comes back
+  set({ target, ...(before !== after ? { removed: null } : {}) })
+}
+
+/**
+ * A page names what it shows (null: nothing in particular). The latest call wins; the page's target goes when it
+ * unmounts. `target` is compared by its context, label and quote, so a new object each render costs nothing.
+ */
+export function useAgentContext(target: AgentTarget | null): void {
+  const key = target ? `${contextKey(target.context)}\u0000${target.label}\u0000${target.quote ?? ''}\u0000${target.quoteTooLong ? 1 : 0}` : ''
+  useEffect(() => {
+    setTarget(target)
+    return () => {
+      if (state.target === target) setTarget(null)
+    }
+    // the key says when the target changed; the object itself changes every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+}
+
+/** The chip's ×: the next questions go without it, until the person looks at something else. */
+export function removeAgentChip(): void {
+  const shown = state.target ?? state.frame
+  if (shown) set({ removed: contextKey(shown.context) })
+}
+
+/** Opens the drawer and asks it to focus its question box; remembers where the focus was. */
+export function openAgentDrawer(opts: { from?: Element | null } = {}): void {
+  const from = opts.from ?? (typeof document === 'undefined' ? null : document.activeElement)
+  // a focus inside the drawer is not given back to itself
+  if (typeof HTMLElement !== 'undefined' && from instanceof HTMLElement && !from.closest('[data-agent-drawer]')) returnFocus = from
+  keep(true, state.width)
+  set({ open: true, focusRequest: state.focusRequest + 1 })
+}
+
+/** Closes the drawer (an answer that streams goes on) and gives the focus back to where it was, when it still is. */
+export function closeAgentDrawer(opts: { restoreFocus?: boolean } = {}): void {
+  keep(false, state.width)
+  set({ open: false })
+  const back = returnFocus
+  returnFocus = null
+  if (opts.restoreFocus !== false && back && back.isConnected) back.focus()
+  else if (opts.restoreFocus !== false && typeof document !== 'undefined') document.querySelector<HTMLElement>('[data-agent-drawer-toggle]')?.focus()
+}
+
+export function toggleAgentDrawer(opts: { from?: Element | null } = {}): void {
+  if (state.open) closeAgentDrawer()
+  else openAgentDrawer(opts)
+}
+
+export function setAgentDrawerWidth(width: number): void {
+  const next = clampWidth(width)
+  if (next === state.width) return
+  keep(state.open, next)
+  set({ width: next })
+}
+
+/** Alt+J (⌥J on a Mac: the key's code, since ⌥J types a character there); no other modifier. */
+export function isAgentShortcut(event: Pick<KeyboardEvent, 'code' | 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>): boolean {
+  return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.code === 'KeyJ' || event.key.toLowerCase() === 'j')
+}
+
+/** The shortcut as the button's hint shows it. */
+export function agentShortcutLabel(mac: boolean): string {
+  return mac ? '⌥J' : 'Alt+J'
+}
+
+/** The frame's tab as a list page the agent is told about (none for the Agent page itself). */
+export function framePageOf(tab: string | null): AgentChatContextPage | null {
+  switch (tab) {
+    case 'specs':
+    case 'items':
+    case 'feedback':
+    case 'product':
+    case 'design':
+    case 'skills':
+    case 'knowledge':
+    case 'automations':
+    case 'history':
+    case 'settings':
+      return tab
+    default:
+      return null
+  }
+}
+
+/** Tests and hot reload: forget everything but what the browser keeps. */
+export function resetAgentDrawer(): void {
+  const k = readKept()
+  returnFocus = null
+  state = { project: null, frame: null, target: null, removed: null, open: k.open, width: k.width, focusRequest: 0 }
+  for (const listener of [...listeners]) listener()
+}

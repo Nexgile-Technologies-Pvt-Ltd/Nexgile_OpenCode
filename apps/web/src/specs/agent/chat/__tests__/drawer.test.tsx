@@ -1,0 +1,387 @@
+/**
+ * AGT-1 steps 3 and 4: the agent drawer. It opens and closes (kept per browser with its width, 320 to 720 px), gives
+ * the focus back to where it was, names what the page shows (the page's own target over the frame's list page), and
+ * a removed chip sends the next question without a context until the person looks at something else. Alt+J (⌥J) is
+ * the shortcut. The editor's target carries the selected passage (not one over 2,000 characters) and, when the
+ * question is sent, the heading at the caret. The drawer as drawn: its title, close button, chip and the editor tab.
+ */
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import type { Editor } from '@tiptap/core'
+import { AGENT_CHAT_CONTEXT_PAGES } from '@nexgile/platform-client'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
+import { en, render, textOf } from '../../../__tests__/fixtures'
+import { AgentDrawerHost, AgentDrawerTab, AGENT_DRAWER_ID } from '../AgentDrawer'
+import {
+  agentDrawerSnapshot,
+  agentShortcutLabel,
+  chipOf,
+  clampWidth,
+  closeAgentDrawer,
+  DRAWER_WIDTH,
+  framePageOf,
+  isAgentShortcut,
+  openAgentDrawer,
+  questionContext,
+  readKept,
+  removeAgentChip,
+  resetAgentDrawer,
+  restoreAgentChip,
+  setAgentDrawerWidth,
+  setAgentProject,
+  toggleAgentDrawer,
+  type AgentTarget,
+} from '../drawer-state'
+import { chipQuote, editorAgentTarget, headingSlugBefore } from '../editor-target'
+import type { ChatClient } from '../store'
+
+const ORG = '01a2273d-97a2-7000-9e62-000000000001'
+const PROJECT = '01a2273d-97a2-7000-9e62-000000000002'
+const ITEM = '01a2273d-97a2-7000-9e62-0000000000c1'
+const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
+const OTHER_DOC = '01a2273d-97a2-7000-9e62-0000000000d2'
+const project = { orgId: ORG, orgSlug: 'acme', projectId: PROJECT, projectKey: 'AGT' }
+const itemsPage: AgentTarget = { context: { kind: 'page', page: 'items' }, label: 'Work items' }
+const item: AgentTarget = { context: { kind: 'workItem', itemId: ITEM }, label: 'AGT-7 Lock the account' }
+
+// ── a browser, as far as the drawer uses one ──────────────────────────────────────────────────────────────────────
+
+const g = globalThis as Record<string, unknown>
+/** The browser's storage, stubbed (the drawer keeps its open state and width there). */
+const STORAGE = 'local' + 'Storage'
+let stored: Record<string, string> = {}
+let active: FakeElement | null = null
+let toggle: FakeElement | null = null
+
+class FakeElement {
+  isConnected = true
+  constructor(
+    readonly name: string,
+    readonly inDrawer = false,
+  ) {}
+  focus(): void {
+    active = this
+  }
+  closest(selector: string): object | null {
+    return selector === '[data-agent-drawer]' && this.inDrawer ? {} : null
+  }
+}
+
+beforeEach(() => {
+  stored = {}
+  active = null
+  toggle = new FakeElement('toggle')
+  g.HTMLElement = FakeElement
+  g[STORAGE] = {
+    getItem: (k: string) => stored[k] ?? null,
+    setItem: (k: string, v: string) => void (stored[k] = v),
+  }
+  g.document = {
+    get activeElement() {
+      return active
+    },
+    querySelector: (selector: string) => (selector === '[data-agent-drawer-toggle]' ? toggle : null),
+  }
+  resetAgentDrawer()
+})
+
+afterEach(() => {
+  delete g.HTMLElement
+  delete g[STORAGE]
+  delete g.document
+})
+
+describe('open, close and the focus', () => {
+  test('opening keeps the state, asks for the question box and remembers the focus; Escape (close) gives it back', () => {
+    const button = new FakeElement('agent button')
+    button.focus()
+    openAgentDrawer()
+    let s = agentDrawerSnapshot()
+    expect(s.open).toBe(true)
+    expect(s.focusRequest).toBe(1)
+    expect(JSON.parse(stored['nexgile.specs.agentDrawer']!)).toEqual({ open: true, width: DRAWER_WIDTH.initial })
+    // the drawer takes the focus (its question box)
+    new FakeElement('question box', true).focus()
+    closeAgentDrawer()
+    s = agentDrawerSnapshot()
+    expect(s.open).toBe(false)
+    expect(active?.name).toBe('agent button')
+    expect(JSON.parse(stored['nexgile.specs.agentDrawer']!)).toEqual({ open: false, width: DRAWER_WIDTH.initial })
+  })
+
+  test('a focus inside the drawer is not remembered: Alt+J pressed there again keeps the place to go back to', () => {
+    const editor = new FakeElement('editor')
+    editor.focus()
+    openAgentDrawer()
+    new FakeElement('question box', true).focus()
+    openAgentDrawer()
+    expect(agentDrawerSnapshot().focusRequest).toBe(2)
+    closeAgentDrawer()
+    expect(active?.name).toBe('editor')
+  })
+
+  test('the element that had the focus is gone (another page): the Agent button gets it; restoreFocus false moves nothing', () => {
+    const row = new FakeElement('row')
+    openAgentDrawer({ from: row as unknown as Element })
+    row.isConnected = false
+    closeAgentDrawer()
+    expect(active?.name).toBe('toggle')
+
+    const box = new FakeElement('question box', true)
+    openAgentDrawer({ from: new FakeElement('link') as unknown as Element })
+    box.focus()
+    closeAgentDrawer({ restoreFocus: false })
+    expect(active?.name).toBe('question box')
+  })
+
+  test('the toggle opens and closes; the open state and the width are kept per browser and read back', () => {
+    toggleAgentDrawer({ from: new FakeElement('button') as unknown as Element })
+    expect(agentDrawerSnapshot().open).toBe(true)
+    setAgentDrawerWidth(512)
+    toggleAgentDrawer()
+    expect(agentDrawerSnapshot()).toMatchObject({ open: false, width: 512 })
+    expect(readKept()).toEqual({ open: false, width: 512 })
+    stored['nexgile.specs.agentDrawer'] = JSON.stringify({ open: true, width: 600 })
+    resetAgentDrawer()
+    expect(agentDrawerSnapshot()).toMatchObject({ open: true, width: 600, focusRequest: 0 })
+  })
+
+  test('widths stay between 320 and 720 px; a kept value that is not one gives closed at 400 px', () => {
+    expect([clampWidth(100), clampWidth(320), clampWidth(500.4), clampWidth(9000), clampWidth(Number.NaN), clampWidth(Number.POSITIVE_INFINITY)]).toEqual([320, 320, 500, 720, 400, 400])
+    setAgentDrawerWidth(10)
+    expect(agentDrawerSnapshot().width).toBe(320)
+    setAgentDrawerWidth(10_000)
+    expect(agentDrawerSnapshot().width).toBe(720)
+    expect(readKept({ getItem: () => '{not json' })).toEqual({ open: false, width: 400 })
+    expect(readKept({ getItem: () => JSON.stringify({ open: 'yes', width: '500' }) })).toEqual({ open: false, width: 400 })
+    expect(readKept({ getItem: () => JSON.stringify({ open: true, width: 2 }) })).toEqual({ open: true, width: 320 })
+    expect(readKept({ getItem: () => null })).toEqual({ open: false, width: 400 })
+    expect(readKept(null)).toEqual({ open: false, width: 400 })
+    // a storage that refuses: the drawer still opens
+    g[STORAGE] = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('full')
+      },
+    }
+    openAgentDrawer()
+    expect(agentDrawerSnapshot().open).toBe(true)
+  })
+})
+
+describe('the chip and the context a question carries', () => {
+  test("the page's own target wins over the frame's list page; without either, nothing", () => {
+    expect(chipOf(agentDrawerSnapshot())).toBeNull()
+    expect(questionContext(agentDrawerSnapshot())).toBeNull()
+    setAgentProject(project, itemsPage)
+    expect(chipOf(agentDrawerSnapshot())?.label).toBe('Work items')
+    expect(questionContext(agentDrawerSnapshot())).toEqual({ kind: 'page', page: 'items' })
+    // a page's target, set before the frame's effect ran (descendants' effects run first), is kept
+    resetAgentDrawer()
+    const s = { frame: itemsPage, target: item, removed: null }
+    expect(chipOf(s)).toBe(item)
+    expect(questionContext(s)).toEqual({ kind: 'workItem', itemId: ITEM })
+  })
+
+  test('removing the chip sends null until the person looks at something else; it can be put back', () => {
+    const removed = { frame: itemsPage, target: item, removed: JSON.stringify(item.context) }
+    expect(chipOf(removed)).toBeNull()
+    expect(questionContext(removed)).toBeNull()
+    // another target (another work item) is not the one removed
+    const next: AgentTarget = { context: { kind: 'workItem', itemId: '01a2273d-97a2-7000-9e62-0000000000c2' }, label: 'AGT-8 Unlock' }
+    expect(chipOf({ ...removed, target: next })).toBe(next)
+
+    setAgentProject(project, itemsPage)
+    removeAgentChip()
+    expect(questionContext(agentDrawerSnapshot())).toBeNull()
+    restoreAgentChip()
+    expect(questionContext(agentDrawerSnapshot())).toEqual({ kind: 'page', page: 'items' })
+  })
+
+  test('another project or page keeps the open state; leaving the projects closes nothing but takes the project away', () => {
+    setAgentProject(project, itemsPage)
+    openAgentDrawer()
+    setAgentProject({ ...project, projectId: '01a2273d-97a2-7000-9e62-000000000003', projectKey: 'OTH' }, { context: { kind: 'page', page: 'feedback' }, label: 'Feedback' })
+    expect(agentDrawerSnapshot()).toMatchObject({ open: true, project: { projectKey: 'OTH' } })
+    setAgentProject(null, null)
+    expect(agentDrawerSnapshot()).toMatchObject({ open: true, project: null, frame: null })
+  })
+
+  test('the context as it is when the question is sent (the heading at the caret then)', () => {
+    let heading = 'introduction'
+    const target: AgentTarget = { context: { kind: 'document', documentId: DOC }, label: 'Login: Requirements', contextNow: () => ({ kind: 'document', documentId: DOC, headingId: heading }) }
+    expect(questionContext({ frame: null, target, removed: null })).toEqual({ kind: 'document', documentId: DOC, headingId: 'introduction' })
+    heading = 'requirement-2-lockout-timer'
+    expect(questionContext({ frame: null, target, removed: null })).toEqual({ kind: 'document', documentId: DOC, headingId: 'requirement-2-lockout-timer' })
+  })
+})
+
+describe('the shortcut', () => {
+  const key = (over: Partial<KeyboardEvent>) => ({ code: 'KeyJ', key: 'j', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...over }) as KeyboardEvent
+  test('Alt+J, and ⌥J on a Mac (which types ∆): no other modifier, no other key', () => {
+    expect(isAgentShortcut(key({ altKey: true }))).toBe(true)
+    expect(isAgentShortcut(key({ altKey: true, key: '∆' }))).toBe(true)
+    // a layout where the key in J's place is another letter, but j is typed with Alt
+    expect(isAgentShortcut(key({ altKey: true, code: 'KeyY', key: 'j' }))).toBe(true)
+    expect(isAgentShortcut(key({}))).toBe(false)
+    expect(isAgentShortcut(key({ altKey: true, shiftKey: true }))).toBe(false)
+    expect(isAgentShortcut(key({ altKey: true, ctrlKey: true }))).toBe(false)
+    expect(isAgentShortcut(key({ altKey: true, metaKey: true }))).toBe(false)
+    expect(isAgentShortcut(key({ ctrlKey: true, code: 'KeyL', key: 'l' }))).toBe(false)
+    expect(isAgentShortcut(key({ altKey: true, code: 'KeyK', key: 'k' }))).toBe(false)
+    expect([agentShortcutLabel(true), agentShortcutLabel(false)]).toEqual(['⌥J', 'Alt+J'])
+  })
+
+  test("the frame's tab as a list page: none for the Agent page", () => {
+    const pages: string[] = ['specs', 'items', 'feedback', 'product', 'design', 'skills', 'knowledge', 'automations', 'history', 'settings']
+    expect(pages.map(framePageOf) as Array<string | null>).toEqual(pages)
+    // every list page the API takes (a tab added to the frame and to the API is named to the agent)
+    expect([...AGENT_CHAT_CONTEXT_PAGES].sort() as string[]).toEqual([...pages].sort())
+    expect([framePageOf('ask'), framePageOf(null), framePageOf('nope')]).toEqual([null, null, null])
+  })
+})
+
+// ── the editor's target ──────────────────────────────────────────────────────────────────────────────────────────
+
+const schema = specSchema('requirements')
+const DOC_MD = ['# Requirements Document', '', '## Introduction', '', 'Sign in with a password.', '', '### Requirement 2: Lockout timer', '', 'Locks for 10 minutes.', '', '## !!!', '', 'No slug here.', ''].join('\n')
+
+function fakeEditor(markdown: string, caret: (doc: EditorState['doc']) => number) {
+  const doc = schema.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc)
+  let state = EditorState.create({ schema, doc })
+  state = state.apply(state.tr.setSelection(TextSelection.near(state.doc.resolve(caret(state.doc)))))
+  return { isDestroyed: false, state, view: { dispatch() {}, focus() {} } } as unknown as Editor
+}
+
+/** The position just inside the first text block that contains `text`. */
+function at(doc: EditorState['doc'], text: string): number {
+  let found = -1
+  doc.descendants((node, pos) => {
+    if (found >= 0) return false
+    if (node.isTextblock && node.textContent.includes(text)) found = pos + 1 + node.textContent.indexOf(text)
+    return found < 0
+  })
+  if (found < 0) throw new Error(`no ${text}`)
+  return found
+}
+
+describe("the editor's target", () => {
+  test('the heading at the caret is the last one before it with a slug', () => {
+    const editor = fakeEditor(DOC_MD, (d) => at(d, 'Locks for'))
+    expect(headingSlugBefore(editor.state.doc, editor.state.selection.from)).toBe('requirement-2-lockout-timer')
+    expect(headingSlugBefore(editor.state.doc, at(editor.state.doc, 'Sign in'))).toBe('introduction')
+    // under a heading of punctuation only: the one before it
+    expect(headingSlugBefore(editor.state.doc, at(editor.state.doc, 'No slug'))).toBe('requirement-2-lockout-timer')
+    // in the first heading: that heading; before any heading: none
+    expect(headingSlugBefore(editor.state.doc, 1)).toBe('requirements-document')
+    const plain = fakeEditor('Before any heading.\n\n# Title\n', () => 1)
+    expect(headingSlugBefore(plain.state.doc, 1)).toBeNull()
+  })
+
+  test('a selection goes with the question and shows, shortened, on the chip; the heading is read when it is sent', () => {
+    const editor = fakeEditor(DOC_MD, (d) => at(d, 'Locks for'))
+    const from = at(editor.state.doc, 'Locks')
+    const live = { current: editor }
+    const target = editorAgentTarget({ documentId: DOC, title: 'Login: Requirements', editor, selection: { from, to: from + 'Locks for 10'.length, text: 'Locks for 10' } }, live)
+    expect(target.context).toEqual({ kind: 'document', documentId: DOC, selection: { exact: 'Locks for 10', suffix: ' minutes.' } })
+    expect(target.label).toBe('Login: Requirements')
+    expect(target.quote).toBe('Locks for 10')
+    expect(target.quoteTooLong).toBeUndefined()
+    expect(target.contextNow!()).toEqual({ kind: 'document', documentId: DOC, selection: { exact: 'Locks for 10', suffix: ' minutes.' }, headingId: 'requirement-2-lockout-timer' })
+    // the editor gone: the context as it was
+    live.current = { ...editor, isDestroyed: true } as Editor
+    expect(target.contextNow!()).toEqual(target.context)
+    // a citation of another document leaves the page
+    expect(target.onCiteHere!({ kind: 'doc', documentId: OTHER_DOC, blockId: 'introduction', title: 'x', specSlug: null } as never)).toBe(false)
+  })
+
+  test('a passage over 2,000 characters does not go: the chip says so and the question carries the document only', () => {
+    const long = `${'Word '.repeat(450)}end.`
+    const editor = fakeEditor(`# Title\n\n${long}\n`, (d) => at(d, 'Word'))
+    const from = at(editor.state.doc, 'Word')
+    const target = editorAgentTarget({ documentId: DOC, title: 'Doc', editor, selection: { from, to: from + long.length, text: long } }, { current: editor })
+    expect(target.context).toEqual({ kind: 'document', documentId: DOC })
+    expect(target.quoteTooLong).toBe(true)
+    expect(target.quote).toBeUndefined()
+    // a blank selection, or none: the document alone, no quote and no warning
+    const none = editorAgentTarget({ documentId: DOC, title: 'Doc', editor, selection: null }, { current: editor })
+    expect(none.context).toEqual({ kind: 'document', documentId: DOC })
+    expect([none.quote, none.quoteTooLong]).toEqual([undefined, undefined])
+    const empty = editorAgentTarget({ documentId: DOC, title: 'Doc', editor, selection: { from, to: from, text: '' } }, { current: editor })
+    expect(empty.context).toEqual({ kind: 'document', documentId: DOC })
+  })
+
+  test("the chip's quote: one line, at most 80 characters, never half an emoji", () => {
+    expect(chipQuote('  two\n lines  ')).toBe('two lines')
+    const long = 'a'.repeat(79) + '😀tail'
+    expect(chipQuote(long)).toBe(`${'a'.repeat(79)}…`)
+    expect(chipQuote('b'.repeat(80))).toBe('b'.repeat(80))
+    expect(chipQuote('b'.repeat(81))).toBe(`${'b'.repeat(80)}…`)
+  })
+})
+
+// ── as drawn ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const client = {
+  async call() {
+    return { items: [], nextCursor: null }
+  },
+  async events() {
+    return new Response(new ReadableStream())
+  },
+} as unknown as ChatClient
+
+describe('the drawer as drawn', () => {
+  test('nothing without a project or while closed', () => {
+    expect(render(createElement(AgentDrawerHost, { client }))).toBe('')
+    setAgentProject(project, itemsPage)
+    expect(render(createElement(AgentDrawerHost, { client }))).toBe('')
+  })
+
+  test('open: a titled region with its close button, the shortcut, the resize edge and the chip with its ×', () => {
+    setAgentProject(project, itemsPage)
+    openAgentDrawer()
+    const html = render(createElement(AgentDrawerHost, { client }))
+    expect(html).toContain(`id="${AGENT_DRAWER_ID}"`)
+    expect(html).toMatch(/<aside[^>]*aria-labelledby="([^"]+)"[\s\S]*<h2 id="\1"/)
+    expect(html).toContain(`aria-label="${en('specs.agent.drawer.close')}"`)
+    expect(html).toContain('role="separator"')
+    expect(html).toContain(`aria-label="${en('specs.agent.drawer.resize')}"`)
+    expect(html).toContain('aria-valuenow="400"')
+    expect(html).toContain('data-agent-chip="page"')
+    expect(html).toContain(`aria-label="${en('specs.agent.drawer.removeChip', { label: 'Work items' })}"`)
+    // a full-screen sheet below 768 px, over the page from 768 px, beside it from 1280 px
+    expect(html).toMatch(/<aside[^>]*class="fixed inset-0 [^"]*md:w-\[var\(--agent-drawer-w\)\][^"]*xl:sticky/)
+    expect(textOf(html)).toContain(en('specs.agent.drawer.title'))
+  })
+
+  test('the chip removed: the words say so and offer it back; a passage too long says why it is not sent', () => {
+    setAgentProject(project, itemsPage)
+    openAgentDrawer()
+    removeAgentChip()
+    let html = render(createElement(AgentDrawerHost, { client }))
+    expect(html).toContain('data-agent-chip-none')
+    expect(textOf(html)).toContain(en('specs.agent.drawer.noContext'))
+    expect(textOf(html)).toContain(en('specs.agent.drawer.restoreChip', { label: 'Work items' }))
+    restoreAgentChip()
+
+    resetAgentDrawer()
+    setAgentProject(project, null)
+    openAgentDrawer()
+    html = render(createElement(AgentDrawerHost, { client }))
+    // no list page (and no target): no chip, and nothing to put back
+    expect(html).toContain('data-agent-chip-none')
+    expect(html).not.toContain('data-agent-chip-restore')
+  })
+
+  test('the editor tab: what moved where, with the shortcut, and Open the agent while the drawer is closed', () => {
+    const closed = render(createElement(AgentDrawerTab))
+    expect(textOf(closed)).toContain(en('specs.agent.drawer.tabNote', { keys: 'Alt+J' }).slice(0, 40))
+    expect(closed).toContain('data-agent-drawer-open')
+    openAgentDrawer()
+    expect(render(createElement(AgentDrawerTab))).not.toContain('data-agent-drawer-open')
+  })
+})

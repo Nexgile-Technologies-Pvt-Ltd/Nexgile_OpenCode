@@ -120,9 +120,12 @@ export async function readableContext(tx: OrgTx, who: ContextReader, context: Ch
   }
 }
 
-/** `readableContext`, or 404 `not_found` (a target that is not there and one the person may not read are alike). */
+/**
+ * `readableContext`, or 404 `not_found` (a target that is not there and one the person may not read are alike), with
+ * `details.reason` `context_not_found` so that the web app tells it from a chat that is gone (AGT-1).
+ */
 export async function requireReadableContext(tx: OrgTx, who: ContextReader, context: ChatContext | MessageContext): Promise<void> {
-  if (!(await readableContext(tx, who, context))) throw new ApiError('not_found')
+  if (!(await readableContext(tx, who, context))) throw new ApiError('not_found', 'What the question is about is not in this project, or you may not read it.', { details: { reason: 'context_not_found' } })
 }
 
 /**

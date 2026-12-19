@@ -66,6 +66,12 @@ labels follow the person's computer (⌘ on a Mac, Ctrl elsewhere); the paths an
 runner, a Linux container, whatever the browser runs on. A unit test (`apps/web/src/host/__tests__/hotkey-defaults.test.ts`)
 keeps every web default out of the browser's list, and two actions on one key only where the desktop already has them.
 
+Specs has one shortcut of its own, in the web app only: **Alt+J** (**⌥J** on a Mac) opens the agent beside any page of a
+project, with the focus in its question box, and closes it again when the focus is in it (AGT-1,
+`apps/web/src/specs/agent/chat/drawer-state.ts`). Ctrl+L, 8090's key for the agent, focuses the address bar in every
+browser, so it was not used; no browser of the policy table keeps Alt+J (Firefox's menu keys are Alt+F, E, V, S, B, T and
+H), and ⌥J, which types ∆ on a Mac, is taken before the editor sees it. `apps/web/e2e/shortcuts.e2e.ts` tests it.
+
 ### Manual check, once per browser in the policy table
 
 Playwright sends keys straight to the page, so it cannot see what the browser keeps. Before each release, open a workspace,
@@ -78,6 +84,7 @@ When the browser takes a key, change `WEB_HOTKEY_DEFAULTS` and this table.
 | Alt+Shift+N / ⌥⇧N (New chat in a new panel) | not yet checked | not yet checked | not yet checked | not yet checked |
 | Ctrl+K / ⌘K (search) | not yet checked | not yet checked | not yet checked | not yet checked |
 | Ctrl+, / ⌘, (Settings) | not yet checked | not yet checked | not yet checked | not yet checked |
+| Alt+J / ⌥J (the agent, on a Specs project's page and in the spec editor) | not yet checked | not yet checked | not yet checked | not yet checked |
 
 ## Manual checks before each release
 

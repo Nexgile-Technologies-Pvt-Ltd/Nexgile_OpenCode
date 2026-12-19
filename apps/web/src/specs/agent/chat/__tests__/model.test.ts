@@ -21,6 +21,10 @@ describe('a refused request', () => {
 
   test('the kill switch and the day’s cost have the chat’s own words', () => {
     expect(chatProblem(err('feature_disabled', 403, { flag: 'specs.agent_chat' }))).toEqual({ key: 'specs.agent.chat.errors.featureDisabled' })
+    // AGT-1: the chip's target is gone (or no longer readable), not the chat
+    expect(chatProblem(err('not_found', 404, { reason: 'context_not_found' }))).toEqual({ key: 'specs.agent.chat.errors.contextGone' })
+    expect(chatProblem(err('not_found', 404))).toEqual({ key: 'specs.agent.errors.gone' })
+    expect(en('specs.agent.chat.errors.contextGone')).toContain('×')
     expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost' }))).toEqual({ key: 'specs.agent.chat.errors.dailyLimit' })
     expect(en('specs.agent.chat.errors.featureDisabled')).toBe('Ask the agent is turned off for now.')
   })

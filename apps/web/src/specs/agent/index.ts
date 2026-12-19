@@ -4,7 +4,8 @@
  * (`registerSpecSidePanel`). The buttons show to people who may edit the document and are not only viewing
  * (`agentActionsShown`), on a spec's four documents and a project's product, tech and structure steering documents.
  *
- * SAG-09 adds the **Ask the agent** tab on every document (`chat/AskAgentPanel.tsx`): the person's chats started on it.
+ * SAG-09 adds the **Ask the agent** tab on every document. Since AGT-1 the chat is in the agent drawer
+ * (`chat/AgentDrawer.tsx`), beside every page of the project: the tab and the toolbar's **Ask the agent** open it.
  *
  * SAG-08 adds **Analyze requirements** in the toolbar of a spec's requirements and bugfix documents, with its own
  * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
@@ -23,7 +24,9 @@ import { analyzeActionShown, analyzePanelVisible, ANALYZE_PANEL_ID } from './che
 import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, targetBody } from './model'
 import { agentMayStart } from './readiness'
 import { agentJobStoreFor, resetAgentJobStores } from './store'
-import { AskAgentPanel, CHAT_PANEL_ID } from './chat/AskAgentPanel'
+import { CHAT_PANEL_ID } from './chat/AskAgentPanel'
+import { AgentDrawerTab } from './chat/AgentDrawer'
+import { openAgentDrawer, resetAgentDrawer } from './chat/drawer-state'
 import { resetChatStores } from './chat/store'
 
 const deps = { client: platform }
@@ -104,19 +107,22 @@ if (typeof window !== 'undefined') {
       component: ({ ctx }) => createElement(AgentJobPanel, { ctx, deps }),
       visible: (ctx) => agentTargetOf(ctx) !== null,
     }),
-    // SAG-09: everyone with a role on the project may ask, in every mode
+    // SAG-09: everyone with a role on the project may ask, in every mode; AGT-1: in the drawer, which the tab opens
     registerSpecSidePanel({
       id: CHAT_PANEL_ID,
       titleKey: 'specs.agent.chat.tab',
       order: 120,
-      component: ({ ctx }) => createElement(AskAgentPanel, { ctx }),
+      component: () => createElement(AgentDrawerTab),
       visible: () => true,
     }),
+    // AGT-1: Ask the agent in the toolbar opens the drawer, for everyone, in every mode
+    registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', visible: () => true, run: () => openAgentDrawer() }),
   ]
   if (import.meta.hot)
     import.meta.hot.dispose(() => {
       for (const remove of removals) remove()
       resetAgentJobStores()
       resetChatStores()
+      resetAgentDrawer()
     })
 }

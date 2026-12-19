@@ -1,0 +1,337 @@
+/**
+ * AGT-1 (#637), task AGT-1.2 (#639): the agent drawer beside every page of a project, on the local stack.
+ *
+ * - On the work item table, a work item, the feedback inbox, a feedback item, a theme, the knowledge, product, design and
+ *   skills pages and in the spec editor, the **Ask the agent** button opens the drawer with the focus in its question box, and
+ *   Escape closes it and gives the focus back to the button; Alt+J does the same from the page, and closes it again
+ *   when the focus is in it. The chip names what the page shows (the item's key and title, the theme, the spec's
+ *   document), or the list page. axe finds no serious violation with the drawer open.
+ * - Questions carry the chip: the stored question of a work item's drawer holds that item; after the chip's ×, the
+ *   next one holds no context; in the editor, the selected passage (and the heading at the caret) goes with it. The
+ *   editor's Ask the agent tab and toolbar button open the drawer; a passage over 2,000 characters is named on the chip
+ *   and not sent.
+ * - Closing the drawer while the question is answered changes nothing on the server; opening it again shows the
+ *   chat with its answer.
+ * - At 360 px it fills the screen with its close button; from 768 px it lies over the page's right side; at 1280 px
+ *   and wider the page narrows beside it. Its width, changed with the arrow keys on its edge, and its open state are
+ *   kept after a reload; the chat open stays open as the person moves between pages.
+ *
+ * The answers themselves need runner containers (`specs-agent-chat.e2e.ts`); here the questions are read back from the
+ * platform, which stores each with the context it was asked in.
+ */
+import type { Locator, Page } from '@playwright/test'
+import type { AgentChatMessage } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import type { ScriptedModel } from '../support/fixtures.ts'
+import { en } from '../support/session-checks.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const ANA = 'editor@acme.test'
+const VIEWER = 'viewer@acme.test'
+const TEST_MODEL_KEY = 'e2e-fake-model-key'
+const REQUIREMENTS = ['# Requirements Document', '', '## Introduction', '', 'People sign in with a password.', '', '### Requirement 2: Lockout timer', '', 'The system SHALL lock the account for 10 minutes after five failed sign-ins.', ''].join('\n')
+
+const toggle = (page: Page) => page.locator('[data-agent-drawer-toggle]')
+const drawer = (page: Page) => page.locator('[data-agent-drawer]')
+const question = (page: Page) => drawer(page).locator('[data-chat-question]')
+const chip = (page: Page) => drawer(page).locator('[data-agent-chip]')
+const altJ = (page: Page) => page.keyboard.press('Alt+KeyJ')
+
+async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
+  const client = clientOf(team)
+  await client.call('ai.connections.create', {
+    params: { orgId: team.orgId },
+    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
+  })
+  const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
+  await client.call('ai.policy.put', {
+    params: { orgId: team.orgId },
+    body: {
+      expectedVersion: policy.version,
+      allowedModels: policy.allowedModels,
+      allowedMcpServers: policy.allowedMcpServers,
+      defaultPermissionMode: policy.defaultPermissionMode,
+      allowWorkspaceConnections: policy.allowWorkspaceConnections,
+      defaultConnectionSlug: 'scripted',
+    },
+  })
+}
+
+interface Fixture {
+  target: EditorSpec
+  item: { id: string; key: string; title: string }
+  feedback: { id: string; key: string; title: string }
+  theme: { id: string; key: string; title: string }
+}
+
+async function setUp(team: SpecsTeam, model: ScriptedModel, key: string): Promise<Fixture> {
+  await shareConnection(team, model)
+  const target = await editorSpec(team, { [ANA]: 'editor', [VIEWER]: 'viewer' }, key)
+  await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+  const client = clientOf(team)
+  const params = { orgId: team.orgId, projectId: target.project.id }
+  const item = await client.call('specs.workItems.create', { params, body: { title: 'Lock the account after five failures' } })
+  await client.call('specs.feedback.submit', { params, body: { title: 'Locked out for too long', body: 'Ten minutes is a long time.' } }, { idempotencyKey: `e2e-drawer-${target.project.id}` })
+  const [feedback] = (await client.call('specs.feedback.list', { params, query: { limit: 10 } })).items
+  const { theme } = await client.call('specs.themes.create', { params, body: { title: 'Lockouts', description: null } })
+  return { target, item: { id: item.id, key: item.key, title: item.title }, feedback: { id: feedback!.id, key: feedback!.key, title: feedback!.title }, theme: { id: theme.id, key: theme.key, title: theme.title } }
+}
+
+async function chatsOf(team: SpecsTeam, email: string, projectId: string) {
+  return (await clientOf(team, team.people[email]!).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId }, query: {} })).items
+}
+
+async function questionsOf(team: SpecsTeam, email: string, chatId: string): Promise<AgentChatMessage[]> {
+  const detail = await clientOf(team, team.people[email]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId } })
+  return detail.messages.filter((m) => m.role === 'person')
+}
+
+/** The drawer opens from the button with the focus in the question box; Escape closes it and gives the focus back. */
+async function opensAndCloses(page: Page, what: string): Promise<void> {
+  await toggle(page).click()
+  await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
+  await expect(question(page), `the question box is focused on ${what}`).toBeFocused()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(toggle(page), `the focus is back on ${what}`).toBeFocused()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
+  // Alt+J from the page opens it; pressed again in it, closes it
+  await page.locator('body').evaluate((body) => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    body.focus()
+  })
+  await altJ(page)
+  await expect(question(page), `Alt+J focuses the question box on ${what}`).toBeFocused()
+  await altJ(page)
+  await expect(drawer(page)).toHaveCount(0)
+}
+
+async function ask(page: Page, text: string): Promise<void> {
+  await question(page).fill(text)
+  await question(page).press('ControlOrMeta+Enter')
+  await expect(drawer(page).locator('[data-chat-message="person"]').last()).toContainText(text)
+}
+
+test.describe('the agent drawer', () => {
+  test('every project page and the editor open it with the button and Alt+J; Escape gives the focus back; the chip names the page or the item', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(240_000)
+    const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    const f = await setUp(team, model, 'DR')
+    const page = team.people[VIEWER]!.page
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const project = specsPaths.project(team.orgSlug, f.target.project.key)
+    const pages: Array<{ what: string; path: string; chip: string; label: string }> = [
+      { what: 'the work item table', path: `${project}/items`, chip: 'page', label: en('specs.project.tabs.items') },
+      { what: 'a work item', path: `${project}/items/${f.item.key}`, chip: 'workItem', label: `${f.item.key} ${f.item.title}` },
+      { what: 'the feedback inbox', path: `${project}/feedback`, chip: 'page', label: en('specs.project.tabs.feedback') },
+      { what: 'a feedback item', path: `${project}/feedback/${f.feedback.key}`, chip: 'feedbackItem', label: `${f.feedback.key} ${f.feedback.title}` },
+      { what: 'a theme', path: `${project}/feedback/themes/${f.theme.key}`, chip: 'theme', label: `${f.theme.key} ${f.theme.title}` },
+      { what: 'the knowledge page', path: `${project}/knowledge`, chip: 'page', label: en('specs.project.tabs.knowledge') },
+      { what: 'the product page', path: `${project}/product`, chip: 'page', label: en('specs.project.tabs.product') },
+      { what: 'the design page', path: `${project}/design`, chip: 'page', label: en('specs.project.tabs.design') },
+      { what: 'the skills page', path: `${project}/skills`, chip: 'page', label: en('specs.project.tabs.skills') },
+    ]
+    for (const p of pages) {
+      await page.goto(p.path)
+      await expect(toggle(page), `the Agent button on ${p.what}`).toBeVisible({ timeout: 15_000 })
+      await opensAndCloses(page, p.what)
+      await toggle(page).click()
+      await expect(chip(page), `the chip on ${p.what}`).toHaveAttribute('data-agent-chip', p.chip)
+      await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(p.label)
+      if (p.chip === 'workItem') await expectNoSeriousViolations(page)
+      await page.keyboard.press('Escape')
+    }
+
+    // the spec editor: the chip names the spec and the document; the button and Alt+J work there too
+    await openDocument(page, team, f.target, 'requirements')
+    await opensAndCloses(page, 'the spec editor')
+    await toggle(page).click()
+    await expect(chip(page)).toHaveAttribute('data-agent-chip', 'document')
+    await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(en('specs.agent.drawer.specDocument', { spec: f.target.spec.title, document: 'Requirements' }))
+    await expectNoSeriousViolations(page)
+    await page.keyboard.press('Escape')
+    // Alt+J with the focus on something of the page: the drawer, and Escape gives the focus back to it
+    const tab = page.locator('[data-project-tab="items"]')
+    await tab.focus()
+    await altJ(page)
+    await expect(question(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(tab).toBeFocused()
+
+    // the project's Ask the agent page has the same chats in full: no drawer, no button
+    await page.goto(`${project}/ask`)
+    await expect(page.locator('[data-agent-chat]')).toBeVisible()
+    await expect(toggle(page)).toHaveCount(0)
+    await altJ(page)
+    await expect(drawer(page)).toHaveCount(0)
+    // outside a project (the Specs home), nothing either
+    await page.goto(specsPaths.home(team.orgSlug))
+    await expect(page.locator('[data-specs-area]')).toBeVisible()
+    await altJ(page)
+    await expect(drawer(page)).toHaveCount(0)
+  })
+
+  test('questions carry the chip: a work item, nothing after its ×, the selected passage with its heading; closing during an answer stops nothing', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(240_000)
+    const model = await scriptedModel(() => ({ content: 'It locks for 10 minutes.' }), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    const f = await setUp(team, model, 'DQ')
+    const page = team.people[ANA]!.page
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const project = specsPaths.project(team.orgSlug, f.target.project.key)
+
+    // a work item: the chat starts on it and the question carries it
+    await page.goto(`${project}/items/${f.item.key}`)
+    await toggle(page).click()
+    await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(`${f.item.key} ${f.item.title}`)
+    await ask(page, 'What is missing from this item?')
+    const [chat] = await chatsOf(team, ANA, f.target.project.id)
+    expect(chat!.context).toEqual({ kind: 'workItem', itemId: f.item.id })
+    // the chat's title shows at once, not "New chat"
+    await expect(drawer(page).locator(`[data-chat-item="${chat!.id}"]`)).toContainText('What is missing from this item?')
+
+    // closing while it is answered: the answer goes on (never canceled); opening again shows the chat with it
+    await expect(drawer(page).locator('[data-chat-cancel]')).toBeVisible()
+    await drawer(page).locator('[data-agent-drawer-close]').click()
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(toggle(page)).toBeFocused()
+    const answerOf = async () => (await clientOf(team, team.people[ANA]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat!.id } })).messages.find((m) => m.role === 'agent')!
+    expect(['streaming', 'done', 'failed']).toContain((await answerOf()).status)
+    await toggle(page).click()
+    await expect(drawer(page).locator('[data-chat-message="person"]')).toHaveCount(1)
+    await expect(drawer(page).locator('[data-chat-message="agent"]')).toHaveCount(1)
+    expect(['streaming', 'done', 'failed']).toContain((await answerOf()).status)
+    // without runner containers the answer waits for its workspace: Cancel ends it, as a person would
+    const cancel = drawer(page).locator('[data-chat-cancel]')
+    if (await cancel.isVisible()) await cancel.click()
+    await expect(cancel).toHaveCount(0, { timeout: 30_000 })
+
+    // the ×: the next question goes without a context, and the chip can be put back
+    await chip(page).locator('[data-agent-chip-remove]').click()
+    await expect(drawer(page).locator('[data-agent-chip-none]')).toContainText(en('specs.agent.drawer.noContext'))
+    await expect(drawer(page).locator('[data-agent-chip-restore]')).toHaveText(en('specs.agent.drawer.restoreChip', { label: `${f.item.key} ${f.item.title}` }))
+    await ask(page, 'And in general?')
+    await expect.poll(async () => (await questionsOf(team, ANA, chat!.id)).length).toBe(2)
+    let asked = await questionsOf(team, ANA, chat!.id)
+    expect(asked.map((m) => m.context ?? null)).toEqual([{ kind: 'workItem', itemId: f.item.id }, null])
+    if (await cancel.isVisible()) await cancel.click()
+    await expect(cancel).toHaveCount(0, { timeout: 30_000 })
+
+    // the editor: the selected passage with the heading it is under; the toolbar's Ask the agent opens the same drawer
+    await openDocument(page, team, f.target, 'requirements')
+    // still open after moving to another page, without taking the focus: Escape on the page leaves it open
+    await expect(drawer(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(drawer(page)).toBeVisible()
+    await drawer(page).locator('[data-agent-drawer-close]').click()
+    await expect(drawer(page)).toHaveCount(0)
+    await selectText(page, 'lock the account for 10 minutes')
+    await page.locator('[data-document-toolbar] [data-document-action="agent.chat"]').click()
+    await expect(chip(page)).toHaveAttribute('data-agent-chip', 'document')
+    await expect(chip(page).locator('[data-agent-chip-quote]')).toHaveText('“lock the account for 10 minutes”')
+    await expect(question(page)).toBeFocused()
+    await ask(page, 'Is this long enough?')
+    // the page was loaded anew: a new chat, started on the document and the heading (the passage is the question's)
+    await expect.poll(async () => (await chatsOf(team, ANA, f.target.project.id)).length).toBe(2)
+    const onDocument = (await chatsOf(team, ANA, f.target.project.id)).find((c) => c.id !== chat!.id)!
+    expect(onDocument.context).toEqual({ kind: 'document', documentId: f.target.documents.requirements, headingId: 'requirement-2-lockout-timer' })
+    asked = await questionsOf(team, ANA, onDocument.id)
+    expect(asked.at(-1)!.context).toEqual({
+      kind: 'document',
+      documentId: f.target.documents.requirements,
+      headingId: 'requirement-2-lockout-timer',
+      selection: { exact: 'lock the account for 10 minutes', prefix: 'The system SHALL ', suffix: ' after five failed sign-ins.' },
+    })
+
+    // the side panel's tab opens the drawer and says where the chat went
+    await page.keyboard.press('Escape')
+    await page.locator('[data-side-panel-tab="agent-chat"]').click()
+    await expect(drawer(page)).toBeVisible()
+    await expect(question(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-agent-drawer-tab]')).toContainText(en('specs.agent.drawer.tabNote', { keys: 'Alt+J' }))
+    await page.locator('[data-agent-drawer-open]').click()
+    await expect(question(page)).toBeFocused()
+
+    // a passage over 2,000 characters: the chip says it does not go
+    await page.keyboard.press('Escape')
+    await editorContent(page).click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.insertText(`Long ${'word '.repeat(420)}end.`)
+    await selectText(page, `Long ${'word '.repeat(420)}end.`)
+    await altJ(page)
+    await expect(drawer(page).locator('[data-agent-chip-too-long]')).toHaveText(en('specs.agent.drawer.quoteTooLong'))
+    await expect(chip(page).locator('[data-agent-chip-quote]')).toHaveCount(0)
+  })
+
+  test('360 px: a full-screen sheet with its close button; 1024 px: over the page; 1440 px: beside it; width and open state kept after a reload', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(180_000)
+    const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    const f = await setUp(team, model, 'DW')
+    const page = team.people[VIEWER]!.page
+    const long = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: f.target.project.id }, body: { title: `Écran 🤖 मॉडल ${'Lockout'.repeat(26)}`.slice(0, 200) } })
+    const itemPath = `${specsPaths.project(team.orgSlug, f.target.project.key)}/items/${long.key}`
+    const box = async (l: Locator) => (await l.boundingBox())!
+
+    await page.setViewportSize({ width: 360, height: 780 })
+    await page.goto(itemPath)
+    await toggle(page).click()
+    await expect(drawer(page)).toBeVisible()
+    expect(await box(drawer(page))).toEqual({ x: 0, y: 0, width: 360, height: 780 })
+    const close = drawer(page).locator('[data-agent-drawer-close]')
+    await expect(close).toBeVisible()
+    expect((await box(close)).width).toBeGreaterThanOrEqual(24)
+    // nothing in it is wider than the screen: a title of 200 characters in other scripts is cut on the chip, its × stays
+    expect(await drawer(page).evaluate((el) => [el, ...el.querySelectorAll('*')].every((e) => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis'))).toBe(true)
+    const remove = await box(chip(page).locator('[data-agent-chip-remove]'))
+    expect(remove.x + remove.width).toBeLessThanOrEqual(360)
+    expect(remove.x).toBeGreaterThanOrEqual(0)
+    await expectNoSeriousViolations(page)
+    await close.click()
+    await expect(drawer(page)).toHaveCount(0)
+
+    // 1024 px: over the page's right side, under the header; the page keeps its width
+    await page.setViewportSize({ width: 1024, height: 800 })
+    const pageWidth = (await box(page.locator('[data-project-page]'))).width
+    await toggle(page).click()
+    const over = await box(drawer(page))
+    expect([over.x + over.width, over.y, over.width]).toEqual([1024, 48, 400])
+    expect((await box(page.locator('[data-project-page]'))).width).toBe(pageWidth)
+
+    // 1440 px: beside the page, which narrows; the edge's arrow keys widen it, kept after a reload with the open state
+    await page.setViewportSize({ width: 1440, height: 900 })
+    // the layout follows the new width (polled: the resize reaches the page's layout asynchronously)
+    await expect.poll(async () => (await box(drawer(page))).x).toBe(1040)
+    const beside = await box(drawer(page))
+    const area = await box(page.locator('[data-specs-area] > div').first())
+    expect(beside.width).toBe(400)
+    expect(area.x + area.width).toBeLessThanOrEqual(beside.x + 1)
+    const edge = drawer(page).locator('[data-agent-drawer-resize]')
+    await edge.focus()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await expect(edge).toHaveAttribute('aria-valuenow', '432')
+    await page.keyboard.press('End')
+    await expect(edge).toHaveAttribute('aria-valuenow', '320')
+    await page.keyboard.press('ArrowRight')
+    await expect(edge).toHaveAttribute('aria-valuenow', '320')
+    await page.keyboard.press('Home')
+    await expect(edge).toHaveAttribute('aria-valuenow', '720')
+    await page.keyboard.press('ArrowRight')
+    await expect(edge).toHaveAttribute('aria-valuenow', '704')
+    await page.reload()
+    await expect(drawer(page)).toBeVisible()
+    expect((await box(drawer(page))).width).toBe(704)
+    // a reload opens it without taking the focus from the page
+    await expect(question(page)).not.toBeFocused()
+    // another project page keeps it open
+    await page.locator('[data-project-tab="feedback"]').click()
+    await expect(chip(page)).toHaveAttribute('data-agent-chip', 'page')
+    await expect(drawer(page)).toBeVisible()
+  })
+})

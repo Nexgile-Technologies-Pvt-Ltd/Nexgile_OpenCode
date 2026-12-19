@@ -12,6 +12,7 @@ import './notification-links'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import SearchPage from './search/SearchPage'
+import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import AskAgentPage from './agent/chat/AskAgentPage'
 import AutomationPage from './automations/AutomationPage'
 import AutomationRunPage from './automations/AutomationRunPage'
@@ -43,15 +44,19 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 
 /**
  * The area: SPC-14's search box above every page (the search page has its own field; the not-found page has none),
- * then the page.
+ * then the page. AGT-1: the agent drawer beside a project's pages (it stays while the person moves between them; at
+ * 1280 px and wider the page narrows beside it).
  */
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   return (
-    <>
-      {route.page !== 'search' && route.page !== 'notFound' && <SpecsSearchBar />}
-      <SpecsPage route={route} />
-    </>
+    <div className="flex min-h-full min-w-0" data-specs-area="">
+      <div className="min-w-0 flex-1">
+        {route.page !== 'search' && route.page !== 'notFound' && <SpecsSearchBar />}
+        <SpecsPage route={route} />
+      </div>
+      <AgentDrawerHost />
+    </div>
   )
 }
 

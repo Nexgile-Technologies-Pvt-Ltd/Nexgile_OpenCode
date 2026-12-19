@@ -31,6 +31,7 @@ import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
 import { QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
+import { useAgentContext } from '../agent/chat/drawer-state'
 
 export interface FeedbackItemViewProps {
   orgSlug: string
@@ -243,6 +244,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   useEffect(() => {
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => setThemes(answer.items), () => {})
   }, [client, org.orgId, project.id])
+  // the agent drawer reads this item first (AGT-1)
+  useAgentContext(load.status === 'ready' ? { context: { kind: 'feedbackItem', itemId: load.item.id }, label: `${load.item.key} ${load.item.title}` } : null)
 
   if (load.status === 'notFound') return <NotFoundPage />
   if (load.status !== 'ready') {

@@ -50,6 +50,7 @@ import { useSpecChecks } from '../checks/useSpecChecks'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
+import { useEditorAgentContext } from '../agent/chat/editor-target'
 import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
@@ -73,6 +74,8 @@ export interface SpecDocumentEditorProps {
   specId: string | null
   /** `fileName`: what the document is called in a repository (`requirements.md`, `tech.md`); `<kind>.md` when absent. */
   document: { id: string; kind: SpecDocumentKind; lock: 'none' | 'approved'; title: string; fileName?: string; name?: string }
+  /** AGT-1: the agent drawer's chip for this document (the spec's title with the document's); the title when absent. */
+  agentLabel?: string
   /** When the document's phase was approved (the locked banner). */
   approvedAt: string | null
   /** Who approved it (SPC-07), named in the locked banner; empty when not known. */
@@ -93,7 +96,7 @@ export interface SpecDocumentEditorProps {
 const SELECTION_TEXT_MAX = 20_000
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, onRightsChanged, shared = false } = props
+  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, onRightsChanged, shared = false, agentLabel } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const flagOn = useFlag('specs.coediting', orgId)
@@ -192,6 +195,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     locked: facts.locked,
     ...(shared ? { shared: true } : {}),
   }
+  // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
+  useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, editor, selection })
 
   // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
   // the document (synced, or its offline copy), so the first run never competes with opening it

@@ -13,12 +13,18 @@
  * Playwright sends keys straight to the page, so this cannot show what a real browser keeps for itself (that part stays
  * on #580); it shows that the app acts on every key of the table in both engines. Each key prints one
  * `[web-12] shortcut` line for the closing comment.
+ *
+ * AGT-1 (#637) adds Specs' own key, which needs no workspace: Alt+J (⌥J) on a project's page opens the agent drawer
+ * with the focus in its question box, also from inside the spec editor, and pressed again in it closes it and gives the
+ * focus back.
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { editorSpec, openDocument } from './specs/support/spec-editor.ts'
+import { specsPaths, test as specsTest } from './specs/support/specs-fixtures.ts'
 
 /** The engines Aryan named for this check. */
 const ENGINES = ['chromium', 'webkit']
@@ -97,5 +103,53 @@ test.describe('the web shortcut table', () => {
     console.log(`[web-12] shortcut (${engine}): Settings > Shortcuts lists New Chat as ${newChatKeys} and New Chat in Panel as ${inPanelKeys}`)
     await page.keyboard.press('Escape')
     await expect(settings).toHaveCount(0)
+  })
+})
+
+specsTest.describe('Specs: the agent key', () => {
+  specsTest.beforeEach(({}, testInfo) => {
+    specsTest.skip(!ENGINES.includes(testInfo.project.name), 'the shortcut table runs in Chromium and WebKit')
+  })
+
+  specsTest('Alt+J (⌥J) opens the agent on a project page and in the spec editor, and closes it from inside', async ({ browser, specsTeam }) => {
+    specsTest.setTimeout(120_000)
+    const team = await specsTeam(browser, [])
+    const target = await editorSpec(team, {}, 'KJ')
+    const page = team.owner.page
+    const engine = specsTest.info().project.name
+    const mac = await onMac(page)
+    const drawer = page.locator('[data-agent-drawer]')
+    // no AI connection here: the setup card stands in the question box's place, so the drawer's title has the focus
+    // (also when the card replaces the box while it has the focus), never the page's body
+    const focusedIn = () => page.evaluate(() => {
+      const el = document.activeElement
+      return el?.closest('[data-agent-drawer]') ? (el.hasAttribute('data-chat-question') ? 'question' : el.hasAttribute('data-agent-drawer-title') ? 'title' : el.tagName) : 'outside'
+    })
+    const box = { toBeFocused: () => expect.poll(focusedIn).toBe('title') }
+    const toggle = page.locator('[data-agent-drawer-toggle]')
+
+    await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items`)
+    await expect(toggle).toHaveAttribute('aria-keyshortcuts', 'Alt+J')
+    await expect(toggle).toContainText(mac ? '⌥J' : 'Alt+J')
+    await focusPage(page)
+    await page.keyboard.press('Alt+KeyJ')
+    await expect(drawer).toBeVisible()
+    await box.toBeFocused()
+    await page.keyboard.press('Alt+KeyJ')
+    await expect(drawer).toHaveCount(0)
+
+    // inside the editor: the key reaches the app before the editor types ∆ (⌥J on a Mac) or anything else
+    await openDocument(page, team, target, 'requirements')
+    const content = page.locator('[data-spec-editor-content]')
+    await content.click()
+    const before = await content.textContent()
+    await page.keyboard.press('Alt+KeyJ')
+    await expect(drawer).toBeVisible()
+    await box.toBeFocused()
+    expect(await content.textContent()).toBe(before)
+    await page.keyboard.press('Alt+KeyJ')
+    await expect(drawer).toHaveCount(0)
+    await expect(content).toBeFocused()
+    console.log(`[agt-1] shortcut (${engine}): ${mac ? '⌥J' : 'Alt+J'} → the agent drawer: the app acted`)
   })
 })
