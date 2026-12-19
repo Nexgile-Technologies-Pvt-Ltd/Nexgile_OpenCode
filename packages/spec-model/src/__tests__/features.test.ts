@@ -1,0 +1,82 @@
+/**
+ * DOC-1.1: living feature documents. The starter text (its title and five sections, in our words) and `specFinished`
+ * for each flow and mix of work item statuses.
+ */
+import { describe, expect, it } from 'bun:test';
+import { FEATURE_SECTIONS, MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC, newFeatureMarkdown, specFinished, type FinishItemStatus, type FinishWorkflow } from '../features.ts';
+import { approvePhase, createWorkflowState, flowPhases, reopenPhase, SPEC_FLOWS, type SpecFlow } from '../flows.ts';
+import { MAX_PROJECT_DOC_BYTES } from '../project-docs.ts';
+
+const items = (...statuses: FinishItemStatus[]) => statuses.map((status) => ({ status }));
+
+function approvedAll(flow: SpecFlow): FinishWorkflow {
+  let state = createWorkflowState(flow, { now: '2026-12-19T00:00:00.000Z' });
+  for (const phase of flowPhases(flow)) state = approvePhase(state, phase, '2026-12-19T01:00:00.000Z');
+  return state;
+}
+
+describe('newFeatureMarkdown', () => {
+  it('starts with the title and the five sections, in order, each with a line of guidance', () => {
+    const md = newFeatureMarkdown('Checkout');
+    expect(md.startsWith('# Checkout\n')).toBe(true);
+    expect([...md.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual([...FEATURE_SECTIONS]);
+    expect(FEATURE_SECTIONS).toEqual(['Overview', 'Terminology', 'Requirements', 'Behaviour and rules', 'Out of scope']);
+    for (const block of md.split(/^## /m).slice(1)) expect(block.split('\n').filter((l) => l.startsWith('_') && l.endsWith('_'))).toHaveLength(1);
+    // no front matter: a feature is plain Markdown, exported as it is
+    expect(md.startsWith('---')).toBe(false);
+  });
+
+  it('keeps a title in another script or with emoji, folds its white space, and names an empty one', () => {
+    expect(newFeatureMarkdown('  Paiement   sécurisé 🔒 決済 ').split('\n')[0]).toBe('# Paiement sécurisé 🔒 決済');
+    expect(newFeatureMarkdown('Saved\ncards').split('\n')[0]).toBe('# Saved cards');
+    expect(newFeatureMarkdown('   ').split('\n')[0]).toBe('# Untitled feature');
+  });
+
+  it('fits a project document with the longest title (200 characters of four bytes)', () => {
+    expect(Buffer.byteLength(newFeatureMarkdown('𝒳'.repeat(200)), 'utf8')).toBeLessThan(MAX_PROJECT_DOC_BYTES);
+  });
+
+  it('has room for a large product, and a spec changes a handful of features', () => {
+    expect(MAX_FEATURES_PER_PROJECT).toBe(200);
+    expect(MAX_FEATURES_PER_SPEC).toBe(20);
+  });
+});
+
+describe('specFinished', () => {
+  it('a gated flow is finished only with every phase approved and every item Done or Canceled, one Done at least', () => {
+    for (const flow of SPEC_FLOWS.filter((f) => f !== 'quick')) {
+      const all = approvedAll(flow);
+      expect({ flow, finished: specFinished(all, items('done', 'done', 'canceled')) }).toEqual({ flow, finished: true });
+      expect({ flow, finished: specFinished(all, items('done')) }).toEqual({ flow, finished: true });
+      // one item still open
+      for (const open of ['backlog', 'ready', 'blocked', 'in_progress', 'in_review'] as const) {
+        expect({ flow, open, finished: specFinished(all, items('done', open)) }).toEqual({ flow, open, finished: false });
+      }
+      // every item canceled, or none: nothing was built
+      expect(specFinished(all, items('canceled', 'canceled'))).toBe(false);
+      expect(specFinished(all, [])).toBe(false);
+      // one phase not approved, whichever it is
+      for (const phase of flowPhases(flow)) {
+        const reopened = reopenPhase(all as ReturnType<typeof createWorkflowState>, phase, '2026-12-19T02:00:00.000Z');
+        expect({ flow, phase, finished: specFinished(reopened, items('done')) }).toEqual({ flow, phase, finished: false });
+      }
+    }
+  });
+
+  it('a Quick spec has no gates: its work items decide', () => {
+    const quick = createWorkflowState('quick');
+    expect(specFinished(quick, items('done', 'canceled'))).toBe(true);
+    expect(specFinished(quick, items('done', 'in_review'))).toBe(false);
+    // a new Quick spec, without items, is not finished
+    expect(specFinished(quick, [])).toBe(false);
+  });
+
+  it('a new gated spec is not finished, even when its items are done', () => {
+    expect(specFinished(createWorkflowState('requirements-first'), items('done'))).toBe(false);
+  });
+
+  it('reads each status once as well as once an item', () => {
+    const all = approvedAll('bugfix');
+    expect(specFinished(all, items('canceled', 'done'))).toBe(specFinished(all, items('done', 'canceled', 'canceled', 'done')));
+  });
+});

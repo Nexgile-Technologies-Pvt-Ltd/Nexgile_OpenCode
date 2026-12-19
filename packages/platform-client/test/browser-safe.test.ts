@@ -228,6 +228,11 @@
  * before them, with the AGT-2.4 follow-up; 355,134 and 84,306 with them), within 348 KB and 83 KB but into the room
  * TST-3.2 keeps.
  * The budgets are now 350 KB and 84 KB, so that TST-3.2 keeps about 3.2 KB and 1 KB gzip.
+ *
+ * DOC-1.1: feature documents (the `feature` kind, New spec's `features`) and the three `specs.features` routes with
+ * their schemas (a spec's features, a feature's changes with each spec's workflow and work item counts) add 1,647 bytes
+ * minified and 308 gzip (356,934 and 84,731 on Linux before them, with GRN-6.1 and SYNC-1.1; 358,581 and 85,039 with
+ * them), past 350 KB by 181 bytes. The budgets are now 352 KB and 84 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -243,7 +248,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 350 * 1024, gzipBytes: 84 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 352 * 1024, gzipBytes: 84 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

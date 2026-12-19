@@ -269,6 +269,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.events.stream` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
 | `specs.exports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.features.changes` (GET /api/v1/orgs/:orgId/documents/:documentId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
+| `specs.features.ofSpec` (GET /api/v1/orgs/:orgId/specs/:specId/features) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
+| `specs.features.setForSpec` (PUT /api/v1/orgs/:orgId/specs/:specId/features) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.completeAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
@@ -751,6 +754,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
 | People one document is shared with | document | 100 | — | 422 `limit_reached` (`details.limit`: `shares_per_document`) | EDT-7 |
+| Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
+| Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |
 | Design categories | project | 50 | — | 422 `limit_reached` (`details.limit`: `design_categories_per_project`) | DOC-3 |
 | Component and model blocks the registry holds | document | 200 | — | later blocks show as cards but are not in the registry | DOC-3 |
 | The text inside one component or model block | block | 20,000 characters | — | the card shows an error and the block is left out of the registry (its text is kept) | DOC-3 |

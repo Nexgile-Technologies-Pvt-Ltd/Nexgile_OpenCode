@@ -76,8 +76,8 @@ export const SPEC_PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}$/
 export const SpecTypeSchema = z.enum(['feature', 'bugfix'])
 export const SpecFlowSchema = z.enum(['requirements-first', 'design-first', 'bugfix', 'quick'])
 export const SpecDesignLevelSchema = z.enum(['high-level', 'low-level'])
-/** The documents of a spec, and the project-level documents of later issues (project skills: SSK-1; a knowledge note's text: KB-3). */
-export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'skill', 'knowledge'])
+/** The documents of a spec, and the project-level documents of later issues (project skills: SSK-1; a knowledge note's text: KB-3; features: DOC-1). */
+export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'skill', 'knowledge', 'feature'])
 export const SpecDocumentLockSchema = z.enum(['none', 'approved'])
 export const SPEC_ACTIVITY_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', 'github', 'system'] as const
 export const SpecActivitySourceSchema = z.enum(SPEC_ACTIVITY_SOURCES)
@@ -273,6 +273,11 @@ export const CreateSpecBody = z.strictObject({
   /** Written into the starter documents. */
   description: descriptionText(10_000).optional(),
   repositoryId: Id.nullable().optional(),
+  /**
+   * DOC-1: the feature documents the spec changes (`specs-features.ts`: live features of the project, else 404; more
+   * than 20 different ones is 422 `limit_reached`, `features_per_spec`).
+   */
+  features: z.array(Id).max(40).optional(),
 })
 
 export const UpdateSpecBody = z.strictObject({

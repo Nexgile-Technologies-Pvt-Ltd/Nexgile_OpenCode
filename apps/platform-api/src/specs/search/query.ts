@@ -119,7 +119,7 @@ interface DocumentRow {
 
 const enc = encodeURIComponent
 
-/** The web app's address of a document (SPC-16's paths): a spec's, a product or steering one, a system design one, a skill. */
+/** The web app's address of a document (SPC-16's paths): a spec's, a product or steering one, a system design one, a skill, a feature. */
 function documentPath(org: string, key: string, doc: DocumentRow, specSlug: string | undefined): string | null {
   const base = `/o/${enc(org)}/specs/${enc(key)}`
   if (doc.specId) return specSlug ? `${base}/s/${enc(specSlug)}/${enc(doc.kind)}` : null
@@ -127,6 +127,8 @@ function documentPath(org: string, key: string, doc: DocumentRow, specSlug: stri
   if (doc.kind === 'system_design') return `${base}/design/${enc(doc.name)}`
   // SSK-1: a project skill
   if (doc.kind === 'skill') return `${base}/skills/${enc(doc.name)}`
+  // DOC-1: a feature document
+  if (doc.kind === 'feature') return `${base}/features/${enc(doc.name)}`
   return `${base}/product/${enc(doc.name)}`
 }
 

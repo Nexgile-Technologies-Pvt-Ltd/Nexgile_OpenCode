@@ -20,6 +20,7 @@ import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_S
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
+import { setSpecFeatures } from '../src/specs/features.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { putShare } from '../src/specs/shares.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
@@ -445,6 +446,33 @@ function builtinCopyFixture(make: (skill: { id: string; projectId: string }, ctx
       const [row] = (await ctx.world.t.admin`select id from spec_documents where project_id = ${p.projectId} and skill_source = 'writing-rules/design'`) as Array<{ id: string }>
       const input = make({ id: row!.id, projectId: p.projectId }, ctx)
       return { input, ids: [...p.ids, row!.id], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** DOC-1: a feature document of A's project that A's spec changes (their ids), with the feature's name. */
+async function aFeature(ctx: TwoOrgContext): Promise<{ id: string; specId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const doc = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const d = await createProjectDoc(tx, sctx, { userId: owner, source: 'person' }, p.projectId, { kind: 'feature', name: `a-secret-feature-${p.key.toLowerCase()}`, title: 'A secret feature' })
+      await setSpecFeatures(tx, sctx, { userId: owner, source: 'person' }, p.specId, [d.id])
+      return d
+    },
+    { userId: owner },
+  )
+  return { id: doc.id, specId: p.specId, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
+}
+
+function featureFixture(make: (feature: { id: string; specId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aFeature(ctx)
+      const input = make(f, ctx)
+      return { input, ids: f.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -2030,6 +2058,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.skills.addBuiltin': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { source: 'writing-rules/design' } })),
   'specs.skills.updateBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { revision: 1 } })),
   'specs.skills.keepBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { version: 1 } })),
+  // DOC-1: A's spec's features and A's feature's changes; B setting A's feature on A's spec
+  'specs.features.ofSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId } })),
+  'specs.features.setForSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId }, body: { documentIds: [f.id] } })),
+  'specs.features.changes': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
   'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

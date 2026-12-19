@@ -23,6 +23,11 @@
  * (its own description and category win over the body's; front matter that is not YAML is 422
  * `skill_front_matter_invalid`). A skill's name is unique among the project's skills only, since it exports to its own
  * folder (`.nexgile/skills/<name>/SKILL.md`). Their list and an Editor's delete are in `specs-skills.ts`.
+ *
+ * DOC-1: create, list (`?kind=feature`), patch and delete also take feature documents (`kind: 'feature'`): what one
+ * feature of the product does today, starting from the feature sections. A feature's name is unique among the
+ * project's features only (it exports to `.nexgile/features/<name>.md`). The specs that change a feature, and a
+ * spec's features, are in `specs-features.ts`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -34,8 +39,8 @@ export const PROJECT_DOC_KINDS = ['product', 'steering'] as const
 export type ProjectDocKindName = (typeof PROJECT_DOC_KINDS)[number]
 export const ProjectDocKindSchema = z.enum(PROJECT_DOC_KINDS)
 
-/** Every kind a project document (one without a spec) has: the Product area's, system design (SPC-09) and skills (SSK-1). */
-export const PROJECT_LEVEL_DOC_KINDS = ['product', 'steering', 'system_design', 'skill'] as const
+/** Every kind a project document (one without a spec) has: the Product area's, system design (SPC-09), skills (SSK-1) and features (DOC-1). */
+export const PROJECT_LEVEL_DOC_KINDS = ['product', 'steering', 'system_design', 'skill', 'feature'] as const
 export type ProjectLevelDocKind = (typeof PROJECT_LEVEL_DOC_KINDS)[number]
 
 /**
@@ -153,6 +158,12 @@ export const CreateProjectDocBody = z.discriminatedUnion('kind', [
      * `limit_reached` (`document_bytes`).
      */
     markdown: z.string().max(SKILL_MAX_BYTES * 4).optional(),
+  }),
+  z.strictObject({
+    /** DOC-1: a feature document, starting from the feature sections (Overview, Terminology, Requirements, …). */
+    kind: z.literal('feature'),
+    name: ProjectDocName,
+    title: TitleText,
   }),
 ])
 

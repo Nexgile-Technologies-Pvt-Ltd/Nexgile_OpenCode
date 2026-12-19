@@ -33,9 +33,9 @@ import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, sk
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 
 /** The documents the Specs product edits (`SpecDocumentKind` of `@nexgile/spec-editor`). */
-export type SpecCheckDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill';
+export type SpecCheckDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill' | 'feature';
 
-export const SPEC_CHECK_DOCUMENT_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill'];
+export const SPEC_CHECK_DOCUMENT_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill', 'feature'];
 
 export interface SpecCheckFile {
   kind: SpecCheckDocumentKind;

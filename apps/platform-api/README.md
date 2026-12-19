@@ -543,6 +543,54 @@ another organisation), `src/specs/__tests__/writing-rules.integration.ts` (the s
 Update, Keep mine, rights, limits, a stale revision), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
 `apply.integration.ts`), and the web app's `apps/web/src/specs/skills/__tests__/` and `e2e/specs/specs-skills.e2e.ts`.
 
+## Feature documents
+
+`src/specs/features.ts` and the feature branches of `src/specs/project-docs.ts` are a project's living feature
+documents (DOC-1, decision SD-1): `spec_documents` rows of kind `feature` with `spec_id` null, a `name` and a title,
+each saying what one feature of the product does today. Specs stay the changes; a spec names the features it changes
+(`spec_feature_links`, migration `0116_specs_features.sql`, which also allows the kind). Their text is written only by
+live editing (SPC-02), so versions, suggestions, comments and search work as on any document.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-features.ts` and
+`specs-project-docs.ts`, all under `/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/documents?kind=feature` | `specs.projectDocs.list` | `specs.document.read` |
+| `POST /spec-projects/:projectId/documents` `{ kind: 'feature', name, title }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `DELETE /documents/:documentId` | `specs.projectDocs.delete` (204) | `specs.spec.delete` |
+| `POST /spec-projects/:projectId/specs` `{ …, features?: [documentId] }` | `specs.specs.create` (201) | `specs.spec.create` |
+| `GET /specs/:specId/features` | `specs.features.ofSpec` | `specs.document.read` |
+| `PUT /specs/:specId/features` `{ documentIds }` | `specs.features.setForSpec` | `specs.document.edit` |
+| `GET /documents/:documentId/changes` | `specs.features.changes` | `specs.document.read` |
+
+- **Create** writes the starter text (`newFeatureMarkdown`: the title as a heading and the sections Overview,
+  Terminology, Requirements, Behaviour and rules, and Out of scope, each with a line of guidance; no front matter).
+  The rate limit is SPC-08's: 30 an hour a person on top of the write limit.
+- **Names** match `^[a-z0-9][a-z0-9-]{0,63}$` and are unique among the project's features only, since they export to
+  their own folder (`.nexgile/features/<name>.md`, DOC-1.3): 0012's `spec_documents_project_kind_name_key`, which keeps
+  a deleted feature's name until `specs.purge` (409 `name_taken`); not 0045's index of product and steering names.
+- **A spec's features.** New spec's `features` and PUT name live feature documents of the spec's project (404 for
+  anything else: another project's or organisation's feature, a deleted one, a steering or spec document); the same id
+  twice counts once. PUT replaces the whole set under the spec's row lock, so two changes at once leave one of the two
+  sets. A feature that is not the project's undoes New spec (one transaction). GET lists the live ones by title.
+- **A feature's changes** are the specs linked to it that are not deleted (a restored spec is listed again), newest
+  link first, each with its workflow, its work item counts (total, Done, Canceled) and `state`: `finished` when every
+  phase of its flow is approved and every work item is Done or Canceled with one Done at least (`specFinished` of
+  `@nexgile/spec-model/features`; a Quick spec has no phases), else `open`. On a document that is not a feature, 409
+  `conflict` (`details.reason: 'not_feature'`).
+- **Limits.** 200 features a project (422 `limit_reached`, `features_per_project`), within SPC-01's documents a
+  project; 20 features a spec (`features_per_spec`); 256 KB of Markdown each (`document_bytes`); a changes list of at
+  most 1,000 specs.
+- **Audit and activity.** `specs.project_document.created|renamed|deleted` with kind `feature`, and
+  `specs.spec.features_changed` (`added`, `removed`, `features`: counts, never a name or title) when a spec's set
+  changes.
+
+Tests: `packages/spec-model/src/__tests__/features.test.ts` (the starter text, `specFinished` for each flow and item
+mix), `src/specs/__tests__/features.integration.ts` (create, names, limits, links per role, 404s, two changes at once,
+where a spec stands, another organisation), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
+
 ## System design documents
 
 `src/specs/design-docs/` and `project-docs.ts` (SPC-09): a project's documents about its system as a whole, one

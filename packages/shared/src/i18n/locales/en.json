@@ -9514,6 +9514,7 @@
   "specs.productDocs.insertEars.preview": "It will read",
   "specs.productDocs.insertEars.title": "Insert EARS criterion",
   "specs.productDocs.insertEars.where": "Criterion {{number}} of {{requirement}}",
+  "specs.productDocs.kind.feature": "Feature",
   "specs.productDocs.kind.product": "Product document",
   "specs.productDocs.kind.skill": "Skill",
   "specs.productDocs.kind.steering": "Steering document",

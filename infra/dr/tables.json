@@ -327,6 +327,9 @@
   "spec_exports": {
     "optional": true
   },
+  "spec_feature_links": {
+    "optional": true
+  },
   "spec_github_deliveries": {
     "optional": true
   },

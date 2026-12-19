@@ -51,6 +51,7 @@ export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], strin
   steering: 'specs.productDocs.kind.steering',
   system_design: 'specs.productDocs.kind.systemDesign',
   skill: 'specs.productDocs.kind.skill',
+  feature: 'specs.productDocs.kind.feature',
 }
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }

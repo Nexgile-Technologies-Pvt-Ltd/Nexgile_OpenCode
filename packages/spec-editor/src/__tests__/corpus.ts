@@ -26,6 +26,8 @@ const KIND_BY_FILE: Record<string, SpecDocumentKind> = {
   'product.md': 'product',
   'system-design.md': 'system_design',
   'skill.md': 'skill',
+  'feature.md': 'feature',
+  'knowledge.md': 'knowledge',
 }
 
 export interface CorpusFile {

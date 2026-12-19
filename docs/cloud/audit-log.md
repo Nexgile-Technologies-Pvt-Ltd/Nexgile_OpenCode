@@ -361,6 +361,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.repository.disconnected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository was disconnected from a spec project. |
 | `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents` |  | A spec was created with its starter documents (type, flow and how many documents). |
 | `specs.spec.updated` | `spec` | `project_id`, `fields` |  | A spec's title changed (never its text). |
+| `specs.spec.features_changed` | `spec` | `project_id`, `added`, `removed`, `features` |  | The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
@@ -373,12 +374,12 @@ audit rows until retention or OPS-07 removes them.
 | `specs.suggestion.rejected` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | A suggestion was rejected: the document keeps its text. |
 | `specs.suggestion.withdrawn` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The author took their suggestion back. |
 | `specs.suggestion.outdated` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The text a suggestion changed is gone from the document, so it can no longer be decided. |
-| `specs.project_document.created` | `spec_document` | `project_id`, `kind`, `from_template`, `size_bytes`, `uploaded` |  | A product or steering document or a project skill was created (its kind, whether from a starter template, its size, and for a skill whether it was uploaded from a file). |
+| `specs.project_document.created` | `spec_document` | `project_id`, `kind`, `from_template`, `size_bytes`, `uploaded` |  | A product or steering document, a project skill or a feature document was created (its kind, whether from a starter template, its size, and for a skill whether it was uploaded from a file). |
 | `specs.project.writing_rules_added` | `spec_project` | `project_id`, `count` |  | The system added the writing-rules skills a project made before them lacked (how many). |
 | `specs.skill.builtin_updated` | `spec_document` | `project_id`, `skill_source`, `version` |  | A person updated a project's copy of a built-in skill to the version Nexgile ships (the source and that version); the text before stays in the document's history. |
 | `specs.skill.builtin_kept` | `spec_document` | `project_id`, `skill_source`, `version` |  | A person kept a project's copy of a built-in skill as it is: the notice of that version (and older ones) no longer shows. |
-| `specs.project_document.renamed` | `spec_document` | `project_id`, `kind`, `fields` |  | A product or steering document's or a project skill's name (its file or folder name in a repository) or title changed. |
-| `specs.project_document.deleted` | `spec_document` | `project_id`, `kind` |  | A product or steering document or a project skill was deleted; it is purged after 30 days and its name stays taken until then. |
+| `specs.project_document.renamed` | `spec_document` | `project_id`, `kind`, `fields` |  | A product or steering document's, a project skill's or a feature document's name (its file or folder name in a repository) or title changed. |
+| `specs.project_document.deleted` | `spec_document` | `project_id`, `kind` |  | A product or steering document, a project skill or a feature document was deleted; it is purged after 30 days and its name stays taken until then. |
 | `specs.steering.front_matter_changed` | `spec_document` | `project_id`, `kind`, `revision`, `fields` |  | A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values. |
 | `specs.design_document.created` | `spec_document` | `project_id`, `scope`, `repository_id`, `default_export_path`, `size_bytes` |  | A system design document was created from its scope's template (its scope, repository, whether it exports to the default path, and its size). |
 | `specs.design_document.updated` | `spec_document` | `project_id`, `fields` |  | A system design document's name, title, scope, category (DOC-3), export path or repository changed (the field names only). |

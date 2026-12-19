@@ -5,11 +5,12 @@ import { MAX_PROJECT_DOC_BYTES } from '@nexgile/spec-model/project-docs'
 
 /**
  * Every document the Specs product edits: the three spec documents (requirements or bugfix, design, tasks), steering
- * and product documents, system design, project skills (SSK-1), and a knowledge note's text (KB-3, `knowledge`).
+ * and product documents, system design, project skills (SSK-1), a knowledge note's text (KB-3, `knowledge`) and
+ * feature documents (DOC-1).
  */
-export type SpecDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill' | 'knowledge'
+export type SpecDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill' | 'knowledge' | 'feature'
 
-export const SPEC_DOCUMENT_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill', 'knowledge']
+export const SPEC_DOCUMENT_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill', 'knowledge', 'feature']
 
 export function isSpecDocumentKind(value: unknown): value is SpecDocumentKind {
   return typeof value === 'string' && (SPEC_DOCUMENT_KINDS as readonly string[]).includes(value)
@@ -29,13 +30,13 @@ export const KNOWLEDGE_DOCUMENT_MAX_BYTES = 200 * 1024
 /**
  * The largest document of a kind, in UTF-8 bytes (SPC-08 step 4): product and steering documents are exported as
  * steering files, which the desktop cuts at 256 KB (`MAX_STEERING_FILE_BYTES`), so they hold at most that, and so do
- * system design documents (SPC-09), exported into the steering folder by default, and skills (SSK-1), exported as the
- * `SKILL.md` files the desktop reads; a knowledge note {@link KNOWLEDGE_DOCUMENT_MAX_BYTES} (KB-3); every other kind
- * {@link SPECS_MAX_DOCUMENT_BYTES}.
+ * system design documents (SPC-09), exported into the steering folder by default, skills (SSK-1), exported as the
+ * `SKILL.md` files the desktop reads, and feature documents (DOC-1), project documents like them; a knowledge note
+ * {@link KNOWLEDGE_DOCUMENT_MAX_BYTES} (KB-3); every other kind {@link SPECS_MAX_DOCUMENT_BYTES}.
  */
 export function documentByteLimit(kind: SpecDocumentKind): number {
   if (kind === 'knowledge') return KNOWLEDGE_DOCUMENT_MAX_BYTES
-  return kind === 'steering' || kind === 'product' || kind === 'system_design' || kind === 'skill' ? MAX_PROJECT_DOC_BYTES : SPECS_MAX_DOCUMENT_BYTES
+  return kind === 'steering' || kind === 'product' || kind === 'system_design' || kind === 'skill' || kind === 'feature' ? MAX_PROJECT_DOC_BYTES : SPECS_MAX_DOCUMENT_BYTES
 }
 
 /** A document larger than {@link SPECS_MAX_DOCUMENT_BYTES}. The message carries sizes only, never document text. */

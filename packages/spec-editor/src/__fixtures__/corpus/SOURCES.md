@@ -157,6 +157,8 @@ Written by hand for this package.
 | `edge-product/product.md` | Product document with front matter |
 | `edge-system-design/system-design.md` | System design document with a Mermaid fence (kind `system_design`) |
 | `edge-skill/skill.md` | Project skill with name, description, category and an unknown key with a comment in its front matter (kind `skill`, SSK-1) |
+| `edge-feature/feature.md` | Feature document with the five feature sections, a table, EARS lines, a nested list, other scripts and emoji, and a relative link (kind `feature`, DOC-1) |
+| `edge-knowledge/knowledge.md` | Knowledge note with headings, a nested list, a quote, other scripts and emoji, and a relative link (kind `knowledge`, KB-3) |
 | `edge-blockquote-nesting/requirements.md` | Nested quotes and a lazy continuation line |
 | `edge-nested-lists/design.md` | Bullet and ordered lists nested three levels |
 | `edge-bugfix-ids/bugfix.md` | Bugfix criteria with C/E/U ids (`SPEC_CRITERION_ID_REGEX`) |
