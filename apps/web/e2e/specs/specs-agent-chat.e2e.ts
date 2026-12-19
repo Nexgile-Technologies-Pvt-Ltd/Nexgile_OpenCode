@@ -1252,14 +1252,20 @@ test.describe('AGT-3: skills with runner containers', () => {
     expect(readResult).toContain(SKILL_MARK)
     await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used_one', { titles: 'Review requirements' }))
 
-    // the work item table suggests the work item skills
+    // the work item table suggests the work item skills: the first four of the project's by title (SUGGESTED_SKILLS);
+    // since WI-2 and BRN-5 the built-in ones alone are more than four, so the test's own skill is reached with "/"
     await ana.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items`)
     // the drawer once the page shows its button (open already, or opened with it)
     const toggle = ana.locator('[data-agent-drawer-toggle]')
     await expect(toggle).toBeVisible()
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="split-into-work-items"]')).toBeVisible()
+    const { items: skills } = await client.call('specs.skills.list', { params })
+    const workItemSkills = skills.filter((s) => s.category === 'work_items').sort((a, b) => a.title.localeCompare(b.title)).map((s) => s.name)
+    expect(workItemSkills).toContain('split-into-work-items')
+    const suggested = ana.locator('[data-agent-drawer] [data-chat-skill-suggestion]')
+    await expect(suggested.first()).toBeVisible()
+    await expect.poll(async () => (await suggested.evaluateAll((els) => els.map((e) => e.getAttribute('data-chat-skill-suggestion')))).sort()).toEqual(workItemSkills.slice(0, 4).sort())
     await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="review-requirements"]')).toHaveCount(0)
     console.log(`[agt-3] chosen skill in the request: ${chosenBody.includes(SKILL_MARK)}; read_skill offered as ${readSkill}`)
   })
