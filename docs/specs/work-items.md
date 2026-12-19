@@ -24,7 +24,7 @@ longer change.
 | Phase | one of the project's phases | the item page |
 | Start date, due date | dates; the due date is not before the start date | the item page |
 | Labels | the project's labels, at most 20 an item | the item page |
-| Description | Purpose (Markdown), Acceptance (one line each), Out of scope (Markdown), each at most 16 KB | the item page; Purpose starts as the task's detail lines |
+| Description | Purpose (Markdown), Acceptance (one line each), Out of scope (Markdown), each at most 16 KB | the item page; Purpose starts as the task's detail lines, or for an item made without one, as the project's work item [template](templates.md) |
 | Requirements | criterion ids such as `1.2` or `E1`; the page shows each one's text from the spec now | the task's `_Requirements:` line |
 | Dependencies | the items it waits for ("Waits for") and those waiting for it ("Blocks"), at most 50 | the task's `_Depends:` line, plus any added on the item page |
 | Blocked reason | text, 1 to 2,000 characters, needed for Blocked | whoever sets Blocked |

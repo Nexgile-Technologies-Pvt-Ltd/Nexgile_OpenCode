@@ -94,6 +94,10 @@ On the project's page, select **New spec** (editors and above), then:
 The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
 approval", and you can filter it by type and by phase.
 
+Each new document starts from the project's template of its kind. A project's Owners and Admins change them under
+**Settings**, **Templates**, and an organisation's Owners and Admins set the ones new projects start with
+([templates](templates.md)).
+
 ## Archive a project, and restore it
 
 A project you no longer need can be archived: open it, then **Settings**, **General**, and select **Archive project**

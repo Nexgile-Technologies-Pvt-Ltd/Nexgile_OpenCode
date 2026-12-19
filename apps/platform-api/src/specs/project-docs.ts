@@ -33,6 +33,7 @@ import {
   steeringPromptChars,
 } from '@nexgile/spec-model/project-docs'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
+import { designTemplateType, renderedTemplateBytes, starterTemplateType, type TemplateType } from '@nexgile/spec-model/templates'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -44,6 +45,7 @@ import { assertDesignExportPath, designRoots, exportPathOf, exportPathTaken, exp
 import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
 import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { projectTemplateText, projectTemplateTexts } from './templates.ts'
 
 const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
 
@@ -227,10 +229,25 @@ interface DesignPlace {
   exportPath: string
 }
 
-/** Inserts one document and its first `auto` version; null when a unique index refused the name. */
-async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace): Promise<ProjectDocRow | null> {
+/** The template type a new document starts from (DOC-5): its design scope's, or the starter document's it names. */
+function templateTypeOf(input: CreateProjectDocInput): TemplateType | null {
+  if (input.kind === 'system_design') return designTemplateType(input.scope)
+  return input.template !== undefined ? starterTemplateType(input.template) : null
+}
+
+/**
+ * Inserts one document and its first `auto` version; null when a unique index refused the name. `projectTemplate`:
+ * the project's own template of the document's type (DOC-5), else the built-in text.
+ */
+async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, projectTemplate?: string): Promise<ProjectDocRow | null> {
   const design = input.kind === 'system_design' ? input : null
-  const markdown = design ? newDesignDocMarkdown(design.scope, input.title) : newProjectDocMarkdown(input.kind as ProjectDocKindName, input.title, (input as CreateSteeringDocInput).template)
+  // refused before the text is built (DOC-5): a template of many placeholders and a long title would make megabytes
+  if (projectTemplate !== undefined && renderedTemplateBytes(projectTemplate, { title: input.title }) > MAX_PROJECT_DOC_BYTES) {
+    throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
+  }
+  const markdown = design
+    ? newDesignDocMarkdown(design.scope, input.title, projectTemplate)
+    : newProjectDocMarkdown(input.kind as ProjectDocKindName, input.title, (input as CreateSteeringDocInput).template, projectTemplate)
   const size = utf8Bytes(markdown)
   if (size > MAX_PROJECT_DOC_BYTES) throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   const sha = sha256Hex(markdown)
@@ -286,9 +303,11 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     checkRoom(ctx, await documentCounts(tx, projectId), 1)
   }
   const at = new Date(ctx.now())
+  const templateType = templateTypeOf(input)
+  const projectTemplate = templateType ? await projectTemplateText(tx, projectId, templateType) : undefined
   let doc: ProjectDocRow | null
   try {
-    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place)
+    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, projectTemplate)
   } catch (err) {
     // 23505 from 0067's index: two documents of one repository and path (checked above under the project lock)
     if (place && sqlState(err) === '23505') throw exportPathTakenError(place.exportPath)
@@ -315,10 +334,12 @@ export async function createStarterSet(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (missing.length === 0) return []
   checkRoom(ctx, await documentCounts(tx, projectId), missing.length)
   const at = new Date(ctx.now())
+  const templates = await projectTemplateTexts(tx, projectId, missing.map((d) => starterTemplateType(d.name)).filter((t): t is TemplateType => t !== null))
   const created: string[] = []
   for (const doc of missing) {
     if (await systemDesignExportTaken(tx, projectId, doc.name)) continue
-    const row = await insertProjectDoc(tx, ctx, actor, projectId, { kind: doc.kind, name: doc.name, title: doc.title, template: doc.name }, at)
+    const type = starterTemplateType(doc.name)
+    const row = await insertProjectDoc(tx, ctx, actor, projectId, { kind: doc.kind, name: doc.name, title: doc.title, template: doc.name }, at, undefined, type ? templates.get(type) : undefined)
     if (row) created.push(doc.name)
   }
   if (created.length > 0) await touchProject(tx, projectId, at)

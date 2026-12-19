@@ -287,6 +287,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.orgTemplates.get` (GET /api/v1/orgs/:orgId/spec-templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.orgTemplates.list` (GET /api/v1/orgs/:orgId/spec-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.orgTemplates.put` (PUT /api/v1/orgs/:orgId/spec-templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.orgTemplates.reset` (DELETE /api/v1/orgs/:orgId/spec-templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.phases.approve` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.phases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/phases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.delete` (DELETE /api/v1/orgs/:orgId/phases/:phaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
@@ -339,6 +343,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.register` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/register) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.templates.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.templates.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.themeProposals.accept` (POST /api/v1/orgs/:orgId/theme-proposals/:proposalId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themeProposals.acceptAll` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals/accept-all) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themeProposals.list` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
@@ -542,7 +550,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.feedback.submit` | request | 256 KiB | — | 413 `payload_too_large` | SAG-05 |
 | A request body of `specs.knowledge.org.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.project.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
+| A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
+| A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |

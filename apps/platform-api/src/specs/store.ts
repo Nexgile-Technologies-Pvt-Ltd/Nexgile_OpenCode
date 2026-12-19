@@ -12,6 +12,7 @@ import { sqlState, type OrgTx } from '@nexgile/db'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { createWorkflowState, defaultFlowForType, type DesignLevel, type SpecFlow, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_KINDS_BY_TYPE, type SpecDocKind, type SpecType } from '@nexgile/spec-model/types'
+import { renderedTemplateBytes, specTemplateType } from '@nexgile/spec-model/templates'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
 import type { SpecDocumentRow, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
@@ -22,6 +23,7 @@ import { ApiError } from '../http/errors.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { copyOrgTemplates, projectTemplateTexts } from './templates.ts'
 
 /** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
 export interface SpecsLimits {
@@ -44,7 +46,17 @@ export const DEFAULT_SPECS_LIMITS: SpecsLimits = Object.freeze({
 })
 
 /** Names of the limits as `details.limit` of `limit_reached` and the label of `specs_limit_reached_total`. */
-export type SpecsLimitName = 'projects_per_org' | 'members_per_project' | 'specs_per_project' | 'documents_per_project' | 'document_bytes' | 'title_chars' | 'project_documents_per_project' | 'design_documents_per_project'
+export type SpecsLimitName =
+  | 'projects_per_org'
+  | 'members_per_project'
+  | 'specs_per_project'
+  | 'documents_per_project'
+  | 'document_bytes'
+  | 'title_chars'
+  | 'project_documents_per_project'
+  | 'design_documents_per_project'
+  // DOC-5: a template's Markdown (`MAX_TEMPLATE_BYTES`)
+  | 'template_bytes'
 
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void
@@ -145,6 +157,8 @@ export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
     data: { visibility: input.visibility },
     meta: actor.meta,
   })
+  // DOC-5: the organisation's templates become the new project's own
+  await copyOrgTemplates(tx, ctx, actor, id, at)
   return project
 }
 
@@ -360,8 +374,16 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     throw new ApiError('conflict', 'A spec with this name exists in the project.', { details: { reason: 'slug_taken', slug, suggestedSlug: nextFreeSpecName(input.name, (s) => taken.has(s)) } })
   }
   const documents: SpecDocumentRow[] = []
-  for (const kind of kinds) {
-    const markdown = input.markdown?.[kind] ?? buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel)
+  // DOC-5: the project's own template of each document, where it has one
+  const templateTypes = kinds.map((kind) => specTemplateType(kind, input.type, workflow.designLevel))
+  const templates = await projectTemplateTexts(tx, projectId, templateTypes)
+  for (const [index, kind] of kinds.entries()) {
+    const template = input.markdown?.[kind] === undefined ? templates.get(templateTypes[index]!) : undefined
+    // refused before the text is built: a template of many placeholders and a long name would make megabytes
+    if (template !== undefined && renderedTemplateBytes(template, { title, description: input.description }) > ctx.limits.maxDocumentBytes) {
+      throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
+    }
+    const markdown = input.markdown?.[kind] ?? buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template)
     const size = utf8Bytes(markdown)
     if (size > ctx.limits.maxDocumentBytes) throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     const sha = sha256Hex(markdown)

@@ -1,0 +1,184 @@
+/**
+ * DOC-5's document templates on the local stack (a fresh organisation per test, SPC-16's `specsTeam`).
+ *
+ * - Edit (criterion 1): the owner opens Project settings, Templates: every type is listed in its group, Requirements
+ *   is the built-in text; typing marks it Unsaved, moving to another type and back keeps the text, Discard changes
+ *   takes it back, Save marks it Edited. A spec created in the New spec dialog afterwards starts from the template
+ *   (title and description filled in); a spec created before keeps the built-in text. axe on the tab.
+ * - Reset (criterion 2): Reset to built-in asks again, then shows the built-in text, and the next spec gets the code's
+ *   text byte for byte.
+ * - Limits and rights: a work item template over 16 KB turns the size line red and Save off; a project Viewer reads
+ *   the templates without any control to change them, and the API refuses their save with 403.
+ * - Organisation templates (criterion 3): only an organisation owner or admin has the switch; a template saved for the
+ *   organisation is copied into a project created afterwards, not into one made before.
+ * - Keyboard: the types are buttons in the tab order, and Enter opens one.
+ */
+import type { Page } from '@playwright/test'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { builtInTemplate } from '@nexgile/spec-model/templates'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { stack } from '../support/stack.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { storedMarkdown } from './support/spec-editor.ts'
+
+const VIEWER = 'viewer@acme.test'
+const REQUIREMENTS = '# Requirements: {{title}}\n\n## Overview\n\n{{description}}\n\n## Terminology\n\n## Requirements\n'
+
+const templatesPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/settings/templates`
+const typeButton = (page: Page, type: string) => page.locator(`[data-template-type="${type}"]`)
+const text = (page: Page) => page.locator('[data-template-text]')
+const state = (page: Page) => page.locator('[data-template-state]')
+
+async function openTemplates(page: Page, team: SpecsTeam, key: string): Promise<void> {
+  await page.goto(templatesPath(team, key))
+  await expect(page.locator('[data-templates-settings]')).toBeVisible()
+  await expect(text(page)).toBeVisible()
+}
+
+/** The stored text of a spec's document. */
+async function specDocument(team: SpecsTeam, specId: string, kind: string): Promise<string> {
+  const spec = await clientOf(team).call('specs.specs.get', { params: { orgId: team.orgId, specId } })
+  const doc = spec.documents.find(d => d.kind === kind)
+  if (!doc) throw new Error(`the spec has no ${kind} document`)
+  return storedMarkdown(team, doc.id)
+}
+
+test('edit, discard and save a template: the next spec starts from it, an existing spec does not change; Reset to built-in gives the code\'s text back', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Templates', key: 'TPL' })
+  const before = await createSpec(team, project.id, { name: 'Made before', type: 'feature', description: 'First.' })
+
+  await openTemplates(page, team, 'TPL')
+  await expect(page.locator('[data-template-placeholders]')).toHaveText(en('specs.project.templates.placeholders', { titlePlaceholder: '{{title}}', descriptionPlaceholder: '{{description}}' }))
+  await expect(page.locator('[data-template-type]')).toHaveCount(19)
+  await expect(page.locator('[data-template-list] h3')).toHaveText([en('specs.project.templates.group.spec'), en('specs.project.templates.group.product'), en('specs.project.templates.group.design'), en('specs.project.templates.group.workItem')])
+  await expect(typeButton(page, 'spec-requirements')).toHaveAttribute('aria-current', 'true')
+  await expect(state(page)).toHaveAttribute('data-template-state', 'built-in')
+  await expect(text(page)).toHaveValue(builtInTemplate('spec-requirements'))
+  await expect(page.locator('[data-template-save]')).toBeDisabled()
+  await expect(page.locator('[data-template-reset]')).toBeDisabled()
+  await expectNoSeriousViolations(page)
+
+  // Typing marks it Unsaved; another type and back keeps the text; Discard takes it back
+  await text(page).fill(REQUIREMENTS)
+  await expect(typeButton(page, 'spec-requirements')).toContainText(en('specs.project.templates.unsaved'))
+  await typeButton(page, 'spec-tasks').click()
+  await expect(text(page)).toHaveValue(builtInTemplate('spec-tasks'))
+  await typeButton(page, 'spec-requirements').click()
+  await expect(text(page)).toHaveValue(REQUIREMENTS)
+  await page.locator('[data-template-discard]').click()
+  await expect(text(page)).toHaveValue(builtInTemplate('spec-requirements'))
+  await expect(typeButton(page, 'spec-requirements')).not.toContainText(en('specs.project.templates.unsaved'))
+
+  // Save: Edited in the list and on the editor
+  await text(page).fill(REQUIREMENTS)
+  await page.locator('[data-template-save]').click()
+  await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible()
+  await expect(typeButton(page, 'spec-requirements')).toHaveAttribute('data-template-customised', '')
+  await expect(state(page)).toHaveAttribute('data-template-state', 'customised')
+  await expect(page.locator('[data-template-save]')).toBeDisabled()
+  // a reload shows what was saved
+  await page.reload()
+  await expect(text(page)).toHaveValue(REQUIREMENTS)
+  await expectNoSeriousViolations(page)
+
+  // A new spec through the New spec dialog starts from the template
+  await page.goto(specsPaths.project(team.orgSlug, 'TPL'))
+  await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
+  const dialog = page.locator('[data-settings-dialog="new-spec"]')
+  await dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Dark mode')
+  await dialog.getByLabel(en('specs.project.newSpec.description'), { exact: true }).fill('Switch themes at night.')
+  await dialog.getByRole('button', { name: en('specs.project.newSpec.create') }).click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'TPL', 'dark-mode')}`)
+  const specs = await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
+  const dark = specs.items.find(s => s.slug === 'dark-mode')!
+  expect(await specDocument(team, dark.id, 'requirements')).toBe('# Requirements: Dark mode\n\n## Overview\n\nSwitch themes at night.\n\n## Terminology\n\n## Requirements\n')
+  // the spec made before is as it was, and the other documents keep the built-in text
+  expect(await specDocument(team, before.id, 'requirements')).toBe(buildStarterDocument('requirements', 'Made before', 'First.'))
+  expect(await specDocument(team, dark.id, 'design')).toBe(buildStarterDocument('design', 'Dark mode', undefined))
+
+  // Reset to built-in asks again, then the next spec gets the code's text
+  await openTemplates(page, team, 'TPL')
+  await page.locator('[data-template-reset]').click()
+  await expect(page.getByText(en('specs.project.templates.resetHint'))).toBeVisible()
+  await page.locator('[data-template-reset-confirm]').click()
+  await expect(page.getByText(en('specs.project.templates.resetDone'))).toBeVisible()
+  await expect(text(page)).toHaveValue(builtInTemplate('spec-requirements'))
+  await expect(state(page)).toHaveAttribute('data-template-state', 'built-in')
+  await expect(typeButton(page, 'spec-requirements')).not.toHaveAttribute('data-template-customised', '')
+  const after = await createSpec(team, project.id, { name: 'After reset', type: 'feature' })
+  expect(await specDocument(team, after.id, 'requirements')).toBe(buildStarterDocument('requirements', 'After reset', undefined))
+})
+
+test('a work item template over 16 KB cannot be saved; a project Viewer reads the templates and cannot change them', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(90_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Limits', key: 'LIM' })
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+
+  await openTemplates(page, team, 'LIM')
+  await typeButton(page, 'work-item').click()
+  await expect(text(page)).toHaveValue('')
+  await text(page).fill('a'.repeat(16 * 1024 + 1))
+  await expect(text(page)).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.locator('[data-template-save]')).toBeDisabled()
+  await text(page).fill('## Why {{title}}\n')
+  await page.locator('[data-template-save]').click()
+  await expect(typeButton(page, 'work-item')).toHaveAttribute('data-template-customised', '')
+  // a work item made without a description starts from it
+  const item = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Export CSV' } })
+  expect(item.description.purpose).toBe('## Why Export CSV\n')
+
+  // The Viewer: the tab, the text, no controls, and a 403 from the API
+  const viewer = team.people[VIEWER]!
+  await openTemplates(viewer.page, team, 'LIM')
+  await expect(viewer.page.getByText(en('specs.project.templates.readOnly'))).toBeVisible()
+  await expect(text(viewer.page)).toHaveAttribute('readonly', '')
+  await expect(viewer.page.locator('[data-template-save]')).toHaveCount(0)
+  await expect(viewer.page.locator('[data-template-reset]')).toHaveCount(0)
+  await expect(viewer.page.locator('[data-template-scope-picker]')).toHaveCount(0)
+  await typeButton(viewer.page, 'work-item').click()
+  await expect(text(viewer.page)).toHaveValue('## Why {{title}}\n')
+  const refused = await viewer.page.request.put(`${stack.web}/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/templates/work-item`, { data: { markdown: 'x' } })
+  expect(refused.status()).toBe(403)
+  await expectNoSeriousViolations(viewer.page)
+})
+
+test('an organisation template is copied into projects created afterwards; the keyboard reaches and opens every type', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(90_000)
+  const team = await specsTeam(browser, [])
+  await createProject(team, { name: 'Older', key: 'OLD' })
+
+  await openTemplates(page, team, 'OLD')
+  await page.locator('[data-template-scope-option="org"]').check()
+  await expect(page.locator('[data-templates-settings]')).toHaveAttribute('data-template-scope', 'org')
+  await expect(page.getByText(en('specs.project.templates.scope.orgHint'))).toBeVisible()
+  await typeButton(page, 'spec-tasks').click()
+  await expect(text(page)).toHaveValue(builtInTemplate('spec-tasks'))
+  await text(page).fill('# Plan for {{title}}\n\n- [ ] 1. Agree the scope\n')
+  await page.locator('[data-template-save]').click()
+  await expect(page.getByText(en('specs.project.templates.savedOrg'))).toBeVisible()
+  await expectNoSeriousViolations(page)
+
+  // the project made before keeps the built-in text
+  await page.locator('[data-template-scope-option="project"]').check()
+  await typeButton(page, 'spec-tasks').click()
+  await expect(state(page)).toHaveAttribute('data-template-state', 'built-in')
+
+  // a project made afterwards has it as its own
+  const newer = await createProject(team, { name: 'Newer', key: 'NEW' })
+  await openTemplates(page, team, 'NEW')
+  await expect(typeButton(page, 'spec-tasks')).toHaveAttribute('data-template-customised', '')
+  const spec = await createSpec(team, newer.id, { name: 'Billing', type: 'feature' })
+  expect(await specDocument(team, spec.id, 'tasks')).toBe('# Plan for Billing\n\n- [ ] 1. Agree the scope\n')
+
+  // keyboard: Tab reaches the type buttons, Enter opens one
+  await typeButton(page, 'spec-requirements').focus()
+  await page.keyboard.press('Tab')
+  await expect(typeButton(page, 'spec-design')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(typeButton(page, 'spec-design')).toHaveAttribute('aria-current', 'true')
+  await expect(text(page)).toHaveValue(builtInTemplate('spec-design'))
+})

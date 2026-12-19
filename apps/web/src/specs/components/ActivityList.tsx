@@ -53,6 +53,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // SPC-12: pull request settings and re-scans
   'specs.pr_sync.settings_changed': 'specs.project.activity.prSettingsChanged',
   'specs.pr_sync.rescanned': 'specs.project.activity.repositoryRescanned',
+  // DOC-5: templates (named by nothing: the entry holds the type's code only)
+  'specs.template.updated': 'specs.project.activity.templateUpdated',
+  'specs.template.reset': 'specs.project.activity.templateReset',
+  'specs.template.copied': 'specs.project.activity.templatesCopied',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {

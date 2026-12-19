@@ -1,0 +1,34 @@
+/**
+ * DOC-5: the Templates tab's pure parts. Every type has its label and group label, the size limit is the server's
+ * (16 KB for a work item's description, 256 KB otherwise), and the controls follow the rights: project admins and
+ * owners edit the project's templates, organisation owners and admins the organisation's.
+ */
+import { describe, expect, test } from 'bun:test'
+import { MAX_TEMPLATE_BYTES, TEMPLATE_GROUPS, TEMPLATE_TYPES, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
+import { canEditTemplates, TEMPLATE_GROUP_KEYS, TEMPLATE_TYPE_KEYS, templateLimit } from '../TemplatesSettings'
+
+const strings = en as Record<string, string>
+
+describe('the Templates tab', () => {
+  test('every type and group has a label', () => {
+    for (const type of TEMPLATE_TYPES) expect(strings[TEMPLATE_TYPE_KEYS[type]]).toBeTruthy()
+    for (const group of TEMPLATE_GROUPS) expect(strings[TEMPLATE_GROUP_KEYS[group]]).toBeTruthy()
+    expect(new Set(Object.values(TEMPLATE_TYPE_KEYS)).size).toBe(TEMPLATE_TYPES.length)
+  })
+
+  test('the size limit is the server\'s', () => {
+    expect(templateLimit('work-item')).toBe(WORK_ITEM_LIMITS.sectionBytes)
+    expect(templateLimit('spec-requirements')).toBe(MAX_TEMPLATE_BYTES)
+  })
+
+  test('who edits: project admins and owners in a project, organisation owners and admins for the organisation', () => {
+    const project = (allowed: string[]) => ({ allowed }) as never
+    expect(canEditTemplates('project', { role: 'editor' }, project(['project.view', 'project.manage']))).toBe(true)
+    expect(canEditTemplates('project', { role: 'owner' }, project(['project.view']))).toBe(false)
+    expect(canEditTemplates('org', { role: 'admin' }, project(['project.view']))).toBe(true)
+    expect(canEditTemplates('org', { role: 'owner' }, project([]))).toBe(true)
+    expect(canEditTemplates('org', { role: 'editor' }, project(['project.view', 'project.manage']))).toBe(false)
+    expect(canEditTemplates('org', { role: 'viewer' }, project([]))).toBe(false)
+  })
+})

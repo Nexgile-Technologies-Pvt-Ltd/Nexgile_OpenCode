@@ -1759,6 +1759,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projectDocs.update': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { title: 'Renamed by B' } })),
   'specs.projectDocs.delete': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
+  // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
+  'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.templates.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, type: 'spec-requirements' } })),
+  'specs.templates.put': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, type: 'spec-requirements' }, body: { markdown: '# Written by B' } })),
+  'specs.templates.reset': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, type: 'spec-requirements' } })),
+  'specs.orgTemplates.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'specs.orgTemplates.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' } }, ids: [] }) },
+  'specs.orgTemplates.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' }, body: { markdown: 'Written by B' } }, ids: [] }) },
+  'specs.orgTemplates.reset': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' } }, ids: [] }) },
   'specs.designDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.designDocs.links': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),

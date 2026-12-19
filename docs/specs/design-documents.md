@@ -31,7 +31,8 @@ scope: service
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
 `auto` once a description is set in the document's Front matter tab. `kind` and `scope` tell an import that the file
 is a system design document. The templates are `DESIGN_TEMPLATES` in `packages/spec-model/src/project-docs.ts`, so
-the desktop can offer the same ones. The scope can be changed later; the text stays as it is.
+the desktop can offer the same ones. A project can replace each scope's text with its own under **Settings**,
+**Templates** ([templates](templates.md)). The scope can be changed later; the text stays as it is.
 
 ## Where it is exported
 

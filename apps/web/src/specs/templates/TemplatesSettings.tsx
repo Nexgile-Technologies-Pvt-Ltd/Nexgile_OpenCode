@@ -1,0 +1,335 @@
+/**
+ * The "Templates" tab of a project's settings (DOC-5): the text each kind of new document starts from. Every project
+ * member reads them; project admins and owners edit one and save it, or reset it to the built-in text. Existing
+ * documents never change. Organisation owners and admins also switch to the organisation's templates, which projects
+ * created afterwards copy.
+ *
+ * The types are listed in groups (spec documents, product and steering documents, system design documents, work
+ * items) with an "Edited" mark on the ones the project (or organisation) changed; the selected one opens in a Markdown
+ * box with Save, Discard changes and Reset to built-in (which asks again first). Unsaved text is kept per type while
+ * the tab is open, so moving between types loses nothing.
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { MAX_TEMPLATE_BYTES, TEMPLATE_TYPES, WORK_ITEM_LIMITS, type SpecProjectDetail, type TemplateDetail, type TemplateGroupName, type TemplateSummary, type TemplateTypeName } from '@nexgile/platform-client'
+import { DESCRIPTION_PLACEHOLDER, TITLE_PLACEHOLDER } from '@nexgile/spec-model/template-render'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectAllows } from '../permissions'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** Whose templates the tab shows: this project's, or the organisation's (owners and admins only). */
+export type TemplateScope = 'project' | 'org'
+
+export const TEMPLATE_GROUP_KEYS: Record<TemplateGroupName, string> = {
+  spec: 'specs.project.templates.group.spec',
+  product: 'specs.project.templates.group.product',
+  design: 'specs.project.templates.group.design',
+  work_item: 'specs.project.templates.group.workItem',
+}
+
+export const TEMPLATE_TYPE_KEYS: Record<TemplateTypeName, string> = {
+  'spec-requirements': 'specs.project.templates.type.specRequirements',
+  'spec-design': 'specs.project.templates.type.specDesign',
+  'spec-design-high-level': 'specs.project.templates.type.specDesignHighLevel',
+  'spec-design-low-level': 'specs.project.templates.type.specDesignLowLevel',
+  'spec-tasks': 'specs.project.templates.type.specTasks',
+  'spec-bugfix': 'specs.project.templates.type.specBugfix',
+  'spec-bugfix-design': 'specs.project.templates.type.specBugfixDesign',
+  'spec-bugfix-tasks': 'specs.project.templates.type.specBugfixTasks',
+  'steering-product': 'specs.project.templates.type.steeringProduct',
+  'steering-tech': 'specs.project.templates.type.steeringTech',
+  'steering-structure': 'specs.project.templates.type.steeringStructure',
+  'product-problem': 'specs.project.templates.type.productProblem',
+  'product-users': 'specs.project.templates.type.productUsers',
+  'product-measures': 'specs.project.templates.type.productMeasures',
+  'product-constraints': 'specs.project.templates.type.productConstraints',
+  'system-design-overview': 'specs.project.templates.type.systemDesignOverview',
+  'system-design-service': 'specs.project.templates.type.systemDesignService',
+  'system-design-module': 'specs.project.templates.type.systemDesignModule',
+  'work-item': 'specs.project.templates.type.workItem',
+}
+
+/** The largest template of a type in UTF-8 bytes (the server's limit: a work item's description section, else 256 KB). */
+export function templateLimit(type: TemplateTypeName): number {
+  return type === 'work-item' ? WORK_ITEM_LIMITS.sectionBytes : MAX_TEMPLATE_BYTES
+}
+
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).length
+
+/** Whether the person may change the templates of a scope: project admins and owners, organisation owners and admins. */
+export function canEditTemplates(scope: TemplateScope, org: Pick<CurrentOrg, 'role'>, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
+  return scope === 'org' ? org.role === 'owner' || org.role === 'admin' : projectAllows(project, 'project.manage')
+}
+
+type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: SpecsProblem }
+
+function problemOf(error: unknown, type: TemplateTypeName | null): SpecsProblem {
+  const found = specsProblem(error)
+  if (found.key === 'specs.project.errors.limitReached' && type) return { key: 'specs.project.templates.tooLong', values: { kb: Math.round(templateLimit(type) / 1024) } }
+  return found
+}
+
+export function TemplatesSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
+  const { t, i18n } = useTranslation()
+  const id = useId()
+  const orgAdmin = org.role === 'owner' || org.role === 'admin'
+  const [scope, setScope] = useState<TemplateScope>('project')
+  const [list, setList] = useState<Loaded<TemplateSummary[]>>({ status: 'loading' })
+  const [selected, setSelected] = useState<TemplateTypeName>(TEMPLATE_TYPES[0])
+  const [detail, setDetail] = useState<Loaded<TemplateDetail>>({ status: 'loading' })
+  /** Unsaved text, per scope and type. */
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState<'save' | 'reset' | null>(null)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [saved, setSaved] = useState<'saved' | 'reset' | null>(null)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const round = useRef(0)
+  const editable = canEditTemplates(scope, org, project)
+  const draftKey = `${scope}:${selected}`
+
+  const listParams = useCallback(() => (scope === 'org' ? { orgId: org.orgId } : { orgId: org.orgId, projectId: project.id }), [org.orgId, project.id, scope])
+
+  const failed = useCallback(
+    (error: unknown, type: TemplateTypeName | null) => {
+      const found = problemOf(error, type)
+      if (found.notAllowed) onNotAllowed()
+      return found
+    },
+    [onNotAllowed],
+  )
+
+  const loadList = useCallback(async () => {
+    try {
+      const answer = scope === 'org'
+        ? await client.call('specs.orgTemplates.list', { params: { orgId: org.orgId } })
+        : await client.call('specs.templates.list', { params: { orgId: org.orgId, projectId: project.id } })
+      setList({ status: 'ready', value: answer.items })
+    } catch (error) {
+      setList({ status: 'error', problem: failed(error, null) })
+    }
+  }, [client, failed, org.orgId, project.id, scope])
+
+  const loadDetail = useCallback(async () => {
+    const mine = ++round.current
+    setDetail({ status: 'loading' })
+    try {
+      const answer = scope === 'org'
+        ? await client.call('specs.orgTemplates.get', { params: { orgId: org.orgId, type: selected } })
+        : await client.call('specs.templates.get', { params: { orgId: org.orgId, projectId: project.id, type: selected } })
+      if (mine === round.current) setDetail({ status: 'ready', value: answer })
+    } catch (error) {
+      if (mine === round.current) setDetail({ status: 'error', problem: failed(error, null) })
+    }
+  }, [client, failed, org.orgId, project.id, scope, selected])
+
+  useEffect(() => {
+    setList({ status: 'loading' })
+    void loadList()
+  }, [loadList])
+
+  useEffect(() => {
+    setProblem(null)
+    setSaved(null)
+    setConfirmReset(false)
+    void loadDetail()
+  }, [loadDetail])
+
+  const current = detail.status === 'ready' ? detail.value : null
+  const text = Object.hasOwn(drafts, draftKey) ? drafts[draftKey]! : (current?.markdown ?? '')
+  const dirty = current !== null && text !== current.markdown
+  const bytes = utf8Bytes(text)
+  const limit = templateLimit(selected)
+  const tooLong = bytes > limit
+
+  function edit(next: string) {
+    setDrafts(all => ({ ...all, [draftKey]: next }))
+    setSaved(null)
+    setProblem(null)
+  }
+
+  function forgetDraft() {
+    setDrafts(all => {
+      const next = { ...all }
+      delete next[draftKey]
+      return next
+    })
+  }
+
+  function applyAnswer(answer: TemplateDetail) {
+    setDetail({ status: 'ready', value: answer })
+    forgetDraft()
+    setList(state => (state.status === 'ready' ? { status: 'ready', value: state.value.map(item => (item.type === answer.type ? { type: answer.type, group: answer.group, customised: answer.customised, updatedAt: answer.updatedAt, updatedBy: answer.updatedBy } : item)) } : state))
+  }
+
+  async function save() {
+    if (!current || busy || !dirty) return
+    if (tooLong) return setProblem({ key: 'specs.project.templates.tooLong', values: { kb: Math.round(limit / 1024) } })
+    setBusy('save')
+    setProblem(null)
+    setSaved(null)
+    try {
+      const answer = scope === 'org'
+        ? await client.call('specs.orgTemplates.put', { params: { orgId: org.orgId, type: selected }, body: { markdown: text } })
+        : await client.call('specs.templates.put', { params: { orgId: org.orgId, projectId: project.id, type: selected }, body: { markdown: text } })
+      applyAnswer(answer)
+      setSaved('saved')
+    } catch (error) {
+      setProblem(failed(error, selected))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function reset() {
+    if (!current || busy) return
+    setBusy('reset')
+    setProblem(null)
+    setSaved(null)
+    try {
+      if (scope === 'org') await client.call('specs.orgTemplates.reset', { params: { orgId: org.orgId, type: selected } })
+      else await client.call('specs.templates.reset', { params: { orgId: org.orgId, projectId: project.id, type: selected } })
+      applyAnswer({ ...current, customised: false, markdown: current.builtIn, updatedAt: null, updatedBy: null })
+      setConfirmReset(false)
+      setSaved('reset')
+    } catch (error) {
+      setProblem(failed(error, selected))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const groups: Array<{ group: TemplateGroupName; items: TemplateSummary[] }> = []
+  if (list.status === 'ready') {
+    for (const item of list.value) {
+      const last = groups[groups.length - 1]
+      if (last && last.group === item.group) last.items.push(item)
+      else groups.push({ group: item.group, items: [item] })
+    }
+  }
+
+  const label = t(TEMPLATE_TYPE_KEYS[selected])
+  const updated = current?.updatedAt ? relativeTime(current.updatedAt, Date.now(), i18n.language || 'en') : null
+
+  return (
+    <div className="flex flex-col gap-4" data-templates-settings="" data-template-scope={scope}>
+      <div className="flex flex-col gap-1">
+        <h2 className="text-label-lg font-semibold">{t('specs.project.templates.title')}</h2>
+        <p className="text-label-sm text-foreground/70">{t('specs.project.templates.description')}</p>
+        <p className="text-label-sm text-foreground/70" data-template-placeholders="">{t('specs.project.templates.placeholders', { titlePlaceholder: TITLE_PLACEHOLDER, descriptionPlaceholder: DESCRIPTION_PLACEHOLDER })}</p>
+      </div>
+
+      {orgAdmin && (
+        <fieldset className="flex flex-col gap-1.5" data-template-scope-picker="">
+          <legend className="text-label-sm font-medium">{t('specs.project.templates.scope.label')}</legend>
+          <div className="flex flex-wrap gap-4">
+            {(['project', 'org'] as const).map(value => (
+              <label key={value} className="flex items-center gap-2 text-label-sm">
+                <input type="radio" name={`${id}-scope`} value={value} checked={scope === value} onChange={() => setScope(value)} disabled={busy !== null} data-template-scope-option={value} />
+                {t(value === 'project' ? 'specs.project.templates.scope.project' : 'specs.project.templates.scope.org')}
+              </label>
+            ))}
+          </div>
+          {scope === 'org' && <p className="text-label-sm text-foreground/70">{t('specs.project.templates.scope.orgHint')}</p>}
+        </fieldset>
+      )}
+
+      {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => void loadList()} />}
+      <div className="flex flex-col gap-6 lg:flex-row">
+        <nav aria-label={t('specs.project.templates.listLabel')} className="lg:w-72 lg:shrink-0" data-template-list="">
+          {list.status === 'loading' && <SkeletonRows rows={6} />}
+          {groups.map(({ group, items }) => (
+            <div key={group} className="mb-3 flex flex-col gap-1">
+              <h3 className="px-3 text-label-sm font-semibold text-foreground/70">{t(TEMPLATE_GROUP_KEYS[group])}</h3>
+              <ul className="flex flex-col gap-0.5">
+                {items.map(item => {
+                  const unsaved = Object.hasOwn(drafts, `${scope}:${item.type}`)
+                  return (
+                    <li key={item.type}>
+                      <button
+                        type="button"
+                        onClick={() => setSelected(item.type)}
+                        aria-current={item.type === selected ? 'true' : undefined}
+                        data-template-type={item.type}
+                        data-template-customised={item.customised ? '' : undefined}
+                        className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${item.type === selected ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/80 hover:bg-foreground/[0.04]'}`}
+                      >
+                        <span>{t(TEMPLATE_TYPE_KEYS[item.type])}</span>
+                        <span className="flex shrink-0 gap-1">
+                          {unsaved && <span className="rounded bg-info/10 px-1.5 text-label-xs text-foreground">{t('specs.project.templates.unsaved')}</span>}
+                          {item.customised && <span className="rounded bg-accent/15 px-1.5 text-label-xs text-foreground">{t('specs.project.templates.edited')}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-3" data-template-editor={selected}>
+          {detail.status === 'loading' && <SkeletonRows rows={8} />}
+          {detail.status === 'error' && <SpecsProblemNotice problem={detail.problem} onRetry={() => void loadDetail()} />}
+          {current && (
+            <>
+              <div className="flex flex-col gap-0.5">
+                <label htmlFor={`${id}-text`} className="text-label font-semibold">{t('specs.project.templates.editorLabel', { name: label })}</label>
+                <p id={`${id}-state`} className="text-label-sm text-foreground/70" data-template-state={current.customised ? 'customised' : 'built-in'}>
+                  {current.customised ? (updated ? t('specs.project.templates.editedWhen', { when: updated }) : t('specs.project.templates.editedState')) : t('specs.project.templates.builtInState')}
+                </p>
+              </div>
+              {!editable && <Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.readOnlyOrg' : 'specs.project.templates.readOnly')}</Notice>}
+              <textarea
+                id={`${id}-text`}
+                rows={22}
+                spellCheck={false}
+                readOnly={!editable}
+                value={text}
+                onChange={event => edit(event.target.value)}
+                aria-describedby={`${id}-state ${id}-size`}
+                aria-invalid={tooLong ? true : undefined}
+                className={`w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'} ${editable ? '' : 'bg-foreground/[0.03]'}`}
+                data-template-text=""
+              />
+              <p id={`${id}-size`} className={`text-label-xs ${tooLong ? 'text-destructive' : 'text-foreground/70'}`}>
+                {t('specs.project.templates.size', { kb: (bytes / 1024).toFixed(1), max: Math.round(limit / 1024) })}
+              </p>
+              <div aria-live="polite">
+                {saved === 'saved' && <Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.savedOrg' : 'specs.project.templates.saved')}</Notice>}
+                {saved === 'reset' && <Notice tone="info">{t('specs.project.templates.resetDone')}</Notice>}
+                <SpecsProblemNotice problem={problem} />
+              </div>
+              {editable && (
+                <div className="flex flex-wrap gap-2">
+                  <PrimaryButton onClick={() => void save()} disabled={busy !== null || !dirty || tooLong} data-template-save="">
+                    {busy === 'save' ? t('specs.project.templates.saving') : t('specs.project.templates.save')}
+                  </PrimaryButton>
+                  <SecondaryButton onClick={() => { forgetDraft(); setProblem(null) }} disabled={busy !== null || !dirty} data-template-discard="">
+                    {t('specs.project.templates.discard')}
+                  </SecondaryButton>
+                  {confirmReset ? (
+                    <div className="flex flex-wrap gap-2" role="group" aria-label={t('specs.project.templates.resetConfirm')}>
+                      <DangerButton onClick={() => void reset()} disabled={busy !== null} data-template-reset-confirm="">
+                        {busy === 'reset' ? t('specs.project.templates.resetting') : t('specs.project.templates.resetConfirm')}
+                      </DangerButton>
+                      <SecondaryButton onClick={() => setConfirmReset(false)} disabled={busy !== null}>{t('specs.project.templates.cancel')}</SecondaryButton>
+                    </div>
+                  ) : (
+                    <SecondaryButton onClick={() => setConfirmReset(true)} disabled={busy !== null || (!current.customised && !dirty)} data-template-reset="">
+                      {t('specs.project.templates.reset')}
+                    </SecondaryButton>
+                  )}
+                </div>
+              )}
+              {confirmReset && <p className="text-label-sm text-foreground/70">{t('specs.project.templates.resetHint')}</p>}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

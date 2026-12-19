@@ -45,6 +45,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('drift-checks')
   // SAG-05: the public form is set by the people who triage feedback (the server's `feedback.triage`)
   if (project.myRole && FEEDBACK_TRIAGERS.includes(project.myRole)) tabs.push('feedback-form')
+  // DOC-5: every member reads the templates; project.manage edits them (the tab says so)
+  if (projectAllows(project, 'project.view')) tabs.push('templates')
   return tabs
 }
 

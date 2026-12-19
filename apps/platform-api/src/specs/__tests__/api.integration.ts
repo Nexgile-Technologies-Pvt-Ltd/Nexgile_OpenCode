@@ -682,6 +682,22 @@ const MATRIX: Record<string, RouteCase> = {
     call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/knowledge-links`, { fileId: s.knowledgeFileId }),
   },
   'specs.knowledge.links.delete': { action: 'document.edit', ok: 204, fresh: { knowledge: 'linked' }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-links/${s.knowledgeLinkId}`) },
+  // DOC-5 (#702): a project's templates are read by everyone with a role on it and changed by its Admins and above; the
+  // organisation's are read by every member and changed by its Owners and Admins (templates.integration.ts). The
+  // organisation's reset follows its save, so no later scene's project copies a template.
+  'specs.templates.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/templates`) },
+  'specs.templates.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/templates/spec-requirements`) },
+  'specs.templates.put': {
+    action: 'project.manage',
+    ok: 200,
+    fresh: {},
+    call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/templates/spec-requirements`, { markdown: '# {{title}}\n\n## Requirements\n' }),
+  },
+  'specs.templates.reset': { action: 'project.manage', ok: 204, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/templates/spec-requirements`) },
+  'specs.orgTemplates.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-templates`) },
+  'specs.orgTemplates.get': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-templates/spec-design`) },
+  'specs.orgTemplates.put': { action: 'org.manage', ok: 200, call: (_s, who) => api(who, 'PUT', `${org()}/spec-templates/spec-design`, { markdown: '# {{title}}\n\n## Design\n' }) },
+  'specs.orgTemplates.reset': { action: 'org.manage', ok: 204, call: (_s, who) => api(who, 'DELETE', `${org()}/spec-templates/spec-design`) },
 }
 
 const runs = new Map<string, Promise<string>>()

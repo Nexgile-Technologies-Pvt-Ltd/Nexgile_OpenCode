@@ -32,7 +32,8 @@ creates nothing. Each starts with its front matter, so its exported file is a va
 
 The three steering documents use the desktop's own headings (its `renderProductDoc`, `renderTechDoc` and
 `renderStructureDoc`), without the desktop's note that a draft was written from the project's files. The templates are
-`STARTER_PROJECT_DOCS` in `packages/spec-model/src/project-docs.ts`, so the desktop can offer the same set.
+`STARTER_PROJECT_DOCS` in `packages/spec-model/src/project-docs.ts`, so the desktop can offer the same set. A
+project can replace each starter's text with its own under **Settings**, **Templates** ([templates](templates.md)).
 
 ## Names
 

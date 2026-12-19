@@ -1545,6 +1545,51 @@ byte, new images with each refusal, and a full quota). The route matrix of `api.
 `apps/web/e2e/specs/specs-attachments.e2e.ts` (paste in two browsers, another project's image never requested,
 comment and work item attachments, a full quota, paused uploads and storage unreachable with Retry).
 
+## Document templates
+
+`src/specs/templates.ts` (DOC-5, #702): the text each kind of document a Specs project makes starts from, which a
+project's Admins may replace and reset, and which an organisation's Owners and Admins set for the projects created
+afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 19 template types, their built-in text and
+`renderTemplate` (`{{title}}`, `{{description}}`) are `@nexgile/spec-model/templates`, so the web app and the desktop
+read the same list. A template is a `spec_templates` row (migration `0090_spec_templates.sql`): `project_id` set for a
+project's, null for the organisation's, one of each type per project and per organisation (partial unique indexes),
+forced row-level security with the usual `org_isolation`, `platform_roles` and `backup_read` policies.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-templates.ts`, all under
+`/api/v1/orgs/:orgId`, signed-in session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/templates` | `specs.templates.list` (each type: `group`, `customised`, `updatedAt`, `updatedBy`) | `specs.document.read` |
+| `GET /spec-projects/:projectId/templates/:type` | `specs.templates.get` (adds `markdown`, the project's or the built-in, and `builtIn`) | `specs.document.read` |
+| `PUT /spec-projects/:projectId/templates/:type` `{ markdown }` | `specs.templates.put` | `specs.project.manage` |
+| `DELETE /spec-projects/:projectId/templates/:type` | `specs.templates.reset` (204, also when there was nothing to reset) | `specs.project.manage` |
+| `GET /spec-templates` | `specs.orgTemplates.list` | `org.read` |
+| `GET /spec-templates/:type` | `specs.orgTemplates.get` | `org.read` |
+| `PUT /spec-templates/:type` `{ markdown }` | `specs.orgTemplates.put` | `org.update` |
+| `DELETE /spec-templates/:type` | `specs.orgTemplates.reset` (204) | `org.update` |
+
+- **Where they are used.** `createSpec` reads the project's templates of the spec's documents
+  (`specTemplateType(kind, type, designLevel)`) and passes each to `buildStarterDocument`; `createProjectDoc` and the
+  starter set read the starter's or the design scope's; `createWorkItem` fills an item's Purpose from the `work-item`
+  template when the call gives none and the item is not a `tasks.md` line (a blank result, or one over the 16 KB of a
+  section, is not used). Without a row the code's own text is written byte for byte, so existing projects see no
+  change. A save changes only documents created afterwards.
+- **Organisation templates** are copied by `createProject`, in its transaction, as the new project's own rows
+  (`copyOrgTemplates`); later changes to the organisation's leave the copies as they are.
+- **Limits.** 256 KB of Markdown a template, 16 KB for `work-item` (`WORK_ITEM_LIMITS.sectionBytes`): 422
+  `limit_reached` with `details.limit: 'template_bytes'` and `max`. An unknown type is 400.
+- **Activity and audit.** `specs.template.updated` (type and size), `specs.template.reset` and `specs.template.copied`
+  (count) through `recordSpecsEvent`; `specs.org_template.updated|reset` in the audit log. Never the text. Logs:
+  `specs.template.*`, `specs.org_template.*`.
+
+Tests: `packages/spec-model/src/__tests__/templates.test.ts` (each built-in text against the code's, the starters with
+and without a template, placeholders), `src/specs/__tests__/templates.integration.ts` (every role of both
+organisations, save and reset, sizes, a new spec, product and design document and work item from a template and the
+existing ones unchanged, organisation templates copied into new projects only), the route matrix of
+`src/specs/__tests__/api.integration.ts`, and the web app's `src/specs/templates/__tests__/` and
+`e2e/specs/specs-templates.e2e.ts`.
+
 ## Knowledge files
 
 `src/knowledge/` is the files and Markdown notes a team keeps for its agents (SAG-02), in a spec project or once for

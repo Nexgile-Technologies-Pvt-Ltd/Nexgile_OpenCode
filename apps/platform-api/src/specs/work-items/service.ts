@@ -36,12 +36,14 @@ import {
   type WorkItemStatus,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { renderedTemplateBytes, renderTemplate } from '@nexgile/spec-model/template-render'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsActor } from '../authz.ts'
 import { getProject, touchProject } from '../store.ts'
+import { projectTemplateText } from '../templates.ts'
 import { claimInProgress } from './claims.ts'
 import { findCycle, graphOf } from './dependencies.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
@@ -266,7 +268,15 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
 
   const id = Bun.randomUUIDv7()
   const at = new Date(c.now())
-  const d = body.description ?? {}
+  const d = { ...(body.description ?? {}) }
+  // DOC-5: an item made without a purpose starts from the project's work item template (not one made from a task line)
+  if (d.purpose === undefined && !opts.taskRef) {
+    const template = await projectTemplateText(tx, projectId, 'work-item')
+    // a text over a section's size is not built (many placeholders and a long title would make megabytes), nor used
+    const values = { title: body.title }
+    const purpose = template !== undefined && renderedTemplateBytes(template, values) <= WORK_ITEM_LIMITS.sectionBytes ? renderTemplate(template, values) : ''
+    if (purpose.trim()) d.purpose = purpose
+  }
   const type = body.type ?? (specType === 'bugfix' ? 'bug' : 'feature')
   const source = opts.source ?? actor.source
   await tx.named('specs.work_items.insert')`

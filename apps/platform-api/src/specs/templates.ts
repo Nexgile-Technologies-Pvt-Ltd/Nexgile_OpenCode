@@ -1,0 +1,332 @@
+/**
+ * Document templates (DOC-5): a spec project's own starting text for each kind of document, and the organisation's
+ * templates that a project created afterwards copies. Rows of `spec_templates` (migration 0085): `project_id` set for
+ * a project's template, null for the organisation's. A type without a row is the code's built-in text
+ * (`@nexgile/spec-model/templates` `builtInTemplate`); Reset to built-in deletes the row.
+ *
+ * - New documents read the project's template of their type: a spec's documents (`createSpec`), the starter product
+ *   and steering documents and system design documents (`project-docs.ts`), and a work item made without a purpose
+ *   (`createWorkItem`, every client: the API, MCP, Ask the agent; not one made from a task line). A work item
+ *   template holds at most a description section's 16 KB.
+ * - Who: every project member reads a project's templates (`specs.document.read`); project admins and owners
+ *   (`specs.project.manage`, organisation owners and admins act as at least project admins) change and reset them.
+ *   Every organisation member reads the organisation's templates (`org.read`); owners and admins change them
+ *   (`org.update`).
+ * - Each change is recorded: a project's with `recordSpecsEvent` (`specs.template.updated|reset`, and
+ *   `specs.template.copied` when a new project copies the organisation's), an organisation's in the audit log
+ *   (`specs.org_template.updated|reset`). Ids, the type and sizes only, never the text.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { WORK_ITEM_LIMITS, type SPECS_TEMPLATE_ROUTES, type TemplateDetail, type TemplateSummary, type TemplateTypeName } from '@nexgile/platform-client'
+import { builtInTemplate, MAX_TEMPLATE_BYTES, templateGroup, TEMPLATE_TYPES, type TemplateType } from '@nexgile/spec-model/templates'
+import { orgScope } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import { eventActor, recordSpecsEvent } from './activity.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
+import { getProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+
+export interface TemplateRow {
+  id: string
+  projectId: string | null
+  type: TemplateType
+  markdown: string
+  updatedBy: string | null
+  updatedAt: Date
+}
+
+const TEMPLATE_COLUMNS = (tx: OrgTx) =>
+  tx.fragment`id, project_id as "projectId", template_type as "type", markdown, updated_by as "updatedBy", updated_at as "updatedAt"`
+
+const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
+
+/** The rows of a project's templates, or of the organisation's (`projectId` null). */
+async function templateRows(tx: OrgTx, projectId: string | null): Promise<TemplateRow[]> {
+  return projectId === null
+    ? tx.named('specs.templates.org_list')<TemplateRow>`select ${TEMPLATE_COLUMNS(tx)} from spec_templates where org_id = ${tx.orgId} and project_id is null`
+    : tx.named('specs.templates.list')<TemplateRow>`select ${TEMPLATE_COLUMNS(tx)} from spec_templates where org_id = ${tx.orgId} and project_id = ${projectId}`
+}
+
+async function templateRow(tx: OrgTx, projectId: string | null, type: TemplateType): Promise<TemplateRow | null> {
+  const rows =
+    projectId === null
+      ? await tx.named('specs.templates.org_get')<TemplateRow>`
+          select ${TEMPLATE_COLUMNS(tx)} from spec_templates where org_id = ${tx.orgId} and project_id is null and template_type = ${type}`
+      : await tx.named('specs.templates.get')<TemplateRow>`
+          select ${TEMPLATE_COLUMNS(tx)} from spec_templates where org_id = ${tx.orgId} and project_id = ${projectId} and template_type = ${type}`
+  return rows[0] ?? null
+}
+
+/**
+ * The text a new document of this type starts from in the project: its own template, or undefined when it has none
+ * (the caller then writes the built-in text, byte for byte as before DOC-5).
+ */
+export async function projectTemplateText(tx: OrgTx, projectId: string, type: TemplateType): Promise<string | undefined> {
+  return (await templateRow(tx, projectId, type))?.markdown
+}
+
+/** The project's own templates of these types, by type (types without one are absent). */
+export async function projectTemplateTexts(tx: OrgTx, projectId: string, types: readonly TemplateType[]): Promise<Map<TemplateType, string>> {
+  if (types.length === 0) return new Map()
+  const rows = await tx.named('specs.templates.texts')<{ type: TemplateType; markdown: string }>`
+    select template_type as "type", markdown from spec_templates
+    where org_id = ${tx.orgId} and project_id = ${projectId} and template_type = any(${`{${types.join(',')}}`}::text[])`
+  return new Map(rows.map((r) => [r.type, r.markdown]))
+}
+
+function summaryOf(type: TemplateType, row: TemplateRow | undefined | null): TemplateSummary {
+  return { type, group: templateGroup(type), customised: !!row, updatedAt: row ? row.updatedAt.toISOString() : null, updatedBy: row?.updatedBy ?? null }
+}
+
+function detailOf(type: TemplateType, row: TemplateRow | null): TemplateDetail {
+  const builtIn = builtInTemplate(type)
+  return { ...summaryOf(type, row), markdown: row ? row.markdown : builtIn, builtIn }
+}
+
+/** Every type, in the catalogue's order, with whether the project (or the organisation) has its own text. */
+export async function listTemplates(tx: OrgTx, projectId: string | null): Promise<TemplateSummary[]> {
+  const rows = new Map((await templateRows(tx, projectId)).map((r) => [r.type, r]))
+  return TEMPLATE_TYPES.map((type) => summaryOf(type, rows.get(type)))
+}
+
+export async function getTemplate(tx: OrgTx, projectId: string | null, type: TemplateType): Promise<TemplateDetail> {
+  return detailOf(type, await templateRow(tx, projectId, type))
+}
+
+/** The largest template of a type: a work item's description section holds 16 KB, every other template 256 KB. */
+export function templateByteLimit(type: TemplateType): number {
+  return type === 'work-item' ? WORK_ITEM_LIMITS.sectionBytes : MAX_TEMPLATE_BYTES
+}
+
+function checkSize(ctx: SpecsContext, type: TemplateType, markdown: string): number {
+  const size = utf8Bytes(markdown)
+  const max = templateByteLimit(type)
+  if (size > max) {
+    ctx.onLimit?.('template_bytes')
+    throw new ApiError('limit_reached', `The limit template_bytes (${max}) is reached.`, { details: { limit: 'template_bytes', max } })
+  }
+  return size
+}
+
+/** A live project of the organisation (locked), or 404: an archived project's templates do not change. */
+async function requireProject(tx: OrgTx, projectId: string): Promise<void> {
+  if (!(await getProject(tx, projectId, { forUpdate: true }))) throw new ApiError('not_found')
+}
+
+/** Insert or replace a template's text; returns the row. */
+async function upsert(tx: OrgTx, projectId: string | null, type: TemplateType, markdown: string, userId: string, at: Date): Promise<TemplateRow> {
+  const sha = sha256Hex(markdown)
+  const rows =
+    projectId === null
+      ? await tx.named('specs.templates.org_upsert')<TemplateRow>`
+          insert into spec_templates (id, org_id, project_id, template_type, markdown, markdown_sha256, updated_by, created_at, updated_at)
+          values (${Bun.randomUUIDv7()}, ${tx.orgId}, null, ${type}, ${markdown}, ${sha}, ${userId}, ${at}, ${at})
+          on conflict (org_id, template_type) where project_id is null
+          do update set markdown = excluded.markdown, markdown_sha256 = excluded.markdown_sha256, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+          returning ${TEMPLATE_COLUMNS(tx)}`
+      : await tx.named('specs.templates.upsert')<TemplateRow>`
+          insert into spec_templates (id, org_id, project_id, template_type, markdown, markdown_sha256, updated_by, created_at, updated_at)
+          values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${projectId}, ${type}, ${markdown}, ${sha}, ${userId}, ${at}, ${at})
+          on conflict (org_id, project_id, template_type) where project_id is not null
+          do update set markdown = excluded.markdown, markdown_sha256 = excluded.markdown_sha256, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+          returning ${TEMPLATE_COLUMNS(tx)}`
+  return rows[0] as TemplateRow
+}
+
+/** Save a project's template of a type. 422 `limit_reached` (`template_bytes`); 404 for a project that is gone. */
+export async function putProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, type: TemplateType, markdown: string): Promise<TemplateDetail> {
+  const size = checkSize(ctx, type, markdown)
+  await requireProject(tx, projectId)
+  const row = await upsert(tx, projectId, type, markdown, actor.userId, new Date(ctx.now()))
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.template.updated',
+    objectType: 'spec_template',
+    objectId: row.id,
+    ...eventActor(actor),
+    data: { project_id: projectId, template_type: type, size_bytes: size },
+    meta: actor.meta,
+  })
+  return detailOf(type, row)
+}
+
+/** Reset a project's template of a type to the built-in text (its row is deleted). Nothing happens when it has none. */
+export async function resetProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, type: TemplateType): Promise<boolean> {
+  await requireProject(tx, projectId)
+  const rows = await tx.named('specs.templates.reset')<{ id: string }>`
+    delete from spec_templates where org_id = ${tx.orgId} and project_id = ${projectId} and template_type = ${type} returning id`
+  const row = rows[0]
+  if (!row) return false
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.template.reset',
+    objectType: 'spec_template',
+    objectId: row.id,
+    ...eventActor(actor),
+    data: { project_id: projectId, template_type: type },
+    meta: actor.meta,
+  })
+  return true
+}
+
+/** Save an organisation template of a type (owners and admins). 422 `limit_reached` (`template_bytes`). */
+export async function putOrgTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, type: TemplateType, markdown: string): Promise<TemplateDetail> {
+  const size = checkSize(ctx, type, markdown)
+  const row = await upsert(tx, null, type, markdown, actor.userId, new Date(ctx.now()))
+  await ctx.audit.record(
+    {
+      action: 'specs.org_template.updated',
+      orgId: tx.orgId,
+      actor: { type: 'user', id: actor.userId },
+      target: { type: 'organization', id: tx.orgId },
+      outcome: 'success',
+      details: { template_type: type, size_bytes: size },
+      requestId: actor.meta?.requestId ?? null,
+      ip: actor.meta?.ip ?? null,
+      userAgent: actor.meta?.userAgent ?? null,
+    },
+    tx,
+  )
+  return detailOf(type, row)
+}
+
+/** Reset an organisation template to the built-in text. Projects that copied it keep their copy. */
+export async function resetOrgTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, type: TemplateType): Promise<boolean> {
+  const rows = await tx.named('specs.templates.org_reset')<{ id: string }>`
+    delete from spec_templates where org_id = ${tx.orgId} and project_id is null and template_type = ${type} returning id`
+  if (rows.length === 0) return false
+  await ctx.audit.record(
+    {
+      action: 'specs.org_template.reset',
+      orgId: tx.orgId,
+      actor: { type: 'user', id: actor.userId },
+      target: { type: 'organization', id: tx.orgId },
+      outcome: 'success',
+      details: { template_type: type },
+      requestId: actor.meta?.requestId ?? null,
+      ip: actor.meta?.ip ?? null,
+      userAgent: actor.meta?.userAgent ?? null,
+    },
+    tx,
+  )
+  return true
+}
+
+/**
+ * Copy the organisation's templates into a new project (`createProject` calls it in its transaction): each becomes
+ * the project's own, which its admins may change or reset; later changes to the organisation's leave it as it is.
+ * Returns how many were copied.
+ */
+export async function copyOrgTemplates(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, at: Date): Promise<number> {
+  const org = await tx.named('specs.templates.org_texts')<{ type: TemplateType; markdown: string; sha: string }>`
+    select template_type as "type", markdown, markdown_sha256 as sha from spec_templates where org_id = ${tx.orgId} and project_id is null order by template_type`
+  for (const t of org) {
+    await tx.named('specs.templates.copy')`
+      insert into spec_templates (id, org_id, project_id, template_type, markdown, markdown_sha256, updated_by, created_at, updated_at)
+      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${projectId}, ${t.type}, ${t.markdown}, ${t.sha}, ${actor.userId}, ${at}, ${at})`
+  }
+  if (org.length > 0) {
+    await recordSpecsEvent(tx, ctx, {
+      projectId,
+      verb: 'specs.template.copied',
+      objectType: 'spec_project',
+      objectId: projectId,
+      ...eventActor(actor),
+      data: { project_id: projectId, count: org.length },
+      meta: actor.meta,
+    })
+  }
+  return org.length
+}
+
+// ---- handlers ----
+
+type R = typeof SPECS_TEMPLATE_ROUTES
+
+const typeOf = (type: TemplateTypeName): TemplateType => type
+
+export function templateHandlers(deps: AppDeps): Handlers<R> {
+  return {
+    'specs.templates.list': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { items: await listTemplates(orgScope(ctx).tx, params.projectId) }
+      },
+    },
+
+    'specs.templates.get': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return getTemplate(orgScope(ctx).tx, params.projectId, typeOf(params.type))
+      },
+    },
+
+    'specs.templates.put': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const detail = await putProjectTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, typeOf(params.type), body.markdown)
+        ctx.log.info('Project template saved', { event: 'specs.template.updated', project_id: params.projectId, template_type: params.type })
+        return detail
+      },
+    },
+
+    'specs.templates.reset': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const reset = await resetProjectTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, typeOf(params.type))
+        if (reset) ctx.log.info('Project template reset', { event: 'specs.template.reset', project_id: params.projectId, template_type: params.type })
+        return undefined
+      },
+    },
+
+    'specs.orgTemplates.list': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { items: await listTemplates(orgScope(ctx).tx, null) }
+      },
+    },
+
+    'specs.orgTemplates.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return getTemplate(orgScope(ctx).tx, null, typeOf(params.type))
+      },
+    },
+
+    'specs.orgTemplates.put': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const detail = await putOrgTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), typeOf(params.type), body.markdown)
+        ctx.log.info('Organisation template saved', { event: 'specs.org_template.updated', template_type: params.type })
+        return detail
+      },
+    },
+
+    'specs.orgTemplates.reset': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const reset = await resetOrgTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), typeOf(params.type))
+        if (reset) ctx.log.info('Organisation template reset', { event: 'specs.org_template.reset', template_type: params.type })
+        return undefined
+      },
+    },
+  }
+}

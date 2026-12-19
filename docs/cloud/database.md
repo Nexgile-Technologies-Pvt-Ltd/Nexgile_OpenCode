@@ -394,6 +394,11 @@ The base tables:
   `(org_id, id)`: the work items, knowledge files, feedback items and themes a document's text mentions through the
   web app's address of the item (kind, key or file id, the link as written), one row per item, rebuilt with the
   document's links after each new revision. Rows go with their document. Expand only.
+- `0090_spec_templates.sql` (DOC-5) adds `spec_templates` on the tenant convention: the document templates a spec
+  project edits (`project_id` set) and the organisation's templates that new projects copy (`project_id` null), one row
+  per type (unique per project and per organisation), with the Markdown (at most 256 KB), its sha256 and who last
+  changed it (null once that person is deleted). A type without a row is the code's built-in text. Everything goes
+  with its project and organisation. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

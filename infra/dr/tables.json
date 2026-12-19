@@ -354,6 +354,9 @@
   "spec_sync_states": {
     "optional": true
   },
+  "spec_templates": {
+    "optional": true
+  },
   "specs": {
     "optional": true
   },

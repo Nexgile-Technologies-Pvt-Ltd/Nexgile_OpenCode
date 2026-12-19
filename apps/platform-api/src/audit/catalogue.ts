@@ -55,6 +55,7 @@ import {
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
+  TEMPLATE_TYPES,
   THEME_STATUSES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
@@ -93,6 +94,8 @@ const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 const ProjectDocKind = z.enum(['product', 'steering'])
 const DesignScope = z.enum(['overview', 'service', 'module'])
+/** DOC-5: a document template's type. */
+const TemplateType = z.enum(TEMPLATE_TYPES)
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
 /** SPC-05: what every comment thread event says about it. */
@@ -1202,6 +1205,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, scope: DesignScope }),
     description: 'A system design document was deleted; it is purged after 30 days and its name and export path stay taken until then.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'module' },
+  },
+  // DOC-5: document templates (the type and sizes; never the text).
+  'specs.template.updated': {
+    targetType: 'spec_template',
+    details: z.strictObject({ project_id: Uuid, template_type: TemplateType, size_bytes: Count }),
+    description: "A project's template of a document type was saved: new documents of that type start from it (its type and size).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', template_type: 'spec-requirements', size_bytes: 812 },
+  },
+  'specs.template.reset': {
+    targetType: 'spec_template',
+    details: z.strictObject({ project_id: Uuid, template_type: TemplateType }),
+    description: "A project's template of a document type was reset to the built-in text.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', template_type: 'spec-requirements' },
+  },
+  'specs.template.copied': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, count: Count }),
+    description: "A new project copied the organisation's templates as its own (how many).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', count: 3 },
+  },
+  'specs.org_template.updated': {
+    targetType: 'organization',
+    details: z.strictObject({ template_type: TemplateType, size_bytes: Count }),
+    description: 'An organisation template of a document type was saved: projects created afterwards copy it (its type and size).',
+    sample: { template_type: 'work-item', size_bytes: 240 },
+  },
+  'specs.org_template.reset': {
+    targetType: 'organization',
+    details: z.strictObject({ template_type: TemplateType }),
+    description: 'An organisation template was reset to the built-in text; projects that copied it keep their copy.',
+    sample: { template_type: 'work-item' },
   },
 
   // SPC-05: threaded comments (ids, source and counts; never their text).

@@ -113,6 +113,11 @@
  * personal space's route, its mark on an organisation and the list of what it refuses, which the welcome page, the
  * header menu and the settings pages use, take the own code past 280 KB minified (286,944; gzip 70,461). The budgets
  * are now 288 KB and 71 KB. These six sizes were measured on Windows, where gzip packs about 5% less (see below).
+ *
+ * DOC-5: the document templates' eight routes and their schemas (the 19 template types, a summary, a template with its
+ * built-in text), which the project settings' Templates tab calls, take the own code past 288 KB minified (292,876
+ * before them, 295,535 with them; gzip 72,095 and 72,600, measured on Linux, a hundred bytes under 71 KB; 297,604 and
+ * 73,024 once DOC-4's mentions landed beside them). The budgets are now 292 KB and 72 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -128,7 +133,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 288 * 1024, gzipBytes: 71 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 292 * 1024, gzipBytes: 72 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

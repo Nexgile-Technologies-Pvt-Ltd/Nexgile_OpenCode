@@ -13,6 +13,8 @@
  * - Drift checks (everyone who can see the project; the settings and Retry with `project.manage`): SAG-06's
  *   `drift/DriftSettings.tsx`.
  * - Feedback form (Editors and above, who triage feedback): SAG-05's `feedback/FeedbackFormSettings.tsx`.
+ * - Templates (everyone who can see the project; editing with `project.manage`, and the organisation's templates for
+ *   organisation owners and admins): DOC-5's `templates/TemplatesSettings.tsx`.
  *
  * `/settings` alone opens the first tab the person may see. A tab they may not see is WEB-01's not-found page, as for
  * anything else hidden. A refusal (403) reads the project again, so the tabs follow the person's current rights.
@@ -34,6 +36,7 @@ import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { PullRequestSettings } from '../prs/PullRequestSettings'
+import { TemplatesSettings } from '../templates/TemplatesSettings'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
@@ -54,6 +57,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   'pull-requests': 'specs.project.settings.pullRequests',
   'drift-checks': 'specs.project.settings.driftChecks',
   'feedback-form': 'specs.project.settings.feedbackForm',
+  templates: 'specs.project.settings.templates',
 }
 
 export default function ProjectSettingsPage({ projectKey, tab, client = platform }: { projectKey: string; tab: SettingsTab | null; client?: SpecsClient }) {
@@ -105,6 +109,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'drift-checks' && <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>
       </div>
     </ProjectFrame>
