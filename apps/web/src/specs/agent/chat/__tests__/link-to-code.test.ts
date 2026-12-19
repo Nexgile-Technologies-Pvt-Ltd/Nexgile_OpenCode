@@ -2,7 +2,8 @@
  * BRN-3.3: **Link to code with agent** in a design document's toolbar: which documents and people it shows for, its
  * skill and request, and what pressing it does to the drawer's chat store (a new chat, the request before what was
  * typed, the project's copy of Link design to code chosen; nothing sent). The drawer's suggested skills on a design
- * are the first four design skills by title, which no longer reach it: the button is the way in.
+ * are the first four design skills by title, the writing rules left out (GRN-8): it is a chip only while it is among
+ * them, so the button is the way in.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { SkillSummary } from '@nexgile/platform-client'
@@ -72,12 +73,17 @@ describe('the skill and the request', () => {
     expect(en('specs.designDocs.picker.codeAction')).toBe('Link to code')
   })
 
-  test("the drawer does not suggest it (AGT-3.2: the first four skills of the page's category by title, and a design has more design skills than that; a feature's skills are the requirements ones): the button is the way in", () => {
+  test("the drawer suggests it on a design only while it is among the first four design skills by title, writing rules aside (AGT-3.2, GRN-8); a feature's skills are the requirements ones: the button is the way in", () => {
     const skills = BUILTIN_SKILLS.map((s, i) => chatSkillOf({ id: ID(i + 1), name: s.name, title: s.title, description: s.description, category: s.category, source: s.source } as SkillSummary))
     const suggests = (kind: SpecDocumentKind) => suggestedSkills(skills, documentSkillCategories(kind)).some((s) => s.source === CATALOGUE)
+    const firstFour = BUILTIN_SKILLS.filter((s) => s.category === 'design' && !s.source.startsWith('writing-rules/'))
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .slice(0, SUGGESTED_SKILLS)
+      .map((s) => s.source)
+    const onDesign = firstFour.includes(CATALOGUE)
     expect(LINK_CODE_KINDS.map((kind) => [kind, suggests(kind)])).toEqual([
-      ['design', false],
-      ['system_design', false],
+      ['design', onDesign],
+      ['system_design', onDesign],
       ['feature', false],
     ])
     // the skill is in the "/" menu of a design all the same, under its category, and the button chooses it

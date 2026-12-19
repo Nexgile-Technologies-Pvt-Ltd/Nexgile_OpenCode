@@ -564,8 +564,9 @@ document, how to split a design into work items. Ask the agent uses them in two 
   look at: a requirements, bugfix, product or feature document and the Product page suggest Requirements skills; a
   design document and the Design page, Design; a tasks document, a work item and the Work items page, Work items (a
   work item also Tests); a feedback item, a theme and the Feedback page, Feedback; a knowledge file and the Knowledge
-  page, Knowledge; the Specs page, Requirements and Design. Other pages and the Agent page suggest none. Pressing a
-  suggestion chooses it; pressing it again removes it.
+  page, Knowledge; the Specs page, Requirements and Design. Other pages and the Agent page suggest none. Nexgile's
+  writing rules are not suggested (GRN-8): the agent reads them by itself before it writes, and they stay in the "/"
+  menu. Pressing a suggestion chooses it; pressing it again removes it.
 - **When it goes wrong.** While the list is read the menu says so; if it cannot be read, it says so and `/` tries
   again. The list is read again after a minute. A skill deleted after you chose it is refused when you send ("The
   skill you chose is gone…"), and the menu then reads the list again. With skills turned off the box has no menu,

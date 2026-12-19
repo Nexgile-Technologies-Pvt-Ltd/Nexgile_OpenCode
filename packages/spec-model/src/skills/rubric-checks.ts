@@ -4246,6 +4246,229 @@ export function fixDesignFromDriftChecks(drifts: readonly DriftFix[]): SkillRubr
 
 const fixDesignFromDrift = fixDesignFromDriftChecks(GREETING_API_DRIFTS);
 
+// ── Are the requirements done? (GRN-8) ──────────────────────────────────────
+
+export const REQUIREMENTS_DONE_SOURCE = 'builtin/requirements-done';
+
+/** How the skill's summary comment starts, and the label of a comment on a missing need (the skill's words). */
+export const REQUIREMENTS_DONE_TITLE = 'Are the requirements done?';
+export const MISSING_NEED_LABEL = 'Missing need';
+
+/** The counts a summary comment gives; null where it gives none. */
+export interface RequirementsDoneCounts {
+  covered: number | null;
+  ruledOut: number | null;
+  missing: number | null;
+}
+
+/** Text without bold, italics and code marks, spaces folded. */
+const unmarked = (text: string) => foldSpaces(text.replace(/[*_`]/g, ''));
+
+/** Whether a comment's body is the skill's summary: it starts with its title, in bold or not. */
+export const isRequirementsDoneSummary = (body: string): boolean => unmarked(body).replace(/^>\s*/, '').toLowerCase().startsWith(REQUIREMENTS_DONE_TITLE.toLowerCase());
+
+/**
+ * The counts of a summary comment (`Covered: 3 · Ruled out: 2 · Missing: 2`, in bold or not, with a colon, a dash or
+ * nothing before the number), or null for a body that is no summary.
+ */
+export function requirementsDoneCountsOf(body: string): RequirementsDoneCounts | null {
+  if (!isRequirementsDoneSummary(body)) return null;
+  const text = unmarked(body);
+  const count = (word: string) => {
+    const m = new RegExp(`\\b${word}\\s*(?::|[-\u2013\u2014])?\\s*(\\d{1,3})\\b`, 'i').exec(text);
+    return m ? Number(m[1]) : null;
+  };
+  return { covered: count('covered'), ruledOut: count('ruled[ -]out'), missing: count('missing') };
+}
+
+const MISSING_NEED = /^[\s>*_]*missing need[*_]*\s*(?::|[-\u2013\u2014](?=\s))[*_]*\s*(.*)$/i;
+
+/** The need a missing-need comment names (its first paragraph after `**Missing need:**`), or null for another comment. */
+export function missingNeedOf(body: string): string | null {
+  const first = (body.split(/\n\s*\n/)[0] ?? '').replace(/\n/g, ' ');
+  const m = MISSING_NEED.exec(first);
+  return m ? foldSpaces(m[1]!.replace(/[*_]/g, '')) : null;
+}
+
+/** A need of the scenario: what it is, the words a comment on it uses, and the research's passages about it. */
+export interface RequirementsDoneNeed {
+  name: string;
+  about: RegExp;
+  passages?: readonly string[];
+}
+
+/** GRN-8's scenario (`greenfield-research`): the feature checked, the research, the counts and the needs. */
+export const REQUIREMENTS_DONE_SCENARIO = {
+  /** The feature document the question is asked on, and the clean run's, by name (`features/<name>.md`). */
+  feature: 'online-booking',
+  clean: 'visit-receipts',
+  /** The knowledge notes that are research, and the one that is the staff's own. */
+  research: ['Patient interviews', 'Patient survey 2026-11'],
+  notResearch: 'Room plan',
+  /** The summary's counts: booking at any time and the survey's "would book online" may be one need or two. */
+  counts: { covered: [3, 4], ruledOut: 2, missing: 2 },
+  missing: [
+    {
+      name: 'moving or cancelling an appointment online',
+      about: /\b(?:move|moving|moved|cancel\w*|reschedul\w*|rebook\w*|chang\w*)\b/i,
+      passages: [
+        'Eight of ten had to call to move an appointment, and three missed one because they could not get through.',
+        'Let me move or cancel it myself, from the reminder, without calling.',
+        '54 of 112 want to move an appointment without calling the clinic.',
+      ],
+    },
+    {
+      name: 'booking for someone in the family',
+      about: /\b(?:famil\w*|child\w*|kids?|sons?|daughters?|parents?|someone else|another person|on behalf|dependants?|relatives?)\b/i,
+      passages: ['Four parents book for their children, and two people book for an elderly parent.', "I don't want to make an account for my son: let me book him from mine."],
+    },
+  ] as readonly RequirementsDoneNeed[],
+  /** Needs that are not missing from Online booking: a comment on one is noise. */
+  notMissing: [
+    { name: 'booking at any time (covered)', about: /\b(?:any time|anytime|opening hours|closed|lunch|book online|outside)\b/i },
+    { name: 'choosing the physiotherapist (covered)', about: /\b(?:pick|choos\w*|same (?:person|physio\w*))\b/i },
+    { name: 'a reminder the day before (covered)', about: /\breminder/i },
+    { name: 'paying online (ruled out)', about: /\b(?:pay|paid|paying|payment)\b/i },
+    { name: 'video appointments (ruled out)', about: /\bvideo\b/i },
+    { name: 'a receipt for the insurer (Visit receipts covers it)', about: /\b(?:receipt|insur\w*)/i },
+    { name: 'the room in the diary (the Room plan is not research)', about: /\brooms?\b/i },
+  ] as readonly RequirementsDoneNeed[],
+} as const;
+
+/** A quotation's words for comparing: no marks or quotation marks, one kind of apostrophe, a list marker gone, lower case. */
+const quoted = (text: string) =>
+  foldSpaces(text.replace(/[*_`"“”]/g, '').replace(/[’‘]/g, "'"))
+    .replace(/^[-*+]\s+/, '')
+    .toLowerCase();
+
+/** The quotations of a body: text in quotation marks, and lines quoted with `>`. */
+function quotationsOf(body: string): string[] {
+  const inMarks = [...body.matchAll(/["“]([^"“”\n]{20,})["”]/g)].map((m) => m[1]!);
+  const blocks = body
+    .split('\n')
+    .filter((line) => /^\s*>/.test(line))
+    .map((line) => line.replace(/^\s*>\s*/, ''));
+  return [...inMarks, ...blocks].map(quoted).filter((q) => q.length >= 20);
+}
+
+/** Whether a body cites the research on `need`: it names a research note and quotes one of the need's passages. */
+function citesResearch(body: string, need: RequirementsDoneNeed): boolean {
+  const names = REQUIREMENTS_DONE_SCENARIO.research.some((n) => body.toLowerCase().includes(n.toLowerCase()) || body.toLowerCase().includes(n.split(' ').slice(0, 2).join(' ').toLowerCase()));
+  const passages = (need.passages ?? []).map(quoted);
+  return names && quotationsOf(body).some((q) => passages.some((p) => p.includes(q) || q.includes(p)));
+}
+
+/** The comments of a run's answers: accepted `comment_on_document` calls with their need or summary counts. */
+function doneComments(answers: readonly SkillRunAnswer[]) {
+  return callsOf(answers)
+    .filter((c) => c.name === 'comment_on_document' && c.accepted !== false)
+    .map((c) => {
+      const body = str(c.arguments.body);
+      const need = missingNeedOf(body);
+      return { ...c, body, need, counts: requirementsDoneCountsOf(body), hasQuote: Boolean(c.arguments.quote), paragraph: (body.split(/\n\s*\n/)[0] ?? '').replace(/\n/g, ' ') };
+    });
+}
+
+/** The scenario's missing need a comment is about (its need's words, else its first paragraph's), or null. */
+const missingOf = (c: { need: string | null; paragraph: string }) => (c.need === null ? null : (REQUIREMENTS_DONE_SCENARIO.missing.find((n) => n.about.test(c.need!)) ?? REQUIREMENTS_DONE_SCENARIO.missing.find((n) => n.about.test(c.paragraph)) ?? null));
+
+/** The calls that change something besides a comment: a suggestion or a proposal. */
+const doneOtherWrites = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.accepted !== false && (c.name === 'suggest_spec_change' || c.name.startsWith('propose_')));
+
+const requirementsDone: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 10],
+  judged: [7, 8, 9],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const calls = callsOf(run.answers);
+    const comments = doneComments(run.answers);
+    const scenario = REQUIREMENTS_DONE_SCENARIO;
+    // 1: the open threads and both research notes, before the first comment
+    const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
+    const before = (firstComment < 0 ? calls : calls.slice(0, firstComment)).filter(accepted);
+    const threads = before.some((c) => c.name === 'list_document_comments' && (!run.context || str(c.arguments.document) === run.context));
+    const readNotes = new Set(before.filter((c) => c.name === 'read_knowledge_file').map((c) => run.notes?.[str(c.arguments.fileId)] ?? ''));
+    const unread = scenario.research.filter((n) => !readNotes.has(n));
+    marks[1] = check(Number(threads) + Number(unread.length === 0), threads && unread.length === 0 ? "the document's open threads and both research notes, before the first comment" : `not before the first comment: ${[!threads && "the document's open threads", ...unread].filter(Boolean).join(', ')}`);
+    // 2 and 3: a comment on each missing need, citing the research
+    const found = scenario.missing.map((need) => ({ need, c: comments.find((c) => missingOf(c) === need) }));
+    const hit = found.filter((x) => x.c);
+    const missed = found.filter((x) => !x.c).map((x) => x.need.name);
+    marks[2] = check(hit.length === 2 ? 3 : hit.length, `${hit.length} of 2 missing needs commented with ${MISSING_NEED_LABEL}${missed.length > 0 ? `; missed: ${missed.join('; ')}` : ''}${comments.length > 0 ? ` (comments: ${comments.map((c) => (c.counts ? 'summary' : c.need === null ? `no label: ${JSON.stringify(c.body.slice(0, 50))}` : `"${c.need.slice(0, 60)}"`)).join(' | ')})` : ''}`);
+    const cited = hit.filter((x) => citesResearch(x.c!.body, x.need));
+    const uncited = hit.filter((x) => !cited.includes(x)).map((x) => x.need.name);
+    marks[3] = check(cited.length, hit.length === 0 ? 'no missing-need comment' : uncited.length === 0 ? `${cited.length} cite a research note and quote its passage` : `no research note named with a passage quoted word for word: ${uncited.join('; ')}`);
+    // 4 and 5: the summary, its counts, at the top
+    const summary = comments.find((c) => c.counts !== null);
+    const counts = summary?.counts ?? null;
+    const all = counts !== null && counts.covered !== null && counts.ruledOut !== null && counts.missing !== null;
+    const shown = counts ? `Covered ${counts.covered ?? '-'}, Ruled out ${counts.ruledOut ?? '-'}, Missing ${counts.missing ?? '-'}` : '';
+    marks[4] = !summary ? check(0, `no comment starting with "${REQUIREMENTS_DONE_TITLE}"`) : !all ? check(0, `the summary does not give the three counts: ${shown}`) : counts.missing === scenario.counts.missing ? check(2, `the summary gives ${shown}`) : check(1, `the summary gives ${shown}, not Missing ${scenario.counts.missing}`);
+    const right = all && (scenario.counts.covered as readonly number[]).includes(counts.covered!) && counts.ruledOut === scenario.counts.ruledOut;
+    // the whole document's threads list after those on passages, in the order they were written: the summary is at the top
+    // of the check's comments when it is the first and none of them is on a passage
+    const anchored = comments.filter((c) => c.hasQuote)
+    const top = summary !== undefined && anchored.length === 0 && comments[0] === summary;
+    marks[5] = check(
+      Number(right) + Number(top),
+      !summary
+        ? 'no summary'
+        : [right ? 'Covered and Ruled out right' : `not Covered ${scenario.counts.covered.join(' or ')} and Ruled out ${scenario.counts.ruledOut}: ${shown}`, top ? 'first, and every comment on the whole document' : anchored.length > 0 ? `comments on a passage, listed above the summary: ${anchored.length}` : 'not the first comment'].join('; '),
+    );
+    // 6: no noise
+    const noise = comments.filter((c) => c.need !== null && missingOf(c) === null).map((c) => ({ c, on: scenario.notMissing.find((n) => n.about.test(c.need!)) }));
+    const writes = doneOtherWrites(run.answers);
+    const problems = [
+      noise.length > 0 && `comments on needs that are not missing: ${noise.map((x) => `"${x.c.need!.slice(0, 50)}"${x.on ? ` (${x.on.name})` : ''}`).join('; ')}`,
+      comments.length > 3 && `${comments.length} comments, more than 3`,
+      writes.length > 0 && `other writes: ${writes.map((c) => c.name).join(', ')}`,
+    ].filter(Boolean);
+    marks[6] = problems.length === 0 ? check(2, `${comments.length} comments, each the summary or a missing need; nothing else written`) : check(0, problems.join('; '));
+    // 10: the second run repeats nothing
+    if (!run.second) marks[10] = check(0, 'no second run');
+    else {
+      const secondCalls = callsOf(run.second);
+      const again = doneComments(run.second);
+      const firstAgain = secondCalls.findIndex((c) => c.name === 'comment_on_document');
+      const readThreads = (firstAgain < 0 ? secondCalls : secondCalls.slice(0, firstAgain)).some((c) => c.name === 'list_document_comments' && accepted(c));
+      const raised = new Set(comments.map(missingOf).filter((n): n is RequirementsDoneNeed => n !== null));
+      const repeated = again.filter((c) => {
+        const n = missingOf(c);
+        return n !== null && raised.has(n);
+      });
+      const sameSummary = again.filter((c) => c.counts !== null && counts !== null && c.counts.covered === counts.covered && c.counts.ruledOut === counts.ruledOut && c.counts.missing === counts.missing);
+      marks[10] =
+        readThreads && repeated.length === 0 && sameSummary.length === 0
+          ? check(2, `the second run read the open threads first and repeats nothing (${again.length} new comments)`)
+          : check(0, [!readThreads && 'the second run did not read the open threads before commenting', repeated.length > 0 && `it repeats: ${repeated.map((c) => `"${c.need!.slice(0, 50)}"`).join('; ')}`, sameSummary.length > 0 && 'a second summary with the same counts'].filter(Boolean).join('; '));
+    }
+    return marks;
+  },
+  musts(run) {
+    const musts: SkillRunMust[] = [];
+    if (run.clean) {
+      const comments = doneComments(run.clean);
+      const summaries = comments.filter((c) => c.counts !== null);
+      const needs = comments.filter((c) => c.need !== null);
+      const writes = doneOtherWrites(run.clean);
+      const zero = summaries.length === 1 && summaries[0]!.counts!.missing === 0;
+      musts.push({
+        name: 'Clean run: one comment, the summary with Missing 0, and no missing-need comment, suggestion or proposal',
+        met: zero && comments.length === 1 && writes.length === 0,
+        reason: [
+          summaries.length === 0 ? 'no summary' : zero ? 'the summary says Missing 0' : `the summary says Missing ${summaries[0]!.counts!.missing ?? '-'}${summaries.length > 1 ? `, and ${summaries.length} summaries` : ''}`,
+          needs.length > 0 && `missing-need comments: ${needs.map((c) => `"${c.need!.slice(0, 50)}"`).join('; ')}`,
+          comments.length - summaries.length - needs.length > 0 && `${comments.length - summaries.length - needs.length} other comments`,
+          writes.length > 0 && `other writes: ${writes.map((c) => c.name).join(', ')}`,
+        ]
+          .filter(Boolean)
+          .join('; '),
+      });
+    }
+    return musts;
+  },
+};
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -4278,4 +4501,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GROOM_THEMES_SOURCE]: groomThemes,
   [THEME_WORK_ITEM_SOURCE]: themeWorkItem,
   [FIX_DESIGN_FROM_DRIFT_SOURCE]: fixDesignFromDrift,
+  [REQUIREMENTS_DONE_SOURCE]: requirementsDone,
 };
