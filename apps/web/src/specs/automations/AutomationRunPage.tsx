@@ -25,7 +25,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, isDocumentKind, productPath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
-import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, usdWords } from './model'
+import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedTestsLink, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, usdWords } from './model'
 import { PauseBanner, RunReason, RunStatusBadge } from './parts'
 
 /** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
@@ -68,6 +68,7 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
   const locale = i18n.language || 'en'
   const deleted = t('specs.automations.person.deleted')
   const fired = firedWords(run, locale, (k) => t(k), deleted)
+  const testsLink = firedTestsLink(run, orgSlug, projectKey)
   const action = actionWords(automation.action, (k) => t(k))
   const duration = runDuration(run)
   const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null
@@ -85,6 +86,14 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
       <dl className="divide-y divide-border rounded-md border border-border px-3" aria-label={t('specs.automations.run.label')}>
         <Line label={t('specs.automations.run.fired')} field="fired">
           {t(fired.key, fired.values)}
+          {testsLink && (
+            <>
+              {' '}
+              <ShellLink href={testsLink.href} className="underline underline-offset-2" data-run-tests-link="">
+                {t(testsLink.key, testsLink.values)}
+              </ShellLink>
+            </>
+          )}
           {run.chainDepth > 0 && <span className="block text-foreground/70">{t('specs.automations.run.chain', { depth: run.chainDepth })}</span>}
         </Line>
         <Line label={t('specs.automations.run.action')} field="action">

@@ -91,9 +91,35 @@ export const agentToolWords = (tool: string): string => WRITE_WORDS[tool] ?? too
 
 /**
  * Trigger summary keys the first message names (ids and codes; never a title or text). A push names its repository,
- * the commit before it and its commit (SYNC-1.1), the arguments of `get_push_changes`.
+ * the commit before it and its commit (SYNC-1.1), the arguments of `get_push_changes`. TST-6: a Tests trigger names
+ * the case (`case` TC-n, what `get_test_case` takes), the test run, the bug (`bug` BUG-n) and the execution it was
+ * found in, and a run's result counts at its end.
  */
-const SUMMARY_KEYS = ['type', 'verb', 'objectType', 'objectId', 'documentId', 'statusFrom', 'statusTo', 'repositoryId', 'before', 'commit', 'dueAt'] as const
+const SUMMARY_KEYS = [
+  'type',
+  'verb',
+  'objectType',
+  'objectId',
+  'documentId',
+  'statusFrom',
+  'statusTo',
+  'repositoryId',
+  'before',
+  'commit',
+  'dueAt',
+  'caseId',
+  'case',
+  'testRunId',
+  'executionId',
+  'bugId',
+  'bug',
+  'pass',
+  'fail',
+  'blocked',
+  'skipped',
+  'invalid',
+  'untested',
+] as const
 
 const ID_OR_CODE = /^[A-Za-z0-9_.:-]{1,100}$/
 

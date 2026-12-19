@@ -46,6 +46,7 @@ describe('bun run db:migrate', () => {
       'audit_chain_heads',
       'audit_events',
       'audit_export_locks',
+      'automation_case_debounce',
       'automation_debounce',
       'automation_pending_calls',
       'automation_runs',

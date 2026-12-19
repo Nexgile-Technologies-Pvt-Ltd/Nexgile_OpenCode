@@ -24,6 +24,10 @@
     "optional": true,
     "counts": false
   },
+  "automation_case_debounce": {
+    "optional": true,
+    "counts": false
+  },
   "automation_debounce": {
     "optional": true,
     "counts": false

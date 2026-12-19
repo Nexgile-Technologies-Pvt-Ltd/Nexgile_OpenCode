@@ -24,6 +24,7 @@ import {
   AUTOMATION_LIMITS,
   AUTOMATION_PERMISSION_MODES,
   AUTOMATION_RUN_ERROR_CODES,
+  AUTOMATION_TESTS_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
   AutomationAction,
   AutomationName,
@@ -50,6 +51,7 @@ import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { dateTimeFormat } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import { testBugPath, testCasePath, testRunPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export interface Words {
@@ -81,7 +83,14 @@ export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> 
   work_item_status: 'specs.automations.triggerType.workItemStatus',
   knowledge_file_added: 'specs.automations.triggerType.knowledgeFileAdded',
   feedback_created: 'specs.automations.triggerType.feedbackCreated',
+  test_case_created: 'specs.automations.triggerType.testCaseCreated',
+  test_case_edited: 'specs.automations.triggerType.testCaseEdited',
+  test_run_completed: 'specs.automations.triggerType.testRunCompleted',
+  bug_reported: 'specs.automations.triggerType.bugReported',
 }
+
+/** TST-6: whether a trigger is one of a project's Tests (the editor lists them in their own group). */
+export const isTestsTrigger = (type: AutomationTriggerType): boolean => (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(type)
 
 export const ACTION_TYPE_KEYS: Readonly<Record<AutomationActionType, string>> = {
   agent_job: 'specs.automations.actionType.agentJob',
@@ -345,6 +354,14 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
       return { key: TRIGGER_TYPE_KEYS.knowledge_file_added }
     case 'feedback_created':
       return { key: TRIGGER_TYPE_KEYS.feedback_created }
+    case 'test_case_created':
+      return { key: TRIGGER_TYPE_KEYS.test_case_created }
+    case 'test_case_edited':
+      return { key: 'specs.automations.trigger.testCaseEdited', values: { minutes: trigger.quietMinutes } }
+    case 'test_run_completed':
+      return { key: TRIGGER_TYPE_KEYS.test_run_completed }
+    case 'bug_reported':
+      return { key: TRIGGER_TYPE_KEYS.bug_reported }
   }
 }
 
@@ -439,6 +456,15 @@ export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requeste
   if ((type === 'schedule' || type === 'once') && typeof s.dueAt === 'string') return { key: 'specs.automations.run.firedDue', values: { when: dateTime(s.dueAt, locale) } }
   if (type === 'code_push' && typeof s.commit === 'string') return { key: 'specs.automations.run.firedPush', values: { commit: s.commit.slice(0, 12) } }
   if (type === 'document_edited' && typeof s.lastEditAt === 'string') return { key: 'specs.automations.run.firedEdited', values: { when: dateTime(s.lastEditAt, locale) } }
+  // TST-6: the case, run or bug by its key (a run has none)
+  const caseKey = keyOf(s.case, 'TC')
+  const bugKey = keyOf(s.bug, 'BUG')
+  if (type === 'test_case_created' && caseKey) return { key: 'specs.automations.run.firedCaseCreated', values: { case: caseKey } }
+  if (type === 'test_case_edited' && caseKey && typeof s.lastEditAt === 'string') return { key: 'specs.automations.run.firedCaseEdited', values: { case: caseKey, when: dateTime(s.lastEditAt, locale) } }
+  if (type === 'test_run_completed' && isCount(s.pass) && isCount(s.fail)) {
+    return { key: 'specs.automations.run.firedRunCompleted', values: { pass: s.pass, fail: s.fail, other: [s.blocked, s.skipped, s.invalid, s.untested].reduce<number>((n, v) => n + (isCount(v) ? v : 0), 0) } }
+  }
+  if (type === 'bug_reported' && bugKey) return { key: 'specs.automations.run.firedBugReported', values: { bug: bugKey } }
   if (type === 'work_item_status' && isWorkItemStatus(s.statusTo)) {
     const to = t(WORK_ITEM_STATUS_KEYS[s.statusTo])
     return isWorkItemStatus(s.statusFrom)
@@ -447,6 +473,28 @@ export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requeste
   }
   if (Object.hasOwn(TRIGGER_TYPE_KEYS, type)) return { key: 'specs.automations.run.firedEvent', values: { trigger: t(TRIGGER_TYPE_KEYS[type as AutomationTriggerType]) } }
   return { key: 'specs.automations.run.firedOther' }
+}
+
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
+
+/** A Tests key of a run's summary (`TC-12`, `BUG-3`), or null for anything else. */
+function keyOf(v: unknown, prefix: 'TC' | 'BUG'): string | null {
+  return typeof v === 'string' && new RegExp(`^${prefix}-[1-9][0-9]{0,8}$`).test(v) ? v : null
+}
+
+/**
+ * TST-6: the Tests page a run's trigger names, with its words: the test case, the test run or the bug (null for any
+ * other trigger, or a summary without them).
+ */
+export function firedTestsLink(run: Pick<AutomationRun, 'triggerSummary'>, orgSlug: string, projectKey: string): { href: string; key: string; values?: Record<string, string> } | null {
+  const s = run.triggerSummary
+  const type = typeof s.type === 'string' ? s.type : ''
+  const caseKey = keyOf(s.case, 'TC')
+  const bugKey = keyOf(s.bug, 'BUG')
+  if ((type === 'test_case_created' || type === 'test_case_edited') && caseKey) return { href: testCasePath(orgSlug, projectKey, Number(caseKey.slice(3))), key: 'specs.automations.run.openCase', values: { case: caseKey } }
+  if (type === 'bug_reported' && bugKey) return { href: testBugPath(orgSlug, projectKey, Number(bugKey.slice(4))), key: 'specs.automations.run.openBug', values: { bug: bugKey } }
+  if (type === 'test_run_completed' && typeof s.testRunId === 'string' && /^[0-9a-f-]{36}$/i.test(s.testRunId)) return { href: testRunPath(orgSlug, projectKey, s.testRunId), key: 'specs.automations.run.openTestRun' }
+  return null
 }
 
 /** A time of a run's page in the locale ("—" for none). */
@@ -607,6 +655,8 @@ export const DRAFT_FIELDS = [
   'labels',
   'statusTo',
   'jobKind',
+  'jobSpecId',
+  'target',
   'instruction',
   'prompt',
   'url',
@@ -636,6 +686,8 @@ export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
   labels: 'specs.automations.editor.labels',
   statusTo: 'specs.automations.editor.statusTo',
   jobKind: 'specs.automations.editor.jobKind',
+  jobSpecId: 'specs.automations.editor.jobSpec',
+  target: 'specs.automations.editor.target',
   instruction: 'specs.automations.editor.instruction',
   prompt: 'specs.automations.editor.prompt',
   url: 'specs.automations.editor.url',
@@ -700,7 +752,7 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     branches: t?.type === 'code_push' ? t.branches.join('\n') : '',
     linkedFilesOnly: t?.type === 'code_push' ? t.linkedFilesOnly === true : false,
     kinds: t?.type === 'document_created' || t?.type === 'document_edited' ? [...(t.kinds ?? [])] : [],
-    quietMinutes: String(t?.type === 'document_edited' ? t.quietMinutes : AUTOMATION_LIMITS.defaultQuietMinutes),
+    quietMinutes: String(t?.type === 'document_edited' || t?.type === 'test_case_edited' ? t.quietMinutes : AUTOMATION_LIMITS.defaultQuietMinutes),
     specId: t?.type === 'work_item_created' ? (t.specId ?? '') : '',
     labels: t?.type === 'work_item_created' ? (t.labels ?? []).join('\n') : '',
     statusFrom: t?.type === 'work_item_status' ? [...(t.from ?? [])] : [],
@@ -760,6 +812,12 @@ function triggerInput(d: AutomationDraft): unknown {
       return { type: 'knowledge_file_added' }
     case 'feedback_created':
       return { type: 'feedback_created', ...(d.themeId ? { themeId: d.themeId } : {}) }
+    case 'test_case_created':
+    case 'test_run_completed':
+    case 'bug_reported':
+      return { type: d.triggerType }
+    case 'test_case_edited':
+      return { type: 'test_case_edited', quietMinutes: Number(d.quietMinutes) }
   }
 }
 
@@ -806,9 +864,9 @@ export function fieldOfPath(path: readonly (string | number)[]): DraftField | nu
       url: 'url',
       headers: 'headers',
       bodyTemplate: 'bodyTemplate',
-      specId: 'jobKind',
-      documentId: 'jobKind',
-      target: 'jobKind',
+      specId: 'jobSpecId',
+      documentId: 'jobSpecId',
+      target: 'target',
       instructions: 'agentInstructions',
       skill: 'agentSkill',
       tools: 'agentTools',
@@ -843,6 +901,11 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   if (d.actionType === 'webhook') for (const h of d.headers) if (h.secret && h.name.trim() && !SecretRef.safeParse({ secretRef: h.value.trim() }).success) bad.add('headers')
   const action = AutomationAction.safeParse(actionInput(d))
   if (!action.success) for (const issue of action.error.issues) bad.add(fieldOfPath(['action', ...issue.path.map(String)]) ?? (d.actionType === 'agent_prompt' ? 'agentInstructions' : 'jobKind'))
+  // TST-6: a test case, run or bug names no spec or document, so the job names its own (platform-api's `checkJobOnTestsTrigger`)
+  if (d.actionType === 'agent_job' && isTestsTrigger(d.triggerType)) {
+    if (!d.jobSpecId) bad.add('jobSpecId')
+    if (d.jobKind === 'refine' && !d.target) bad.add('target')
+  }
   const restrictions = AutomationRestrictions.safeParse({
     maxCostUsdPerRun: Number(d.maxCostUsdPerRun),
     maxRunsPerDay: Number(d.maxRunsPerDay),

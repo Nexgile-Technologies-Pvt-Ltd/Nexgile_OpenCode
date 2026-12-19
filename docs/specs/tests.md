@@ -446,6 +446,16 @@ Markdown or CSV) and ask the agent to turn them into cases.
 A case made this way says "Drafted by the agent from a chat" beside its creator; for the person who created it, **Open
 the chat** goes to the chat on the Agent page (a chat is its person's own, so nobody else gets the link).
 
+## Automations
+
+A project's [automations](automations.md#triggers) can start on its Tests (TST-6): **A test case is created**, **A
+test case is edited** (after quiet minutes, as a document edit), **A test run ends** and **A bug is reported**, listed
+under **Tests** in the automation editor. A run names the case, the test run or the bug by id and key, never by title
+([What a run knows of what started it](automations.md#what-a-run-knows-of-what-started-it)), so a webhook can tell the
+release owner a run ended with its counts, or the agent can draft a work item for a new bug. An agent job on a Tests
+trigger names its spec (a case, a run or a bug belongs to none). An automation never starts again for a case edit or a
+bug that is its own work, and work three automations deep starts nothing ([the loop guard](automations.md#the-loop-guard)).
+
 ## Kill switch
 
 `specs.tests` ([kill-switches.md](../runbooks/kill-switches.md#specstests)): while it is off for an organisation, the
@@ -453,7 +463,7 @@ Tests tab is hidden, every test case, test run and bug route answers 403 `featur
 (`list_test_cases`, `get_test_case`, `file_bug`) answer `feature_disabled`, search finds no test case, no file can be
 attached to a case, an execution or a bug, and a work item done meanwhile does not resolve its bugs (they stay as they
 were; the item's next move to Done, or a link removed, resolves them once it is on again). No case, run, result or bug
-is deleted. The agent's drafting has its own switch, `specs.agent_test_cases`
-([kill-switches.md](../runbooks/kill-switches.md#specsagent_test_cases)), which takes only `propose_test_cases` away.
-**Draft test cases** and **Draft from requirements** show only while `specs.agent_chat`, `specs.agent_writes`,
-`specs.tests` and `specs.agent_test_cases` are all on.
+is deleted. Nothing happens in Tests while it is off, so no automation starts on a Tests trigger. The agent's drafting
+has its own switch, `specs.agent_test_cases` ([kill-switches.md](../runbooks/kill-switches.md#specsagent_test_cases)),
+which takes only `propose_test_cases` away. **Draft test cases** and **Draft from requirements** show only while
+`specs.agent_chat`, `specs.agent_writes`, `specs.tests` and `specs.agent_test_cases` are all on.

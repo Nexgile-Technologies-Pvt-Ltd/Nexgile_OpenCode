@@ -162,6 +162,31 @@ describe('the first message of a run', () => {
     tools: effectiveAgentTools(action({ comment_on_document: 'allow', add_comment: 'deny' }), 'editor'),
   }
 
+  test("TST-6: a Tests trigger names the case, run, bug and execution by id and key, and a run's counts", () => {
+    const bug = agentPromptMessage({
+      ...base,
+      triggerSummary: {
+        type: 'bug_reported',
+        objectType: 'test_bug',
+        objectId: '0190a1b2-0000-7000-8000-0000000000b1',
+        bugId: '0190a1b2-0000-7000-8000-0000000000b1',
+        bug: 'BUG-3',
+        bugNumber: 3,
+        testRunId: '0190a1b2-0000-7000-8000-0000000000a1',
+        executionId: '0190a1b2-0000-7000-8000-0000000000e1',
+        caseId: '0190a1b2-0000-7000-8000-0000000000c1',
+        runId: '0190a1b2-0000-7000-8000-0000000000ff',
+      },
+    })
+    expect(bug).toContain(
+      'What started this run: type: bug_reported, objectType: test_bug, objectId: 0190a1b2-0000-7000-8000-0000000000b1, caseId: 0190a1b2-0000-7000-8000-0000000000c1, testRunId: 0190a1b2-0000-7000-8000-0000000000a1, executionId: 0190a1b2-0000-7000-8000-0000000000e1, bugId: 0190a1b2-0000-7000-8000-0000000000b1, bug: BUG-3.',
+    )
+    const run = agentPromptMessage({ ...base, triggerSummary: { type: 'test_run_completed', testRunId: '0190a1b2-0000-7000-8000-0000000000a1', pass: 7, fail: 2, blocked: 0, skipped: 0, invalid: 0, untested: 1 } })
+    expect(run).toContain('What started this run: type: test_run_completed, testRunId: 0190a1b2-0000-7000-8000-0000000000a1, pass: 7, fail: 2, blocked: 0, skipped: 0, invalid: 0, untested: 1.')
+    const edited = agentPromptMessage({ ...base, triggerSummary: { type: 'test_case_edited', caseId: '0190a1b2-0000-7000-8000-0000000000c1', case: 'TC-12', caseNumber: 12, lastEditAt: '2026-12-19T10:00:00.000Z' } })
+    expect(edited).toContain('What started this run: type: test_case_edited, caseId: 0190a1b2-0000-7000-8000-0000000000c1, case: TC-12.')
+  })
+
   test('what the automation is, the instructions, what fired it (ids and codes only), the tools it may not call and that wait for a person', () => {
     const text = agentPromptMessage({
       ...base,

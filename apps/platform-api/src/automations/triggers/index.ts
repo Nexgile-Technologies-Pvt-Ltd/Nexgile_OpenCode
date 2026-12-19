@@ -86,9 +86,12 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
       maxAttempts: TRIGGER_JOB_ATTEMPTS,
       async handler(payload, ctx) {
         const automationId = uuidOf(payload.automationId)
+        // a document's quiet period, or TST-6's of a test case
         const documentId = uuidOf(payload.documentId)
-        if (!automationId || !documentId) throw new Error(`${DEBOUNCE_JOB} needs automationId and documentId`)
-        await runDebounceJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, documentId })
+        const caseId = uuidOf(payload.caseId)
+        if (!automationId || (!documentId && !caseId)) throw new Error(`${DEBOUNCE_JOB} needs automationId and documentId or caseId`)
+        const subject = documentId ? { kind: 'document' as const, id: documentId } : { kind: 'test_case' as const, id: caseId as string }
+        await runDebounceJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, subject })
       },
     })
   }

@@ -16,6 +16,16 @@
  * | `work_item_status`     | `specs.work_item.updated`, `.canceled`, `.restored` with `statusFrom` and `statusTo` | `from`, `to`                  |
  * | `knowledge_file_added` | `specs.knowledge.file_added` of a project's file, its first version                | none                            |
  * | `feedback_created`     | `specs.feedback.created`                                                           | `themeId`                       |
+ * | `test_case_created`    | `specs.test_case.created` (TST-1)                                                  | none                            |
+ * | `test_case_edited`     | `specs.test_case.updated` (each saved change, also one of a bulk change)           | `quietMinutes`                  |
+ * | `test_run_completed`   | `specs.test_run.completed` (TST-3: the run ended)                                  | none                            |
+ * | `bug_reported`         | `specs.test_bug.created` (TST-5: filed with a result, from an execution or a run, or on its own) | none   |
+ *
+ * TST-6: a Tests trigger's summary names its object by id and key, never by title: the case (`caseId`, `case` TC-n,
+ * `caseNumber`), the run (`testRunId` and the result counts at its end; a run has no number) or the bug (`bugId`, `bug`
+ * BUG-n, `bugNumber`, and where it was found: `testRunId`, `executionId`, `caseId`). `runId` is left to the automation
+ * run's own id, which a webhook's `{{event.runId}}` names. A case's edits wait for the quiet period as a document's do,
+ * in `automation_case_debounce`; a case deleted meanwhile starts nothing.
  *
  * A trigger whose module is not deployed simply never fires. The loop guard is the run's (`startRun`,
  * `loopGuardTrips`): an event whose `sourceRef` names the automation, or a chain 3 deep, gives a `skipped` run
@@ -26,7 +36,7 @@
  * threads `cloud-run:<id>` (the automation run that started the cloud run, its automation and depth plus one).
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { AutomationTrigger, AutomationTriggerType } from '@nexgile/platform-client'
+import { testBugKey, testCaseKey, type AutomationTrigger, type AutomationTriggerType } from '@nexgile/platform-client'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import { loopGuardTrips } from '../rules.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
@@ -41,7 +51,9 @@ import {
   readDebounce,
   readEventActivity,
   specDocumentKinds,
+  testCaseFacts,
   workItemFacts,
+  type DebounceSubject,
   type EventActivity,
 } from './store.ts'
 
@@ -59,6 +71,10 @@ export const AUTOMATION_ACTIVITY_EVENTS: Readonly<Record<string, AutomationTrigg
   'specs.work_item.restored': 'work_item_status',
   'specs.knowledge.file_added': 'knowledge_file_added',
   'specs.feedback.created': 'feedback_created',
+  'specs.test_case.created': 'test_case_created',
+  'specs.test_case.updated': 'test_case_edited',
+  'specs.test_run.completed': 'test_run_completed',
+  'specs.test_bug.created': 'bug_reported',
 }
 export const AUTOMATION_ACTIVITY_VERBS = Object.keys(AUTOMATION_ACTIVITY_EVENTS)
 
@@ -109,6 +125,12 @@ export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, e: F
       if (!trigger.themeId) return true
       return (await feedbackThemeOf(tx, e.objectId)) === trigger.themeId
     }
+    // TST-6: no filters
+    case 'test_case_created':
+    case 'test_case_edited':
+    case 'test_run_completed':
+    case 'bug_reported':
+      return true
     default:
       return false
   }
@@ -136,8 +158,15 @@ export async function eventOrigin(tx: OrgTx, e: { sourceRef?: string | null; cha
   return { sourceRef: ref, chainDepth: e.chainDepth }
 }
 
-/** The document an edit event is about. */
-const editedDocument = (e: Facts): string | null => (e.objectType === 'spec_document' ? e.objectId : null)
+/** What an edit event's quiet period is about: the document a `document_edited` trigger reads, the case a `test_case_edited` one does. */
+function editedSubject(trigger: AutomationTrigger, e: Facts): DebounceSubject | null {
+  if (trigger.type === 'document_edited' && e.objectType === 'spec_document') return { kind: 'document', id: e.objectId }
+  if (trigger.type === 'test_case_edited' && e.objectType === 'test_case') return { kind: 'test_case', id: e.objectId }
+  return null
+}
+
+/** The quiet period of an edit trigger, in minutes (null for any other trigger). */
+const quietMinutesOf = (trigger: AutomationTrigger): number | null => (trigger.type === 'document_edited' || trigger.type === 'test_case_edited' ? trigger.quietMinutes : null)
 
 /**
  * The subscriber's handler: enqueue the runs one activity row starts (an `automations.event` job per matching
@@ -155,14 +184,15 @@ export async function onAutomationActivity(db: Db, entry: SpecsActivityEntry): P
         if (!(await triggerMatches(tx, automation.trigger, entry))) continue
         matched++
         origin ??= await eventOrigin(tx, entry)
-        const documentId = automation.trigger.type === 'document_edited' ? editedDocument(entry) : null
+        const subject = editedSubject(automation.trigger, entry)
+        const quietMinutes = quietMinutesOf(automation.trigger)
         // An edit the loop guard refuses (the automation's own, or a chain at its depth) goes straight to the event
         // job, whose run the guard skips and shows; any other edit waits for the quiet period, keeping its depth.
         const guarded = loopGuardTrips(automation.id, origin)
-        if (automation.trigger.type === 'document_edited' && documentId && !guarded) {
+        if (subject && quietMinutes !== null && !guarded) {
           const at = new Date(entry.at)
-          await noteEdit(tx, automation.id, documentId, at, origin.chainDepth)
-          await enqueueDebounce(tx, automation.id, documentId, new Date(at.getTime() + automation.trigger.quietMinutes * 60_000))
+          await noteEdit(tx, automation.id, subject, at, origin.chainDepth)
+          await enqueueDebounce(tx, automation.id, subject, new Date(at.getTime() + quietMinutes * 60_000))
         } else {
           await enqueueEvent(tx, automation.id, entry.id)
         }
@@ -173,8 +203,51 @@ export async function onAutomationActivity(db: Db, entry: SpecsActivityEntry): P
   )
 }
 
+type Summary = Record<string, string | number | boolean | null>
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const uuid = (v: unknown): string | null => (typeof v === 'string' && UUID.test(v) ? v : null)
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null)
+
+/** A key's number (`TC-12` → 12), or null. */
+const numberOfKey = (key: unknown, prefix: string): number | null => {
+  const m = typeof key === 'string' ? new RegExp(`^${prefix}-([1-9][0-9]{0,8})$`).exec(key) : null
+  return m ? Number(m[1]) : null
+}
+
+/** A test case's ids for a summary: its id, key and number. */
+export const caseSummary = (caseId: string, number: number): Summary => ({ caseId, case: testCaseKey(number), caseNumber: number })
+
+/**
+ * TST-6: what a Tests event adds to its run's summary (ids, keys, numbers and counts; never a title or text). A
+ * test run's id is `testRunId`: `runId` is the automation run's own (a webhook's `{{event.runId}}`).
+ */
+export function testsSummary(e: Pick<EventActivity, 'verb' | 'objectId' | 'data'>): Summary {
+  const d = e.data
+  if (e.verb === 'specs.test_case.created' || e.verb === 'specs.test_case.updated') {
+    const n = numberOfKey(d.case, 'TC')
+    return n === null ? { caseId: e.objectId } : caseSummary(e.objectId, n)
+  }
+  if (e.verb === 'specs.test_run.completed') {
+    const out: Summary = { testRunId: e.objectId }
+    for (const k of ['untested', 'pass', 'fail', 'blocked', 'skipped', 'invalid'] as const) if (count(d[k]) !== null) out[k] = count(d[k])
+    return out
+  }
+  if (e.verb === 'specs.test_bug.created') {
+    const n = numberOfKey(d.bug, 'BUG')
+    return {
+      bugId: e.objectId,
+      ...(n === null ? {} : { bug: testBugKey(n), bugNumber: n }),
+      ...(uuid(d.runId) ? { testRunId: uuid(d.runId) } : {}),
+      ...(uuid(d.executionId) ? { executionId: uuid(d.executionId) } : {}),
+      ...(uuid(d.caseId) ? { caseId: uuid(d.caseId) } : {}),
+    }
+  }
+  return {}
+}
+
 /** What a run fired by an activity row records: the verb and ids, a status change's statuses; never content. */
-function eventSummary(automation: AutomationRow, e: EventActivity): Record<string, string | number | boolean | null> {
+function eventSummary(automation: AutomationRow, e: EventActivity): Summary {
   return {
     type: automation.trigger.type,
     activityId: e.id,
@@ -183,6 +256,7 @@ function eventSummary(automation: AutomationRow, e: EventActivity): Record<strin
     objectId: e.objectId,
     ...(str(e.data.statusFrom) ? { statusFrom: str(e.data.statusFrom) } : {}),
     ...(str(e.data.statusTo) ? { statusTo: str(e.data.statusTo) } : {}),
+    ...testsSummary(e),
   }
 }
 
@@ -203,36 +277,45 @@ export async function runEventJob(env: AutomationsEnv, db: Db, orgId: string, pa
 }
 
 /**
- * `automations.debounce`: the quiet period of a document's edits ended. Runs when the last edit is at least
- * `quietMinutes` old and the last run for this document an hour ago or more; inside that hour, it enqueues one job at
- * the hour's end, so an edit made soon after a run is not lost. While the quiet period goes on (a later edit), it does
- * nothing: the later edit has its own job. The run keeps the deepest chain among the edits (the loop guard).
+ * `automations.debounce`: the quiet period of a document's edits, or (TST-6) a test case's, ended. Runs when the last
+ * edit is at least `quietMinutes` old and the last run for this document or case an hour ago or more; inside that
+ * hour, it enqueues one job at the hour's end, so an edit made soon after a run is not lost. While the quiet period
+ * goes on (a later edit), it does nothing: the later edit has its own job. The run keeps the deepest chain among the
+ * edits (the loop guard). A case deleted meanwhile starts nothing.
  */
 export async function runDebounceJob(
   env: AutomationsEnv,
   db: Db,
   orgId: string,
-  payload: { automationId: string; documentId: string },
+  payload: { automationId: string; subject: DebounceSubject },
 ): Promise<'started' | 'waiting' | 'later' | 'gone'> {
+  const { subject } = payload
   return db.withOrg(
     orgId,
     async (tx) => {
       const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
-      const debounce = await readDebounce(tx, payload.automationId, payload.documentId)
-      if (!automation || !debounce || automation.trigger.type !== 'document_edited') return 'gone'
+      const debounce = await readDebounce(tx, payload.automationId, subject)
+      const wanted = subject.kind === 'test_case' ? 'test_case_edited' : 'document_edited'
+      if (!automation || !debounce || automation.trigger.type !== wanted) return 'gone'
+      const quietMinutes = quietMinutesOf(automation.trigger) as number
       const now = env.now()
-      const quietUntil = debounce.lastEditAt.getTime() + automation.trigger.quietMinutes * 60_000
+      const quietUntil = debounce.lastEditAt.getTime() + quietMinutes * 60_000
       if (quietUntil > now) return 'waiting'
       if (debounce.lastRunAt && debounce.lastRunAt.getTime() >= debounce.lastEditAt.getTime()) return 'gone'
       if (debounce.lastRunAt && now - debounce.lastRunAt.getTime() < DEBOUNCE_MIN_GAP_MS) {
-        await enqueueDebounceAfterRun(tx, automation.id, payload.documentId, debounce.lastRunAt)
+        await enqueueDebounceAfterRun(tx, automation.id, subject, debounce.lastRunAt)
         return 'later'
       }
-      await markDebounceRun(tx, automation.id, payload.documentId, new Date(now))
-      await startRun(tx, env, automation, {
-        summary: { type: 'document_edited', documentId: payload.documentId, lastEditAt: debounce.lastEditAt.toISOString() },
-        chainDepth: debounce.chainDepth,
-      })
+      let summary: Summary
+      if (subject.kind === 'test_case') {
+        const facts = await testCaseFacts(tx, subject.id)
+        if (!facts || facts.deleted) return 'gone'
+        summary = { type: 'test_case_edited', objectType: 'test_case', objectId: subject.id, ...caseSummary(subject.id, facts.number), lastEditAt: debounce.lastEditAt.toISOString() }
+      } else {
+        summary = { type: 'document_edited', documentId: subject.id, lastEditAt: debounce.lastEditAt.toISOString() }
+      }
+      await markDebounceRun(tx, automation.id, subject, new Date(now))
+      await startRun(tx, env, automation, { summary, chainDepth: debounce.chainDepth })
       return 'started'
     },
     { name: 'automations.debounce' },

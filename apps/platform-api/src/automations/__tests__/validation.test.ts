@@ -43,10 +43,28 @@ describe('triggers', () => {
       { type: 'work_item_status', from: ['in_progress'], to: ['in_review', 'done'] },
       { type: 'knowledge_file_added' },
       { type: 'feedback_created', themeId: ID },
+      { type: 'test_case_created' },
+      { type: 'test_case_edited', quietMinutes: 30 },
+      { type: 'test_run_completed' },
+      { type: 'bug_reported' },
     ]
     for (const t of fine) expect(problems(AutomationTrigger, t)).toEqual([])
     expect(problems(AutomationTrigger, { type: 'every_tuesday' })).toEqual(['type'])
     expect(problems(AutomationTrigger, { type: 'knowledge_file_added', extra: 1 })).toEqual([''])
+  })
+
+  test('TST-6: the Tests triggers take no filters; a case edit has the quiet minutes of a document edit', () => {
+    for (const type of ['test_case_created', 'test_run_completed', 'bug_reported']) {
+      expect(problems(AutomationTrigger, { type, kinds: ['requirements'] })).toEqual([''])
+      expect(problems(AutomationTrigger, { type, quietMinutes: 10 })).toEqual([''])
+    }
+    expect(AutomationTrigger.parse({ type: 'test_case_edited' })).toEqual({ type: 'test_case_edited', quietMinutes: AUTOMATION_LIMITS.defaultQuietMinutes })
+    expect(problems(AutomationTrigger, { type: 'test_case_edited', quietMinutes: AUTOMATION_LIMITS.quietMinutesMin })).toEqual([])
+    expect(problems(AutomationTrigger, { type: 'test_case_edited', quietMinutes: AUTOMATION_LIMITS.quietMinutesMax })).toEqual([])
+    expect(problems(AutomationTrigger, { type: 'test_case_edited', quietMinutes: AUTOMATION_LIMITS.quietMinutesMin - 1 })).toEqual(['quietMinutes'])
+    expect(problems(AutomationTrigger, { type: 'test_case_edited', quietMinutes: AUTOMATION_LIMITS.quietMinutesMax + 1 })).toEqual(['quietMinutes'])
+    expect(problems(AutomationTrigger, { type: 'test_case_edited', quietMinutes: 7.5 })).toEqual(['quietMinutes'])
+    expect(problems(AutomationTrigger, { type: 'test_case_edited', kinds: ['requirements'] })).toEqual([''])
   })
 
   test('a cron of 6 fields or 4, or on two lines', () => {

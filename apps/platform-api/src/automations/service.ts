@@ -6,7 +6,8 @@
  * Checks of a create or an edit, besides the shapes of platform-client's automations.ts (400 `validation_failed`):
  * the cron and timezone of a schedule, a once time in the future, the repository, spec, document and theme of the
  * project, the agent job kind (one SAG-01's registry marks automatable, else 422 `invalid_action`), the cost per run
- * (at most SAG-01's per-job cap), the run-as member (a member of the project), the number of automations in the project
+ * (at most SAG-01's per-job cap), an agent job on a Tests trigger names its spec or document (and a refine its document
+ * kind), the run-as member (a member of the project), the number of automations in the project
  * (422 `limit_reached`), and the risky settings (403 `forbidden`, `risky_setting`, unless the caller is the project's
  * Admin or Owner).
  *
@@ -19,6 +20,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   AUTOMATION_LIMITS,
+  AUTOMATION_TESTS_TRIGGER_TYPES,
   type Automation,
   type AutomationAction,
   type AutomationEffectivePermissions,
@@ -149,6 +151,17 @@ async function checkAction(tx: OrgTx, projectId: string, action: AutomationActio
     if (!doc) throw invalid('body.action.documentId', 'is not a document of this project')
     if (action.specId && doc.specId !== action.specId) throw invalid('body.action.documentId', 'is not a document of that spec')
   }
+}
+
+/**
+ * TST-6: a Tests trigger names a test case, a test run or a bug, never a spec or a document, so an agent job on one
+ * names its own spec (or document), and a refine its document kind (`target`): otherwise every run would fail
+ * `invalid_action` (`agentJobInput` has nothing to fall back on). 400 `validation_failed` at the missing field.
+ */
+export function checkJobOnTestsTrigger(trigger: AutomationTrigger, action: AutomationAction): void {
+  if (action.type !== 'agent_job' || !(AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(trigger.type)) return
+  if (!action.specId && !action.documentId) throw invalid('body.action.specId', 'is required: a Tests trigger names no spec or document')
+  if (action.kind === 'refine' && !action.target) throw invalid('body.action.target', 'is required: a Tests trigger names no document')
 }
 
 /**
@@ -394,6 +407,7 @@ export async function createAutomation(
   }
   await checkTrigger(tx, env, projectId, body.trigger)
   await checkAction(tx, projectId, body.action)
+  checkJobOnTestsTrigger(body.trigger, body.action)
   checkRestrictions(env, body.restrictions)
   await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions: body.restrictions })
   const asks = body.runAsUserId !== undefined && body.runAsUserId !== callerId ? body.runAsUserId : null
@@ -470,6 +484,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     next.restrictions = body.restrictions
     fields.push('restrictions')
   }
+  if (fields.includes('trigger') || fields.includes('action')) checkJobOnTestsTrigger(next.trigger, next.action)
   await checkRisky(tx, callerId, row.projectId, { action: row.action, restrictions: row.restrictions }, { action: next.action, restrictions: next.restrictions })
 
   const runAsChange = body.runAsUserId !== undefined && (body.runAsUserId !== row.runAsUserId || row.pendingRunAsUserId !== null) ? body.runAsUserId : undefined

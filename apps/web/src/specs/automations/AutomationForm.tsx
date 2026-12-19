@@ -21,6 +21,7 @@ import {
   AGENT_PROMPT_WRITE_TOOL_NAMES,
   AUTOMATION_DOCUMENT_KINDS,
   AUTOMATION_LIMITS,
+  AUTOMATION_TESTS_TRIGGER_TYPES,
   AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
   type AgentPromptToolPolicy,
@@ -36,6 +37,7 @@ import {
   DOCUMENT_KIND_KEYS,
   FIELD_LABEL_KEYS,
   hasTriggerWorkItem,
+  isTestsTrigger,
   JOB_KIND_KEYS,
   JOB_TARGET_KEYS,
   JOB_TARGETS,
@@ -203,6 +205,8 @@ export function AutomationForm(p: AutomationFormProps) {
   const d = p.draft
   const off = !p.canManage || p.busy
   const risky = off || !p.canSetRisky
+  // TST-6: a test case, run or bug names no spec or document, so an agent job on one is given its own
+  const testsTrigger = isTestsTrigger(d.triggerType)
   const problem = (f: DraftField) => (p.fields.includes(f) ? t('specs.automations.editor.invalid', { field: t(FIELD_LABEL_KEYS[f]) }) : null)
   const set = (patch: Partial<AutomationDraft>) => p.onChange(patch)
   const setHeader = (i: number, patch: Partial<HeaderDraft>) => set({ headers: d.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) })
@@ -227,9 +231,15 @@ export function AutomationForm(p: AutomationFormProps) {
 
       <Section title={t('specs.automations.editor.when')}>
         <Select id={`${uid}-trigger`} field="triggerType" label={t('specs.automations.editor.triggerType')} value={d.triggerType} disabled={off} onChange={(v) => set({ triggerType: v as AutomationDraft['triggerType'] })}>
-          {AUTOMATION_TRIGGER_TYPES.map((type) => (
+          {AUTOMATION_TRIGGER_TYPES.filter((type) => !isTestsTrigger(type)).map((type) => (
             <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
           ))}
+          {/* TST-6: a project's Tests, in a group of their own */}
+          <optgroup label={t('specs.automations.editor.triggerGroupTests')}>
+            {AUTOMATION_TESTS_TRIGGER_TYPES.map((type) => (
+              <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
+            ))}
+          </optgroup>
         </Select>
         {d.triggerType === 'schedule' && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -255,8 +265,8 @@ export function AutomationForm(p: AutomationFormProps) {
         {(d.triggerType === 'document_created' || d.triggerType === 'document_edited') && (
           <Choices id={`${uid}-kinds`} field="kinds" legend={t('specs.automations.editor.kinds')} hint={t('specs.automations.editor.kindsHint')} options={AUTOMATION_DOCUMENT_KINDS} chosen={d.kinds} disabled={off} error={problem('kinds')} labelOf={(k) => t(DOCUMENT_KIND_KEYS[k])} onChange={(kinds) => set({ kinds })} />
         )}
-        {d.triggerType === 'document_edited' && (
-          <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t('specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem('quietMinutes') ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field="quietMinutes" />
+        {(d.triggerType === 'document_edited' || d.triggerType === 'test_case_edited') && (
+          <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t(d.triggerType === 'test_case_edited' ? 'specs.automations.editor.quietMinutesHintCase' : 'specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem('quietMinutes') ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field="quietMinutes" />
         )}
         {d.triggerType === 'work_item_created' && (
           <>
@@ -293,15 +303,24 @@ export function AutomationForm(p: AutomationFormProps) {
               ))}
             </Select>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Select id={`${uid}-jobspec`} field="jobSpecId" label={t('specs.automations.editor.jobSpec')} value={d.jobSpecId} disabled={off} onChange={(v) => set({ jobSpecId: v, documentId: '' })}>
-                <option value="">{t('specs.automations.editor.jobSpecTrigger')}</option>
+              <Select
+                id={`${uid}-jobspec`}
+                field="jobSpecId"
+                label={t('specs.automations.editor.jobSpec')}
+                value={d.jobSpecId}
+                disabled={off}
+                hint={testsTrigger ? t('specs.automations.editor.jobSpecHintTests') : undefined}
+                error={problem('jobSpecId')}
+                onChange={(v) => set({ jobSpecId: v, documentId: '' })}
+              >
+                <option value="">{t(testsTrigger ? 'specs.automations.editor.jobSpecChoose' : 'specs.automations.editor.jobSpecTrigger')}</option>
                 {p.specs.map((s) => (
                   <option key={s.id} value={s.id}>{s.title}</option>
                 ))}
               </Select>
               {d.jobKind === 'refine' && (
-                <Select id={`${uid}-target`} field="target" label={t('specs.automations.editor.target')} value={d.target} disabled={off} onChange={(v) => set({ target: v })}>
-                  <option value="">{t('specs.automations.editor.targetTrigger')}</option>
+                <Select id={`${uid}-target`} field="target" label={t('specs.automations.editor.target')} value={d.target} disabled={off} error={problem('target')} onChange={(v) => set({ target: v })}>
+                  <option value="">{t(testsTrigger ? 'specs.automations.editor.targetChoose' : 'specs.automations.editor.targetTrigger')}</option>
                   {JOB_TARGETS.map((k) => (
                     <option key={k} value={k}>{t(JOB_TARGET_KEYS[k])}</option>
                   ))}

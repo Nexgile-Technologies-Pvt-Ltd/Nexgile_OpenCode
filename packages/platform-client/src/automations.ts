@@ -26,8 +26,18 @@ export const AUTOMATION_TRIGGER_TYPES = [
   'work_item_status',
   'knowledge_file_added',
   'feedback_created',
+  'test_case_created',
+  'test_case_edited',
+  'test_run_completed',
+  'bug_reported',
 ] as const
 export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number]
+
+/**
+ * TST-6: the triggers of a project's Tests (TST-1's cases, TST-3's runs, TST-5's bugs), which the editor lists in a
+ * group of their own: a case made, a case edited (after a quiet period, as a document edit), a run ended, a bug filed.
+ */
+export const AUTOMATION_TESTS_TRIGGER_TYPES = ['test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const satisfies readonly AutomationTriggerType[]
 
 export const AUTOMATION_ACTION_TYPES = ['agent_job', 'cloud_task', 'webhook', 'agent_prompt'] as const
 export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number]
@@ -184,6 +194,9 @@ export const BranchGlob = z
 
 const DocumentKinds = z.array(z.enum(AUTOMATION_DOCUMENT_KINDS)).min(1).max(AUTOMATION_DOCUMENT_KINDS.length)
 
+/** How long after the last edit an edit trigger runs (a document's, a test case's). */
+const QuietMinutes = z.number().int().min(AUTOMATION_LIMITS.quietMinutesMin).max(AUTOMATION_LIMITS.quietMinutesMax).default(AUTOMATION_LIMITS.defaultQuietMinutes)
+
 export const AutomationTrigger = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('schedule'), cron: CronText, timezone: TimezoneText }),
   z.strictObject({ type: z.literal('once'), runAt: z.iso.datetime({ offset: true }) }),
@@ -203,7 +216,7 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('document_edited'),
     kinds: DocumentKinds.optional(),
-    quietMinutes: z.number().int().min(AUTOMATION_LIMITS.quietMinutesMin).max(AUTOMATION_LIMITS.quietMinutesMax).default(AUTOMATION_LIMITS.defaultQuietMinutes),
+    quietMinutes: QuietMinutes,
   }),
   z.strictObject({
     type: z.literal('work_item_created'),
@@ -217,6 +230,14 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('knowledge_file_added') }),
   z.strictObject({ type: z.literal('feedback_created'), themeId: Uuid.optional() }),
+  // TST-6: no filters; a case's edits wait for a quiet period, as a document's do
+  z.strictObject({ type: z.literal('test_case_created') }),
+  z.strictObject({
+    type: z.literal('test_case_edited'),
+    quietMinutes: QuietMinutes,
+  }),
+  z.strictObject({ type: z.literal('test_run_completed') }),
+  z.strictObject({ type: z.literal('bug_reported') }),
 ])
 export type AutomationTrigger = z.output<typeof AutomationTrigger>
 export type AutomationTriggerInput = z.input<typeof AutomationTrigger>

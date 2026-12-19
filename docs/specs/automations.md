@@ -36,8 +36,39 @@ An automation has one trigger.
 | A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
 | A knowledge file is added | A knowledge file is added to the project (its first version) | — |
 | Feedback arrives | A feedback item is created | A theme, kept as it was set. |
+| A test case is created | A test case of the project's [Tests](tests.md) is made (by hand, by a person accepting the agent's draft, or through the API) | — |
+| A test case is edited | A test case was changed and then left alone (also a change made to many cases at once) | The quiet minutes (5 to 240, default 10). It runs once nobody has changed the case for that long, and at most once an hour for each case. A case deleted meanwhile starts nothing. |
+| A test run ends | A test run is ended (**End run**) | — |
+| A bug is reported | A [bug](tests.md#bugs) is filed: with a result (**Report & file bug**), from an execution (**Log bug**), from a run (**+ Bug**) or on its own | — |
+
+The last four are a project's Tests (TST-6): the editor lists them in a group of their own, **Tests**. A test case's
+deletion, a bug's later changes (a new status, an assignee, a link to a work item) and a run's start start nothing.
 
 A time missed while the service was down runs once when it is back; the next time counts from then.
+
+### What a run knows of what started it
+
+A run keeps what started it as ids and short codes, never a title or a text, and a webhook's body can name each of
+them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb`, `objectType` and `objectId`
+(the record's id), and these:
+
+| Trigger | Also |
+|---|---|
+| A document is edited | `documentId`, `lastEditAt` (when its edits stopped) |
+| A work item changes status | `statusFrom`, `statusTo` |
+| Code is pushed | `repositoryId`, `commit`, `before` (the commit before the push; absent for a new branch) |
+| A test case is created | `caseId`, `case` (its key, `TC-12`), `caseNumber` (`12`) |
+| A test case is edited | `caseId`, `case`, `caseNumber`, `lastEditAt` |
+| A test run ends | `testRunId`, and its results at the end: `pass`, `fail`, `blocked`, `skipped`, `invalid`, `untested` (a run has no number) |
+| A bug is reported | `bugId`, `bug` (its key, `BUG-3`), `bugNumber`, and where it was found: `testRunId`, `executionId`, `caseId` |
+
+`{{event.runId}}` is always the automation run's own id, and `{{event.automationId}}`, `{{event.projectId}}` and
+`{{event.trigger}}` (the trigger's type) are there too. A webhook on **A test run ends** that posts
+`{"run": "{{event.testRunId}}", "failed": "{{event.fail}}"}` gets the run's id and how many of its cases failed.
+**Run the agent with a prompt** names the same ids and keys in its first message ("What started this run: …, bug:
+BUG-3"), so the agent reads the case with `get_test_case` before it acts. A run's page says what started it in words
+("BUG-3 was reported", "A test run ended: 7 passed, 2 failed, 1 other") with a link to the case, the test run or the
+bug.
 
 ### Pushes that change a linked file
 
@@ -63,7 +94,9 @@ An automation has one action.
 - **Run an agent job**: Refine, Analyze requirements or Check against code (the job kinds marked as automatable), on
   a spec and document you choose or on the one the trigger is about, with an optional instruction. The job is the
   run-as person's, and its suggestions read "Automation <name> (runs as <person>)". People accept or reject them as
-  any other suggestion ([suggestions.md](suggestions.md)).
+  any other suggestion ([suggestions.md](suggestions.md)). A Tests trigger is about a test case, a test run or a bug,
+  which belong to no spec, so with one you choose the spec (and, for Refine, the document): without it the automation
+  is not saved (400 `validation_failed` at `action.specId` or `action.target`), as none of its runs could work.
 - **Start a cloud task**: a task in the project's cloud workspace, the same as [Run in cloud](run-in-cloud.md). With a
   work item trigger it can work on the work item that fired it. It opens a pull request only when the restrictions
   allow it, and it never merges one: merging stays with people.
@@ -266,6 +299,8 @@ Work an automation does (a suggestion, a comment, a document edit, a status chan
 through its tools) is marked as that automation's.
 An automation never runs for its own work, and work made three automations deep starts nothing: the run shows as
 **Skipped** with "it was fired by work of another automation three levels deep, or by its own work".
+The same holds for the Tests triggers: a test case edit or a bug that is an automation's work does not start that
+automation again, and an edit keeps its depth through the quiet minutes.
 
 ## Runs
 

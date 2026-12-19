@@ -2583,7 +2583,8 @@ resolution.
 `src/automations/` is a spec project's cloud automations (SAG-04): a trigger (a schedule, a time, a push, a project
 event), one action (an agent job, a cloud task, a signed webhook or, AUTO-1, the project agent with a prompt), the member it runs as and the restrictions they
 agreed to. The tables are `automations`, `automation_runs` and `automation_debounce`, and two columns of
-`organizations` (migration `0074_automations.sql`); the shapes are in `packages/platform-client/src/automations.ts`.
+`organizations` (migration `0074_automations.sql`), and `automation_case_debounce` (TST-6, migration
+`0129_automation_tests_triggers.sql`); the shapes are in `packages/platform-client/src/automations.ts`.
 
 - `rules.ts` is what needs no database: `effectivePermissions` (the run-as person's project role now, narrowed by the
   restrictions they agreed to: an agent job needs `specs.document.suggest`, a cloud task and a webhook Editor and above,
@@ -2664,10 +2665,15 @@ never read the folder.
     records specs activity) enqueues `automations.event` for each automation that is on and whose filters match:
     document created (a new spec's starter documents, a project or design document; `kinds`), work item created
     (`specId`, `labels` without case), status changed (`from` and `to`), a knowledge file's first version, a feedback
-    item (`themeId`).
+    item (`themeId`). TST-6, a project's Tests, with no filters: a test case created, a test run completed, a bug
+    reported (`specs.test_bug.created`, also one filed with a result). The run's summary names the case (`caseId`,
+    `case`, `caseNumber`), the run (`testRunId` and its result counts) or the bug (`bugId`, `bug`, `bugNumber`, and
+    `testRunId`, `executionId`, `caseId` where it was found), never a title.
   - Document edited: each saved revision notes the edit in `automation_debounce` and enqueues `automations.debounce` at
     the end of the quiet period rounded up to the minute. It runs when the last edit is `quietMinutes` old and the last
-    run for that document an hour ago or more; inside that hour one job waits for the hour's end.
+    run for that document an hour ago or more; inside that hour one job waits for the hour's end. TST-6's test case
+    edited works the same way per case, in `automation_case_debounce` (job payload `{ automationId, caseId }`); a case
+    deleted meanwhile starts nothing.
   - Code push: the Git event bus subscriber `automations.code_push` (worker, where `github.webhook` runs) enqueues
     `automations.push` for each automation of the repository whose project still has it connected and whose branch
     globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). A tag, a deleted

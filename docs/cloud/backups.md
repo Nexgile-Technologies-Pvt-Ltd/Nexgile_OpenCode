@@ -242,7 +242,7 @@ false } }`, with `counts` only where it is false. `"counts": false` marks a queu
 and go on their own within minutes, so a copy from another moment differs from the source without anything being lost
 (`jobs` gains about 30 rows a minute on an idle local stack): `jobs`, `rate_limit_windows`, `idempotency_keys`,
 `gateway_connections`, `spec_collab_tickets`, `oauth_requests`, `oauth_codes`, `sign_in_attempts`, `email_sign_in_codes`,
-`automation_debounce`, `email_outbox`, `git_install_attempts`, `sso_saml_assertions` and `audit_export_locks`. The
+`automation_debounce`, `automation_case_debounce`, `email_outbox`, `git_install_attempts`, `sso_saml_assertions` and `audit_export_locks`. The
 `row counts` line says how many it left out. A table that holds what people made never gets the flag.
 `infra/dr/__tests__/tables-list.test.ts` reads every migration and fails when a migration adds a table the file does not
 list, or the file lists a table no migration leaves; a new table therefore needs a row in the same commit. The tables

@@ -2,7 +2,7 @@
  * The queries of SAG-04's triggers (step 4), in a transaction of the organisation: which automations an event may
  * start, the facts their filters read (a document's kind, a work item's spec and labels, a feedback item's theme, a
  * repository's default branch), the activity row of an event job, and the quiet period of document edits
- * (`automation_debounce`).
+ * (`automation_debounce`) and, TST-6, of test case edits (`automation_case_debounce`).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AutomationTriggerType } from '@nexgile/platform-client'
@@ -106,14 +106,29 @@ export async function readEventActivity(tx: OrgTx, activityId: string): Promise<
 }
 
 /**
- * Notes an edit of a document for an automation's quiet period: a later edit time only moves it forward, and the
- * deepest automation chain among the edits since the last run is kept, so the run the quiet period starts still meets
- * the loop guard.
+ * What a quiet period is about: a document's edits (`document_edited`, `automation_debounce`) or, TST-6, a test case's
+ * (`test_case_edited`, `automation_case_debounce`). The two tables have the same columns but the one they name.
  */
-export async function noteEdit(tx: OrgTx, automationId: string, documentId: string, at: Date, chainDepth: number): Promise<void> {
+export type DebounceSubject = { kind: 'document'; id: string } | { kind: 'test_case'; id: string }
+
+/**
+ * Notes an edit of a document or a test case for an automation's quiet period: a later edit time only moves it
+ * forward, and the deepest automation chain among the edits since the last run is kept, so the run the quiet period
+ * starts still meets the loop guard.
+ */
+export async function noteEdit(tx: OrgTx, automationId: string, subject: DebounceSubject, at: Date, chainDepth: number): Promise<void> {
+  if (subject.kind === 'test_case') {
+    await tx.named('automations.case_debounce_note')`
+      insert into automation_case_debounce (org_id, automation_id, case_id, last_edit_at, chain_depth)
+      values (${tx.orgId}, ${automationId}, ${subject.id}, ${at}, ${chainDepth})
+      on conflict (automation_id, case_id) do update set
+        last_edit_at = greatest(automation_case_debounce.last_edit_at, excluded.last_edit_at),
+        chain_depth = greatest(automation_case_debounce.chain_depth, excluded.chain_depth)`
+    return
+  }
   await tx.named('automations.debounce_note')`
     insert into automation_debounce (org_id, automation_id, document_id, last_edit_at, chain_depth)
-    values (${tx.orgId}, ${automationId}, ${documentId}, ${at}, ${chainDepth})
+    values (${tx.orgId}, ${automationId}, ${subject.id}, ${at}, ${chainDepth})
     on conflict (automation_id, document_id) do update set
       last_edit_at = greatest(automation_debounce.last_edit_at, excluded.last_edit_at),
       chain_depth = greatest(automation_debounce.chain_depth, excluded.chain_depth)`
@@ -125,16 +140,34 @@ export interface DebounceRow {
   chainDepth: number
 }
 
-export async function readDebounce(tx: OrgTx, automationId: string, documentId: string): Promise<DebounceRow | null> {
-  const rows = await tx.named('automations.debounce_get')<DebounceRow>`
-    select last_edit_at as "lastEditAt", last_run_at as "lastRunAt", chain_depth as "chainDepth" from automation_debounce
-    where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${documentId} for update`
+export async function readDebounce(tx: OrgTx, automationId: string, subject: DebounceSubject): Promise<DebounceRow | null> {
+  const rows =
+    subject.kind === 'test_case'
+      ? await tx.named('automations.case_debounce_get')<DebounceRow>`
+          select last_edit_at as "lastEditAt", last_run_at as "lastRunAt", chain_depth as "chainDepth" from automation_case_debounce
+          where org_id = ${tx.orgId} and automation_id = ${automationId} and case_id = ${subject.id} for update`
+      : await tx.named('automations.debounce_get')<DebounceRow>`
+          select last_edit_at as "lastEditAt", last_run_at as "lastRunAt", chain_depth as "chainDepth" from automation_debounce
+          where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${subject.id} for update`
   return rows[0] ?? null
 }
 
 /** The quiet period ended in a run: the chain depth of the next edits starts again from 0. */
-export async function markDebounceRun(tx: OrgTx, automationId: string, documentId: string, at: Date): Promise<void> {
+export async function markDebounceRun(tx: OrgTx, automationId: string, subject: DebounceSubject, at: Date): Promise<void> {
+  if (subject.kind === 'test_case') {
+    await tx.named('automations.case_debounce_ran')`
+      update automation_case_debounce set last_run_at = ${at}, chain_depth = 0
+      where org_id = ${tx.orgId} and automation_id = ${automationId} and case_id = ${subject.id}`
+    return
+  }
   await tx.named('automations.debounce_ran')`
     update automation_debounce set last_run_at = ${at}, chain_depth = 0
-    where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${documentId}`
+    where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${subject.id}`
+}
+
+/** TST-6: a test case's number, and whether it is deleted (null when it is gone for good). */
+export async function testCaseFacts(tx: OrgTx, caseId: string): Promise<{ number: number; deleted: boolean } | null> {
+  const rows = await tx.named('automations.test_case')<{ number: number; deleted: boolean }>`
+    select number, deleted_at is not null as deleted from test_cases where org_id = ${tx.orgId} and id = ${caseId}`
+  return rows[0] ?? null
 }
