@@ -384,6 +384,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_job_sources`, then `set specs.agent_job_sources --enabled true`; the
   next request takes sources again. Runbook: [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.feature_updates
+
+- **When**: the feature updates of finished specs (DOC-1.2) misbehave: the agent's suggestions on feature documents
+  are wrong or too many, or the jobs cost too much.
+- **What people see**: a spec that is finished is still recorded as finished, and its features list it in their
+  **Changes**, but no agent job starts for them: each says it was not updated automatically. **Keeps working**: feature
+  documents, their links and their changes; Draft and Refine; a person can still start one feature's update (an agent
+  job of kind `feature_update`). `specs.agent_drafting` turns off every agent job, these included.
+- **Command and back on**: `kill specs.feature_updates`, then `set specs.feature_updates --enabled true`; the next
+  finish updates its features again (a finish while it was off is not run again). Runbook:
+  [specs-agent-jobs.md](specs-agent-jobs.md).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

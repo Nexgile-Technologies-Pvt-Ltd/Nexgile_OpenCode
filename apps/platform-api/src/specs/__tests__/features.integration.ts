@@ -187,6 +187,8 @@ describe('the features of a spec', () => {
           workflow: spec.workflow,
           workItems: { total: 0, done: 0, canceled: 0 },
           state: 'open',
+          finishedAt: null,
+          update: { state: 'none', reason: null, jobId: null, suggestionCount: null, at: null },
           linkedAt: expect.any(String),
           linkedBy: P.editor.userId,
         },

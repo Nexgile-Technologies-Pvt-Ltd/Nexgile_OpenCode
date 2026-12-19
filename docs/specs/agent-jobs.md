@@ -167,6 +167,35 @@ the kind `drift_check` compares the pull request's changes with the items and th
 suggestions labelled **Drift check on #<n>**. Nobody starts it from the editor; it counts toward the same daily cost
 and job limits, and is attributed to the project's responsible person. See [Drift checks](drift-checks.md).
 
+## Feature updates when a spec is finished
+
+A spec names the features it changes (the **Features** of the spec, DOC-1). When the spec is **finished** (every phase
+of its flow approved, and every work item Done or Canceled with one Done at least; a Quick spec has no phases), an
+agent job of the kind `feature_update` runs once for each of those features (DOC-1.2). It reads the feature document and
+the spec's documents and proposes the changes the spec made to the feature, as suggestions on the feature labelled with
+the run, so **nothing changes until a person accepts**. A feature the spec did not change gets no suggestion.
+
+- It runs once per finish. Reopen a phase or a work item and finish the spec again, and it runs again as a new run;
+  finishing it the same way twice does not.
+- The job runs as the person whose change finished the spec (else the spec's author), on the organisation's shared AI
+  connection, and counts toward the same daily cost and job limits.
+- If another agent job still runs on the feature, the update waits and tries again every two minutes, six tries in all.
+- An Editor can also start one from the API: `POST …/agent-jobs` with `{ "kind": "feature_update", "specId", "documentId" }`
+  for a feature the spec is linked to.
+
+The feature's **Changes** list says, for each spec, whether the feature was updated, is queued or running, or was
+**not updated automatically**, and why:
+
+| Reason | What happened | What to do |
+|---|---|---|
+| `feature_disabled` | Agent suggestions are turned off for the organisation (`specs.agent_drafting`). | Update the feature by hand, or ask an owner. |
+| `turned_off` | Feature updates are turned off (`specs.feature_updates`). | Update the feature by hand. |
+| `no_ai_connection` and the other agent errors | The agent job was refused or failed (see [When the agent cannot start](#when-the-agent-cannot-start)). | Fix the cause, then start one from the API, or update by hand. |
+| `spec_reopened` | The spec was reopened before the update ran. | Finish it again: that runs a new update. |
+| `feature_deleted`, `spec_deleted` | The feature or the spec was deleted before the update ran. | Nothing, or restore it and finish the spec again. |
+| `job_running` | Another agent job on the feature still ran after six tries (about ten minutes). | Start one from the API once it ends. |
+| `no_person` | Nobody could be named for the job (the person and the spec's author left). | Update the feature by hand. |
+
 ## Suggest themes
 
 **Suggest themes** is at the top of a project's feedback inbox, for Editors, Admins and Owners (SAG-05). The agent

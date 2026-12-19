@@ -372,6 +372,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-jobs/service.ts createAgentJob (each request with sources) and specs/agent-jobs/dispatcher.ts (each dispatch), per organisation and the person who asked',
   },
   {
+    key: 'specs.feature_updates',
+    description:
+      'Feature updates when a spec is finished (DOC-1.2): while off, a finished spec is still recorded, but no feature_update agent job starts for the features it changes; each one says "not updated automatically" (turned_off). A person can still start one. specs.agent_drafting off does the same (feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/feature-updates.ts (the specs.feature_update job, before it makes the agent job, per organisation)',
+  },
+  {
     key: 'specs.drift_checks',
     description:
       "Drift checks on pull requests (SAG-06): while off, a pull request event creates no check run, and checks already queued complete neutral with \"Drift checks are turned off for now\". specs.agent_drafting also stops the agent part (neutral, feature_disabled).",

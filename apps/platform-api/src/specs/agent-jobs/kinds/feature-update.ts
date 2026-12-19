@@ -1,0 +1,119 @@
+/**
+ * DOC-1.2: the `feature_update` kind of agent job, on SAG-01's pipeline (`registerAgentJobKind`). The agent brings one
+ * feature document (DOC-1.1) up to date with one spec that changes it: a Refine of the feature with a fixed
+ * instruction (`FEATURE_UPDATE_INSTRUCTION`) and the spec's documents as its sources, whose answer becomes whole-block
+ * SPC-04 suggestions of source `agent` with the job's run as reference (`writeBlockSuggestions`). Nothing changes the
+ * feature until a person accepts a suggestion.
+ *
+ * - Who starts it: the server when the spec is finished (feature-updates.ts, `source: 'automation'` with no
+ *   automation, as the person whose change finished it), or a person (`POST …/agent-jobs`, `{ kind: 'feature_update',
+ *   specId, documentId }`, `specs.document.edit`).
+ * - Refusals (the create route's, and the reason a finished spec's update records): 422 `invalid_target` (no such
+ *   spec in the project, not a feature document of the project, or the spec does not change that feature), 403 / 404
+ *   through SPC-01's `authorizeSpecs` (`document.edit` on the project), 409 `phase_approved` (the feature document is
+ *   approved: reopen it first), 422 `document_too_large`, 400 for an instruction, a selection, a target, work items or
+ *   sources.
+ * - The turn reads its prompt only (`noFiles`): the feature and the spec's documents, inside `<untrusted_…>` tags.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { AGENT_JOB_LIMITS } from '@nexgile/platform-client'
+import { explainSpecAgentDocumentReply, parseWorkflowState } from '@nexgile/spec-model'
+import { buildFeatureUpdatePrompt } from '@nexgile/spec-model/features'
+import { ApiError } from '../../../http/errors.ts'
+import { authorizeSpecs } from '../../authz.ts'
+import { planSuggestions } from '../block-diff.ts'
+import { AgentJobTargetGone, invalidTarget, promptDocuments, readSpec, writeBlockSuggestions } from '../document-kinds.ts'
+import { registerAgentJobKind, type AgentJobKind } from '../service.ts'
+import { refuseOtherFields } from './report.ts'
+
+export const FEATURE_UPDATE_KIND = 'feature_update'
+
+interface FeatureDocument {
+  id: string
+  name: string | null
+  title: string
+  markdown: string
+  revision: number
+  lock: string
+}
+
+/** A live feature document of the project. */
+async function readFeature(tx: OrgTx, projectId: string, documentId: string): Promise<FeatureDocument | null> {
+  const rows = await tx.named('specs.agent_jobs.feature_document')<FeatureDocument>`
+    select id, name, title, markdown, revision::float8 as revision, lock from spec_documents
+    where org_id = ${tx.orgId} and id = ${documentId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null`
+  return rows[0] ?? null
+}
+
+/** Whether the spec changes the feature (DOC-1.1's link). */
+async function linked(tx: OrgTx, specId: string, documentId: string): Promise<boolean> {
+  const rows = await tx.named('specs.agent_jobs.feature_linked')<{ one: number }>`
+    select 1 as one from spec_feature_links where org_id = ${tx.orgId} and spec_id = ${specId} and document_id = ${documentId}`
+  return rows.length > 0
+}
+
+/** What `onResult` needs from the time the prompt was built. */
+interface FeatureJobContext {
+  base: string
+  documentId: string
+}
+
+export const featureUpdateKind: AgentJobKind = {
+  kind: FEATURE_UPDATE_KIND,
+  automatable: false,
+
+  async authorize(tx, actor, input, env) {
+    refuseOtherFields(input, ['target', 'instruction', 'selection', 'workItemIds', 'sources'])
+    if (!input.specId) throw invalidTarget('spec_required', 'specId is required: the spec the feature is brought up to date with.')
+    if (!input.documentId) throw invalidTarget('document_required', 'documentId is required: the feature document.')
+    const spec = await readSpec(tx, input.projectId, input.specId)
+    if (!spec) throw invalidTarget('spec_not_in_project', 'specId is not a spec of this project.')
+    const doc = await readFeature(tx, input.projectId, input.documentId)
+    if (!doc) throw invalidTarget('not_feature_document', 'documentId is not a feature document of this project.')
+    if (!(await linked(tx, spec.id, doc.id))) throw invalidTarget('not_linked', 'This spec does not change this feature: add the feature to the spec first.')
+    await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.edit', { projectId: input.projectId })
+    if (doc.lock === 'approved') throw new ApiError('phase_approved', 'This document is approved: reopen it before the agent works on it.')
+    if (doc.markdown.length > AGENT_JOB_LIMITS.replyChars) {
+      throw new ApiError('document_too_large', `This document is longer than ${AGENT_JOB_LIMITS.replyChars} characters: the agent cannot return it whole.`, {
+        details: { max: AGENT_JOB_LIMITS.replyChars },
+      })
+    }
+    return { specId: spec.id, documentId: doc.id, target: null, baseVersions: [{ documentId: doc.id, revision: doc.revision }] }
+  },
+
+  async buildRequest(tx, job) {
+    if (!job.specId) throw new AgentJobTargetGone('spec_deleted')
+    if (!job.documentId) throw new AgentJobTargetGone('document_deleted')
+    const spec = await readSpec(tx, job.projectId, job.specId)
+    if (!spec) throw new AgentJobTargetGone('spec_deleted')
+    const doc = await readFeature(tx, job.projectId, job.documentId)
+    if (!doc) throw new AgentJobTargetGone('document_deleted')
+    const state = parseWorkflowState(spec.workflow)
+    const prompt = buildFeatureUpdatePrompt({
+      feature: { name: doc.name ?? 'feature', title: doc.title, markdown: doc.markdown },
+      specName: spec.title,
+      specType: spec.type,
+      flow: state?.flow ?? 'quick',
+      documents: await promptDocuments(tx, job, spec),
+    })
+    const context: FeatureJobContext = { base: doc.markdown, documentId: doc.id }
+    return { prompt, context, noFiles: true }
+  },
+
+  async onResult(env, job, result, raw) {
+    const context = raw as FeatureJobContext
+    const parsed = explainSpecAgentDocumentReply(result.reply)
+    if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
+    const plan = planSuggestions({ base: context.base, reply: parsed.markdown, kind: 'feature' })
+    if (plan.suggestions.length === 0) return { suggestionCount: 0, skippedCount: plan.skipped }
+    return (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
+  },
+}
+
+let registered = false
+/** Registers `feature_update` (once per process; the API's create route and the worker's dispatcher). */
+export function registerFeatureUpdateKind(): void {
+  if (registered) return
+  registered = true
+  registerAgentJobKind(featureUpdateKind)
+}

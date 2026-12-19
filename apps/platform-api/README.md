@@ -608,6 +608,43 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the starter text, `
 mix), `src/specs/__tests__/features.integration.ts` (create, names, limits, links per role, 404s, two changes at once,
 where a spec stands, another organisation), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
+**A finished spec updates its features (DOC-1.2, `src/specs/feature-updates.ts`, `agent-jobs/kinds/feature-update.ts`,
+migration `0119_specs_feature_updates.sql`).**
+
+- **The finish.** The `features.finish` subscriber of the spec's activity (`onSpecsActivity`, verbs of work items,
+  phases and the spec; a work item update counts only when its `status` or `spec` changed) locks the spec's row and
+  asks `specFinished`. On a new finish it sets `specs.finished_at` and adds one to `specs.finish_count`, marks each live
+  link `queued` with that number, and queues one PLT-02 job `specs.feature_update` per linked feature, dedupe key
+  `feature-update:<spec>:<feature>:<finish>`: the same finish never updates a feature twice. A reopened phase or item
+  sets `finished_at` back to null, so the next finish is a new number and a new run. A reopen and a finish that both
+  land before the subscriber looks count as one finish. Log events: `specs.spec.finished`, then
+  `specs.feature_update.started` or `specs.feature_update.not_updated` (ids and the reason, never a name or text).
+- **The update job** locks the link and runs only for the finish it was queued for. It records `not_updated` with a
+  reason instead of starting an agent job when the spec is deleted (`spec_deleted`), the feature is deleted
+  (`feature_deleted`), the spec was reopened since (`spec_reopened`), `specs.feature_updates` is off (`turned_off`),
+  nobody can be named for it (`no_person`), `specs.agent_drafting` is off (`feature_disabled`), or the agent job is
+  refused (its error code, such as `no_ai_connection`). It retries every 2 minutes while another agent job runs on the
+  feature, 6 attempts, then records `job_running`. Otherwise it creates an agent job of kind `feature_update` with source
+  `automation`, as the person whose change finished the spec (else the spec's author), and marks the link `started`.
+- **The agent job** reads the feature document and the spec's documents (`buildFeatureUpdatePrompt` of
+  `@nexgile/spec-model/features`: present tense, keep what the spec did not touch, a removed requirement keeps a line
+  saying why; a bugfix changes the feature only where its expected behaviour changes) and answers the whole feature
+  document. SAG-01's block diff turns it into suggestions of source `agent` on the feature (`agentRunId` is the job), so
+  nothing changes until someone accepts. An unchanged answer makes none. A person may start one too:
+  `POST …/agent-jobs { kind: 'feature_update', specId, documentId }`, `specs.document.edit`, 422 `invalid_target`
+  (`spec_required`, `document_required`, `not_feature_document`, `not_linked`), 409 when a job runs on the feature.
+- **The Changes panel** (`GET /documents/:documentId/changes`) gives each spec's `finishedAt` and `update`:
+  `{ state, reason, jobId, suggestionCount, at }`, `state` one of `none`, `queued`, `running`, `updated` (the job
+  succeeded; `suggestionCount` is its count) or `not_updated` (`reason` from the list above, or the agent job's error
+  code when it failed or was canceled).
+- **Kill switch** `specs.feature_updates` (default on): off, a finish is still recorded and the feature is
+  `not_updated` (`turned_off`); `specs.agent_drafting` off does the same with `feature_disabled`.
+
+Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/specs/__tests__/feature-updates.integration.ts`
+(one run per finish with a fake runner, two features, an unchanged answer, a reopened phase and item, both switches
+off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
+create route per role and other organisation).
+
 ## System design documents
 
 `src/specs/design-docs/` and `project-docs.ts` (SPC-09): a project's documents about its system as a whole, one
@@ -771,7 +808,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 
 | Route | Id | Action |
 |---|---|---|
-| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection?, sources? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | by kind: `specs.document.edit` (draft, refine), `specs.document.suggest` (`analyze_requirements`), `specs.workItem.write` (`check_against_code`) |
+| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection?, sources? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | by kind: `specs.document.edit` (draft, refine, `feature_update`), `specs.document.suggest` (`analyze_requirements`), `specs.workItem.write` (`check_against_code`) |
 | `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&kind=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |

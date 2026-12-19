@@ -149,6 +149,7 @@ describe('bun run db:migrate', () => {
       'spec_imports',
       'spec_phase_approvals',
       'spec_phase_reopens',
+      'spec_project_copies',
       'spec_project_members',
       'spec_project_phases',
       'spec_project_repositories',

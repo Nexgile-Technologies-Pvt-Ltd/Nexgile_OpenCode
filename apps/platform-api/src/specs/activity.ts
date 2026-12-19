@@ -226,8 +226,8 @@ export function activityHandlers(): Pick<Handlers<typeof SPECS_ROUTES>, 'specs.a
 
 // ---- reacting to specs activity: onSpecsActivity and its jobs ----
 
-/** The entry a subscriber gets: the activity row with its organisation. */
-export type SpecsActivityEntry = ActivityEntry & { orgId: string; projectId: string }
+/** The entry a subscriber gets: the activity row with its organisation (and its spec, DOC-1.2, when it has one). */
+export type SpecsActivityEntry = ActivityEntry & { orgId: string; projectId: string; specId?: string | null }
 
 export type SpecsActivityHandler = (entry: SpecsActivityEntry) => Promise<void>
 
@@ -291,8 +291,8 @@ export function specsActivitySubscribers(): Array<{ name: string; kind: string; 
 
 /** The activity row of a job, read inside the organisation (null when it is gone: its spec or project was purged). */
 async function readActivity(tx: OrgTx, activityId: string): Promise<SpecsActivityEntry | null> {
-  const rows = await tx.named('specs.activity.get')<ActivityEntry & { projectId: string }>`
-    select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", source,
+  const rows = await tx.named('specs.activity.get')<ActivityEntry & { projectId: string; specId: string | null }>`
+    select id::text as id, project_id as "projectId", spec_id as "specId", verb, object_type as "objectType", object_id as "objectId", source,
            source_ref as "sourceRef", chain_depth as "chainDepth", actor_user_id as "actorUserId", data, at
     from spec_activity where org_id = ${tx.orgId} and id = ${activityId}::bigint`
   const row = rows[0]

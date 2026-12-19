@@ -104,7 +104,8 @@ import { agentChatEgressHosts, registerAgentChatTurnJobs, stopAgentChatTurns, wi
 import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
 import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs/agent-chat/attachments.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
-import { configureAgentJobs } from './specs/agent-jobs/service.ts'
+import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
+import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
@@ -494,6 +495,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const drift = driftEnv(deps)
     const stopDrift = startDrift(() => drift, config.roles.has('worker') ? deps.git.bus : null)
     deps.lifecycle.onShutdown('specs.drift', async () => stopDrift())
+    // DOC-1.2: a spec's activity that finishes it queues the update of each feature it changes (both roles enqueue
+    // the subscriber's job in the change's transaction; the worker runs it and the updates)
+    const stopFeatureUpdates = startFeatureUpdates({ db, logger, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx), jobs: configuredAgentJobsEnv, now: deps.now })
+    deps.lifecycle.onShutdown('specs.feature_updates', async () => stopFeatureUpdates())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
@@ -550,6 +555,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerDriftJobs(registry, () => driftEnv(deps))
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
+    // DOC-1.2: specs.feature_update (one feature's update of one finish of a spec)
+    registerFeatureUpdateJobs(registry)
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)

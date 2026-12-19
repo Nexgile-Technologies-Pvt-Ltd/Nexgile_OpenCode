@@ -512,6 +512,15 @@ The base tables:
   at most by a check): on a question, the skill the person chose for it; on an answer, that skill once the turn gave it
   to the agent, then each skill the agent read with `read_skill`, in the order they were first used (SSK-1's skills,
   `spec_documents` of kind `skill`; ids only, the API names them as the reader may see them). Expand only.
+- `0119_specs_feature_updates.sql` (DOC-1.2) adds `specs.finished_at` (when the spec was last found finished: every
+  phase approved, every work item Done or Canceled and one Done at least; null while it is not) and
+  `specs.finish_count` (`not null default 0`: the times it was, so a spec reopened and finished again gets a new
+  number), and on `spec_feature_links` what the latest finish did to the feature: `update_finish`, `update_state`
+  (`queued`, `started` or `not_updated`), `update_reason` (only when `not_updated`), `update_job_id` (only when
+  `started`; no foreign key, so the link still says the feature was updated after the job row is gone) and
+  `update_at`. Two checks, added `not valid` and then validated, keep these consistent. The `features.finish`
+  subscriber of the spec's activity sets them; the `specs.feature_update` job's dedupe key
+  (`feature-update:<spec>:<feature>:<finish>`) runs one update per feature and finish. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

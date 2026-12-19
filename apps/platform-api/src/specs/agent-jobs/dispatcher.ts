@@ -47,6 +47,7 @@ import type { RunnerServices } from '../../modules/runners/index.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
+import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
 import { agentReadiness } from './readiness.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from './runner-workspace.ts'
@@ -798,6 +799,7 @@ export async function clearAgentJobResults(env: Pick<AgentJobsEnv, 'db'>, nowMs:
 export function registerAgentJobJobs(registry: JobRegistry): void {
   registerDocumentJobKinds()
   registerAgentCheckKinds()
+  registerFeatureUpdateKind()
   if (!registry.has(DISPATCH_JOB)) {
     registry.register(DISPATCH_JOB, { samplePayload: { jobId: '01a2273d-97a2-7000-9e62-918f72541c99' }, maxAttempts: DISPATCH_MAX_ATTEMPTS, handler: dispatch })
   }

@@ -119,6 +119,15 @@ describe('the Agent tab', () => {
     expect(textOf(element(view({ job: { ...done, suggestionCount: 1 } }), 'data-agent-status'))).toBe('Draft: Done, 1 suggestion')
   })
 
+  test('DOC-1.2: a finished spec\'s update of a feature names its kind; an unknown kind says Agent job', () => {
+    const update = job({ kind: 'feature_update', target: null, source: 'automation', status: 'succeeded', model: 'deepseek-chat', suggestionCount: 2, finishedAt: '2026-12-02T10:00:47.000Z' })
+    const html = view({ job: update, runPending: 2 })
+    expect(textOf(element(html, 'data-agent-status'))).toBe('Feature update: Done, 2 suggestions')
+    expect(textOf(element(html, 'data-agent-run-header'))).toBe('Agent run by Ann Owner, deepseek-chat')
+    expect(textOf(element(view({ job: { ...update, status: 'queued' } }), 'data-agent-status'))).toBe('Feature update: Queued')
+    expect(textOf(element(view({ job: { ...update, kind: 'check_against_code' } }), 'data-agent-status'))).toBe('Agent job: Done, 2 suggestions')
+  })
+
   test('a Commenter sees the run but not its buttons; no pending suggestion, no run group', () => {
     const done = job({ status: 'succeeded', model: 'deepseek-chat', suggestionCount: 2, finishedAt: '2026-12-02T10:00:47.000Z' })
     const commenter = view({ job: done, runPending: 2, canDecide: false })

@@ -25,8 +25,11 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
 
-/** SAG-01's `draft` and `refine`, SAG-08's two checks; SAG-05 and SAG-06 add theirs on the server (`registerAgentJobKind`). */
-export const AGENT_JOB_KINDS = ['draft', 'refine', 'analyze_requirements', 'check_against_code'] as const
+/**
+ * SAG-01's `draft` and `refine`, SAG-08's two checks, DOC-1.2's `feature_update`; SAG-05 and SAG-06 add theirs on the
+ * server (`registerAgentJobKind`).
+ */
+export const AGENT_JOB_KINDS = ['draft', 'refine', 'analyze_requirements', 'check_against_code', 'feature_update'] as const
 export type AgentJobKindName = (typeof AGENT_JOB_KINDS)[number]
 
 /** The documents an agent job drafts or refines: a spec's document, or one of the project's three steering documents. */
@@ -179,7 +182,10 @@ export type AgentJobSourceView = z.infer<typeof AgentJobSourceView>
  * `draft` and `refine` need `target`: `specId` is required for the spec documents (the spec's document of the target's
  * kind); `documentId` for the three steering targets (a project-level steering document named `product`, `tech` or
  * `structure`). `selection` is for `refine` only. SAG-08's checks take `specId` (and `workItemIds` for
- * `check_against_code`: the spec's open work items when absent), no target, instruction or selection.
+ * `check_against_code`: the spec's open work items when absent), no target, instruction or selection. DOC-1.2's
+ * `feature_update` takes `specId` (a spec the feature is linked to) and `documentId` (the feature document), nothing
+ * else: the agent suggests the edits that bring the feature up to date with that spec, as it does by itself when the
+ * spec is finished.
  */
 export const CreateAgentJobBody = z.strictObject({
   kind: z.enum(AGENT_JOB_KINDS),

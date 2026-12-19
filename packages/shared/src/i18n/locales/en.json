@@ -7826,6 +7826,7 @@
   "specs.agent.panel.hours": "{{h}} h {{m}} min",
   "specs.agent.panel.kindAnalyze": "Analyze requirements",
   "specs.agent.panel.kindDraft": "Draft",
+  "specs.agent.panel.kindFeatureUpdate": "Feature update",
   "specs.agent.panel.kindOther": "Agent job",
   "specs.agent.panel.kindRefine": "Refine",
   "specs.agent.panel.loading": "Loading the agent job…",

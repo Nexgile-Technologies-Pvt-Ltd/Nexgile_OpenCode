@@ -12,6 +12,10 @@
  * not deleted, newest link first, each with its workflow, its work item counts and whether it is finished (every phase
  * approved and every work item Done or Canceled, one Done at least: `@nexgile/spec-model/features` `specFinished`).
  * `changes` on a document that is not a feature answers 409 `conflict` (`details.reason: 'not_feature'`).
+ *
+ * DOC-1.2: when a spec is finished, the agent suggests the edits that bring each feature it changes up to date (an
+ * agent job of kind `feature_update`, once per finish; a person can also start one, `specs.agentJobs.create`). Each
+ * change says when the spec was finished and what that finish did to the feature (`update`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -51,6 +55,28 @@ export const SetSpecFeaturesBody = z.strictObject({
 export const FEATURE_CHANGE_STATES = ['open', 'finished'] as const
 export const FeatureChangeStateSchema = z.enum(FEATURE_CHANGE_STATES)
 
+/**
+ * What the spec's latest finish did to the feature (DOC-1.2): `none` (not finished, or linked after it was), `queued`
+ * (its update is about to start), `running` (the agent works on it), `updated` (the agent's suggestions are on the
+ * feature, `suggestionCount` of them: 0 when the spec changed nothing it describes) or `not_updated` (nothing ran, or
+ * the agent's job ended without suggestions: `reason`, such as `feature_disabled` while the agent is turned off, or the
+ * job's error code).
+ */
+export const FEATURE_UPDATE_STATES = ['none', 'queued', 'running', 'updated', 'not_updated'] as const
+export const FeatureUpdateStateSchema = z.enum(FEATURE_UPDATE_STATES)
+
+export const FeatureUpdate = z.strictObject({
+  state: FeatureUpdateStateSchema,
+  /** For `not_updated`: a short code, never text. */
+  reason: z.string().max(40).nullable(),
+  /** The agent job, for `running`, `updated` and a job that ended without suggestions; null once its row is gone. */
+  jobId: Id.nullable(),
+  /** For `updated`: the suggestions the job made. */
+  suggestionCount: z.number().int().min(0).nullable(),
+  /** When the update last changed state; null for `none`. */
+  at: Timestamp.nullable(),
+})
+
 /** A spec that changes the feature. */
 export const FeatureChange = z.strictObject({
   specId: Id,
@@ -61,6 +87,10 @@ export const FeatureChange = z.strictObject({
   /** The spec's work items: how many, and how many are Done or Canceled. */
   workItems: z.strictObject({ total: z.number().int().min(0), done: z.number().int().min(0), canceled: z.number().int().min(0) }),
   state: FeatureChangeStateSchema,
+  /** DOC-1.2: when the spec was found finished (null while it is open, and for a spec finished before DOC-1.2). */
+  finishedAt: Timestamp.nullable(),
+  /** DOC-1.2: what the spec's latest finish did to this feature. */
+  update: FeatureUpdate,
   linkedAt: Timestamp,
   linkedBy: Id.nullable(),
 })
@@ -75,6 +105,8 @@ export type SetSpecFeaturesBody = z.infer<typeof SetSpecFeaturesBody>
 export type FeatureChange = z.infer<typeof FeatureChange>
 export type FeatureChangeList = z.infer<typeof FeatureChangeList>
 export type FeatureChangeState = z.infer<typeof FeatureChangeStateSchema>
+export type FeatureUpdate = z.infer<typeof FeatureUpdate>
+export type FeatureUpdateState = z.infer<typeof FeatureUpdateStateSchema>
 
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })

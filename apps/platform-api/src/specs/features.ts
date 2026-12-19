@@ -10,11 +10,12 @@
  *   so two changes at once leave one of the two sets, never a mix.
  * - A link goes with its spec and its feature (foreign keys, on purge); while either is deleted it is not listed.
  * - A spec is finished when every phase is approved and every one of its work items is Done or Canceled, one Done at
- *   least (`specFinished`). DOC-1.2 acts on the finish; here it is only shown.
+ *   least (`specFinished`). DOC-1.2 acts on the finish (feature-updates.ts); the changes list shows when the spec was
+ *   finished and what its latest finish did to the feature (`update`, from the link and its agent job).
  * - Every change is recorded with `recordSpecsEvent` (`specs.spec.features_changed`: counts, never a name or title).
  */
 import type { OrgTx, SpecRow } from '@nexgile/db'
-import type { FeatureChange, SPECS_FEATURE_ROUTES, SpecFeature } from '@nexgile/platform-client'
+import type { FeatureChange, FeatureUpdate, SPECS_FEATURE_ROUTES, SpecFeature } from '@nexgile/platform-client'
 import { MAX_FEATURES_PER_SPEC, specFinished, type FinishItemStatus } from '@nexgile/spec-model/features'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -104,8 +105,37 @@ interface ChangeRow {
   done: number
   canceled: number
   statuses: FinishItemStatus[]
+  finishedAt: Date | null
   linkedAt: Date
   linkedBy: string | null
+  updateState: 'queued' | 'started' | 'not_updated' | null
+  updateReason: string | null
+  updateJobId: string | null
+  updateAt: Date | null
+  jobStatus: string | null
+  jobError: string | null
+  jobSuggestions: number | null
+  jobFinishedAt: Date | null
+}
+
+/** What the spec's latest finish did to the feature: the link's record, and its agent job's status once there is one. */
+export function updateOf(r: Pick<ChangeRow, 'updateState' | 'updateReason' | 'updateJobId' | 'updateAt' | 'jobStatus' | 'jobError' | 'jobSuggestions' | 'jobFinishedAt'>): FeatureUpdate {
+  const at = (d: Date | null) => (d ? d.toISOString() : null)
+  switch (r.updateState) {
+    case null:
+      return { state: 'none', reason: null, jobId: null, suggestionCount: null, at: null }
+    case 'queued':
+      return { state: 'queued', reason: null, jobId: null, suggestionCount: null, at: at(r.updateAt) }
+    case 'not_updated':
+      return { state: 'not_updated', reason: r.updateReason, jobId: null, suggestionCount: null, at: at(r.updateAt) }
+  }
+  // started: the job row says the rest (gone after a year: the feature was updated then)
+  if (!r.jobStatus) return { state: 'updated', reason: null, jobId: null, suggestionCount: null, at: at(r.updateAt) }
+  if (r.jobStatus === 'succeeded') return { state: 'updated', reason: null, jobId: r.updateJobId, suggestionCount: r.jobSuggestions, at: at(r.jobFinishedAt ?? r.updateAt) }
+  if (r.jobStatus === 'failed' || r.jobStatus === 'canceled' || r.jobStatus === 'refused') {
+    return { state: 'not_updated', reason: (r.jobError ?? r.jobStatus).slice(0, 40), jobId: r.updateJobId, suggestionCount: null, at: at(r.jobFinishedAt ?? r.updateAt) }
+  }
+  return { state: 'running', reason: null, jobId: r.updateJobId, suggestionCount: null, at: at(r.updateAt) }
 }
 
 /** Most specs the changes list reads (`FEATURE_CHANGES_MAX`). */
@@ -121,11 +151,14 @@ export async function featureChanges(tx: OrgTx, documentId: string): Promise<{ p
   if (!doc) throw new ApiError('not_found')
   if (doc.kind !== 'feature' || doc.specId !== null) throw notFeature()
   const rows = await tx.named('specs.features.changes')<ChangeRow>`
-    select s.id as "specId", s.slug, s.title, s.type, s.workflow, l.created_at as "linkedAt", l.created_by as "linkedBy",
+    select s.id as "specId", s.slug, s.title, s.type, s.workflow, s.finished_at as "finishedAt", l.created_at as "linkedAt", l.created_by as "linkedBy",
            coalesce(w.total, 0)::int as total, coalesce(w.done, 0)::int as done, coalesce(w.canceled, 0)::int as canceled,
-           coalesce(w.statuses, '{}') as statuses
+           coalesce(w.statuses, '{}') as statuses,
+           l.update_state as "updateState", l.update_reason as "updateReason", l.update_job_id as "updateJobId", l.update_at as "updateAt",
+           j.status as "jobStatus", j.error_code as "jobError", j.suggestion_count as "jobSuggestions", j.finished_at as "jobFinishedAt"
     from spec_feature_links l
     join specs s on s.org_id = l.org_id and s.id = l.spec_id and s.deleted_at is null
+    left join agent_jobs j on j.org_id = l.org_id and j.id = l.update_job_id
     left join lateral (
       select count(*) as total, count(*) filter (where i.status = 'done') as done, count(*) filter (where i.status = 'canceled') as canceled,
              array_agg(distinct i.status) as statuses
@@ -144,6 +177,8 @@ export async function featureChanges(tx: OrgTx, documentId: string): Promise<{ p
       workflow: r.workflow,
       workItems: { total: r.total, done: r.done, canceled: r.canceled },
       state: specFinished(r.workflow, r.statuses.map((status) => ({ status }))) ? 'finished' : 'open',
+      finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
+      update: updateOf(r),
       linkedAt: r.linkedAt.toISOString(),
       linkedBy: r.linkedBy,
     })),

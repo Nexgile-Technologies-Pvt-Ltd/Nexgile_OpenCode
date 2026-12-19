@@ -22,6 +22,7 @@ import { actorOf, OWN_AUDIT, projectResource, traceProject } from '../http.ts'
 import { runnerWorkspaceId } from './runner-workspace.ts'
 import { registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
+import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
 import { agentJobsEnvOf } from './env.ts'
 import { agentReadiness } from './readiness.ts'
 import { registerStatusProposalResolver } from './status-proposal-handlers.ts'
@@ -34,6 +35,8 @@ const CREATE_ACTIONS: Readonly<Record<string, 'specs.document.edit' | 'specs.doc
   refine: 'specs.document.edit',
   analyze_requirements: 'specs.document.suggest',
   check_against_code: 'specs.workItem.write',
+  // DOC-1.2: suggestions on the feature document, a project document
+  feature_update: 'specs.document.edit',
 }
 
 /** Step 11's route rules. */
@@ -59,6 +62,7 @@ export const agentJobResource = (i: { params: { orgId: string; jobId: string } }
 export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB_ROUTES> {
   registerDocumentJobKinds()
   registerAgentCheckKinds()
+  registerFeatureUpdateKind()
   // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
   let own: AgentJobsEnv | null = null
   const envOf = (): AgentJobsEnv => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))
