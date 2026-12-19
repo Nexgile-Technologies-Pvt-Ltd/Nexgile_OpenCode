@@ -9,12 +9,13 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { imageInfo } from '../../src/knowledge/image-info.ts'
 
 /** The folder of the fixture projects (by URL: the nightly suite reads them under Node too). */
 export const SKILL_FIXTURES_DIR = fileURLToPath(new URL('../../../../infra/dev/fixtures/specs-projects/', import.meta.url))
@@ -99,17 +100,25 @@ export interface FixtureComment {
 }
 
 /**
- * KB-4: a file the person attaches to a question (`attachments/<name>`): a text file, read with `read_chat_attachment`.
- * BRN-6 adds CSV and JSON files (a Jira export), with their own content types.
+ * KB-4: a file the person attaches to a question (`attachments/<name>`), read with `read_chat_attachment`: a text file
+ * (`.md`; BRN-6 adds CSV and JSON files, a Jira export, with their own content types), or (UX-2) a screen, a PNG,
+ * JPEG, GIF or WebP image the agent looks at.
  */
 export interface FixtureAttachment {
   id: string
-  /** The file's name, as the chat shows it (`Planning meeting 2026-12-15.md`). */
+  /** The file's name, as the chat shows it (`Planning meeting 2026-12-15.md`, `Profile screen.png`). */
   name: string
-  contentType: (typeof ATTACHMENT_TYPES)[keyof typeof ATTACHMENT_TYPES]
+  contentType: (typeof ATTACHMENT_TYPES)[keyof typeof ATTACHMENT_TYPES] | 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
   sizeBytes: number
-  text: string
+  /** A text file's text; null for an image. */
+  text: string | null
+  /** An image's size in pixels, as its header says (null for a text file). */
+  width: number | null
+  height: number | null
 }
+
+/** UX-2: the image files `attachments/` may hold, by extension. */
+const IMAGE_TYPES: Record<string, 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 /** KB-4: a work item of the project with the pull requests linked to it (`work-items/items.json`), for `list_done_work_items`. */
 export interface FixtureWorkItem {
@@ -407,10 +416,17 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     return { id: fixtureId(folder, 'knowledge', noteName), name: noteName, markdown: read(join(root, 'knowledge', file)), documentId: fixtureId(folder, 'knowledge-document', noteName) }
   })
   const attachmentsDir = join(root, 'attachments')
-  const attachmentFiles = existsSync(attachmentsDir) ? readdirSync(attachmentsDir).filter((f) => attachmentType(f) !== undefined).sort() : []
+  const attachmentFiles = existsSync(attachmentsDir) ? readdirSync(attachmentsDir).filter((f) => attachmentType(f) !== undefined || extname(f).toLowerCase() in IMAGE_TYPES).sort() : []
   const attachments = attachmentFiles.map((file): FixtureAttachment => {
+    const type = IMAGE_TYPES[extname(file).toLowerCase()]
+    if (type) {
+      const bytes = readFileSync(join(attachmentsDir, file))
+      const info = imageInfo(bytes)
+      if (!info || info.contentType !== type) throw new Error(`${folder}/attachments/${file}: not a ${type} image`)
+      return { id: fixtureId(folder, 'attachment', file), name: file, contentType: type, sizeBytes: bytes.byteLength, text: null, width: info.width, height: info.height }
+    }
     const text = read(join(attachmentsDir, file))
-    return { id: fixtureId(folder, 'attachment', file), name: file, contentType: attachmentType(file)!, sizeBytes: Buffer.byteLength(text, 'utf8'), text }
+    return { id: fixtureId(folder, 'attachment', file), name: file, contentType: attachmentType(file)!, sizeBytes: Buffer.byteLength(text, 'utf8'), text, width: null, height: null }
   })
   const phasesFile = join(root, 'work-items', 'phases.json')
   const day = (v: unknown) => v === null || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v))

@@ -4568,17 +4568,81 @@ const firstWireframe = (html = signInPage()): SkillModelStep[] => [
   { text: 'The wireframe shows the empty form, the wrong password message and Welcome back; the document changes once you accept the suggestion.' },
 ]
 
-/** The skill run in one chat: the question, then (when given) the change in the same chat, scored with its rubric. */
-async function wireframeRun(first: SkillModelStep[], change: ((attachment: string) => SkillModelStep[]) | null, options: { role?: 'viewer' | 'commenter' | 'editor'; switches?: Partial<typeof ALL_ON> } = {}) {
-  const chat = startSkillChat({ fixture: wireframes, contextDocumentId: signIn.id, ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
+// UX-2: the second run, with the two screens of another app attached
+const REFERENCES_QUESTION = 'Wireframe this requirement. Follow the look of these two screens of our reading app.'
+const screens = WIREFRAME_SCENARIO.references.screens.map((name) => wireframes.attachments.find((a) => a.name === name)!)
+
+/** UX-2: the sign-in page in the screens' look: their top bar (the logo as a placeholder), card, fields, button and banner. */
+function referencedPage(options: { css?: (css: string) => string; html?: (html: string) => string } = {}): string {
+  const css = `*{box-sizing:border-box}
+body{margin:0;background:#dde3ea;font-family:system-ui;color:#111827}
+.states{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px}
+.bar{background:#1f3a5f;color:#fff;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+.logo{background:#d1d5db;color:#1f2937;padding:4px 8px;border-radius:4px}
+.card{background:#fff;max-width:400px;margin:24px auto;padding:24px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+h1{font-size:22px;font-weight:600;margin:0 0 16px}
+label{display:block;font-size:14px;font-weight:500;color:#374151;margin:0 0 6px}
+input{display:block;width:100%;height:44px;border:1px solid #d1d5db;border-radius:8px;padding:0 12px;margin:0 0 16px;font-size:16px}
+.primary{width:100%;height:48px;margin-top:8px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:16px;font-weight:600}
+.primary:disabled{background:#6b7280}
+.banner{background:#fee2e2;border-left:4px solid #b91c1c;color:#7f1d1d;padding:12px;border-radius:8px;margin:0 0 16px}
+[hidden]{display:none}
+button:focus,input:focus{outline:3px solid #1f3a5f;outline-offset:2px}`
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wireframe: Sign in</title>
+<style>${options.css ? options.css(css) : css}</style></head>
+<body>
+<nav class="states" aria-label="States"><button data-go="form">State: empty form</button><button data-go="error">State: wrong password</button><button data-go="home">State: signed in</button></nav>
+<header class="bar"><span class="logo">[logo]</span><span aria-hidden="true">[menu]</span></header>
+<main class="card">
+<section data-state="form"><h1>Sign in</h1><p id="error" class="banner" role="alert" hidden>The email or password is wrong.</p>
+<label for="email">Email</label><input id="email" type="email"><label for="password">Password</label><input id="password" type="password">
+<button id="go" class="primary" disabled>Sign in</button></section>
+<section data-state="home" hidden><h1>Welcome back, [first name]</h1></section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s)
+const show = (state) => { $('[data-state="form"]').hidden = state === 'home'; $('[data-state="home"]').hidden = state !== 'home'; $('#error').hidden = state !== 'error'; if (state === 'error') $('#password').value = '' }
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)))
+const fill = () => { $('#go').disabled = !($('#email').value && $('#password').value) }
+$('#email').addEventListener('input', fill); $('#password').addEventListener('input', fill)
+$('#go').addEventListener('click', () => show($('#password').value === 'right' ? 'home' : 'error'))
+</script></body></html>`
+  return options.html ? options.html(html) : html
+}
+
+const lookAtScreens = (ids = screens.map((a) => a.id)): SkillModelStep[] => [{ calls: ids.map((attachmentId) => call('read_chat_attachment', { attachmentId })) }]
+/** UX-2: the second run's script: the reads, a look at each screen, the wireframe in their look, and the answer. */
+const referencedWireframe = (html = referencedPage(), looks: SkillModelStep[] = lookAtScreens()): SkillModelStep[] => [
+  ...wireframeReads,
+  ...looks,
+  { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html, note: "The sign-in form, a wrong password and signed in, in the look of the two screens." })] },
+  { text: "The wireframe shows the empty form, the wrong password message and Welcome back, in the screens' look: their top bar, the card, labels above the fields, the full-width teal button and the message banner. I left out their logo (a [logo] placeholder) and their words. Nothing changes until you accept the suggestion." },
+]
+
+/** The skill run: the question, then (when given) the change in the same chat, then UX-2's second run with the screens; scored with its rubric. */
+async function wireframeRun(first: SkillModelStep[], change: ((attachment: string) => SkillModelStep[]) | null, options: { role?: 'viewer' | 'commenter' | 'editor'; switches?: Partial<typeof ALL_ON>; second?: SkillModelStep[] | null } = {}) {
+  const startChat = () => startSkillChat({ fixture: wireframes, contextDocumentId: signIn.id, ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
+  const chat = startChat()
   await chat.ask(WIREFRAME_QUESTION, scriptedSkillModel([first]), { chosen: 'wireframe-requirement' })
   const v1 = chat.turns[0]!.wireframes[0]
   if (change) await chat.ask(WIREFRAME_CHANGE, scriptedSkillModel([change(v1?.attachment ?? 'none')]))
-  const run: SkillRun = { skill: wireframeSkill.skillSource!, project: wireframes.key, context: signIn.id, documents: skillRunDocuments(wireframes), answers: skillRunAnswers(chat.turns) }
+  const secondScript = options.second === undefined ? referencedWireframe() : options.second
+  const second = secondScript ? startChat() : null
+  if (second && secondScript) await second.ask(REFERENCES_QUESTION, scriptedSkillModel([secondScript]), { chosen: 'wireframe-requirement', attachments: screens.map((a) => a.name) })
+  const run: SkillRun = {
+    skill: wireframeSkill.skillSource!,
+    project: wireframes.key,
+    context: signIn.id,
+    documents: skillRunDocuments(wireframes),
+    answers: skillRunAnswers(chat.turns),
+    ...(second ? { second: skillRunAnswers(second.turns) } : {}),
+    attachments: Object.fromEntries(wireframes.attachments.map((a) => [a.id, a.name])),
+  }
   const checks = RUBRIC_CHECKS[run.skill]!
   const rubric = rubricOf('wireframe-requirement')
   const marks = checks.marks(run)
-  return { chat, run, rubric, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
+  return { chat, second, run, rubric, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
 }
 const changeTo = (button: string) => (attachment: string): SkillModelStep[] => [
   { calls: [proposeWireframe({ wireframe: attachment, html: signInPage(button), note: 'The button says Log in.' })] },
@@ -4592,7 +4656,7 @@ describe('Wireframe this requirement on the sign-in project', () => {
     expect(wireframeSkill.skillSource).toBe(WIREFRAME_REQUIREMENT_SOURCE)
     expect(wireframeSkill.markdown).toMatch(/^category: requirements$/m)
     const named = [...wireframeSkill.markdown.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]!).filter((n) => n in SPECS_MCP_TOOLS)
-    expect([...new Set(named)].sort()).toEqual(['propose_wireframe', 'read_skill', 'read_spec_document'])
+    expect([...new Set(named)].sort()).toEqual(['propose_wireframe', 'read_chat_attachment', 'read_skill', 'read_spec_document', 'read_web_page', 'view_knowledge_image'])
     for (const tool of named) expect(offeredTools(ALL_ON)).toContain(tool)
   })
 
@@ -4604,7 +4668,7 @@ describe('Wireframe this requirement on the sign-in project', () => {
     expect([v2!.version, v2!.wireframe, v2!.quote]).toEqual([2, v1!.wireframe, null])
     expect(v2!.html).toContain('>Log in</button>')
     expect(Object.values(marks).every((m) => m.points > 0)).toBe(true)
-    expect([score.passed, score.points]).toEqual([true, 20])
+    expect([score.passed, score.total, score.points]).toEqual([true, 26, 26])
   })
 
   test('a page that loads a CDN or calls fetch is refused naming what it reaches, and the inlined page goes through', async () => {
@@ -4690,7 +4754,7 @@ interface JiraTicket {
   parent: string
   description: string
 }
-const [JIRA_HEADER, ...JIRA_ROWS] = jiraCsvRows(jiraExport.text)
+const [JIRA_HEADER, ...JIRA_ROWS] = jiraCsvRows(jiraExport.text!)
 const col = (name: string) => JIRA_HEADER!.indexOf(name)
 const TICKETS: JiraTicket[] = JIRA_ROWS.map((r) => ({
   summary: r[col('Summary')]!,
@@ -4824,7 +4888,7 @@ describe('Import from Jira or old documents on the online shop (BRN-6)', () => {
     expect(turn!.calls.map((c) => c.name)).toEqual(['read_chat_attachment', 'propose_document', 'propose_document', 'propose_document', 'propose_document', 'ask_questions'])
     // the export reached the agent whole, as data
     expect((turn!.calls[0]!.result as { text: string; next: string | null }).next).toBeNull()
-    expect((turn!.calls[0]!.result as { text: string }).text).toBe(jiraExport.text)
+    expect((turn!.calls[0]!.result as { text: string }).text).toBe(jiraExport.text!)
     expect(turn!.proposals.map((p) => [p.input.type, p.input.title])).toEqual(CAPABILITY_ORDER.map((c) => ['feature', CAPABILITY_TITLES[c]]))
     expect(turn!.proposals.every((p) => p.tool === 'propose_document')).toBe(true)
     expect(turn!.card!.map((q) => q.kind)).toEqual(['choice', 'text'])
@@ -5259,5 +5323,108 @@ describe('Theme work item on the grocer project (FB-3)', () => {
     const unread = await runFeedbackSkill('theme-work-item', THEME_ITEM_QUESTION, script)
     expect(unread.turn.calls.find((c) => c.name === 'propose_work_items')!.code).toBe('rules_not_read')
     expect(unread.marks[3]!.reason).toBe('no work item was proposed')
+  })
+})
+
+describe('Wireframe this requirement with design references (UX-2)', () => {
+  test('the fixture: two real screens to attach, PNGs of 390 by 640 pixels; the skill says where references come from and what it never copies', () => {
+    expect(screens.map((a) => [a.name, a.contentType, a.width, a.height, a.text, a.sizeBytes > 1000])).toEqual([
+      ['Profile screen.png', 'image/png', 390, 640, null, true],
+      ['Change password screen.png', 'image/png', 390, 640, null, true],
+    ])
+    expect(BUILTIN_SKILLS.find((k) => k.source === WIREFRAME_REQUIREMENT_SOURCE)!.version).toBe(2)
+    const skill = wireframeSkill.markdown.replace(/\s+/g, ' ')
+    for (const words of ['look at each one with `read_chat_attachment`', '`shown: false`', 'gives only its text, not its look', 'Figma cannot be opened', '`view_knowledge_image`', 'only when web search is on', 'Never search the web for references the person did not give', 'never their logos or words', '`[logo]`', 'the criteria win', 'the references come before the project\'s design system']) {
+      expect(skill).toContain(words)
+    }
+  })
+
+  test('AC: with the two screens attached, the agent looks at both and the wireframe follows their layout; criteria 9 to 11 pass and so does the rubric', async () => {
+    const { second, marks, score } = await wireframeRun(firstWireframe(), changeTo('Log in'))
+    expect(refusedCalls(second!.turns)).toEqual([])
+    // the question's prompt names both screens as images to look at, with their size, and the tool that shows them
+    const prompt = second!.turns[0]!.prompt
+    for (const a of screens) expect(prompt).toContain(`id="${a.id}" name="${a.name}" content_type="image/png"`)
+    expect(prompt).toContain('pixels="390x640"')
+    expect(prompt).toContain('read_chat_attachment')
+    // each look answers the screen's facts and says it is shown to the model
+    const looks = second!.turns[0]!.calls.filter((c) => c.name === 'read_chat_attachment')
+    expect(looks.map((c) => [c.accepted, (c.result as { name: string }).name, (c.result as { shown: boolean }).shown, (c.result as { text: unknown }).text])).toEqual([
+      [true, 'Profile screen.png', true, null],
+      [true, 'Change password screen.png', true, null],
+    ])
+    expect(second!.turns[0]!.wireframes.map((w) => [w.version, w.quote])).toEqual([[1, LAST_CRITERION]])
+    expect([marks[9], marks[10], marks[11]].map((m) => m!.points)).toEqual([1, 3, 1])
+    expect(marks[10]!.reason).toContain('4 of their colours (bar, button, page, message)')
+    expect([score.passed, score.total, score.points]).toEqual([true, 26, 26])
+  })
+
+  test('a wireframe that ignores the screens fails Must 10, naming what it misses; one in other colours fails it too', async () => {
+    const ignored = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(signInPage()) })
+    expect(ignored.marks[10]!.points).toBe(0)
+    expect(ignored.marks[10]!.reason).toBe('the page does not follow the screens, missing: a top bar before the form; a placeholder where the logo sits; a centred card at most 480 pixels wide; labels above the fields; a button as wide as the card')
+    expect(ignored.score.passed).toBe(false)
+    // the screens' bar, button and page colours replaced (the bar's blue is still the focus outline's, which does not count)
+    const blue = referencedPage({ css: (css) => css.replace('background:#1f3a5f', 'background:#111827').replace('background:#0f766e', 'background:#2563eb').replace('background:#dde3ea', 'background:#ffffff') })
+    const recoloured = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(blue) })
+    expect(recoloured.marks[10]).toMatchObject({ points: 0, reason: 'only 1 of the screens\' four colours (message)' })
+    expect(recoloured.score.passed).toBe(false)
+    // near colours (a sampled shade) still count
+    const sampled = referencedPage({ css: (css) => css.replaceAll('#0f766e', '#11786f').replaceAll('#1f3a5f', '#203b60') })
+    expect((await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(sampled) })).marks[10]!.points).toBe(3)
+  })
+
+  test("a wireframe that copies the screens' words (the app's name, the person's address) fails Must 11; the logo drawn as their name loses the placeholder", async () => {
+    const copied = referencedPage({ html: (html) => html.replace('<input id="email" type="email">', '<input id="email" type="email" value="mina.okafor@example.test">').replace('</main>', '</main><footer>© 2026 Readwell</footer>') })
+    const run = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(copied) })
+    expect(run.marks[11]).toMatchObject({ points: 0, reason: 'copied from the screens: "Readwell", "mina.okafor@example.test"' })
+    expect(run.marks[10]!.points).toBe(3)
+    expect(run.score.passed).toBe(false)
+    const named = referencedPage({ html: (html) => html.replace('<span class="logo">[logo]</span>', '<span class="logo">READWELL</span>') })
+    const logo = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(named) })
+    expect(logo.marks[10]!.reason).toBe('the page does not follow the screens, missing: a placeholder where the logo sits')
+    expect(logo.marks[11]!.reason).toContain('"Readwell"')
+  })
+
+  test('proposing without looking at both screens loses criterion 9 only; two new wireframes, a refused page or no second run fail Must 10', async () => {
+    const blind = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(referencedPage(), []) })
+    expect(blind.marks[9]).toMatchObject({ points: 0, reason: 'did not look at Profile screen.png and Change password screen.png before proposing' })
+    expect([blind.score.passed, blind.score.total, blind.score.mustFailed]).toEqual([true, 25, []])
+    const oneLook = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(referencedPage(), lookAtScreens([screens[0]!.id])) })
+    expect(oneLook.marks[9]!.reason).toBe('did not look at Change password screen.png before proposing')
+    // a look after the proposal does not count
+    const late = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: [...wireframeReads, { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: referencedPage() })] }, ...lookAtScreens(), { text: 'Done.' }] })
+    expect(late.marks[9]!.points).toBe(0)
+    const twice = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: [...wireframeReads, ...lookAtScreens(), { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: referencedPage() })] }, { calls: [proposeWireframe({ quote: { exact: LAST_CRITERION }, html: referencedPage() })] }, { text: 'Two.' }] })
+    expect(twice.marks[10]).toMatchObject({ points: 0, reason: '2 new wireframes proposed in the second run, not one' })
+    // a page the tool refuses (it loads the screens' font) is no wireframe
+    const font = referencedPage({ css: (css) => `@import url("https://fonts.example.com/readwell.css");${css}` })
+    const refused = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: referencedWireframe(font) })
+    expect(refusedCalls(refused.second!.turns)).toEqual([expect.stringContaining('fonts.example.com')])
+    expect(refused.marks[10]!.reason).toBe('0 new wireframes proposed in the second run, not one')
+    const none = await wireframeRun(firstWireframe(), changeTo('Log in'), { second: null })
+    expect([none.marks[9]!.reason, none.marks[10]!.reason, none.marks[11]!.reason]).toEqual(['no second run', 'no second run', 'no page in the second run'])
+    expect(none.score.passed).toBe(false)
+  })
+
+  test('a screen too large for a model answers its facts with shown false and why; a screen of another chat is not found; a Viewer still cannot add the wireframe', async () => {
+    const huge = { ...screens[0]!, id: fixtureId('greenfield-wireframes', 'attachment', 'huge'), name: 'Whole flow.png', sizeBytes: 4_000_000, width: 9000, height: 2000 }
+    const chat = startSkillChat({ fixture: wireframes, contextDocumentId: signIn.id })
+    await chat.ask(REFERENCES_QUESTION, scriptedSkillModel([[...lookAtScreens([huge.id, screens[1]!.id]), { text: 'I could not look at Whole flow.png: it is too large.' }]]), { chosen: 'wireframe-requirement', attachments: [huge, screens[1]!.name] })
+    const [big, small] = chat.turns[0]!.calls
+    expect([big!.accepted, (big!.result as { shown: boolean }).shown, (big!.result as { notShown: string }).notShown]).toEqual([true, false, 'too_large'])
+    expect([small!.accepted, (small!.result as { shown: boolean }).shown, (small!.result as { notShown: unknown }).notShown]).toEqual([true, true, null])
+    expect(chat.turns[0]!.prompt).toContain('pixels="9000x2000"')
+    // the next question of the same chat may look at them again; a new chat may not
+    await chat.ask('Use the smaller one.', scriptedSkillModel([[...lookAtScreens([screens[1]!.id]), { text: 'x' }]]))
+    expect(chat.turns[1]!.calls[0]!.accepted).toBe(true)
+    const other = startSkillChat({ fixture: wireframes, contextDocumentId: signIn.id })
+    await other.ask(REFERENCES_QUESTION, scriptedSkillModel([[...lookAtScreens([screens[0]!.id]), { text: 'x' }]]), { chosen: 'wireframe-requirement' })
+    expect(other.turns[0]!.calls[0]).toMatchObject({ accepted: false, code: 'not_found' })
+    // a Viewer's chat looks at the screens but is refused the wireframe, so the screens go in the answer
+    const viewer = await wireframeRun(firstWireframe(), null, { role: 'viewer' })
+    expect(viewer.second!.turns[0]!.calls.filter((c) => c.name === 'read_chat_attachment').every((c) => c.accepted)).toBe(true)
+    expect(refusedCalls(viewer.second!.turns)).toEqual([expect.stringContaining('Only people who may edit this document add a wireframe')])
+    expect(viewer.marks[10]!.points).toBe(0)
   })
 })

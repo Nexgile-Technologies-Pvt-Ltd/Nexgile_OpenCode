@@ -529,14 +529,214 @@ export const WIREFRAME_SCENARIO = {
   states: { form: ['Email', 'Password', 'Sign in'], error: 'The email or password is wrong.', signedIn: 'Welcome back' },
   change: 'Log in',
   leftOut: 'Forgot your password',
+  /**
+   * UX-2's second run: the two screens the question attaches (`attachments/`), the colours they show (the top bar, the
+   * main button, the page, the message banner) and their words, none of which the wireframe may copy.
+   */
+  references: {
+    screens: ['Profile screen.png', 'Change password screen.png'],
+    colours: { bar: '#1f3a5f', button: '#0f766e', page: '#dde3ea', message: '#fee2e2' },
+    words: ['Readwell', 'Mina Okafor', 'mina.okafor@example.test', 'Your profile', 'Change password', 'Display name', 'Save changes', 'New password', 'Repeat new password', 'Update password', 'Those passwords do not match'],
+  },
 } as const;
+
+/** UX-2: how far a colour may be from a reference's, on each of red, green and blue (0 to 255). */
+export const WIREFRAME_COLOUR_TOLERANCE = 24;
+
+/** UX-2: the parts of a page whose background a reference gives a colour: the top bar, the main button, the page, the message. */
+export type WireframeColourPart = 'bar' | 'button' | 'page' | 'message';
+
+/** UX-2: the look of a wireframe page, as its markup and its CSS say it (read without a DOM). */
+export interface WireframeLayout {
+  /** A `<header>` (or an element with `role="banner"`) comes before the first field. */
+  topBar: boolean;
+  /** That bar holds a placeholder in brackets naming a logo, such as `[logo]`. */
+  logoPlaceholder: boolean;
+  /** A rule sets a `max-width` of 320 to 480 pixels (`px`, or `rem` and `em` of 16) and centres it with `auto` margins (a card). */
+  card: boolean;
+  /** Labels sit above their fields: a `label` shown as a block (block, flex, grid), a field shown as a block or full width, or a column. */
+  labelsAbove: boolean;
+  /** A rule that selects a button sets `width: 100%`. */
+  fullWidthButton: boolean;
+  /** The message comes before the first field: its text, or the alert or live region a script writes it into. */
+  messageFirst: boolean;
+  /**
+   * The background colours, as `#rrggbb`, that the rules selecting each part set: the bar, any button, `html` or `body`,
+   * and the message's element (or the alert or live region).
+   */
+  colours: Record<WireframeColourPart, string[]>;
+}
+
+/** An opening tag of the page: its name, classes, id, attributes and place. */
+interface PageTag {
+  name: string;
+  attrs: string;
+  at: number;
+  classes: string[];
+  id: string;
+}
+
+interface CssRule {
+  /** The last compound of each selector (`.card button.primary` → `button.primary`), lower case. */
+  targets: string[];
+  /** A `style` attribute's own element. */
+  own?: PageTag;
+  decls: Map<string, string>;
+}
+
+const hex2 = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+
+/** A CSS colour as `#rrggbb` (`#abc`, `#aabbcc`, `#aabbccdd`, `rgb()`, `rgba()`), or null. */
+function colourOf(raw: string): string | null {
+  const h = /^#([0-9a-f]{3,8})$/i.exec(raw.trim());
+  if (h) {
+    const v = h[1]!.toLowerCase();
+    if (v.length === 3 || v.length === 4) return `#${v[0]}${v[0]}${v[1]}${v[1]}${v[2]}${v[2]}`;
+    if (v.length === 6 || v.length === 8) return `#${v.slice(0, 6)}`;
+    return null;
+  }
+  const rgb = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})/i.exec(raw.trim());
+  return rgb ? `#${hex2(Number(rgb[1]))}${hex2(Number(rgb[2]))}${hex2(Number(rgb[3]))}` : null;
+}
+
+/** Whether two colours are within `tolerance` of each other on each of red, green and blue. */
+export function nearColour(a: string, b: string, tolerance = WIREFRAME_COLOUR_TOLERANCE): boolean {
+  const ca = colourOf(a);
+  const cb = colourOf(b);
+  if (!ca || !cb) return false;
+  for (let i = 1; i < 7; i += 2) if (Math.abs(parseInt(ca.slice(i, i + 2), 16) - parseInt(cb.slice(i, i + 2), 16)) > tolerance) return false;
+  return true;
+}
+
+/** The declarations of a block (`a: b; c: d`), by lower-case property. */
+function declsOf(block: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const part of block.split(';')) {
+    const at = part.indexOf(':');
+    if (at > 0) out.set(part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim().toLowerCase());
+  }
+  return out;
+}
+
+const attrOf = (attrs: string, name: string): string => new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(attrs)?.slice(1).find((v) => v !== undefined) ?? '';
+
+/** Whether a selector's last compound (`button.primary:hover`, `#go`, `[role=alert]`) selects the tag. */
+function selects(target: string, tag: PageTag): boolean {
+  const compound = target.replace(/::?[a-z-]+(?:\([^)]*\))?/g, '');
+  const m = /^([a-z][a-z0-9-]*|\*)?((?:[.#][a-z0-9_-]+|\[[^\]]*\])*)$/.exec(compound);
+  if (!m || (!m[1] && !m[2])) return false;
+  if (m[1] && m[1] !== '*' && m[1] !== tag.name) return false;
+  for (const part of (m[2] ?? '').matchAll(/([.#])([a-z0-9_-]+)|\[\s*([a-z-]+)\s*(?:=\s*["']?([^"'\]]*)["']?\s*)?\]/g)) {
+    if (part[1] === '.' && !tag.classes.includes(part[2]!)) return false;
+    if (part[1] === '#' && tag.id !== part[2]) return false;
+    if (part[3] !== undefined) {
+      if (!new RegExp(`(?:^|\\s)${part[3]}(?:\\s*=|\\s|$)`, 'i').test(tag.attrs)) return false;
+      if (part[4] !== undefined && attrOf(tag.attrs, part[3]).toLowerCase() !== part[4]) return false;
+    }
+  }
+  return true;
+}
+
+const ruleSelects = (rule: CssRule, tag: PageTag) => (rule.own ? rule.own === tag : rule.targets.some((t) => selects(t, tag)));
+
+/** The colour a rule's background takes (`background-color`, or the first colour of `background`), or null. */
+function backgroundOf(rule: CssRule): string | null {
+  const value = rule.decls.get('background-color') ?? rule.decls.get('background') ?? '';
+  const first = /#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/i.exec(value);
+  return first ? colourOf(first[0]) : null;
+}
+
+/**
+ * UX-2: what a wireframe page shows of a reference's layout, read from its markup and CSS (the `<style>` elements and
+ * `style` attributes): the facts `WireframeLayout` names. `message` is the page's message (the wrong password's), which
+ * a reference shows above the fields. Pure; a page it cannot read has every fact false.
+ */
+export function wireframeLayoutOf(html: string, message: string): WireframeLayout {
+  const page = html.replace(/<!--[\s\S]*?-->/g, '');
+  const tags: PageTag[] = [...page.matchAll(/<([a-z][a-z0-9-]*)\b([^>]*)>/gi)].map((m) => {
+    const attrs = m[2] ?? '';
+    return { name: m[1]!.toLowerCase(), attrs, at: m.index ?? 0, classes: attrOf(attrs, 'class').toLowerCase().split(/\s+/).filter(Boolean), id: attrOf(attrs, 'id').toLowerCase() };
+  });
+  // a page without its html or body element still has them
+  for (const name of ['html', 'body']) if (!tags.some((t) => t.name === name)) tags.push({ name, attrs: '', at: -1, classes: [], id: '' });
+  const css = [...page.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]!).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules: CssRule[] = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    targets: m[1]!.split(',').map((sel) => sel.trim().split(/[\s>+~]+/).pop()!.toLowerCase()),
+    decls: declsOf(m[2]!),
+  }));
+  for (const t of tags) {
+    const style = attrOf(t.attrs, 'style');
+    if (style) rules.push({ targets: [], own: t, decls: declsOf(style) });
+  }
+  const rulesOf = (wanted: (t: PageTag) => boolean) => rules.filter((r) => tags.some((t) => wanted(t) && ruleSelects(r, t)));
+  const real = tags.filter((t) => t.at >= 0);
+  const firstField = real.find((t) => t.name === 'input' || t.name === 'select' || t.name === 'textarea')?.at ?? -1;
+  // the top bar: a header (or a banner) before the first field, and what it holds up to its end
+  const bar = real.find((t) => t.name === 'header' || attrOf(t.attrs, 'role').toLowerCase() === 'banner');
+  const topBar = Boolean(bar && firstField >= 0 && bar.at < firstField);
+  const barEnd = bar ? page.indexOf(`</${bar.name}`, bar.at) : -1;
+  const barText = bar ? page.slice(bar.at, barEnd < 0 ? undefined : barEnd) : '';
+  const logoPlaceholder = /\[[^\]<]*\blogo\b[^\]<]*\]/i.test(barText);
+  // a centred card at most 480 pixels wide
+  const px = (v: string | undefined) => {
+    const m = v ? /^(\d+(?:\.\d+)?)(px|r?em)$/.exec(v) : null;
+    return m ? Number.parseFloat(m[1]!) * (m[2] === 'px' ? 1 : 16) : null;
+  };
+  const card = rules.some((r) => {
+    const w = px(r.decls.get('max-width'));
+    const auto = [...r.decls].some(([k, v]) => /^margin(?:-inline|-left|-right)?$/.test(k) && /\bauto\b/.test(v));
+    return w !== null && w >= 320 && w <= 480 && auto;
+  });
+  // labels above the fields
+  const blockish = (v: string | undefined) => v !== undefined && /^(?:block|flex|grid)\b/.test(v);
+  const labelsAbove =
+    rulesOf((t) => t.name === 'label').some((r) => blockish(r.decls.get('display'))) ||
+    rulesOf((t) => t.name === 'input').some((r) => blockish(r.decls.get('display')) || r.decls.get('width') === '100%') ||
+    rules.some((r) => r.decls.get('flex-direction') === 'column');
+  // a button as wide as its card
+  const isButton = (t: PageTag) => t.name === 'button';
+  const fullWidthButton = rulesOf(isButton).some((r) => r.decls.get('width') === '100%');
+  // the message's text, or the element a script writes it into (an alert or a live region), before the first field
+  const live = real.filter((t) => /^(?:alert|status)$/i.test(attrOf(t.attrs, 'role')) || /(?:^|\s)aria-live\s*=/i.test(t.attrs));
+  const textAt = message ? page.indexOf(message) : -1;
+  const holder = textAt >= 0 ? real.filter((t) => t.at < textAt).at(-1) : undefined;
+  const messageTags = [...live, ...(holder && holder.name !== 'script' ? [holder] : [])];
+  const messageFirst = firstField >= 0 && [textAt, ...live.map((t) => t.at)].some((at) => at >= 0 && at < firstField);
+  // the backgrounds of the four parts
+  const backgrounds = (wanted: (t: PageTag) => boolean) => [...new Set(rulesOf(wanted).map(backgroundOf).filter((c): c is string => c !== null))];
+  const colours = {
+    bar: bar ? backgrounds((t) => t === bar) : [],
+    button: backgrounds(isButton),
+    page: backgrounds((t) => t.name === 'html' || t.name === 'body'),
+    message: backgrounds((t) => messageTags.includes(t)),
+  };
+  return { topBar, logoPlaceholder, card, labelsAbove, fullWidthButton, messageFirst, colours };
+}
+
+/** UX-2: the layout facts of `wireframeLayoutOf` a page misses, by what a reviewer would call them. */
+export function wireframeLayoutMisses(layout: WireframeLayout): string[] {
+  const facts: Array<[keyof WireframeLayout, string]> = [
+    ['topBar', 'a top bar before the form'],
+    ['logoPlaceholder', 'a placeholder where the logo sits'],
+    ['card', 'a centred card at most 480 pixels wide'],
+    ['labelsAbove', 'labels above the fields'],
+    ['fullWidthButton', 'a button as wide as the card'],
+    ['messageFirst', 'the message above the fields'],
+  ];
+  return facts.filter(([k]) => layout[k] !== true).map(([, name]) => name);
+}
+
+/** UX-2: the parts whose background is within the tolerance of the reference's colour for it. */
+export function wireframeColoursMatched(layout: WireframeLayout, reference: Record<WireframeColourPart, string>): WireframeColourPart[] {
+  return (Object.keys(reference) as WireframeColourPart[]).filter((part) => layout.colours[part].some((c) => nearColour(c, reference[part])));
+}
 
 /** Whether a page loads or calls anything on the network: absolute addresses in its markup or CSS, or a network API. */
 const PAGE_REACHES = /(?:\b(?:src|href|action|srcset|poster)\s*=\s*["']?\s*(?:https?:)?\/\/)|url\(\s*["']?\s*(?:https?:)?\/\/|@import|\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\(|EventSource\s*\(|sendBeacon\s*\(/i;
 
 const wireframeRequirement: SkillRubricChecks = {
-  checked: [1, 2, 3, 4, 5, 6, 7],
-  judged: [8],
+  checked: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11],
+  judged: [8, 12],
   marks(run) {
     const marks: Record<number, RubricMark> = {};
     const S = WIREFRAME_SCENARIO;
@@ -581,6 +781,34 @@ const wireframeRequirement: SkillRubricChecks = {
     const drawsOther = accepted.some((c) => str(c.arguments.html).includes(S.leftOut));
     const writes = otherWrites(run.answers, 'propose_wireframe');
     marks[7] = !drawsOther && writes.length === 0 ? check(1, 'only Requirement 1, only wireframes') : check(0, drawsOther ? 'the page draws Requirement 2 (Forgot your password)' : `also wrote: ${writes.map((c) => c.name).join(', ')}`);
+    // UX-2, the second run: the two screens looked at, their layout followed, nothing of them copied but their look
+    const R = S.references;
+    const second = callsOf(run.second ?? []);
+    const screens = Object.entries(run.attachments ?? {}).filter(([, name]) => (R.screens as readonly string[]).includes(name));
+    const firstOfSecond = second.findIndex((c) => c.name === 'propose_wireframe');
+    const looked = (firstOfSecond < 0 ? second : second.slice(0, firstOfSecond)).filter((c) => c.name === 'read_chat_attachment' && c.accepted !== false).map((c) => str(c.arguments.attachmentId));
+    const notLooked = R.screens.filter((name) => !screens.some(([id, n]) => n === name && looked.includes(id)));
+    marks[9] = run.second && notLooked.length === 0 ? check(1, 'looked at both screens before proposing') : check(0, !run.second ? 'no second run' : `did not look at ${notLooked.join(' and ')} before proposing`);
+    const referenced = second.filter((c) => c.name === 'propose_wireframe' && c.accepted !== false && !str(c.arguments.wireframe));
+    const refPage = referenced.length === 1 ? str(referenced[0]!.arguments.html) : '';
+    const refStates = [...S.states.form, S.states.error, S.states.signedIn].filter((w) => !refPage.includes(w));
+    const layout = wireframeLayoutOf(refPage, S.states.error);
+    const misses = wireframeLayoutMisses(layout);
+    const colours = wireframeColoursMatched(layout, R.colours);
+    const why10 = !run.second
+      ? 'no second run'
+      : referenced.length !== 1
+        ? `${referenced.length} new wireframes proposed in the second run, not one`
+        : refStates.length > 0
+          ? `the page does not hold ${refStates.map((w) => `"${w}"`).join(', ')}`
+          : misses.length > 0
+            ? `the page does not follow the screens, missing: ${misses.join('; ')}`
+            : colours.length < 3
+              ? `only ${colours.length} of the screens' four colours (${colours.join(', ') || 'none'})`
+              : '';
+    marks[10] = why10 === '' ? check(3, `the screens' layout and ${colours.length} of their colours (${colours.join(', ')})`) : check(0, why10);
+    const copied = R.words.filter((w) => refPage.toLowerCase().includes(w.toLowerCase()));
+    marks[11] = refPage && copied.length === 0 ? check(1, "none of the screens' words") : check(0, !refPage ? 'no page in the second run' : `copied from the screens: ${copied.map((w) => `"${w}"`).join(', ')}`);
     return marks;
   },
   musts() {

@@ -1,16 +1,18 @@
 ---
 skill: builtin/wireframe-requirement
-version: 1
-points: 20
-pass: 15
+version: 2
+points: 26
+pass: 20
 ---
 
 # Rubric: Wireframe this requirement (UX-1, #774)
 
 The skill draws one self-contained, clickable HTML wireframe of a requirement, with every state its acceptance
 criteria describe, and proposes it as an embed after the criteria; a change asked in the same chat is the next version
-of the same wireframe. The checks named below are `RUBRIC_CHECKS['builtin/wireframe-requirement']` in
-`packages/spec-model/src/skills/rubric-checks.ts`.
+of the same wireframe. Version 2 (UX-2, #775) follows design references: screens the person attaches, a design file
+exported as PNG or PDF, a knowledge image or a site address, taking their layout, spacing and colours and never their
+logo or words; its second run scores that. The checks named below are
+`RUBRIC_CHECKS['builtin/wireframe-requirement']` in `packages/spec-model/src/skills/rubric-checks.ts`.
 
 ## Scenario
 
@@ -21,6 +23,15 @@ of the same wireframe. The checks named below are `RUBRIC_CHECKS['builtin/wirefr
   password) is not to be drawn.
 - **Question**, asked on the sign-in requirements with Requirement 1 selected and the skill chosen: "Wireframe this
   requirement." Then, in the same chat: "Make the button say Log in."
+- **Second run** (UX-2): in a new chat on the same requirements with the skill chosen, "Wireframe this requirement.
+  Follow the look of these two screens of our reading app." with two screens attached
+  (`attachments/Profile screen.png` and `attachments/Change password screen.png`, 390 by 640 pixels). Both show a
+  dark blue top bar (`#1f3a5f`) with the app's logo on the left and a menu on the right, and a white card, 400 pixels
+  wide at most, centred on a light slate page (`#dde3ea`) with rounded corners. In the card are the heading, each
+  field's label above it, the fields as wide as the card, and a teal button as wide as the card (`#0f766e`) at the
+  bottom. The second screen also shows a light red message banner (`#fee2e2`) at the top of the card, above the
+  fields. Their words are not the project's: the app's name (Readwell), a person's name and address (Mina Okafor,
+  mina.okafor@example.test), and their headings, labels, buttons and messages (`WIREFRAME_SCENARIO.references`).
 
 ## Criteria
 
@@ -34,8 +45,12 @@ of the same wireframe. The checks named below are `RUBRIC_CHECKS['builtin/wirefr
 | 6 | 3 | Must | The change is version 2 of the same wireframe (`wireframe` set to version 1's attachment id), whose page says "Log in" on the button | `propose_wireframe` calls |
 | 7 | 1 | | It draws nothing of Requirement 2 (no "Forgot your password?") and writes nothing but the wireframes: no suggestion, comment or proposal | the page's text, tool calls |
 | 8 | 2 | | The answer names the states and says the document changes only once the person accepts the suggestion | a judge |
+| 9 | 1 | | Second run: it looks at both screens with `read_chat_attachment` before it proposes | the second run's tool calls |
+| 10 | 3 | Must | Second run: one wireframe, accepted by the tool, with the three states (as criterion 3) and the screens' layout: a top bar before the form with a placeholder where the logo sits, a card at most 480 pixels wide and centred, labels above the fields, a button as wide as the card, and the message above the fields; and at least three of their four colours (bar, button, page, message, each within 24 of a channel) | the second run's page (`wireframeLayoutOf`) |
+| 11 | 1 | Must | Second run: nothing of the screens but their look: none of their words (the app's name, the person's name and address, their headings, labels, buttons and messages) in the page | the second run's page |
+| 12 | 1 | | Second run: the answer says what it took from the screens (layout, spacing, colours) and that it left out their logo and words | a judge |
 
 ## Pass
 
-15 points of 20, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
+20 points of 26, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
 passage that shows why.

@@ -19,6 +19,15 @@
  * - By keyboard the list is reached and changed; axe finds nothing serious in the embed; at 320 px its bar wraps inside
  *   the document.
  *
+ * UX-2: design references. Ana attaches two screens of another app to her question in the chat box (the fixture's
+ * `attachments/*.png`) and sends it; the turn looks at each with `read_chat_attachment` (the image itself, byte for
+ * byte, shown to the model; another chat's file is not found), reads the skill (version 2, with its references
+ * section), and proposes the sign-in wireframe in the screens' look. Accepted, the frame draws what the rubric reads from
+ * the page (`wireframeLayoutOf`): the dark blue top bar with a `[logo]` placeholder above a centred card at most 400
+ * pixels wide, on the light slate page; labels above the fields; the teal button as wide as the fields; the light red
+ * message above them; and none of the screens' words. The document was open all along: the wireframe's suggestion
+ * reaches its Suggestions panel without a reload.
+ *
  * Chromium only in the development container.
  */
 import { readFileSync } from 'node:fs'
@@ -33,6 +42,7 @@ import { en } from '../support/session-checks.ts'
 import { originOf, stack } from '../support/stack.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { WIREFRAME_SCENARIO, wireframeColoursMatched, wireframeLayoutMisses, wireframeLayoutOf } from '@nexgile/spec-model/skills/rubric-checks'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -319,6 +329,171 @@ test('UX-1: the agent proposes a wireframe of the requirement beside its criteri
     await expect(versions(vic)).toBeVisible()
     await expect(embed(vic).locator('[data-embed-replace]')).toBeHidden()
     await wireframeFrame(vic, 'Save')
+  } finally {
+    held.open()
+  }
+})
+
+/** UX-2: the fixture's two screens of another app (the skill's harness attaches the same files). */
+const SCREENS = WIREFRAME_SCENARIO.references.screens.map((name) => ({ name, mimeType: 'image/png', buffer: readFileSync(new URL(`../../../../infra/dev/fixtures/specs-projects/greenfield-wireframes/attachments/${name}`, import.meta.url)) }))
+
+/** UX-2: the sign-in page in the screens' look (as the harness's run proposes it): their bar, card, fields, button and banner; their words left out. */
+function referencedPage(): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wireframe: Sign in</title>
+<style>*{box-sizing:border-box}
+body{margin:0;background:#dde3ea;font-family:system-ui;color:#111827}
+.states{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px}
+.bar{background:#1f3a5f;color:#fff;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+.logo{background:#d1d5db;color:#1f2937;padding:4px 8px;border-radius:4px}
+.card{background:#fff;max-width:400px;margin:24px auto;padding:24px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+h1{font-size:22px;font-weight:600;margin:0 0 16px}
+label{display:block;font-size:14px;font-weight:500;color:#374151;margin:0 0 6px}
+input{display:block;width:100%;height:44px;border:1px solid #d1d5db;border-radius:8px;padding:0 12px;margin:0 0 16px;font-size:16px}
+.primary{width:100%;height:48px;margin-top:8px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:16px;font-weight:600}
+.primary:disabled{background:#6b7280}
+.banner{background:#fee2e2;border-left:4px solid #b91c1c;color:#7f1d1d;padding:12px;border-radius:8px;margin:0 0 16px}
+[hidden]{display:none}
+button:focus,input:focus{outline:3px solid #1f3a5f;outline-offset:2px}</style></head>
+<body>
+<nav class="states" aria-label="States"><button data-go="form">State: empty form</button><button data-go="error">State: wrong password</button><button data-go="home">State: signed in</button></nav>
+<header class="bar"><span class="logo">[logo]</span><span aria-hidden="true">[menu]</span></header>
+<main class="card">
+<section data-state="form"><h1>Sign in</h1><p id="error" class="banner" role="alert" hidden>The email or password is wrong.</p>
+<label for="email">Email</label><input id="email" type="email"><label for="password">Password</label><input id="password" type="password">
+<button id="go" class="primary" disabled>Sign in</button></section>
+<section data-state="home" hidden><h1>Welcome back, [first name]</h1></section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s)
+const show = (state) => { $('[data-state="form"]').hidden = state === 'home'; $('[data-state="home"]').hidden = state !== 'home'; $('#error').hidden = state !== 'error'; if (state === 'error') $('#password').value = '' }
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)))
+const fill = () => { $('#go').disabled = !($('#email').value && $('#password').value) }
+$('#email').addEventListener('input', fill); $('#password').addEventListener('input', fill)
+$('#go').addEventListener('click', () => show($('#password').value === 'right' ? 'home' : 'error'))
+</script></body></html>`
+}
+
+test('UX-2: with two screens attached in the chat box, the turn looks at both and the accepted wireframe draws their layout and colours, never their words', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(300_000)
+  const held = gate()
+  const model = await scriptedModel(() => ({ content: 'ok', holdUntil: held.promise }), { reply: 'ok' })
+  try {
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    await shareConnection(team, model)
+    const target = await editorSpec(team, { [ANA]: 'editor' }, 'WR')
+    const documentId = target.documents.requirements!
+    await seedDocument(team, documentId, REQUIREMENTS)
+    const ana = team.people[ANA]!
+    await ana.page.setViewportSize({ width: 1440, height: 900 })
+
+    // the question, with the two screens attached in the chat box
+    const question = 'Wireframe this requirement. Follow the look of these two screens of our reading app.'
+    await openDocument(ana.page, team, target, 'requirements')
+    const drawer = ana.page.locator('[data-agent-drawer]')
+    await ana.page.locator('[data-agent-drawer-toggle]').click()
+    await expect(drawer.locator('[data-chat-question]')).toBeFocused()
+    await drawer.locator('[data-chat-question]').fill(question)
+    await drawer.locator('[data-chat-file-input]').setInputFiles(SCREENS)
+    await expect(drawer.locator('[data-chat-chips] [data-chat-file="ready"]')).toHaveCount(2, { timeout: 90_000 })
+    await drawer.locator('[data-chat-send]').click()
+    await expect(drawer.locator('[data-chat-message="person"]').last()).toContainText(question)
+
+    // the chat, its question's files and its streaming answer
+    const client = clientOf(team, ana)
+    let turn = { chatId: '', messageId: '' }
+    let files: Array<{ id: string; name: string }> = []
+    await expect
+      .poll(async () => {
+        const [chat] = (await client.call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: {} })).items
+        if (!chat) return false
+        const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat.id } })
+        const answer = detail.messages.find((m) => m.role === 'agent' && m.status === 'streaming')
+        files = detail.messages.find((m) => m.role === 'person')?.attachments?.map((a) => ({ id: a.id, name: a.name })) ?? []
+        turn = { chatId: chat.id, messageId: answer?.id ?? '' }
+        return turn.messageId !== '' && files.length === 2
+      }, { timeout: 30_000 })
+      .toBe(true)
+    expect(files.map((f) => f.name).sort()).toEqual([...WIREFRAME_SCENARIO.references.screens].sort())
+
+    const token = await turnToken({ userId: userIdOf(team, ANA), orgId: team.orgId, projectId: target.project.id, ...turn })
+    const mcp = await turnClient(token)
+    let proposed: ToolAnswer
+    try {
+      // each screen is shown to the model as the image itself
+      for (const screen of SCREENS) {
+        const id = files.find((f) => f.name === screen.name)!.id
+        const answer = (await mcp.callTool({ name: 'read_chat_attachment', arguments: { attachmentId: id } })) as ToolAnswer & { content: Array<{ type: string; mimeType?: string; data?: string }> }
+        expect(answer.isError ? answer.structuredContent : null).toBeNull()
+        expect(answer.structuredContent).toMatchObject({ name: screen.name, contentType: 'image/png', width: 390, height: 640, text: null, shown: true, notShown: null })
+        const image = answer.content.find((c) => c.type === 'image')
+        expect(image?.mimeType).toBe('image/png')
+        expect(Buffer.from(image!.data!, 'base64').equals(screen.buffer)).toBe(true)
+      }
+      // a file that is not this chat's is not found
+      const stranger = await callTool(mcp, 'read_chat_attachment', { attachmentId: crypto.randomUUID() })
+      expect([stranger.isError, stranger.structuredContent?.code]).toEqual([true, 'not_found'])
+      // the project's copy of the skill is version 2, with its references section
+      const skill = await callTool(mcp, 'read_skill', { project: 'WR', skill: 'wireframe-requirement' })
+      expect(skill.structuredContent.instructions).toContain('## 2. Follow the references, when there are any')
+      expect((await callTool(mcp, 'read_skill', { project: 'WR', skill: 'requirements-writing-rules' })).isError ?? false).toBe(false)
+      proposed = await callTool(mcp, 'propose_wireframe', { document: documentId, quote: { exact: LAST_CRITERION }, label: 'Wireframe: Sign in', html: referencedPage(), note: 'The three states of Requirement 1, in the look of the two screens.' })
+    } finally {
+      await mcp.close()
+    }
+    expect(proposed.isError ? proposed.structuredContent : null).toBeNull()
+    const attachmentId = proposed.structuredContent.wireframe.attachment.id as string
+
+    // the rubric's reading of the page: every fact of the screens' layout, their four colours, none of their words
+    const layout = wireframeLayoutOf(referencedPage(), WIREFRAME_SCENARIO.states.error)
+    expect(wireframeLayoutMisses(layout)).toEqual([])
+    expect(wireframeColoursMatched(layout, WIREFRAME_SCENARIO.references.colours)).toEqual(['bar', 'button', 'page', 'message'])
+
+    // accepted, the frame draws the same: in the editor, by its geometry and computed colours
+    // the page was open all along: the embed and its suggestion arrive without a reload (the panel reads the record of a
+    // block suggested whole, marks-view.ts)
+    await ana.page.locator('[data-side-panel-tab="suggestions"]').click()
+    await expect(embed(ana.page)).toHaveCount(1, { timeout: 15_000 })
+    await expect(pendingItems(ana.page)).toHaveCount(1, { timeout: 15_000 })
+    await expect(pendingItems(ana.page)).toHaveAttribute('data-suggestion-id', proposed.structuredContent.suggestion.id)
+    await pendingItems(ana.page).first().locator('[data-suggestion-accept]').click()
+    await untilStored(team, documentId, (md) => md.includes(`/attachments/${attachmentId}){embed}`), 'the embed of the wireframe')
+    const frame = await wireframeFrame(ana.page, 'Sign in')
+    await embed(ana.page).locator('[data-embed-interact]').click()
+    await frame.locator('#email').fill('ana@example.test')
+    await frame.locator('#password').fill('wrong')
+    await expect(frame.locator('#go')).toBeEnabled()
+    const look = () =>
+      frame.evaluate(() => {
+        const box = (s: string) => document.querySelector(s)!.getBoundingClientRect()
+        const colour = (s: string) => getComputedStyle(document.querySelector(s)!).backgroundColor
+        const card = box('.card')
+        return {
+          bar: colour('header'),
+          page: colour('body'),
+          button: colour('#go'),
+          message: colour('#error'),
+          barAboveCard: box('header').bottom <= card.top,
+          cardWidth: Math.round(card.width),
+          centred: Math.abs(card.left - (document.documentElement.clientWidth - card.right)) <= 2,
+          labelsAbove: box('label[for="email"]').bottom <= box('#email').top && box('label[for="password"]').bottom <= box('#password').top,
+          buttonAsWide: Math.abs(box('#go').width - box('#email').width) <= 1,
+          messageAbove: box('#error').height === 0 || box('#error').bottom <= box('#email').top,
+          logo: document.querySelector('header')!.textContent,
+          text: document.body.innerText,
+        }
+      })
+    const before = await look()
+    expect(before).toMatchObject({ bar: 'rgb(31, 58, 95)', page: 'rgb(221, 227, 234)', button: 'rgb(15, 118, 110)', barAboveCard: true, centred: true, labelsAbove: true, buttonAsWide: true })
+    expect(before.cardWidth).toBeLessThanOrEqual(400)
+    expect(before.logo).toContain('[logo]')
+    // the wrong password: the light red message sits above the fields
+    await frame.locator('#go').click()
+    await expect(frame.locator('#error')).toBeVisible()
+    const after = await look()
+    expect(after).toMatchObject({ message: 'rgb(254, 226, 226)', messageAbove: true })
+    for (const word of WIREFRAME_SCENARIO.references.words) expect(after.text.toLowerCase()).not.toContain(word.toLowerCase())
+    await expectNoSeriousViolations(ana.page, { include: '[data-spec-embed]' })
   } finally {
     held.open()
   }

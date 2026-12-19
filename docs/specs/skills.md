@@ -168,7 +168,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Yes, version 1 each |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
-| Wireframe this requirement | UX-1 (#774) | Yes, version 1 |
+| Wireframe this requirement | UX-1 (#774); UX-2 (#775) adds design references | Yes, version 2 (UX-2) |
 | Design system | UX-3 (#776) | Not yet |
 
 ### Plan
@@ -702,6 +702,24 @@ it with `propose_wireframe` ([mcp.md](mcp.md#propose_wireframe)) after the requi
 stored as a prototype of the document and suggested as an embed block, which a person accepts in the editor like any
 suggestion; until then the document does not change. The wireframe is a sketch, not the product's code.
 
+- **Design references** (version 2, UX-2, issue #775). When the person gives screens or a site to follow, the
+  wireframe takes their look: the layout (what sits where, the order of the parts, where labels, messages and buttons
+  go), the spacing, the colours, and the shapes and type. It never copies their logo, pictures or words: a logo becomes
+  a grey `[logo]` placeholder, and every word comes from the criteria, so a screenshot's names and addresses never
+  reach the wireframe. The references can be:
+  - screens attached to the question, or a design file exported as PNG: the agent looks at each with
+    `read_chat_attachment` ([ask the agent](ask-the-agent.md)); one larger than a model is shown answers
+    `shown: false`, and the agent says it drew without it;
+  - a design file exported as PDF: only its text reaches the agent, so it asks for a PNG of each frame when the
+    layout matters. There is no Figma connector: the agent asks for the frames exported as PNG;
+  - an image of the project's knowledge, with `view_knowledge_image`;
+  - a site address the person wrote, with `read_web_page`, only while web search is on (AGT-8). It gives the page's
+    text and links, not its look, so the agent follows the order of its sections and says it could not see the
+    colours.
+
+  The criteria win over a reference (a field they do not name stays out); references come before the project's
+  design system; and the answer says what was taken from them and what was left out. No new switch: attachments,
+  web search and wireframes keep their own kill switches.
 - **A change.** Asked to change it in the same chat ("make the button say Save"), the agent proposes the next version
   of the same wireframe (`wireframe`: the attachment id of any of its versions): a new prototype that replaces the
   embed when it is accepted. The earlier versions are kept; the embed says **Wireframe** and "Version n", and its list
@@ -720,10 +738,15 @@ suggestion; until then the document does not change. The wireframe is a sketch, 
 - **Fixture and rubric:** `greenfield-wireframes` (**Book swap**, `SWAP`: the spec `sign-in`, whose Requirement 1 has
   three criteria: the empty form with Sign in turned off, the wrong password message, and the welcome) and
   [`wireframe-requirement.rubric.md`](../../packages/spec-model/src/skills/rubrics/wireframe-requirement.rubric.md)
-  (20 points, pass 15: the three states, one embed after the criteria, nothing from the network, accessible markup, a
-  change as version 2 of the same wireframe; the last criterion, whether it reads as a sketch of these criteria, is
-  judged), with scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`. When UX-3 (#776) ships
-  the project's design system, the skill draws with it.
+  (26 points, pass 20: the three states, one embed after the criteria, nothing from the network, accessible markup, a
+  change as version 2 of the same wireframe; the answers, whether they name the states and what was taken from the
+  screens, are judged), with scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`. Its
+  second run attaches two screens of another app (`attachments/Profile screen.png` and
+  `attachments/Change password screen.png`): the agent must look at both, and the page must follow their layout (a
+  top bar with a `[logo]` placeholder, a centred card at most 480 pixels wide, labels above the fields, a full-width
+  button, the message above the fields) and three of their four colours, read from the page's markup and CSS by
+  `wireframeLayoutOf` (`packages/spec-model/src/skills/rubric-checks.ts`), with none of their words. When UX-3 (#776)
+  ships the project's design system, the skill draws with it.
 
 ### Draft test cases
 

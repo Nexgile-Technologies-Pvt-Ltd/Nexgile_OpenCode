@@ -93,6 +93,11 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   product document (a phone first) and the spec `sign-in`, whose Requirement 1 describes one screen in three states
   (the empty form with its Sign in button off, a wrong password with "The email or password is wrong.", and the home
   page with "Welcome back, <first name>"), and whose Requirement 2 (a forgotten password) the wireframe leaves out.
+  For UX-2's design references, two screens a question attaches, `attachments/Profile screen.png` and
+  `attachments/Change password screen.png` (390 by 640 pixels), of another app, Readwell: a dark blue top bar with its
+  logo, a white card centred on a light slate page, labels above full-width fields, a full-width teal button and, on
+  the second, a light red message above the fields. They show a made-up person's name and address, which a wireframe
+  must not copy.
 - `greenfield-feedback/`: **Grocer app** (`FBK`, no repository), for the three feedback skills (FB-3): **Triage
   feedback**, **Groom themes** and **Theme work item**. The features `checkout` and `search`, three work items (FBK-1
   "Pay with Apple Pay and Google Pay", to do; FBK-2, in progress; FBK-3 "Speed up search results", done) and a feedback
@@ -131,8 +136,10 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   (`open`, the default, or `resolved`), `at` (when the first comment was written, ISO 8601 in UTC) and `replies` (each
   `author`, `body` and `at`).
 - `attachments/<name>.md` (KB-4), `.csv` or `.json` (BRN-6): a file a question of the harness attaches by its name
-  (`chat.ask(…, { attachments: [name] })`), read with `read_chat_attachment`. The harness reads these; the nightly
-  suite has no scenario that attaches one yet.
+  (`chat.ask(…, { attachments: [name] })`), read with `read_chat_attachment`. UX-2 adds images,
+  `attachments/<name>.png` (or `.jpg`, `.gif`, `.webp`), which the agent looks at: the harness reads their size from
+  their header and refuses a file whose bytes are not its type. The harness reads these; the nightly suite has no
+  scenario that attaches one yet.
 - `work-items/items.json` (KB-4): work items for `list_done_work_items`, each with `key` (`<project key>-n`), `title`,
   `type` (`feature`, `bug`, `chore`, `test` or `docs`), `status` (`done`, `in_progress` or `todo`), `doneAt` (when it
   became Done, or null), `assignee` (a name or null), `spec` (a slug or null) and `pullRequests` (`number`, `title`,

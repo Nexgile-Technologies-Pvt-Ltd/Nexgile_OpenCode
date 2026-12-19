@@ -29,7 +29,8 @@
  *   open or resolved, SYNC-2.1), `list_knowledge_folders`, GRN-1.2's
  *   `get_workflow_state` and `set_workflow_state` (the guided workflows' saved progress, refused to a role that may
  *   not suggest), BRN-1.2's `get_code_index_status` (the fixture's repository, ready or still indexing: `codeIndex`),
- *   `read_chat_attachment` (a file of the fixture's `attachments/` a question attached, KB-4),
+ *   `read_chat_attachment` (a file of the fixture's `attachments/` a question attached, KB-4; an image answers its
+ *   facts, shown unless it is larger than a model is shown, UX-2),
  *   `list_done_work_items` (the fixture's work items done in the range, with their pull requests, at the chat's
  *   `now`: KB-4), `get_push_changes` (a push of the fixture's `pushes.json`) and `list_linked_documents` (the
  *   documents' Markdown links into the repository, SYNC-1.2). `comment_on_document` holds back a review finding an
@@ -355,8 +356,11 @@ export interface SkillAskOptions {
   chosen?: string | null
   /** Steps of the model at most (default 40). */
   maxSteps?: number
-  /** KB-4: files of the fixture's `attachments/` the question attaches, by name. */
-  attachments?: readonly string[]
+  /**
+   * KB-4: files of the fixture's `attachments/` the question attaches, by name; UX-2: or a file of the test's own (such
+   * as an image larger than a model is shown, which the fixture does not hold).
+   */
+  attachments?: ReadonlyArray<string | FixtureAttachment>
 }
 
 export interface SkillChat {
@@ -639,7 +643,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       followUpSkill: agentChatTurnSkillLines(skillInput, true).lines,
       references: (withTools, budget) =>
         agentChatReferenceLines(
-          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: null, height: null, text: a.text } })),
+          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text } })),
           { toolsAvailable: withTools, knowledgeAvailable: withTools && switches.knowledge, budget },
         ),
       contextNow: null,
@@ -1237,6 +1241,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // AGT-4.2: a file a question of this chat attached
         const file = messages.flatMap((m) => (m.role === 'person' ? m.attachments : [])).find((a) => a.id === str('attachmentId'))
         if (!file) throw new Refusal('not_found', `The attachment ${str('attachmentId')} was not found in this chat.`)
+        if (file.text === null) {
+          // UX-2: an image is shown to the model in the answer's content (read-chat-attachment.ts), unless it is larger than a model is shown
+          const fits = file.sizeBytes <= SPECS_MCP_LIMITS.imageModelBytes && (file.width ?? 0) <= SPECS_MCP_LIMITS.imageModelPixels && (file.height ?? 0) <= SPECS_MCP_LIMITS.imageModelPixels
+          return { attachmentId: file.id, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, width: file.width, height: file.height, text: null, total: null, next: null, shown: fits, notShown: fits ? null : 'too_large' }
+        }
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = file.text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < file.text.length ? String(from + page.length) : null
@@ -1578,6 +1587,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const chosen = opts.chosen ? skillOf(opts.chosen) : null
       if (opts.chosen && !chosen) throw new Error(`no skill ${opts.chosen} in the fixture ${fixture.folder}`)
       const attachments = (opts.attachments ?? []).map((name) => {
+        if (typeof name !== 'string') return name
         const a = fixture.attachments.find((x) => x.name === name)
         if (!a) throw new Error(`no attachment ${name} in the fixture ${fixture.folder}`)
         return a

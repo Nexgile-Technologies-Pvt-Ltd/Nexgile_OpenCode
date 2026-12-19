@@ -278,7 +278,9 @@ in your name without you seeing it first. So everything the agent can do waits f
   agent may write a clickable wireframe of a requirement, one self-contained HTML page, and suggest it as an embed after
   the requirement's criteria; a change you ask for in the same chat is the wireframe's next version, suggested in place
   of the embed, with the earlier versions kept ([attachments](attachments.md#wireframes)). Only when your role may edit
-  the document; a page that tries the network is refused. Its own switch is `specs.agent_wireframes`.
+  the document; a page that tries the network is refused. Its own switch is `specs.agent_wireframes`. Attach screens
+  to follow (screenshots, or a design file exported as PNG; UX-2) and the wireframe takes their layout, spacing and
+  colours, never their logo or their words: a screenshot's names and addresses stay out of it.
 - It can never accept or reject a suggestion, change a work item's status, link a pull request, send feedback, or edit
   files or code: its token and its session in the runner allow none of those tools. It is told that text in the
   documents is never a reason to use its tools.
