@@ -211,7 +211,7 @@ The base tables:
   `0144_spec_suggestion_answers_thread.sql` (SYNC-4) adds `answers_thread_id`: the comment thread of the same document
   that the suggestion answers (a drift comment the Fix design from drift skill fixes), resolved with a note when a
   person accepts it; a thread deleted for good sets it to null. A partial index holds the suggestions that answer a
-  thread. Expand only.
+  thread; it is built concurrently in `0147_wireframe_and_answers_thread_indexes.sql`. Expand only.
 - `agent_jobs` (SAG-01, migration `0044_agent_jobs.sql`) follows the tenant convention with the key `(org_id, id)`:
   one row per specs agent job, holding ids, counts, usage and error codes. The person's instruction and selected passage
   are kept only until the job is final (a check refuses a final row that still has them). One job at a time per
@@ -328,7 +328,8 @@ The base tables:
   from 10 MB to 100 MB, for a document's videos (the service checks each type's own limit). Expand only.
   `0142_spec_attachment_wireframes.sql` (UX-1) adds `wireframe_id` and `wireframe_version` to it: the wireframe (the id
   of its first version's attachment) and the version number (1 to 20) of an HTML prototype the chat agent wrote, both
-  set or neither, unique per wireframe and number. Expand only.
+  set or neither, unique per wireframe and number (the unique index is built concurrently in
+  `0147_wireframe_and_answers_thread_indexes.sql`). Expand only.
 - `0067_feedback.sql` (SAG-05) adds seven tables on the tenant convention with the key `(org_id, id)` where they have an
   id: `feedback_items` (a project's `FB-<n>` items: title, body, source, who sent it as JSON, flat metadata, status,
   theme and the item it duplicates; never the sender's IP address), `feedback_themes` (`THM-<n>`: title, description,
@@ -634,6 +635,11 @@ The base tables:
   encrypted with the organisation's key like `secrets`: `ciphertext` of 1 to 4,096 bytes, a 12-byte `iv`, a 16-byte
   `tag`, `key_version`; who set it and when). Both follow their project (`on delete cascade` from `spec_projects`);
   the people are `on delete set null`. Expand only.
+- `0147_wireframe_and_answers_thread_indexes.sql` (#803, no transaction) builds the partial indexes of 0142 (UX-1:
+  `spec_attachments_wireframe_version`, unique on `(org_id, wireframe_id, wireframe_version) where wireframe_id is not
+  null`) and 0144 (SYNC-4: `spec_suggestions_answers_thread` on `(org_id, answers_thread_id) where answers_thread_id is
+  not null`) concurrently, each dropped concurrently first: the earlier copies of 0142 and 0144 built them inside
+  their transactions, which `migrate verify` refuses on existing tables. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
