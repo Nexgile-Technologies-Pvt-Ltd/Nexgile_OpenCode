@@ -2334,8 +2334,14 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
   - Code push: the Git event bus subscriber `automations.code_push` (worker, where `github.webhook` runs) enqueues
     `automations.push` for each automation of the repository whose project still has it connected and whose branch
     globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). A tag, a deleted
-    branch or a redelivery of the same delivery id starts nothing. A run keeps the delivery id and commit, never the
-    branch name or commit messages.
+    branch or a redelivery of the same delivery id starts nothing. A run keeps the delivery id, the repository
+    (`repositoryId`), the commit and the commit before it (`before`, absent for a new branch), never the branch name,
+    a path or commit messages. SYNC-1.1, `linkedFilesOnly`: the subscriber reads the changed paths from the payload's
+    commits (`pushedPaths`) and asks `specs/design-docs/linking.ts` whether a live document of the project links one
+    (or a folder above it) through this repository; a `false` in the job's `linked` records the run skipped
+    `no_linked_documents` (no action, no cost, no limit counted). A payload that may not list every path (a new branch,
+    a forced push, 20 commits or more, a commit of 3,000 files, more than 5,000 paths) leaves `linked` null: the run
+    goes on.
   - Loop guard: work a run does carries `sourceRef` `automation:<id>` and the run's depth plus one. An automation never
     runs for its own event, and no run starts at depth 3 (`loop_guard`, shown as a skipped run). An edit keeps its
     depth through the quiet period. SAG-01 records an agent job's work as `automation:<id>` without a depth, so it

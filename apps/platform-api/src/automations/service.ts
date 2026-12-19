@@ -592,6 +592,12 @@ export interface RunTrigger {
   sourceRef?: string | null
   /** The person who pressed Run now. */
   requestedBy?: string | null
+  /**
+   * SYNC-1.1: the trigger found nothing for the action to do before the run began (a push to a `linkedFilesOnly` code
+   * push trigger that changed no file a document links): the run is skipped with this reason, after the checks of
+   * the switches, the pause and the run-as person, and before the limits (a skipped run counts towards none).
+   */
+  skip?: 'no_linked_documents' | null
 }
 
 /** The start of today in UTC (an automation's `maxRunsPerDay` counts from it). */
@@ -624,6 +630,7 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
     permissions = effectivePermissions(row.runAsUserId, role, row.acceptedRestrictions, row.action)
     if (!role) reason = 'run_as_no_access'
     else if (!permitsAction(permissions, row.action)) reason = 'not_permitted'
+    else if (trigger.skip) reason = trigger.skip
     else if ((await countAutomationRunsSince(tx, row.id, startOfUtcDay(now))) >= row.acceptedRestrictions.maxRunsPerDay) reason = 'daily_limit'
     else if ((await countOrgRunsSince(tx, new Date(now.getTime() - 3_600_000))) >= env.limits.orgRunsPerHour) reason = 'org_hourly_limit'
   }

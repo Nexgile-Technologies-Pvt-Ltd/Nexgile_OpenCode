@@ -13,7 +13,7 @@
  * | `POST …/git/commits` `{ message, tree, parents }` | 201 the commit, by the App's bot at the fake's clock |
  * | `POST …/git/refs` `{ ref, sha }` | 201; 422 "Reference already exists" |
  * | `PATCH …/git/refs/heads/:branch` `{ sha, force? }` | 200; without `force`, 422 "Update is not a fast forward" as on GitHub |
- * | `GET …/compare/:base...:head` | BRN-3.2: the files changed from the merge base to `head` (`git diff -M`: `added`, `removed`, `modified`, `renamed` with `previous_filename`, at most 300 on the first page) and the counts; 404 for an unknown commit or no common ancestor |
+ * | `GET …/compare/:base...:head` | BRN-3.2: the files changed from the merge base to `head` (`git diff -M`: `added`, `removed`, `modified`, `renamed` with `previous_filename`, at most 300 on the first page) and the counts; SYNC-1.1: each file's `additions`, `deletions` and `patch` (none for a binary file), and the commits (the newest 250, or a page of them with `per_page` or `page`); 404 for an unknown commit or no common ancestor |
  *
  * Reads need read access to the repository, writes `contents: write`.
  */
@@ -22,7 +22,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitEnv, isAncestor, revParse } from './repos.ts'
-import type { Bases } from './rest.ts'
+import { changedFilesJson, type Bases } from './rest.ts'
 import type { Actor, FakeState } from './state.ts'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } })
@@ -119,13 +119,15 @@ function treeOf(dir: string, ref: string): string | null {
   return r.code === 0 ? r.stdout.toString('utf8').trim() : null
 }
 
-/** GitHub's file statuses of `git diff --name-status` letters (a type change reads as `changed`, a copy as `copied`). */
-const DIFF_STATUS: Record<string, string> = { A: 'added', D: 'removed', M: 'modified', R: 'renamed', C: 'copied', T: 'changed' }
 /** GitHub lists at most this many files of a comparison (the first page). */
 export const COMPARE_MAX_FILES = 300
 
 /** `GET /repos/:owner/:repo/compare/:base...:head` (see the file comment). */
-function compareJson(dir: string, basehead: string, api: string, web: string, page: number): Response {
+function compareJson(s: FakeState, fullName: string, basehead: string, b: Bases, paging: { perPage: number; page: number } | null): Response {
+  const dir = s.gitDir(fullName)
+  const api = `${b.api}/repos/${fullName}`
+  const web = `${b.web}/${fullName}`
+  const page = paging?.page ?? 1
   const m = /^(.+?)\.\.\.(.+)$/.exec(basehead)
   if (!m) return notFound()
   const base = revParse(dir, m[1]!)
@@ -138,19 +140,11 @@ function compareJson(dir: string, basehead: string, api: string, web: string, pa
   const ahead = count(`${mergeBase}..${head}`)
   const behind = count(`${mergeBase}..${base}`)
   const status = ahead === 0 && behind === 0 ? 'identical' : behind === 0 ? 'ahead' : ahead === 0 ? 'behind' : 'diverged'
-  const files: Array<Record<string, unknown>> = []
-  // the files are on the first page only, as on GitHub
-  if (page <= 1) {
-    const parts = ok(dir, ['diff', '-z', '--name-status', '-M', mergeBase, head]).split('\0').filter((x) => x !== '')
-    for (let i = 0; i < parts.length && files.length < COMPARE_MAX_FILES; ) {
-      const letter = parts[i]![0]!
-      const two = letter === 'R' || letter === 'C'
-      const previous = two ? parts[i + 1]! : null
-      const filename = two ? parts[i + 2]! : parts[i + 1]!
-      i += two ? 3 : 2
-      files.push({ filename, status: DIFF_STATUS[letter] ?? 'modified', ...(previous ? { previous_filename: previous } : {}), additions: 0, deletions: 0, changes: 0 })
-    }
-  }
+  // the files are on the first page only, as on GitHub; SYNC-1.1: with their line counts and patches (none for a binary file)
+  const files = page <= 1 ? changedFilesJson(s, fullName, mergeBase, head, b, { patches: true }).slice(0, COMPARE_MAX_FILES) : []
+  // the commits from the merge base, oldest first: the newest 250 without per_page or page, else that page of them
+  const all = ok(dir, ['rev-list', '--reverse', ...(paging ? [] : ['--max-count=250']), `${mergeBase}..${head}`]).split('\n').filter(Boolean)
+  const commits = (paging ? all.slice((paging.page - 1) * paging.perPage, paging.page * paging.perPage) : all).map((sha) => ({ sha, url: `${api}/commits/${sha}` }))
   return json({
     url: `${api}/compare/${basehead}`,
     html_url: `${web}/compare/${basehead}`,
@@ -160,7 +154,7 @@ function compareJson(dir: string, basehead: string, api: string, web: string, pa
     ahead_by: ahead,
     behind_by: behind,
     total_commits: ahead,
-    commits: [],
+    commits,
     files,
   })
 }
@@ -168,7 +162,10 @@ function compareJson(dir: string, basehead: string, api: string, web: string, pa
 /** The Git Data routes (see the file comment); null when `rest` is not one of them. */
 export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, fullName: string, rest: string[], b: Bases, url: URL): Promise<Response | null> {
   if (req.method === 'GET' && rest[0] === 'compare' && rest.length >= 2) {
-    return compareJson(s.gitDir(fullName), rest.slice(1).join('/'), `${b.api}/repos/${fullName}`, `${b.web}/${fullName}`, Number(url.searchParams.get('page') ?? '1') || 1)
+    const perPage = url.searchParams.get('per_page')
+    const page = url.searchParams.get('page')
+    const paging = perPage === null && page === null ? null : { perPage: Math.min(100, Math.max(1, Number(perPage) || 30)), page: Math.max(1, Number(page) || 1) }
+    return compareJson(s, fullName, rest.slice(1).join('/'), b, paging)
   }
   if (rest[0] !== 'git') return null
   const dir = s.gitDir(fullName)

@@ -10,7 +10,8 @@
  * At launch the list had one entry: SAG-09's Ask the agent chat (`nexgile-specs-agent`), which HND-06 issues
  * short-lived tokens to. Its read tools: SAG-09's, SAG-02's two knowledge read tools, SAG-05's `list_feedback_themes`,
  * SPC-14's `search_specs`, KB-1's `view_knowledge_image`, AGT-2's `list_document_comments` and TST-1's
- * `list_test_cases` and `get_test_case`, and BRN-2's `get_code_coverage`. AGT-2 (decision SD-2: the agent writes only as suggestions a person accepts)
+ * `list_test_cases` and `get_test_case`, BRN-2's `get_code_coverage`, and SYNC-1.1's `get_push_changes` and
+ * `list_linked_documents` (what a push changed, and the documents whose code links point at those files). AGT-2 (decision SD-2: the agent writes only as suggestions a person accepts)
  * adds the writes a chat turn's token may make while `specs.agent_writes` is on (the token then holds `specs:write`): `suggest_spec_change` (a pending
  * suggestion), `comment_on_document` (a comment thread) and `add_comment` (a comment in a work item's discussion). Never
  * `update_work_item_status`, `link_pull_request` or `submit_feedback`: they change items or send things without a
@@ -31,7 +32,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2), and GRN-2's Questions card. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1), and GRN-2's Questions card. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -49,6 +50,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_test_cases',
   'get_test_case',
   'get_code_coverage',
+  'get_push_changes',
+  'list_linked_documents',
   'ask_questions',
 ] as const)
 

@@ -181,6 +181,7 @@ export function AutomationForm(p: AutomationFormProps) {
               ))}
             </Select>
             <Area id={`${uid}-branches`} field="branches" rows={3} label={t('specs.automations.editor.branches')} hint={t('specs.automations.editor.branchesHint')} value={d.branches} disabled={off} error={problem('branches')} onChange={(v) => set({ branches: v })} />
+            <Check id={`${uid}-linked`} field="linkedFilesOnly" label={t('specs.automations.editor.linkedFilesOnly')} hint={t('specs.automations.editor.linkedFilesOnlyHint')} checked={d.linkedFilesOnly} disabled={off} onChange={(v) => set({ linkedFilesOnly: v })} />
           </>
         )}
         {(d.triggerType === 'document_created' || d.triggerType === 'document_edited') && (

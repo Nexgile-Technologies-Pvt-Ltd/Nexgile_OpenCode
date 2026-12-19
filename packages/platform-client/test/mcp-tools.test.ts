@@ -44,6 +44,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_test_cases: { project: 'NEX', query: 'checkout', status: 'active', workItem: 'NEX-2', criterion: 'cart:2.3', limit: 20 },
   get_test_case: { project: 'NEX', case: 'TC-12' },
   get_code_coverage: { organisation: 'acme', project: 'NEX' },
+  get_push_changes: { repository: 'acme/app', before: '6113728f27ae82c7b1a177c8d03f9e96e0adf246', after: '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c' },
+  list_linked_documents: { project: 'NEX', repository: DOC, paths: ['src/api/limits.ts', 'README.md'] },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
   propose_document: { type: 'system_design', title: 'Billing service', name: 'billing-service', scope: 'service', markdown: '## Overview\n\nCharges cards.', summary: 'A design document for billing' },
   propose_work_items: { spec: 'sign-in', items: [{ title: 'Lock after five tries', purpose: 'Stop guessing', type: 'feature' }], summary: 'Track the lockout' },
@@ -54,7 +56,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("twenty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, AGT-2.2's five, GRN-2's one and AGT-4.2's one), snake_case, each read or write, with a title and a description", () => {
+  test("thirty tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, GRN-2's one and AGT-4.2's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -72,6 +74,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_test_cases',
       'get_test_case',
       'get_code_coverage',
+      'get_push_changes',
+      'list_linked_documents',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
@@ -247,6 +251,31 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(output.safeParse({ ...image, contentType: 'text/markdown', width: null, height: null, text: 'x'.repeat(50_000), total: 60_000, next: '50000', shown: false }).success).toBe(true)
     expect(output.safeParse({ ...image, text: 'x'.repeat(50_001) }).success).toBe(false)
     expect(output.safeParse({ ...image, contentType: 'application/x-msdownload' }).success).toBe(false)
+  })
+
+  test('SYNC-1.1: get_push_changes takes a repository and two commits; list_linked_documents a project and 1 to 500 paths', () => {
+    const push = SPECS_MCP_TOOLS.get_push_changes.input
+    const base = VALID.get_push_changes!
+    expect(SPECS_MCP_TOOLS.get_push_changes.access).toBe('read')
+    expect(SPECS_MCP_TOOLS.list_linked_documents.access).toBe('read')
+    expect(push.safeParse({ ...base, repository: DOC }).success).toBe(true)
+    expect(push.safeParse({ ...base, repository: 'group/sub/project' }).success).toBe(true)
+    expect(push.safeParse({ ...base, before: 'A'.repeat(40) }).success).toBe(true)
+    expect(push.safeParse({ ...base, after: 'a'.repeat(64) }).success).toBe(true)
+    for (const bad of ['main', 'HEAD~1', 'a'.repeat(39), 'a'.repeat(41), 'g'.repeat(40), '']) expect(push.safeParse({ ...base, before: bad }).success).toBe(false)
+    for (const bad of ['app', 'acme/', '/app', 'acme app/x', 'x'.repeat(SPECS_MCP_LIMITS.repositoryRefChars + 1), '']) expect(push.safeParse({ ...base, repository: bad }).success).toBe(false)
+    expect(push.safeParse({ repository: 'acme/app', after: base.after }).success).toBe(false)
+    const linking = SPECS_MCP_TOOLS.list_linked_documents.input
+    expect(linking.safeParse({ project: 'NEX', paths: ['a.ts'] }).success).toBe(true)
+    expect(linking.safeParse({ project: 'NEX', paths: ['/src/a.ts', './b.ts', 'docs/日本語 🙂.md'] }).success).toBe(true)
+    expect(linking.safeParse({ project: 'NEX', paths: Array.from({ length: SPECS_MCP_LIMITS.linkingPaths }, (_, i) => `f${i}`) }).success).toBe(true)
+    expect(linking.safeParse({ project: 'NEX', paths: Array.from({ length: SPECS_MCP_LIMITS.linkingPaths + 1 }, (_, i) => `f${i}`) }).success).toBe(false)
+    expect(linking.safeParse({ project: 'NEX', paths: [] }).success).toBe(false)
+    expect(linking.safeParse({ paths: ['a.ts'] }).success).toBe(false)
+    for (const bad of ['', '../etc/passwd', 'src/../../x', 'a\\b', 'line\nbreak', 'x'.repeat(SPECS_MCP_LIMITS.linkingPathChars + 1)]) {
+      expect({ bad, ok: linking.safeParse({ project: 'NEX', paths: [bad] }).success }).toEqual({ bad, ok: false })
+    }
+    expect(linking.safeParse({ project: 'NEX', paths: ['x'.repeat(SPECS_MCP_LIMITS.linkingPathChars)] }).success).toBe(true)
   })
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {

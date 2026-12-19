@@ -34,6 +34,15 @@ export async function automationsForPush(tx: OrgTx, repositoryId: string): Promi
     order by a.created_at, a.id`
 }
 
+/** The project's connection to a Git repository (`spec_project_repositories.id`, the oldest), or null. */
+export async function connectionOf(tx: OrgTx, projectId: string, gitRepositoryId: string): Promise<string | null> {
+  const rows = await tx.named('automations.push_connection')<{ id: string }>`
+    select id from spec_project_repositories
+    where org_id = ${tx.orgId} and project_id = ${projectId} and git_repository_id = ${gitRepositoryId}
+    order by created_at, id limit 1`
+  return rows[0]?.id ?? null
+}
+
 /** The default branch of a connected repository (null when unknown). */
 export async function defaultBranchOf(tx: OrgTx, repositoryId: string): Promise<string | null> {
   const rows = await tx.named('automations.default_branch')<{ branch: string | null }>`

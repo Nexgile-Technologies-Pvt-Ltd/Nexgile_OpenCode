@@ -29,7 +29,7 @@ import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
-import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
@@ -282,9 +282,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (event === 'push') {
       const [head] = state.commits(repo.fullName, repo.defaultBranch, 1)
       if (!head) throw new FakeGitHubError(400, `${repo.fullName} has no commit on ${repo.defaultBranch}`)
+      // SYNC-1.1: each commit lists its files as GitHub's payload does, so a code push trigger with linkedFilesOnly can read them
       const commitJson = (c: typeof head) => ({
         id: c.sha, tree_id: c.tree, distinct: true, message: c.message, timestamp: c.committer.date, url: `${b.web}/${repo.fullName}/commit/${c.sha}`,
-        author: { name: c.author.name, email: c.author.email }, committer: { name: c.committer.name, email: c.committer.email }, added: [], removed: [], modified: [],
+        author: { name: c.author.name, email: c.author.email }, committer: { name: c.committer.name, email: c.committer.email }, ...pushCommitFiles(state, repo.fullName, c.sha, c.parents[0]),
       })
       return {
         ref: `refs/heads/${repo.defaultBranch}`, before: head.parents[0] ?? '0000000000000000000000000000000000000000', after: head.sha,

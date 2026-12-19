@@ -48,7 +48,8 @@ export type AutomationPendingCallStatus = (typeof AUTOMATION_PENDING_CALL_STATUS
 
 /**
  * Why a run did not start (`skipped`): the run-as person lost access, a limit, the loop guard, a pause or the kill
- * switch, the organisation's cost limit, or an action the effective permissions do not cover.
+ * switch, the organisation's cost limit, an action the effective permissions do not cover, or (SYNC-1.1) a push to a
+ * code push trigger with `linkedFilesOnly` that changed no file a document's code links point at.
  */
 export const AUTOMATION_SKIP_REASONS = [
   'run_as_no_access',
@@ -63,6 +64,7 @@ export const AUTOMATION_SKIP_REASONS = [
   'quota_exceeded',
   'not_permitted',
   'awaiting_take_over',
+  'no_linked_documents',
 ] as const
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
 
@@ -190,6 +192,12 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
     repositoryId: Uuid,
     /** Globs matched against the pushed branch; empty means the repository's default branch. */
     branches: z.array(BranchGlob).max(AUTOMATION_LIMITS.branches).default([]),
+    /**
+     * SYNC-1.1: only pushes that change a file a document's code links point at (or a file in a folder one points at)
+     * run the action; any other push ends skipped `no_linked_documents` before the action starts (no model turn, no
+     * cost). A push whose changed files GitHub does not list in full runs the action. Absent means false.
+     */
+    linkedFilesOnly: z.boolean().optional(),
   }),
   z.strictObject({ type: z.literal('document_created'), kinds: DocumentKinds.optional() }),
   z.strictObject({

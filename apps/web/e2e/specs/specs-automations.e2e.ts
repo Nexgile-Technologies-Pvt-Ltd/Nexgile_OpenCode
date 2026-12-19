@@ -14,6 +14,11 @@
  * - Settings → Automations: Pause all automations (asked once more), the banner on the Automations pages (axe), then
  *   Resume removes it.
  *
+ * SYNC-1.1, without runner containers, on the fake GitHub: a code push automation saved with "Only pushes that change a
+ * linked file" (ticked by keyboard, its hint tied to it, axe, the form at 320 px), whose summary says so; a push that
+ * changes no linked file is skipped at once with its reason on the automation's page, and one that changes the file a
+ * design document links is queued.
+ *
  * Each run prints `[sag-04]` lines with what it measured (for the issue's closing comment).
  */
 import type { Page } from '@playwright/test'
@@ -183,4 +188,87 @@ test.describe('automations with runner containers', () => {
 
     console.log(`[sag-04] e2e: the run was in the history ${queuedMs} ms after the move and succeeded ${succeededMs} ms after it`)
   })
+})
+
+test('SYNC-1.1: a code push automation for pushes that change a linked file: set by keyboard, a push of an unlinked file skipped with its reason, one of a linked file queued', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  const installed = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
+  const repo = installed.repositories.find((r) => r.fullName.endsWith('/specs-demo'))!
+  const project = await createProject(team, { name: 'Linked pushes', key: 'LP', visibility: 'organisation' })
+  const client = clientOf(team)
+  await client.call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: repo.id } })
+  const spec = await createSpec(team, project.id, { name: 'Todo list', type: 'feature' })
+  // a design document that links src/todo.ts; its seeded text has no links stored until its file moves (a new export
+  // path in the same folder, so ../../ is still the repository root)
+  const design = await client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'system_design', name: 'todo', title: 'Todo service', scope: 'service' } })
+  await seedDocument(team, design.id, '# Todo service\n\nThe items are in [todo](../../src/todo.ts).\n')
+  await client.call('specs.projectDocs.update', { params: { orgId: team.orgId, documentId: design.id }, body: { exportPath: '.nexgile/steering/design-todo-service.md' } })
+  const links = await client.call('specs.designDocs.links', { params: { orgId: team.orgId, documentId: design.id } })
+  expect(links.items.map((l) => l.href)).toEqual(['../../src/todo.ts'])
+
+  const page = team.owner.page
+  await page.goto(automationsPath(team.orgSlug, project.key))
+  await page.locator('[data-automation-new]').click()
+  await field(page, 'name').fill('Drift on linked pushes')
+  await field(page, 'triggerType').selectOption('code_push')
+  await field(page, 'repositoryId').selectOption(repo.id)
+  const linked = field(page, 'linkedFilesOnly')
+  await expect(linked).not.toBeChecked()
+  await expect(page.getByLabel(en('specs.automations.editor.linkedFilesOnly'))).toHaveCount(1)
+  await expect(linked).toHaveAttribute('aria-describedby', /-hint$/)
+  const hint = page.locator(`[id="${await linked.getAttribute('aria-describedby')}"]`)
+  await expect(hint).toHaveText(en('specs.automations.editor.linkedFilesOnlyHint'))
+  // by keyboard: Space ticks it and ticks it off again
+  await linked.focus()
+  await page.keyboard.press('Space')
+  await expect(linked).toBeChecked()
+  await page.keyboard.press('Space')
+  await expect(linked).not.toBeChecked()
+  await page.keyboard.press('Space')
+  await expect(linked).toBeChecked()
+  await expectNoSeriousViolations(page)
+  // at 320 px the setting and its hint stay inside the page
+  const size = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: 800 })
+  await linked.scrollIntoViewIfNeeded()
+  const box = (await hint.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(320)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  if (size) await page.setViewportSize(size)
+  await field(page, 'jobKind').selectOption('refine')
+  await field(page, 'jobSpecId').selectOption(spec.id)
+  await field(page, 'target').selectOption('design')
+  await page.locator('[data-automation-save]').click()
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/)
+  const automationId = page.url().split('/').at(-1)!
+  await expect(page.locator('[data-automation-summary]')).toHaveText(en('specs.automations.trigger.codePushDefaultLinked', { repository: repo.fullName }))
+  const saved = await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId } })
+  expect(saved.automation.trigger).toMatchObject({ type: 'code_push', repositoryId: repo.id, linkedFilesOnly: true })
+
+  // a push that changes no linked file: skipped at once, with its reason
+  const unlinkedAt = Date.now()
+  await fakeGithub.pushCommit(repo.fullName, { 'notes/meeting.md': '# Notes\n' }, 'Notes only')
+  expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
+  await expect(async () => {
+    await page.reload()
+    await expect(page.locator('[data-automation-run]')).toHaveCount(1, { timeout: 2_000 })
+  }).toPass({ timeout: 60_000, intervals: [1_000] })
+  const skippedMs = Date.now() - unlinkedAt
+  const skipped = page.locator('[data-automation-run]').first()
+  await expect(skipped.locator('[data-run-status]')).toHaveAttribute('data-run-status', 'skipped')
+  await expect(skipped.locator('[data-run-reason="no_linked_documents"]')).toHaveText(en('specs.automations.errors.noLinkedDocuments'))
+  await expectNoSeriousViolations(page)
+
+  // a push that changes the linked file: queued (no runner here, so it goes no further)
+  await fakeGithub.pushCommit(repo.fullName, { 'src/todo.ts': 'export const LIMIT = 100\n' }, 'Change the todo code')
+  expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
+  await expect(async () => {
+    const runs = await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })
+    expect(runs.items.map((r) => [r.status === 'skipped' ? 'skipped' : 'started', r.skippedReason])).toEqual([
+      ['started', null],
+      ['skipped', 'no_linked_documents'],
+    ])
+  }).toPass({ timeout: 60_000, intervals: [1_000] })
+  console.log(`[sag-04] e2e SYNC-1.1: the skipped run was on the page ${skippedMs} ms after the push`)
 })

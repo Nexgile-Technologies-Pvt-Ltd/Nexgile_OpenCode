@@ -8,7 +8,7 @@
  * AGT-2.2 added the five proposal tools of an Ask the agent turn, which are registered only for a call with a turn's
  * token (`chatOnly`). GRN-2 added the turn's `ask_questions` (chat-only too, and not listed while `specs.agent_questions`
  * is off). BRN-2 added the read tool `get_code_coverage`. AGT-4.2 added `read_chat_attachment`, registered only for the
- * chat's own client (`agentOnly`).
+ * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -18,11 +18,13 @@ import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
+import { getPushChangesTool } from './get-push-changes.ts'
 import { getTestCaseTool } from './get-test-case.ts'
 import { getWorkItemTool } from './get-work-item.ts'
 import { linkPullRequestTool } from './link-pull-request.ts'
 import { listDocumentCommentsTool } from './list-document-comments.ts'
 import { listFeedbackThemesTool } from './list-feedback-themes.ts'
+import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
@@ -42,6 +44,7 @@ import { whoamiTool } from './whoami.ts'
 /**
  * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, AGT-4.2's chat file tool,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool,
+ * SYNC-1.1's two push tools,
  * AGT-2.2's five proposal tools and GRN-2's `ask_questions`, in the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
@@ -61,6 +64,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listTestCasesTool,
   getTestCaseTool,
   getCodeCoverageTool,
+  getPushChangesTool,
+  listLinkedDocumentsTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
   addCommentTool,

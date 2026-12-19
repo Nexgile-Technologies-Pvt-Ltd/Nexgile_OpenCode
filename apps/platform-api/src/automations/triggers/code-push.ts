@@ -3,18 +3,29 @@
  * where the `github.webhook` job runs). For a push to a branch (not a tag, not a deleted branch) of a repository, every
  * code-push automation of the organisation that is on, whose project still has the repository connected and whose
  * branch globs match the branch (none: the repository's default branch) gets one `automations.push` job, keyed by the
- * delivery id, so GitHub's redelivery of the same delivery starts no second run. The run records the delivery id and
- * the pushed commit, never the branch name or the commit messages.
+ * delivery id, so GitHub's redelivery of the same delivery starts no second run. The run records the delivery id, the
+ * repository (`repositoryId`, the trigger's), the pushed commit and the commit before it (`before`, absent for a new
+ * branch), never the branch name, a path or the commit messages: an agent reads the changes with `get_push_changes`.
+ *
+ * SYNC-1.1, a trigger with `linkedFilesOnly`: the files the push changed are read from GitHub's push payload (each
+ * commit's `added`, `removed` and `modified`; a rename is its old and new path), and when no live document of the
+ * automation's project links one of them or a folder above it (specs/design-docs/linking.ts, documents whose links
+ * are resolved against this repository), the run is recorded skipped `no_linked_documents`: no action, no model turn,
+ * no cost. When the payload may not list every changed file the action runs as without the setting: a new branch, a
+ * forced push, 20 commits or more (GitHub lists only some of a large push's commits), a commit listing 3,000 files
+ * (GitHub's limit per commit), more than 5,000 paths, or a payload without its lists. Decided when the push arrives, in
+ * the transaction that queues the job.
  *
  * Branch globs: `*` is any run of characters but `/`, `**` any run including `/`, `?` one character but `/`.
  */
 import type { Db } from '@nexgile/db'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { anyDocumentLinks } from '../../specs/design-docs/linking.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
 import { readAutomation } from '../store.ts'
 import { enqueuePush } from './queue.ts'
-import { automationsForPush, defaultBranchOf } from './store.ts'
+import { automationsForPush, connectionOf, defaultBranchOf } from './store.ts'
 
 export const AUTOMATIONS_PUSH_SUBSCRIBER = 'automations.code_push'
 
@@ -35,14 +46,52 @@ export function branchMatches(glob: string, branch: string): boolean {
 
 const COMMIT = /^[0-9a-f]{40}$/
 
-/** The branch and commit of a push delivery (null: a tag, a deleted branch, or not a push GitHub sent). Pure. */
-export function pushedBranch(payload: unknown): { branch: string; commit: string | null; defaultBranch: string | null } | null {
+/** A commit id of the payload, or null (absent, all zeros, not 40 hexadecimal characters). */
+const commitOf = (v: unknown): string | null => (typeof v === 'string' && COMMIT.test(v) && !/^0+$/.test(v) ? v : null)
+
+/**
+ * The branch and commits of a push delivery (null: a tag, a deleted branch, or not a push GitHub sent); `before` is
+ * null for a new branch. Pure.
+ */
+export function pushedBranch(payload: unknown): { branch: string; commit: string | null; before: string | null; defaultBranch: string | null } | null {
   if (!payload || typeof payload !== 'object') return null
-  const p = payload as { ref?: unknown; after?: unknown; deleted?: unknown; repository?: { default_branch?: unknown } }
+  const p = payload as { ref?: unknown; after?: unknown; before?: unknown; deleted?: unknown; repository?: { default_branch?: unknown } }
   if (typeof p.ref !== 'string' || !p.ref.startsWith('refs/heads/') || p.deleted === true) return null
-  const after = typeof p.after === 'string' && COMMIT.test(p.after) && !/^0+$/.test(p.after) ? p.after : null
   const defaultBranch = typeof p.repository?.default_branch === 'string' ? p.repository.default_branch : null
-  return { branch: p.ref.slice('refs/heads/'.length), commit: after, defaultBranch }
+  return { branch: p.ref.slice('refs/heads/'.length), commit: commitOf(p.after), before: commitOf(p.before), defaultBranch }
+}
+
+/** A payload listing this many commits or more may not list them all (SYNC-1.1): GitHub cuts a large push's list. */
+export const PUSH_PAYLOAD_COMMITS_MAX = 20
+/** A commit listing this many files may not list them all: GitHub lists at most 3,000 per commit. */
+export const PUSH_PAYLOAD_FILES_PER_COMMIT = 3000
+/** More changed paths than this are not looked up: the action runs. */
+export const PUSH_PAYLOAD_PATHS_MAX = 5000
+
+/**
+ * The paths a push changed, from its payload's commits (added, removed and modified, so a rename is both its paths),
+ * each once; null when the payload may not list them all (see the file comment). Pure.
+ */
+export function pushedPaths(payload: unknown): string[] | null {
+  if (!payload || typeof payload !== 'object') return null
+  const p = payload as { before?: unknown; after?: unknown; created?: unknown; forced?: unknown; commits?: unknown }
+  if (p.created === true || p.forced === true) return null
+  const before = commitOf(p.before)
+  const after = commitOf(p.after)
+  if (!before || !after || !Array.isArray(p.commits)) return null
+  if (p.commits.length === 0) return before === after ? [] : null
+  if (p.commits.length >= PUSH_PAYLOAD_COMMITS_MAX) return null
+  const paths = new Set<string>()
+  for (const c of p.commits as Array<{ added?: unknown; removed?: unknown; modified?: unknown }>) {
+    if (!c || typeof c !== 'object') return null
+    const lists = [c.added, c.removed, c.modified]
+    if (!lists.every(Array.isArray)) return null
+    const files = (lists as unknown[][]).flat()
+    if (files.length >= PUSH_PAYLOAD_FILES_PER_COMMIT) return null
+    for (const f of files) if (typeof f === 'string' && f.length > 0) paths.add(f)
+    if (paths.size > PUSH_PAYLOAD_PATHS_MAX) return null
+  }
+  return [...paths]
 }
 
 /** The automations one push delivery starts: enqueues their jobs, returns their ids. Idempotent by delivery id. */
@@ -56,6 +105,7 @@ export async function pushesFor(db: Db, e: GitEvent): Promise<string[]> {
     async (tx) => {
       const out: string[] = []
       let defaultBranch: string | null | undefined
+      let paths: string[] | null | undefined
       for (const automation of await automationsForPush(tx, repositoryId)) {
         if (automation.trigger.type !== 'code_push') continue
         let match: boolean
@@ -67,7 +117,14 @@ export async function pushesFor(db: Db, e: GitEvent): Promise<string[]> {
           match = automation.trigger.branches.some((g) => branchMatches(g, pushed.branch))
         }
         if (!match) continue
-        await enqueuePush(tx, automation.id, e.deliveryId, pushed.commit)
+        // SYNC-1.1: whether a document of the project links a file the push changed (null: not asked, or not known)
+        let linked: boolean | null = null
+        if (automation.trigger.linkedFilesOnly) {
+          if (paths === undefined) paths = pushedPaths(e.payload)
+          const connection = paths === null ? null : await connectionOf(tx, automation.projectId, repositoryId)
+          if (paths !== null && connection) linked = await anyDocumentLinks(tx, { projectId: automation.projectId, repositoryId: connection, paths })
+        }
+        await enqueuePush(tx, automation.id, e.deliveryId, { commit: pushed.commit, before: pushed.before, linked })
         out.push(automation.id)
       }
       return out
@@ -76,14 +133,36 @@ export async function pushesFor(db: Db, e: GitEvent): Promise<string[]> {
   )
 }
 
-/** `automations.push`: one run of an automation for one push delivery. */
-export async function runPushJob(env: AutomationsEnv, db: Db, orgId: string, payload: { automationId: string; deliveryId: string; commit: string | null }): Promise<'started' | 'gone'> {
+export interface PushJobPayload {
+  automationId: string
+  deliveryId: string
+  commit: string | null
+  before: string | null
+  /** SYNC-1.1: false skips the run `no_linked_documents`; true or null runs it. */
+  linked: boolean | null
+}
+
+/**
+ * `automations.push`: one run of an automation for one push delivery, with the repository and the commits in its
+ * summary (`before` only when known); skipped `no_linked_documents` when the push changed no linked file.
+ */
+export async function runPushJob(env: AutomationsEnv, db: Db, orgId: string, payload: PushJobPayload): Promise<'started' | 'gone'> {
   return db.withOrg(
     orgId,
     async (tx) => {
       const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
       if (!automation) return 'gone'
-      await startRun(tx, env, automation, { summary: { type: 'code_push', deliveryId: payload.deliveryId, commit: payload.commit }, chainDepth: 0 })
+      const repositoryId = automation.trigger.type === 'code_push' ? automation.trigger.repositoryId : null
+      const summary = {
+        type: 'code_push',
+        deliveryId: payload.deliveryId,
+        ...(repositoryId ? { repositoryId } : {}),
+        commit: payload.commit,
+        ...(payload.before ? { before: payload.before } : {}),
+      }
+      // the trigger may have lost the setting since the push arrived: then the run goes on
+      const skip = payload.linked === false && automation.trigger.type === 'code_push' && automation.trigger.linkedFilesOnly ? 'no_linked_documents' : null
+      await startRun(tx, env, automation, { summary, chainDepth: 0, skip })
       return 'started'
     },
     { name: 'automations.push' },

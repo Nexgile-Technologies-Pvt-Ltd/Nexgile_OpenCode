@@ -80,8 +80,11 @@ export function toolsTheRoleMayNotAllow(action: Pick<AgentPromptAction, 'tools'>
 /** The words of a write tool ("comment on documents"); the tool's name for a read tool. */
 export const agentToolWords = (tool: string): string => WRITE_WORDS[tool] ?? tool
 
-/** Trigger summary keys the first message names (ids and codes; never a title or text). */
-const SUMMARY_KEYS = ['type', 'verb', 'objectType', 'objectId', 'documentId', 'statusFrom', 'statusTo', 'commit', 'dueAt'] as const
+/**
+ * Trigger summary keys the first message names (ids and codes; never a title or text). A push names its repository,
+ * the commit before it and its commit (SYNC-1.1), the arguments of `get_push_changes`.
+ */
+const SUMMARY_KEYS = ['type', 'verb', 'objectType', 'objectId', 'documentId', 'statusFrom', 'statusTo', 'repositoryId', 'before', 'commit', 'dueAt'] as const
 
 const ID_OR_CODE = /^[A-Za-z0-9_.:-]{1,100}$/
 

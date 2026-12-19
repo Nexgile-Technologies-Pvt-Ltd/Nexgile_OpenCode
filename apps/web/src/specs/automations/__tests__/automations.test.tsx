@@ -140,6 +140,10 @@ describe('a trigger and an action in words', () => {
   test('the other triggers name what they wait for', () => {
     expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [] }, 'en', tr, () => 'acme/api'))).toBe('A push to the default branch of acme/api')
     expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: ['main', 'release/*'] }, 'en', tr, () => null))).toBe(`A push to main, release/* in ${REPO}`)
+    // SYNC-1.1: only pushes that change a linked file
+    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true }, 'en', tr, () => 'acme/api'))).toBe('A push to the default branch of acme/api that changes a linked file')
+    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: ['main'], linkedFilesOnly: true }, 'en', tr, () => 'acme/api'))).toBe('A push to main in acme/api that changes a linked file')
+    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: false }, 'en', tr, () => 'acme/api'))).toBe('A push to the default branch of acme/api')
     expect(words(triggerWords({ type: 'document_created', kinds: ['requirements', 'design'] }, 'en', tr))).toBe('A document is created: Requirements, Design')
     expect(words(triggerWords({ type: 'document_created' }, 'en', tr))).toBe('A document is created')
     expect(words(triggerWords({ type: 'document_edited', quietMinutes: 10 }, 'en', tr))).toBe('A document is edited, 10 quiet minutes later')
@@ -175,6 +179,7 @@ describe('state, status and reasons', () => {
     expect(runReasonWords(run({ status: 'running' }))).toBeNull()
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'loop_guard' })))).toContain('three levels deep')
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'daily_limit' })))).toContain('runs for today')
+    expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'no_linked_documents' })))).toBe("Not run: the push changed no file that a document's code links point at.")
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 500 })))).toBe('The endpoint refused the webhook (500).')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_unreachable' })))).toBe('The endpoint could not be reached in time.')
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused' })))).toContain('paused')
@@ -279,6 +284,20 @@ describe('the draft and the body it sends', () => {
     const bad = bodyOf({ ...base, headers: [{ name: 'Authorization', value: 'not a name!', secret: true }] })
     expect(bad).toEqual({ ok: false, fields: ['headers'] })
     expect(bodyOf({ ...base, url: 'http://hooks.example.com/x' })).toEqual({ ok: false, fields: ['url'] })
+  })
+
+  test("SYNC-1.1: a push trigger's linkedFilesOnly survives an edit, and is left out when off", () => {
+    const base = { ...draftOf(null, ANN, 'UTC'), name: 'Drift', triggerType: 'code_push' as const, repositoryId: REPO }
+    const on = bodyOf({ ...base, linkedFilesOnly: true })
+    expect(on.ok && on.body.trigger).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true })
+    const off = bodyOf({ ...base, linkedFilesOnly: false })
+    expect(off.ok && off.body.trigger).toEqual({ type: 'code_push', repositoryId: REPO, branches: [] })
+    // an automation saved with it opens with the box ticked, and one saved before SYNC-1.1 without it
+    const saved = { trigger: { type: 'code_push', repositoryId: REPO, branches: ['main'], linkedFilesOnly: true } } as unknown as Parameters<typeof draftOf>[0]
+    expect(draftOf(saved, ANN, 'UTC').linkedFilesOnly).toBe(true)
+    const older = { trigger: { type: 'code_push', repositoryId: REPO, branches: ['main'] } } as unknown as Parameters<typeof draftOf>[0]
+    expect(draftOf(older, ANN, 'UTC').linkedFilesOnly).toBe(false)
+    expect(draftOf(null, ANN, 'UTC').linkedFilesOnly).toBe(false)
   })
 
   test('a once trigger needs a time; a push needs a repository; a status trigger a target status', () => {

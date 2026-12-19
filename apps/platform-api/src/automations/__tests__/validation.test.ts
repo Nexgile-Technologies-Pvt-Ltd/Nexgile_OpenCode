@@ -74,6 +74,14 @@ describe('triggers', () => {
     expect(branches(['main branch'])).toEqual(['branches.0'])
   })
 
+  test('SYNC-1.1: linkedFilesOnly is a yes or no of a code push trigger only; absent is off', () => {
+    expect(AutomationTrigger.parse({ type: 'code_push', repositoryId: ID, linkedFilesOnly: true })).toEqual({ type: 'code_push', repositoryId: ID, branches: [], linkedFilesOnly: true })
+    expect(AutomationTrigger.parse({ type: 'code_push', repositoryId: ID, linkedFilesOnly: false })).toEqual({ type: 'code_push', repositoryId: ID, branches: [], linkedFilesOnly: false })
+    expect(problems(AutomationTrigger, { type: 'code_push', repositoryId: ID, linkedFilesOnly: 'yes' })).toEqual(['linkedFilesOnly'])
+    expect(problems(AutomationTrigger, { type: 'code_push', repositoryId: ID, linkedFilesOnly: null })).toEqual(['linkedFilesOnly'])
+    expect(problems(AutomationTrigger, { type: 'schedule', cron: '0 9 * * *', timezone: 'UTC', linkedFilesOnly: true }).length).toBeGreaterThan(0)
+  })
+
   test('the quiet period of a document edit: 5 to 240 minutes, 10 by default', () => {
     expect(AutomationTrigger.parse({ type: 'document_edited' })).toEqual({ type: 'document_edited', quietMinutes: 10 })
     expect(problems(AutomationTrigger, { type: 'document_edited', quietMinutes: 4 })).toEqual(['quietMinutes'])

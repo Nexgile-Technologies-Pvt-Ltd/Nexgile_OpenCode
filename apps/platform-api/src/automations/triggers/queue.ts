@@ -7,8 +7,10 @@
  *   a handler whose `dueAt` is no longer the automation's `next_run_at` does nothing;
  * - `automations.event` `{ automationId, activityId }`, key `automation-event:<automationId>:<activityId>`: one run per
  *   automation and activity row (document created, work item created or status, knowledge file, feedback);
- * - `automations.push` `{ automationId, deliveryId, commit }`, key `automation-push:<automationId>:<deliveryId>`: one run
- *   per automation and GitHub delivery, also when GitHub redelivers it;
+ * - `automations.push` `{ automationId, deliveryId, commit, before, linked }`, key `automation-push:<automationId>:<deliveryId>`:
+ *   one run per automation and GitHub delivery, also when GitHub redelivers it. `before` is the commit the branch was at
+ *   (null for a new branch); `linked` (SYNC-1.1, a `linkedFilesOnly` trigger) whether a document links a file the push
+ *   changed, null when not asked or not known (a job queued before SYNC-1.1 has neither);
  * - `automations.debounce` `{ automationId, documentId }` at the end of the quiet period rounded up to the whole
  *   minute, key `automation-debounce:<automationId>:<documentId>:<minute>`: the edits whose quiet periods end within the
  *   same minute share one job, which finds all of them over. A quiet period that ends within the hour after the last
@@ -76,8 +78,18 @@ export async function enqueueEvent(tx: OrgTx, automationId: string, activityId: 
   await IN_TX.enqueue({ kind: EVENT_JOB, payload: { automationId, activityId }, dedupeKey: eventKey(automationId, activityId), maxAttempts: TRIGGER_JOB_ATTEMPTS }, tx)
 }
 
-export async function enqueuePush(tx: OrgTx, automationId: string, deliveryId: string, commit: string | null): Promise<void> {
-  await IN_TX.enqueue({ kind: PUSH_JOB, payload: { automationId, deliveryId, commit }, dedupeKey: pushKey(automationId, deliveryId), maxAttempts: TRIGGER_JOB_ATTEMPTS }, tx)
+/** What a push job knows of its push: the commits after and before it, and whether a document links a changed file. */
+export interface PushFacts {
+  commit: string | null
+  before: string | null
+  linked: boolean | null
+}
+
+export async function enqueuePush(tx: OrgTx, automationId: string, deliveryId: string, push: PushFacts): Promise<void> {
+  await IN_TX.enqueue(
+    { kind: PUSH_JOB, payload: { automationId, deliveryId, commit: push.commit, before: push.before, linked: push.linked }, dedupeKey: pushKey(automationId, deliveryId), maxAttempts: TRIGGER_JOB_ATTEMPTS },
+    tx,
+  )
 }
 
 /** The job of a quiet period that ends at `quietUntil` (an edit's time plus the trigger's `quietMinutes`). */

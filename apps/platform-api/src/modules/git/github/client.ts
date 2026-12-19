@@ -243,23 +243,41 @@ export interface CommitComparison {
   truncated: boolean
 }
 
+/** A file of a comparison with its line counts and diff (SYNC-1.1's `get_push_changes`). */
+export interface ComparedFileChanges extends ComparedFile {
+  additions: number
+  deletions: number
+  /** The unified diff; null when GitHub gives none (a binary file, or one too large to show). */
+  patch: string | null
+}
+
+/** A comparison with the number of commits from the merge base to `head`, and each file's line counts and diff. */
+export interface CommitChanges extends CommitComparison {
+  totalCommits: number
+  files: ComparedFileChanges[]
+}
+
 const COMPARED_STATUSES = new Set<string>(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged'])
 
 /**
  * The answer of `GET /repos/{owner}/{repo}/compare/{base}...{head}` as the link checks read it: each file's path,
  * status and previous path (a rename's). Entries that are not a file with a path are left out; a status GitHub adds
- * later reads as `changed`.
+ * later reads as `changed`. With `details` (SYNC-1.1), also the commits counted and each file's line counts and diff.
  */
-export function parseComparison(endpoint: string, body: unknown): CommitComparison {
-  const b = body as { status?: unknown; files?: unknown } | null
+export function parseComparison(endpoint: string, body: unknown): CommitComparison
+export function parseComparison(endpoint: string, body: unknown, opts: { details: true }): CommitChanges
+export function parseComparison(endpoint: string, body: unknown, opts: { details?: boolean } = {}): CommitComparison | CommitChanges {
+  const b = body as { status?: unknown; files?: unknown; total_commits?: unknown } | null
   if (!b || typeof b !== 'object' || typeof b.status !== 'string') throw new GitHubRequestError(endpoint, 200, 'the comparison has no status', false)
   const raw = Array.isArray(b.files) ? b.files : []
-  const files: ComparedFile[] = []
-  for (const f of raw as Array<{ filename?: unknown; status?: unknown; previous_filename?: unknown }>) {
+  const count = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0)
+  const files: Array<ComparedFile | ComparedFileChanges> = []
+  for (const f of raw as Array<{ filename?: unknown; status?: unknown; previous_filename?: unknown; additions?: unknown; deletions?: unknown; patch?: unknown }>) {
     if (!f || typeof f.filename !== 'string' || f.filename.length === 0) continue
     const status = typeof f.status === 'string' && COMPARED_STATUSES.has(f.status) ? (f.status as ComparedFileStatus) : 'changed'
     const previousPath = (status === 'renamed' || status === 'copied') && typeof f.previous_filename === 'string' && f.previous_filename.length > 0 ? f.previous_filename : null
-    files.push({ path: f.filename, status, previousPath })
+    files.push(opts.details ? { path: f.filename, status, previousPath, additions: count(f.additions), deletions: count(f.deletions), patch: typeof f.patch === 'string' ? f.patch : null } : { path: f.filename, status, previousPath })
   }
-  return { status: b.status, files, truncated: raw.length >= COMPARE_MAX_FILES }
+  const truncated = raw.length >= COMPARE_MAX_FILES
+  return opts.details ? { status: b.status, files: files as ComparedFileChanges[], truncated, totalCommits: count(b.total_commits) } : { status: b.status, files, truncated }
 }

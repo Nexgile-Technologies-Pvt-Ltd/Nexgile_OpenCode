@@ -551,8 +551,8 @@ describe('code pushes', () => {
     await push(repo, d4!, 'refs/heads/release/1.2', SHA(4))
     await push(repo, d5!, 'refs/heads/main', '0'.repeat(40), { deleted: true })
     expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
-    expect((await runsOf(main.id)).map((r) => r.summary)).toEqual([{ type: 'code_push', deliveryId: d1, commit: SHA(1) }])
-    expect((await runsOf(release.id)).map((r) => r.summary)).toEqual([{ type: 'code_push', deliveryId: d4, commit: SHA(4) }])
+    expect((await runsOf(main.id)).map((r) => r.summary)).toEqual([{ type: 'code_push', deliveryId: d1, repositoryId: repo.id, commit: SHA(1), before: SHA(0) }])
+    expect((await runsOf(release.id)).map((r) => r.summary)).toEqual([{ type: 'code_push', deliveryId: d4, repositoryId: repo.id, commit: SHA(4), before: SHA(0) }])
     // the branch name is never kept
     const kept = (await w.t.admin`select trigger_summary::text as t from automation_runs where automation_id = ${release.id}`) as Array<{ t: string }>
     expect(kept.some((r) => r.t.includes('release/1.2'))).toBe(false)

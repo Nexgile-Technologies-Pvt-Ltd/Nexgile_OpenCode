@@ -62,13 +62,21 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
   }
   if (!registry.has(PUSH_JOB)) {
     registry.register(PUSH_JOB, {
-      samplePayload: { automationId: SAMPLE_ID, deliveryId: '72d3162e-cc78-11e3-81ab-4c9367dc0958', commit: '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c' },
+      samplePayload: {
+        automationId: SAMPLE_ID,
+        deliveryId: '72d3162e-cc78-11e3-81ab-4c9367dc0958',
+        commit: '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c',
+        before: '6113728f27ae82c7b1a177c8d03f9e96e0adf246',
+        linked: null,
+      },
       maxAttempts: TRIGGER_JOB_ATTEMPTS,
       async handler(payload, ctx) {
         const automationId = uuidOf(payload.automationId)
         if (!automationId || typeof payload.deliveryId !== 'string') throw new Error(`${PUSH_JOB} needs automationId and deliveryId`)
-        const commit = typeof payload.commit === 'string' && /^[0-9a-f]{40}$/.test(payload.commit) ? payload.commit : null
-        await runPushJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, deliveryId: payload.deliveryId.slice(0, 100), commit })
+        const sha = (v: unknown) => (typeof v === 'string' && /^[0-9a-f]{40}$/.test(v) ? v : null)
+        // a job queued before SYNC-1.1 has no before and no linked: it runs as it would have
+        const linked = typeof payload.linked === 'boolean' ? payload.linked : null
+        await runPushJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, deliveryId: payload.deliveryId.slice(0, 100), commit: sha(payload.commit), before: sha(payload.before), linked })
       },
     })
   }

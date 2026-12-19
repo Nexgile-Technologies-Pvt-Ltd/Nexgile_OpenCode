@@ -1,0 +1,706 @@
+/**
+ * SYNC-1.1 on PostgreSQL and OPS-01's fake GitHub: the agent read tools `get_push_changes` and `list_linked_documents`
+ * (docs/specs/mcp.md) through the Specs MCP endpoint with HND-06's real tokens, and the short cut of a code push trigger
+ * with `linkedFilesOnly` (docs/specs/automations.md) on signed push deliveries the fake builds from its own commits.
+ *
+ * Project SYN of organisation A has `octo-org/alpha` (the `specs-demo` fixture) connected first and `octo-org/beta`
+ * second. Its documents: the system design `billing` (alpha) links `src/todo.ts#L2-L4`, the folder `src/billing`,
+ * `package.json` and `docs/ドキュメント.md`; the system design `zeta` (beta's own) links `src/todo.ts` and
+ * `src/beta-only.ts`; the requirements of spec `todo-list` link `src/todo.ts`; a deleted design linked
+ * `src/deleted-only.ts`. Olivia owns the organisation, Adam is its admin, Eddie an Editor and Vic a Viewer of SYN, Mia an
+ * organisation member without a role on SYN, and Gus owns organisation B.
+ *
+ * - get_push_changes: each role by owner/name (any case), repository id and connection id; files with status and diff,
+ *   credentials masked; identical, behind and unknown commits; 301 files listed by file only and incomplete; a diff past
+ *   400 KB; GitHub's 500 and rate limit, a suspended installation, a repository removed from the installation; not found
+ *   for another organisation, a member without a role, a repository of no live project; the kill switch
+ *   `specs.repo_sync`; input checks; the Ask the agent client's token.
+ * - list_linked_documents: file and folder matches, other scripts, the paths no document links; with a repository, only
+ *   the documents resolved against it; a deleted spec's documents; each role; input limits.
+ * - The short cut: a push that changes no linked file is skipped `no_linked_documents` with no action job and no cost;
+ *   one that changes a linked file, a file in a linked folder or renames a linked file runs; a file only a deleted
+ *   document or another repository's document links is skipped; a forced push, a new branch, 20 commits or a payload
+ *   without its lists runs; another branch starts nothing; a redelivery starts nothing; the setting turned off after the
+ *   push arrived lets the run go on.
+ *
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { AutomationRun, type OAuthScope } from '@nexgile/platform-client'
+import { signAppJwt } from '../../../infra/dev/fake-github/keys.ts'
+import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
+import { RUN_JOB } from '../src/automations/actions/queue.ts'
+import { automationsEnvOf } from '../src/automations/routes.ts'
+import { registerAutomationJobs, startAutomationTriggers } from '../src/automations/triggers/index.ts'
+import { PUSH_JOB } from '../src/automations/triggers/queue.ts'
+import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
+import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
+import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
+import { runWebhookJob, WEBHOOK_JOB } from '../src/modules/git/github/webhooks.ts'
+import { createCapturingLogger } from '../src/observability/logger.ts'
+import { materializeInTx, runMaterializedHandlers } from '../src/specs/collab/materialize.ts'
+import { startDesignDocs } from '../src/specs/design-docs/index.ts'
+import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { githubConfigOf } from './helpers/github.ts'
+import { sign, testFixtures } from './helpers/github-world.ts'
+import { issueTestGrant } from './helpers/oauth.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
+
+setDefaultTimeout(60_000)
+
+const REPO = 'octo-org/alpha'
+const BETA = 'octo-org/beta'
+const GAMMA = 'octo-org/gamma'
+const EXTERNAL = { alpha: '50001', beta: '50002', gamma: '50003' } as const
+const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issues: 'write', metadata: 'read', pull_requests: 'write', statuses: 'read' }
+const SECRET = 'sk-ant-abcdefghijklmnopqrstuvwxyz0123'
+const JOB = { type: 'agent_job', kind: 'refine' }
+/** A file of the `specs-demo` fixture as alpha starts. */
+const fixture = (path: string) => readFileSync(join(import.meta.dir, '../../../infra/dev/fixtures/specs-demo', path), 'utf8')
+
+interface ToolResult {
+  isError?: boolean
+  // biome-ignore lint/suspicious/noExplicitAny: each test reads the fields of its own tool
+  structuredContent?: any
+  content: Array<{ type: string; text?: string }>
+}
+
+let gh: FakeGitHub
+let w: OrgsWorld
+let c: TwoOrgContext
+let app: WorldApp
+let flags: FlagService
+const flagRows = staticFlagSource()
+let queue: JobQueue
+let sctx: SpecsContext
+let stopLinks: () => void = () => undefined
+let stopTriggers: () => void = () => undefined
+let A = ''
+let installation = ''
+const registry = new JobRegistry()
+const log = createCapturingLogger({ env: 'test', version: 'test' })
+const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'member' | 'outsider', Person>
+/** `repositories.id` of each fake repository. */
+const git = { alpha: '', beta: '', gamma: '' }
+/** SYN's connections (`spec_project_repositories.id`). */
+const conn = { alpha: '', beta: '' }
+const project = { id: '', key: 'SYN' }
+const docs = { billing: '', zeta: '', requirements: '', gone: '' }
+
+const org = () => `/api/v1/orgs/${A}`
+
+// ---- helpers ----
+
+/** Claims every due job of `kind` and runs it as the worker does; each run's error, or null. */
+async function run(kind: string): Promise<Array<Error | null>> {
+  await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed')`
+  const def = registry.get(kind)
+  if (!def) throw new Error(`${kind} is not registered`)
+  const out: Array<Error | null> = []
+  for (const job of await queue.claim('sync-test', [kind], 100, 60)) {
+    const ctx: JobContext = { jobId: job.id, kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now) }
+    try {
+      await def.handler(job.payload, ctx)
+      await queue.complete(job.id, 'sync-test')
+      out.push(null)
+    } catch (err) {
+      await queue.fail(job.id, 'sync-test', err)
+      out.push(err as Error)
+    }
+  }
+  return out
+}
+
+/** An installation token of the fake for octo-org (installation 42). */
+async function installationToken(): Promise<string> {
+  const jwt = signAppJwt(gh.privateKeyPem, { iss: gh.appId }, Math.floor(Date.now() / 1000))
+  const t = await fetch(`${gh.apiUrl}/app/installations/42/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}` } })
+  return ((await t.json()) as { token: string }).token
+}
+
+/** The commit main of `repo` is at on the fake. */
+async function headOf(repo: string = REPO): Promise<string> {
+  const res = await fetch(`${gh.apiUrl}/repos/${repo}/branches/main`, { headers: { authorization: `token ${await installationToken()}` } })
+  expect(res.status).toBe(200)
+  return ((await res.json()) as { commit: { sha: string } }).commit.sha
+}
+
+/** A commit of `files` (null deletes) on main of `repo` on the fake, through its Git Data routes. */
+async function pushFiles(files: Record<string, string | null>, repo: string = REPO): Promise<string> {
+  const token = await installationToken()
+  const api = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${gh.apiUrl}/repos/${repo}${path}`, { method, headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    expect(res.status).toBeLessThan(300)
+    return (await res.json()) as { sha: string; commit: { sha: string; commit: { tree: { sha: string } } }; tree: { sha: string } }
+  }
+  const head = await api('GET', '/branches/main')
+  const tree = await api('POST', '/git/trees', {
+    base_tree: head.commit.commit.tree.sha,
+    tree: Object.entries(files).map(([path, content]) => (content === null ? { path, mode: '100644', type: 'blob', sha: null } : { path, mode: '100644', type: 'blob', content })),
+  })
+  const commit = await api('POST', '/git/commits', { message: 'a push', tree: tree.sha, parents: [head.commit.sha] })
+  await api('PATCH', '/git/refs/heads/main', { sha: commit.sha })
+  return commit.sha
+}
+
+/** The push payload GitHub sends for main's head commit of alpha (each commit with its added, removed and modified files). */
+const pushPayload = () => gh.webhookPayload('push', { repo: REPO }) as Record<string, any>
+
+/** A signed delivery of `payload` to the webhook route, then the `github.webhook` job that publishes it on the bus. */
+async function deliver(payload: Record<string, unknown>, deliveryId: string = Bun.randomUUIDv7()): Promise<string> {
+  const body = JSON.stringify(payload)
+  const res = await w.fetch(`${BASE}/api/v1/webhooks/github`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-github-event': 'push', 'x-github-delivery': deliveryId, 'x-hub-signature-256': sign(gh.webhookSecret, body), 'user-agent': 'GitHub-Hookshot/test' },
+    body,
+  })
+  await res.body?.cancel()
+  expect(res.status).toBeLessThan(300)
+  expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+  return deliveryId
+}
+
+/** Writes a document's Markdown as the co-editing service does, then runs the materialization handlers (its links). */
+async function write(documentId: string, markdown: string): Promise<void> {
+  const out = await w.t.db.withOrg(A, (tx) => materializeInTx(tx, { audit: w.deps.auditSink }, { documentId, markdown, actorUserId: P.editor.userId, maxBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes }), {
+    userId: P.editor.userId,
+  })
+  if (out.status !== 'changed') throw new Error(`not written: ${out.status}`)
+  await runMaterializedHandlers(out.event, log.logger)
+}
+
+/** A system design document of SYN with `markdown` (its repository: `repositoryId`, else the first connected). */
+async function design(name: string, title: string, markdown: string, repositoryId?: string): Promise<string> {
+  const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${project.id}/documents`, { kind: 'system_design', name, title, scope: 'service', ...(repositoryId ? { repositoryId } : {}) })
+  expect(res.status).toBe(201)
+  await write(res.body.id, markdown)
+  return res.body.id
+}
+
+/** A feature spec of SYN whose requirements document is `markdown`: the spec's id and the document's. */
+async function spec(name: string, markdown: string): Promise<{ id: string; slug: string; requirements: string }> {
+  const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${project.id}/specs`, { name, type: 'feature' })
+  expect(res.status).toBe(201)
+  const requirements = (res.body.documents as Array<{ id: string; kind: string }>).find((d) => d.kind === 'requirements')!.id
+  await write(requirements, markdown)
+  return { id: res.body.id, slug: res.body.slug, requirements }
+}
+
+/** An SDK client of `who` on /mcp (`specs:read`, the first-party client unless `clientId`). */
+async function clientOf(who: Person, opts: { scopes?: OAuthScope[]; clientId?: string } = {}): Promise<Client> {
+  const grant = await issueTestGrant({ db: w.t.db, userId: who.userId, scopes: opts.scopes ?? ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now), ...(opts.clientId ? { clientId: opts.clientId } : {}) })
+  const client = new Client({ name: 'Sync test', version: '1.0.0' })
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), {
+      fetch: (url, init) => app.fetch(String(url), init),
+      requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } },
+    }),
+  )
+  return client
+}
+
+/** Calls `name` once as `who` with a client of their own. */
+async function callAs(who: Person, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const client = await clientOf(who)
+  try {
+    return (await client.callTool({ name, arguments: args })) as ToolResult
+  } finally {
+    await client.close()
+  }
+}
+
+/** The code of a tool error (null for a result). */
+const codeOf = (r: ToolResult): string | null => (r.isError ? (r.structuredContent as { code: string }).code : null)
+const detailsOf = (r: ToolResult): Record<string, unknown> => (r.structuredContent as { details?: Record<string, unknown> }).details ?? {}
+const textOf = (r: ToolResult): string => r.content.map((x) => x.text ?? '').join('\n')
+
+async function setFlag(key: string, rules: unknown): Promise<void> {
+  if (rules) flagRows.rows.set(key, rules)
+  else flagRows.rows.delete(key)
+  await flags.refresh()
+}
+
+async function automation(trigger: Record<string, unknown>): Promise<{ id: string }> {
+  const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${project.id}/automations`, { name: `On push ${Bun.randomUUIDv7().slice(-6)}`, trigger, action: JOB })
+  if (res.status !== 201) throw new Error(`create answered ${res.status} ${res.text}`)
+  return res.body.automation
+}
+
+const runsOf = async (automationId: string) =>
+  (await w.t.admin`
+    select id, status, skipped_reason as "skippedReason", trigger_summary as "summary", cost_usd as "cost" from automation_runs
+    where automation_id = ${automationId} order by created_at, id`) as Array<{ id: string; status: string; skippedReason: string | null; summary: Record<string, unknown>; cost: string | null }>
+
+/** The `automations.run` jobs (the action, the model turn) queued for these runs. */
+const actionJobsOf = async (runIds: string[]) =>
+  (await w.t.admin`select payload->>'runId' as "runId" from jobs where kind = ${RUN_JOB} and payload->>'runId' = any(${runIds}::text[])`) as Array<{ runId: string }>
+
+/** Commits `files`, delivers GitHub's push for it and runs the push jobs; the commit and the delivery. */
+async function pushAndDeliver(files: Record<string, string | null>, change: (p: Record<string, any>) => Record<string, any> = (p) => p): Promise<{ commit: string; before: string; deliveryId: string }> {
+  const before = await headOf()
+  const commit = await pushFiles(files)
+  const deliveryId = await deliver(change(pushPayload()))
+  expect((await run(PUSH_JOB)).filter(Boolean)).toEqual([])
+  return { commit, before, deliveryId }
+}
+
+let files = 0
+/** A file name no document links. */
+const unlinked = () => `notes/n-${++files}-${Date.now().toString(36)}.md`
+
+beforeAll(async () => {
+  const fixtures = testFixtures()
+  fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === REPO ? { ...r, source: 'infra/dev/fixtures/specs-demo' } : r))
+  gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  c = await twoOrgs(w, 'sync')
+  A = c.orgA.id
+  P.owner = c.members.A.owner
+  P.admin = c.members.A.admin
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  P.member = await w.signIn(uniqueEmail('sync-member'))
+  await addMember(w, A, P.member, 'editor')
+  flags = new FlagService({ env: 'test', source: flagRows, logger: w.deps.logger, refreshMs: 60_000 })
+  await flags.start()
+  app = w.app({ deps: { flags } })
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
+  queue = createJobQueue(w.t.db)
+  stopLinks = startDesignDocs({ db: w.t.db, logger: log.logger, now: () => w.clock.now })
+  // as main.ts registers them for the worker role
+  registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
+  registerAutomationJobs(registry, () => automationsEnvOf(w.deps))
+  stopTriggers = startAutomationTriggers({ db: w.t.db, logger: log.logger, bus: w.deps.git.bus })
+  // the Ask the agent client, whose allow-list keeps its tokens to the read tools
+  await w.t.admin`
+    insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+    values (${SPECS_AGENT_CLIENT_ID}, 'first_party', 'Nexgile Ask the agent', array['https://localhost/never'], array['/mcp'])
+    on conflict (id) do nothing`
+
+  // PLT-05's rows for the fake's installation 42 (octo-org) and its repositories
+  const now = new Date()
+  installation = Bun.randomUUIDv7()
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${installation}, ${A}, 'github', '42', 'octo-org', 'organization', 'selected', ${PERMISSIONS}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+  for (const [key, fullName] of [['alpha', REPO], ['beta', BETA], ['gamma', GAMMA]] as const) {
+    git[key] = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${git[key]}, ${A}, ${installation}, 'github', ${EXTERNAL[key]}, ${fullName}, 'main', true, ${`${gh.webUrl}/${fullName}`}, ${`${gh.webUrl}/${fullName}.git`}, ${now})`
+  }
+
+  // SYN with alpha connected first, then beta; ARC (archived) has gamma
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const p = await createProject(tx, sctx, owner, { name: 'Sync', key: project.key, description: 'SYNC-1.1', visibility: 'private' })
+      project.id = p.id
+      await putMember(tx, sctx, owner, p.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, owner, p.id, P.viewer.userId, 'viewer')
+      conn.alpha = (await connectRepository(tx, sctx, owner, p.id, { gitRepositoryId: git.alpha })).id
+    },
+    { userId: P.owner.userId },
+  )
+  w.clock.now += 1_000
+  const archived = await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      conn.beta = (await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: git.beta })).id
+      const arc = await createProject(tx, sctx, owner, { name: 'Archived', key: 'ARC', description: 'SYNC-1.1', visibility: 'organisation' })
+      await connectRepository(tx, sctx, owner, arc.id, { gitRepositoryId: git.gamma })
+      return arc.id
+    },
+    { userId: P.owner.userId },
+  )
+  await w.t.admin`update spec_projects set archived_at = now() where id = ${archived}`
+
+  // the design document is exported to .nexgile/steering/design-<name>.md, so ../../ is the repository root; a spec's
+  // requirements to .nexgile/specs/<slug>/requirements.md, so ../../../ is
+  docs.billing = await design(
+    'billing',
+    'Billing service',
+    [
+      '# Billing service',
+      '',
+      'The limits are in [todo](../../src/todo.ts#L2-L4); the billing code is #[[folder:src/billing]].',
+      'The package: [package](../../package.json). In Japanese: [文書](../../docs/ドキュメント.md). A site: [site](https://example.com/billing).',
+      '',
+    ].join('\n'),
+  )
+  docs.zeta = await design('zeta', 'Zeta service', '# Zeta service\n\nIts code: [todo](../../src/todo.ts) and [only](../../src/beta-only.ts).\n', conn.beta)
+  docs.requirements = (await spec('Todo list', '# Requirements: Todo list\n\nThe list is [todo](../../../src/todo.ts).\n')).requirements
+  docs.gone = await design('gone', 'Gone service', '# Gone\n\nIt linked [todo](../../src/todo.ts) and [deleted](../../src/deleted-only.ts).\n')
+  const deleted = await w.call(P.owner, 'DELETE', `${org()}/documents/${docs.gone}`)
+  expect(deleted.status).toBe(204)
+}, 120_000)
+
+afterAll(async () => {
+  stopTriggers()
+  stopLinks()
+  await flags?.stop()
+  // no diff text, path or secret in a log line
+  const lines = [...log.lines, ...(w?.lines ?? [])].join('\n')
+  expect(lines).not.toContain(SECRET)
+  expect(lines).not.toContain('src/billing/limits.ts')
+  await w?.close()
+  await gh?.stop()
+}, 60_000)
+
+// ---- get_push_changes ----
+
+describe('get_push_changes', () => {
+  let before = ''
+  let after = ''
+
+  beforeAll(async () => {
+    before = await headOf()
+    after = await pushFiles({
+      'src/todo.ts': `${fixture('src/todo.ts')}\n/** At most 100 items. */\nexport const MAX_ITEMS = 100\n`,
+      'src/billing/limits.ts': `export const apiKey = "${SECRET}"\nexport const LIMIT = 100\n`,
+      'README.md': null,
+    })
+  })
+
+  test('the owner, an admin, an Editor and a Viewer read the files and diffs, by owner/name in any case, repository id and connection id; credentials masked', async () => {
+    const cases: Array<[Person, string]> = [
+      [P.owner, REPO],
+      [P.admin, 'Octo-Org/ALPHA'],
+      [P.editor, git.alpha],
+      [P.viewer, conn.alpha],
+    ]
+    for (const [who, repository] of cases) {
+      const r = await callAs(who, 'get_push_changes', { repository, before: before.toUpperCase(), after })
+      expect(codeOf(r)).toBeNull()
+      const out = r.structuredContent
+      expect(out).toMatchObject({ repository: { id: git.alpha, fullName: REPO }, before, after, status: 'ahead', commits: 1, complete: true })
+      const byPath = Object.fromEntries((out.files as Array<Record<string, any>>).map((f) => [f.path, f]))
+      expect(Object.keys(byPath).sort()).toEqual(['README.md', 'src/billing/limits.ts', 'src/todo.ts'])
+      expect(byPath['src/todo.ts']).toMatchObject({ status: 'modified', previousPath: null, additions: 3, deletions: 0, patchOmitted: null })
+      expect(byPath['src/todo.ts'].patch).toContain('+export const MAX_ITEMS = 100')
+      expect(byPath['src/billing/limits.ts']).toMatchObject({ status: 'added', additions: 2, deletions: 0, patchOmitted: null })
+      expect(byPath['src/billing/limits.ts'].patch).toContain('[REDACTED]')
+      expect(byPath['src/billing/limits.ts'].patch).toContain('+export const LIMIT = 100')
+      expect(byPath['README.md']).toMatchObject({ status: 'removed', additions: 0, patchOmitted: null })
+      expect(byPath['README.md'].deletions).toBeGreaterThan(0)
+      expect(out.diffBytes).toBeGreaterThan(0)
+      expect(JSON.stringify(r)).not.toContain('abcdefghijklmnopqrstuvwxyz0123')
+      expect(textOf(r)).toContain(`${REPO} ${before.slice(0, 12)}…${after.slice(0, 12)}: 1 commit, 3 files changed.`)
+      expect(textOf(r)).toContain('- added src/billing/limits.ts (+2 −0)')
+    }
+  })
+
+  test('the same commit twice is identical, the commits the other way round are behind (no files); a commit GitHub does not have is not_found', async () => {
+    const same = await callAs(P.viewer, 'get_push_changes', { repository: REPO, before: after, after })
+    expect(same.structuredContent).toMatchObject({ status: 'identical', commits: 0, files: [], complete: true, diffBytes: 0 })
+    expect(textOf(same)).toContain('No file changed.')
+    const back = await callAs(P.viewer, 'get_push_changes', { repository: REPO, before: after, after: before })
+    expect(back.structuredContent).toMatchObject({ status: 'behind', files: [] })
+    const unknown = await callAs(P.viewer, 'get_push_changes', { repository: REPO, before, after: 'f'.repeat(40) })
+    expect(codeOf(unknown)).toBe('not_found')
+    // a new branch has no commit before it: all zeros is not a commit GitHub has
+    expect(codeOf(await callAs(P.viewer, 'get_push_changes', { repository: REPO, before: '0'.repeat(40), after }))).toBe('not_found')
+  })
+
+  test('another organisation, a member without a role on the project and a repository of no live project: not_found; signed out: 401', async () => {
+    for (const repository of [REPO, git.alpha, conn.alpha]) {
+      expect(codeOf(await callAs(P.outsider, 'get_push_changes', { repository, before, after }))).toBe('not_found')
+      expect(codeOf(await callAs(P.member, 'get_push_changes', { repository, before, after }))).toBe('not_found')
+    }
+    expect(codeOf(await callAs(P.outsider, 'get_push_changes', { organisation: c.orgA.slug, repository: REPO, before, after }))).toBe('not_found')
+    // gamma is connected to an archived project only; nope is no repository at all
+    expect(codeOf(await callAs(P.owner, 'get_push_changes', { repository: GAMMA, before, after }))).toBe('not_found')
+    expect(codeOf(await callAs(P.owner, 'get_push_changes', { repository: 'octo-org/nope', before, after }))).toBe('not_found')
+    expect(codeOf(await callAs(P.owner, 'get_push_changes', { repository: Bun.randomUUIDv7(), before, after }))).toBe('not_found')
+    const res = await app.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_push_changes', arguments: { repository: REPO, before, after } } }),
+    })
+    await res.body?.cancel()
+    expect(res.status).toBe(401)
+  })
+
+  test('a push of 301 files is listed by file only and is incomplete (GitHub lists 300); a diff past 400 KB in all has none (size_limit)', async () => {
+    const head = await headOf()
+    const many = Object.fromEntries(Array.from({ length: 301 }, (_, i) => [`gen/f${String(i).padStart(3, '0')}.txt`, `file ${i}\n`]))
+    const big = await pushFiles(many)
+    const r = await callAs(P.editor, 'get_push_changes', { repository: REPO, before: head, after: big })
+    expect(r.structuredContent.files).toHaveLength(300)
+    expect(r.structuredContent).toMatchObject({ complete: false, diffBytes: 0 })
+    expect((r.structuredContent.files as Array<Record<string, unknown>>).every((f) => f.patch === null && f.patchOmitted === 'too_many_files')).toBe(true)
+    expect(textOf(r)).toContain('GitHub lists at most 300 files')
+    expect(textOf(r)).toContain('…and 250 more')
+
+    const line = `${'x'.repeat(99)}\n`
+    const large = await pushFiles({ 'size/a-small.md': 'small\n', 'size/b-large.md': line.repeat(4200) })
+    const s = await callAs(P.editor, 'get_push_changes', { repository: REPO, before: big, after: large })
+    const byPath = Object.fromEntries((s.structuredContent.files as Array<Record<string, any>>).map((f) => [f.path, f]))
+    expect(byPath['size/a-small.md']).toMatchObject({ patchOmitted: null })
+    expect(byPath['size/b-large.md']).toMatchObject({ patch: null, patchOmitted: 'size_limit', additions: 4200 })
+    expect(s.structuredContent.diffBytes).toBeLessThanOrEqual(400 * 1024)
+  })
+
+  test("GitHub failing: a 500 is unavailable, its rate limit rate_limited, a suspended installation unavailable with no GitHub call; a repository removed from the installation is repository_not_connected", async () => {
+    const args = { repository: REPO, before, after }
+    const off500 = gh.fault({ path: /\/compare\//, status: 500, body: { message: 'boom' } })
+    try {
+      const r = await callAs(P.editor, 'get_push_changes', args)
+      expect([codeOf(r), detailsOf(r).reason]).toEqual(['unavailable', 'github_unavailable'])
+      expect(textOf(r)).not.toContain('boom')
+    } finally {
+      off500()
+    }
+    const offRate = gh.fault({ path: /\/compare\//, status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 60) }, body: { message: 'API rate limit exceeded' } })
+    try {
+      expect(codeOf(await callAs(P.editor, 'get_push_changes', args))).toBe('rate_limited')
+    } finally {
+      offRate()
+    }
+    const off422 = gh.fault({ path: /\/compare\//, status: 422, body: { message: 'No common ancestor' } })
+    try {
+      const r = await callAs(P.editor, 'get_push_changes', args)
+      expect([codeOf(r), detailsOf(r).reason, detailsOf(r).status]).toEqual(['unavailable', 'github_error', 422])
+    } finally {
+      off422()
+    }
+
+    await w.t.admin`update git_installations set suspended_at = now() where id = ${installation}`
+    try {
+      const calls = gh.requests.filter((q) => q.path.includes('/compare/')).length
+      const r = await callAs(P.editor, 'get_push_changes', args)
+      expect([codeOf(r), detailsOf(r).reason]).toEqual(['unavailable', 'installation_suspended'])
+      expect(gh.requests.filter((q) => q.path.includes('/compare/')).length).toBe(calls)
+    } finally {
+      await w.t.admin`update git_installations set suspended_at = null where id = ${installation}`
+    }
+
+    await w.t.admin`update repositories set removed_at = now() where id = ${git.alpha}`
+    try {
+      expect(codeOf(await callAs(P.editor, 'get_push_changes', args))).toBe('repository_not_connected')
+    } finally {
+      await w.t.admin`update repositories set removed_at = null where id = ${git.alpha}`
+    }
+    // and it reads again
+    expect(codeOf(await callAs(P.editor, 'get_push_changes', args))).toBeNull()
+  })
+
+  test('the kill switch specs.repo_sync off: feature_disabled (list_linked_documents, which reads no GitHub, still answers); on again it reads', async () => {
+    await setFlag('specs.repo_sync', { enabled: true, denyOrgs: [A] })
+    try {
+      const r = await callAs(P.owner, 'get_push_changes', { repository: REPO, before, after })
+      expect([codeOf(r), detailsOf(r).flag]).toEqual(['feature_disabled', 'specs.repo_sync'])
+      expect(codeOf(await callAs(P.owner, 'list_linked_documents', { project: project.key, paths: ['src/todo.ts'] }))).toBeNull()
+      // a member who may not see the repository still gets not_found, not the switch
+      expect(codeOf(await callAs(P.member, 'get_push_changes', { repository: REPO, before, after }))).toBe('not_found')
+    } finally {
+      await setFlag('specs.repo_sync', null)
+    }
+    expect(codeOf(await callAs(P.owner, 'get_push_changes', { repository: REPO, before, after }))).toBeNull()
+  })
+
+  test('input: commits of 40 hexadecimal characters, a repository id or owner/name, no other field', async () => {
+    const bad: Array<Record<string, unknown>> = [
+      { repository: REPO, before: 'abc', after },
+      { repository: REPO, before, after: `${after}0` },
+      { repository: REPO, before: 'g'.repeat(40), after },
+      { repository: 'not a repository', before, after },
+      { repository: '', before, after },
+      { repository: `${'o'.repeat(150)}/${'n'.repeat(60)}`, before, after },
+      { repository: REPO, before, after, extra: true },
+      { repository: REPO, before },
+    ]
+    for (const args of bad) expect(codeOf(await callAs(P.editor, 'get_push_changes', args))).toBe('invalid_input')
+  })
+
+  test("the Ask the agent client's token lists both tools and reads with them", async () => {
+    const client = await clientOf(P.viewer, { clientId: SPECS_AGENT_CLIENT_ID })
+    try {
+      const names = (await client.listTools()).tools.map((t) => t.name)
+      expect(names).toContain('get_push_changes')
+      expect(names).toContain('list_linked_documents')
+      const r = (await client.callTool({ name: 'get_push_changes', arguments: { repository: git.alpha, before, after } })) as ToolResult
+      expect(codeOf(r)).toBeNull()
+      const l = (await client.callTool({ name: 'list_linked_documents', arguments: { project: project.key, repository: git.alpha, paths: (r.structuredContent.files as Array<{ path: string }>).map((f) => f.path) } })) as ToolResult
+      expect(codeOf(l)).toBeNull()
+      expect((l.structuredContent.documents as Array<{ id: string }>).map((d) => d.id)).toEqual([docs.billing, docs.requirements])
+    } finally {
+      await client.close()
+    }
+  })
+})
+
+// ---- list_linked_documents ----
+
+describe('list_linked_documents', () => {
+  const PATHS = ['src/todo.ts', 'src/billing/v2/rate.ts', 'src/billingx.ts', '/package.json', 'docs/ドキュメント.md', 'README.md', 'src/deleted-only.ts', './src/todo.ts', 'src/beta-only.ts']
+
+  test('the documents whose code links point at the files or their folders, in document order, then the paths no live document links', async () => {
+    const r = await callAs(P.editor, 'list_linked_documents', { project: project.key, paths: PATHS })
+    expect(codeOf(r)).toBeNull()
+    const out = r.structuredContent
+    expect(out.project).toMatchObject({ id: project.id, key: project.key, name: 'Sync' })
+    expect(out.repository).toBeNull()
+    expect(out.truncated).toBe(false)
+    expect(out.unlinkedPaths).toEqual(['src/billingx.ts', 'README.md', 'src/deleted-only.ts'])
+    expect((out.documents as Array<Record<string, any>>).map((d) => [d.id, d.kind, d.title, d.spec?.slug ?? null])).toEqual([
+      [docs.billing, 'system_design', 'Billing service', null],
+      [docs.zeta, 'system_design', 'Zeta service', null],
+      [docs.requirements, 'requirements', expect.any(String), 'todo-list'],
+    ])
+    const billing = out.documents[0]
+    expect(billing.links).toEqual([
+      { target: 'src/todo.ts', match: 'file', lines: { from: 2, to: 4 }, status: 'unchecked', paths: ['src/todo.ts'], pathCount: 1 },
+      { target: 'package.json', match: 'file', lines: null, status: 'unchecked', paths: ['package.json'], pathCount: 1 },
+      { target: 'docs/ドキュメント.md', match: 'file', lines: null, status: 'unchecked', paths: ['docs/ドキュメント.md'], pathCount: 1 },
+      // folder references are stored after the Markdown links
+      { target: 'src/billing', match: 'folder', lines: null, status: 'unchecked', paths: ['src/billing/v2/rate.ts'], pathCount: 1 },
+    ])
+    expect(billing.url).toContain(project.key)
+    expect(out.documents[2].url).toContain('/s/todo-list/requirements')
+    expect(out.documents[1].links.map((l: { target: string }) => l.target)).toEqual(['src/todo.ts', 'src/beta-only.ts'])
+    expect(textOf(r)).toContain('3 documents of SYN link these files')
+    expect(textOf(r)).toContain('3 of the paths no document links')
+  })
+
+  test('with a repository only the documents resolved against it: alpha leaves out the design of beta, beta keeps only it; one not connected to the project is repository_not_connected', async () => {
+    const alpha = await callAs(P.viewer, 'list_linked_documents', { project: project.id, repository: REPO, paths: PATHS })
+    expect(alpha.structuredContent.repository).toEqual({ id: git.alpha, fullName: REPO })
+    expect((alpha.structuredContent.documents as Array<{ id: string }>).map((d) => d.id)).toEqual([docs.billing, docs.requirements])
+    expect(alpha.structuredContent.unlinkedPaths).toEqual(['src/billingx.ts', 'README.md', 'src/deleted-only.ts', 'src/beta-only.ts'])
+    const beta = await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository: conn.beta, paths: PATHS })
+    expect(beta.structuredContent.repository).toEqual({ id: git.beta, fullName: BETA })
+    expect((beta.structuredContent.documents as Array<{ id: string }>).map((d) => d.id)).toEqual([docs.zeta])
+    for (const repository of [GAMMA, git.gamma, 'octo-org/nope', Bun.randomUUIDv7()]) {
+      expect(codeOf(await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository, paths: PATHS }))).toBe('repository_not_connected')
+    }
+  })
+
+  test('each role of the project reads it; another organisation, a member without a role, an archived or unknown project: not_found', async () => {
+    for (const who of [P.owner, P.admin, P.editor, P.viewer]) {
+      const r = await callAs(who, 'list_linked_documents', { project: project.key, paths: ['src/todo.ts'] })
+      expect((r.structuredContent.documents as unknown[]).length).toBe(3)
+    }
+    expect(codeOf(await callAs(P.outsider, 'list_linked_documents', { project: project.key, paths: ['src/todo.ts'] }))).toBe('not_found')
+    expect(codeOf(await callAs(P.outsider, 'list_linked_documents', { project: project.id, paths: ['src/todo.ts'] }))).toBe('not_found')
+    expect(codeOf(await callAs(P.member, 'list_linked_documents', { project: project.key, paths: ['src/todo.ts'] }))).toBe('not_found')
+    expect(codeOf(await callAs(P.owner, 'list_linked_documents', { project: 'ARC', paths: ['src/todo.ts'] }))).toBe('not_found')
+    expect(codeOf(await callAs(P.owner, 'list_linked_documents', { project: 'NOPE', paths: ['src/todo.ts'] }))).toBe('not_found')
+  })
+
+  test("a deleted spec's documents and a deleted document drop out; no linked document is an empty list with every path unlinked", async () => {
+    const old = await spec('Old list', '# Requirements: Old list\n\nIt linked [old](../../../src/old-only.ts).\n')
+    const before = await callAs(P.editor, 'list_linked_documents', { project: project.key, paths: ['src/old-only.ts'] })
+    expect((before.structuredContent.documents as Array<{ id: string }>).map((d) => d.id)).toEqual([old.requirements])
+    expect((await w.call(P.owner, 'DELETE', `${org()}/specs/${old.id}`)).status).toBe(204)
+    const after = await callAs(P.editor, 'list_linked_documents', { project: project.key, paths: ['src/old-only.ts', 'src/deleted-only.ts'] })
+    expect(after.structuredContent).toMatchObject({ documents: [], unlinkedPaths: ['src/old-only.ts', 'src/deleted-only.ts'], truncated: false })
+    expect(textOf(after)).toBe('No document of SYN links these files.')
+  })
+
+  test('input: 1 to 500 paths of at most 1,024 characters from the repository root, one line, no .. or backslash', async () => {
+    const ok = await callAs(P.editor, 'list_linked_documents', { project: project.key, paths: [...Array.from({ length: 499 }, (_, i) => `x/${i}.ts`), 'src/todo.ts'] })
+    expect(codeOf(ok)).toBeNull()
+    expect((ok.structuredContent.documents as unknown[]).length).toBe(3)
+    expect(ok.structuredContent.unlinkedPaths).toHaveLength(499)
+    expect(codeOf(await callAs(P.editor, 'list_linked_documents', { project: project.key, paths: [`src/${'a'.repeat(1020)}`] }))).toBeNull()
+    const bad: unknown[] = [[], Array.from({ length: 501 }, (_, i) => `x/${i}.ts`), ['../etc/passwd'], ['src/../../x'], ['src\\todo.ts'], ['src/todo.ts\nREADME.md'], [`src/${'a'.repeat(1021)}`], [''], 'src/todo.ts']
+    for (const paths of bad) expect(codeOf(await callAs(P.editor, 'list_linked_documents', { project: project.key, paths }))).toBe('invalid_input')
+    expect(codeOf(await callAs(P.editor, 'list_linked_documents', { project: project.key, paths: ['a.ts'], repository: 'not a repository' }))).toBe('invalid_input')
+  })
+})
+
+// ---- the short cut ----
+
+describe('a code push trigger with linkedFilesOnly', () => {
+  let linked: { id: string }
+  let every: { id: string }
+  let release: { id: string }
+
+  beforeAll(async () => {
+    linked = await automation({ type: 'code_push', repositoryId: git.alpha, linkedFilesOnly: true })
+    every = await automation({ type: 'code_push', repositoryId: git.alpha })
+    release = await automation({ type: 'code_push', repositoryId: git.alpha, branches: ['release/*'], linkedFilesOnly: true })
+  })
+
+  test('a push that changes no linked file is skipped no_linked_documents: no action job, no model turn, no cost; without the setting it runs; another branch starts nothing', async () => {
+    const pushed = await pushAndDeliver({ [unlinked()]: 'a note\n' })
+    const runs = await runsOf(linked.id)
+    expect(runs.map((r) => [r.status, r.skippedReason, r.cost])).toEqual([['skipped', 'no_linked_documents', null]])
+    expect(runs[0]!.summary).toEqual({ type: 'code_push', deliveryId: pushed.deliveryId, repositoryId: git.alpha, commit: pushed.commit, before: pushed.before })
+    expect(await actionJobsOf(runs.map((r) => r.id))).toEqual([])
+    const plain = await runsOf(every.id)
+    expect(plain.map((r) => [r.status, r.skippedReason])).toEqual([['queued', null]])
+    expect(await actionJobsOf(plain.map((r) => r.id))).toEqual([{ runId: plain[0]!.id }])
+    expect(await runsOf(release.id)).toEqual([])
+    // the run's page reads the reason (the API's schema knows it)
+    const page = await w.call(P.viewer, 'GET', `${org()}/automations/${linked.id}/runs`)
+    expect(page.status).toBe(200)
+    expect(AutomationRun.parse(page.body.items[0])).toMatchObject({ status: 'skipped', skippedReason: 'no_linked_documents' })
+    // the automation is not counted as failing for it
+    const [row] = (await w.t.admin`select failure_streak as "streak", paused_reason as "paused" from automations where id = ${linked.id}`) as Array<{ streak: number; paused: string | null }>
+    expect(row).toEqual({ streak: 0, paused: null })
+  })
+
+  test('a linked file, a file in a linked folder, a renamed linked file and a path in another script run; files only a deleted document or the other repository links are skipped', async () => {
+    const start = (await runsOf(linked.id)).length
+    await pushAndDeliver({ 'src/todo.ts': `${fixture('src/todo.ts')}\n// changed by a push\n` })
+    await pushAndDeliver({ 'src/billing/v3/rate.ts': 'export const RATE = 1\n' })
+    await pushAndDeliver({ 'src/deleted-only.ts': 'x\n' })
+    await pushAndDeliver({ 'src/beta-only.ts': 'x\n' })
+    await pushAndDeliver({ 'package.json': null, 'pkg/package.json': fixture('package.json') })
+    await pushAndDeliver({ 'docs/ドキュメント.md': '# 文書\n' })
+    expect((await runsOf(linked.id)).slice(start).map((r) => [r.status, r.skippedReason])).toEqual([
+      ['queued', null],
+      ['queued', null],
+      ['skipped', 'no_linked_documents'],
+      ['skipped', 'no_linked_documents'],
+      ['queued', null],
+      ['queued', null],
+    ])
+  })
+
+  test('when the payload may not list every changed file the run goes on: a forced push, a new branch, 20 commits, a commit without its lists', async () => {
+    const start = (await runsOf(linked.id)).length
+    await pushAndDeliver({ [unlinked()]: 'x\n' }, (p) => ({ ...p, forced: true }))
+    await pushAndDeliver({ [unlinked()]: 'x\n' }, (p) => ({ ...p, created: true, before: '0'.repeat(40) }))
+    await pushAndDeliver({ [unlinked()]: 'x\n' }, (p) => ({ ...p, commits: Array.from({ length: 20 }, () => p.commits[0]) }))
+    await pushAndDeliver({ [unlinked()]: 'x\n' }, (p) => ({ ...p, commits: [{ ...p.commits[0], added: undefined }] }))
+    // 19 commits listed in full are still read
+    await pushAndDeliver({ [unlinked()]: 'x\n' }, (p) => ({ ...p, commits: Array.from({ length: 19 }, () => p.commits[0]) }))
+    const runs = (await runsOf(linked.id)).slice(start)
+    expect(runs.map((r) => [r.status, r.skippedReason])).toEqual([
+      ['queued', null],
+      ['queued', null],
+      ['queued', null],
+      ['queued', null],
+      ['skipped', 'no_linked_documents'],
+    ])
+    // a new branch has no commit before it
+    expect(runs[1]!.summary.before).toBeUndefined()
+  })
+
+  test('the same delivery again starts nothing; the setting turned off after the push arrived lets the run go on', async () => {
+    const start = (await runsOf(linked.id)).length
+    const deliveryId = Bun.randomUUIDv7()
+    await pushFiles({ [unlinked()]: 'x\n' })
+    const payload = pushPayload()
+    await deliver(payload, deliveryId)
+    await deliver(payload, deliveryId)
+    // turned off between the delivery and its job
+    const off = await w.call(P.editor, 'PATCH', `${org()}/automations/${linked.id}`, { trigger: { type: 'code_push', repositoryId: git.alpha, linkedFilesOnly: false } })
+    expect(off.status).toBe(200)
+    expect((await run(PUSH_JOB)).filter(Boolean)).toEqual([])
+    expect((await runsOf(linked.id)).slice(start).map((r) => [r.status, r.skippedReason, r.summary.deliveryId])).toEqual([['queued', null, deliveryId]])
+    const on = await w.call(P.editor, 'PATCH', `${org()}/automations/${linked.id}`, { trigger: { type: 'code_push', repositoryId: git.alpha, linkedFilesOnly: true } })
+    expect(on.status).toBe(200)
+    expect(on.body.automation?.trigger ?? on.body.trigger).toMatchObject({ linkedFilesOnly: true })
+  })
+})

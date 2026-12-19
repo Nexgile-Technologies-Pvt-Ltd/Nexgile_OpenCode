@@ -29,7 +29,7 @@ An automation has one trigger.
 |---|---|---|
 | On a schedule | A cron schedule comes due | Five cron fields and an IANA time zone (`0 9 * * 1-5`, `Europe/London`). The list says it in words, the same way the desktop app does. |
 | Once, at a set time | The time comes | A date and time in your browser's time zone. |
-| Code is pushed | A push to a repository connected to the project | The repository; branch names or globs (`*` within a segment, `**` across, `?` one character), none for the default branch. Tags and deleted branches start nothing. |
+| Code is pushed | A push to a repository connected to the project | The repository; branch names or globs (`*` within a segment, `**` across, `?` one character), none for the default branch. Tags and deleted branches start nothing. **Only pushes that change a linked file**: see [Pushes that change a linked file](#pushes-that-change-a-linked-file). |
 | A document is created | A spec document, a product or steering document, or a system design document is created | The kinds of document, none for every kind. |
 | A document is edited | A document was edited and then left alone | The kinds of document and the quiet minutes (5 to 240, default 10). It runs once nobody has edited the document for that long, and at most once an hour for each document. |
 | A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
@@ -38,6 +38,23 @@ An automation has one trigger.
 | Feedback arrives | A feedback item is created | A theme, kept as it was set. |
 
 A time missed while the service was down runs once when it is back; the next time counts from then.
+
+### Pushes that change a linked file
+
+A code push trigger with **Only pushes that change a linked file** (SYNC-1.1, `linkedFilesOnly`) runs its action only
+for a push that changes a file a document's code links point at, or a file in a folder one points at
+([design documents](design-documents.md)): a link to `src/api` covers `src/api/limits.ts`. Only live documents of the
+automation's project count, and only those whose links point into the pushed repository. Any other push is recorded
+as **Skipped** with "the push changed no file that a document's code links point at", before the action starts: no
+agent job, cloud task, webhook or agent turn, and no cost. A skipped run counts towards no limit.
+
+- The changed files are the ones GitHub's push lists for each commit (a renamed file counts with its old and its new
+  path). When the push may not list every file, the action runs as it would without the setting: a new branch, a
+  forced push, a push of 20 commits or more, a commit of 3,000 files or more, or more than 5,000 paths.
+- It is decided when the push arrives, with the links the documents hold then.
+- A push's run names its repository, the commit before the push and its commit (`repositoryId`, `before`, `commit`).
+  An agent's run reads the changes with the MCP tool `get_push_changes` and finds the documents that link them with
+  `list_linked_documents` ([mcp.md](mcp.md)).
 
 ## Actions
 
@@ -192,6 +209,7 @@ webhook's endpoint answered. Runs are kept for 90 days.
 | What a run says | Why | What to do |
 |---|---|---|
 | This automation reached its runs for today | Most runs a day was reached. | It runs again after midnight UTC, or raise the limit. |
+| The push changed no file that a document's code links point at | The trigger runs only for pushes that change a linked file. | Nothing: the next push that changes one runs it. Untick the setting to run on every push. |
 | Your organisation's automations reached their runs for the last hour | The organisation's runs per hour (120 by default) were used. | Runs start again as the hour moves on. |
 | The person this automation runs as, or its restrictions, do not allow this action | The run-as person's role or the restrictions do not cover the action. | Ask an Admin to change the restrictions, or choose another person. |
 | Your organisation reached its cost limit… | The organisation's agent job or cloud task spending for today was used. | Wait for tomorrow, or ask an organisation Owner about its limits (**Settings → Usage**). |

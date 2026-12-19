@@ -134,6 +134,7 @@ export const SKIP_REASON_KEYS: Readonly<Record<AutomationSkipReason, string>> = 
   quota_exceeded: 'specs.automations.errors.quotaExceeded',
   not_permitted: 'specs.automations.errors.notPermitted',
   awaiting_take_over: 'specs.automations.errors.awaitingTakeOver',
+  no_linked_documents: 'specs.automations.errors.noLinkedDocuments',
 }
 
 /** Why a run failed or was canceled, for the codes SAG-04 writes itself (SAG-01's and HND-02's own read "the code"). */
@@ -239,9 +240,13 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
       return { key: 'specs.automations.trigger.once', values: { when: dateTime(trigger.runAt, locale) } }
     case 'code_push': {
       const repository = repositoryName?.(trigger.repositoryId) ?? trigger.repositoryId
-      return trigger.branches.length > 0
-        ? { key: 'specs.automations.trigger.codePush', values: { repository, branches: trigger.branches.join(', ') } }
-        : { key: 'specs.automations.trigger.codePushDefault', values: { repository } }
+      // SYNC-1.1: a trigger that runs only for pushes that change a linked file says so
+      const linked = trigger.linkedFilesOnly === true
+      if (trigger.branches.length > 0) {
+        const values = { repository, branches: trigger.branches.join(', ') }
+        return linked ? { key: 'specs.automations.trigger.codePushLinked', values } : { key: 'specs.automations.trigger.codePush', values }
+      }
+      return linked ? { key: 'specs.automations.trigger.codePushDefaultLinked', values: { repository } } : { key: 'specs.automations.trigger.codePushDefault', values: { repository } }
     }
     case 'document_created':
       return trigger.kinds?.length
@@ -461,6 +466,8 @@ export interface AutomationDraft {
   repositoryId: string
   /** One name or glob per line. */
   branches: string
+  /** SYNC-1.1: a code push trigger runs only for pushes that change a file a document links. */
+  linkedFilesOnly: boolean
   kinds: DocumentKind[]
   quietMinutes: string
   /** A work item trigger's spec ('' any). */
@@ -598,6 +605,7 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     runAt: t?.type === 'once' ? localInput(t.runAt) : '',
     repositoryId: t?.type === 'code_push' ? t.repositoryId : '',
     branches: t?.type === 'code_push' ? t.branches.join('\n') : '',
+    linkedFilesOnly: t?.type === 'code_push' ? t.linkedFilesOnly === true : false,
     kinds: t?.type === 'document_created' || t?.type === 'document_edited' ? [...(t.kinds ?? [])] : [],
     quietMinutes: String(t?.type === 'document_edited' ? t.quietMinutes : AUTOMATION_LIMITS.defaultQuietMinutes),
     specId: t?.type === 'work_item_created' ? (t.specId ?? '') : '',
@@ -642,7 +650,7 @@ function triggerInput(d: AutomationDraft): unknown {
       return { type: 'once', runAt: d.runAt && !Number.isNaN(at.getTime()) ? at.toISOString() : '' }
     }
     case 'code_push':
-      return { type: 'code_push', repositoryId: d.repositoryId, branches: lines(d.branches) }
+      return { type: 'code_push', repositoryId: d.repositoryId, branches: lines(d.branches), ...(d.linkedFilesOnly ? { linkedFilesOnly: true } : {}) }
     case 'document_created':
       return { type: 'document_created', ...(d.kinds.length > 0 ? { kinds: d.kinds } : {}) }
     case 'document_edited':

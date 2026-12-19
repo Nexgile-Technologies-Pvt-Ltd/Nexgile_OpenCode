@@ -102,6 +102,32 @@ export function pullFilesJson(s: FakeState, p: Pull, b: Bases) {
   if (!head || !base) return []
   const cwd = s.gitDir(p.repo)
   const from = git(['merge-base', base, head], { cwd }).stdout.trim() || base
+  return changedFilesJson(s, p.repo, from, head, b)
+}
+
+/** The hunks of each text file of `git diff from head` (from its first `@@`), by its path after the change. */
+function patchesOf(cwd: string, from: string, head: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const text = git(['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '-M', from, head], { cwd }).stdout
+  for (const section of text.split(/^(?=diff --git )/m)) {
+    const lines = section.replace(/\n$/, '').split('\n')
+    const plus = lines.find(l => l.startsWith('+++ '))
+    const minus = lines.find(l => l.startsWith('--- '))
+    const path = plus && plus !== '+++ /dev/null' ? plus.slice('+++ b/'.length) : minus && minus !== '--- /dev/null' ? minus.slice('--- a/'.length) : null
+    const hunk = lines.findIndex(l => l.startsWith('@@'))
+    // a binary file or a change of mode only has no hunk: GitHub gives no patch for it either
+    if (path && hunk >= 0) out.set(path, lines.slice(hunk).join('\n'))
+  }
+  return out
+}
+
+/**
+ * The files changed from `from` to `head` of a repository, as GitHub lists them (renames found); with `patches`, the
+ * hunks of each text file as GitHub's `patch` (SYNC-1.1's comparisons).
+ */
+export function changedFilesJson(s: FakeState, fullName: string, from: string, head: string, b: Bases, opts: { patches?: boolean } = {}) {
+  const cwd = s.gitDir(fullName)
+  const patches = opts.patches ? patchesOf(cwd, from, head) : null
   const statuses = git(['diff', '--name-status', '-z', '-M', from, head], { cwd }).stdout.split('\0')
   const counts = git(['diff', '--numstat', '-z', '-M', from, head], { cwd }).stdout.split('\0')
   // --numstat -z: "<added>\t<deleted>\t<path>" or, for a rename, "<added>\t<deleted>\t" then the old and new paths
@@ -125,14 +151,34 @@ export function pullFilesJson(s: FakeState, p: Pull, b: Bases) {
     const sha = git(['rev-parse', `${ref}:${filename}`], { cwd }).stdout.trim()
     const counted = lines.get(filename) ?? { additions: 0, deletions: 0 }
     const encoded = filename.split('/').map(encodeURIComponent).join('/')
+    const patch = patches?.get(filename)
     files.push({
       sha, filename, status, additions: counted.additions, deletions: counted.deletions, changes: counted.additions + counted.deletions,
-      blob_url: `${b.web}/${p.repo}/blob/${ref}/${encoded}`, raw_url: `${b.web}/${p.repo}/raw/${ref}/${encoded}`,
-      contents_url: `${b.api}/repos/${p.repo}/contents/${encoded}?ref=${ref}`,
+      blob_url: `${b.web}/${fullName}/blob/${ref}/${encoded}`, raw_url: `${b.web}/${fullName}/raw/${ref}/${encoded}`,
+      contents_url: `${b.api}/repos/${fullName}/contents/${encoded}?ref=${ref}`,
       ...(previous ? { previous_filename: previous } : {}),
+      ...(patch !== undefined ? { patch } : {}),
     })
   }
   return files
+}
+
+/**
+ * The files of one commit as a push payload lists them (`added`, `removed`, `modified`, renames not found, as GitHub),
+ * against its first parent, or the empty tree for a first commit.
+ */
+export function pushCommitFiles(s: FakeState, fullName: string, sha: string, parent: string | undefined): { added: string[]; removed: string[]; modified: string[] } {
+  const out = { added: [] as string[], removed: [] as string[], modified: [] as string[] }
+  const from = parent ?? git(['hash-object', '-t', 'tree', '/dev/null'], { cwd: s.gitDir(fullName) }).stdout.trim()
+  const parts = git(['diff', '--name-status', '--no-renames', '-z', from, sha], { cwd: s.gitDir(fullName) }).stdout.split('\0')
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const code = parts[i]![0]
+    const path = parts[i + 1]!
+    if (code === 'A') out.added.push(path)
+    else if (code === 'D') out.removed.push(path)
+    else if (path) out.modified.push(path)
+  }
+  return out
 }
 
 export function pullJson(s: FakeState, p: Pull, b: Bases) {

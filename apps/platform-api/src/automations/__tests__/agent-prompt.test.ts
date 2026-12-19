@@ -173,6 +173,16 @@ describe('the first message of a run', () => {
     expect(text).not.toContain('not allowed in this automation')
     expect(text).not.toContain("wait for a person's approval")
   })
+
+  test('SYNC-1.1: a push names the repository and both commits, so the agent can call get_push_changes; never the delivery id', () => {
+    const repositoryId = '0190a1b2-0000-7000-8000-0000000000e1'
+    const text = agentPromptMessage({ ...base, triggerSummary: { type: 'code_push', deliveryId: 'f00d', repositoryId, commit: 'b'.repeat(40), before: 'a'.repeat(40) } })
+    expect(text).toContain(`What started this run: type: code_push, repositoryId: ${repositoryId}, before: ${'a'.repeat(40)}, commit: ${'b'.repeat(40)}.`)
+    expect(text).not.toContain('f00d')
+    // a new branch has no commit before it
+    const created = agentPromptMessage({ ...base, triggerSummary: { type: 'code_push', repositoryId, commit: 'b'.repeat(40) } })
+    expect(created).toContain(`What started this run: type: code_push, repositoryId: ${repositoryId}, commit: ${'b'.repeat(40)}.`)
+  })
 })
 
 describe('how a run ends with its answer', () => {

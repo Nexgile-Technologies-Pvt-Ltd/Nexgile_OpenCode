@@ -1,0 +1,98 @@
+/**
+ * SYNC-1.1: the documents whose code links point at given files, or at folders those files are in, from the links
+ * SPC-09 stores (`spec_document_links`, rebuilt after each revision). Two callers:
+ *
+ * - the MCP tool `list_linked_documents` (mcp/tools/list-linked-documents.ts), which then keeps the documents the person may
+ *   read and names, per document, the links that matched and the paths they cover;
+ * - the short cut of a code push trigger with `linkedFilesOnly` (automations/triggers/code-push.ts): a push whose
+ *   changed files no document links ends skipped `no_linked_documents` before its action starts.
+ *
+ * A link matches a path when its target is the path (`file`) or a folder above it (`folder`: `src/api` covers
+ * `src/api/limits.ts` and `src/api/v2/rate.ts`, never `src/apiary.ts`). Only `code` links with a target count: not
+ * links to other documents, outside addresses or paths outside the repository. A document is counted only when it is
+ * live (not deleted, nor its spec) and, with a repository, when its links are resolved against that repository: a
+ * system design document's own one, else the project's first connected one (as SPC-09's link check reads them,
+ * `documentRepositoryOf`). The query looks up each path and the folders above it by the links' target index, so it
+ * does not read every link of the project.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { DocumentLinkStatus } from '@nexgile/platform-client'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+
+/**
+ * A path as the links store targets: from the repository root, without a leading `/` or `./`, without empty or `.`
+ * segments. Null for an empty path or one that climbs (`..`). Pure.
+ */
+export function normaliseRepoPath(path: string): string | null {
+  const segments: string[] = []
+  for (const s of path.split('/')) {
+    if (s === '' || s === '.') continue
+    if (s === '..') return null
+    segments.push(s)
+  }
+  return segments.length > 0 ? segments.join('/') : null
+}
+
+/** Whether a link to `target` covers `path`: the file itself, a folder above it, or neither. Pure. */
+export function linkCovers(target: string, path: string): 'file' | 'folder' | null {
+  if (path === target) return 'file'
+  return path.startsWith(`${target}/`) ? 'folder' : null
+}
+
+/** The targets a link may have to cover `path`: the path and each folder above it (`a/b/c.ts`, `a/b`, `a`). Pure. */
+export function targetsCovering(path: string): string[] {
+  const out = [path]
+  for (let i = path.lastIndexOf('/'); i > 0; i = path.lastIndexOf('/', i - 1)) out.push(path.slice(0, i))
+  return out
+}
+
+/** One link that covers one or more of the paths. */
+export interface CoveringLink {
+  documentId: string
+  kind: SpecDocumentKind
+  title: string
+  specSlug: string | null
+  specTitle: string | null
+  target: string
+  lineFrom: number | null
+  lineTo: number | null
+  status: DocumentLinkStatus
+}
+
+/** The links store targets of at most this many characters (`spec_document_links.target_path`). */
+const TARGET_CHARS = 400
+
+/**
+ * The code links of the project's live documents that cover any of `paths` (normalised first; ones that are not
+ * paths are left out), in the order a document list reads (project documents first, then by spec, kind and name; a
+ * document's links in their own order). With `repositoryId` (`spec_project_repositories.id`), only documents whose
+ * links are resolved against it. Read in the caller's transaction, so row-level security keeps it to its organisation.
+ */
+export async function linksCovering(tx: OrgTx, o: { projectId: string; repositoryId: string | null; paths: readonly string[] }): Promise<CoveringLink[]> {
+  const targets = new Set<string>()
+  for (const p of o.paths) {
+    const path = normaliseRepoPath(p)
+    if (!path) continue
+    for (const t of targetsCovering(path)) if (t.length <= TARGET_CHARS) targets.add(t)
+  }
+  if (targets.size === 0) return []
+  return tx.named('specs.design_docs.links_covering')<CoveringLink>`
+    select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
+           l.target_path as target, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
+    from spec_document_links l
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
+    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where l.org_id = ${tx.orgId} and l.project_id = ${o.projectId} and l.kind = 'code'
+      and l.target_path in (select jsonb_array_elements_text((${{ targets: [...targets] }}::jsonb) -> 'targets'))
+      and (d.spec_id is null or s.deleted_at is null)
+      and (${o.repositoryId}::uuid is null
+           or coalesce(case when d.kind = 'system_design' then d.repository_id end,
+                       (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1))
+              = ${o.repositoryId}::uuid)
+    order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position`
+}
+
+/** Whether any live document of the project links one of `paths` (the short cut of `linkedFilesOnly`). */
+export async function anyDocumentLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; paths: readonly string[] }): Promise<boolean> {
+  return (await linksCovering(tx, o)).length > 0
+}
