@@ -19,6 +19,8 @@
  *
  * - The agent may search the web (AGT-8, `SpecsWebSearchPanel.tsx`): the Ask the agent chat's web search, on by
  *   default; owners and admins switch it, everyone else reads it.
+ * - ACC-5's "Nexgile's model" (`AiHostedModelPanel.tsx`), only while the platform offers it: whether the Specs agent
+ *   works on it, and an on/off switch for owners.
  *
  * Changes reach running workspaces at their next heartbeat (about 30 seconds, within a minute).
  */
@@ -30,6 +32,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
+import { HostedModelPanel } from './AiHostedModelPanel'
 import { LastError } from './AiConnectionLastError'
 import { ConfirmByTyping } from './components/ConfirmByTyping'
 import { ProblemNotice } from './components/ProblemNotice'
@@ -87,6 +90,8 @@ export default function AiSettingsOrgPage() {
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [policyReads, setPolicyReads] = useState(0)
+  // ACC-5: Nexgile's model is read again when the default connection may have changed
+  const [hostedReads, setHostedReads] = useState(0)
   const connections = snapshot.items
   const atLimit = snapshot.status !== 'loading' && atConnectionLimit(connections.length, limit.current)
   const takenSlugs = useMemo(() => connections.map(c => c.slug), [connections])
@@ -204,8 +209,10 @@ export default function AiSettingsOrgPage() {
         />
       </SettingsSection>
 
+      <HostedModelPanel reads={hostedReads + policyReads} />
+
       <SettingsSection id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
-        <PoliciesPanel connections={connections} canEdit={controls.editPolicy} reads={policyReads} />
+        <PoliciesPanel connections={connections} canEdit={controls.editPolicy} reads={policyReads} onStored={() => setHostedReads(n => n + 1)} />
       </SettingsSection>
 
       <SettingsSection id="settings-ai-web-search" title={t('web.settings.ai.webSearch.title')}>
@@ -277,7 +284,7 @@ export default function AiSettingsOrgPage() {
 }
 
 /** The policies: read from the platform, a form for owners and admins, the values for everyone else. */
-function PoliciesPanel({ connections, canEdit, reads }: { connections: readonly AiConnection[]; canEdit: boolean; reads: number }) {
+function PoliciesPanel({ connections, canEdit, reads, onStored }: { connections: readonly AiConnection[]; canEdit: boolean; reads: number; onStored?: () => void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const [stored, setStored] = useState<AiPolicy | null>(null)
@@ -304,7 +311,7 @@ function PoliciesPanel({ connections, canEdit, reads }: { connections: readonly 
   }
   if (!stored) return <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>
   return canEdit
-    ? <PolicyFormView key={org.orgId} stored={stored} connections={connections} onStored={setStored} />
+    ? <PolicyFormView key={org.orgId} stored={stored} connections={connections} onStored={(policy) => { setStored(policy); onStored?.() }} />
     : <PolicyReadOnly policy={stored} connections={connections} />
 }
 

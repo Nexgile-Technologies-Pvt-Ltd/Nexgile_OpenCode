@@ -463,6 +463,7 @@ The rules:
 | An answer that runs a workflow skill (BRN-1.1) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started or Reverse engineering skill and the questions after it in that chat (until another skill is chosen); only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count |
 | The organisation's agent cost | shared with [agent drafting](agent-jobs.md); when today's is reached, asking waits until tomorrow |
+| On Nexgile's model (ACC-5) | where Nexgile offers its own model and the organisation has no default shared connection, questions of a chat with no model of its own (AGT-7) run on it, within its own day limit (5 USD by default, shared with agent drafting on it) and the plan's monthly AI cost ([agent-jobs.md](agent-jobs.md#when-the-agent-cannot-start), [organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model)) |
 | Streams open | 5 answer streams per person at once |
 | What one answer writes (AGT-2) | 200 suggestions, in at most 30 documents, and 20 comments; then the agent says what it did not do |
 | Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |

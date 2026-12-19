@@ -6,7 +6,9 @@
  *   locks the row and does nothing unless it is `queued` (a job PLT-02's sweeper put back runs twice without a second
  *   runner call). With `specs.agent_drafting` off the job ends `refused` / `feature_disabled` with no runner call, and
  *   without a default AI connection that reaches the project's agent workspace (ACC-2, `readiness.ts`) it ends
- *   `refused` / `no_ai_connection` (the reason in `error_detail`) with no runner call.
+ *   `refused` / `no_ai_connection` (the reason in `error_detail`) with no runner call. ACC-5: an organisation with no
+ *   default connection that uses Nexgile's own model is ready on it, and the runner request names that connection
+ *   (`llmConnection: org-platform-default`, never the workspace's default).
  *   Under the organisation's agent-jobs lock it counts the jobs `dispatched` or `running`: at
  *   `SPECS_AGENT_ORG_CONCURRENT_JOBS` the job stays `queued` and the same kind is enqueued again 10 seconds later
  *   (`agent-job:<jobId>:<n>`). Otherwise it builds the prompt from the stored Markdown (pending suggestions excluded),
@@ -41,6 +43,7 @@ import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type 
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
+import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
@@ -169,6 +172,8 @@ interface Prepared {
   repositoryIds: string[]
   /** The repositories the project's agent workspace has now (empty without one). */
   workspaceRepositoryIds: string[]
+  /** ACC-5: the turn runs on Nexgile's own model (the request names its connection). */
+  hostedModel?: boolean
 }
 
 type PhaseOne = { kind: 'skip' } | { kind: 'requeued' } | { kind: 'ended'; row: AgentJobRow } | ({ kind: 'go' } & Prepared)
@@ -244,7 +249,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       }
       if (!job.requestedBy) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'target_gone', errorDetail: 'requester_deleted' }) }
       // ACC-2: no default AI connection that reaches the project's agent workspace: no runner is woken
-      const readiness = await agentReadiness(tx, job.projectId, { flagOn: true, canFix: false })
+      const readiness = await agentReadiness(tx, job.projectId, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })
       if (!readiness.ready) {
         return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'no_ai_connection', ...(readiness.reason ? { errorDetail: readiness.reason } : {}) }) }
       }
@@ -281,7 +286,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         { kind: WATCHDOG_JOB, payload: { jobId, deadline }, dedupeKey: `agent-job-watchdog:${jobId}:${wait}:${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
         tx,
       )
-      return { kind: 'go', job: { ...job, status: 'dispatched' }, plan, ...facts }
+      return { kind: 'go', job: { ...job, status: 'dispatched' }, plan, ...facts, ...(readiness.hostedModel === 'in_use' ? { hostedModel: true } : {}) }
     },
     { name: 'specs.agent_jobs.dispatch' },
   )
@@ -534,6 +539,8 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
     // SAG-05's Suggest themes reads no file (`noFiles`): no working folder at all
     ...(p.plan.checkout ? { checkout: p.plan.checkout } : p.repositoryIds.length > 0 && !p.plan.noFiles ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
     ...(token && env.mcpUrl ? { mcp: { url: env.mcpUrl, token } } : {}),
+    // ACC-5: Nexgile's own model is never the workspace's default connection: the request names it
+    ...(p.hostedModel ? { llmConnection: HOSTED_RUNNER_SLUG } : {}),
   }
   // The subscription is opened before the call, so the answer cannot arrive before it.
   const abort = new AbortController()

@@ -21,6 +21,7 @@ import {
   AI_PERMISSION_MODES,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
+  HOSTED_CONNECTION_SLUG,
   roleAllows,
   type AiConnection,
   type AiConnectionErrorCode,
@@ -262,7 +263,7 @@ export function modelsRequired(form: Pick<ConnectionForm, 'presetId' | 'provider
 
 /**
  * A connection's slug from its name: lower-case letters, digits and -, at most 40 characters, not one already used
- * (`-2`, `-3`, … added). In a workspace it is `org-<slug>`.
+ * (`-2`, `-3`, … added) and not `platform-default`, Nexgile's own model's (ACC-5). In a workspace it is `org-<slug>`.
  */
 export function slugFromName(name: string, taken: readonly string[]): string {
   const base = name
@@ -273,7 +274,7 @@ export function slugFromName(name: string, taken: readonly string[]): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
     .replace(/-+$/g, '') || 'connection'
-  const used = new Set(taken)
+  const used = new Set([...taken, HOSTED_CONNECTION_SLUG])
   if (!used.has(base)) return base
   for (let n = 2; ; n++) {
     const suffix = `-${n}`

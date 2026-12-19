@@ -113,6 +113,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
   'runner.secrets': 'runner credential: test/runner-control.integration.ts',
   'runner.aiSettings': 'runner credential: test/ai-settings.integration.ts',
+  'ai.hostedModel.put': "needs the platform's model key and the specs.hosted_model flag: test/hosted-model.integration.ts (in-process, validateResponses)",
   'runner.librarySkills.list': 'runner credential: src/skills-library/__tests__/skills-library.integration.ts',
   'runner.librarySkills.bundle': 'runner credential: src/skills-library/__tests__/skills-library.integration.ts',
   'runner.events': 'runner credential: test/runner-control.integration.ts',
@@ -277,6 +278,13 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
       params: { orgId: o.orgId },
       body: { expectedVersion: 0, allowedModels: ['gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: null },
     })
+  },
+  // ACC-5: whether Nexgile's own model is offered (here not: the process has no platform key).
+  'ai.hostedModel.get': async () => {
+    const o = await shared()
+    const out = await o.c.call('ai.hostedModel.get', { params: { orgId: o.orgId } })
+    expect(out.hostedModel.offered).toBe(false)
+    return out
   },
   // PLT-09 workspace secrets, through PLT-07's `workspace` grant resolver: the workspace's owner manages them.
   'secrets.workspace.put': async () => {

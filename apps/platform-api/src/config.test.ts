@@ -1723,3 +1723,63 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
     }
   })
 })
+
+describe("Nexgile's model (ACC-5)", () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const KEY = 'sk-ant-test-hosted-key-not-real-0123456789'
+
+  test('without a key there is no hosted model, whatever else is set; the startup line says so', () => {
+    expect(loadConfig({}).hostedModel).toBeNull()
+    expect(loadConfig({ PLATFORM_HOSTED_MODEL_MODELS: 'claude-haiku-5-5', PLATFORM_HOSTED_MODEL_DAILY_COST_USD: '2' }).hostedModel).toBeNull()
+    expect(loadConfig({ PLATFORM_HOSTED_MODEL_API_KEY: '   ' }).hostedModel).toBeNull()
+    expect(redactedConfig(loadConfig({}))).toMatchObject({ hosted_model_set: false, hosted_model_models: [], hosted_model_daily_cost_usd: null, hosted_model_fake: false })
+  })
+
+  test('with a key: the default model and 5 USD a day; a list of models, trimmed and without repeats; never the key in the startup line', () => {
+    expect(loadConfig({ PLATFORM_HOSTED_MODEL_API_KEY: KEY }).hostedModel).toEqual({ apiKey: KEY, models: ['claude-opus-5-5'], dailyCostUsd: 5, fakeUrl: null })
+    const listed = loadConfig({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_MODELS: ' claude-haiku-5-5, claude-opus-5-5 ,claude-haiku-5-5,', PLATFORM_HOSTED_MODEL_DAILY_COST_USD: '2.5' })
+    expect(listed.hostedModel).toMatchObject({ models: ['claude-haiku-5-5', 'claude-opus-5-5'], dailyCostUsd: 2.5 })
+    const shown = JSON.stringify(redactedConfig(listed))
+    expect(shown).toContain('"hosted_model_set":true')
+    expect(shown).not.toContain(KEY)
+  })
+
+  test("the day's cap is never above the agent's own: the lower one holds, and lowering only the agent's still starts", () => {
+    expect(loadConfig({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, SPECS_AGENT_ORG_DAILY_COST_USD: '3' }).hostedModel?.dailyCostUsd).toBe(3)
+    expect(loadConfig({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, SPECS_AGENT_ORG_DAILY_COST_USD: '3', PLATFORM_HOSTED_MODEL_DAILY_COST_USD: '40' }).hostedModel?.dailyCostUsd).toBe(3)
+    expect(loadConfig({ SPECS_AGENT_ORG_DAILY_COST_USD: '1' }).specsAgent.orgDailyCostUsd).toBe(1)
+    // 0 is not a way to stop it (the flag and the key are): refused, as below 0 and a word
+    expect(problems({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_DAILY_COST_USD: '0' }).join('\n')).toContain('PLATFORM_HOSTED_MODEL_DAILY_COST_USD')
+    expect(problems({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_DAILY_COST_USD: '-1' }).join('\n')).toContain('PLATFORM_HOSTED_MODEL_DAILY_COST_USD')
+    expect(problems({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_DAILY_COST_USD: 'lots' }).join('\n')).toContain('PLATFORM_HOSTED_MODEL_DAILY_COST_USD')
+  })
+
+  test('the fake model is for development and tests only, and must be an http address; refusals never show the key', () => {
+    expect(loadConfig({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_FAKE_URL: 'http://127.0.0.1:4120/v1' }).hostedModel?.fakeUrl).toBe('http://127.0.0.1:4120/v1')
+    for (const env of ['production', 'staging']) {
+      const p = problems({ ...prod, NEXGILE_ENV: env, PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_FAKE_URL: 'http://fake-llm:4120/v1' }).join('\n')
+      expect(p).toContain(`PLATFORM_HOSTED_MODEL_FAKE_URL: refused in ${env}`)
+      expect(p).not.toContain(KEY)
+    }
+    expect(problems({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_FAKE_URL: 'ftp://fake/v1' }).join('\n')).toContain('PLATFORM_HOSTED_MODEL_FAKE_URL: must be an http address')
+    expect(problems({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_FAKE_URL: 'not a url' }).join('\n')).toContain('PLATFORM_HOSTED_MODEL_FAKE_URL: must be an http address')
+    // a real key in production, without the fake, starts
+    expect(loadConfig({ ...prod, PLATFORM_HOSTED_MODEL_API_KEY: KEY }).hostedModel).toMatchObject({ fakeUrl: null })
+  })
+
+  test('a key too short, a model id with spaces or controls, more than 10 models: each stops startup naming its variable', () => {
+    const p = (env: Record<string, string>) => problems(env).join('\n')
+    expect(p({ PLATFORM_HOSTED_MODEL_API_KEY: 'short' })).toContain('PLATFORM_HOSTED_MODEL_API_KEY: too short to be a provider key')
+    expect(p({ PLATFORM_HOSTED_MODEL_API_KEY: 'short' })).not.toContain('short"')
+    expect(p({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_MODELS: 'claude opus' })).toContain('PLATFORM_HOSTED_MODEL_MODELS: "claude opus" is not a model id')
+    expect(p({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_MODELS: 'claude-\u0007bell' })).toContain('PLATFORM_HOSTED_MODEL_MODELS')
+    expect(p({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_MODELS: Array.from({ length: 11 }, (_, i) => `m-${i}`).join(',') })).toContain('PLATFORM_HOSTED_MODEL_MODELS: at most 10 models')
+    expect(loadConfig({ PLATFORM_HOSTED_MODEL_API_KEY: KEY, PLATFORM_HOSTED_MODEL_MODELS: Array.from({ length: 10 }, (_, i) => `m-${i}`).join(',') }).hostedModel?.models).toHaveLength(10)
+  })
+
+  test('the key may come from _FILE, trimmed', () => {
+    const file = join(dir, 'hosted-model-key')
+    writeFileSync(file, `${KEY}\n`)
+    expect(loadConfig({ PLATFORM_HOSTED_MODEL_API_KEY_FILE: file }).hostedModel?.apiKey).toBe(KEY)
+  })
+})

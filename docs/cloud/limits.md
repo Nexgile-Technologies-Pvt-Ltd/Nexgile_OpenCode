@@ -16,6 +16,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ai.connections.list` (GET /api/v1/orgs/:orgId/ai-connections) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.rotateKey` (PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.update` (PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.hostedModel.get` (GET /api/v1/orgs/:orgId/ai-hosted-model) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.hostedModel.put` (PUT /api/v1/orgs/:orgId/ai-hosted-model) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.get` (GET /api/v1/orgs/:orgId/ai-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.put` (PUT /api/v1/orgs/:orgId/ai-policy) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |

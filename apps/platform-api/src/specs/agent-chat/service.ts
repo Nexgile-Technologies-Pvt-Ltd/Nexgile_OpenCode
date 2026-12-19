@@ -51,6 +51,8 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
+import type { QuotaService } from '../../modules/usage/quotas.ts'
+import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { enqueueRunEndCheck } from '../../automations/actions/queue.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
@@ -63,9 +65,9 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
-import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, type AgentLimit } from '../agent-jobs/limits.ts'
+import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
-import { refuseUnofferedModel } from './models.ts'
+import { refuseUnofferedModel, turnModelOf } from './models.ts'
 import { fitText, resolveCitations } from './citations.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
@@ -150,6 +152,10 @@ export interface AgentChatEnv {
   flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing' | 'specs.agent_workflows' | 'specs.agent_chat_models' | 'specs.knowledge_folders', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
+  /** PLT-11's quotas: ACC-5's monthly cost of platform usage on Nexgile's own model. */
+  quotas?: Pick<QuotaService, 'check' | 'refusal'>
+  /** ACC-5: Nexgile's own model (`modules/ai-settings/hosted-model.ts`); absent: never offered. */
+  hostedModel?: HostedModelGate
   /** SPC-04's suggestions (Suggest this change). */
   suggestions: SuggestionsEnv
   /** The person's permission on a document or project (`specsCheckOf(deps)`). */
@@ -181,6 +187,19 @@ function invalid(path: string, message: string): ApiError {
 
 function featureOff(env: AgentChatEnv, orgId: string, userId: string): boolean {
   return !env.flagEnabled('specs.agent_chat', { orgId, userId })
+}
+
+/**
+ * ACC-5 with AGT-7: whether a turn of `chat` runs on Nexgile's own model: its project is on it (`inUse`, readiness) and
+ * the chat names no model that is still offered (turns.ts decides the same when the turn starts). A chat on its own
+ * model is held to the organisation's own limits, not to the hosted model's.
+ */
+async function turnOnHostedModel(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, userId: string, inUse: boolean): Promise<boolean> {
+  if (!inUse) return false
+  const choice = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
+  if (choice === null) return true
+  const turn = await turnModelOf(tx, chat.projectId, choice, env.flagEnabled('specs.agent_chat_models', { orgId: tx.orgId, userId }))
+  return turn.llmConnection === undefined
 }
 
 function refused(env: AgentChatEnv, orgId: string, limit: AgentLimit): void {
@@ -310,7 +329,9 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
       }
       // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
-      await refuseWhenNotReady(tx, chat.projectId)
+      // (ACC-5: or on Nexgile's own model, with its own daily cap and the plan's monthly cap of platform usage)
+      const ready = await refuseWhenNotReady(tx, chat.projectId, env.hostedModel)
+      const hosted = await turnOnHostedModel(env, tx, chat, actor.userId, ready.hostedModel)
       if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
       const nowMs = env.now()
       await lockOrgAgentJobs(tx)
@@ -325,7 +346,8 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
       const workflowsOn = env.flagEnabled('specs.agent_chat_skills', { orgId, userId: actor.userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId: actor.userId })
       const workflow = workflowsOn ? await workflowOfTurn(tx, { userId: actor.userId, projectId: chat.projectId, chatId }, skillIds[0] ?? null) : null
-      const { caps, spend, fellBack } = decideTurnCaps(env.config, workflow, await agentSpendToday(tx, orgId, nowMs), nowMs)
+      const limits = { ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }
+      const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, orgId, nowMs), nowMs)
       if (!spend.allowed) {
         refused(env, orgId, 'chat_daily_cost')
         throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
@@ -333,6 +355,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         })
       }
       const cap = caps.maxCostUsd
+      if (hosted) await refusePastHostedPlanCap(env, tx, cap, null)
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)
@@ -434,16 +457,17 @@ export interface AutomationTurnInput {
 export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: AutomationTurnInput): Promise<AgentChatTurnStart> {
   if (featureOff(env, tx.orgId, input.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
   if (!(await findLiveProject(tx, input.projectId))) throw new ApiError('not_found')
-  await refuseWhenNotReady(tx, input.projectId)
+  const ready = await refuseWhenNotReady(tx, input.projectId, env.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), input.maxCostUsd, env.config.orgDailyCostUsd, nowMs)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), input.maxCostUsd, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
       details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
     })
   }
+  if (ready.hostedModel) await refusePastHostedPlanCap(env, tx, input.maxCostUsd, null)
   const context = input.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId), input.context)) ? input.context : null
   const stored = JSON.stringify(storedChatContext(context))
   const chatId = Bun.randomUUIDv7()
@@ -497,16 +521,18 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
   if (!chat || chat.deletedAt || chat.automationRunId !== input.runId || chat.userId !== input.userId) throw new ApiError('not_found')
   if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
   if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
-  await refuseWhenNotReady(tx, input.projectId)
+  const ready = await refuseWhenNotReady(tx, input.projectId, env.hostedModel)
+  const hosted = await turnOnHostedModel(env, tx, chat, input.userId, ready.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), input.maxCostUsd, env.config.orgDailyCostUsd, nowMs)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), input.maxCostUsd, dailyCostLimitUsd(env, hosted), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
       details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
     })
   }
+  if (hosted) await refusePastHostedPlanCap(env, tx, input.maxCostUsd, null)
   const context = chat.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId), chat.context)) ? chat.context : null
   const questionId = Bun.randomUUIDv7()
   const answerId = Bun.randomUUIDv7()

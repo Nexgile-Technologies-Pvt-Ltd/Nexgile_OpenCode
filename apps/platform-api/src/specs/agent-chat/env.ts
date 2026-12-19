@@ -3,6 +3,7 @@
  * may set the process's own (`configureAgentChat`, with the runner side of M2); the routes use it when it is set.
  */
 import type { AppDeps } from '../../http/deps.ts'
+import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { specsCheckOf } from '../authz.ts'
 import { commentsEnv } from '../comments.ts'
 import { suggestionsEnv } from '../suggestions.ts'
@@ -39,6 +40,9 @@ export function agentChatEnvOf(deps: AppDeps): AgentChatEnv {
     },
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
     usage: deps.usage.recorder,
+    // ACC-5: Nexgile's own model and the plan's monthly cap of platform usage
+    quotas: deps.usage.quotas,
+    hostedModel: hostedModelGate(deps),
     suggestions: suggestionsEnv(deps),
     checkSpecs: specsCheckOf(deps),
     comments: commentsEnv(deps),

@@ -563,6 +563,18 @@ export const FLAGS = [
     enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn) and the web app (Run with agent)',
   },
   {
+    key: 'specs.hosted_model',
+    description:
+      "Nexgile's own model for the Specs agent (ACC-5, docs/adr/0018-hosted-default-model.md): while on for an organisation and a key is configured (PLATFORM_HOSTED_MODEL_API_KEY), an organisation whose AI policy names no default shared connection runs agent jobs and Ask the agent on the platform's Anthropic key, metered as platform usage, unless an owner turned it off in Settings > AI. Off by default: the owner turns it on per organisation once prices exist. Off again: readiness shows the setup card at once, new jobs and chat turns are refused with agent_not_ready, and agent workspaces drop the connection at their next heartbeat.",
+    owner: OWNER,
+    killSwitch: false,
+    // Off for every organisation until the owner sets prices (owner decision of 2026-12-18, ADR 0018)
+    defaultOn: false,
+    created: '2026-12-19',
+    expires: '2027-06-17',
+    enforcedIn: 'modules/ai-settings/hosted-model.ts (readiness, the runner AI settings answer, the heartbeat)',
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,

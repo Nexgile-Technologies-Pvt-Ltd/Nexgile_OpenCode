@@ -10,6 +10,8 @@
  *   key, a missing model, in the words of the AI settings page): what is wrong and **Open AI settings**;
  * - anyone else: who sets it up, and a link to the AI settings page, which they may read;
  * - the kill switch off: agent drafting is turned off for now.
+ * - ACC-5: when Nexgile's own model is offered but an owner turned it off (`hostedModel: 'turned_off'`), the card also
+ *   says so, since turning it on again is another way to let the agent work.
  *
  * In a personal space every sentence reads the space's own wording (`space-wording.tsx`).
  */
@@ -72,6 +74,11 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, onS
       <p className="text-label-sm text-foreground/80" data-agent-setup-body="">
         {t(card.bodyKey, values)}
       </p>
+      {readiness.hostedModel === 'turned_off' && card.kind !== 'off' && (
+        <p className="text-label-sm text-foreground/80" data-agent-setup-hosted-off="">
+          {t('specs.agent.setup.hostedOff')}
+        </p>
+      )}
       {problem && <Notice>{t(problem)}</Notice>}
       {card.kind === 'setUp' && (
         <div className="flex flex-wrap items-center gap-2">

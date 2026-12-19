@@ -69,6 +69,7 @@ never gives away most of a short value.
 | `PLATFORM_ALLOW_LOCAL_KEYS` | unset | No longer has an effect (production refuses `local` whatever it says); accepted so an old deployment's settings still load. Remove it. |
 | `PLATFORM_DEK_CACHE_SECONDS` | `300` | How long an unwrapped DEK stays in memory, 0 to 300 (0 = never cached). |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` (each also `_FILE`) | unset | Platform secrets for hosted source sign-in, read with `getPlatformSecret(name)` and passed to runners by PLT-15 (WEB-16). |
+| `PLATFORM_HOSTED_MODEL_API_KEY` (also `_FILE`) | unset | ACC-5: the Anthropic API key of Nexgile's own model for the Specs agent ([organisation-ai.md](organisation-ai.md#nexgiles-model)). Unset: never offered. Not one of the platform secrets above: PLT-15 hands it only to Specs agent workspaces of organisations that use the model, and no answer to a person, log line or audit row holds it. With it: `PLATFORM_HOSTED_MODEL_MODELS` (default `claude-opus-5-5`), `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` (default 5) and, in development and tests only, `PLATFORM_HOSTED_MODEL_FAKE_URL`. |
 
 Startup refuses a local key that is not 32 bytes. The startup log line names the provider and key ids only:
 `kek_provider`, `master_kek_id` (the KMS key id, or the local key's id), `previous_master_kek_ids` (KMS ids, then

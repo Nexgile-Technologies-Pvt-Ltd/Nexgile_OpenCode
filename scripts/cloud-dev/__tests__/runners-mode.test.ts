@@ -1,5 +1,5 @@
 /**
- * OPS-01 steps 3 and 9: `NEXGILE_DEV_RUNNERS`. Host mode sets nothing; provider mode gives
+ * OPS-01 steps 3 and 9: `NEXGILE_DEV_RUNNERS`. Host mode sets nothing but ACC-5's fake model address; provider mode gives
  * platform-api PLT-07's and SAG-09's values (a value in infra/.env.local wins) and, on Docker
  * Engine for Linux only, the address `container-gateway` listens on (`NEXGILE_DEV_CONTAINER_HOST`
  * or the bridge network's gateway); Docker Desktop and macOS need none; no gateway, or a
@@ -20,6 +20,15 @@ describe('host mode', () => {
       expect(r.notes).toEqual([])
       expect(r.problems).toEqual([])
     }
+  })
+})
+
+describe("ACC-5: Nexgile's own model", () => {
+  it('is the fake model at the address the runner reaches it from; a value set in infra/.env.local wins', () => {
+    expect(applyRunnersMode({}, engine, 'linux').env.PLATFORM_HOSTED_MODEL_FAKE_URL).toBe('http://127.0.0.1:4120/v1')
+    expect(applyRunnersMode({ NEXGILE_DEV_LLM_PORT: '4220' }, engine, 'linux').env.PLATFORM_HOSTED_MODEL_FAKE_URL).toBe('http://127.0.0.1:4220/v1')
+    expect(applyRunnersMode({ NEXGILE_DEV_RUNNERS: 'provider' }, desktop, 'darwin').env.PLATFORM_HOSTED_MODEL_FAKE_URL).toBe('http://host.docker.internal:4120/v1')
+    expect(applyRunnersMode({ NEXGILE_DEV_RUNNERS: 'provider', PLATFORM_HOSTED_MODEL_FAKE_URL: 'http://llm.test/v1' }, engine, 'linux').env.PLATFORM_HOSTED_MODEL_FAKE_URL).toBe('http://llm.test/v1')
   })
 })
 

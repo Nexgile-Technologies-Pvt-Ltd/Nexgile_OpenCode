@@ -19,6 +19,11 @@
  *   card names what a person can fix, and Ask the agent (which has a kill switch of its own, `specs.agent_chat`) still
  *   learns whether the connection reaches it.
  *
+ * ACC-5: while the platform offers Nexgile's own model to the organisation (`modules/ai-settings/hosted-model.ts`), its
+ * owners have not turned it off and its allowed models let one of the platform's through, an organisation with no
+ * default connection is ready on it (`hostedModel: 'in_use'`); the dispatcher and Ask the agent then name it in their runner requests. Turned off with nothing else set
+ * up: `no_default_connection` with `hostedModel: 'turned_off'`, so the card can say so.
+ *
  * Any other reported error (a rate limit, an outage, the network, billing) does not make the agent "not ready": errors
  * are kept until the connection changes, and those may pass by themselves. Readiness hands the error on, for those who
  * may fix it.
@@ -27,6 +32,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_BLOCKING_CONNECTION_ERRORS, type AgentNotReadyReason, type AgentReadiness } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { hostedModelState, type HostedModelGate, type HostedModelState } from '../../modules/ai-settings/hosted-model.ts'
 import { defaultConnectionFacts } from '../../modules/ai-settings/service.ts'
 
 export interface ReadinessFacts {
@@ -34,6 +40,8 @@ export interface ReadinessFacts {
   flagOn: boolean
   /** The default shared connection, as `defaultConnectionFacts` reads it for the project's agent workspace. */
   connection: Awaited<ReturnType<typeof defaultConnectionFacts>>
+  /** ACC-5: Nexgile's own model for the organisation (read only when there is no default connection). */
+  hosted?: HostedModelState
 }
 
 const BLOCKING: ReadonlySet<string> = new Set(AGENT_BLOCKING_CONNECTION_ERRORS)
@@ -41,16 +49,19 @@ const BLOCKING: ReadonlySet<string> = new Set(AGENT_BLOCKING_CONNECTION_ERRORS)
 /** The answer for the facts: the first reason that holds, and the connection's error for those who may fix it. */
 export function decideReadiness(facts: ReadinessFacts, canFix: boolean): AgentReadiness {
   const c = facts.connection
+  const onHosted = !c && facts.hosted?.inUse === true
   let reason: AgentNotReadyReason | null = null
-  if (!c) reason = 'no_default_connection'
+  if (!c) reason = onHosted ? null : 'no_default_connection'
   else if (!c.reachesWorkspace) reason = 'connection_not_shared'
   else if (c.lastError && BLOCKING.has(c.lastError.code)) reason = 'connection_failing'
-  else if (!facts.flagOn) reason = 'feature_disabled'
+  if (reason === null && !facts.flagOn) reason = 'feature_disabled'
+  const hostedModel = onHosted ? ('in_use' as const) : !c && facts.hosted?.offered && !facts.hosted.enabled ? ('turned_off' as const) : null
   return {
     ready: reason === null,
     reason,
     canFix,
     connection: c ? { name: c.name, lastError: canFix ? c.lastError : null } : null,
+    ...(hostedModel ? { hostedModel } : {}),
   }
 }
 
@@ -62,16 +73,19 @@ export async function agentWorkspaceOf(tx: OrgTx, projectId: string): Promise<st
 }
 
 /** Whether the project's agent can work now, in `tx` (a transaction of the project's organisation). */
-export async function agentReadiness(tx: OrgTx, projectId: string, options: { flagOn: boolean; canFix: boolean }): Promise<AgentReadiness> {
+export async function agentReadiness(tx: OrgTx, projectId: string, options: { flagOn: boolean; canFix: boolean; hosted?: HostedModelGate | null }): Promise<AgentReadiness> {
   const connection = await defaultConnectionFacts(tx, await agentWorkspaceOf(tx, projectId))
-  return decideReadiness({ flagOn: options.flagOn, connection }, options.canFix)
+  const hosted = connection ? undefined : await hostedModelState(tx, options.hosted)
+  return decideReadiness({ flagOn: options.flagOn, connection, ...(hosted ? { hosted } : {}) }, options.canFix)
 }
 
 /**
  * 409 `agent_not_ready` (with `details.reason`) when the project's agent has no AI connection it can use. The routes
- * that call it have checked the feature flag themselves, so only the connection is asked here.
+ * that call it have checked the feature flag themselves, so only the connection is asked here. Answers whether the
+ * agent works on Nexgile's own model (ACC-5): the caller then applies its daily cap and names it to the runner.
  */
-export async function refuseWhenNotReady(tx: OrgTx, projectId: string): Promise<void> {
-  const readiness = await agentReadiness(tx, projectId, { flagOn: true, canFix: false })
+export async function refuseWhenNotReady(tx: OrgTx, projectId: string, hosted?: HostedModelGate | null): Promise<{ hostedModel: boolean }> {
+  const readiness = await agentReadiness(tx, projectId, { flagOn: true, canFix: false, hosted: hosted ?? null })
   if (!readiness.ready) throw new ApiError('agent_not_ready', undefined, { details: { reason: readiness.reason } })
+  return { hostedModel: readiness.hostedModel === 'in_use' }
 }

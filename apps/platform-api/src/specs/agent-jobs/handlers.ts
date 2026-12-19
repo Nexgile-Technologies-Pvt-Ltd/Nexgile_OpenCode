@@ -118,6 +118,8 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
         return agentReadiness(scope.tx, params.projectId, {
           flagOn: envOf().flagEnabled('specs.agent_drafting', { orgId: params.orgId, userId: actor.userId }),
           canFix: mayManageOrgAi(scope.role),
+          // ACC-5: Nexgile's own model counts when the platform offers it
+          hosted: envOf().hostedModel ?? null,
         })
       },
     },

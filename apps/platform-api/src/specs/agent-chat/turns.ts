@@ -25,6 +25,8 @@
  *   minutes after the turn's timeout `failed` / `lost`: the instance that held it went away. An instance that shuts
  *   down ends the turns it holds `lost` itself (`stopAgentChatTurns`), so a deploy does not leave answers waiting.
  */
+import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
+import { agentReadiness } from '../agent-jobs/readiness.ts'
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -400,6 +402,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
       })
+      // ACC-5: on Nexgile's own model the request names its connection (it is never the workspace's default), unless
+      // the chat's own model (AGT-7) answers
+      const onHostedModel = !turnModel.llmConnection && (await agentReadiness(tx, project.id, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })).hostedModel === 'in_use'
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
@@ -408,9 +413,12 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         timeoutMs: turnTimeoutMs(env, turn),
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
         ...(facts.repositoryNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
+        // AGT-7: the chat's model while it is offered; ACC-5: otherwise Nexgile's own model when the project is on it
         ...(turnModel.llmConnection && turnModel.model
           ? { llmConnection: turnModel.llmConnection, model: turnModel.model }
-          : { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) }),
+          : onHostedModel
+            ? { llmConnection: HOSTED_RUNNER_SLUG }
+            : { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) }),
         ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
       }
       return {

@@ -967,7 +967,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 | `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&kind=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
-| `GET /spec-projects/:projectId/agent-readiness` | `specs.agentJobs.readiness` (`{ ready, reason, canFix, connection }`, ACC-2) | `specs.project.view` |
+| `GET /spec-projects/:projectId/agent-readiness` | `specs.agentJobs.readiness` (`{ ready, reason, canFix, connection, hostedModel? }`, ACC-2; `hostedModel` `in_use` or `turned_off`, ACC-5) | `specs.project.view` |
 | `GET /agent-jobs/:jobId/status-proposals` | `specs.statusProposals.list` | `specs.project.view` |
 | `POST /status-proposals/:proposalId/accept` | `specs.statusProposals.accept` | `specs.workItem.write` |
 | `POST /status-proposals/:proposalId/reject` | `specs.statusProposals.reject` | `specs.workItem.write` |
@@ -979,16 +979,29 @@ by the person who asked. Nothing is applied until a person accepts it.
   over 200,000 characters without a selection), one job not final per document (409 `job_running`, naming who started
   it), text PostgreSQL cannot store (400: NUL, or half of a surrogate pair in a selection cut inside an emoji), the
   per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; a person's job also needs an AI connection
-  the agent can use (ACC-2, below: 409 `agent_not_ready` with `details.reason`, nothing queued or counted); then the row (`queued`), the
+  the agent can use (ACC-2, below: 409 `agent_not_ready` with `details.reason`, nothing queued or counted); on
+  Nexgile's own model (ACC-5, `modules/ai-settings/hosted-model.ts`) the day's cost limit is
+  `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` and the plan's `ai.cost_estimate_microusd.monthly` must have room for the job's
+  cap (402 `quota_exceeded`); then the row (`queued`), the
   `specs.agent_job.dispatch` job (dedupe key `agent-job:<jobId>`, 4 attempts), the `specs.agent_jobs` usage record and
   `specs.agent_job.requested`, in one transaction under the organisation's agent-jobs lock.
 - **Dispatch** (dispatcher.ts, worker role): skips a job that is not `queued`; with the kill switch off it ends
-  `refused`; without an AI connection the agent can use (an automation's job) it ends `refused` / `no_ai_connection`
-  with the reason in `error_detail`, and no runner is woken; at `SPECS_AGENT_ORG_CONCURRENT_JOBS` it waits 10 s; otherwise it builds the prompt from the stored Markdown,
+  `refused`; without an AI connection the agent can use (an automation's job, or Nexgile's model turned off since the
+  request) it ends `refused` / `no_ai_connection` with the reason in `error_detail`, and no runner is woken; on
+  Nexgile's model the request names `llmConnection: org-platform-default`, the connection PLT-15's AI settings give the
+  organisation's Specs agent workspaces only; at `SPECS_AGENT_ORG_CONCURRENT_JOBS` it waits 10 s; otherwise it builds the prompt from the stored Markdown,
   marks the job `dispatched`, enqueues its watchdog, opens `specs:agentJobFinished` and calls `specs:runAgentJob`
   (PLT-15, service `specs-agent`, `wake: true`). A runner that cannot be reached is retried with PLT-02's backoff and
   ends `runner_unavailable` after the 4th attempt. The wait reads the job every 2 s (a cancel stops the runner's turn)
   and the kill switch every 10 s.
+- **Nexgile's model** (ACC-5, ADR 0018, `src/modules/ai-settings/hosted-model.ts`): offered to an organisation when
+  `PLATFORM_HOSTED_MODEL_API_KEY` is set and the rollout flag `specs.hosted_model` allows it; in use there while no
+  default shared connection is set, its owners have not turned it off (`GET`/`PUT /ai-hosted-model`, `ai.hostedModel.get`
+  with `org.read`, `ai.hostedModel.put` with `billing.manage`, audited `ai_hosted_model.updated`) and its allowed models
+  let one through. Readiness is then ready with `hostedModel: 'in_use'`, jobs and Ask the agent turns name
+  `org-platform-default` (a chat on its own model of AGT-7 keeps it, and the organisation's own limits; agent-chat
+  `turnOnHostedModel`), and the heartbeat of an agent workspace raises the AI settings version when that changes
+  (`syncHostedDelivery`). Docs: [docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md#nexgiles-model).
 - **The Specs read tools** (KB-1.2): `draft` and `refine` get them while `specs.agent_job_tools` and `specs.mcp` are
   on for the organisation and the person who asked (the dispatch transaction reads the organisation's slug and the
   project's key for the prompt; `AgentJobBuildContext.specsTools`, `AgentJobRequestPlan.specsTools`). The request's

@@ -84,13 +84,15 @@ export async function disabledFeaturesFor(orgId: string, workspaceId: string, lo
 export interface HeartbeatWorkspace {
   desiredState: 'running' | 'stopped' | 'deleted'
   nextWakeAt: Date | null
+  /** A Specs agent workspace (`kind = 'specs_agent'`): ACC-5's hosted model may reach it. */
+  specsAgent?: boolean
 }
 
 export async function heartbeatWorkspace(tx: OrgTx, workspaceId: string): Promise<HeartbeatWorkspace | null> {
-  const rows = await tx.named('runners.heartbeat_workspace')<{ desired_state: HeartbeatWorkspace['desiredState']; next_wake_at: Date | null }>`
-    select desired_state, next_wake_at from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
+  const rows = await tx.named('runners.heartbeat_workspace')<{ desired_state: HeartbeatWorkspace['desiredState']; next_wake_at: Date | null; kind: string }>`
+    select desired_state, next_wake_at, kind from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const r = rows[0]
-  return r ? { desiredState: r.desired_state, nextWakeAt: r.next_wake_at ? new Date(r.next_wake_at) : null } : null
+  return r ? { desiredState: r.desired_state, nextWakeAt: r.next_wake_at ? new Date(r.next_wake_at) : null, specsAgent: r.kind === 'specs_agent' } : null
 }
 
 /** The wake time to store for a heartbeat's `nextWakeAt`: none when absent or already passed. */

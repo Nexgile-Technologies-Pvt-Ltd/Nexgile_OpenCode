@@ -8,7 +8,9 @@
  * is the organisation's `aiSettingsVersion`, which the heartbeat answer carries too: a runner fetches again when it
  * differs from the version it applied. platform-api never caches or logs the answer.
  *
- * A connection's `slug` is the one the runner gives it in the workspace: `org-` and the organisation's slug.
+ * A connection's `slug` is the one the runner gives it in the workspace: `org-` and the organisation's slug. ACC-5: a
+ * Specs agent workspace of an organisation that uses Nexgile's own model also gets `org-platform-default` (a slug
+ * organisations cannot take), with the platform's key; never as the policy's default connection.
  * `policy` has only the keys the organisation manages (a key left out is not managed); `defaultConnectionSlug` is
  * already `org-<slug>`, and only when that connection is in this answer.
  *
@@ -27,10 +29,15 @@ import {
   AiModelId,
   AiPolicyGlob,
   AiPresetId,
+  HOSTED_CONNECTION_SLUG,
+  ORG_CONNECTION_SLUG_PREFIX,
 } from '../schemas/ai-settings.ts'
 
 /** The internal route, under `/internal/v1/runner/`. */
 export const AI_SETTINGS_ROUTE = 'ai-settings'
+
+/** ACC-5: Nexgile's own model in a Specs agent workspace (its turns are metered `connectionKind: platform`). */
+export const HOSTED_RUNNER_CONNECTION_SLUG = `${ORG_CONNECTION_SLUG_PREFIX}${HOSTED_CONNECTION_SLUG}`
 
 /** A workspace connection slug that belongs to the organisation: `org-` and the organisation connection's slug. */
 export const OrgConnectionWorkspaceSlug = z.string().regex(/^org-[a-z0-9][a-z0-9-]{0,39}$/)
@@ -58,7 +65,8 @@ export type RunnerAiPolicy = z.infer<typeof RunnerAiPolicy>
 
 export const RunnerAiSettingsResponse = z.object({
   version: z.number().int().min(0),
-  connections: z.array(RunnerAiConnection).max(AI_CONNECTIONS_PER_ORG),
+  // ACC-5: the organisation's connections and Nexgile's own model
+  connections: z.array(RunnerAiConnection).max(AI_CONNECTIONS_PER_ORG + 1),
   policy: RunnerAiPolicy,
 })
 export type RunnerAiSettingsResponse = z.infer<typeof RunnerAiSettingsResponse>

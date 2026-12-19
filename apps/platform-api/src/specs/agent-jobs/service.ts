@@ -28,6 +28,7 @@ import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
+import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
@@ -38,7 +39,7 @@ import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from 
 import { effectiveRole, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { CommentsEnv } from '../comments.ts'
-import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, type AgentLimit } from './limits.ts'
+import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
@@ -87,6 +88,8 @@ export interface AgentJobsEnv {
   mcpUrl?: string
   /** PLT-11's quotas (`specs.agent_jobs.daily`); without them only this issue's own limits apply. */
   quotas?: Pick<QuotaService, 'check' | 'refusal'>
+  /** ACC-5: Nexgile's own model (`modules/ai-settings/hosted-model.ts`); absent: never offered. */
+  hostedModel?: HostedModelGate
   /** PLT-11's usage recorder (`specs.agent_jobs`). */
   usage?: UsageRecorder
   /** PLT-15's runner calls (the worker's, and the API's for cancel). */
@@ -365,7 +368,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   }
   // ACC-2: a person learns now that the agent has no AI connection, and nothing is queued or counted. An automation's
   // job is queued, and the dispatcher ends it `refused` / `no_ai_connection` (its run shows why).
-  if (input.source !== 'automation') await refuseWhenNotReady(tx, input.projectId)
+  const ready = input.source !== 'automation' ? await refuseWhenNotReady(tx, input.projectId, env.hostedModel) : { hostedModel: false }
 
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
@@ -380,13 +383,15 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
       throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
     }
   }
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), cap, env.config.orgDailyCostUsd, nowMs)
+  // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), cap, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'daily_cost')
     throw new ApiError('quota_exceeded', "The organisation's agent jobs reached today's cost limit.", {
       details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
     })
   }
+  if (ready.hostedModel) await refusePastHostedPlanCap(env, tx, cap, input.meta?.requestId ?? null)
   if (env.quotas) {
     const q = await env.quotas.check(tx, 'specs.agent_jobs.daily', { adding: 1 })
     if (!q.allowed) {

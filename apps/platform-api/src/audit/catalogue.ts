@@ -2722,8 +2722,9 @@ export const AUDIT_ACTIONS = {
   },
   'ai_connection.delivered': {
     targetType: 'workspace',
-    details: z.strictObject({ runner_instance_id: Uuid, version: Count, connection_ids: z.array(Uuid).max(50), count: Count }),
-    description: "A workspace's runner received the organisation's AI settings with the keys of these connections (once per runner instance and version).",
+    details: z.strictObject({ runner_instance_id: Uuid, version: Count, connection_ids: z.array(Uuid).max(50), count: Count, hosted_model: z.boolean().optional() }),
+    description:
+      "A workspace's runner received the organisation's AI settings with the keys of these connections (once per runner instance and version); `hosted_model`: also Nexgile's own model with the platform's key (ACC-5), never the key itself.",
     sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c81', version: 4, connection_ids: ['01a2273d-97a2-7000-9e62-918f72541c82'], count: 1 },
   },
   'ai_policy.updated': {
@@ -2738,6 +2739,13 @@ export const AUDIT_ACTIONS = {
     }),
     description: "An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values.",
     sample: { changed: ['allowed_models', 'allow_workspace_connections'], allowed_models: ['gpt-4.1*'], allow_workspace_connections: false },
+  },
+  // ACC-5: an owner turned Nexgile's own model on or off for the organisation (docs/adr/0018-hosted-default-model.md)
+  'ai_hosted_model.updated': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: "An owner turned Nexgile's own model for the Specs agent on or off for the organisation (Settings > AI).",
+    sample: { enabled: false },
   },
   // SAG-04: cloud automations (docs/specs/automations.md). Ids, types, field names, states and codes; never the prompt,
   // instruction, body template, header values or the webhook URL.

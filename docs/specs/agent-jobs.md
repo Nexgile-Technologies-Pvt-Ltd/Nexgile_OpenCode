@@ -64,6 +64,8 @@ or status proposals that a person accepts or rejects. The editor side is
 | Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) | Others stay **Queued** and start in order as one ends. |
 | Jobs one person starts in an hour | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | "You started many agent jobs in the last hour. Try again in N min." |
 | Agent jobs a day in the organisation's plan, when it has one (`specs.agent_jobs.daily`) | the plan's | "Your organisation used all of today's agent jobs in its plan." |
+| On Nexgile's model (ACC-5): what an organisation's jobs and questions on it may cost in a UTC day | 5.00 USD (`PLATFORM_HOSTED_MODEL_DAILY_COST_USD`, never more than the line above) | The same sentence as the organisation's day limit (402 `quota_exceeded`, `specs.agent.daily_cost`). |
+| On Nexgile's model: the AI cost a month in the organisation's plan, when it has one (`ai.cost_estimate_microusd.monthly`, Nexgile's model only) | the plan's; room for the job's 1.00 USD cap is needed | "Your organisation reached its plan's limit." (402 `quota_exceeded`) |
 | Instruction | 4,000 characters | The box says how many you typed, and **Ask the agent** waits until it fits. |
 | Passage for Ask agent | 2,000 characters | "Select at most 2,000 characters for Ask agent, or use Refine with agent for the whole document." |
 | Document for Draft or Refine without a selection | 200,000 characters | "This document is too long for the agent to return whole. Select the passage you want changed and use Ask agent." |
@@ -106,6 +108,15 @@ itself cannot be read, the controls work as before and the platform still refuse
 | "The organisation's AI connection is failing, so the agent can't work." | A workspace reported a refused or expired key, or a model the provider does not offer. | An owner or admin replaces the key or edits the models; either clears the error. |
 
 In a personal space the sentences name your personal space's AI settings instead, and you fix them yourself.
+
+**Nexgile's model (ACC-5).** Where the platform offers its own model to the organisation (it is off for every
+organisation until Nexgile sets its prices; [organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model)), an
+organisation with no default connection needs no setup: the agent is ready on Nexgile's model, there is no card, and
+Draft, Refine and Ask agent run on it with its own day limit (above). A default connection, once set, always comes
+first. When an owner turned Nexgile's model off in Settings > AI, the card shows as above, with one more line:
+"Nexgile's model is turned off here. An owner can turn it on again in AI settings." An allowed-models list in the AI
+policy that leaves out its models makes it unavailable too (the card then reads as if it were not offered). A job
+queued before an owner turned it off ends **Refused** (`no_ai_connection`) without starting.
 
 ### When a job ends without suggestions
 
@@ -241,7 +252,9 @@ name the items and themes it was given; anything else in its answer is dropped a
 
 - The job runs in the project's agent workspace, on the **organisation's shared AI connection**: the one an owner or
   admin shared with every workspace and made the default ([organisation-ai.md](../cloud/organisation-ai.md)).
-  Its model and its costs apply. The agent workspace has no connection of its own (nobody opens it), so without a
+  Its model and its costs apply. Without one, where the platform offers it, the job runs on **Nexgile's model**
+  (ACC-5): the runner gets it as the connection `org-platform-default` with the platform's key, which the key proxy
+  keeps out of the agent's processes, and its cost is the organisation's usage of kind `platform`. The agent workspace has no connection of its own (nobody opens it), so without a
   shared connection the agent cannot work: the Agent tab and Ask the agent show a card that says what is missing and
   who sets it up (owners and admins set it up there, see "When the agent cannot start"), the platform refuses a job or
   a question at once, and nothing is queued or counted (ACC-2). The same happens when the default connection is

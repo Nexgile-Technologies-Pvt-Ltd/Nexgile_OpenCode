@@ -2,6 +2,7 @@
 import { codeIndexEnvOf } from '../../code-index/env.ts'
 import { searchCodeAcross } from '../../code-index/search.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { createAgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
 import { createPgKnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { specsCheckOf } from '../authz.ts'
@@ -22,6 +23,8 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     metrics: { jobs: m.specsAgentJobs, duration: m.specsAgentJobDuration, cost: m.specsAgentJobCost, limitRefusals: m.specsAgentLimitRefusals, failures: m.specsAgentJobFailures, proposals: m.specsStatusProposals },
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
     quotas: deps.usage.quotas,
+    // ACC-5: Nexgile's own model, for organisations the platform offers it to
+    hostedModel: hostedModelGate(deps),
     usage: deps.usage.recorder,
     runnerCalls: deps.runnerCalls,
     // SAG-07: design drafts carry code snippets from the agent workspace's index

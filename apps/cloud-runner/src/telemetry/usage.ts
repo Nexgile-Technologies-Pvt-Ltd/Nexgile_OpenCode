@@ -26,7 +26,9 @@
  *
  * `userId` is the `sub` of the person whose `sessions:sendMessage` started the turn; a turn a platform caller,
  * scheduled work or an automation started has none. `model` is the session's model when the turn ended;
- * `connectionKind` is `byok` (the workspace's own keys, RUN-11) until the platform provides keys.
+ * `connectionKind` is `byok` (the workspace's or the organisation's own keys, RUN-11 and WEB-17), and `platform` for a
+ * turn on Nexgile's own model (ACC-5's `org-platform-default`, `connectionKindOf`), which PLT-11 meters as the
+ * platform's usage.
  */
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -119,6 +121,8 @@ export interface UsageMeterOptions {
   tracer?: OperatorTracer | null
   /** The session's backend (`claude` or `pi`), for the turn metrics. */
   backendOf?: (sessionId: string) => string
+  /** ACC-5: whose key the session's connection holds (`platform` for Nexgile's own model); default `byok`. */
+  connectionKindOf?: (sessionId: string) => 'byok' | 'platform'
   /** OPS-04's task durability: told of every turn start and end (turn-ledger.ts). */
   ledger?: Pick<TurnLedger, 'started' | 'ended'> | null
   /** Test hook (`NEXGILE_RUNNER_TEST_USAGE_KILL_AT`, test handlers only): SIGKILL the process at that point. */
@@ -294,7 +298,7 @@ export class UsageMeter {
       ...(userId ? { userId } : {}),
       data: {
         model: (turn.model?.trim() || 'unknown').slice(0, 200),
-        connectionKind: 'byok',
+        connectionKind: this.options.connectionKindOf?.(turn.sessionId) ?? 'byok',
         ...delta,
         costUsd,
       },

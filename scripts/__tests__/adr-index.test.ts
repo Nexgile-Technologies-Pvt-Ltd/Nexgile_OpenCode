@@ -1,6 +1,6 @@
 /**
  * FND-01 (#378): `docs/adr` holds one Architecture Decision Record per platform
- * decision (D1 to D12, D13 to D15, added when staging was set up and moved, and D16, TST-4's test accounts), an index (`README.md`) and a template (`TEMPLATE.md`).
+ * decision (D1 to D12, D13 to D15, added when staging was set up and moved, D16, TST-4's test accounts, 0017, AGT-8's web search (an option of D12), and D18, ACC-5's hosted model), an index (`README.md`) and a template (`TEMPLATE.md`).
  * `checkAdrs` keeps the index and the ADR files consistent; the fixture cases
  * prove that each check reports exactly its own problem when the documents drift.
  */
@@ -229,6 +229,8 @@ const EXPECTED_ADRS = [
   '0014-personal-spaces.md',
   '0015-fly-and-cloudflare-hosting.md',
   '0016-test-accounts-for-the-test-agent.md',
+  '0017-specs-agent-web-search.md',
+  '0018-hosted-default-model.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -249,9 +251,10 @@ const UNBLOCKS: Record<string, string[]> = {
   D14: ['PLT-04', 'WEB-03', 'OPS-02'],
   D15: ['OPS-02', 'OPS-03', 'OPS-11'],
   D16: ['TST-4.3'],
+  D18: ['ACC-5'],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D16 came after the epic: each ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D18 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -269,6 +272,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D14: 'A personal space beside organisations: an organisation marked `personal`, with one member, made when the person asks',
   D15: 'Staging on Fly.io behind Cloudflare; the four clouds of D2 stay in the code',
   D16: 'The agent workspace treats every `.nexgile/browser.json` as unapproved, so no secret value is typed',
+  D18: 'The hosted model off for every organisation until prices exist',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {
@@ -295,7 +299,7 @@ describe('docs/adr (real files)', () => {
     expect(checkAdrs(files, index)).toEqual([])
   })
 
-  it('holds exactly the sixteen ADRs, README.md and TEMPLATE.md', () => {
+  it('holds exactly the eighteen ADRs, README.md and TEMPLATE.md', () => {
     expect(readdirSync(ADR_DIR).sort()).toEqual([...EXPECTED_ADRS, INDEX_NAME, 'TEMPLATE.md'].sort())
   })
 

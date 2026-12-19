@@ -431,6 +431,12 @@ export const AgentReadiness = z.strictObject({
       lastError: z.strictObject({ code: z.string(), at: Timestamp }).nullable(),
     })
     .nullable(),
+  /**
+   * ACC-5: present only while the platform offers Nexgile's model to the organisation
+   * (`docs/adr/0018-hosted-default-model.md`): `in_use` when the agent works on it (no default shared connection; ready),
+   * `turned_off` when an owner turned it off and nothing else is set up, so the card can say so.
+   */
+  hostedModel: z.enum(['in_use', 'turned_off']).optional(),
 })
 export type AgentReadiness = z.infer<typeof AgentReadiness>
 

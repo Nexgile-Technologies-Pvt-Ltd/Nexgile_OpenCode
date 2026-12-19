@@ -1827,6 +1827,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       ids: [],
     }),
   },
+  // ACC-5: Nexgile's own model (an intruder can neither read nor turn another organisation's)
+  'ai.hostedModel.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'ai.hostedModel.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
 
   'workspaces.create': {
     setup: async (ctx) => {

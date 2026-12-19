@@ -298,6 +298,11 @@ export interface PlatformConfig {
   specsCollab: SpecsCollabConfig
   /** Billing (PLT-16, docs/cloud/billing.md). */
   billing: BillingConfig
+  /**
+   * ACC-5: Nexgile's own model for the Specs agent (docs/adr/0018-hosted-default-model.md); null without
+   * PLATFORM_HOSTED_MODEL_API_KEY, and then nothing about it is shown or used.
+   */
+  hostedModel: HostedModelConfig | null
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
@@ -367,6 +372,25 @@ export interface GitHostsConfig {
 
 export const BILLING_PROVIDERS = ['none', 'fake'] as const
 export type BillingProviderKind = (typeof BILLING_PROVIDERS)[number]
+
+/**
+ * ACC-5's hosted model (docs/adr/0018-hosted-default-model.md): an Anthropic API key Nexgile holds, handed only to the
+ * runners of Specs agent workspaces of organisations that use it. Whether an organisation may use it is the rollout
+ * flag `specs.hosted_model` (off by default) and its owners' switch.
+ */
+export interface HostedModelConfig {
+  /** PLATFORM_HOSTED_MODEL_API_KEY (or `_FILE`): the provider key. Never logged, never in an answer or an audit row. */
+  apiKey: string
+  /** PLATFORM_HOSTED_MODEL_MODELS: the models offered, the first the default. Default `claude-opus-5-5`. */
+  models: readonly string[]
+  /** PLATFORM_HOSTED_MODEL_DAILY_COST_USD: an organisation's agent cost in a UTC day while it uses the model, never above SPECS_AGENT_ORG_DAILY_COST_USD (the lower one holds). Default 5.00. */
+  dailyCostUsd: number
+  /**
+   * PLATFORM_HOSTED_MODEL_FAKE_URL: development and test only, refused elsewhere: an OpenAI-compatible address (the
+   * local stack's fake model) used in place of Anthropic's API, so tests never call the provider.
+   */
+  fakeUrl: string | null
+}
 
 export interface BillingConfig {
   /** PLATFORM_BILLING_PROVIDER: `none` (default: billing off, plans by the operator script) or `fake` (development and test only). */
@@ -1098,6 +1122,7 @@ export const SECRET_VARIABLES = [
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_BILLING_FAKE_SECRET',
+  'PLATFORM_HOSTED_MODEL_API_KEY',
 ] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
@@ -1171,6 +1196,10 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_BILLING_GRACE_DAYS',
   'PLATFORM_BILLING_ALLOWED_ORIGINS',
   'PLATFORM_BILLING_APPLY_PAUSED',
+  'PLATFORM_HOSTED_MODEL_API_KEY',
+  'PLATFORM_HOSTED_MODEL_MODELS',
+  'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
+  'PLATFORM_HOSTED_MODEL_FAKE_URL',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
@@ -1462,6 +1491,10 @@ const EnvSchema = z.object({
   PLATFORM_BILLING_GRACE_DAYS: int(0, 60).default(7),
   PLATFORM_BILLING_ALLOWED_ORIGINS: z.string().max(4096).optional(),
   PLATFORM_BILLING_APPLY_PAUSED: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_HOSTED_MODEL_API_KEY: z.string().max(4096).optional(),
+  PLATFORM_HOSTED_MODEL_MODELS: z.string().max(2000).optional(),
+  PLATFORM_HOSTED_MODEL_DAILY_COST_USD: usd(100_000).default(5),
+  PLATFORM_HOSTED_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
@@ -2226,6 +2259,40 @@ function parseBilling(e: z.infer<typeof EnvSchema>, problems: string[], publicOr
   return { provider, fakeSecret: e.PLATFORM_BILLING_FAKE_SECRET ?? null, graceDays: e.PLATFORM_BILLING_GRACE_DAYS, allowedOrigins: Object.freeze(origins), applyPaused: e.PLATFORM_BILLING_APPLY_PAUSED === '1' }
 }
 
+/** The models ACC-5's hosted model offers when PLATFORM_HOSTED_MODEL_MODELS is unset (ADR 0018). */
+export const HOSTED_MODEL_DEFAULT_MODELS: readonly string[] = ['claude-opus-5-5']
+
+/** ACC-5's hosted model (docs/adr/0018-hosted-default-model.md): null without a key. */
+function parseHostedModel(e: z.infer<typeof EnvSchema>, problems: string[]): HostedModelConfig | null {
+  const key = e.PLATFORM_HOSTED_MODEL_API_KEY?.trim() ?? ''
+  const devOrTest = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
+  const fake = e.PLATFORM_HOSTED_MODEL_FAKE_URL?.trim() || null
+  if (fake !== null && !devOrTest) problems.push(`PLATFORM_HOSTED_MODEL_FAKE_URL: refused in ${e.NEXGILE_ENV} (it is for development and tests: the fake model)`)
+  if (fake !== null) {
+    let url: URL | null = null
+    try {
+      url = new URL(fake)
+    } catch {
+      url = null
+    }
+    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) problems.push('PLATFORM_HOSTED_MODEL_FAKE_URL: must be an http address, such as http://fake-llm:4120/v1')
+  }
+  const models = [...new Set((e.PLATFORM_HOSTED_MODEL_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean))]
+  for (const m of models) {
+    if (m.length > 200 || !/^[^\s\u0000-\u001f\u007f]+$/.test(m)) problems.push(`PLATFORM_HOSTED_MODEL_MODELS: "${m.slice(0, 80)}" is not a model id`)
+  }
+  if (models.length > 10) problems.push('PLATFORM_HOSTED_MODEL_MODELS: at most 10 models')
+  if (key === '') return null
+  if (key.length < 8) problems.push('PLATFORM_HOSTED_MODEL_API_KEY: too short to be a provider key')
+  return {
+    apiKey: key,
+    models: Object.freeze(models.length > 0 ? models : [...HOSTED_MODEL_DEFAULT_MODELS]),
+    // never above the agent's own day: an operator who lowers SPECS_AGENT_ORG_DAILY_COST_USD lowers this one too
+    dailyCostUsd: Math.min(e.PLATFORM_HOSTED_MODEL_DAILY_COST_USD, e.SPECS_AGENT_ORG_DAILY_COST_USD),
+    fakeUrl: devOrTest ? fake : null,
+  }
+}
+
 /** 32 bytes from base64, or null. */
 function key32(text: string): Uint8Array | null {
   const t = text.trim()
@@ -2826,6 +2893,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
   const billing = parseBilling(e, problems, publicOrigin)
+  const hostedModel = parseHostedModel(e, problems)
   const gitHosts = parseGitHosts(e, problems)
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
@@ -2952,6 +3020,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     usage: { quotaStops: e.PLATFORM_QUOTA_STOPS === 'on' },
     specsCollab,
     billing,
+    hostedModel,
     gitHosts,
     sso,
     oauth,
@@ -3122,6 +3191,11 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     billing_grace_days: config.billing.graceDays,
     billing_allowed_origins: config.billing.allowedOrigins,
     billing_apply_paused: config.billing.applyPaused,
+    // ACC-5: whether a hosted model key is set (never the key), its models and its daily cap
+    hosted_model_set: config.hostedModel !== null,
+    hosted_model_models: config.hostedModel?.models ?? [],
+    hosted_model_daily_cost_usd: config.hostedModel?.dailyCostUsd ?? null,
+    hosted_model_fake: config.hostedModel?.fakeUrl != null,
     git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
     sso_dns_resolver: config.sso.dnsResolver,
     sso_dns_servers: config.sso.dnsServers,

@@ -19,8 +19,10 @@ import type { OrgTx } from '@nexgile/db'
 import {
   AI_CONNECTION_ERROR_CODES,
   AI_CONNECTIONS_PER_ORG,
+  HOSTED_CONNECTION_SLUG,
   ORG_CONNECTION_SLUG_PREFIX,
   type AiConnection,
+  type AiHostedModel,
   type AiConnectionErrorCode,
   type AiPermissionMode,
   type AiPolicy,
@@ -39,6 +41,7 @@ import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.t
 import { bytes } from '../keys/crypto.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { textArray } from '../oauth/clients.ts'
+import { hostedModelAnswer, hostedModelState, hostedRunnerConnection, isSpecsAgentWorkspace, type HostedModelGate } from './hosted-model.ts'
 import { connectionIssues, last4, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
 
 /** PLT-09's label of a connection key (associated data `org-ai-connection:<orgId>:<connectionId>:<keyVersion>`). */
@@ -58,6 +61,8 @@ export interface AiSettingsServiceOptions {
   env: NexgileEnv
   /** At most this many connections an organisation (default `AI_CONNECTIONS_PER_ORG`; tests lower it). */
   connectionsPerOrg?: number
+  /** ACC-5: Nexgile's own model (hosted-model.ts); absent: never offered. */
+  hostedModel?: HostedModelGate
 }
 
 interface ConnectionRow {
@@ -208,6 +213,8 @@ export class AiSettingsService {
     refuseIssues([
       ...connectionIssues({ presetId: body.presetId, providerType: body.providerType, baseUrl: body.baseUrl ?? null, models, defaultModel: body.defaultModel ?? null }, this.o.env),
       ...scopeIssues(body.workspaceScope, workspaceIds),
+      // ACC-5: the slug of Nexgile's own model in a workspace (`org-platform-default`)
+      ...(body.slug === HOSTED_CONNECTION_SLUG ? [{ path: 'body.slug', message: 'web.settings.ai.slugReserved' }] : []),
     ])
     await this.lock(tx)
     await this.checkWorkspaces(tx, workspaceIds)
@@ -390,11 +397,39 @@ export class AiSettingsService {
   }
 
   /**
+   * ACC-5: Nexgile's own model as Settings > AI shows it (`hostedModelAnswer`): `offered: false` and nothing else while
+   * the platform has no key or the flag is off for the organisation.
+   */
+  async getHostedModel(tx: OrgTx, canChange: boolean): Promise<AiHostedModel> {
+    return hostedModelAnswer(await hostedModelState(tx, this.o.hostedModel), this.o.hostedModel, canChange)
+  }
+
+  /**
+   * ACC-5: an owner turns Nexgile's model on or off. 404 while it is not offered (nothing to turn). The policy's own
+   * version stays (an open policy form still saves); the AI settings version rises so the organisation's agent
+   * workspaces drop or take the connection at their next heartbeat. Audited `ai_hosted_model.updated` when it changed.
+   */
+  async putHostedModel(tx: OrgTx, actor: AiSettingsActor, enabled: boolean): Promise<AiHostedModel> {
+    await this.lock(tx)
+    const before = await hostedModelState(tx, this.o.hostedModel)
+    if (!before.offered) throw new ApiError('not_found', "Nexgile's model is not offered to this organisation.")
+    if (before.enabled !== enabled) {
+      const now = new Date(this.o.now())
+      await tx.named('ai_settings.hosted_put')`
+        insert into org_ai_policies (org_id, hosted_model_enabled, updated_by, updated_at) values (${tx.orgId}, ${enabled}, ${actor.userId}, ${now})
+        on conflict (org_id) do update set hosted_model_enabled = excluded.hosted_model_enabled`
+      await this.bump(tx, now)
+      await this.audit(tx, actor, 'ai_hosted_model.updated', { type: 'organization', id: tx.orgId }, { enabled })
+    }
+    return this.getHostedModel(tx, true)
+  }
+
+  /**
    * PLT-15's `ai-settings` answer for one workspace's runner, in the caller's transaction: the connections whose scope
    * includes the workspace with their keys decrypted, the policy's managed keys, and the version of that moment. A key
    * that fails to decrypt fails the whole answer (`KeyUnavailableError`, 503): never a partial list.
    */
-  async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[] }> {
+  async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[]; hostedModel: boolean }> {
     const version = await aiSettingsVersion(tx)
     const rows = await tx.named('ai_settings.runner_connections')<ConnectionRow & { key_ciphertext: Uint8Array }>`
       select c.id, c.slug, c.name, c.provider_type, c.preset_id, c.base_url, c.models, c.default_model, c.key_ciphertext
@@ -420,6 +455,11 @@ export class AiSettingsService {
         apiKey,
       })
     }
+    // ACC-5: Nexgile's own model, for a Specs agent workspace of an organisation that uses it (never its default)
+    // (an organisation that made a connection with the slug before it was reserved keeps it, and gets no hosted model)
+    const hosted = await hostedModelState(tx, this.o.hostedModel)
+    const hostedModel = hosted.inUse && !!this.o.hostedModel?.config && !rows.some((r) => r.slug === HOSTED_CONNECTION_SLUG) && (await isSpecsAgentWorkspace(tx, workspaceId))
+    if (hostedModel && this.o.hostedModel?.config) connections.push(hostedRunnerConnection(this.o.hostedModel.config, hosted.models))
     const p = await this.getPolicy(tx)
     const listed = new Set(rows.map((r) => r.slug))
     const policy: RunnerAiPolicy = {
@@ -429,7 +469,7 @@ export class AiSettingsService {
       allowWorkspaceConnections: p.allowWorkspaceConnections,
       ...(p.defaultConnectionSlug !== null && listed.has(p.defaultConnectionSlug) ? { defaultConnectionSlug: `${ORG_CONNECTION_SLUG_PREFIX}${p.defaultConnectionSlug}` } : {}),
     }
-    return { answer: { version, connections, policy }, connectionIds: rows.map((r) => r.id) }
+    return { answer: { version, connections, policy }, connectionIds: rows.map((r) => r.id), hostedModel }
   }
 
   /** One writer of an organisation's AI settings at a time: the limit, the slugs and the versions stay true until commit. */
