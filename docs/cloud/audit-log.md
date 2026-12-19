@@ -388,6 +388,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.template.updated` | `spec_template` | `project_id`, `template_type`, `size_bytes` |  | A project's template of a document type was saved: new documents of that type start from it (its type and size). |
 | `specs.template.reset` | `spec_template` | `project_id`, `template_type` |  | A project's template of a document type was reset to the built-in text. |
 | `specs.template.copied` | `spec_project` | `project_id`, `count` |  | A new project copied the organisation's templates as its own (how many). |
+| `specs.writing_standard.updated` | `spec_project` | `project_id`, `changed`, `requirement_ids`, `terminology`, `behaviour_rules` |  | A project's writing standard for requirements was saved: stable or numbered IDs, and the Terminology and Behaviour and rules sections of new requirements documents. |
 | `specs.org_template.updated` | `organization` | `template_type`, `size_bytes` |  | An organisation template of a document type was saved: projects created afterwards copy it (its type and size). |
 | `specs.org_template.reset` | `organization` | `template_type` |  | An organisation template was reset to the built-in text; projects that copied it keep their copy. |
 | `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |

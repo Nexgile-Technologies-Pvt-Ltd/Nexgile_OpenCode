@@ -11,7 +11,8 @@
  */
 
 import { BUGFIX_PROMPT_GUIDE } from './bugfix.ts';
-import { EARS_PROMPT_GUIDE } from './ears.ts';
+import { requirementsPromptGuide } from './ears.ts';
+import type { RequirementsStandard } from './requirement-ids.ts';
 import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, type DesignLevel, type SpecFlow } from './flows.ts';
 import type { SpecDocKind, SpecType } from './types.ts';
 
@@ -150,6 +151,8 @@ export interface SpecAgentJobPromptInput {
   sources?: readonly SpecAgentSource[];
   /** GRN-6.1: how many of the sources the person picked are gone, or no longer theirs to read, since they picked them. */
   sourcesUnavailable?: number;
+  /** GRN-9: the project's writing standard for requirements; absent: the default. */
+  requirementsStandard?: RequirementsStandard;
 }
 
 /** The tag of the reply's code block. */
@@ -191,9 +194,10 @@ const STEERING_RULES =
   'Keep any front matter at the top exactly as it is (for example `inclusion: always`). Keep the document under about 150 lines. State only what you verified; do not invent features or commands.';
 
 /** The writing guide of a target: the same guides the desktop Spec agent uses. */
-export function specAgentGuideFor(target: SpecAgentTarget, specType: SpecType, designLevel?: DesignLevel): string {
+export function specAgentGuideFor(target: SpecAgentTarget, specType: SpecType, designLevel?: DesignLevel, standard?: RequirementsStandard): string {
   switch (target) {
-    case 'requirements': return EARS_PROMPT_GUIDE;
+    // GRN-9: the project's writing standard (stable IDs, Terminology, Behaviour and rules); the default one's is EARS_PROMPT_GUIDE
+    case 'requirements': return requirementsPromptGuide(standard);
     case 'bugfix': return BUGFIX_PROMPT_GUIDE;
     case 'design': return specType === 'bugfix' ? BUGFIX_DESIGN_GUIDE : DESIGN_GUIDE[designLevel ?? 'high-level'];
     case 'tasks': return specType === 'bugfix' ? `${TASKS_PROMPT_GUIDE}\n${BUGFIX_TASKS_GUIDE}` : TASKS_PROMPT_GUIDE;
@@ -341,7 +345,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   if (input.kind === 'refine' && !instruction) lines.push('The person gave no instruction: improve clarity, gaps, testability and consistency with the other documents.');
   lines.push('');
 
-  lines.push('## How to write it', '', specAgentGuideFor(input.target, input.specType, input.designLevel), '');
+  lines.push('## How to write it', '', specAgentGuideFor(input.target, input.specType, input.designLevel, input.requirementsStandard), '');
   if (!steering) {
     lines.push('Stay consistent with the other documents of the spec. A document marked approved="true" was approved by the team: do not contradict it.', '');
   }

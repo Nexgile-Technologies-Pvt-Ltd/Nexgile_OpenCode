@@ -8,11 +8,13 @@
  * items) with an "Edited" mark on the ones the project (or organisation) changed; the selected one opens in a Markdown
  * box with Save, Discard changes and Reset to built-in (which asks again first). Unsaved text is kept per type while
  * the tab is open, so moving between types loses nothing.
+ *
+ * GRN-9: the project's writing standard for requirements (`WritingStandardSettings`) sits above the list.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_TEMPLATE_BYTES, TEMPLATE_TYPES, WORK_ITEM_LIMITS, type SpecProjectDetail, type TemplateDetail, type TemplateGroupName, type TemplateSummary, type TemplateTypeName } from '@nexgile/platform-client'
-import { DESCRIPTION_PLACEHOLDER, TITLE_PLACEHOLDER } from '@nexgile/spec-model/template-render'
+import { DESCRIPTION_PLACEHOLDER, PREFIX_PLACEHOLDER, TITLE_PLACEHOLDER } from '@nexgile/spec-model/template-render'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -20,6 +22,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { WritingStandardSettings } from './WritingStandardSettings'
 
 /** Whose templates the tab shows: this project's, or the organisation's (owners and admins only). */
 export type TemplateScope = 'project' | 'org'
@@ -238,8 +241,24 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       <div className="flex flex-col gap-1">
         <h2 className="text-label-lg font-semibold">{t('specs.project.templates.title')}</h2>
         <p className="text-label-sm text-foreground/70">{t('specs.project.templates.description')}</p>
-        <p className="text-label-sm text-foreground/70" data-template-placeholders="">{t('specs.project.templates.placeholders', { titlePlaceholder: TITLE_PLACEHOLDER, descriptionPlaceholder: DESCRIPTION_PLACEHOLDER })}</p>
+        <p className="text-label-sm text-foreground/70" data-template-placeholders="">
+          {t('specs.project.templates.placeholders', { titlePlaceholder: TITLE_PLACEHOLDER, descriptionPlaceholder: DESCRIPTION_PLACEHOLDER })}{' '}
+          {t('specs.project.templates.prefixPlaceholder', { prefixPlaceholder: PREFIX_PLACEHOLDER })}
+        </p>
       </div>
+
+      {scope === 'project' && (
+        <WritingStandardSettings
+          orgId={org.orgId}
+          project={project}
+          client={client}
+          onNotAllowed={onNotAllowed}
+          // the built-in requirements template follows the standard: read it again when it is on screen
+          onSaved={() => {
+            if (showing.current === 'project:spec-requirements') void loadDetail()
+          }}
+        />
+      )}
 
       {orgAdmin && (
         <fieldset className="flex flex-col gap-1.5" data-template-scope-picker="">

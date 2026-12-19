@@ -39,6 +39,41 @@ existing numbers never change, since a criterion's id is its number as written. 
 Criteria heading but no list gets a list starting at 1; with the cursor in an empty item of the list, the criterion
 fills that item. A part left empty stays `<placeholder>`, and the checks list it as `SPEC_PLACEHOLDER`.
 
+Under a requirement with a stable ID (`### REQ-CHK-003: …`) the dialog names the new criterion's ID
+(`AC-CHK-003.3`). Criteria written with their ID first (`- AC-CHK-003.2: …`, `- 3.2 …`) count when the next number is
+worked out, so it is never one already written; when such a bulleted list is a stable requirement's only list, the new
+criterion goes at its end with its ID written first. With the cursor in a section that is not a requirement (such as
+Behaviour and rules after the last one), the dialog says where to put the cursor instead.
+
+## Insert requirement
+
+**Insert requirement** (document toolbar of a requirements document) adds a requirement with the next free ID after
+the last one, before a Behaviour and rules section that follows it (in a document without requirements: at the end of
+its Requirements section). The document's own IDs decide the form: `### REQ-CHK-004: <requirement title>` after
+`REQ-CHK-001` to `REQ-CHK-003` (whatever their order), `### Requirement 4: …` after numbered ones. A document without
+any follows the project's [writing standard](templates.md#writing-standard-for-requirements), a stable ID then taking a
+prefix made from the document's title. The requirement comes with its user story's placeholders and an Acceptance
+Criteria list holding one event-driven criterion; its title placeholder is selected, so typing replaces it.
+
+## Requirement IDs
+
+`requirements.md` names a requirement in one of two forms, side by side in one document too
+([`requirement-ids.ts`](../../packages/spec-model/src/requirement-ids.ts), GRN-9):
+
+| Form | Requirement | Its criteria |
+|---|---|---|
+| Numbered | `### Requirement 3: Payment confirmation` | `3.1`, `3.2`: numbered items, or written `- 3.1 …` |
+| Stable | `### REQ-CHK-003: Payment confirmation` (also `Requirement REQ-CHK-003: …`) | `AC-CHK-003.1`, `AC-CHK-003.2`: numbered items, or written `- AC-CHK-003.1: …` (also `**AC-CHK-003.1:**`, `1. AC-CHK-003.1: …`) |
+
+A stable ID's prefix is capital letters and digits, starting with a letter, and may carry a sub-feature's part
+(`REQ-AUTH-PR-001`); IDs are kept in capitals, and a task citing `ac-chk-003.1` names `AC-CHK-003.1`. Either way an ID
+is what is written, never a position: moving a requirement changes nothing that cites it. A criterion written with
+another requirement's ID (`AC-CHK-002.1` under `REQ-CHK-003`, `2.1` under a stable one, or `AC-…` under a numbered one)
+is `SPEC112`, and an ID written twice is `SPEC101`. Tasks (`_Requirements: AC-CHK-003.1_`), properties
+(`_Validates: AC-CHK-003.1_`) and property test tags (`validates AC-CHK-003.1`) cite stable criteria like numbered ones,
+and the traceability counts them the same way. A document whose sections follow the writing standard reads
+**Terminology** as its glossary, and **Behaviour and rules** as a section of its own, not notes of the last requirement.
+
 ## What is checked
 
 | Check | Documents | Codes | Severity |

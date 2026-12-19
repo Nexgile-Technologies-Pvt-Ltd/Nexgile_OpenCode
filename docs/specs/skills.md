@@ -82,7 +82,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
-| Writing rules (three) | SSK-2 (#662) | Yes, version 1 |
+| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 2 (GRN-9, #692), design and work items at 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Not yet |
 | Get started | GRN-1 (#670) | Not yet |
 | Quick requirements Q&A, Quick design Q&A | GRN-3 (#677) | Not yet |

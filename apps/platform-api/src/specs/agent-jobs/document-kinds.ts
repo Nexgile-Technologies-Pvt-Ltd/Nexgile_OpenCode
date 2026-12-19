@@ -38,6 +38,7 @@ import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } 
 import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
 import type { AgentJobRow } from './store.ts'
+import { projectWritingStandard } from '../templates.ts'
 import type { SpecAgentJobResult } from '@nexgile/spec-model'
 
 const SPEC_TARGETS: readonly SpecDocKind[] = ['requirements', 'bugfix', 'design', 'tasks']
@@ -214,6 +215,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.specsTools ? { tools: ctx.specsTools } : {}),
         // GRN-6.1: the sources the person picked, read again as them
         ...(ctx.sources ? { sources: ctx.sources.sources, sourcesUnavailable: ctx.sources.unavailable } : {}),
+        // GRN-9: requirements are written to the project's writing standard
+        ...(job.target === 'requirements' ? { requirementsStandard: await projectWritingStandard(tx, job.projectId) } : {}),
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const sourceTitles = ctx.sources?.sources.map((source) => source.title) ?? []

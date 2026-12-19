@@ -55,7 +55,7 @@ test('edit, discard and save a template: the next spec starts from it, an existi
   const before = await createSpec(team, project.id, { name: 'Made before', type: 'feature', description: 'First.' })
 
   await openTemplates(page, team, 'TPL')
-  await expect(page.locator('[data-template-placeholders]')).toHaveText(en('specs.project.templates.placeholders', { titlePlaceholder: '{{title}}', descriptionPlaceholder: '{{description}}' }))
+  await expect(page.locator('[data-template-placeholders]')).toContainText(en('specs.project.templates.placeholders', { titlePlaceholder: '{{title}}', descriptionPlaceholder: '{{description}}' }))
   await expect(page.locator('[data-template-type]')).toHaveCount(20) // 19, and DOC-3's Decision
   await expect(page.locator('[data-template-list] h3')).toHaveText([en('specs.project.templates.group.spec'), en('specs.project.templates.group.product'), en('specs.project.templates.group.design'), en('specs.project.templates.group.workItem')])
   await expect(typeButton(page, 'spec-requirements')).toHaveAttribute('aria-current', 'true')

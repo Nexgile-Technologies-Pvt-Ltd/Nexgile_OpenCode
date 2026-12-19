@@ -24,7 +24,7 @@ import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
-import { copyOrgTemplates, projectTemplateTexts } from './templates.ts'
+import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { addBuiltinSkills } from './builtin-skills.ts'
 
 /** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
@@ -392,13 +392,17 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   // DOC-5: the project's own template of each document, where it has one
   const templateTypes = kinds.map((kind) => specTemplateType(kind, input.type, workflow.designLevel))
   const templates = await projectTemplateTexts(tx, projectId, templateTypes)
+  // GRN-9: the requirements follow the project's writing standard (stable IDs, Terminology, Behaviour and rules)
+  const standard = kinds.includes('requirements') ? await projectWritingStandard(tx, projectId) : undefined
   for (const [index, kind] of kinds.entries()) {
     const template = input.markdown?.[kind] === undefined ? templates.get(templateTypes[index]!) : undefined
     // refused before the text is built: a template of many placeholders and a long name would make megabytes
     if (template !== undefined && renderedTemplateBytes(template, { title, description: input.description }) > ctx.limits.maxDocumentBytes) {
       throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     }
-    const markdown = input.markdown?.[kind] ?? buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template)
+    const markdown =
+      input.markdown?.[kind] ??
+      buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template, kind === 'requirements' && standard ? { standard } : {})
     const size = utf8Bytes(markdown)
     if (size > ctx.limits.maxDocumentBytes) throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     const sha = sha256Hex(markdown)

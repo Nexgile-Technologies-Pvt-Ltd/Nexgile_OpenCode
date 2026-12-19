@@ -1,0 +1,211 @@
+/**
+ * GRN-9: the project's writing standard for requirements documents, at the top of the Templates tab of its settings.
+ * Every project member reads it; project admins and owners change it (`project.manage`):
+ *
+ * - **Requirement IDs**: numbered (`Requirement 3`, criteria `3.1`), as before, or stable (`REQ-CHK-003`, criteria
+ *   `AC-CHK-003.1`): an ID that never changes, and a new requirement takes the next free number.
+ * - **Sections**: a Terminology section before the requirements, and a Behaviour and rules section after them.
+ *
+ * New specs' requirements and the agent's Draft and Refine follow it; documents already written keep their IDs and
+ * sections, and a project's own requirements template is used as it is. Saving reloads the built-in requirements
+ * template on the tab (`onSaved`), which follows the standard, and tells this tab's Insert requirement the new ID style.
+ *
+ * Save and Discard turn themselves off once nothing is left to save; when one of them had the focus, the focus goes to
+ * Save if it is on again (a failed save) or else to the chosen ID style, so a keyboard user stays in the section.
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { REQUIREMENT_ID_STYLES, type SpecProjectDetail, type WritingStandard } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { rememberIdStyle } from '../checks/id-style'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectAllows } from '../permissions'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+type Loaded = { status: 'loading' } | { status: 'ready'; value: WritingStandard } | { status: 'error'; problem: SpecsProblem }
+
+const ID_STYLE_KEYS: Record<WritingStandard['requirementIds'], { label: string; hint: string }> = {
+  numbered: { label: 'specs.project.writingStandard.ids.numbered', hint: 'specs.project.writingStandard.ids.numberedHint' },
+  stable: { label: 'specs.project.writingStandard.ids.stable', hint: 'specs.project.writingStandard.ids.stableHint' },
+}
+
+const SECTION_KEYS = {
+  terminology: { label: 'specs.project.writingStandard.sections.terminology', hint: 'specs.project.writingStandard.sections.terminologyHint' },
+  behaviourRules: { label: 'specs.project.writingStandard.sections.behaviourRules', hint: 'specs.project.writingStandard.sections.behaviourRulesHint' },
+} as const
+
+export function sameStandard(a: WritingStandard, b: WritingStandard): boolean {
+  return a.requirementIds === b.requirementIds && a.terminology === b.terminology && a.behaviourRules === b.behaviourRules
+}
+
+export function WritingStandardSettings({
+  orgId,
+  project,
+  client,
+  onSaved,
+  onNotAllowed,
+}: {
+  orgId: string
+  project: Pick<SpecProjectDetail, 'id' | 'allowed'>
+  client: SpecsClient
+  onSaved?(standard: WritingStandard): void
+  onNotAllowed(): void
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  const editable = projectAllows(project, 'project.manage')
+  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
+  /** Unsaved choices; null while they are the saved ones. */
+  const [draft, setDraft] = useState<WritingStandard | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [saved, setSaved] = useState(false)
+  const sectionRef = useRef<HTMLElement>(null)
+  const saveRef = useRef<HTMLButtonElement>(null)
+  /** Set when Save or Discard had the focus and turned off: once the controls are on again, the focus comes back. */
+  const [refocus, setRefocus] = useState(false)
+
+  useEffect(() => {
+    if (!refocus || busy) return
+    setRefocus(false)
+    const active = document.activeElement
+    const lost = active === null || active === document.body || (sectionRef.current?.contains(active) === true && (active as HTMLButtonElement).disabled === true)
+    if (!lost) return
+    const target = saveRef.current && !saveRef.current.disabled ? saveRef.current : sectionRef.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')
+    target?.focus()
+  }, [refocus, busy])
+
+  const failed = useCallback(
+    (error: unknown) => {
+      const found = specsProblem(error)
+      if (found.notAllowed) onNotAllowed()
+      return found
+    },
+    [onNotAllowed],
+  )
+
+  const load = useCallback(async () => {
+    setLoaded({ status: 'loading' })
+    try {
+      setLoaded({ status: 'ready', value: await client.call('specs.writingStandard.get', { params: { orgId, projectId: project.id } }) })
+    } catch (error) {
+      setLoaded({ status: 'error', problem: failed(error) })
+    }
+  }, [client, failed, orgId, project.id])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  if (loaded.status === 'loading') return <SkeletonRows rows={3} />
+  if (loaded.status === 'error') return <SpecsProblemNotice problem={loaded.problem} onRetry={() => void load()} />
+
+  const current = draft ?? loaded.value
+  const dirty = !sameStandard(current, loaded.value)
+
+  function change(next: Partial<WritingStandard>) {
+    const value = { ...current, ...next }
+    setDraft(sameStandard(value, (loaded as { value: WritingStandard }).value) ? null : value)
+    setSaved(false)
+    setProblem(null)
+  }
+
+  const focusInSection = () => document.activeElement !== null && sectionRef.current?.contains(document.activeElement) === true
+
+  async function save() {
+    if (busy || !dirty) return
+    const body = current
+    const hadFocus = focusInSection()
+    setBusy(true)
+    setProblem(null)
+    setSaved(false)
+    try {
+      const answer = await client.call('specs.writingStandard.put', { params: { orgId, projectId: project.id }, body })
+      setLoaded({ status: 'ready', value: answer })
+      rememberIdStyle(project.id, answer.requirementIds)
+      // a choice changed while the save ran stays unsaved
+      setDraft((now) => (now === null || sameStandard(now, body) || sameStandard(now, answer) ? null : now))
+      setSaved(true)
+      onSaved?.(answer)
+    } catch (error) {
+      setProblem(failed(error))
+    } finally {
+      setBusy(false)
+      if (hadFocus) setRefocus(true)
+    }
+  }
+
+  const disabled = !editable || busy
+  return (
+    <section ref={sectionRef} aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-lg border border-border p-4" data-writing-standard="" data-writing-standard-ids={loaded.value.requirementIds}>
+      <div className="flex flex-col gap-1">
+        <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.project.writingStandard.title')}</h3>
+        <p className="text-label-sm text-foreground/70">{t('specs.project.writingStandard.description')}</p>
+      </div>
+      {!editable && <Notice tone="info">{t('specs.project.writingStandard.readOnly')}</Notice>}
+      <fieldset className="flex flex-col gap-2" disabled={disabled}>
+        <legend className="mb-1 text-label-sm font-medium">{t('specs.project.writingStandard.ids.label')}</legend>
+        {REQUIREMENT_ID_STYLES.map((style) => (
+          <label key={style} className="flex items-start gap-2 text-label-sm">
+            <input
+              type="radio"
+              name={`${id}-ids`}
+              value={style}
+              checked={current.requirementIds === style}
+              onChange={() => change({ requirementIds: style })}
+              aria-describedby={`${id}-ids-${style}`}
+              className="mt-1"
+              data-writing-standard-id-style={style}
+            />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium">{t(ID_STYLE_KEYS[style].label)}</span>
+              <span id={`${id}-ids-${style}`} className="text-foreground/70">{t(ID_STYLE_KEYS[style].hint)}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="flex flex-col gap-2" disabled={disabled}>
+        <legend className="mb-1 text-label-sm font-medium">{t('specs.project.writingStandard.sections.label')}</legend>
+        {(['terminology', 'behaviourRules'] as const).map((key) => (
+          <label key={key} className="flex items-start gap-2 text-label-sm">
+            <input
+              type="checkbox"
+              checked={current[key]}
+              onChange={(event) => change({ [key]: event.target.checked })}
+              aria-describedby={`${id}-section-${key}`}
+              className="mt-1"
+              data-writing-standard-section={key}
+            />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium">{t(SECTION_KEYS[key].label)}</span>
+              <span id={`${id}-section-${key}`} className="text-foreground/70">{t(SECTION_KEYS[key].hint)}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <div aria-live="polite">
+        {saved && <Notice tone="info">{t('specs.project.writingStandard.saved')}</Notice>}
+        <SpecsProblemNotice problem={problem} />
+      </div>
+      {editable && (
+        <div className="flex flex-wrap gap-2">
+          <PrimaryButton ref={saveRef} onClick={() => void save()} disabled={busy || !dirty} data-writing-standard-save="">
+            {busy ? t('specs.project.writingStandard.saving') : t('specs.project.writingStandard.save')}
+          </PrimaryButton>
+          <SecondaryButton
+            onClick={() => {
+              if (focusInSection()) setRefocus(true)
+              setDraft(null)
+              setProblem(null)
+            }}
+            disabled={busy || !dirty}
+            data-writing-standard-discard=""
+          >
+            {t('specs.project.writingStandard.discard')}
+          </SecondaryButton>
+        </div>
+      )}
+    </section>
+  )
+}

@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { MAX_TEMPLATE_BYTES, TEMPLATE_GROUPS, TEMPLATE_TYPES, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { canEditTemplates, TEMPLATE_GROUP_KEYS, TEMPLATE_TYPE_KEYS, templateLimit } from '../TemplatesSettings'
+import { sameStandard } from '../WritingStandardSettings'
 
 const strings = en as Record<string, string>
 
@@ -30,5 +31,22 @@ describe('the Templates tab', () => {
     expect(canEditTemplates('org', { role: 'owner' }, project([]))).toBe(true)
     expect(canEditTemplates('org', { role: 'editor' }, project(['project.view', 'project.manage']))).toBe(false)
     expect(canEditTemplates('org', { role: 'viewer' }, project([]))).toBe(false)
+  })
+})
+
+describe('GRN-9: the writing standard', () => {
+  test('a change of any one switch is a change', () => {
+    const base = { requirementIds: 'numbered', terminology: false, behaviourRules: false } as const
+    expect(sameStandard(base, { ...base })).toBe(true)
+    expect(sameStandard(base, { ...base, requirementIds: 'stable' })).toBe(false)
+    expect(sameStandard(base, { ...base, terminology: true })).toBe(false)
+    expect(sameStandard(base, { ...base, behaviourRules: true })).toBe(false)
+  })
+
+  test('every string it shows exists', () => {
+    for (const key of Object.keys(strings).filter((k) => k.startsWith('specs.project.writingStandard.'))) expect(strings[key]).toBeTruthy()
+    for (const key of ['ids.numbered', 'ids.numberedHint', 'ids.stable', 'ids.stableHint', 'sections.terminology', 'sections.behaviourRules', 'title', 'readOnly', 'save', 'saved']) {
+      expect(strings[`specs.project.writingStandard.${key}`]).toBeTruthy()
+    }
   })
 })

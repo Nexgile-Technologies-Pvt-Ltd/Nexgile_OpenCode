@@ -19,8 +19,8 @@
  * - SSK-2's writing rules: a new project lists its three writing-rules skills with their badge; an Editor renames one
  *   and edits its text, but no row of them has Delete and the API refuses one (409 `skill_protected`); a Viewer sees
  *   the badge without the Editor's sentence; the list at 320 px. The other tests count the team's own skills only.
- * - SSK-3.1's built-in skills, as shipped: each copy holds version 1 and nothing newer is offered; **Add built-in
- *   skill**, opened by keyboard, says the project has every one and gives focus back on Escape; the API refuses a copy
+ * - SSK-3.1's built-in skills, as shipped: each copy holds the shipped version and nothing newer is offered; **Add
+ *   built-in skill**, opened by keyboard, says the project has every one and gives focus back on Escape; the API refuses a copy
  *   the project has (409 `skill_present`), a source it does not ship (404), and Update and Keep mine with nothing
  *   newer (409 `skill_up_to_date`); a Viewer has no Add built-in skill and gets 403. The notice, Update and Keep mine
  *   with a newer version run in `src/specs/__tests__/builtin-skills.integration.ts` (a test catalogue) and the
@@ -29,6 +29,7 @@
 import type { Page } from '@playwright/test'
 import type { ProjectDocumentSummary } from '@nexgile/platform-client'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
+import { WRITING_RULES as SHIPPED_RULES } from '@nexgile/spec-model/skills/writing-rules'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -402,18 +403,16 @@ test('the writing rules: every new project has them; an Editor renames one and e
   await expectNoSeriousViolations(viewer)
 })
 
-test('SSK-3.1 built-in skills as shipped: copies at version 1, nothing newer; Add built-in skill says every one is here; the API refuses the rest', async ({ browser, specsTeam }) => {
+test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing newer; Add built-in skill says every one is here; the API refuses the rest', async ({ browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const project = await createProject(team, { name: 'Built-in', key: 'BI' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const copies = await allSkills(team, project.id)
-  expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual([
-    ['writing-rules/requirements', 1, null],
-    ['writing-rules/design', 1, null],
-    ['writing-rules/work-items', 1, null],
-  ])
+  // each at the version this release ships (the requirements rules are at 2 since GRN-9)
+  expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(SHIPPED_RULES.map((rules) => [rules.source, rules.version, null]))
+  expect(copies.map((s) => s.source)).toEqual(['writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items'])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])

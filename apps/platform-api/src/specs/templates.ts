@@ -15,10 +15,18 @@
  * - Each change is recorded: a project's with `recordSpecsEvent` (`specs.template.updated|reset`, and
  *   `specs.template.copied` when a new project copies the organisation's), an organisation's in the audit log
  *   (`specs.org_template.updated|reset`). Ids, the type and sizes only, never the text.
+ *
+ * GRN-9: the project's writing standard for requirements documents (`specs.writingStandard.get|put`): stable IDs or
+ * numbered ones, and the Terminology and Behaviour and rules sections of the built-in requirements template. It is
+ * `spec_projects.settings.requirementsStandard` (no migration: a reader fills a missing key with its default, as
+ * SPC-12's `prSync` does). A new spec's requirements (`createSpec`), the built-in requirements template this tab shows,
+ * and the guide of the agent's Draft and Refine jobs follow it. Saving it is `specs.project.manage`, recorded as
+ * `specs.writing_standard.updated` (what changed; nothing written in a document).
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORK_ITEM_LIMITS, type SPECS_TEMPLATE_ROUTES, type TemplateDetail, type TemplateSummary, type TemplateTypeName } from '@nexgile/platform-client'
+import { WORK_ITEM_LIMITS, type SPECS_TEMPLATE_ROUTES, type TemplateDetail, type TemplateSummary, type TemplateTypeName, type WritingStandard } from '@nexgile/platform-client'
 import { builtInTemplate, MAX_TEMPLATE_BYTES, templateGroup, TEMPLATE_TYPES, type TemplateType } from '@nexgile/spec-model/templates'
+import { DEFAULT_REQUIREMENTS_STANDARD, REQUIREMENT_ID_STYLES, type RequirementsStandard } from '@nexgile/spec-model/requirement-ids'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -80,8 +88,9 @@ function summaryOf(type: TemplateType, row: TemplateRow | undefined | null): Tem
   return { type, group: templateGroup(type), customised: !!row, updatedAt: row ? row.updatedAt.toISOString() : null, updatedBy: row?.updatedBy ?? null }
 }
 
-function detailOf(type: TemplateType, row: TemplateRow | null): TemplateDetail {
-  const builtIn = builtInTemplate(type)
+/** A template with its text; a project's built-in requirements template follows its writing standard (GRN-9). */
+function detailOf(type: TemplateType, row: TemplateRow | null, standard?: RequirementsStandard): TemplateDetail {
+  const builtIn = builtInTemplate(type, standard)
   return { ...summaryOf(type, row), markdown: row ? row.markdown : builtIn, builtIn }
 }
 
@@ -92,7 +101,74 @@ export async function listTemplates(tx: OrgTx, projectId: string | null): Promis
 }
 
 export async function getTemplate(tx: OrgTx, projectId: string | null, type: TemplateType): Promise<TemplateDetail> {
-  return detailOf(type, await templateRow(tx, projectId, type))
+  const standard = projectId !== null && type === 'spec-requirements' ? await projectWritingStandard(tx, projectId) : undefined
+  return detailOf(type, await templateRow(tx, projectId, type), standard)
+}
+
+// ---- GRN-9: the writing standard ----
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The standard `spec_projects.settings` holds: each key missing or not of its kind is its default. */
+export function writingStandardOf(settings: unknown): RequirementsStandard {
+  const saved = isObject(settings) && isObject(settings.requirementsStandard) ? settings.requirementsStandard : {}
+  const ids = saved.requirementIds
+  const flag = (key: 'terminology' | 'behaviourRules') => (typeof saved[key] === 'boolean' ? (saved[key] as boolean) : DEFAULT_REQUIREMENTS_STANDARD[key])
+  return {
+    requirementIds: (REQUIREMENT_ID_STYLES as readonly unknown[]).includes(ids) ? (ids as RequirementsStandard['requirementIds']) : DEFAULT_REQUIREMENTS_STANDARD.requirementIds,
+    terminology: flag('terminology'),
+    behaviourRules: flag('behaviourRules'),
+  }
+}
+
+/** A live project's settings row (locked with `forUpdate`), or null. */
+async function projectSettings(tx: OrgTx, projectId: string, forUpdate = false): Promise<{ settings: unknown } | null> {
+  const rows = forUpdate
+    ? await tx.named('specs.writing_standard.lock')<{ settings: unknown }>`
+        select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    : await tx.named('specs.writing_standard.read')<{ settings: unknown }>`
+        select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
+  return rows[0] ?? null
+}
+
+/** The project's writing standard (the default for a project that never saved one, or that is gone). */
+export async function projectWritingStandard(tx: OrgTx, projectId: string): Promise<RequirementsStandard> {
+  return writingStandardOf((await projectSettings(tx, projectId))?.settings)
+}
+
+const STANDARD_KEYS = ['requirementIds', 'terminology', 'behaviourRules'] as const
+
+/**
+ * Save the project's writing standard (404 for a project that is gone). Nothing is written or recorded when nothing
+ * changed; documents already written keep their IDs and sections.
+ */
+export async function putWritingStandard(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, next: WritingStandard): Promise<WritingStandard> {
+  const row = await projectSettings(tx, projectId, true)
+  if (!row) throw new ApiError('not_found')
+  const current = writingStandardOf(row.settings)
+  const changed = STANDARD_KEYS.filter((k) => next[k] !== current[k])
+  if (changed.length === 0) return current
+  const value: RequirementsStandard = { requirementIds: next.requirementIds, terminology: next.terminology, behaviourRules: next.behaviourRules }
+  const at = new Date(ctx.now())
+  await tx.named('specs.writing_standard.update')`
+    update spec_projects set settings = jsonb_set(settings, '{requirementsStandard}', ${JSON.stringify(value)}::text::jsonb), updated_at = greatest(updated_at, ${at})
+    where id = ${projectId} and org_id = ${tx.orgId}`
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.writing_standard.updated',
+    objectType: 'spec_project',
+    objectId: projectId,
+    ...eventActor(actor),
+    data: {
+      project_id: projectId,
+      changed: changed.map((k) => (k === 'requirementIds' ? 'requirement_ids' : k === 'behaviourRules' ? 'behaviour_rules' : 'terminology')),
+      requirement_ids: value.requirementIds,
+      terminology: value.terminology,
+      behaviour_rules: value.behaviourRules,
+    },
+    meta: actor.meta,
+  })
+  return value
 }
 
 /** The largest template of a type: a work item's description section holds 16 KB, every other template 256 KB. */
@@ -149,7 +225,7 @@ export async function putProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: Sp
     data: { project_id: projectId, template_type: type, size_bytes: size },
     meta: actor.meta,
   })
-  return detailOf(type, row)
+  return detailOf(type, row, type === 'spec-requirements' ? await projectWritingStandard(tx, projectId) : undefined)
 }
 
 /** Reset a project's template of a type to the built-in text (its row is deleted). Nothing happens when it has none. */
@@ -286,6 +362,28 @@ export function templateHandlers(deps: AppDeps): Handlers<R> {
         const reset = await resetProjectTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, typeOf(params.type))
         if (reset) ctx.log.info('Project template reset', { event: 'specs.template.reset', project_id: params.projectId, template_type: params.type })
         return undefined
+      },
+    },
+
+    'specs.writingStandard.get': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const row = await projectSettings(orgScope(ctx).tx, params.projectId)
+        if (!row) throw new ApiError('not_found')
+        return writingStandardOf(row.settings)
+      },
+    },
+
+    'specs.writingStandard.put': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const saved = await putWritingStandard(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, body)
+        ctx.log.info('Writing standard saved', { event: 'specs.writing_standard.updated', project_id: params.projectId, requirement_ids: saved.requirementIds })
+        return saved
       },
     },
 

@@ -2,7 +2,7 @@
  * Insert EARS criterion (SPC-08 step 6): a dialog that lists `EARS_PATTERNS` with each one's description and example,
  * takes the parts of the chosen pattern (each may stay empty), shows the criterion it will write and inserts it at the
  * end of the Acceptance Criteria of the requirement the cursor is in, numbered with the next free number
- * (`ears-insert.ts`). Parts left empty stay `<placeholder>`; the Checks tab lists each as `SPEC_PLACEHOLDER`.
+ * (`ears-insert.ts`; GRN-9: under a stable requirement the dialog names the new criterion's ID, `AC-CHK-003.4`). Parts left empty stay `<placeholder>`; the Checks tab lists each as `SPEC_PLACEHOLDER`.
  *
  * It opens from the document toolbar, from the menu beside selected text, and by typing `/` in an empty line inside a
  * requirement's acceptance criteria (the editor has no slash menu of its own: this is the one entry of one). Outside a
@@ -16,7 +16,8 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { EARS_PATTERNS, type EarsPatternId } from '@nexgile/spec-model/ears'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { SpecDocumentContext } from '../editor/registries'
-import { criteriaPlaceAt, earsCriterionText, insertEarsCriterion, type CriteriaPlace, type EarsFields } from './ears-insert'
+import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
+import { criteriaPlaceAt, criterionItemText, earsCriterionText, insertEarsCriterion, type CriteriaPlace, type EarsFields } from './ears-insert'
 
 /** The parts a pattern's template asks for, in its order, with the field each fills. */
 const PART_FIELDS: Array<{ placeholder: string; field: keyof EarsFields }> = [
@@ -164,8 +165,10 @@ export function InsertEarsDialog({ place, onInsert, onClose }: InsertEarsDialogP
           <p className="text-label-sm" data-insert-ears-nowhere="">{t('specs.productDocs.insertEars.nowhere')}</p>
         ) : (
           <>
-            <p className="text-label-sm text-foreground/70" data-insert-ears-where={place.number}>
-              {t('specs.productDocs.insertEars.where', { number: place.number, requirement: place.requirement })}
+            <p className="text-label-sm text-foreground/70" data-insert-ears-where={place.number} data-insert-ears-id={place.criterionId}>
+              {isStableRequirementId(place.requirementId)
+                ? t('specs.productDocs.insertEars.whereId', { id: place.criterionId, requirement: place.requirement })
+                : t('specs.productDocs.insertEars.where', { number: place.number, requirement: place.requirement })}
             </p>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-label-sm font-medium">{t('specs.productDocs.insertEars.pattern')}</legend>
@@ -198,7 +201,7 @@ export function InsertEarsDialog({ place, onInsert, onClose }: InsertEarsDialogP
             </div>
             <div className="flex flex-col gap-1">
               <span className="text-label-sm font-medium">{t('specs.productDocs.insertEars.preview')}</span>
-              <code className="break-words rounded-md bg-foreground/[0.04] p-2 font-mono text-label-sm" data-insert-ears-preview="">{`${place.number}. ${text}`}</code>
+              <code className="break-words rounded-md bg-foreground/[0.04] p-2 font-mono text-label-sm" data-insert-ears-preview="">{place.writtenIds ? `- ${criterionItemText(place, text)}` : `${place.number}. ${text}`}</code>
             </div>
           </>
         )}

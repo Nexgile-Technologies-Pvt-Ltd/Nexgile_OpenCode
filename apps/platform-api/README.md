@@ -2006,10 +2006,11 @@ playing, a Viewer, Suggesting).
 `src/specs/templates.ts` (DOC-5, #702): the text each kind of document a Specs project makes starts from, which a
 project's Admins may replace and reset, and which an organisation's Owners and Admins set for the projects created
 afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 19 template types, their built-in text and
-`renderTemplate` (`{{title}}`, `{{description}}`) are `@nexgile/spec-model/templates`, so the web app and the desktop
-read the same list. A template is a `spec_templates` row (migration `0090_spec_templates.sql`): `project_id` set for a
-project's, null for the organisation's, one of each type per project and per organisation (partial unique indexes),
-forced row-level security with the usual `org_isolation`, `platform_roles` and `backup_read` policies.
+`renderTemplate` (`{{title}}`, `{{description}}`, GRN-9's `{{prefix}}`) are `@nexgile/spec-model/templates`, so the
+web app and the desktop read the same list. A template is a `spec_templates` row (migration
+`0090_spec_templates.sql`): `project_id` set for a project's, null for the organisation's, one of each type per project
+and per organisation (partial unique indexes), forced row-level security with the usual `org_isolation`,
+`platform_roles` and `backup_read` policies.
 
 **Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-templates.ts`, all under
 `/api/v1/orgs/:orgId`, signed-in session only):
@@ -2020,6 +2021,8 @@ forced row-level security with the usual `org_isolation`, `platform_roles` and `
 | `GET /spec-projects/:projectId/templates/:type` | `specs.templates.get` (adds `markdown`, the project's or the built-in, and `builtIn`) | `specs.document.read` |
 | `PUT /spec-projects/:projectId/templates/:type` `{ markdown }` | `specs.templates.put` | `specs.project.manage` |
 | `DELETE /spec-projects/:projectId/templates/:type` | `specs.templates.reset` (204, also when there was nothing to reset) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/writing-standard` | `specs.writingStandard.get` (`requirementIds`, `terminology`, `behaviourRules`) | `specs.document.read` |
+| `PUT /spec-projects/:projectId/writing-standard` `{ requirementIds, terminology, behaviourRules }` | `specs.writingStandard.put` (the whole standard; answers it) | `specs.project.manage` |
 | `GET /spec-templates` | `specs.orgTemplates.list` | `org.read` |
 | `GET /spec-templates/:type` | `specs.orgTemplates.get` | `org.read` |
 | `PUT /spec-templates/:type` `{ markdown }` | `specs.orgTemplates.put` | `org.update` |
@@ -2031,6 +2034,16 @@ forced row-level security with the usual `org_isolation`, `platform_roles` and `
   template when the call gives none and the item is not a `tasks.md` line (a blank result, or one over the 16 KB of a
   section, is not used). Without a row the code's own text is written byte for byte, so existing projects see no
   change. A save changes only documents created afterwards.
+- **Writing standard** (GRN-9, #692): how a project's requirements documents are written, kept in
+  `spec_projects.settings.requirementsStandard` (no migration; a project without it reads the default, numbered IDs
+  and no extra section, which writes every document byte for byte as before). `requirementIds: 'stable'` writes
+  `REQ-<PREFIX>-001` headings and `AC-<PREFIX>-001.1` criteria (`@nexgile/spec-model/requirement-ids`; the prefix
+  from the spec's name, `{{prefix}}` in a template); `terminology` and `behaviourRules` add a `## Terminology` and a
+  `## Behaviour and rules` section. `createSpec` passes it to `buildStarterDocument`, the built-in requirements
+  template shown by `specs.templates.get` follows it, and an agent job on requirements gets its prompt guide
+  (`requirementsPromptGuide`, `agent-jobs/document-kinds.ts`). An archived project answers 404. A save that changes
+  nothing writes nothing; otherwise `specs.writing_standard.updated` (activity and audit, the keys changed and the
+  new values) and the log line `specs.writing_standard.updated`.
 - **Organisation templates** are copied by `createProject`, in its transaction, as the new project's own rows
   (`copyOrgTemplates`); later changes to the organisation's leave the copies as they are.
 - **Limits.** 256 KB of Markdown a template, 16 KB for `work-item` (`WORK_ITEM_LIMITS.sectionBytes`): 422
@@ -2043,8 +2056,10 @@ Tests: `packages/spec-model/src/__tests__/templates.test.ts` (each built-in text
 and without a template, placeholders), `src/specs/__tests__/templates.integration.ts` (every role of both
 organisations, save and reset, sizes, a new spec, product and design document and work item from a template and the
 existing ones unchanged, organisation templates copied into new projects only), the route matrix of
-`src/specs/__tests__/api.integration.ts`, and the web app's `src/specs/templates/__tests__/` and
-`e2e/specs/specs-templates.e2e.ts`.
+`src/specs/__tests__/api.integration.ts`, `src/specs/__tests__/writing-standard.integration.ts` (GRN-9: the
+default, stable IDs and both sections in a new spec, a save that changes nothing, `{{prefix}}`, every role, an
+archived project, the agent's guide), and the web app's `src/specs/templates/__tests__/`,
+`e2e/specs/specs-templates.e2e.ts` and `e2e/specs/specs-writing-standard.e2e.ts`.
 
 ## Knowledge files
 

@@ -12,8 +12,14 @@
  * PUT    /api/v1/orgs/:orgId/spec-templates/:type                        specs.orgTemplates.put      org.update
  * DELETE /api/v1/orgs/:orgId/spec-templates/:type                        specs.orgTemplates.reset    org.update (204)
  *
- * A template is Markdown of at most 256 KB with two placeholders, `{{title}}` and `{{description}}`, filled in when a
- * document is made from it. A type without a template of its own is the built-in text (`builtIn`, the code's).
+ * A template is Markdown of at most 256 KB with placeholders, `{{title}}`, `{{description}}` and (GRN-9) `{{prefix}}`,
+ * filled in when a document is made from it. A type without a template of its own is the built-in text (`builtIn`, the
+ * code's).
+ *
+ * GRN-9: a project's writing standard for requirements documents, on the same tab:
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard   specs.writingStandard.get   specs.document.read
+ * PUT    /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard   specs.writingStandard.put   specs.project.manage
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -78,6 +84,31 @@ export const PutTemplateBody = z.strictObject({
   markdown: z.string().max(MAX_TEMPLATE_BYTES),
 })
 
+/**
+ * GRN-9: how a project's new requirements documents name their requirements (`@nexgile/spec-model/requirement-ids`
+ * `REQUIREMENT_ID_STYLES`; a test keeps them equal): `numbered` (`Requirement 3`, criteria `3.1`) or `stable`
+ * (`REQ-CHK-003`, criteria `AC-CHK-003.1`, never renumbered).
+ */
+export const REQUIREMENT_ID_STYLES = ['numbered', 'stable'] as const
+export type RequirementIdStyleName = (typeof REQUIREMENT_ID_STYLES)[number]
+
+/**
+ * A project's writing standard for requirements documents: the ID style, and whether the built-in requirements
+ * template has a Terminology section and a Behaviour and rules section. A project that never saved one has the
+ * default (numbered, neither section): new requirements documents start as they always have. A project's own
+ * requirements template is used as it is (it may write `REQ-{{prefix}}-001`).
+ */
+export const WritingStandard = z.strictObject({
+  requirementIds: z.enum(REQUIREMENT_ID_STYLES),
+  terminology: z.boolean(),
+  behaviourRules: z.boolean(),
+})
+export type WritingStandard = z.infer<typeof WritingStandard>
+
+/** The whole standard, as the settings tab saves it. */
+export const PutWritingStandardBody = WritingStandard
+export type PutWritingStandardBody = z.infer<typeof PutWritingStandardBody>
+
 export type TemplateSummary = z.infer<typeof TemplateSummary>
 export type TemplateList = z.infer<typeof TemplateList>
 export type TemplateDetail = z.infer<typeof TemplateDetail>
@@ -128,6 +159,25 @@ export const SPECS_TEMPLATE_ROUTES = {
     params: ProjectTemplateParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.writingStandard.get': defineRoute({
+    id: 'specs.writingStandard.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard',
+    params: ProjectParams,
+    response: WritingStandard,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.writingStandard.put': defineRoute({
+    id: 'specs.writingStandard.put',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard',
+    params: ProjectParams,
+    body: PutWritingStandardBody,
+    response: WritingStandard,
     auth: 'session',
     scope: 'org',
   }),

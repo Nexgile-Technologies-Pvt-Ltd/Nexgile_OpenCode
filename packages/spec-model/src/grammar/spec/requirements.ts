@@ -1,5 +1,11 @@
 import type { SpecBugfixFile, SpecCriterion, SpecDiagnostic, SpecRequirement, SpecRequirementsFile } from "./schema.ts"
 import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
+import {
+	criterionIdFor,
+	parseStableCriterionId,
+	STABLE_CRITERION_ID_SOURCE,
+	STABLE_REQUIREMENT_ID_SOURCE,
+} from "../../requirement-ids.ts"
 
 /**
  * requirements.md and bugfix.md.
@@ -10,6 +16,14 @@ import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
  * **User Story:** As a <role>, I want <goal>, so that <benefit>.
  * ### Acceptance Criteria
  * <M>. <EARS sentence>               → criterion <N>.<M>
+ * ```
+ *
+ * GRN-9: a requirement may have a stable ID instead (`requirement-ids.ts`), side by side with numbered ones:
+ *
+ * ```
+ * ## REQ-CHK-003: <title>            ("Requirement REQ-CHK-003: …" also accepted)
+ * <M>. <EARS sentence>               → criterion AC-CHK-003.<M>
+ * - AC-CHK-003.<M>: <EARS sentence>  → the same, its ID written out (also `**AC-CHK-003.4:**`)
  * ```
  *
  * ```
@@ -23,7 +37,10 @@ import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
  * ```
  */
 
-const REQUIREMENT_HEADING = /^requirement\s+(\d+)\b\s*(?:[:.\-–—]\s*)?(.*)$/i
+const REQUIREMENT_HEADING = new RegExp(
+	`^(?:requirement\\s+(\\d+)\\b|(?:requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-]))\\s*(?:[:.\\-–—]\\s*)?(.*)$`,
+	"i",
+)
 const ACCEPTANCE_HEADING = /^acceptance\s+criteria\b/i
 const ACCEPTANCE_LABEL = /^\s*(?:\*\*|__)acceptance\s+criteria:?(?:\*\*|__):?\s*$/i
 const USER_STORY = /^\s*(?:\*\*|__)user\s+story:?(?:\*\*|__):?\s*(.*)$/i
@@ -35,6 +52,13 @@ const NUMBERED_ITEM = /^ {0,3}(\d+)[.)][ \t]+(.*)$/
  * `1.5 MB` stays part of the criterion above it.
  */
 const EXPLICIT_ITEM = /^ ?(?:[-*+][ \t]+)?(?:\*\*|__)?(\d+)\.(\d+)(?:\*\*|__)?[.):]?(?:\*\*|__)?[ \t]+(.*)$/
+/** GRN-9: a criterion with its stable ID written out, in the same forms (`- AC-CHK-003.1: WHEN …`, `**AC-CHK-003.1:** WHEN …`). */
+const EXPLICIT_STABLE_ITEM = new RegExp(
+	`^ ?(?:[-*+][ \\t]+)?(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?[ \\t]+(.*)$`,
+	"i",
+)
+/** A numbered item whose text starts with its stable ID (`1. AC-CHK-003.1: WHEN …`). */
+const LEADING_STABLE_ID = new RegExp(`^(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?[ \\t]+(.*)$`, "i")
 const BUGFIX_HEADING = /^(current|expected|unchanged)\s+behaviou?rs?\b/i
 const BUGFIX_ITEM = /^ {0,3}[-*+][ \t]+(?:\*\*|__)?([CEU])(\d+)(?:\*\*|__)?[ \t]*[:.)][ \t]*(?:\*\*|__)?[ \t]*(.*)$/
 const BULLET_ITEM = /^ {0,3}[-*+][ \t]+(.*)$/
@@ -90,6 +114,17 @@ function duplicate(code: "SPEC101", line: number, message: string): SpecDiagnost
 	return { code, severity: "error", line, message }
 }
 
+/** SPEC112: a criterion written with another requirement's ID (`2.1` or `AC-CHK-002.1` under requirement 3). */
+function misnumbered(line: number, written: string, requirementId: string): SpecDiagnostic {
+	const label = /^\d+$/.test(requirementId) ? `Requirement ${requirementId}` : requirementId
+	return {
+		code: "SPEC112",
+		severity: "error",
+		line,
+		message: `This criterion is numbered ${written} under ${label}, so it is not read as a criterion. Number it ${criterionIdFor(requirementId, "<n>")}, or write it as a numbered item ("1. WHEN …").`,
+	}
+}
+
 export function parseRequirements(text: string): SpecRequirementsFile {
 	const lines = specLines(text)
 	const requirements: SpecRequirement[] = []
@@ -139,10 +174,10 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 			const match = REQUIREMENT_HEADING.exec(heading.text)
 			if (match && heading.level >= 2 && heading.level <= 4) {
 				closeRequirement(line.number - 1)
-				const id = String(Number(match[1]))
+				const id = match[1] !== undefined ? String(Number(match[1])) : match[2]!.toUpperCase()
 				requirement = {
 					id,
-					title: (match[2] ?? "").trim(),
+					title: (match[3] ?? "").trim(),
 					line: line.number,
 					endLine: line.number,
 					criteria: [],
@@ -157,7 +192,7 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 						duplicate(
 							"SPEC101",
 							line.number,
-							`Requirement ${id} is defined twice (first at line ${first}). IDs are what is written, so nothing was renumbered: renumber explicitly and update every _Requirements:_ that names its criteria.`,
+							`${/^\d+$/.test(id) ? `Requirement ${id}` : id} is defined twice (first at line ${first}). IDs are what is written, so nothing was renumbered: renumber explicitly and update every _Requirements:_ that names its criteria.`,
 						),
 					)
 				}
@@ -191,14 +226,45 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 		if (inCriteria && line.text.trim() && !criteriaText.has(requirement)) criteriaText.set(requirement, line.number)
 		const item = inCriteria ? NUMBERED_ITEM.exec(line.text) : undefined
 		if (item) {
+			let id = criterionIdFor(requirement.id, Number(item[1]))
+			// GRN-9: `1. AC-CHK-003.1: WHEN …` writes its ID out, and the ID written wins over the list's number
+			// (an editor renumbers a list; nobody retypes an ID by accident); the text is what follows it
+			const leading = LEADING_STABLE_ID.exec(item[2]!.trim())
+			if (leading) {
+				const written = parseStableCriterionId(leading[1]!)!
+				if (written.requirementId !== requirement.id) {
+					reader.finish()
+					diagnostics.push(misnumbered(line.number, leading[1]!.toUpperCase(), requirement.id))
+					continue
+				}
+				id = criterionIdFor(requirement.id, written.item)
+			}
 			reader.start({
-				id: `${requirement.id}.${Number(item[1])}`,
+				id,
 				kind: "acceptance",
-				text: item[2]!.trim(),
+				text: (leading ? leading[2]! : item[2]!).trim(),
 				line: line.number,
 				endLine: line.number,
 				requirement: requirement.id,
 			})
+			continue
+		}
+		const stable = inCriteria ? EXPLICIT_STABLE_ITEM.exec(line.text) : undefined
+		if (stable) {
+			const written = parseStableCriterionId(stable[1]!)!
+			if (written.requirementId === requirement.id) {
+				reader.start({
+					id: criterionIdFor(requirement.id, written.item),
+					kind: "acceptance",
+					text: stable[2]!.trim(),
+					line: line.number,
+					endLine: line.number,
+					requirement: requirement.id,
+				})
+				continue
+			}
+			reader.finish()
+			diagnostics.push(misnumbered(line.number, stable[1]!.toUpperCase(), requirement.id))
 			continue
 		}
 		const explicit = inCriteria ? EXPLICIT_ITEM.exec(line.text) : undefined
@@ -217,12 +283,7 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 			// Another requirement's ID: taking it would file the criterion under the
 			// wrong requirement, and reading it as wrapped text loses it silently.
 			reader.finish()
-			diagnostics.push({
-				code: "SPEC112",
-				severity: "error",
-				line: line.number,
-				message: `This criterion is numbered ${Number(explicit[1])}.${Number(explicit[2])} under Requirement ${requirement.id}, so it is not read as a criterion. Number it ${requirement.id}.<n>, or write it as a numbered item ("1. WHEN …").`,
-			})
+			diagnostics.push(misnumbered(line.number, `${Number(explicit[1])}.${Number(explicit[2])}`, requirement.id))
 			continue
 		}
 		reader.continue(line)
@@ -237,7 +298,7 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 			code: "SPEC112",
 			severity: "error",
 			line: criteriaText.get(req)!,
-			message: `Requirement ${req.id} has Acceptance Criteria, but none is a numbered item, so it has no criteria. Write each one as "1. WHEN …", "2. IF …", and so on.`,
+			message: `${/^\d+$/.test(req.id) ? `Requirement ${req.id}` : req.id} has Acceptance Criteria, but none is a numbered item, so it has no criteria. Write each one as "1. WHEN …", "2. IF …", and so on.`,
 		})
 	}
 	// A requirement section ends where the last non-blank line of it is.

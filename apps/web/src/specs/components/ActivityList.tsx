@@ -56,6 +56,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // DOC-5: templates (named by nothing: the entry holds the type's code only)
   'specs.template.updated': 'specs.project.activity.templateUpdated',
   'specs.template.reset': 'specs.project.activity.templateReset',
+  'specs.writing_standard.updated': 'specs.project.activity.writingStandardUpdated',
   'specs.template.copied': 'specs.project.activity.templatesCopied',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',

@@ -2,7 +2,7 @@
 name: requirements-writing-rules
 description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Requirements writing rules
@@ -19,14 +19,22 @@ Keep the layout of the project's template, in this order:
 
 1. `# Requirements Document: <feature>`: the feature's name as people say it.
 2. `## Introduction`: two to six sentences on the problem, who has it, what changes for them once the feature exists, and what is deliberately left out when a reader might expect it.
-3. `## Requirements`: one `### Requirement N: <title>` for each user story, numbered from 1 without gaps. The title names what a person can do ("Reset a forgotten password"), not a screen or a component.
+3. `## Requirements`: one `### Requirement N: <title>` for each user story, numbered from 1 without gaps. The title names what a person can do ("Reset a forgotten password"), not a screen or a component. A project whose writing standard uses stable IDs (Project settings, Templates) writes `### REQ-<PREFIX>-NNN: <title>` instead: see "Stable IDs" below.
 
 Under each requirement:
 
 - `**User Story:** As a <role>, I want <capability>, so that <benefit>`. The role is a real kind of person (an Editor, a project owner, someone signed out), not "the user" when roles differ. The benefit is why the capability matters, not the capability said again.
 - `#### Acceptance Criteria`: a numbered list, one EARS criterion per item. A criterion's id is `<requirement>.<item>` (2.3): designs, tasks and work items cite criteria by these ids, so when you renumber, update what cites them.
 
-When the team wants a section of its own (Terminology, Non-goals, Open questions), add it here as a rule, name where it goes, and write it as a `##` section between the Introduction and the Requirements.
+The writing standard can add two sections. `## Terminology` goes between the Introduction and the Requirements: one `- **<term>**: <definition>` for each term of this feature a reader could take another way, and none for terms everyone in the field knows. `## Behaviour and rules` goes after the last requirement: paragraphs on how the requirements behave together (defaults, limits, order, and the edge cases that apply across them), never screens or flows.
+
+When the team wants a section of its own (Non-goals, Open questions), add it here as a rule, name where it goes, and write it as a `##` section between the Introduction and the Requirements.
+
+## Stable IDs
+
+With stable IDs, a requirement is `### REQ-<PREFIX>-NNN: <title>` (`### REQ-CHK-003: Payment confirmation`): `<PREFIX>` is a short name of the feature in capitals (`CHK` for checkout), the same throughout the document, and a sub-feature adds its own part (`REQ-AUTH-PR-001` for password reset under sign-in). Its criteria are still a numbered list, and a criterion's id is the requirement's with its item: item 2 of REQ-CHK-003 is `AC-CHK-003.2`. A criterion may also be written with its id first (`- AC-CHK-003.2: WHEN …`).
+
+An ID never changes once given. A requirement moved above another keeps its ID; a new one takes the next free number, the highest number written plus one, even when that leaves a gap where one was deleted. Never renumber: designs, tasks, tests and work items cite these IDs.
 
 ## How to write a criterion
 
@@ -74,4 +82,4 @@ A bug report (`bugfix.md`) keeps its own sections: Summary, Current Behaviour (w
 - Every requirement has a user story and at least one criterion; every criterion fits one EARS pattern and says SHALL.
 - Every event that can fail has its IF criterion, every list its empty state, every limit what happens beyond it.
 - No criterion holds a vague word without a number, and none holds two behaviours.
-- Requirements are numbered 1, 2, 3 without gaps, and each title says what a person can do.
+- Numbered requirements go 1, 2, 3 without gaps (stable IDs keep theirs, gaps included), and each title says what a person can do.

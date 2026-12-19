@@ -22,7 +22,7 @@ export const PBT_TAG_MARKER = "@nexgile-property"
 
 /** The tag itself: spec, property, and the optional `validates` list. */
 export const PBT_TAG_REGEX =
-	/@nexgile-property\s+([a-z0-9][a-z0-9-]{0,63})\/(P[1-9]\d{0,3})(?:\s+validates\s+((?:\d+\.\d+|[CEU]\d+)(?:\s*,\s*(?:\d+\.\d+|[CEU]\d+))*))?/
+	/@nexgile-property\s+([a-z0-9][a-z0-9-]{0,63})\/(P[1-9]\d{0,3})(?:\s+validates\s+((?:\d+\.\d+|AC-[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d{1,6}\.\d{1,4}|[CEU]\d+)(?:\s*,\s*(?:\d+\.\d+|AC-[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d{1,6}\.\d{1,4}|[CEU]\d+))*))?/
 
 export const pbtLanguages = ["javascript", "python", "jvm", "rust"] as const
 export type PbtLanguage = (typeof pbtLanguages)[number]

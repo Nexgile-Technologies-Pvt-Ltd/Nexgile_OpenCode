@@ -18,6 +18,17 @@
  * Pure: no filesystem access.
  */
 
+import {
+  criterionIdFor,
+  DEFAULT_REQUIREMENTS_STANDARD,
+  formatStableRequirementId,
+  idPrefixFromName,
+  isDefaultRequirementsStandard,
+  STABLE_CRITERION_ID_SOURCE,
+  STABLE_REQUIREMENT_ID_SOURCE,
+  type RequirementsStandard,
+} from './requirement-ids.ts';
+
 export type EarsPatternId = 'ubiquitous' | 'event' | 'state' | 'unwanted' | 'optional' | 'complex';
 
 export interface EarsPattern {
@@ -237,7 +248,7 @@ export function isStrictEars(text: string): boolean {
 // ---------------------------------------------------------------------------
 
 export interface AcceptanceCriterion {
-  /** `<requirement>.<n>`, e.g. `2.3`. */
+  /** `<requirement>.<n>`, e.g. `2.3`, or (GRN-9) `AC-CHK-002.3` under `REQ-CHK-002`. */
   id: string;
   text: string;
   /** 0-based line in the file. */
@@ -246,7 +257,7 @@ export interface AcceptanceCriterion {
 }
 
 export interface Requirement {
-  /** `1`, `2`, … (from the heading, else its position). */
+  /** `1`, `2`, … or (GRN-9) `REQ-CHK-001` (from the heading, else its position). */
   id: string;
   title: string;
   line: number;
@@ -264,9 +275,17 @@ export interface ParsedRequirementsMd {
   requirements: Requirement[];
 }
 
-const REQ_HEADING_RE = /^#{2,4}\s+(?:Requirement\s+(\d+(?:\.\d+)?)\s*[:.\-–—]?\s*(.*)|(\d+(?:\.\d+)?)[.)]?\s+(.+))$/i;
+const REQ_HEADING_RE = new RegExp(
+  `^#{2,4}\\s+(?:Requirement\\s+(\\d+(?:\\.\\d+)?)\\s*[:.\\-–—]?\\s*(.*)|(\\d+(?:\\.\\d+)?)[.)]?\\s+(.+)|(?:Requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-])\\s*[:.\\-–—]?\\s*(.*))$`,
+  'i',
+);
 const STORY_RE = /^\s*(?:[-*]\s*)?\*{0,2}User Story\*{0,2}\s*:?\s*\*{0,2}\s*(.+)$/i;
 const CRITERION_RE = /^\s*(?:(\d+)[.)]|[-*+])\s+(.+)$/;
+/** GRN-9: a criterion that starts with its stable ID (`AC-CHK-003.1: WHEN …`, `**AC-CHK-003.1:** WHEN …`). */
+const LEADING_STABLE_ID_RE = new RegExp(`^(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?\\s+(.+)$`, 'i');
+/** GRN-9: the sections a writing standard adds around the requirements. */
+const TERMINOLOGY_HEADING_RE = /^(terminology|glossary)\b/;
+const BEHAVIOUR_HEADING_RE = /^(?:feature\s+)?behaviou?rs?\s+(?:and|&)\s+rules\b/;
 
 export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
   const lines = markdown.split(/\r?\n/);
@@ -284,8 +303,8 @@ export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
     }
     const reqHead = REQ_HEADING_RE.exec(line);
     if (reqHead && !/^#{2,4}\s+(acceptance criteria|introduction|glossary|requirements)\s*$/i.test(line)) {
-      const id = reqHead[1] ?? reqHead[3] ?? String(out.requirements.length + 1);
-      req = { id, title: (reqHead[2] ?? reqHead[4] ?? '').trim(), line: i, criteria: [], notes: [] };
+      const id = reqHead[1] ?? reqHead[3] ?? reqHead[5]?.toUpperCase() ?? String(out.requirements.length + 1);
+      req = { id, title: (reqHead[2] ?? reqHead[4] ?? reqHead[6] ?? '').trim(), line: i, criteria: [], notes: [] };
       out.requirements.push(req);
       section = 'requirement';
       continue;
@@ -294,7 +313,12 @@ export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
     if (heading) {
       const name = heading[1]!.toLowerCase();
       if (name.startsWith('introduction') || name.startsWith('overview')) section = 'intro';
-      else if (name.startsWith('glossary')) section = 'glossary';
+      else if (TERMINOLOGY_HEADING_RE.test(name)) section = 'glossary';
+      else if (BEHAVIOUR_HEADING_RE.test(name)) {
+        // a section of its own after the requirements, not notes of the last one
+        req = undefined;
+        section = 'other';
+      }
       else if (name.startsWith('acceptance criteria') && req) section = 'criteria';
       else if (name === 'requirements') section = 'other';
       else section = req ? 'requirement' : 'other';
@@ -322,8 +346,15 @@ export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
     if (section === 'criteria') {
       const c = CRITERION_RE.exec(line);
       if (c) {
-        const text = c[2]!.trim();
-        req.criteria.push({ id: `${req.id}.${c[1] ?? req.criteria.length + 1}`, text, line: i, ears: parseEarsStatement(text) });
+        let text = c[2]!.trim();
+        let id = criterionIdFor(req.id, c[1] ?? req.criteria.length + 1);
+        // GRN-9: an ID written out is the criterion's ID
+        const written = LEADING_STABLE_ID_RE.exec(text);
+        if (written) {
+          id = written[1]!.toUpperCase();
+          text = written[2]!.trim();
+        }
+        req.criteria.push({ id, text, line: i, ears: parseEarsStatement(text) });
       } else if (req.criteria.length && /^\s{2,}\S/.test(line)) {
         // Continuation of the previous criterion.
         const last = req.criteria[req.criteria.length - 1]!;
@@ -384,6 +415,13 @@ export interface RequirementsTemplateInput {
   featureName: string;
   /** Optional opening paragraph. */
   introduction?: string;
+  /**
+   * GRN-9: the project's writing standard: stable IDs (`REQ-<idPrefix>-001`) instead of `Requirement 1`, a
+   * Terminology section before the requirements and a Behaviour and rules section after them. Absent: as before.
+   */
+  standard?: RequirementsStandard;
+  /** The prefix of stable IDs; absent: one made from `featureName` (`idPrefixFromName`). */
+  idPrefix?: string;
   /** Pre-filled requirements; omitted = one placeholder requirement with one criterion per main pattern. */
   requirements?: Array<{
     title: string;
@@ -407,6 +445,8 @@ export function buildRequirementsTemplate(input: RequirementsTemplateInput): str
           ],
         },
       ];
+  const standard = input.standard ?? DEFAULT_REQUIREMENTS_STANDARD;
+  const prefix = input.idPrefix ?? idPrefixFromName(input.featureName);
   const parts: string[] = [
     `# Requirements Document: ${input.featureName}`,
     '',
@@ -414,21 +454,28 @@ export function buildRequirementsTemplate(input: RequirementsTemplateInput): str
     '',
     input.introduction?.trim() || `<What ${input.featureName} is, who it is for and why it is needed.>`,
     '',
-    '## Requirements',
-    '',
   ];
+  if (standard.terminology) parts.push('## Terminology', '', TERMINOLOGY_PLACEHOLDER, '');
+  parts.push('## Requirements', '');
   reqs.forEach((r, i) => {
-    parts.push(`### Requirement ${i + 1}: ${r.title}`, '');
+    // a template's `{{prefix}}` is not a prefix yet, so the heading is made by the style, not read back from the ID
+    parts.push(standard.requirementIds === 'stable' ? `### ${formatStableRequirementId(prefix, i + 1)}: ${r.title}` : `### Requirement ${i + 1}: ${r.title}`, '');
     const s = r.userStory;
     if (s) parts.push(`**User Story:** As a ${s.role}, I want ${s.want}, so that ${s.benefit}`, '');
     parts.push('#### Acceptance Criteria', '');
     r.criteria.forEach((c, j) => parts.push(`${j + 1}. ${c}`));
     parts.push('');
   });
+  if (standard.behaviourRules) parts.push('## Behaviour and rules', '', BEHAVIOUR_RULES_PLACEHOLDER, '');
   return parts.join('\n');
 }
 
-/** Guidance for the Spec agent when it writes or edits requirements. */
+/** GRN-9: what the Terminology section starts with; the checks list the placeholders until they are filled in. */
+const TERMINOLOGY_PLACEHOLDER = '- **<term>**: <what it means in this feature, where a reader could take it another way>';
+/** GRN-9: what the Behaviour and rules section starts with. */
+const BEHAVIOUR_RULES_PLACEHOLDER = '<How the requirements behave together: defaults, limits, order and the edge cases that apply across them.>';
+
+/** Guidance for the Spec agent when it writes or edits requirements (a project with the default writing standard). */
 export const EARS_PROMPT_GUIDE = [
   'Write requirements.md in EARS form (Easy Approach to Requirements Syntax):',
   '- Start with "# Requirements Document: <feature>", then "## Introduction", then "## Requirements".',
@@ -438,3 +485,33 @@ export const EARS_PROMPT_GUIDE = [
   '- Use SHALL (never should, must or will). One behaviour per criterion. Make every criterion testable: no vague words such as fast, easy, user-friendly or appropriate; give numbers and limits.',
   '- Cover the unwanted paths too: invalid input, failures, empty states, limits, permissions and concurrency (IF … THEN … SHALL …).',
 ].join('\n');
+
+/**
+ * GRN-9: the guidance for a project's writing standard: {@link EARS_PROMPT_GUIDE} as it is for the default one, else
+ * with the stable IDs and the extra sections the project chose. Either way the IDs already written are kept.
+ */
+export function requirementsPromptGuide(standard?: RequirementsStandard | null): string {
+  if (isDefaultRequirementsStandard(standard)) return EARS_PROMPT_GUIDE;
+  const s = standard!;
+  const lines = EARS_PROMPT_GUIDE.split('\n');
+  const out: string[] = [];
+  for (const line of lines) {
+    if (line.startsWith('- Start with ')) {
+      const sections = ['"## Introduction"', ...(s.terminology ? ['"## Terminology"'] : []), '"## Requirements"', ...(s.behaviourRules ? ['"## Behaviour and rules"'] : [])];
+      out.push(`- Start with "# Requirements Document: <feature>", then ${sections.join(', then ')}.`);
+      if (s.terminology) out.push('- Under "## Terminology", one "- **<term>**: <definition>" per term of this feature a reader could take another way; leave out terms everyone in the field knows.');
+      if (s.behaviourRules) out.push('- Under "## Behaviour and rules", paragraphs on how the requirements behave together: defaults, limits, order and edge cases that apply across them. No screens or flows.');
+      continue;
+    }
+    if (line.startsWith('- One "### Requirement N: <title>"') && s.requirementIds === 'stable') {
+      out.push(
+        '- One "### REQ-<PREFIX>-NNN: <title>" per user story (e.g. "### REQ-CHK-003: Payment confirmation"), with "**User Story:** As a <role>, I want <capability>, so that <benefit>". <PREFIX> is the short feature prefix the document already uses.',
+        '- IDs never change: keep every requirement\'s ID exactly as written, also when you move it. A new requirement takes the next free number: the highest number written plus one, three digits (after REQ-CHK-001 to REQ-CHK-003 comes REQ-CHK-004, even when one of them was deleted or moved). Never renumber.',
+        '- A criterion\'s ID is its requirement\'s with its item number: item 2 of REQ-CHK-003 is AC-CHK-003.2. Designs, tasks and tests cite criteria by these IDs.',
+      );
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}

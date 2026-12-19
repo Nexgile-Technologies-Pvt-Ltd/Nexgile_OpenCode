@@ -14,8 +14,8 @@ import type { PbtProperty } from "./pbt/schema.ts"
 
 export const specNameSchema = z.string().regex(SPEC_NAME_REGEX)
 
-/** `2.3` in requirements.md; `C1`, `E1`, `U1` in bugfix.md. */
-export const SPEC_CRITERION_ID_REGEX = /^(\d+\.\d+|[CEU]\d+)$/
+/** `2.3` or (GRN-9) `AC-CHK-002.3` in requirements.md; `C1`, `E1`, `U1` in bugfix.md. */
+export const SPEC_CRITERION_ID_REGEX = /^(\d+\.\d+|AC-[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d{1,6}\.\d{1,4}|[CEU]\d+)$/
 export const specCriterionIdSchema = z.string().regex(SPEC_CRITERION_ID_REGEX)
 
 /** `1`, `1.2`, `1.2.3`: at most three levels. */

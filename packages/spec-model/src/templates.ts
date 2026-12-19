@@ -3,10 +3,11 @@
  * edit and reset, and which an organisation may set for the projects created after. Pure, so the server, the web app
  * and the desktop read the same list and the same built-in text.
  *
- * A template is plain Markdown with two placeholders, filled in when a document is made from it:
+ * A template is plain Markdown with placeholders, filled in when a document is made from it:
  *
  * - `{{title}}`: the new document's title (a spec's name, a design document's title, a work item's title);
- * - `{{description}}`: the description given when the spec was created (empty when none was given).
+ * - `{{description}}`: the description given when the spec was created (empty when none was given);
+ * - `{{prefix}}` (GRN-9): the prefix of stable requirement IDs, made from the title (`REQ-{{prefix}}-001`).
  *
  * The built-in text of each type is exactly what the code writes when a project has no template of its own
  * (`buildStarterDocument`, `STARTER_PROJECT_DOCS`, `newDesignDocMarkdown`), with the placeholders where the title and
@@ -15,10 +16,11 @@
 import type { DesignLevel } from './flows.ts';
 import { newDesignDocMarkdown, STARTER_PROJECT_DOCS, TODAY_PLACEHOLDER, type DesignScope, type ProjectDocKind } from './project-docs.ts';
 import { buildStarterDocument } from './starter-documents.ts';
-import { DESCRIPTION_PLACEHOLDER, TITLE_PLACEHOLDER } from './template-render.ts';
+import type { RequirementsStandard } from './requirement-ids.ts';
+import { DESCRIPTION_PLACEHOLDER, PREFIX_PLACEHOLDER, TITLE_PLACEHOLDER } from './template-render.ts';
 import type { SpecDocKind, SpecType } from './types.ts';
 
-export { DESCRIPTION_PLACEHOLDER, renderedTemplateBytes, renderTemplate, TITLE_PLACEHOLDER, type TemplateValues } from './template-render.ts';
+export { DESCRIPTION_PLACEHOLDER, PREFIX_PLACEHOLDER, renderedTemplateBytes, renderTemplate, TITLE_PLACEHOLDER, type TemplateValues } from './template-render.ts';
 
 /** Where a template type belongs, the group the settings tab lists it under. */
 export type TemplateGroup = 'spec' | 'product' | 'design' | 'work_item';
@@ -123,13 +125,18 @@ const SPEC_TEMPLATE_SOURCES: Readonly<Record<SpecTemplateType, { kind: SpecDocKi
 /**
  * The built-in text of a template type: what the code writes for it, with {@link TITLE_PLACEHOLDER} for the title
  * and {@link DESCRIPTION_PLACEHOLDER} where a spec's description goes. A work item's description has no built-in
- * text (a new work item starts empty, as it always has).
+ * text (a new work item starts empty, as it always has). GRN-9: with a project's writing `standard`, the requirements
+ * template follows it, {@link PREFIX_PLACEHOLDER} standing for the prefix of stable IDs.
  */
-export function builtInTemplate(type: TemplateType): string {
+export function builtInTemplate(type: TemplateType, standard?: RequirementsStandard): string {
   const title = TITLE_PLACEHOLDER;
   const description = DESCRIPTION_PLACEHOLDER;
   const spec = SPEC_TEMPLATE_SOURCES[type as SpecTemplateType];
-  if (spec) return buildStarterDocument(spec.kind, title, description, spec.type, spec.designLevel);
+  if (spec) {
+    // GRN-9: the requirements follow the project's writing standard, with `{{prefix}}` where stable IDs' prefix goes
+    const options = type === 'spec-requirements' && standard ? { standard, idPrefix: PREFIX_PLACEHOLDER } : {};
+    return buildStarterDocument(spec.kind, title, description, spec.type, spec.designLevel, undefined, options);
+  }
   switch (type) {
     case 'system-design-overview':
     case 'system-design-service':

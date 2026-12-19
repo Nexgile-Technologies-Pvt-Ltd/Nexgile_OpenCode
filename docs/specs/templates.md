@@ -26,14 +26,39 @@ last save. A template is up to 256 KB; the work item template is up to 16 KB, th
 section. Under the box, a line shows the size and the limit; past the limit it turns red and **Save template** is turned
 off, and the server refuses a longer text too (422 `limit_reached`).
 
+## Writing standard for requirements
+
+Above the list, **Writing standard for requirements** (GRN-9, #692) sets how the project's new requirements documents
+are written. Everyone in the project sees it; the project's Owners and Admins change it and press **Save writing
+standard**.
+
+- **Requirement IDs**: **Numbered** (`### Requirement 3: …`, criteria `3.1`, `3.2`), as before, or **Stable IDs**
+  (`### REQ-CHK-003: …`, criteria `AC-CHK-003.1`, `AC-CHK-003.2`). A stable ID never changes once given: a requirement
+  moved above another keeps it, and a new requirement takes the next free number, the highest written plus one. The
+  prefix names the feature; a new spec's comes from its name (`Checkout` gives `CHK`, `Password reset` gives `PR`,
+  `2FA setup` gives `FS`; only the letters A to Z count, so a name without any gives `SPEC`), and people may change it
+  in the document before anything cites it. The grammar, the checks and the traceability read
+  both forms, also side by side in one document ([checks](checks.md#requirement-ids)).
+- **Sections**: **Terminology**, a section before the requirements for the feature's terms a reader could take another
+  way (`- **<term>**: <definition>`), and **Behaviour and rules**, a section after them on how the requirements behave
+  together (defaults, limits, edge cases across them).
+
+New specs' requirements follow it, the built-in **Requirements** template on this tab shows it, and the agent's Draft
+and Refine of a requirements document are told it. Documents already written keep their IDs and sections: nothing is
+renumbered. A requirements template of the project's own is used as it is, so a project that keeps one and wants
+stable IDs writes `REQ-{{prefix}}-001` in it. A project that never saved a standard has the default (numbered, neither
+section) and writes exactly what it wrote before. The project's **Activity** and the audit log record each save as
+`specs.writing_standard.updated`, with the switches that changed.
+
 ## Placeholders
 
-A template may hold two placeholders, filled in when a document is made from it:
+A template may hold these placeholders, filled in when a document is made from it:
 
 | Placeholder | Becomes |
 |---|---|
 | `{{title}}` | the new document's title: the spec's name, the product, steering or design document's title, the work item's title |
 | `{{description}}` | the description given when the spec was created, trimmed; empty when none was given (and in documents other than a spec's) |
+| `{{prefix}}` | the prefix of stable requirement IDs, made from the title (`REQ-{{prefix}}-001` in the spec `Checkout` is `REQ-CHK-001`; GRN-9) |
 
 Each placeholder is replaced wherever it appears, and nothing else in the text changes: a title holding `$` or
 `{{description}}` is copied as it is. A template without placeholders is copied as it is.
@@ -72,6 +97,6 @@ it. Every member of the organisation may read the organisation's templates.
 ## Activity and audit
 
 A project's changes are in its **Activity** and the audit log: `specs.template.updated` (the type and its size),
-`specs.template.reset` and, when a project is created with the organisation's templates, `specs.template.copied` (how
-many). The organisation's changes are in the audit log as `specs.org_template.updated` and
+`specs.template.reset`, `specs.writing_standard.updated` (the switches) and, when a project is created with the
+organisation's templates, `specs.template.copied` (how many). The organisation's changes are in the audit log as `specs.org_template.updated` and
 `specs.org_template.reset`. None of them holds the text.

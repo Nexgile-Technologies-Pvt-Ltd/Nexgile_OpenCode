@@ -1299,6 +1299,19 @@ export const AUDIT_ACTIONS = {
     description: "A new project copied the organisation's templates as its own (how many).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', count: 3 },
   },
+  // GRN-9: a project's writing standard for requirements documents (the switches; nothing written in a document).
+  'specs.writing_standard.updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      changed: z.array(z.enum(['requirement_ids', 'terminology', 'behaviour_rules'])).min(1).max(3),
+      requirement_ids: z.enum(['numbered', 'stable']),
+      terminology: z.boolean(),
+      behaviour_rules: z.boolean(),
+    }),
+    description: "A project's writing standard for requirements was saved: stable or numbered IDs, and the Terminology and Behaviour and rules sections of new requirements documents.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['requirement_ids'], requirement_ids: 'stable', terminology: false, behaviour_rules: false },
+  },
   'specs.org_template.updated': {
     targetType: 'organization',
     details: z.strictObject({ template_type: TemplateType, size_bytes: Count }),

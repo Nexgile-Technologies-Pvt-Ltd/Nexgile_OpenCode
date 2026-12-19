@@ -12,6 +12,15 @@ import { buildRequirementsTemplate } from './ears.ts';
 import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
 import { buildDesignTemplate, type DesignLevel } from './flows.ts';
 import { renderTemplate } from './template-render.ts';
+import type { RequirementsStandard } from './requirement-ids.ts';
+
+/** GRN-9: what a project's writing standard changes in a new spec's requirements. */
+export interface StarterOptions {
+  /** The project's writing standard; absent: the default (numbered IDs, no extra sections). */
+  standard?: RequirementsStandard;
+  /** The prefix of stable IDs (and of a template's `{{prefix}}`); absent: made from the title. */
+  idPrefix?: string;
+}
 
 /**
  * The starter text of one document of a new spec: the EARS requirements layout, the bugfix report,
@@ -19,8 +28,16 @@ import { renderTemplate } from './template-render.ts';
  * bugfix) or the tasks layout. With `template` (the project's template of this document, DOC-5), that
  * template with `{{title}}` and `{{description}}` filled in.
  */
-export function buildStarterDocument(kind: SpecDocKind, title: string, description: string | undefined, type: SpecType = 'feature', designLevel?: DesignLevel, template?: string): string {
-  if (template !== undefined) return renderTemplate(template, { title, description });
+export function buildStarterDocument(
+  kind: SpecDocKind,
+  title: string,
+  description: string | undefined,
+  type: SpecType = 'feature',
+  designLevel?: DesignLevel,
+  template?: string,
+  options: StarterOptions = {},
+): string {
+  if (template !== undefined) return renderTemplate(template, { title, description, ...(options.idPrefix ? { prefix: options.idPrefix } : {}) });
   const intro = description?.trim() || '';
   // A chosen design level (Design-First) gets the High-Level or Low-Level design layout (E5-2)
   if (kind === 'design' && type === 'feature' && designLevel) return buildDesignTemplate(title, designLevel);
@@ -30,7 +47,12 @@ export function buildStarterDocument(kind: SpecDocKind, title: string, descripti
   switch (kind) {
     case 'requirements':
       // EARS layout (E5-3): user stories with WHEN/IF/WHILE … THE system SHALL … criteria
-      return buildRequirementsTemplate({ featureName: title, introduction: intro || undefined });
+      return buildRequirementsTemplate({
+        featureName: title,
+        introduction: intro || undefined,
+        ...(options.standard ? { standard: options.standard } : {}),
+        ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}),
+      });
     case 'bugfix':
       // Current / Expected / Unchanged Behaviour and Root Cause (E5-5)
       return buildBugfixTemplate({ title, report: intro || undefined });
