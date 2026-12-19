@@ -7,11 +7,17 @@
  *   (`@nexgile/platform-client`); a field that fails is named, and the server still decides every save;
  * - the sentence of a failed call (`automationProblem`): a risky setting, a field, an action that cannot be
  *   automated, a stale edit; anything else as `specsProblem` words it.
+ * - AUTO-1.3: an `agent_prompt` action's tools (the project agent's Specs tools, reads then writes, each Allow, Confirm
+ *   or Deny; the body names only those that differ from their default), the calls of a run that waited for a person
+ *   (`pendingCallProblem`, `callArgumentLines`) and whose conversation a run is (`agentChatOf`).
  *
  * Nothing here shows a webhook header value, a secret, a prompt of another person or a URL path: a webhook is named by
  * its host.
  */
 import {
+  AGENT_PROMPT_READ_TOOL_NAMES,
+  AGENT_PROMPT_WRITE_TOOL_NAMES,
+  AgentPromptSkill,
   AUTOMATION_DOCUMENT_KINDS,
   AUTOMATION_LIMITS,
   AUTOMATION_PERMISSION_MODES,
@@ -23,9 +29,12 @@ import {
   AutomationTrigger,
   DEFAULT_AUTOMATION_RESTRICTIONS,
   SecretRef,
+  type AgentPromptToolPolicy,
   type Automation,
   type AutomationActionType,
   type AutomationEffectivePermissions,
+  type AutomationPendingCall,
+  type AutomationPendingCallStatus,
   type AutomationPermissionMode,
   type AutomationRun,
   type AutomationRunStatus,
@@ -36,7 +45,7 @@ import {
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { dateTimeFormat } from '../../format'
-import { codeOf, detailNumber, reasonOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -77,6 +86,71 @@ export const ACTION_TYPE_KEYS: Readonly<Record<AutomationActionType, string>> = 
   webhook: 'specs.automations.actionType.webhook',
   agent_prompt: 'specs.automations.actionType.agentPrompt',
 }
+
+// ── AUTO-1.3: the tools of an agent prompt ──────────────────────────────────
+
+/** The project agent's Specs tools an `agent_prompt` policy names, in the editor's order: its reads, then its writes. */
+export const AGENT_TOOLS: readonly string[] = [...AGENT_PROMPT_READ_TOOL_NAMES, ...AGENT_PROMPT_WRITE_TOOL_NAMES]
+
+export const isAgentWriteTool = (tool: string): boolean => (AGENT_PROMPT_WRITE_TOOL_NAMES as readonly string[]).includes(tool)
+
+/** A tool's policy when the action leaves it out: reads Allow, writes Confirm (as platform-api decides). */
+export const defaultToolPolicy = (tool: string): AgentPromptToolPolicy => (isAgentWriteTool(tool) ? 'confirm' : 'allow')
+
+export const TOOL_POLICY_KEYS: Readonly<Record<AgentPromptToolPolicy, string>> = {
+  allow: 'specs.automations.toolPolicy.allow',
+  confirm: 'specs.automations.toolPolicy.confirm',
+  deny: 'specs.automations.toolPolicy.deny',
+}
+
+/** What each tool does, in words. */
+const TOOL_KEYS: Readonly<Record<string, string>> = {
+  whoami: 'specs.automations.tool.whoami',
+  list_projects: 'specs.automations.tool.listProjects',
+  list_work_items: 'specs.automations.tool.listWorkItems',
+  get_work_item: 'specs.automations.tool.getWorkItem',
+  list_spec_documents: 'specs.automations.tool.listSpecDocuments',
+  read_spec_document: 'specs.automations.tool.readSpecDocument',
+  search_specs: 'specs.automations.tool.searchSpecs',
+  search_knowledge: 'specs.automations.tool.searchKnowledge',
+  read_knowledge_file: 'specs.automations.tool.readKnowledgeFile',
+  view_knowledge_image: 'specs.automations.tool.viewKnowledgeImage',
+  read_chat_attachment: 'specs.automations.tool.readChatAttachment',
+  list_skills: 'specs.automations.tool.listSkills',
+  read_skill: 'specs.automations.tool.readSkill',
+  list_feedback_themes: 'specs.automations.tool.listFeedbackThemes',
+  list_document_comments: 'specs.automations.tool.listDocumentComments',
+  list_test_cases: 'specs.automations.tool.listTestCases',
+  get_test_case: 'specs.automations.tool.getTestCase',
+  get_code_coverage: 'specs.automations.tool.getCodeCoverage',
+  get_push_changes: 'specs.automations.tool.getPushChanges',
+  list_linked_documents: 'specs.automations.tool.listLinkedDocuments',
+  suggest_spec_change: 'specs.automations.tool.suggestSpecChange',
+  comment_on_document: 'specs.automations.tool.commentOnDocument',
+  add_comment: 'specs.automations.tool.addComment',
+}
+
+/** A tool in words ("Comment on documents"); a tool the app does not know by its name. */
+export function toolWords(tool: string, t: (key: string) => string): string {
+  return Object.hasOwn(TOOL_KEYS, tool) ? t(TOOL_KEYS[tool]!) : tool
+}
+
+/** The editor's table: every tool of the project agent with its policy (the action's, else its default). */
+export function toolsDraftOf(tools: Readonly<Record<string, AgentPromptToolPolicy>> | null | undefined): Record<string, AgentPromptToolPolicy> {
+  const out: Record<string, AgentPromptToolPolicy> = {}
+  for (const tool of AGENT_TOOLS) out[tool] = tools && Object.hasOwn(tools, tool) ? tools[tool]! : defaultToolPolicy(tool)
+  return out
+}
+
+/** What the body names: the tools set otherwise than their default, in the table's order (a tool the app does not know is left out). */
+export function toolsBodyOf(tools: Readonly<Record<string, AgentPromptToolPolicy>>): Record<string, AgentPromptToolPolicy> {
+  const out: Record<string, AgentPromptToolPolicy> = {}
+  for (const tool of AGENT_TOOLS) if (Object.hasOwn(tools, tool) && tools[tool] !== defaultToolPolicy(tool)) out[tool] = tools[tool]!
+  return out
+}
+
+/** Characters as platform-api counts them (code points). */
+export const charCount = (text: string): number => [...text].length
 
 export const JOB_KIND_KEYS: Readonly<Record<(typeof AUTOMATABLE_JOB_KINDS)[number], string>> = {
   refine: 'specs.automations.jobKind.refine',
@@ -417,6 +491,14 @@ export function permissionLines(p: AutomationEffectivePermissions, t: (key: stri
     { key: 'specs.automations.run.permMaxCost', value: usdWords(p.maxCostUsd) },
     { key: 'specs.automations.run.permHosts', value: p.webhookAllowedHosts.length ? p.webhookAllowedHosts.join(', ') : t('specs.automations.run.anyHost') },
     { key: 'specs.automations.run.permSources', value: p.allowedSourceSlugs.length ? p.allowedSourceSlugs.join(', ') : t('specs.automations.run.noSources') },
+    // AUTO-1.3: an agent prompt run's tools as it ran them (the reads it may call are most of them: only the others are named)
+    ...(p.mayRunAgentPrompt === undefined ? [] : [{ key: 'specs.automations.run.permAgentPrompt', value: yesNo(p.mayRunAgentPrompt) }]),
+    ...(p.agentTools
+      ? (['confirm', 'deny'] as const).map((policy) => {
+          const tools = AGENT_TOOLS.filter((tool) => p.agentTools?.[tool] === policy)
+          return { key: policy === 'confirm' ? 'specs.automations.run.permToolsConfirm' : 'specs.automations.run.permToolsDeny', value: tools.length ? tools.map((tool) => toolWords(tool, t)).join(', ') : t('specs.automations.run.noTools') }
+        })
+      : []),
   ]
 }
 
@@ -493,8 +575,10 @@ export interface AutomationDraft {
   method: 'POST' | 'PUT'
   headers: HeaderDraft[]
   bodyTemplate: string
-  /** AUTO-1: an `agent_prompt` action, kept as it was (its editor comes with AUTO-1.3). */
-  agentPrompt: Extract<AutomationAction, { type: 'agent_prompt' }> | null
+  /** AUTO-1.3: an `agent_prompt` action's instructions, its project skill by name ('' none) and every tool's policy. */
+  agentInstructions: string
+  agentSkill: string
+  agentTools: Record<string, AgentPromptToolPolicy>
   maxCostUsdPerRun: string
   maxRunsPerDay: string
   cloudTaskPermissionMode: AutomationPermissionMode
@@ -525,6 +609,9 @@ export const DRAFT_FIELDS = [
   'url',
   'headers',
   'bodyTemplate',
+  'agentInstructions',
+  'agentSkill',
+  'agentTools',
   'maxCostUsdPerRun',
   'maxRunsPerDay',
   'webhookAllowedHosts',
@@ -551,6 +638,9 @@ export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
   url: 'specs.automations.editor.url',
   headers: 'specs.automations.editor.headers',
   bodyTemplate: 'specs.automations.editor.bodyTemplate',
+  agentInstructions: 'specs.automations.editor.agentInstructions',
+  agentSkill: 'specs.automations.editor.agentSkill',
+  agentTools: 'specs.automations.editor.agentTools',
   maxCostUsdPerRun: 'specs.automations.editor.maxCost',
   maxRunsPerDay: 'specs.automations.editor.maxRuns',
   webhookAllowedHosts: 'specs.automations.editor.hosts',
@@ -628,7 +718,9 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
         ? Object.entries(act.headers).map(([name, v]) => (typeof v === 'string' ? { name, value: v, secret: false } : { name, value: v.secretRef, secret: true }))
         : [],
     bodyTemplate: act?.type === 'webhook' ? act.bodyTemplate : '',
-    agentPrompt: act?.type === 'agent_prompt' ? act : null,
+    agentInstructions: act?.type === 'agent_prompt' ? act.instructions : '',
+    agentSkill: act?.type === 'agent_prompt' ? (act.skill ?? '') : '',
+    agentTools: toolsDraftOf(act?.type === 'agent_prompt' ? act.tools : null),
     maxCostUsdPerRun: String(r.maxCostUsdPerRun),
     maxRunsPerDay: String(r.maxRunsPerDay),
     cloudTaskPermissionMode: r.cloudTaskPermissionMode,
@@ -690,7 +782,7 @@ function actionInput(d: AutomationDraft): unknown {
         bodyTemplate: d.bodyTemplate,
       }
     case 'agent_prompt':
-      return d.agentPrompt ?? { type: 'agent_prompt', instructions: '', tools: {} }
+      return { type: 'agent_prompt', instructions: d.agentInstructions.trim(), tools: toolsBodyOf(d.agentTools), ...(d.agentSkill ? { skill: d.agentSkill } : {}) }
   }
 }
 
@@ -704,7 +796,20 @@ export function fieldOfPath(path: readonly (string | number)[]): DraftField | nu
     return (second && map[second]) || null
   }
   if (head === 'action') {
-    const map: Record<string, DraftField> = { kind: 'jobKind', instruction: 'instruction', prompt: 'prompt', url: 'url', headers: 'headers', bodyTemplate: 'bodyTemplate', specId: 'jobKind', documentId: 'jobKind', target: 'jobKind' }
+    const map: Record<string, DraftField> = {
+      kind: 'jobKind',
+      instruction: 'instruction',
+      prompt: 'prompt',
+      url: 'url',
+      headers: 'headers',
+      bodyTemplate: 'bodyTemplate',
+      specId: 'jobKind',
+      documentId: 'jobKind',
+      target: 'jobKind',
+      instructions: 'agentInstructions',
+      skill: 'agentSkill',
+      tools: 'agentTools',
+    }
     return (second && map[second]) || null
   }
   if (head === 'restrictions') {
@@ -734,7 +839,7 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   if (d.triggerType === 'schedule' && !knownTimezone(d.timezone.trim())) bad.add('timezone')
   if (d.actionType === 'webhook') for (const h of d.headers) if (h.secret && h.name.trim() && !SecretRef.safeParse({ secretRef: h.value.trim() }).success) bad.add('headers')
   const action = AutomationAction.safeParse(actionInput(d))
-  if (!action.success) for (const issue of action.error.issues) bad.add(fieldOfPath(['action', ...issue.path.map(String)]) ?? 'jobKind')
+  if (!action.success) for (const issue of action.error.issues) bad.add(fieldOfPath(['action', ...issue.path.map(String)]) ?? (d.actionType === 'agent_prompt' ? 'agentInstructions' : 'jobKind'))
   const restrictions = AutomationRestrictions.safeParse({
     maxCostUsdPerRun: Number(d.maxCostUsdPerRun),
     maxRunsPerDay: Number(d.maxRunsPerDay),
@@ -760,6 +865,10 @@ export function automationProblem(error: unknown): SpecsProblem & { draftField?:
   if (code === 'forbidden' && reasonOf(error) === 'risky_setting') return { key: 'specs.automations.errors.riskySetting' }
   if (code === 'forbidden' && reasonOf(error) === 'not_requested') return { key: 'specs.automations.errors.notRequested' }
   if (code === 'conflict' && reasonOf(error) === 'run_as_no_access') return { key: 'specs.automations.errors.takeOverFirst' }
+  // AUTO-1.3: a write set to Allow that the person it runs as may not make (the server names the tool)
+  if (code === 'invalid_action' && reasonOf(error) === 'run_as_not_allowed') {
+    return { key: 'specs.automations.errors.toolNotAllowed', values: { tool: detailString(error, 'tool') ?? '' }, draftField: 'agentTools' }
+  }
   if (code === 'invalid_action') return { key: 'specs.automations.errors.invalidAction', draftField: 'jobKind' }
   if (code === 'webhook_refused') return { key: 'specs.automations.errors.webhookRefused', draftField: 'url' }
   if (code === 'limit_reached') return { key: 'specs.automations.errors.limitReached', values: { max: detailNumber(error, 'max') ?? AUTOMATION_LIMITS.perProject } }
@@ -773,3 +882,74 @@ export function automationProblem(error: unknown): SpecsProblem & { draftField?:
   }
   return specsProblem(error)
 }
+
+// ── AUTO-1.3: a run's calls that waited for a person, and its conversation ───
+
+export const PENDING_CALL_STATUS_KEYS: Readonly<Record<AutomationPendingCallStatus, string>> = {
+  pending: 'specs.automations.call.status.pending',
+  approving: 'specs.automations.call.status.approving',
+  approved: 'specs.automations.call.status.approved',
+  failed: 'specs.automations.call.status.failed',
+  rejected: 'specs.automations.call.status.rejected',
+  expired: 'specs.automations.call.status.expired',
+  canceled: 'specs.automations.call.status.canceled',
+}
+
+export function callStatusTone(status: AutomationPendingCallStatus): StateTone {
+  if (status === 'approved') return 'good'
+  if (status === 'pending' || status === 'failed') return 'attention'
+  return 'muted'
+}
+
+/** The longest text of one argument shown (the rest is cut, with an ellipsis). */
+export const CALL_ARGUMENT_CHARS = 2000
+
+/** The arguments of a call as lines (name and value as text), without the agent's note (its reason) and its request id. */
+export function callArgumentLines(args: Readonly<Record<string, unknown>> | null): Array<{ name: string; value: string }> {
+  if (!args) return []
+  const cut = (text: string) => (charCount(text) > CALL_ARGUMENT_CHARS ? `${[...text].slice(0, CALL_ARGUMENT_CHARS).join('')}…` : text)
+  return Object.entries(args)
+    .filter(([name]) => name !== 'note' && name !== 'requestId')
+    .map(([name, value]) => {
+      let text: string
+      if (typeof value === 'string') text = value
+      else {
+        try {
+          text = JSON.stringify(value) ?? String(value)
+        } catch {
+          text = String(value)
+        }
+      }
+      return { name, value: cut(text) }
+    })
+}
+
+/** The words of a failed Approve or Reject: decided by someone else meanwhile, expired, the run ended, not theirs to decide. */
+export function pendingCallProblem(error: unknown): SpecsProblem {
+  const code = codeOf(error)
+  if (code === 'conflict') {
+    const reason = reasonOf(error)
+    if (reason === 'decided') return { key: 'specs.automations.call.errors.decided' }
+    if (reason === 'expired') return { key: 'specs.automations.call.errors.expired' }
+    if (reason === 'run_ended') return { key: 'specs.automations.call.errors.runEnded' }
+  }
+  if (code === 'forbidden') return { key: 'specs.automations.call.errors.forbidden' }
+  if (code === 'validation_failed') return { key: 'specs.automations.call.errors.note', values: { max: AUTOMATION_LIMITS.pendingCallNoteChars } }
+  return specsProblem(error)
+}
+
+/** Whether a call still waits for a decision. */
+export const callIsOpen = (call: Pick<AutomationPendingCall, 'status'>): boolean => call.status === 'pending'
+
+/**
+ * An `agent_prompt` run's conversation (`threadRef.agentChatId`) and whose chat it is: the person the run ran as (chats
+ * are personal: nobody else opens it), or null for another run.
+ */
+export function agentChatOf(run: Pick<AutomationRun, 'threadRef' | 'effectivePermissions'>, automation: Pick<Automation, 'runAs'>): { chatId: string; ownerId: string | null } | null {
+  const id = run.threadRef?.agentChatId
+  if (typeof id !== 'string' || !id) return null
+  return { chatId: id, ownerId: run.effectivePermissions?.runAsUserId ?? automation.runAs?.userId ?? null }
+}
+
+/** Whether `name` can be an action's skill (SSK-1's names; a project's other skills are not offered). */
+export const isSkillName = (name: string): boolean => AgentPromptSkill.safeParse(name).success

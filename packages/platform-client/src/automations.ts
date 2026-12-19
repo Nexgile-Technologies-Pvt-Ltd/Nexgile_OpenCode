@@ -264,6 +264,35 @@ export const WebhookUrl = z
 export const AGENT_PROMPT_TOOL_POLICIES = ['allow', 'confirm', 'deny'] as const
 export type AgentPromptToolPolicy = (typeof AGENT_PROMPT_TOOL_POLICIES)[number]
 
+/**
+ * AUTO-1.3: the project agent's Specs tools an `agent_prompt` policy may name, in the editor's order: its reads (Allow by
+ * default), then its writes (Confirm by default). They are platform-api's `AGENT_PROMPT_READ_TOOLS` and
+ * `AGENT_PROMPT_WRITE_TOOLS` (a unit test there keeps the two equal); the web app shows them without the MCP server.
+ */
+export const AGENT_PROMPT_READ_TOOL_NAMES = [
+  'whoami',
+  'list_projects',
+  'list_work_items',
+  'get_work_item',
+  'list_spec_documents',
+  'read_spec_document',
+  'search_specs',
+  'search_knowledge',
+  'read_knowledge_file',
+  'view_knowledge_image',
+  'read_chat_attachment',
+  'list_skills',
+  'read_skill',
+  'list_feedback_themes',
+  'list_document_comments',
+  'list_test_cases',
+  'get_test_case',
+  'get_code_coverage',
+  'get_push_changes',
+  'list_linked_documents',
+] as const
+export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment'] as const
+
 /** The name of a Specs MCP tool (`suggest_spec_change`). */
 export const AgentToolName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'is not a tool name')
 

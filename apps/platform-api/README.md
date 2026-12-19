@@ -2535,6 +2535,9 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
     person's turns per day do not count it. The run's `thread_ref` is `{ agentChatId, agentChatMessageId }` and its
     `effective_permissions` carry `mayRunAgentPrompt` (any project role) and `agentTools`: each tool of the project
     agent with its setting (reads `allow` and writes `confirm` by default), a write the role does not allow `deny`.
+    The web app's editor lists the tools from platform-client's `AGENT_PROMPT_READ_TOOL_NAMES` and
+    `AGENT_PROMPT_WRITE_TOOL_NAMES` (AUTO-1.3), which `agent-prompt.test.ts` keeps equal to `AGENT_PROMPT_READ_TOOLS`
+    and `AGENT_PROMPT_WRITE_TOOLS`: a tool added to the agent needs its name there too.
     Saving a write as `allow` for a run-as person (or a member asked to take over) whose role does not allow it is 422
     `invalid_action` (`reason: run_as_not_allowed`, the tool and the person); an unknown tool is 400. The Specs MCP
     server reads the run with the turn's token (`mcp/store.ts`): the turn acts with source `automation`

@@ -19,16 +19,28 @@
  * changes no linked file is skipped at once with its reason on the automation's page, and one that changes the file a
  * design document links is queued.
  *
- * Each run prints `[sag-04]` lines with what it measured (for the issue's closing comment).
+ * - AUTO-1 (#780, AUTO-1.3): the owner makes "On document edited: review the design" in the editor (Run the agent with
+ *   a prompt, its instructions, the project's design writing rules skill (GRN-4's Review design skill does not ship
+ *   yet), `comment_on_document` set to Allow and `suggest_spec_change` left at Confirm; axe on the tool table). An edit
+ *   of the design (a paragraph written from outside the page) fires it once the 5 quiet minutes pass. The scripted
+ *   model, in the run's chat, comments on the design and asks to suggest a change: the comment is the automation's
+ *   ("Automation" with its name, by the person it runs as) and the run waits. The run page lists the call (axe), the
+ *   owner presses **Approve**: the suggestion is made as the automation's and the run goes on to Succeeded. The run's
+ *   conversation opens from the run page; **Continue** opens it on the Agent page, marked as the automation's, where
+ *   the owner asks one more question and gets the answer. Then the owner sets `comment_on_document` to Deny and presses
+ *   **Run now**: the tool is not offered to the model, the run makes no comment, its conversation names the tool as not
+ *   allowed, and its waiting suggestion, rejected with a note, makes nothing.
+ *
+ * Each run prints `[sag-04]` and `[auto-1]` lines with what it measured (for the issues' closing comments).
  */
 import type { Page } from '@playwright/test'
-import { AUTOMATION_TRIGGER_TYPES, type Suggestion } from '@nexgile/platform-client'
-import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AUTOMATION_TRIGGER_TYPES, type Suggestion } from '@nexgile/platform-client'
+import { lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
-import { seedDocument } from './support/spec-editor.ts'
+import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
 import { clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** A connection key the scripted model accepts; nothing secret about it. */
@@ -84,7 +96,9 @@ test.describe('automations with runner containers', () => {
     const team = await specsTeam(browser, [])
     await shareConnection(team, model)
     const project = await createProject(team, { name: 'Automations demo', key: 'AU' })
-    const spec = await createSpec(team, project.id, { name: 'Session timeout', type: 'feature' })
+    // a Quick spec: a Requirements-First one keeps its design from the agent until the requirements are approved (409
+    // phase_gate, so the run failed)
+    const spec = await createSpec(team, project.id, { name: 'Session timeout', type: 'feature', flow: 'quick' })
     const design = spec.documents.find(d => d.kind === 'design')!
     await seedDocument(team, design.id, DESIGN)
     const page = team.owner.page
@@ -134,12 +148,13 @@ test.describe('automations with runner containers', () => {
     const movedAt = Date.now()
     await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version, status: 'in_progress' } })
 
-    // the run shows in the history (the page reads it again every 5 s while it is going), then Succeeded
-    await expect(async () => {
-      await page.reload()
-      await expect(page.locator('[data-automation-run]')).toHaveCount(1, { timeout: 2_000 })
-    }).toPass({ timeout: 60_000, intervals: [1_000] })
+    // the run shows in the history (the page reads it again every 5 s while it is going), then Succeeded. Its row is
+    // awaited through the API and the page loaded once: a reload every second cut the page's lazy routes off half-way
+    // ("Failed to fetch dynamically imported module", which the console guard refuses)
+    await expect.poll(async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })).items.length, { timeout: 60_000, intervals: [1_000] }).toBe(1)
     const queuedMs = Date.now() - movedAt
+    await page.reload()
+    await expect(page.locator('[data-automation-run]')).toHaveCount(1)
     const run = page.locator('[data-automation-run]').first()
     await expect(run.locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded', { timeout: 360_000 })
     const succeededMs = Date.now() - movedAt
@@ -187,6 +202,181 @@ test.describe('automations with runner containers', () => {
     await expect(page.locator('[data-automations-paused]')).toHaveCount(0)
 
     console.log(`[sag-04] e2e: the run was in the history ${queuedMs} ms after the move and succeeded ${succeededMs} ms after it`)
+  })
+
+  test('AUTO-1: an agent prompt automation comments on the edited design as the automation; its Confirm call waits on the run page, Approve makes it; the owner continues the conversation; with the comment tool on Deny a run makes no comment and says so, Reject makes nothing; axe', async ({ browser, specsTeam, scriptedModel }) => {
+    // a cold agent workspace starts its runner container, and the edit fires once the 5 quiet minutes pass
+    test.setTimeout(1_080_000)
+    const AP_NAME = 'On document edited: review the design'
+    const COMMENT = 'The design does not say what an idle session answers. Name the status code.'
+    const ASKED = 'Which part of the design is still open?'
+    const ANSWERED = 'The idle timeout section still needs its status code.'
+    // the line of a run's first message that names its tools on Deny (apps/platform-api/src/automations/agent-prompt.ts)
+    const DENIED_LINE = 'These tools are not allowed in this automation'
+    const DENIED_ANSWER = 'comment_on_document is not allowed in this automation, so I made no comment. One suggestion waits for a person.'
+    const ids = { design: '' }
+    let commentTool: string | undefined
+    let suggestTool: string | undefined
+    let turns = 0
+    let deniedTurns = 0
+    let offeredWhenDenied: string | undefined
+    const model = await scriptedModel(body => {
+      const all = JSON.stringify(body?.messages ?? [])
+      if (!all.includes(AP_NAME)) return undefined
+      const last = lastUserText(body)
+      // the owner's own question in the run's chat, afterwards
+      if (last.includes(ASKED)) return { content: ANSWERED }
+      // the second run, with comment_on_document on Deny: its first message names the tool, which is not offered
+      const denied = all.includes(DENIED_LINE)
+      // the run goes on once the waiting call was decided
+      if (last.includes('were decided')) return { content: denied ? 'The suggestion was rejected. The review is done.' : 'The suggestion was made. The review is done.' }
+      if (lastMessageRole(body) === 'tool') return { content: denied ? DENIED_ANSWER : 'I commented on the design and asked to suggest one change; it waits for a person.' }
+      if (denied) {
+        // the tools' names are this chat's own (the first run's were another chat's)
+        const suggestHere = offeredToolName(body, /suggest_spec_change$/)
+        if (lastMessageRole(body) !== 'user' || !suggestHere) return undefined
+        offeredWhenDenied = offeredToolName(body, /comment_on_document$/) ?? 'not offered'
+        deniedTurns++
+        return {
+          toolCalls: [{ name: suggestHere, arguments: { document: ids.design, kind: 'replace', quote: { exact: 'Locked accounts unlock after an hour.' }, text: 'Locked accounts unlock after 30 minutes.', note: 'An hour is long for a locked account.', requestId: 'auto1-suggest-2' } }],
+        }
+      }
+      commentTool ??= offeredToolName(body, /comment_on_document$/)
+      suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
+      if (lastMessageRole(body) !== 'user' || !commentTool || !suggestTool || !ids.design) return undefined
+      turns++
+      return {
+        toolCalls: [
+          { name: commentTool, arguments: { document: ids.design, body: COMMENT, requestId: 'auto1-comment-1' } },
+          { name: suggestTool, arguments: { document: ids.design, kind: 'replace', quote: { exact: 'Sessions end after a period of inactivity.' }, text: 'Sessions end after 15 minutes of inactivity.', note: 'The design names no period.', requestId: 'auto1-suggest-1' } },
+        ],
+      }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [])
+    await shareConnection(team, model)
+    const target = await editorSpec(team, {}, 'AP')
+    const project = target.project
+    ids.design = target.documents.design!
+    await seedDocument(team, ids.design, DESIGN)
+    const page = team.owner.page
+
+    // the editor: Run the agent with a prompt
+    await page.goto(`${automationsPath(team.orgSlug, project.key)}/new`)
+    await expect(page.locator('[data-automation-form]')).toBeVisible()
+    await field(page, 'name').fill(AP_NAME)
+    await field(page, 'triggerType').selectOption('document_edited')
+    await field(page, 'kinds').getByLabel(en('specs.automations.documentKind.design'), { exact: true }).check()
+    await field(page, 'quietMinutes').fill('5')
+    await field(page, 'actionType').selectOption('agent_prompt')
+    await expect(page.locator('[data-agent-tool]')).toHaveCount(AGENT_PROMPT_READ_TOOL_NAMES.length + AGENT_PROMPT_WRITE_TOOL_NAMES.length)
+    await expect(page.locator('[data-agent-tools-group="writes"] [data-agent-tool-policy="confirm"]')).toHaveCount(AGENT_PROMPT_WRITE_TOOL_NAMES.length)
+    await field(page, 'agentInstructions').fill('Review the design that was edited. Comment on what is missing, and suggest the change it needs.')
+    await field(page, 'agentSkill').selectOption('design-writing-rules')
+    await page.locator('[data-agent-tool="comment_on_document"] [data-agent-tool-option="allow"]').check()
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-automation-save]').click()
+    await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/)
+    const automationId = page.url().split('/').at(-1)!
+    const client = clientOf(team)
+    const saved = await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId } })
+    expect(saved.automation.action).toEqual({ type: 'agent_prompt', instructions: 'Review the design that was edited. Comment on what is missing, and suggest the change it needs.', tools: { comment_on_document: 'allow' }, skill: 'design-writing-rules' })
+
+    // an edit of the design fires it once nobody edited it for 5 minutes
+    const edited = await writeFromOutside(team, target, 'design', team.owner.email, 'Locked accounts unlock after an hour.')
+    expect(edited.stored).toBe(true)
+    const editedAt = Date.now()
+    let runId = ''
+    await expect(async () => {
+      const runs = await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })
+      expect(runs.items.map(r => r.status)).toEqual(['waiting'])
+      runId = runs.items[0]!.id
+    }).toPass({ timeout: 780_000, intervals: [5_000] })
+    const waitingMs = Date.now() - editedAt
+    expect(turns, 'the run reached the model once').toBe(1)
+
+    // the comment is the automation's, by the person it runs as
+    const threads = await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })
+    const made = threads.items.flatMap(t => t.comments).filter(c => c.body === COMMENT)
+    expect(made).toHaveLength(1)
+    expect(made[0]).toMatchObject({ source: 'automation', authorUserId: team.owner.userId, sourceRef: { automationId, automationName: AP_NAME } })
+    expect(await pending(team, ids.design)).toHaveLength(0)
+
+    // the run page: the call waiting, the conversation; Approve
+    await page.goto(`${automationsPath(team.orgSlug, project.key)}/runs/${runId}`)
+    const call = page.locator('[data-run-call]')
+    await expect(call).toHaveCount(1)
+    await expect(call).toHaveAttribute('data-run-call-status', 'pending')
+    await expect(call).toContainText(en('specs.automations.tool.suggestSpecChange'))
+    await expect(call.locator('[data-run-call-reason]')).toContainText('The design names no period.')
+    await expect(page.locator('[data-run-conversation-messages] [data-run-message="agent"]').first()).toContainText('it waits for a person')
+    await expectNoSeriousViolations(page)
+    await call.locator('[data-run-call-approve]').click()
+    await expect(call).toHaveAttribute('data-run-call-status', 'approved', { timeout: 30_000 })
+    const suggestions = await pending(team, ids.design)
+    expect(suggestions).toHaveLength(1)
+    expect(suggestions[0]).toMatchObject({ source: 'automation', authorUserId: team.owner.userId, sourceRef: { automationId, automationName: AP_NAME } })
+    // the run goes on with the outcome and ends
+    await expect(page.locator('[data-automation-run-page] [data-run-status]').first()).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })
+    await expect(page.locator('[data-run-conversation-messages] [data-run-message="agent"]').last()).toContainText('The review is done.', { timeout: 15_000 })
+    await expectNoSeriousViolations(page)
+
+    // Continue: the chat on the Agent page, marked as the automation's; one more question
+    await page.locator('[data-run-conversation-continue]').click()
+    await expect(page).toHaveURL(new RegExp(`/ask$|/ask\\?`))
+    await expect(page.locator('[data-chat-automation]')).toContainText(en('specs.agent.chat.fromAutomation', { name: AP_NAME }))
+    await page.locator('[data-chat-question]').fill(ASKED)
+    await page.locator('[data-chat-send]').click()
+    await expect(page.locator('[data-chat-message="agent"]').last()).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    await expect(page.locator('[data-chat-message="agent"]').last()).toContainText(ANSWERED)
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-chat-automation-run]').click()
+    await expect(page.locator(`[data-automation-run-page="${runId}"]`)).toBeVisible()
+
+    // comment_on_document on Deny in the editor, then Run now: the run makes no comment, its conversation names the
+    // tool as not allowed, and its waiting suggestion, rejected with a note, makes nothing
+    await page.goto(`${automationsPath(team.orgSlug, project.key)}/${automationId}`)
+    await page.locator('[data-agent-tool="comment_on_document"] [data-agent-tool-option="deny"]').check()
+    await page.locator('[data-automation-save]').click()
+    await expect(page.locator('[data-automation-saved]')).toBeVisible()
+    const denying = await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId } })
+    expect(denying.automation.action).toMatchObject({ type: 'agent_prompt', tools: { comment_on_document: 'deny' } })
+    const commentsBefore = (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })).items.flatMap(t => t.comments).length
+    const ranAt = Date.now()
+    await page.locator('[data-automation-run-now]').click()
+    let deniedRunId = ''
+    await expect(async () => {
+      const runs = await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })
+      const second = runs.items.find(r => r.id !== runId)
+      expect(second?.status).toBe('waiting')
+      deniedRunId = second!.id
+    }).toPass({ timeout: 300_000, intervals: [2_000] })
+    const deniedWaitingMs = Date.now() - ranAt
+    expect(deniedTurns, 'the second run reached the model once').toBe(1)
+    expect(offeredWhenDenied, 'a tool on Deny is not offered to the model').toBe('not offered')
+    const commentsAfter = (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })).items.flatMap(t => t.comments).length
+    expect(commentsAfter, 'the run on Deny made no comment').toBe(commentsBefore)
+
+    await page.goto(`${automationsPath(team.orgSlug, project.key)}/runs/${deniedRunId}`)
+    const asked = page.locator('[data-run-conversation-messages] [data-run-message="person"]').first()
+    await expect(asked).toContainText(DENIED_LINE)
+    await expect(asked).toContainText('comment_on_document')
+    await expect(page.locator('[data-run-conversation-messages] [data-run-message="agent"]').first()).toContainText(DENIED_ANSWER)
+    const waiting = page.locator('[data-run-call]')
+    await expect(waiting).toHaveCount(1)
+    await expect(waiting).toHaveAttribute('data-run-call-status', 'pending')
+    await waiting.locator('[data-run-call-reject]').click()
+    await waiting.locator('[data-run-call-note-input]').fill('Thirty minutes is too short for a locked account.')
+    await expectNoSeriousViolations(page)
+    await waiting.locator('[data-run-call-reject-confirm]').click()
+    await expect(waiting).toHaveAttribute('data-run-call-status', 'rejected', { timeout: 30_000 })
+    await expect(waiting).toContainText('Thirty minutes is too short for a locked account.')
+    expect(await pending(team, ids.design), 'Reject makes no suggestion (the one pending is the first run\'s)').toHaveLength(1)
+    await expect(page.locator('[data-automation-run-page] [data-run-status]').first()).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })
+    await expect(page.locator('[data-run-conversation-messages] [data-run-message="agent"]').last()).toContainText('The suggestion was rejected.', { timeout: 15_000 })
+    await expectNoSeriousViolations(page)
+
+    console.log(`[auto-1] e2e: the run waited for approval ${waitingMs} ms after the edit (5 quiet minutes included); with Deny, Run now waited ${deniedWaitingMs} ms`)
   })
 })
 

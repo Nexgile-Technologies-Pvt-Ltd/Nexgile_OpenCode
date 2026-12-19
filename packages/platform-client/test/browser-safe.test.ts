@@ -250,6 +250,11 @@
  * the project home page calls, add 1,823 bytes minified and 485 gzip (362,218 and 86,012 on Linux before them, with
  * SPJ-1 and TST-2.1; 364,041 and 86,497 with them), past 354 KB by 1,545 bytes and 84 KB by 481. The budgets are now
  * 356 KB and 85 KB.
+ *
+ * AUTO-1.3 (2026-12-19): the tools an `agent_prompt` action may name (`AGENT_PROMPT_READ_TOOL_NAMES` and
+ * `AGENT_PROMPT_WRITE_TOOL_NAMES`), which the automation editor's Tools table lists, add 515 bytes minified and 174
+ * gzip (364,041 and 86,497 on Linux before them, with ACC-3.1; 364,556 and 86,671 with them), past 356 KB by 12 bytes.
+ * The budgets are now 358 KB and 85 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -265,7 +270,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 356 * 1024, gzipBytes: 85 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 358 * 1024, gzipBytes: 85 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

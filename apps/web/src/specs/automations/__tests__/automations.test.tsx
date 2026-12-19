@@ -512,7 +512,7 @@ describe('the editor form', () => {
   test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'feedback_created'] as const)(
     'every control of a %s trigger has a label',
     (triggerType) => {
-      for (const actionType of ['agent_job', 'cloud_task', 'webhook'] as const) {
+      for (const actionType of ['agent_job', 'agent_prompt', 'cloud_task', 'webhook'] as const) {
         const html = form({ draft: { ...draftOf(null, ANN, 'UTC'), triggerType, actionType, headers: [{ name: 'Authorization', value: 'HOOK_TOKEN', secret: true }] } })
         const labelled = new Set(ids(html, /<label[^>]*for="([^"]+)"/g))
         const controls = ids(html, /<(?:input|select|textarea)[^>]*\sid="([^"]+)"/g)

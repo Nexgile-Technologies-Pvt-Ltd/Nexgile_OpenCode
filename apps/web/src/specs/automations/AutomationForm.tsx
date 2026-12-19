@@ -7,15 +7,32 @@
  * webhook action) are shown to everyone but only a project Admin or Owner changes them (`canSetRisky`); the form says
  * that widening them asks the run-as person to press Take over again. A webhook header can name an organisation
  * secret instead of a value: the secret's value is never shown or typed here.
+ *
+ * AUTO-1.3: an agent prompt action has its instructions (with a count of their characters: over the limit is named
+ * under the field, never cut), the project skill they follow (one the project no longer has stays chosen and says so),
+ * and the tool table: each of the project agent's Specs tools, reads then writes, set to Allow, Confirm or Deny (a
+ * radio group per tool, named by the tool).
  */
 import { useId, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AUTOMATION_DOCUMENT_KINDS, AUTOMATION_LIMITS, AUTOMATION_TRIGGER_TYPES, AUTOMATION_WORK_ITEM_STATUSES, type AutomationActionType } from '@nexgile/platform-client'
+import {
+  AGENT_PROMPT_READ_TOOL_NAMES,
+  AGENT_PROMPT_TOOL_POLICIES,
+  AGENT_PROMPT_WRITE_TOOL_NAMES,
+  AUTOMATION_DOCUMENT_KINDS,
+  AUTOMATION_LIMITS,
+  AUTOMATION_TRIGGER_TYPES,
+  AUTOMATION_WORK_ITEM_STATUSES,
+  type AgentPromptToolPolicy,
+  type AutomationActionType,
+} from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import {
   ACTION_TYPE_KEYS,
   AUTOMATABLE_JOB_KINDS,
+  charCount,
   DOCUMENT_KIND_KEYS,
   FIELD_LABEL_KEYS,
   hasTriggerWorkItem,
@@ -24,6 +41,9 @@ import {
   JOB_TARGETS,
   MODE_KEYS,
   PERMISSION_MODES,
+  TOOL_POLICY_KEYS,
+  toolsDraftOf,
+  toolWords,
   TRIGGER_TYPE_KEYS,
   type AutomationDraft,
   type DraftField,
@@ -46,6 +66,10 @@ export interface AutomationFormProps {
   specs: readonly { id: string; title: string }[]
   /** The project's repositories (`gitRepositoryId`, `fullName`). */
   repositories: readonly { id: string; fullName: string }[]
+  /** AUTO-1.3: the project's skills an agent prompt may follow (null while they are read, or when they could not be). */
+  skills?: readonly { name: string; title: string }[] | null
+  /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
+  toolProblem?: string | null
   busy: boolean
   isNew: boolean
   onSubmit(): void
@@ -129,8 +153,52 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
   )
 }
 
-export function AutomationForm(p: AutomationFormProps) {
+/** AUTO-1.3: the tool table: reads, then writes; each tool a radio group (Allow, Confirm, Deny) named by the tool. */
+function ToolTable({ id, tools, onChange, disabled, error, badTool }: { id: string; tools: Readonly<Record<string, AgentPromptToolPolicy>>; onChange(v: Record<string, AgentPromptToolPolicy>): void; disabled: boolean; error: string | null; badTool: string | null }) {
   const { t } = useTranslation()
+  const groups = [
+    { key: 'reads', title: t('specs.automations.editor.agentToolsReads'), names: AGENT_PROMPT_READ_TOOL_NAMES },
+    { key: 'writes', title: t('specs.automations.editor.agentToolsWrites'), names: AGENT_PROMPT_WRITE_TOOL_NAMES },
+  ] as const
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2" tabIndex={-1} aria-describedby={described(id, true, Boolean(error))} data-automation-field="agentTools">
+      <legend className="text-label-sm font-medium">{t('specs.automations.editor.agentTools')}</legend>
+      <FieldText id={id} hint={t('specs.automations.editor.agentToolsHint')} error={error} />
+      {groups.map((g) => (
+        <div key={g.key} className="flex min-w-0 flex-col rounded-md border border-border" data-agent-tools-group={g.key}>
+          <p className="border-b border-border px-3 py-1.5 text-label-sm font-semibold">{g.title}</p>
+          <ul className="divide-y divide-border">
+            {g.names.map((tool) => {
+              const bad = tool === badTool
+              return (
+                <li key={tool} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 ${bad ? 'bg-destructive/5' : ''}`} data-agent-tool={tool} data-agent-tool-policy={tools[tool]}>
+                  <span id={`${id}-${tool}`} className="flex min-w-0 flex-col">
+                    <span className="text-label-sm">{toolWords(tool, t)}</span>
+                    <code className="break-all text-label-xs text-foreground/60">{tool}</code>
+                  </span>
+                  <span role="radiogroup" aria-labelledby={`${id}-${tool}`} aria-invalid={bad ? true : undefined} className="flex flex-wrap gap-x-3 gap-y-1">
+                    {AGENT_PROMPT_TOOL_POLICIES.map((policy) => (
+                      <label key={policy} className="flex items-center gap-1.5 text-label-sm">
+                        <input type="radio" name={`${id}-${tool}`} value={policy} checked={tools[tool] === policy} disabled={disabled} onChange={() => onChange({ ...tools, [tool]: policy })} data-agent-tool-option={policy} />
+                        {t(TOOL_POLICY_KEYS[policy])}
+                      </label>
+                    ))}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ))}
+      <SecondaryButton className="self-start" disabled={disabled} onClick={() => onChange(toolsDraftOf(null))} data-agent-tools-defaults="">
+        {t('specs.automations.editor.agentToolsDefaults')}
+      </SecondaryButton>
+    </fieldset>
+  )
+}
+
+export function AutomationForm(p: AutomationFormProps) {
+  const { t, i18n } = useTranslation()
   const uid = useId()
   const d = p.draft
   const off = !p.canManage || p.busy
@@ -211,8 +279,7 @@ export function AutomationForm(p: AutomationFormProps) {
 
       <Section title={t('specs.automations.editor.then')}>
         <Select id={`${uid}-action`} field="actionType" label={t('specs.automations.editor.actionType')} value={d.actionType} disabled={off || webhookLocked} hint={!p.canSetRisky ? t('specs.automations.editor.webhookAdminOnly') : undefined} onChange={(v) => set({ actionType: v as AutomationActionType })}>
-          {/* AUTO-1: an agent_prompt action is shown as it is; its editor comes with AUTO-1.3 */}
-          {([...(['agent_job', 'cloud_task', 'webhook'] as const), ...(d.actionType === 'agent_prompt' ? (['agent_prompt'] as const) : [])] as const).map((type) => (
+          {(['agent_job', 'agent_prompt', 'cloud_task', 'webhook'] as const).map((type) => (
             <option key={type} value={type} disabled={type === 'webhook' && !p.canSetRisky && d.actionType !== 'webhook'}>
               {t(ACTION_TYPE_KEYS[type])}
             </option>
@@ -242,6 +309,44 @@ export function AutomationForm(p: AutomationFormProps) {
               )}
             </div>
             <Area id={`${uid}-instruction`} field="instruction" label={t('specs.automations.editor.instruction')} hint={t('specs.automations.editor.instructionHint')} value={d.instruction} maxLength={AUTOMATION_LIMITS.promptChars} disabled={off} error={problem('instruction')} onChange={(v) => set({ instruction: v })} />
+          </>
+        )}
+        {d.actionType === 'agent_prompt' && (
+          <>
+            <p className="text-label-sm text-foreground/70" data-agent-prompt-intro="">{t('specs.automations.editor.agentPromptHint')}</p>
+            <Area
+              id={`${uid}-instructions`}
+              field="agentInstructions"
+              rows={8}
+              label={t('specs.automations.editor.agentInstructions')}
+              hint={t('specs.automations.editor.agentInstructionsHint')}
+              value={d.agentInstructions}
+              disabled={off}
+              error={problem('agentInstructions')}
+              onChange={(v) => set({ agentInstructions: v })}
+            />
+            {(() => {
+              const count = charCount(d.agentInstructions)
+              const over = count > AUTOMATION_LIMITS.agentInstructionsChars
+              return (
+                <p className={`-mt-2 text-label-sm ${over ? 'text-destructive' : 'text-foreground/60'}`} data-agent-instructions-count={over ? 'over' : 'ok'}>
+                  {t(over ? 'specs.automations.editor.agentInstructionsOver' : 'specs.automations.editor.agentInstructionsCount', {
+                    count: formatNumber(count, { locale: i18n.language || 'en' }),
+                    max: formatNumber(AUTOMATION_LIMITS.agentInstructionsChars, { locale: i18n.language || 'en' }),
+                  })}
+                </p>
+              )
+            })()}
+            <Select id={`${uid}-skill`} field="agentSkill" label={t('specs.automations.editor.agentSkill')} hint={t('specs.automations.editor.agentSkillHint')} value={d.agentSkill} disabled={off} error={problem('agentSkill')} onChange={(v) => set({ agentSkill: v })}>
+              <option value="">{t('specs.automations.editor.agentSkillNone')}</option>
+              {d.agentSkill && !(p.skills ?? []).some((s) => s.name === d.agentSkill) && (
+                <option value={d.agentSkill}>{p.skills == null ? d.agentSkill : t('specs.automations.editor.agentSkillMissing', { name: d.agentSkill })}</option>
+              )}
+              {(p.skills ?? []).map((s) => (
+                <option key={s.name} value={s.name}>{s.title && s.title !== s.name ? t('specs.automations.editor.agentSkillOption', { title: s.title, name: s.name }) : s.name}</option>
+              ))}
+            </Select>
+            <ToolTable id={`${uid}-tools`} tools={d.agentTools} disabled={off} error={problem('agentTools')} badTool={p.toolProblem ?? null} onChange={(agentTools) => set({ agentTools })} />
           </>
         )}
         {d.actionType === 'cloud_task' && (

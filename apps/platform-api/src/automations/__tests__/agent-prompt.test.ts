@@ -1,10 +1,10 @@
 /**
  * AUTO-1.1 without a database (agent-prompt.ts, and the `agent_prompt` parts of rules.ts and the action's schema): the
  * tools a policy may name and their defaults, the tools a run uses for each role, the writes a role may not set to
- * Allow, the run's first message, and how a run ends with its answer.
+ * Allow, the run's first message, and how a run ends with its answer. AUTO-1.3: the web app's copy of the tool names.
  */
 import { describe, expect, test } from 'bun:test'
-import { AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
+import { AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
 import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../mcp/client-tools.ts'
 import { agentTurnEnd, triggerContextOf, triggerDocumentOf } from '../actions/run.ts'
 import {
@@ -46,6 +46,11 @@ describe('the tools of an agent_prompt action', () => {
     for (const role of [...SPECS_ROLES, null]) {
       expect(agentPromptMessage({ automationName: 'Nightly', runAsName: null, projectKey: 'NEX', instructions: 'Go', triggerSummary: {}, tools: effectiveAgentTools(action(), role) })).not.toContain('workflow_state')
     }
+  })
+
+  test("AUTO-1.3: the web app's lists (platform-client) are these, in the same order", () => {
+    expect<string[]>([...AGENT_PROMPT_READ_TOOL_NAMES]).toEqual([...AGENT_PROMPT_READ_TOOLS])
+    expect<string[]>([...AGENT_PROMPT_WRITE_TOOL_NAMES]).toEqual([...AGENT_PROMPT_WRITE_TOOLS])
   })
 
   test("the chat's proposal tools (AGT-2.2, TST-2) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {

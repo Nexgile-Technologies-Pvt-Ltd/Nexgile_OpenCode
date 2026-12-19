@@ -141,6 +141,38 @@ instructions. Editing the skill changes the next run. If the project no longer h
 deleted or renamed), the run goes on with the instructions alone and the agent is told the skill is missing. A skill
 never widens what the automation may do: its tools' settings still apply.
 
+### In the editor and on the run's page
+
+In the editor (AUTO-1.3), **Then** → **Run the agent with a prompt** shows, for Editors, Admins and Owners alike (it is
+not a risky setting):
+
+- **Instructions**, with a count of their characters ("120 of 8,000 characters"). Longer instructions are not cut:
+  the count turns red and **Save** names the field. Emoji and other scripts count one character each.
+- **Skill**: **None** or one of the project's skills, shown by title and name. A skill the project no longer has
+  stays chosen and reads "<name> (no longer in this project)" until another is chosen.
+- **Tools**: the project agent's tools, **Reads** then **Writes**, each with its name and **Allow**, **Confirm** or
+  **Deny** (a group of three choices named by the tool, for keyboards and screen readers). **Use the defaults** sets
+  reads to Allow and writes to Confirm again. The automation keeps only the tools set otherwise than their default.
+  When the server refuses a write set to Allow (above), the refusal is shown under **Tools** and the tool's row is
+  marked.
+
+A run's page then shows, between what the run did and what it was allowed:
+
+- **Calls waiting for a person**: each call with its status (**Waiting**, **Running**, **Approved**, **Approved,
+  then refused**, **Rejected**, **Expired**, **Canceled**), when it was asked and when it expires. The person it runs
+  as, and the project's Admins and Owners, also see why the agent asked and what it would send, and press **Approve**
+  or **Reject** (which asks once more, with an optional note for the agent, up to 1,000 characters). While one
+  decision is sent, the other buttons wait. A call someone decided meanwhile, one that expired, or a run that ended
+  says so, and the page shows the call as it is now.
+- **Conversation**: the run's chat. Chats are personal, so only the person the run ran as sees its messages here (the
+  automation's first message folded when it is long) and presses **Continue**, which opens the chat on the project's
+  **Agent** page with its question box. Everyone else reads whose conversation it is.
+- Under **What this run was allowed**: the project's agent, the tools that waited for a person and the tools it may
+  not use, by name.
+
+On the **Agent** page, a chat an automation started says "Started by the automation <name>." with **Open the run**
+(no link once the run was deleted, after 90 days).
+
 ## Recommended
 
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs up to date (AUTO-2):
@@ -201,7 +233,7 @@ An automation never runs for its own work, and work made three automations deep 
 ## Runs
 
 Every run, also one that did not start, is in the automation's **Run history**, newest first, filtered by status:
-**Queued**, **Running**, **Succeeded**, **Failed**, **Skipped** or **Canceled**. The page reads it again every five
+**Queued**, **Running**, **Waiting for approval**, **Succeeded**, **Failed**, **Skipped** or **Canceled**. The page reads it again every five
 seconds while a run is going. **Run now** starts a run at once.
 
 A run's page shows what started it, when it was queued, started and finished, what it cost, what it was allowed, and

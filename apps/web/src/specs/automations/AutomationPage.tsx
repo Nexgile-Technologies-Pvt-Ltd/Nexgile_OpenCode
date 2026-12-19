@@ -27,7 +27,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AutomationForm, type FormPerson } from './AutomationForm'
-import { automationProblem, AUTOMATIONS_POLL_MS, bodyOf, browserTimezone, draftOf, isTurnedOn, mayTakeOver, rightsOf, RUN_STATUS_KEYS, runIsGoing, RUNS_PAGE_SIZE, triggerWords, type AutomationDraft, type DraftField } from './model'
+import { automationProblem, AUTOMATIONS_POLL_MS, bodyOf, browserTimezone, draftOf, isSkillName, isTurnedOn, mayTakeOver, rightsOf, RUN_STATUS_KEYS, runIsGoing, RUNS_PAGE_SIZE, triggerWords, type AutomationDraft, type DraftField } from './model'
 import { PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
 
 // ── the header: state, run-as, Take over and the controls ───────────────────
@@ -170,6 +170,8 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   const [members, setMembers] = useState<FormPerson[]>([])
   const [specs, setSpecs] = useState<Array<{ id: string; title: string }>>([])
   const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([])
+  // AUTO-1.3: the skills an agent prompt may follow (null until read, and when they cannot be)
+  const [skills, setSkills] = useState<Array<{ name: string; title: string }> | null>(null)
   useEffect(() => {
     let live = true
     const params = { orgId, projectId }
@@ -185,11 +187,15 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       (page) => live && setRepositories(page.items.filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName }))),
       () => undefined,
     )
+    client.call('specs.skills.list', { params }).then(
+      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title })).sort((a, b) => a.name.localeCompare(b.name))),
+      () => undefined,
+    )
     return () => {
       live = false
     }
   }, [client, orgId, projectId])
-  return { members, specs, repositories }
+  return { members, specs, repositories, skills }
 }
 
 function AutomationScreen({ org, project, automationId, client }: { org: CurrentOrg; project: SpecProjectDetail; automationId: string | null; client: SpecsClient }) {
@@ -201,6 +207,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [draft, setDraft] = useState<AutomationDraft | null>(null)
   const [fields, setFields] = useState<DraftField[]>([])
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [toolProblem, setToolProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -264,6 +271,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const act = async (op: () => Promise<void>) => {
     setBusy(true)
     setProblem(null)
+    setToolProblem(null)
     setSaved(null)
     try {
       await op()
@@ -271,6 +279,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       const found = automationProblem(error)
       setProblem(found)
       if (found.draftField) setFields([found.draftField])
+      setToolProblem(found.draftField === 'agentTools' && typeof found.values?.tool === 'string' ? found.values.tool : null)
     } finally {
       setBusy(false)
     }
@@ -383,6 +392,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 members={choices.members}
                 specs={choices.specs}
                 repositories={choices.repositories}
+                skills={choices.skills}
+                toolProblem={toolProblem}
                 busy={busy}
                 isNew={automation === null}
                 onSubmit={save}
@@ -391,6 +402,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                   setDraft(draftOf(automation, me, browserTimezone()))
                   setFields([])
                   setProblem(null)
+                  setToolProblem(null)
                 }}
               />
             )}

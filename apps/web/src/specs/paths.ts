@@ -360,9 +360,9 @@ export function knowledgePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/knowledge`
 }
 
-/** Ask the agent: the person's chats in the project (SAG-09). */
-export function askPath(orgSlug: string, key: string): string {
-  return `${projectPath(orgSlug, key)}/ask`
+/** Ask the agent: the person's chats in the project (SAG-09); `chatId` opens that chat (AGT-2.4's `?chat=`). */
+export function askPath(orgSlug: string, key: string, chatId?: string | null): string {
+  return `${projectPath(orgSlug, key)}/ask${chatId ? `?chat=${enc(chatId)}` : ''}`
 }
 
 /** The project's automations (SAG-04). */

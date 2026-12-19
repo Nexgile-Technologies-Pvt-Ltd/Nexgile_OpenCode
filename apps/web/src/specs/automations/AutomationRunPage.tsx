@@ -4,12 +4,18 @@
  * person's rights then, narrowed by the restrictions), and what it did: the agent job and its document, the cloud
  * task's thread and work item, or the code the webhook's endpoint answered. Read again every 5 seconds while it is
  * going. Nothing here shows a prompt, a webhook body or a header.
+ *
+ * AUTO-1.3: an agent prompt run also shows its calls that waited for a person (Approve and Reject for the person it
+ * runs as and the project's Admins and Owners) and its conversation, which the person it ran as reads here and
+ * continues on the Agent page (`AgentRunParts`).
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AgentJob, Automation, AutomationRun, AutomationsPause, CloudRun, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
+import type { AgentJob, Automation, AutomationPendingCall, AutomationRun, AutomationsPause, CloudRun, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useSession } from '../../shell/session'
+import { codeOf } from '../../shell/errors'
 import { STATUS_KEYS as JOB_STATUS_KEYS } from '../agent/model'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -17,8 +23,9 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openThreadHref, RUN_STATUS_KEYS as CLOUD_RUN_STATUS_KEYS } from '../items/cloud-run-model'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, isDocumentKind, productPath, specPath, workItemPath } from '../paths'
-import { specsProblem } from '../specs-errors'
-import { actionWords, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedWords, permissionLines, runDuration, runIsGoing, runTime, usdWords } from './model'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
+import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, usdWords } from './model'
 import { PauseBanner, RunReason, RunStatusBadge } from './parts'
 
 /** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
@@ -42,6 +49,9 @@ export interface RunDetailViewProps {
   automation: Automation
   orgPause: AutomationsPause
   work: RunWork
+  /** AUTO-1.3: an agent prompt run's calls that waited for a person, and its conversation (null for another run). */
+  calls?: PendingCallsProps | null
+  conversation?: RunConversationProps | null
 }
 
 function Line({ label, children, field }: { label: string; children: ReactNode; field: string }) {
@@ -53,7 +63,7 @@ function Line({ label, children, field }: { label: string; children: ReactNode; 
   )
 }
 
-export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, work }: RunDetailViewProps) {
+export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, work, calls, conversation }: RunDetailViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const deleted = t('specs.automations.person.deleted')
@@ -128,6 +138,8 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
           </Line>
         )}
       </dl>
+      {calls && <PendingCalls {...calls} />}
+      {conversation && <RunConversation {...conversation} />}
       <section className="flex flex-col gap-2" data-run-permissions="">
         <h2 className="text-label-lg font-semibold">{t('specs.automations.run.permissions')}</h2>
         {run.effectivePermissions ? (
@@ -149,20 +161,46 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
   )
 }
 
-type Loaded = { status: 'loading' } | { status: 'ready'; run: AutomationRun; automation: Automation; orgPause: AutomationsPause } | { status: 'error'; error: unknown }
+type Loaded =
+  | { status: 'loading' }
+  | { status: 'ready'; run: AutomationRun; automation: Automation; orgPause: AutomationsPause; pendingCalls: AutomationPendingCall[]; canDecide: boolean }
+  | { status: 'error'; error: unknown }
 
 const NO_WORK: RunWork = { job: null, specSlug: null, cloudRun: null }
 
 function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: SpecProjectDetail; runId: string; client: SpecsClient }) {
   const { t } = useTranslation()
+  const { session } = useSession()
+  const me = session?.user.id ?? null
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [work, setWork] = useState<RunWork>(NO_WORK)
+  const [chat, setChat] = useState<RunChat>({ status: 'loading' })
+  const [deciding, setDeciding] = useState<string | null>(null)
+  const [callProblem, setCallProblem] = useState<{ callId: string; problem: SpecsProblem } | null>(null)
+  // a decision is sent once, also on a double click (the buttons are disabled only once React renders)
+  const decidingRef = useRef(false)
+
+  const loadChat = useCallback(
+    async (chatId: string) => {
+      try {
+        const detail = await client.call('specs.agentChats.get', { params: { orgId: org.orgId, chatId } })
+        setChat({ status: 'ready', messages: detail.messages })
+      } catch (error) {
+        // deleted by its owner (a chat that is not theirs answers 404 too)
+        setChat(codeOf(error) === 'not_found' ? { status: 'gone' } : { status: 'error', problem: specsProblem(error) })
+      }
+    },
+    [client, org.orgId],
+  )
 
   const load = useCallback(async () => {
     try {
       const answer = await client.call('specs.automations.run', { params: { orgId: org.orgId, runId } })
       if (answer.automation.projectId !== project.id) throw Object.assign(new Error('not found'), { status: 404, code: 'not_found' })
       setLoaded({ status: 'ready', ...answer })
+      // AUTO-1.3: the conversation, for the person it ran as only (chats are personal)
+      const conversation = agentChatOf(answer.run, answer.automation)
+      if (conversation && me && conversation.ownerId === me) void loadChat(conversation.chatId)
       // what the work became; a part that cannot be read stays "not known"
       const next: RunWork = { ...NO_WORK }
       if (answer.run.agentJobId) {
@@ -186,11 +224,29 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
     } catch (error) {
       setLoaded({ status: 'error', error })
     }
-  }, [client, org.orgId, project.id, runId])
+  }, [client, org.orgId, project.id, runId, me, loadChat])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  const decide = async (callId: string, op: () => Promise<{ pendingCall: AutomationPendingCall; run: AutomationRun }>) => {
+    if (decidingRef.current) return
+    decidingRef.current = true
+    setDeciding(callId)
+    setCallProblem(null)
+    try {
+      const answer = await op()
+      setLoaded((l) => (l.status === 'ready' ? { ...l, run: answer.run, pendingCalls: l.pendingCalls.map((c) => (c.id === callId ? answer.pendingCall : c)) } : l))
+    } catch (error) {
+      setCallProblem({ callId, problem: pendingCallProblem(error) })
+    } finally {
+      decidingRef.current = false
+      setDeciding(null)
+      // what the others decided meanwhile, and the run as it goes on
+      void load()
+    }
+  }
 
   const going = loaded.status === 'ready' && runIsGoing(loaded.run)
   useEffect(() => {
@@ -200,11 +256,39 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
   }, [going, load])
 
   const title = loaded.status === 'ready' ? t('specs.automations.run.title', { name: loaded.automation.name }) : undefined
+  const conversation = loaded.status === 'ready' ? agentChatOf(loaded.run, loaded.automation) : null
+  const ownerName = loaded.status === 'ready' && conversation ? (conversation.ownerId === loaded.automation.runAs?.userId ? (loaded.automation.runAs?.name ?? null) : null) : null
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
       {loaded.status === 'loading' && <SkeletonRows rows={4} label={t('specs.automations.loading')} />}
       {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => void load()} />}
-      {loaded.status === 'ready' && <RunDetailView orgSlug={org.slug} projectKey={project.key} run={loaded.run} automation={loaded.automation} orgPause={loaded.orgPause} work={work} />}
+      {loaded.status === 'ready' && (
+        <RunDetailView
+          orgSlug={org.slug}
+          projectKey={project.key}
+          run={loaded.run}
+          automation={loaded.automation}
+          orgPause={loaded.orgPause}
+          work={work}
+          calls={
+            loaded.automation.action.type === 'agent_prompt' || loaded.pendingCalls.length > 0
+              ? {
+                  calls: loaded.pendingCalls,
+                  canDecide: loaded.canDecide,
+                  deciding,
+                  problem: callProblem,
+                  onApprove: (callId) => void decide(callId, () => client.call('specs.automations.approveCall', { params: { orgId: org.orgId, runId, callId } })),
+                  onReject: (callId, note) => void decide(callId, () => client.call('specs.automations.rejectCall', { params: { orgId: org.orgId, runId, callId }, body: note.trim() ? { note: note.trim() } : {} })),
+                }
+              : null
+          }
+          conversation={
+            conversation
+              ? { orgSlug: org.slug, projectKey: project.key, chatId: conversation.chatId, isOwner: me !== null && conversation.ownerId === me, ownerName, chat, onRetry: () => void loadChat(conversation.chatId) }
+              : null
+          }
+        />
+      )}
     </ProjectFrame>
   )
 }

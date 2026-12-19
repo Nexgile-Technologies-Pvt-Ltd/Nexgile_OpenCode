@@ -34,6 +34,7 @@ import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
+import { automationRunPath } from '../../paths'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import type { SpecDocumentContext } from '../../editor/registries'
@@ -662,6 +663,17 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
             </SecondaryButton>
           )}
         </div>
+      )}
+      {/* AUTO-1.3: a chat an automation's run started (as this person), with its run */}
+      {state.chatId !== null && open?.automation && (
+        <p className="flex flex-wrap items-center gap-x-2 text-label-sm text-foreground/70" data-chat-automation={open.automation.id}>
+          <span>{t('specs.agent.chat.fromAutomation', { name: open.automation.name })}</span>
+          {open.automation.runId && props.place && (
+            <ShellLink href={automationRunPath(props.place.orgSlug, props.place.projectKey, open.automation.runId)} className="underline underline-offset-2" data-chat-automation-run="">
+              {t('specs.agent.chat.openRun')}
+            </ShellLink>
+          )}
+        </p>
       )}
       {state.opening ? (
         <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.loading')}</p>
