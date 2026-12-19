@@ -817,6 +817,10 @@ describe('AGT-2.2: the proposal tools', () => {
         ['propose_document', { type: 'product', title: 'Too long', markdown: 'x'.repeat(20_001), summary: 's' }, 'invalid_input'],
         ['propose_document', { type: 'product', title: 'Control', markdown: 'a\u0007b', summary: 's' }, 'invalid_input'],
         ['propose_document', { type: 'product', title: 'No summary', markdown: 'x', summary: '' }, 'invalid_input'],
+        // BRN-1.2: only a feature has a parent, never itself, and by a document name
+        ['propose_document', { type: 'product', title: 'Parented', parent: 'checkout', markdown: '## A', summary: 's' }, 'invalid_input', /only a feature document goes under another feature/],
+        ['propose_document', { type: 'feature', title: 'Checkout', name: 'checkout', parent: 'checkout', markdown: '## A', summary: 's' }, 'invalid_input', /cannot go under itself/],
+        ['propose_document', { type: 'feature', title: 'Checkout', parent: 'Not A Name', markdown: '## A', summary: 's' }, 'invalid_input'],
         ['propose_move', { item: items.keys[0]!, parent: items.keys[0]!, summary: 's' }, 'invalid_input', /under itself/],
         // NEX-5 is under NEX-4 (set below): NEX-4 cannot go under it
         ['propose_move', { item: items.keys[3]!, parent: items.keys[4]!, summary: 's' }, 'invalid_input', /is under .*one of its own sub-items/],
@@ -834,6 +838,9 @@ describe('AGT-2.2: the proposal tools', () => {
         expect({ name, args: Object.keys(args), code: codeOf(res) }).toEqual({ name, args: Object.keys(args), code })
         if (message) expect(messageOf(res)).toMatch(message)
       }
+      // BRN-1.2: a feature document, with the feature it goes under
+      const feature = await call(c, 'propose_document', { type: 'feature', title: 'Card payment', parent: 'checkout', markdown: '## Overview\n\nPaying by card.', summary: 'The card payment feature' })
+      expect(feature.isError ? feature.structuredContent : null).toBeNull()
       // emoji and other scripts are fine, in titles and text; a title of 200 characters is cut nowhere
       const intl = await call(c, 'propose_document', { type: 'product', title: 'Résumé des paiements 💳 支払い', markdown: '## Überblick 🚀\n\n日本語のテキスト', summary: 'Ein Dokument ✅' })
       expect(intl.isError ? intl.structuredContent : null).toBeNull()
@@ -841,9 +848,11 @@ describe('AGT-2.2: the proposal tools', () => {
       expect(long.isError ? long.structuredContent : null).toBeNull()
     })
     const stored = await proposalsOf(turn.messageId)
-    expect(stored.map((p) => p.kind)).toEqual(['document', 'work_items'])
-    expect(stored[0]).toMatchObject({ title: 'Résumé des paiements 💳 支払い', name: 'resume-des-paiements' })
-    expect(stored[1]!.items[0].title).toHaveLength(300)
+    expect(stored.map((p) => p.kind)).toEqual(['document', 'document', 'work_items'])
+    expect(stored[0]).toMatchObject({ documentType: 'feature', title: 'Card payment', name: 'card-payment', parent: 'checkout', scope: null })
+    expect(stored[1]).toMatchObject({ title: 'Résumé des paiements 💳 支払い', name: 'resume-des-paiements' })
+    expect(stored[1]).not.toHaveProperty('parent')
+    expect(stored[2]!.items[0].title).toHaveLength(300)
     await w.t.admin`update work_items set parent_id = null where id = ${five!.id}`
   })
 

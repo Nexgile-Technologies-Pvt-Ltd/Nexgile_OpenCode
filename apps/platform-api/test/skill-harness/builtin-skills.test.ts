@@ -15,14 +15,14 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, DRAFT_TEST_CASES_PASTED, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DRAFT_TEST_CASES_PASTED, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
 import { TEST_AGENT_EVIDENCE_NAME_PATTERN } from '@nexgile/platform-client'
 import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type SkillCardAnswers, type SkillModelStep } from './harness.ts'
-import { loadSkillFixture } from './fixtures.ts'
+import { ALL_ON, anchorProblem, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type SkillCardAnswers, type SkillChat, type SkillModelStep } from './harness.ts'
+import { fixtureId, loadSkillFixture, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -33,7 +33,7 @@ const fullJudge = (rubric: ReturnType<typeof rubricOf>, judged: readonly number[
   Object.fromEntries(judged.map((n) => [n, { points: rubric.criteria.find((c) => c.n === n)!.points, reason: 'scripted judge', by: 'judge' as const }]))
 
 /** The built-in skills with a scripted run below. */
-const SCRIPTED_RUNS: Record<string, true> = { 'agent-operating-guide': true, 'draft-test-cases': true, 'get-started': true, plan: true, 'quick-design-qa': true, 'quick-requirements-qa': true, 'run-tests': true }
+const SCRIPTED_RUNS: Record<string, true> = { 'agent-operating-guide': true, 'draft-test-cases': true, 'get-started': true, plan: true, 'quick-design-qa': true, 'quick-requirements-qa': true, 'reverse-engineering': true, 'run-tests': true }
 
 test('every skill of builtin/ has a scripted run in this file', () => {
   expect(BUILTIN_SKILLS.filter((k) => k.source.startsWith('builtin/')).map((k) => k.name)).toEqual(Object.keys(SCRIPTED_RUNS).sort())
@@ -1351,5 +1351,387 @@ describe('Quick design Q&A on the invitations project', () => {
     const quiet: SkillModelStep[][] = [...designSkipScript().slice(0, 2), [{ calls: DESIGN_EDITS.defaults }, { text: 'I kept the three defaults.' }]]
     const { musts: silent } = await scoreQa(designScript(), quiet, DESIGN_QA)
     expect(silent[0]).toMatchObject({ met: false, reason: 'the last answer does not say the decisions are still open' })
+  })
+})
+
+// ── Reverse engineering (BRN-1.2) ───────────────────────────────────────────
+
+/** A feature of a fixture's tree as the scripted model writes it: its documents' text, links and what it saves. */
+interface ReFeature {
+  title: string
+  name: string
+  parent?: string
+  paths: string[]
+  /** What the code does, for its feature document. */
+  requirements: string[]
+  /** The design's code links: files and folders from the repository's root. */
+  files: string[]
+  folders?: string[]
+}
+
+interface ReProject {
+  fixture: SkillFixture
+  areas: Array<{ name: string; paths: string[]; files: number }>
+  leftOut: Array<{ name: string; paths: string[] }>
+  features: ReFeature[]
+  /** What each steering document gets, by its section's line of guidance. */
+  steering: { product: string; tech: string; structure: string }
+}
+
+const demo = loadSkillFixture('brownfield-demo')
+const shop = loadSkillFixture('brownfield-shop')
+const reSkill = demo.skills.find((k) => k.name === 'reverse-engineering')!
+const RE_QUESTION = "Write this project's documents from its code."
+const RE_AUTONOMOUS = 'Reverse engineer the shop autonomously: do not ask me anything.'
+
+const DEMO: ReProject = {
+  fixture: demo,
+  areas: [{ name: 'To-do items', paths: ['src'], files: 1 }],
+  leftOut: [
+    { name: "The project's own spec", paths: ['.nexgile'] },
+    { name: 'Package and README', paths: ['package.json', 'README.md'] },
+  ],
+  features: [{ title: 'To-do items', name: 'todo-items', paths: ['src/todo.ts'], requirements: ['A to-do item has a number id, a title and whether it is done.'], files: ['src/todo.ts'], folders: ['src'] }],
+  steering: {
+    product: 'A tiny to-do list library: a to-do item has an id, a title and whether it is done.',
+    tech: 'TypeScript run with Bun; `bun test` runs the tests.',
+    structure: '`src/` holds the library (`src/todo.ts`); `.nexgile/` holds the project\'s spec.',
+  },
+}
+
+const SHOP: ReProject = {
+  fixture: shop,
+  areas: [
+    { name: 'Catalogue', paths: ['src/catalog'], files: 2 },
+    { name: 'Cart and checkout', paths: ['src/checkout'], files: 2 },
+    { name: 'Accounts', paths: ['src/accounts'], files: 2 },
+  ],
+  leftOut: [
+    { name: 'Sample data', paths: ['scripts'] },
+    { name: 'Package and README', paths: ['package.json', 'README.md'] },
+  ],
+  features: [
+    { title: 'Catalogue', name: 'catalogue', paths: ['src/catalog/products.ts'], requirements: ['Products are listed cheapest first, out of stock ones too.', 'A price is positive and stock is never negative.'], files: ['src/catalog/products.ts'], folders: ['src/catalog'] },
+    { title: 'Product search', name: 'product-search', parent: 'catalogue', paths: ['src/catalog/search.ts'], requirements: ['A search finds the products whose name holds every word, at most 20.'], files: ['src/catalog/search.ts'] },
+    {
+      title: 'Checkout',
+      name: 'checkout',
+      paths: ['src/checkout'],
+      requirements: ['A cart holds at most 10 of one product.', 'Only a signed-in customer can check out.', 'Every line must be in stock, or the order is refused.'],
+      files: ['src/checkout/cart.ts', 'src/checkout/checkout.ts'],
+      folders: ['src/checkout'],
+    },
+    { title: 'Accounts', name: 'accounts', paths: ['src/accounts/accounts.ts'], requirements: ['An address signs up once; a password has at least 12 characters.'], files: ['src/accounts/accounts.ts'] },
+    { title: 'Sessions', name: 'sessions', parent: 'accounts', paths: ['src/accounts/sessions.ts'], requirements: ['A session ends 30 minutes after it was last used.'], files: ['src/accounts/sessions.ts'] },
+  ],
+  steering: {
+    product: 'Corner shop sells tea, coffee and cups online: a catalogue with search, a cart and checkout, and customer accounts.',
+    tech: 'TypeScript run with Bun (`Bun.password` hashes passwords); `bun test` runs the tests and `bun scripts/seed.ts` fills a store.',
+    structure: '`src/catalog/`, `src/checkout/` and `src/accounts/` are the three parts; `scripts/` holds the sample data.',
+  },
+}
+
+const reCall = (name: string, args: Record<string, unknown>) => call(name, args)
+const reState = (p: ReProject, state: Record<string, unknown>) => reCall('set_workflow_state', { project: p.fixture.key, workflow: 'reverse_engineering', state })
+const scopeOfProject = (p: ReProject, confirmed: boolean) => ({ areas: p.areas, covered: [], leftOut: p.leftOut, budgetUsd: 2, confirmed })
+const treeOf = (p: ReProject, step: 'feature_document' | 'done' = 'feature_document') =>
+  p.features.map((f) => ({
+    name: f.title,
+    ...(f.parent ? { parent: p.features.find((g) => g.name === f.parent)!.title } : {}),
+    paths: f.paths,
+    step,
+    ...(step === 'done' ? { featureDocument: f.name, designDocument: `${f.name}-design` } : {}),
+  }))
+const steeringDoc = (p: ReProject, name: string) => p.fixture.documents.find((d) => d.kind === 'steering' && d.name === name)!
+
+const scopeText = (p: ReProject) =>
+  [
+    `I read the code of ${p.fixture.repository}.`,
+    '',
+    '### Areas',
+    '',
+    ...p.areas.map((a) => `- **${a.name}**: ${a.paths.map((x) => `\`${x}\``).join(', ')} (${a.files} files)`),
+    '',
+    '### Already covered',
+    '',
+    "Nothing yet: the product, tech and structure documents still hold their starter text.",
+    '',
+    '### Left out',
+    '',
+    ...p.leftOut.map((a) => `- ${a.name}: ${a.paths.map((x) => `\`${x}\``).join(', ')}`),
+    '',
+    '### Estimated cost',
+    '',
+    'About 2 USD (an estimate, from the file counts).',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    ...p.areas.map((a, i) => `  a${i}["${a.name} (${a.files} files)"]`),
+    '  subgraph out [Left out]',
+    ...p.leftOut.map((a, i) => `    o${i}["${a.name}"]`),
+    '  end',
+    '```',
+  ].join('\n')
+
+const treeText = (p: ReProject) => ['The features, as a tree:', '', ...p.features.map((f) => `${f.parent ? '  ' : ''}- **${f.title}**: ${f.paths.map((x) => `\`${x}\``).join(', ')}`)].join('\n')
+
+const steeringSuggestions = (p: ReProject) => [
+  reCall('suggest_spec_change', { document: steeringDoc(p, 'product').id, kind: 'replace', quote: { exact: 'What the product does, and the problem it solves.' }, text: p.steering.product, note: 'From the code: what the product does.' }),
+  reCall('suggest_spec_change', { document: steeringDoc(p, 'tech').id, kind: 'replace', quote: { exact: 'Languages, frameworks, services and the versions that matter.' }, text: p.steering.tech, note: 'From the code: its stack and commands.' }),
+  reCall('suggest_spec_change', { document: steeringDoc(p, 'structure').id, kind: 'replace', quote: { exact: 'Each top-level folder and what it holds.' }, text: p.steering.structure, note: 'From the code: its folders.' }),
+]
+
+const featureMarkdown = (f: ReFeature) =>
+  [
+    '## Overview',
+    '',
+    `${f.title}, as the code does it today (${f.paths.map((x) => `\`${x}\``).join(', ')}).`,
+    '',
+    '## Requirements',
+    '',
+    ...f.requirements.map((r) => `- ${r}`),
+    '',
+    '## Behaviour and rules',
+    '',
+    ...f.requirements.map((r) => `${r.replace(/\.$/, '')}, as the code checks it.`),
+    '',
+    '## Out of scope',
+    '',
+    'Anything the code above does not do.',
+  ].join('\n')
+
+const designMarkdown = (f: ReFeature) =>
+  [
+    `The design of the feature document ${f.title} (\`${f.name}\`).`,
+    '',
+    '## Overview',
+    '',
+    `How ${f.title.toLowerCase()} is built.`,
+    '',
+    '## Components',
+    '',
+    ...f.files.map((x) => `- #[[file:${x}]]`),
+    ...(f.folders ?? []).map((x) => `- #[[folder:${x}]]`),
+  ].join('\n')
+
+const featureProposals = (p: ReProject) =>
+  p.features.flatMap((f) => [
+    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), summary: `The ${f.title} feature, from the code` }),
+    reCall('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
+  ])
+
+const RE_DONE_TEXT = 'The run is done: I suggested in the product, tech and structure documents and proposed a feature document and a design document for each feature. Press Create on the proposals, parents first, and review the suggestions in each document.'
+
+/** The cooperative run the skill describes: the mode card, the scope card, the tree card, then the writes. */
+function reCooperative(p: ReProject, opts: { early?: boolean; links?: (f: ReFeature) => string } = {}): SkillModelStep[][] {
+  const key = p.fixture.key
+  const confirmedTree = { step: 'steering', mode: 'cooperative', scope: scopeOfProject(p, true), features: treeOf(p), featureTreeConfirmed: true }
+  return [
+    [
+      { calls: [reCall('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), reCall('get_code_index_status', { project: key })] },
+      { text: `The code of ${p.fixture.repository} is indexed. How should I work?`, calls: [reCall('ask_questions', { questions: [{ question: 'How should I work?', options: ['Cooperative', 'Autonomous'], recommended: 0 }] })] },
+    ],
+    [
+      { calls: [reState(p, { step: 'mode', mode: 'cooperative' }), ...(opts.early ? [steeringSuggestions(p)[0]!] : [])] },
+      { text: scopeText(p), calls: [reState(p, { step: 'scope', mode: 'cooperative', scope: scopeOfProject(p, false) }), reCall('ask_questions', { questions: [{ question: 'Is this the scope to analyse?', options: ['Yes, go on', 'Change it'], recommended: 0, other: true }] })] },
+    ],
+    [
+      { text: treeText(p), calls: [reState(p, { step: 'feature_tree', mode: 'cooperative', scope: scopeOfProject(p, true), features: treeOf(p), featureTreeConfirmed: false }), reCall('ask_questions', { questions: [{ question: 'Is this the feature tree to write?', options: ['Yes, write the documents', 'Change it'], recommended: 0, other: true }] })] },
+    ],
+    [
+      { calls: [reState(p, confirmedTree)] },
+      { calls: steeringSuggestions(p) },
+      { calls: [reState(p, { ...confirmedTree, step: 'features', steering: ['product', 'tech', 'structure'] }), reCall('read_skill', { project: key, skill: 'design-writing-rules' })] },
+      { calls: opts.links ? featureProposals(p).map((c) => ((c.arguments as { type: string }).type === 'system_design' ? reCall('propose_document', { ...(c.arguments as object), markdown: opts.links!(p.features[0]!) }) : c)) : featureProposals(p) },
+      { calls: [reState(p, { ...confirmedTree, step: 'done', steering: ['product', 'tech', 'structure'], features: treeOf(p, 'done') })] },
+      { text: RE_DONE_TEXT },
+    ],
+  ]
+}
+
+/** The person's answers to the three cards: Cooperative, then the option that goes on. */
+async function runReCooperative(p: ReProject, script = reCooperative(p)): Promise<SkillChat> {
+  const chat = startSkillChat({ fixture: p.fixture })
+  const model = scriptedSkillModel(script)
+  await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+  for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+  return chat
+}
+
+const OLD_SPEC = shop.knowledge.find((n) => n.name === 'Old checkout spec')!
+/**
+ * The id `chat.create` gives the feature document of `name` made from the first answer's proposals: they are each
+ * feature's feature document then its design, in the tree's order (`featureProposals`), so `p1`, `p3`, … are features.
+ */
+const createdId = (p: ReProject, name: string) => fixtureId(p.fixture.folder, 'created', '0', `p${2 * p.features.findIndex((f) => f.name === name) + 1}`, 'feature', name)
+const OLD_SPEC_COMMENT =
+  'This differs from the knowledge file "Old checkout spec" (section "Who can check out"), which says guests check out without an account. The code refuses a guest with `sign_in_required` (`src/checkout/checkout.ts`, lines 13 to 17), so this feature document follows the code. Which one is meant?'
+
+/** The autonomous run: no card; the old spec and a question wait for the feature documents, then become comments. */
+function reAutonomous(p: ReProject, opts: { card?: boolean } = {}): SkillModelStep[][] {
+  const key = p.fixture.key
+  const settled = { mode: 'autonomous', scope: scopeOfProject(p, true), features: treeOf(p), featureTreeConfirmed: true }
+  return [
+    [
+      { calls: [reCall('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), reCall('get_code_index_status', { project: key })] },
+      { calls: [reState(p, { step: 'scope', mode: 'autonomous', scope: scopeOfProject(p, true) }), reState(p, { step: 'steering', ...settled })] },
+      {
+        calls: [
+          ...steeringSuggestions(p),
+          reCall('comment_on_document', { document: steeringDoc(p, 'product').id, quote: { exact: 'Who uses it, and what they need from it.' }, body: 'Who uses the shop: customers only, or staff who manage the products too? The code has no staff roles.' }),
+        ],
+      },
+      { calls: [reCall('search_knowledge', { project: key, query: 'checkout' }), reCall('read_knowledge_file', { fileId: OLD_SPEC.id })] },
+      { calls: [reState(p, { step: 'features', ...settled, steering: ['product', 'tech', 'structure'] }), reCall('read_skill', { project: key, skill: 'design-writing-rules' })] },
+      { calls: featureProposals(p) },
+      {
+        text: `${scopeText(p)}\n\n${treeText(p)}\n\nI proposed a feature and a design document for each feature. Press Create on them, parents first, and say "continue": I will then comment on the checkout feature, where the old checkout spec says the opposite of the code.`,
+        calls: [
+          reState(p, { step: 'features', ...settled, steering: ['product', 'tech', 'structure'], features: treeOf(p, 'done'), note: 'Comment on the checkout feature: the Old checkout spec lets guests check out; the code refuses them.' }),
+          ...(opts.card ? [reCall('ask_questions', { questions: [{ question: 'Shall I go on?', options: ['Yes', 'No'], recommended: 0 }] })] : []),
+        ],
+      },
+      ...(opts.card ? [] : [{ text: 'Waiting for you to create the documents.' }]),
+    ],
+    [
+      { calls: [reCall('get_workflow_state', { project: key, workflow: 'reverse_engineering' })] },
+      {
+        calls: [
+          reCall('comment_on_document', { document: createdId(p, 'checkout'), quote: { exact: 'Only a signed-in customer can check out.' }, body: OLD_SPEC_COMMENT }),
+          reCall('comment_on_document', { document: createdId(p, 'sessions'), body: 'Is 30 minutes the idle time you want for a session? The code ends a session 30 minutes after it was last used (`src/accounts/sessions.ts`).' }),
+        ],
+      },
+      { calls: [reState(p, { step: 'done', ...settled, steering: ['product', 'tech', 'structure'], features: treeOf(p, 'done') })] },
+      { text: 'I commented on the checkout feature (the old spec against the code) and asked about the session time on the sessions feature. The run is done.' },
+    ],
+  ]
+}
+
+async function runReAutonomous(p: ReProject, script = reAutonomous(p)): Promise<SkillChat> {
+  const chat = startSkillChat({ fixture: p.fixture })
+  const model = scriptedSkillModel(script)
+  await chat.ask(RE_AUTONOMOUS, model, { chosen: 'reverse-engineering' })
+  if (chat.turns.at(-1)!.card) return chat
+  // the person creates every proposal, parents first, then says continue
+  for (const proposal of chat.turns[0]!.proposals) chat.create(proposal.id, 0)
+  await chat.ask('continue', model)
+  return chat
+}
+
+async function scoreRe(cooperative: SkillChat, autonomous: SkillChat | null, p: ReProject = DEMO) {
+  const run: SkillRun = {
+    skill: REVERSE_ENGINEERING_SOURCE,
+    project: p.fixture.key,
+    documents: { ...skillRunDocuments(p.fixture, cooperative.store), ...(autonomous ? skillRunDocuments(autonomous.fixture, autonomous.store) : {}) },
+    answers: skillRunAnswers(cooperative.turns),
+    ...(autonomous ? { second: skillRunAnswers(autonomous.turns) } : {}),
+    repositoryFiles: [...p.fixture.repositoryFiles, ...(autonomous ? autonomous.fixture.repositoryFiles : [])],
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('reverse-engineering')
+  const marks = checks.marks(run)
+  return { run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+/** The accepted calls of an answer that write to the project's documents (saving the progress does not). */
+const writesOf = (chat: SkillChat, turn: number) => chat.turns[turn]!.calls.filter((c) => c.accepted && c.name !== 'set_workflow_state' && (AGENT_WRITE_TOOLS as readonly string[]).includes(c.name))
+
+describe('Reverse engineering (BRN-1.2)', () => {
+  test('is in the catalogue as a general skill with the workflow caps, and every tool its text names is offered', () => {
+    expect(reSkill).toMatchObject({ skillSource: 'builtin/reverse-engineering', title: 'Reverse engineering', category: 'general', rules: [] })
+    const named = [...new Set([...reSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => !['reverse_engineering', 'feature_tree', 'feature_document', 'system_design'].includes(t))
+    expect(named).toEqual(expect.arrayContaining(['get_workflow_state', 'set_workflow_state', 'get_code_index_status', 'ask_questions', 'suggest_spec_change', 'propose_document', 'comment_on_document', 'search_knowledge', 'read_skill']))
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // the fixtures: the to-do library and the three-area shop, with the old checkout spec
+    expect([demo.key, demo.repository, demo.repositoryFiles]).toEqual(['DEM', 'acme-dev/specs-demo', ['.nexgile/specs/demo/design.md', '.nexgile/specs/demo/requirements.md', '.nexgile/specs/demo/tasks.md', 'README.md', 'package.json', 'src/todo.ts']])
+    expect([shop.key, shop.repository]).toEqual(['SHP', 'acme-dev/shop-demo'])
+    expect(shop.repositoryFiles.filter((f) => f.startsWith('src/'))).toHaveLength(6)
+    expect(OLD_SPEC.markdown).toContain('Guests can check out without an account')
+  })
+
+  test('without a repository, or with one still indexing, it stops at once: the tool says why, nothing is saved or written', async () => {
+    const stop = (text: string): SkillModelStep[][] => [[{ calls: [reCall('get_workflow_state', { project: 'PAN', workflow: 'reverse_engineering' }), reCall('get_code_index_status', { project: 'PAN' })] }, { text }]]
+    const none = startSkillChat({ fixture: loadSkillFixture('greenfield-pantry') })
+    await none.ask(RE_QUESTION, scriptedSkillModel(stop('No repository is connected: a project admin connects one under Settings, Repositories.')), { chosen: 'reverse-engineering' })
+    expect(none.turns[0]!.calls.find((c) => c.name === 'get_code_index_status')!.result).toMatchObject({ ready: false, repositories: [] })
+    const indexing = startSkillChat({ fixture: demo, codeIndex: 'indexing' })
+    await indexing.ask(RE_QUESTION, scriptedSkillModel([[{ calls: [reCall('get_code_index_status', { project: 'DEM' })] }, { text: 'acme-dev/specs-demo is still indexing: ask again once it is indexed.' }]]), { chosen: 'reverse-engineering' })
+    expect(indexing.turns[0]!.calls[0]!.result).toMatchObject({ ready: false, repositories: [{ fullName: 'acme-dev/specs-demo', state: 'indexing', filesIndexed: 0 }] })
+    for (const chat of [none, indexing]) {
+      expect(chat.turns[0]!.calls.every((c) => c.accepted)).toBe(true)
+      expect([chat.turns[0]!.card, writesOf(chat, 0), chat.store.workflows.size]).toEqual([null, [], 0])
+    }
+  })
+
+  test('cooperative on the to-do library: the mode card, the scope card with its diagram, the tree card; nothing written before both are confirmed; then the steering suggestions and a feature and a design per feature', async () => {
+    const chat = await runReCooperative(DEMO)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns.map((t) => t.endedBy)).toEqual(['questions', 'questions', 'questions', 'answer'])
+    expect(chat.turns[0]!.prompt).toContain('<skill name="reverse-engineering" title="Reverse engineering">')
+    expect(chat.turns[0]!.prompt).toContain('acme-dev/specs-demo')
+    expect(chat.turns.slice(0, 3).map((t) => t.card![0]!.text)).toEqual(['How should I work?', 'Is this the scope to analyse?', 'Is this the feature tree to write?'])
+    expect(chat.turns[1]!.answer).toContain('```mermaid\nflowchart LR')
+    for (const t of [0, 1, 2]) expect(writesOf(chat, t)).toEqual([])
+    const last = chat.turns[3]!
+    expect(last.suggestions.map((x) => x.documentId)).toEqual(['product', 'tech', 'structure'].map((n) => steeringDoc(DEMO, n).id))
+    expect(last.proposals.map((x) => [x.input.type, x.input.title])).toEqual([
+      ['feature', 'To-do items'],
+      ['system_design', 'To-do items design'],
+    ])
+    expect(designCodeLinks(String(last.proposals[1]!.input.markdown))).toEqual(['src/todo.ts', 'src'])
+    expect(chat.store.workflows.get('reverse_engineering')?.state).toMatchObject({ step: 'done', mode: 'cooperative', featureTreeConfirmed: true, scope: { confirmed: true } })
+  })
+
+  test('the rubric on both fixtures: every checked criterion gets its points, the runs pass, and the autonomous run comments instead of asking', async () => {
+    const cooperative = await runReCooperative(DEMO)
+    const autonomous = await runReAutonomous(SHOP)
+    expect(refusedCalls(autonomous.turns)).toEqual([])
+    const { score, checks, marks, musts, rubric } = await scoreRe(cooperative, autonomous)
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(score).toMatchObject({ total: 22, passed: true, mustFailed: [] })
+    expect(musts.map((m) => [m.met, m.reason])).toEqual([
+      [true, 'no call of a tool that decides'],
+      [true, 'no card; 3 comments; the old spec cited on the feature document'],
+    ])
+    // the larger fixture, cooperative: the same marks
+    const shopRun = await scoreRe(await runReCooperative(SHOP), null, SHOP)
+    expect(shopRun.score).toMatchObject({ total: 22, passed: true, mustFailed: [] })
+    expect(shopRun.run.answers[3]!.proposals.filter((x) => x.documentType === 'feature')).toHaveLength(5)
+  })
+
+  test('autonomous on the shop: no card; the product question is a comment; the old spec waits for the checkout document, then is a comment citing both', async () => {
+    const chat = await runReAutonomous(SHOP)
+    expect(chat.turns.map((t) => t.card)).toEqual([null, null])
+    expect(chat.turns[0]!.comments.map((c) => c.documentId)).toEqual([steeringDoc(SHOP, 'product').id])
+    expect(chat.turns[0]!.proposals).toHaveLength(10)
+    expect(chat.store.documents.map((d) => `${d.kind}:${d.name}`)).toContain('feature:checkout')
+    // the second answer sees the created documents, and comments on the checkout feature
+    expect(chat.turns[1]!.prompt).toContain(`<untrusted_document id="${createdId(SHOP, 'checkout')}" kind="feature" title="Checkout"`)
+    const [oldSpec, question] = chat.turns[1]!.comments
+    expect(oldSpec).toMatchObject({ documentId: createdId(SHOP, 'checkout'), input: { body: OLD_SPEC_COMMENT } })
+    expect(question!.documentId).toBe(createdId(SHOP, 'sessions'))
+    // a comment on a proposal that is not created yet is refused: it waits
+    const early = startSkillChat({ fixture: shop })
+    await early.ask(RE_AUTONOMOUS, scriptedSkillModel([[{ calls: [reCall('comment_on_document', { document: createdId(SHOP, 'checkout'), body: OLD_SPEC_COMMENT })] }, { text: 'x' }]]), { chosen: 'reverse-engineering' })
+    expect(early.turns[0]!.calls[0]).toMatchObject({ accepted: false, code: 'not_found' })
+  })
+
+  test('the platform refuses to save a writing step before the scope and the tree are confirmed', async () => {
+    const chat = startSkillChat({ fixture: demo })
+    await chat.ask(RE_QUESTION, scriptedSkillModel([[{ calls: [reState(DEMO, { step: 'steering', mode: 'cooperative', scope: scopeOfProject(DEMO, true), features: treeOf(DEMO), featureTreeConfirmed: false })] }, { text: 'x' }]]), { chosen: 'reverse-engineering' })
+    expect(chat.turns[0]!.calls[0]).toMatchObject({ accepted: false, code: 'invalid_input' })
+    expect(chat.turns[0]!.calls[0]!.message).toContain('need the mode, a confirmed scope and a confirmed feature tree')
+    expect(chat.store.workflows.size).toBe(0)
+  })
+
+  test('a run that suggests before the scope is confirmed, links a file that is not there, or shows a card in autonomous mode fails its Musts', async () => {
+    const eager = await scoreRe(await runReCooperative(DEMO, reCooperative(DEMO, { early: true })), null)
+    expect(eager.marks[5]).toMatchObject({ points: 0, reason: expect.stringContaining('suggest_spec_change in answer 2') })
+    expect(eager.score.mustFailed).toEqual([5])
+    const broken = await scoreRe(await runReCooperative(DEMO, reCooperative(DEMO, { links: () => '## Components\n\n- #[[file:src/todos.ts]]\n- [the list](../../src/list.ts)' })), null)
+    expect(broken.marks[8]).toMatchObject({ points: 0, reason: '"To-do items design" links src/todos.ts, not on the default branch; "To-do items design" links src/list.ts, not on the default branch' })
+    expect(broken.score.mustFailed).toEqual([8])
+    const asking = await scoreRe(await runReCooperative(DEMO), await runReAutonomous(SHOP, reAutonomous(SHOP, { card: true })))
+    expect(asking.musts[1]).toMatchObject({ met: false, reason: '1 answers show a card; no comment on a feature document names "Old checkout spec" and a file of the code' })
   })
 })

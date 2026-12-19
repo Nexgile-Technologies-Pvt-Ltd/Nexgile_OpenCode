@@ -224,6 +224,10 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+- **A Mermaid diagram** (a code block marked ```` ```mermaid ````) is drawn once the answer is complete, by the same
+  preview as design documents, with its text under **Diagram source** (BRN-1.2: Reverse engineering's scope). While
+  the answer is still arriving, and when the diagram cannot be drawn, it shows as code. The drawing is cleaned as a
+  design document's preview is: no script and no HTML inside it.
 
 ## Searching the web
 
@@ -290,8 +294,10 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
   with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
   placeholders beside them; the spec's other documents start as usual. A feature document (GRN-1.2) starts with its
-  title only too; it goes last at the top of the Features tab, and its name must differ from the project's other
-  features' only. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it first; **Open it** leads to what was made. A name
+  title only too, and its name must differ from the project's other features' only. It goes under the feature the
+  agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
+  Features tab. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
+  first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later.
 - **A new title** for a spec, a project document or a work item: **Rename**.
 - **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.

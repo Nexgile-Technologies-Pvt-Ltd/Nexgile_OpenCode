@@ -174,6 +174,8 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
 
   async function documentProposal(tx: OrgTx): Promise<NewAgentChatProposal> {
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }
+    // BRN-1.2: a feature goes under another feature, by name
+    if (input.parent !== undefined && input.type !== 'feature') throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')
     if (input.type === 'note') {
       const problem = knowledgeNameProblem(input.title)
       if (problem) throw new McpToolFailure('invalid_input', `title: a note's title is its name, which ${problem}.`)
@@ -195,11 +197,20 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     if (!name) throw new McpToolFailure('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
     // GRN-1.2: a feature's name is unique among the project's features only (0012's index, deleted ones included)
     const feature = input.type === 'feature'
+    if (input.parent === name) throw new McpToolFailure('invalid_input', 'parent: a feature cannot go under itself.')
     const taken = await tx.named('mcp.propose.doc_name')`
       select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}
         and (${!feature} or kind = 'feature')`
     if (taken.length > 0) throw new McpToolFailure('invalid_input', feature ? `name: the project has a feature named "${name}". Choose another name.` : `name: the project has a document named "${name}". Choose another name.`)
-    return { ...base, documentType: input.type, name, specType: null, flow: null, scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null }
+    return {
+      ...base,
+      documentType: input.type,
+      name,
+      specType: null,
+      flow: null,
+      scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null,
+      ...(feature && input.parent !== undefined ? { parent: input.parent } : {}),
+    }
   }
 })
 

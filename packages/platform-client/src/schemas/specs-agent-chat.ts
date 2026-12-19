@@ -339,7 +339,7 @@ export const AgentChatProposedTestCase = z.strictObject({
 })
 export type AgentChatProposedTestCase = z.infer<typeof AgentChatProposedTestCase>
 
-/** AGT-2: what a `document` proposal creates; GRN-1.2 added `feature`, a living feature document (DOC-1). */
+/** AGT-2: what a `document` proposal creates; GRN-1.2 added `feature`, a living feature document (DOC-1), and BRN-1.2 its parent. */
 export const AGENT_CHAT_DOCUMENT_TYPES = ['spec', 'product', 'steering', 'system_design', 'note', 'feature'] as const
 export type AgentChatDocumentType = (typeof AGENT_CHAT_DOCUMENT_TYPES)[number]
 
@@ -430,6 +430,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     flow: SpecFlowSchema.nullable(),
     /** A system design document's scope (null for the other types). */
     scope: DesignScopeSchema.nullable(),
+    /** BRN-1.2: a feature document's parent in the feature tree, by name (absent or null: the top). */
+    parent: z.string().max(64).nullable().optional(),
     /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
     applied: AgentChatApplied.nullable(),

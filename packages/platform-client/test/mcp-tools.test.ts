@@ -432,6 +432,11 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(doc.safeParse({ ...base, type: 'bogus' }).success).toBe(false)
     // GRN-1.2: a living feature document is a type of its own
     expect(doc.safeParse({ type: 'feature', title: 'Borrow requests 🔧', markdown: '## Overview\n\nAsk to borrow a tool.', summary: 'Its feature document' }).success).toBe(true)
+    // BRN-1.2: a feature document, under the feature it names; another type has no parent
+    expect(doc.safeParse({ ...base, type: 'feature', name: 'card-payment', parent: 'checkout' }).success).toBe(true)
+    expect(doc.safeParse({ ...base, type: 'feature', name: 'checkout' }).success).toBe(true)
+    expect(doc.safeParse({ ...base, type: 'feature', name: 'card-payment', parent: 'Check Out' }).success).toBe(false)
+    expect(doc.safeParse({ ...base, type: 'feature', name: 'card-payment', parent: 'x'.repeat(65) }).success).toBe(false)
     expect(doc.safeParse({ type: 'spec', title: 'Sign-in', specType: 'bugfix', markdown: '', summary: 'S' }).success).toBe(true)
     expect(doc.safeParse({ ...base, summary: '' }).success).toBe(false)
     expect(doc.safeParse({ ...base, summary: 'x'.repeat(301) }).success).toBe(false)

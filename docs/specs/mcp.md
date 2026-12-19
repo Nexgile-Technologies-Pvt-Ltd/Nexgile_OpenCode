@@ -494,7 +494,10 @@ Write, Ask the agent turns only (AGT-2.2). Adds a proposal for a new document to
 (with `specType` `feature` or `bugfix` and `flow` `requirements-first`, `design-first` or `quick`), `product`,
 `steering`, `system_design` or `feature` (with `name`, the file name, made from the title without it, and for
 `system_design` a `scope`; a `feature` is a living feature document of the Features tab, whose name must differ from the
-project's other features' only), or `note` (a knowledge note named `title`). `title` is one line of up to 200
+project's other features' only, with an optional `parent`: the name of the feature it goes under in the feature tree),
+or `note` (a knowledge note named `title`). A feature whose `parent` is not a feature of the project when the person
+presses **Create** (one proposed before it and not created yet), or is already at the tree's deepest level, is created
+at the top of the tree (BRN-1.2); `parent` on another type is refused. `title` is one line of up to 200
 characters; `markdown` (up to 20,000 characters, at most 50 top-level sections) is the text to start with: when the
 person creates the document, each top-level section becomes one suggestion with source `agent` after its starter text (a
 spec's goes into its first document: requirements, design for design-first, the bug report for a bugfix; that document
@@ -840,6 +843,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   `create_knowledge_note` (made empty, its text as suggestions), `suggest_knowledge_change` and
   `create_feedback_theme`. The instructions name them. Kill switch `specs.coding_agent_writes`. Reading past chats
   is AGT-6's `read_shared_chats`, unchanged.
+- **2026-12 (BRN-1.2):** `propose_document` takes `parent` for the type `feature`: the name of the feature it goes
+  under (Reverse engineering's feature tree). Its description says so. A client that leaves it out sees no change.
 - **2026-12 (GRN-1.2):** `propose_document` takes `type` `feature`: a living feature document of the Features tab
   (DOC-1), for the Get started skill's features. A new feature document, and a new spec's first document, start with
   their title only: the agent's sections arrive as suggestions without the starter's placeholders beside them.

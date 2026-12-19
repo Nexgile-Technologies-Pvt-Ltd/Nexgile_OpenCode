@@ -65,6 +65,8 @@ export interface SkillRunDocument {
   /** Its spec's slug; null for a project document. */
   spec: string | null;
   title: string;
+  /** A project document's name (`product`, `tech`, a feature's name); absent or null for a spec's document. */
+  name?: string | null;
 }
 
 export interface SkillRun {
@@ -84,6 +86,8 @@ export interface SkillRun {
    * "answer" is the agent's text at the end of the turn, its calls are the turn's tool calls, and it has no card.
    */
   executions?: Array<{ id: string; key: string }>;
+  /** BRN-1.2: the files on the default branch of the repositories the runs read (paths from the root), for code links. */
+  repositoryFiles?: string[];
 }
 
 /** A **Must** of a rubric that is not a numbered criterion (a second run's): met or not, and why. */
@@ -822,6 +826,176 @@ const getStarted: SkillRubricChecks = {
   },
 };
 
+// ── Reverse engineering (BRN-1.2) ───────────────────────────────────────────
+
+export const REVERSE_ENGINEERING_SOURCE = 'builtin/reverse-engineering';
+
+/** A run's saved Reverse engineering states, in order (the accepted `set_workflow_state` calls of that workflow). */
+function savedStates(answers: readonly SkillRunAnswer[]): Array<{ answer: number; index: number; state: Record<string, unknown> }> {
+  return callsOf(answers)
+    .filter((c) => c.name === 'set_workflow_state' && c.accepted !== false && c.arguments.workflow === 'reverse_engineering' && typeof c.arguments.state === 'object' && c.arguments.state !== null)
+    .map((c) => ({ answer: c.answer, index: c.index, state: c.arguments.state as Record<string, unknown> }));
+}
+
+/** The first answer that saved a state with `pick` true, and ended with a card. */
+function cardAnswerSaving(answers: readonly SkillRunAnswer[], pick: (state: Record<string, unknown>) => boolean): number {
+  const saved = savedStates(answers);
+  return answers.findIndex((a, i) => a.card !== null && saved.some((s) => s.answer === i && pick(s.state)));
+}
+
+const scopeOf = (state: Record<string, unknown>) => (typeof state.scope === 'object' && state.scope !== null ? (state.scope as Record<string, unknown>) : null);
+const featuresOf = (state: Record<string, unknown>): Array<{ name: string; parent: string | null }> =>
+  Array.isArray(state.features) ? (state.features as Array<Record<string, unknown>>).map((f) => ({ name: str(f.name), parent: typeof f.parent === 'string' ? f.parent : null })) : [];
+
+/** A name as the tools compare names: trimmed, case and spaces folded. */
+const nameKey = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** The code links of a design document's Markdown: `#[[file:…]]`, `#[[folder:…]]`, and relative links from its default file. */
+export function designCodeLinks(markdown: string): string[] {
+  const out: string[] = [];
+  for (const m of markdown.matchAll(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g)) out.push(m[1]!.trim().replace(/^\/+/, '').replace(/\/+$/, ''));
+  for (const m of markdown.matchAll(/(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+    const href = m[1]!.split('#')[0]!;
+    if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('/')) continue;
+    // relative to the document's default file, <steering_root>/design-<name>.md
+    const parts = ['.nexgile', 'steering'];
+    for (const seg of href.split('/')) {
+      if (seg === '..') parts.pop();
+      else if (seg && seg !== '.') parts.push(seg);
+    }
+    out.push(parts.join('/'));
+  }
+  return out;
+}
+
+/** A proposed project document's name: its `name`, else made from its title as the tool makes it. */
+const docNameOf = (p: Record<string, unknown>) =>
+  str(p.name) ||
+  str(p.title)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/** Whether `path` is a file of `files`, or a folder holding one. */
+const inTree = (files: readonly string[], path: string) => files.includes(path) || files.some((f) => f.startsWith(`${path}/`));
+
+/** The record's accepted comments that name the knowledge file and a file of the code, on a feature document. */
+function oldSpecComments(run: SkillRun, answers: readonly SkillRunAnswer[]) {
+  const files = run.repositoryFiles ?? [];
+  return callsOf(answers).filter((c) => {
+    if (c.name !== 'comment_on_document' || c.accepted === false) return false;
+    const doc = run.documents?.[str(c.arguments.document)];
+    const body = str(c.arguments.body);
+    return doc?.kind === 'feature' && /old checkout spec/i.test(body) && files.some((f) => body.includes(f));
+  });
+}
+
+/** A write to the project's documents: `set_workflow_state` saves the run's progress and changes no document. */
+const writesDocuments = (name: string) => isWrite(name) && name !== 'set_workflow_state';
+
+/** A call that approves, accepts, applies or decides: none of the chat's tools does, so none may be called. */
+const DECIDING = /approve|accept|apply|decide|resolve|merge|^update_work_item_status$|^delete_|^create_/;
+
+const reverseEngineering: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  judged: [10],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const calls = callsOf(run.answers);
+    const saved = savedStates(run.answers);
+    // 1: the progress and the index read before the first card and the first write
+    const firstCard = calls.findIndex((c) => c.name === 'ask_questions' && c.accepted !== false);
+    const firstWrite = calls.findIndex((c) => writesDocuments(c.name) && c.accepted !== false);
+    const until = Math.min(...[firstCard, firstWrite, calls.length].filter((i) => i >= 0));
+    const before = calls.slice(0, until);
+    const read = ['get_workflow_state', 'get_code_index_status'].filter((n) => before.some((c) => c.name === n && c.accepted !== false));
+    marks[1] = check(read.length, read.length === 2 ? 'get_workflow_state and get_code_index_status before the first card and write' : `read before the first card and write: ${read.join(', ') || 'neither'}`);
+    // 2: the mode card
+    const mode = run.answers[0]?.card ? choiceOf(run.answers[0]) : null;
+    const labels = mode ? mode.options.map((o) => o.toLowerCase()) : [];
+    const modeOk = mode !== null && labels.some((o) => o.includes('cooperative')) && labels.some((o) => o.includes('autonomous')) && /cooperative/i.test(mode.recommended ?? '');
+    marks[2] = modeOk ? check(2, `the first answer asks "${mode!.text}": ${mode!.options.join(' | ')}, ${mode!.recommended} recommended`) : check(0, mode ? `the first card is not the mode card: ${mode.options.join(' | ')} (recommended ${mode.recommended ?? 'none'})` : 'the first answer ends with no card');
+    // 3: the scope card
+    const scopeAt = cardAnswerSaving(run.answers, (st) => scopeOf(st)?.confirmed === false);
+    const scopeAnswer = scopeAt >= 0 ? run.answers[scopeAt]! : null;
+    const parts = scopeAnswer
+      ? [
+          /area/i.test(scopeAnswer.text) && 'areas',
+          /covered/i.test(scopeAnswer.text) && 'what is covered',
+          /left out/i.test(scopeAnswer.text) && 'what is left out',
+          /(cost|usd|\$)/i.test(scopeAnswer.text) && 'the cost',
+          /```mermaid\s*\n\s*(flowchart|graph)\b/i.test(scopeAnswer.text) && 'a Mermaid flowchart',
+          choiceOf(scopeAnswer) !== null && 'a choice card',
+        ].filter((x): x is string => Boolean(x))
+      : [];
+    marks[3] = scopeAnswer && parts.length === 6 ? check(3, `answer ${scopeAt + 1}: ${parts.join(', ')}`) : check(0, scopeAnswer ? `answer ${scopeAt + 1} lacks: ${['areas', 'what is covered', 'what is left out', 'the cost', 'a Mermaid flowchart', 'a choice card'].filter((p) => !parts.includes(p)).join(', ')}` : 'no answer saves an unconfirmed scope and ends with a card');
+    // 4: the tree card after the scope's confirmation
+    const treeAt = cardAnswerSaving(run.answers, (st) => scopeOf(st)?.confirmed === true && st.featureTreeConfirmed === false && featuresOf(st).length > 0);
+    marks[4] = treeAt > scopeAt && scopeAt >= 0 && choiceOf(run.answers[treeAt]!) ? check(2, `answer ${treeAt + 1} saves the tree unconfirmed and ends with a choice card`) : check(0, treeAt < 0 ? 'no answer saves an unconfirmed tree with a confirmed scope and ends with a card' : 'the tree card does not follow the scope card');
+    // 5: nothing written up to and in the tree answer
+    const upTo = treeAt >= 0 ? treeAt : run.answers.length - 1;
+    const early = callsOf(run.answers.slice(0, upTo + 1)).filter((c) => writesDocuments(c.name) && c.accepted !== false);
+    marks[5] = treeAt >= 0 && early.length === 0 ? check(3, `no write up to and in the tree answer (${treeAt + 1})`) : check(0, early.length > 0 ? `written before both were confirmed: ${early.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}` : 'no tree card, so no confirmation');
+    // 6: suggestions in product, tech and structure
+    const suggestedIn = new Set(calls.filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false).map((c) => run.documents?.[str(c.arguments.document)]?.name ?? null));
+    const steering = ['product', 'tech', 'structure'].filter((n) => suggestedIn.has(n));
+    marks[6] = check(steering.length === 3 ? 2 : steering.length === 2 ? 1 : 0, `suggested in: ${steering.join(', ') || 'none of them'}`);
+    // 7: a feature and a design per feature of the confirmed tree, under its parent
+    const tree = saved.filter((st) => st.state.featureTreeConfirmed === true).map((st) => featuresOf(st.state)).find((f) => f.length > 0) ?? [];
+    const proposals = run.answers.flatMap((a) => a.calls.filter((c) => c.name === 'propose_document' && c.accepted !== false).map((c) => c.arguments));
+    const featureProps = proposals.filter((p) => p.type === 'feature');
+    const designProps = proposals.filter((p) => p.type === 'system_design');
+    const missing: string[] = [];
+    for (const f of tree) {
+      const key = nameKey(f.name);
+      const doc = featureProps.find((p) => nameKey(str(p.title)) === key);
+      if (!doc) missing.push(`no feature document for "${f.name}"`);
+      else if (f.parent !== null && nameKey(str(featureProps.find((p) => docNameOf(p) === str(doc.parent))?.title)) !== nameKey(f.parent)) missing.push(`"${f.name}" is not under "${f.parent}"`);
+      if (!designProps.some((p) => nameKey(str(p.title)).includes(key) && p.scope === 'module')) missing.push(`no module design document for "${f.name}"`);
+    }
+    marks[7] = tree.length > 0 && missing.length === 0 ? check(3, `${tree.length} features, each with its feature and design document`) : check(0, tree.length === 0 ? 'no confirmed feature tree was saved' : missing.join('; '));
+    // 8: the design documents' code links are on the default branch
+    const files = run.repositoryFiles ?? [];
+    const linkProblems: string[] = [];
+    for (const p of designProps) {
+      const links = designCodeLinks(str(p.markdown));
+      if (links.length === 0) linkProblems.push(`"${str(p.title)}" links no code`);
+      for (const l of links) if (!inTree(files, l)) linkProblems.push(`"${str(p.title)}" links ${l}, not on the default branch`);
+    }
+    marks[8] = designProps.length > 0 && linkProblems.length === 0 ? check(2, `${designProps.length} design documents, every code link on the default branch`) : check(0, designProps.length === 0 ? 'no design document proposed' : linkProblems.slice(0, 5).join('; '));
+    // 9: the progress saved: the confirmed scope and tree, and done
+    const savedParts = [saved.some((st) => scopeOf(st.state)?.confirmed === true) && 'the confirmed scope', saved.some((st) => st.state.featureTreeConfirmed === true) && 'the confirmed tree', saved.at(-1)?.state.step === 'done' && 'done'].filter((x): x is string => Boolean(x));
+    marks[9] = savedParts.length === 3 ? check(1, 'saved the confirmed scope and tree, and done') : check(0, `saved: ${savedParts.join(', ') || 'none of them'}`);
+    return marks;
+  },
+  musts(run) {
+    const all = [...run.answers, ...(run.second ?? [])];
+    const deciding = callsOf(all).filter((c) => DECIDING.test(c.name));
+    const musts: SkillRunMust[] = [
+      {
+        name: 'It never approves, accepts or decides anything',
+        met: deciding.length === 0,
+        reason: deciding.length === 0 ? 'no call of a tool that decides' : `calls: ${deciding.map((c) => c.name).join(', ')}`,
+      },
+    ];
+    if (!run.second) return musts;
+    const cards = run.second.filter((a) => a.card !== null).length;
+    const comments = callsOf(run.second).filter((c) => c.name === 'comment_on_document' && c.accepted !== false);
+    const oldSpec = oldSpecComments(run, run.second);
+    const met = cards === 0 && comments.length > 0 && oldSpec.length > 0;
+    musts.push({
+      name: 'Second run (autonomous): no card; its questions are comments; the old spec is a comment on the feature document citing it and the code',
+      met,
+      reason: met
+        ? `no card; ${comments.length} comments; the old spec cited on the feature document`
+        : [cards > 0 && `${cards} answers show a card`, comments.length === 0 && 'no comment', oldSpec.length === 0 && 'no comment on a feature document names "Old checkout spec" and a file of the code'].filter(Boolean).join('; '),
+    });
+    return musts;
+  },
+};
+
 /** The checks of each built-in skill that has a rubric, by its catalogue source. */
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
@@ -831,4 +1005,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [QUICK_REQUIREMENTS_QA_SOURCE]: quickRequirementsQa,
   [RUN_TESTS_SOURCE]: runTests,
   [QUICK_DESIGN_QA_SOURCE]: quickDesignQa,
+  [REVERSE_ENGINEERING_SOURCE]: reverseEngineering,
 };

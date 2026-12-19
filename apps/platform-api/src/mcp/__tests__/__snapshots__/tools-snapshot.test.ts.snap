@@ -5333,6 +5333,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "type": "string",
         },
+        "parent": {
+          "description": "feature only: the name of the feature it goes under in the feature tree (a feature of the project, or one you propose before it); without it, the top",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "type": "string",
+        },
         "requestId": {
           "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
           "maxLength": 64,

@@ -1,9 +1,10 @@
 # Fixture Specs projects (SSK-3.2)
 
-Five small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Seven small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
-They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those.
+They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
+brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 
 - `greenfield-pantry/`: **Pantry planner** (`PAN`), a product idea with no code: its product document and three
   knowledge notes (interviews, competitors, open questions). No spec yet.
@@ -24,6 +25,13 @@ They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.js
 - `greenfield-start/`: **Tool library** (`TOOL`, no repository), for **Get started** (GRN-1.2): made with the starter
   set, so its three steering and four product documents still hold only their lines of guidance, and two knowledge
   notes (interviews with neighbours, and a pilot plan). No spec yet.
+- `brownfield-demo/`: **To-do library** (`DEM`), for **Reverse engineering** (BRN-1.2) in cooperative mode: the fake
+  GitHub's `specs-demo` repository connected, and the starter `product`, `tech` and `structure` documents (their
+  sections still the lines of guidance a new project gets).
+- `brownfield-shop/`: **Corner shop** (`SHP`), for Reverse engineering in autonomous mode: the `shop-demo` repository
+  (three areas: the catalogue, the cart and checkout, accounts), the same starter documents, and the knowledge note
+  "Old checkout spec", which says guests check out without an account and backorders are allowed (the code refuses
+  both).
 
 ## Layout
 

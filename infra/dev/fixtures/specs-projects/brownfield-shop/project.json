@@ -1,0 +1,7 @@
+{
+  "name": "Corner shop",
+  "key": "SHP",
+  "description": "A small online shop (catalogue, cart and checkout, accounts) whose code is in the shop-demo repository; the project has the starter steering documents and an old checkout spec as a knowledge file.",
+  "kind": "brownfield",
+  "repository": "shop-demo"
+}

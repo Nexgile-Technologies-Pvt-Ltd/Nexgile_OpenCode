@@ -7566,6 +7566,7 @@
   "specs.agent.chat.deleteConfirm": "Delete this chat? Its questions and answers are removed for good.",
   "specs.agent.chat.deleteNo": "Keep it",
   "specs.agent.chat.deleteYes": "Delete",
+  "specs.agent.chat.diagramSource": "Diagram source",
   "specs.agent.chat.errors.applyDisabled": "This kind of change is turned off for now.",
   "specs.agent.chat.errors.applyForbidden": "Your role here doesn't allow this change.",
   "specs.agent.chat.errors.applyGone": "What this proposal changes is no longer there, or you can no longer open it.",

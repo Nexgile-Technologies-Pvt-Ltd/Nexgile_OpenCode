@@ -266,9 +266,10 @@ describe('the Agent operating guide, written by the Specs agent and read by a co
         const list = await call(cl, 'list_skills', { project: main.key })
         expect({ error: list.isError ? list.structuredContent : null }).toEqual({ error: null })
         const skills = list.structuredContent.skills as Array<{ id: string; name: string; title: string; description: string | null; category: string }>
-        // by category: General (SSK-3.3's Plan) first, then Knowledge, before requirements, design and work items
-        expect(skills.map((k) => k.name).slice(0, 2)).toEqual(['plan', 'agent-operating-guide'])
-        const guide = skills[1]!
+        // by category: General (GRN-1.2's Get started, SSK-3.3's Plan, BRN-1.2's Reverse engineering) first, then
+        // Knowledge, before requirements, design and work items
+        expect(skills.map((k) => k.name).slice(0, 4)).toEqual(['get-started', 'plan', 'reverse-engineering', 'agent-operating-guide'])
+        const guide = skills[3]!
         expect(guide).toMatchObject({ name: 'agent-operating-guide', title: AGENT_OPERATING_GUIDE_NOTE, category: 'knowledge', description: skill.description })
         // its description says when the agent should load it
         expect(guide.description).toContain('agent operating guide')

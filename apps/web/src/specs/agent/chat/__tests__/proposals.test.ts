@@ -78,6 +78,8 @@ describe('where a created document opens', () => {
     // GRN-1.2: a feature document opens in the Features tab
     expect(createdHref(document({ documentType: 'feature', applied: created('feature', { name: 'shopping-list' }) }), place)).toBe('/o/acme/specs/AGT/features/shopping-list')
     expect(createdHref(document({ documentType: 'feature', applied: created('feature', { name: null }) }), place)).toBeNull()
+    // BRN-1.2: one with a parent opens on its own page too
+    expect(createdHref(document({ documentType: 'feature', parent: 'checkout', applied: created('feature', { name: 'card-payment' }) }), place)).toBe('/o/acme/specs/AGT/features/card-payment')
     expect(createdHref(document(), place)).toBeNull()
     expect(createdHref(document({ applied: created('system_design', { name: 'billing-service' }) }), null)).toBeNull()
   })

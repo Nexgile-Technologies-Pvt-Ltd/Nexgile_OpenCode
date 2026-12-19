@@ -254,6 +254,18 @@ export async function createProposedDocument(tx: OrgTx, s: ProposalServices, per
         ? { kind: 'feature', name, title: proposal.title, titleOnly: true }
         : { kind: proposal.documentType, name, title: proposal.title },
   )
+  if (proposal.documentType === 'feature' && proposal.parent) {
+    // BRN-1.2: under the feature of that name when the project has it now (one proposed before and not created yet: the top)
+    const [parent] = await tx.named('specs.agent_chat.feature_parent')<{ id: string }>`
+      select id from spec_documents
+      where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and name = ${proposal.parent} and deleted_at is null`
+    try {
+      if (parent) await moveFeature(tx, s.specs, person, doc.id, { parentId: parent.id })
+    } catch (err) {
+      // a parent already at the deepest level: the new feature stays at the top
+      if (!(err instanceof ApiError && err.code === 'tree_invalid')) throw err
+    }
+  }
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
 }
 

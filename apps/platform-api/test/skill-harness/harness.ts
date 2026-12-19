@@ -26,7 +26,8 @@
  *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
  *   `list_test_cases`, `list_document_comments` (the fixture's open threads, GRN-3.1), `list_knowledge_folders`, and
  *   GRN-1.2's `get_workflow_state` and `set_workflow_state` (the guided workflows' saved progress, refused to a role
- *   that may not suggest). The writes are recorded (`suggestions`, `comments`, `proposals`, the card); a note proposed
+ *   that may not suggest), and BRN-1.2's `get_code_index_status` (the fixture's repository, ready or still indexing:
+ *   `codeIndex`). The writes are recorded (`suggestions`, `comments`, `proposals`, the card); a note proposed
  *   and then applied with `chat.apply` is a knowledge note of the project from then on.
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
  *   every other chat made with it: the saved workflow progress, the documents `chat.create` made from a proposal (a
@@ -119,6 +120,8 @@ export interface SkillChatOptions {
   contextDocumentId?: string | null
   /** GRN-1.2: the project's state shared with other chats (default: a new one for this chat). */
   store?: SkillProjectStore
+  /** BRN-1.2: the code index of the fixture's repository, as `get_code_index_status` answers (default `ready`). */
+  codeIndex?: 'ready' | 'indexing'
 }
 
 /** A call of the model: a tool's name and its arguments, as the model wrote them. */
@@ -301,12 +304,14 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
 
 /** The fixture's documents as a run record names them (`SkillRun.documents`), with those made in the store's chats. */
 export function skillRunDocuments(fixture: SkillFixture, store?: SkillProjectStore): Record<string, SkillRunDocument> {
-  return Object.fromEntries([...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title }]))
+  return Object.fromEntries([...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name }]))
 }
 
 // ── the chat ────────────────────────────────────────────────────────────────
 
 const STAMP = '2026-12-01T00:00:00.000Z'
+/** The commit a fixture repository's index answers from. */
+export const FIXTURE_COMMIT = '0123456789abcdef0123456789abcdef01234567'
 const KNOWLEDGE_TOOLS = ['search_knowledge', 'read_knowledge_file', 'view_knowledge_image']
 const SKILL_TOOLS = ['list_skills', 'read_skill']
 
@@ -630,6 +635,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             // GRN-1.2: a feature's name is unique among the project's features only (propose.ts)
             if (type === 'feature' && docs().some((d) => d.kind === 'feature' && d.name === docName)) throw new Refusal('invalid_input', `name: the project has a feature named "${docName}". Choose another name.`)
             if (type !== 'feature' && docs().some((d) => !d.spec && d.name === docName)) throw new Refusal('invalid_input', `name: the project has a document named "${docName}". Choose another name.`)
+            // BRN-1.2: a feature goes under another feature, by name
+            if (input.parent !== undefined && type !== 'feature') throw new Refusal('invalid_input', 'parent: only a feature document goes under another feature.')
+            if (input.parent === docName) throw new Refusal('invalid_input', 'parent: a feature cannot go under itself.')
           }
         }
         requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? null)
@@ -702,9 +710,36 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         requireRulesRead(turn, 'tests.write')
         return propose(turn, 'propose_test_cases', input, 'test_cases')
       }
+      case 'get_code_index_status': {
+        // BRN-1.1's tool: the fixture's one repository (ready, or still indexing), or none connected
+        project(str('project'))
+        const indexing = options.codeIndex === 'indexing'
+        const repositories = fixture.repository
+          ? [
+              {
+                repositoryId: fixtureId(fixture.folder, 'repository'),
+                fullName: fixture.repository,
+                provider: 'github',
+                removed: false,
+                state: indexing ? 'indexing' : 'ready',
+                filesIndexed: indexing ? 0 : fixture.repositoryFiles.length,
+                truncated: false,
+                commit: indexing ? null : FIXTURE_COMMIT,
+                pendingPushes: 0,
+                lastError: null,
+                indexedAt: indexing ? null : STAMP,
+              },
+            ]
+          : []
+        return { project: projectOut(), ready: repositories.length > 0 && !indexing, paused: false, cached: false, repositories }
+      }
       default:
         return NOT_SIMULATED
     }
+  }
+
+  function projectOut() {
+    return { id: fixture.projectId, key: fixture.key, name: fixture.name }
   }
 
   function anchor(doc: FixtureDocument, quote: QuotedPassage, replacement?: string): void {
@@ -800,7 +835,7 @@ function createdDocuments(fixture: SkillFixture, proposal: SkillProposal, turn: 
     })
   }
   const name = input.name ?? docNameOf(input.title)!
-  if (input.type !== 'feature' && input.type !== 'product' && input.type !== 'steering') throw new Error(`chat.create does not make a ${input.type} document yet`)
+  if (input.type !== 'feature' && input.type !== 'product' && input.type !== 'steering' && input.type !== 'system_design') throw new Error(`chat.create does not make a ${input.type} document yet`)
   return [{ id: id(input.type, name), kind: input.type, title: input.title, name, spec: null, markdown: body(`# ${input.title}`), revision: 1, skillSource: null }]
 }
 

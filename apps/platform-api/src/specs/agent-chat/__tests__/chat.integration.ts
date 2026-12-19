@@ -29,7 +29,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, AgentChatDetail, SentAgentChatMessage, type AgentChatApplied, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -1198,6 +1198,57 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const next = await proposed(P.editor, [documentProposal({ documentType: 'feature', title: 'Pricing', name: product })])
     const same = await apply(P.editor, next.chatId, next.messageId, 'p1')
     expect([same.status, same.body.proposal?.applied?.created?.type]).toEqual([200, 'feature'])
+  })
+
+  test('BRN-1.2: a feature document is created with its sections as suggestions, under the feature it names when the project has it by then, else at the top', async () => {
+    const tag = Date.now().toString(36)
+    const [checkout, payment, refunds] = [`checkout-${tag}`, `payment-${tag}`, `refunds-${tag}`]
+    const { chatId, messageId } = await proposed(P.editor, [
+      documentProposal({ documentType: 'feature', title: 'Checkout', name: checkout, markdown: '## Overview\n\nPaying for the cart.\n\n## Requirements\n\n- A card is charged once.\n' }),
+      documentProposal({ documentType: 'feature', title: 'Payment', name: payment, parent: checkout }),
+      documentProposal({ documentType: 'feature', title: 'Refunds', name: refunds, parent: checkout }),
+    ])
+    const parentOf = async (name: string) =>
+      ((await w.t.admin`select d.kind, p.name as parent from spec_documents d left join spec_documents p on p.id = d.parent_id where d.project_id = ${projectId} and d.spec_id is null and d.name = ${name} and d.deleted_at is null`) as Array<{ kind: string; parent: string | null }>)[0]
+    // pressed before its parent was created: at the top
+    const early = await apply(P.editor, chatId, messageId, 'p2')
+    expect([early.status, early.body.proposal.applied.created]).toEqual([200, { type: 'feature', id: expect.any(String), specId: null, specSlug: null, name: payment }])
+    expect(await parentOf(payment)).toEqual({ kind: 'feature', parent: null })
+    const made = await apply(P.editor, chatId, messageId, 'p1')
+    expect([made.status, made.body.proposal.applied.suggestionIds.length, made.body.proposal.applied.skipped]).toEqual([200, 2, 0])
+    expect(await parentOf(checkout)).toEqual({ kind: 'feature', parent: null })
+    // its parent there now: under it
+    expect((await apply(P.editor, chatId, messageId, 'p3')).status).toBe(200)
+    expect(await parentOf(refunds)).toEqual({ kind: 'feature', parent: checkout })
+    const sugg = (await w.t.admin`select source, status from spec_suggestions where id = any(${`{${made.body.proposal.applied.suggestionIds.join(',')}}`}::uuid[])`) as Array<{ source: string; status: string }>
+    expect(sugg).toEqual([{ source: 'agent', status: 'pending' }, { source: 'agent', status: 'pending' }])
+    // a Viewer cannot create one: 403 and the proposal stays open
+    const viewer = await proposed(P.viewer, [documentProposal({ documentType: 'feature', title: 'Search', name: `search-${tag}` })])
+    expect((await apply(P.viewer, viewer.chatId, viewer.messageId, 'p1')).status).toBe(403)
+    expect(await appliedOf(P.viewer, viewer.chatId, 'p1')).toBeNull()
+  })
+
+  test('BRN-1.2: a feature whose parent is at the deepest level, or was deleted, is created at the top (propose_document refuses one that names itself)', async () => {
+    const tag = Date.now().toString(36)
+    const chain = Array.from({ length: FEATURE_TREE_MAX_DEPTH }, (_, i) => `level${i + 1}-${tag}`)
+    const [deep, orphan] = [`deep-${tag}`, `orphan-${tag}`]
+    const { chatId, messageId } = await proposed(P.editor, [
+      ...chain.map((name, i) => documentProposal({ documentType: 'feature', title: `Level ${i + 1}`, name, ...(i > 0 ? { parent: chain[i - 1] } : {}) })),
+      documentProposal({ documentType: 'feature', title: 'Too deep', name: deep, parent: chain.at(-1)! }),
+      documentProposal({ documentType: 'feature', title: 'Orphan', name: orphan, parent: chain[0] }),
+    ])
+    const parentOf = async (name: string) =>
+      ((await w.t.admin`select p.name as parent from spec_documents d left join spec_documents p on p.id = d.parent_id where d.project_id = ${projectId} and d.spec_id is null and d.name = ${name} and d.deleted_at is null`) as Array<{ parent: string | null }>)[0]?.parent
+    for (let i = 0; i < chain.length; i++) expect((await apply(P.editor, chatId, messageId, `p${i + 1}`)).status).toBe(200)
+    expect(await parentOf(chain.at(-1)!)).toBe(chain.at(-2)!)
+    // the parent is at level 5: the new feature is made, at the top, and its suggestions are there
+    const tooDeep = await apply(P.editor, chatId, messageId, `p${chain.length + 1}`)
+    expect([tooDeep.status, tooDeep.body.proposal.applied.created.name]).toEqual([200, deep])
+    expect(await parentOf(deep)).toBeNull()
+    // the parent was deleted meanwhile: the top
+    await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${projectId} and spec_id is null and name = ${chain[0]!}`
+    expect((await apply(P.editor, chatId, messageId, `p${chain.length + 2}`)).status).toBe(200)
+    expect(await parentOf(orphan)).toBeNull()
   })
 
   test('a knowledge note is made with the text as it is; a name taken since is 409 name_taken and the proposal can be pressed again', async () => {

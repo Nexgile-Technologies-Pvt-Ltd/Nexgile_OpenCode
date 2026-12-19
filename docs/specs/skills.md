@@ -152,7 +152,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Review requirements, Review design | GRN-4 (#680) | Not yet |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
-| Reverse engineering | BRN-1 (#704), BRN-2 (#708) | Not yet |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 1 |
 | Link design to code | BRN-3 (#711) | Not yet |
 | What is left to build | BRN-5 (#716) | Not yet |
 | Import from Jira or old documents | BRN-6 (#717) | Not yet |
@@ -434,6 +434,33 @@ raise its `version` by one, then run the same script (`bun scripts/writing-rules
 are offered the new text, never given it unasked. A new skill also needs its rubric, its checks, its scripted run and
 its nightly scenario (below); the tests fail until it has them.
 
+### Reverse engineering
+
+`reverse-engineering` (category General, BRN-1.2, issue #706) writes a project's documents from the code of its
+connected repositories ([reverse-engineering.md](reverse-engineering.md)). Choose it in the question box and ask
+"Write this project's documents from its code"; a question that matches its description finds it too. It is a
+workflow skill: its answers have the raised workflow caps, and its progress is the project's
+(`get_workflow_state`/`set_workflow_state`, workflow `reverse_engineering`), so a new chat carries on. The agent:
+
+1. carries on a saved run, or starts one; checks the code index (`get_code_index_status`) and stops, writing nothing,
+   when no repository is connected or one is not indexed;
+2. asks **Cooperative** (recommended) or **Autonomous** in a card, unless the question says which;
+3. shows the scope (areas, what is covered, what is left out, the estimated cost) with a Mermaid flowchart the chat
+   draws, then the feature tree, each with a card in cooperative mode, and writes nothing until both are confirmed
+   (the platform refuses the writing steps before that);
+4. suggests in the product, tech and structure documents, then proposes for each feature a feature document under its
+   parent and a design document (scope Module) whose `#[[file:]]` and `#[[folder:]]` links point at the code;
+5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
+   document where a knowledge file that reads like an old spec says the opposite of the code, citing both.
+
+- It never accepts a suggestion, creates a document or approves anything: a person presses **Create** on each
+  proposal (parents first) and reviews the suggestions.
+- Its rubric is
+  [`reverse-engineering.rubric.md`](../../packages/spec-model/src/skills/rubrics/reverse-engineering.rubric.md), on
+  the fixtures `brownfield-demo` (cooperative) and `brownfield-shop` (autonomous, with the knowledge file "Old checkout
+  spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']`. The run in the browser and the nightly run
+  with a real model come with BRN-1.3 (#707), which also serves `shop-demo` from the fake GitHub.
+
 ### Testing built-in skills
 
 Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
@@ -447,9 +474,12 @@ and nightly with a real model scored by a rubric.
   test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
   and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
   (`comments.json`), and whose design leaves three more open, one of them asked only in a comment), used by both Quick
-  Q&A skills, and `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
-  holding their lines of guidance, and two knowledge notes), used by Get started. Every project also has a copy of each
-  shipped built-in skill, as a new project does.
+  Q&A skills, `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
+  holding their lines of guidance, and two knowledge notes), used by Get started, and `brownfield-demo` (**To-do
+  library**, `DEM`: the fake GitHub's `specs-demo` repository and the starter steering documents) and `brownfield-shop`
+  (**Corner shop**, `SHP`: the three-area `shop-demo` repository, the starter steering documents and the knowledge file
+  "Old checkout spec"), used by Reverse engineering. Every project also has a copy of each shipped built-in skill, as a
+  new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation

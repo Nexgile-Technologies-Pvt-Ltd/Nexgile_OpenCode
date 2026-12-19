@@ -801,6 +801,12 @@ const ProposeDocumentInput = z.strictObject({
   specType: SpecTypeSchema.optional().describe('spec only: feature (the default) or bugfix'),
   flow: SpecFlowSchema.optional().describe('spec only: requirements-first (the default), design-first or quick; a bugfix spec always has the bugfix flow'),
   scope: DesignScopeSchema.optional().describe('system_design only: overview (the default), service or module'),
+  parent: z
+    .string()
+    .max(64)
+    .regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' })
+    .optional()
+    .describe('feature only: the name of the feature it goes under in the feature tree (a feature of the project, or one you propose before it); without it, the top'),
   markdown: z
     .string()
     .max(SPECS_MCP_LIMITS.proposalMarkdownChars)

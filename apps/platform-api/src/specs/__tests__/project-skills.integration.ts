@@ -137,6 +137,7 @@ describe('create', () => {
       'quick-design-qa',
       'quick-requirements-qa',
       'requirements-writing-rules',
+      'reverse-engineering',
       'review-a',
       'review-b',
       'run-tests',

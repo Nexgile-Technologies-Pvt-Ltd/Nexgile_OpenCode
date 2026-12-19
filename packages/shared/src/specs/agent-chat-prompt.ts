@@ -882,7 +882,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',
       '- add_comment writes in a work item\'s discussion.',
       'What a suggestion or comment cannot do, you propose; the person sees each proposal under your answer and nothing happens until they apply it:',
-      '- propose_document: a new spec (feature or bugfix), product, steering or system design document, or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).',
+      '- propose_document: a new spec (feature or bugfix), product, steering, system design or feature document (a feature under its parent feature), or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).',
       '- propose_work_items: new work items, in a spec or in the backlog.',
       '- propose_rename: a new title for a spec, a product, steering or system design document, or a work item.',
       '- propose_move: a work item under another parent work item, a feature document under another feature (at most 5 levels, before or after a feature there), or a knowledge file or folder into a knowledge folder (their ids from list_knowledge_folders), or any of them to the top level.',

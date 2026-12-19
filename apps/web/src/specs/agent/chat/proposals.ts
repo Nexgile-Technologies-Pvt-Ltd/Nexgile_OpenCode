@@ -169,6 +169,8 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
       return c.name ? projectDocPath(place.orgSlug, place.projectKey, c.name) : null
     case 'system_design':
       return c.name ? designDocPath(place.orgSlug, place.projectKey, c.name) : null
+    case 'feature':
+      return c.name ? featurePath(place.orgSlug, place.projectKey, c.name) : null
     case 'note':
       return knowledgePath(place.orgSlug, place.projectKey)
     // GRN-1.2: a living feature document opens in the Features tab

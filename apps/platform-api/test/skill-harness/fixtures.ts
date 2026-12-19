@@ -27,7 +27,8 @@ export const FIXTURE_PERSON = { id: fixtureId('person', 'editor@acme.test'), ema
 /** The owner of the fake GitHub's repositories (`infra/dev/fake-github/fixtures.json`). */
 export const FIXTURE_REPOSITORY_OWNER = 'acme-dev'
 
-export type FixtureDocumentKind = 'product' | 'steering' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill' | 'feature'
+/** A document's kind (BRN-1.2: `feature` and `system_design` only for one the person created in a chat, `SkillChat.create`). */
+export type FixtureDocumentKind = 'product' | 'steering' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill' | 'feature' | 'system_design'
 
 export interface FixtureSpec {
   id: string
@@ -102,6 +103,11 @@ export interface SkillFixture {
   repository: string | null
   /** GRN-1.2: made with the starter set of product and steering documents (`specs.projectDocs.starterSet`). */
   starterSet: boolean
+  /**
+   * BRN-1.2: the files of that repository on its default branch (paths from its root, sorted), as the fake GitHub
+   * serves its folder of `infra/dev/fixtures/` (a `.fixture` suffix dropped); empty without a repository.
+   */
+  repositoryFiles: string[]
   projectId: string
   org: typeof FIXTURE_ORG
   /** Product, steering and spec documents, then the skills, in that order. */
@@ -223,5 +229,21 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     if (!ok) throw new Error(`${folder}/tests/cases.json: case ${i + 1} needs key (TC-n), title, status, criteria and steps`)
     return { id: fixtureId(folder, 'test-case', c.key!), key: c.key!, title: c.title!, status: c.status!, criteria: [...c.criteria!], steps: c.steps!.map((st) => ({ action: st.action, expected: st.expected })) }
   })
-  return { folder, name, key, description, kind, repository, starterSet: project.starterSet === true, projectId: fixtureId(folder, 'project'), org: FIXTURE_ORG, documents: [...documents, ...skills], skills, knowledge, testCases, comments }
+  const repositoryFiles = typeof project.repository === 'string' ? filesOf(join(options.dir ?? SKILL_FIXTURES_DIR, '..', project.repository)) : []
+  return { folder, name, key, description, kind, repository, repositoryFiles, starterSet: project.starterSet === true, projectId: fixtureId(folder, 'project'), org: FIXTURE_ORG, documents: [...documents, ...skills], skills, knowledge, testCases, comments }
+}
+
+/** The files under `root` as a repository holds them: paths from the root with `/`, a `.fixture` suffix dropped, sorted. */
+function filesOf(root: string): string[] {
+  if (!existsSync(root)) return []
+  const out: string[] = []
+  const walk = (dir: string, prefix: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+      if (entry.isDirectory()) walk(join(dir, entry.name), rel)
+      else out.push(rel.replace(/\.fixture$/, ''))
+    }
+  }
+  walk(root, '')
+  return out.sort()
 }

@@ -81,7 +81,7 @@ describe('the prompt of a question on the skill', () => {
     expect(prompt).toContain('## 4. Tell the person what happens next')
     expect(prompt).not.toContain('[… the rest of this document is not included]')
     expect(prompt).toContain('search_knowledge and read_knowledge_file for knowledge files')
-    expect(prompt).toContain('- propose_document: a new spec (feature or bugfix), product, steering or system design document, or knowledge note')
+    expect(prompt).toContain('- propose_document: a new spec (feature or bugfix), product, steering, system design or feature document (a feature under its parent feature), or knowledge note')
     for (const line of AGENT_CHAT_QUESTIONS_INSTRUCTIONS) expect(prompt).toContain(line)
     // the template's fence inside the data stays as it is (only an <untrusted_ tag in the text would be escaped)
     expect(prompt).toContain('```markdown\n# Agent operating guide\n')

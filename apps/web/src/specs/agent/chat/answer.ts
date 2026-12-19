@@ -26,7 +26,8 @@ export type AnswerBlock =
   | { type: 'heading'; level: number; content: AnswerInline[] }
   | { type: 'paragraph'; content: AnswerInline[] }
   | { type: 'list'; ordered: boolean; items: AnswerInline[][] }
-  | { type: 'code'; text: string }
+  /** A fenced block: its language (`mermaid`, …; null without one), and whether its closing fence came (a streaming answer's may not yet). */
+  | { type: 'code'; text: string; lang: string | null; closed: boolean }
 
 /** A marker as the prompt asks for it (`[doc:…]`, `[kb:…]`, `[code:…]`, `[item:…]`), with the space before it. */
 const MARKER = /[ \t]*\[(?:doc|kb|code|item):[^\]\n]{1,600}\]/g
@@ -93,10 +94,11 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
     const line = lines[i]!
     if (/^\s{0,3}```/.test(line)) {
       flush()
+      const lang = /^\s{0,3}```\s*([A-Za-z][\w-]*)/.exec(line)?.[1]?.toLowerCase() ?? null
       const code: string[] = []
       i++
       while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i]!)) code.push(lines[i++]!)
-      blocks.push({ type: 'code', text: code.join('\n').replace(SLOT, '') })
+      blocks.push({ type: 'code', text: code.join('\n').replace(SLOT, ''), lang, closed: i < lines.length })
       continue
     }
     const heading = HEADING.exec(line)

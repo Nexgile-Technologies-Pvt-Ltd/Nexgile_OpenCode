@@ -428,8 +428,8 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   // (General before Knowledge before Requirements, Tests last), then title
   const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
   expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
-  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/plan', 'builtin/agent-operating-guide', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'writing-rules/design', 'builtin/quick-design-qa', 'writing-rules/work-items', 'builtin/draft-test-cases', 'builtin/run-tests'])
-  expect([shipped.get('builtin/get-started'), shipped.get('builtin/plan'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/quick-design-qa'), shipped.get('builtin/draft-test-cases'), shipped.get('builtin/run-tests')]).toEqual([1, 1, 1, 1, 1, 2, 1])
+  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/plan', 'builtin/reverse-engineering', 'builtin/agent-operating-guide', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'writing-rules/design', 'builtin/quick-design-qa', 'writing-rules/work-items', 'builtin/draft-test-cases', 'builtin/run-tests'])
+  expect([shipped.get('builtin/get-started'), shipped.get('builtin/plan'), shipped.get('builtin/reverse-engineering'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/quick-design-qa'), shipped.get('builtin/draft-test-cases'), shipped.get('builtin/run-tests')]).toEqual([1, 1, 1, 1, 1, 1, 2, 1])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -540,6 +540,7 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   expect(copies.map((s) => [s.name, s.rules, s.issues])).toEqual([
     ['get-started', [], []],
     ['plan', [], []],
+    ['reverse-engineering', [], []],
     ['agent-operating-guide', [], []],
     ['quick-requirements-qa', [], []],
     ['requirements-writing-rules', ['requirements.write'], []],

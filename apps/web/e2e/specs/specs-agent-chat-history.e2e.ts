@@ -20,6 +20,10 @@
  *   organisation), the history still works (rename, pin, archive, download) and only asking is refused.
  * - axe on the list with a menu open and on the Rename dialog; at 320 px the list and its menu fit without a sideways
  *   scroll.
+ *
+ * BRN-1.2 (#706) ends answers the same way to check what Reverse engineering answers with: a ```mermaid block is code
+ * while the answer streams and drawn once it is done (its source under Diagram source), and feature document proposals
+ * (`proposals` written to the answer's row) are created under the parent they name when it exists, else at the top.
  */
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
@@ -405,5 +409,131 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await noSidewaysScroll(page)
     await page.keyboard.press('Escape')
     await expect(menuButton(drawer(page), second.chat.id)).toBeFocused()
+  })
+})
+
+/** The chat's streaming answer has `text` so far, as a turn's progress writes it: the row, then the notification. */
+async function streamAnswer(chatId: string, text: string): Promise<void> {
+  await systemSql([
+    `with m as (update spec_agent_chat_messages set text = ${literal(text)}, seq = seq + 1
+       where chat_id = ${literal(chatId)} and role = 'agent' and status = 'streaming' returning id, chat_id, seq)
+     select pg_notify('agent_chat', chat_id::text || ':' || id::text || ':' || seq::text) from m`,
+  ])
+}
+
+test.describe('BRN-1.2: what Reverse engineering answers with (a diagram, feature documents), ended the same way', () => {
+  const SCOPE = ['flowchart LR', '  catalog["Catalogue (2 files)"] --> checkout["Cart and checkout (2 files)"]', '  accounts["Accounts (2 files)"] --> checkout'].join('\n')
+
+  test('the scope diagram is code while the answer streams and drawn once it is done, with its source under Diagram source; one it cannot draw stays code; a Viewer sees the same; 320 px', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(240_000)
+    const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    const target = await setUp(team, model, 'DG')
+    const projectId = target.project.id
+    const page = team.people[ANA]!.page
+    await page.setViewportSize({ width: 1280, height: 900 })
+
+    const chat = await startChat(team, ANA, projectId, 'Write this project’s documents from its code.')
+    const answer = (p: Page) => chatPage(p).locator('[data-chat-message="agent"]').last()
+    await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
+    await item(chatPage(page).locator('[data-chat-list]'), chat.chat.id).click()
+
+    // while the answer is written, the block is its text, even once its fence is closed
+    await streamAnswer(chat.chat.id, `## Scope\n\n\`\`\`mermaid\n${SCOPE}`)
+    await expect(answer(page)).toContainText('flowchart LR', { timeout: 15_000 })
+    await streamAnswer(chat.chat.id, `## Scope\n\n\`\`\`mermaid\n${SCOPE}\n\`\`\`\n\nThree areas`)
+    await expect(answer(page)).toContainText('Three areas', { timeout: 15_000 })
+    await expect(answer(page).locator('[data-answer-diagram]')).toHaveCount(0)
+    await expect(answer(page).locator('pre')).toContainText('catalog["Catalogue (2 files)"]')
+
+    // done: drawn, the labels in the picture, the source a click (or Enter) away
+    const text = `## Scope\n\n\`\`\`mermaid\n${SCOPE}\n\`\`\`\n\nThree areas; tests and scripts are left out.\n\n\`\`\`mermaid\nnotADiagram\n  x --> y\n\`\`\`\n\n\`\`\`js\nconsole.log(1)\n\`\`\``
+    await finishAnswer(chat.chat.id, text)
+    const drawn = answer(page).locator('[data-answer-diagram="drawn"]')
+    await expect(drawn).toHaveCount(1, { timeout: 15_000 })
+    await expect(drawn.locator('svg')).toBeVisible()
+    await expect(drawn.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+    await expect(drawn.locator('svg')).toContainText('Catalogue (2 files)')
+    await expect(drawn.locator('svg script, svg foreignObject')).toHaveCount(0)
+    const source = drawn.locator('details')
+    await expect(source.locator('summary')).toHaveText(en('specs.agent.chat.diagramSource'))
+    await expect(source.locator('pre')).toBeHidden()
+    await source.locator('summary').focus()
+    await page.keyboard.press('Enter')
+    await expect(source.locator('pre')).toContainText('accounts["Accounts (2 files)"] --> checkout')
+    // a diagram the preview cannot draw (an unknown type) and another language stay code, as written
+    await expect(answer(page).locator(':scope pre').filter({ hasText: 'notADiagram' })).toBeVisible()
+    await expect(answer(page).locator(':scope pre').filter({ hasText: 'console.log(1)' })).toBeVisible()
+    await expectNoSeriousViolations(page)
+
+    // after a reload (the page opens on a new chat) the chat's answer is drawn again; at 320 px it fits without a
+    // sideways scroll
+    await page.reload()
+    await item(chatPage(page).locator('[data-chat-list]'), chat.chat.id).click()
+    await expect(answer(page).locator('[data-answer-diagram="drawn"] svg')).toBeVisible({ timeout: 15_000 })
+    await page.setViewportSize({ width: 320, height: 800 })
+    await noSidewaysScroll(page)
+
+    // the Viewer cannot read Ana's chat; her own answer with a diagram is drawn the same way
+    const viewer = team.people[VIEWER]!.page
+    const own = await startChat(team, VIEWER, projectId, 'Draw the areas')
+    await finishAnswer(own.chat.id, `\`\`\`mermaid\n${SCOPE}\n\`\`\``)
+    await viewer.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
+    await expect(item(chatPage(viewer).locator('[data-chat-list]'), chat.chat.id)).toHaveCount(0)
+    await item(chatPage(viewer).locator('[data-chat-list]'), own.chat.id).click()
+    await expect(answer(viewer).locator('[data-answer-diagram="drawn"] svg')).toBeVisible({ timeout: 15_000 })
+  })
+
+  test('feature document proposals: Create makes each under the parent it names once the parent exists, else at the top; a double click makes one; Open it leads to the feature; a Viewer cannot create', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(240_000)
+    const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    const target = await setUp(team, model, 'FT')
+    const projectId = target.project.id
+    const page = team.people[ANA]!.page
+    const feature = (id: string, title: string, name: string, parent: string | null) => ({ id, kind: 'document', summary: `The ${title} feature`, documentType: 'feature', title, name, specType: null, flow: null, scope: null, parent, markdown: `## Overview\n\n${title} today.`, applied: null })
+    // the agent proposed a child before its parent, then the parent, then a second child
+    const proposals = [feature('p1', 'Card payment', 'card-payment', 'checkout'), feature('p2', 'Checkout 🛒 結帳', 'checkout', null), feature('p3', 'Guest checkout', 'guest-checkout', 'checkout')]
+    const chat = await startChat(team, ANA, projectId, 'Reverse engineer the shop autonomously.')
+    await systemSql([`update spec_agent_chat_messages set proposals = ${literal(JSON.stringify(proposals))}::jsonb where chat_id = ${literal(chat.chat.id)} and role = 'agent'`])
+    await finishAnswer(chat.chat.id, 'Three feature documents, parents first.')
+
+    await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask?chat=${chat.chat.id}`)
+    const answer = chatPage(page).locator('[data-chat-message="agent"]').last()
+    await expect(answer.locator('[data-proposal-kind="document"]')).toHaveCount(3, { timeout: 15_000 })
+    await expect(answer.locator('[data-proposal-kind="document"]').first()).toContainText(en('specs.agent.chat.proposal.documentType.feature'))
+    // p1 first: its parent is not in the project yet, so it lands at the top
+    await answer.locator('[data-proposal-apply="p1"]').dblclick()
+    await expect(answer.locator('[data-proposal-kind="document"]').nth(0).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    await answer.locator('[data-proposal-apply="p2"]').click()
+    await expect(answer.locator('[data-proposal-kind="document"]').nth(1).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    await answer.locator('[data-proposal-apply="p3"]').click()
+    const third = answer.locator('[data-proposal-kind="document"]').nth(2)
+    await expect(third.locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    await expect(answer.locator('[data-proposal-apply]')).toHaveCount(0)
+
+    const tree = (await clientOf(team, team.people[ANA]!).call('specs.features.tree', { params: { orgId: team.orgId, projectId } })).items as Array<{ id: string; name: string; parentId: string | null }>
+    const byName = new Map(tree.map((n) => [n.name, n]))
+    expect([...byName.keys()].sort()).toEqual(['card-payment', 'checkout', 'guest-checkout'])
+    expect(byName.get('checkout')!.parentId).toBeNull()
+    expect(byName.get('card-payment')!.parentId, 'created before its parent: at the top').toBeNull()
+    expect(byName.get('guest-checkout')!.parentId, 'created after its parent: under it').toBe(byName.get('checkout')!.id)
+
+    // Open it: the feature's page
+    const open = third.locator('[data-proposal-created]')
+    await expect(open).toHaveAttribute('href', `${specsPaths.project(team.orgSlug, target.project.key)}/features/guest-checkout`)
+    await open.click()
+    await expect(page).toHaveURL(new RegExp(`/features/guest-checkout`))
+    await expect(page.getByRole('heading', { name: 'Guest checkout' }).first()).toBeVisible({ timeout: 15_000 })
+
+    // a Viewer's own chat with the same proposal: the platform refuses Create, nothing is made
+    const own = await startChat(team, VIEWER, projectId, 'Propose a feature')
+    await systemSql([`update spec_agent_chat_messages set proposals = ${literal(JSON.stringify([feature('p1', 'Refunds', 'refunds', 'checkout')]))}::jsonb where chat_id = ${literal(own.chat.id)} and role = 'agent'`])
+    await finishAnswer(own.chat.id, 'One feature document.')
+    const viewerClient = clientOf(team, team.people[VIEWER]!)
+    const answered = (await viewerClient.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: own.chat.id } })).messages.at(-1)!
+    await expect(viewerClient.call('specs.agentChats.apply', { params: { orgId: team.orgId, chatId: own.chat.id, messageId: answered.id }, body: { proposalId: 'p1' } }, { idempotencyKey: crypto.randomUUID() })).rejects.toMatchObject({ status: 403 })
+    const after = (await clientOf(team, team.people[ANA]!).call('specs.features.tree', { params: { orgId: team.orgId, projectId } })).items as Array<{ name: string }>
+    expect(after.map((n) => n.name)).not.toContain('refunds')
   })
 })

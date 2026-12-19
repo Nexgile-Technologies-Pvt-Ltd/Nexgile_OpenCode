@@ -542,7 +542,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
       {text.trim() ? (
-        <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
+        <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
       ) : streaming ? (
         <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.thinking')}</p>
       ) : null}
