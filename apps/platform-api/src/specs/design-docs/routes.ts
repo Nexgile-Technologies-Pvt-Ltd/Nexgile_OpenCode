@@ -14,6 +14,11 @@
  * refuses them with 403 `feature_disabled` while `specs.repo_sync` is off, and they answer 503 when the GitHub App is
  * not configured or GitHub does not answer (`githubUnavailable`).
  *
+ * BRN-2's code coverage (`specs.designDocs.coverage`, `specs.project.view` on the project: every project member) counts
+ * the files of each connected repository that the documents' code links cover (coverage.ts). It reads the trees the
+ * link checks read (cached), 30 a minute per person; while `specs.repo_sync` is off it answers `paused` instead of a
+ * 403, and a repository GitHub cannot read answers why beside the others' counts, so the panel always has an answer.
+ *
  * DOC-4's mentions (mentions.ts), for anyone who can read the documents (`specs.document.read`, Viewers too): a
  * document's mentions with what they name now (its chips), the documents of a project that mention one of its items
  * ("Mentioned in"), and what `@` offers for a query (the picker, which searches as the person types: 120 a minute
@@ -24,7 +29,7 @@
  * still shows). The project's design categories (categories.ts): listed for readers (the new document dialog offers
  * them), added, changed and deleted by the project's admins (`specs.project.manage`).
  */
-import { DESIGN_DOC_LIMITS, MENTION_TARGET_KINDS, REPOSITORY_PATH_LIMITS, type SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
+import { CODE_COVERAGE_LIMITS, DESIGN_DOC_LIMITS, MENTION_TARGET_KINDS, REPOSITORY_PATH_LIMITS, type SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -39,6 +44,7 @@ import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource
 import { githubHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
+import { projectCoverage, type CoverageEnv } from './coverage.ts'
 import { enqueueLinkCheck } from './jobs.ts'
 import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
 import { createCategory, deleteCategory, listCategories, updateCategory } from './categories.ts'
@@ -60,6 +66,23 @@ const MENTION_SEARCHES: readonly RateLimitRule[] = [{ key: 'user', limit: 120, w
 
 /** "Check again": 6 a minute per person (a check is queued at most once a minute per document anyway). */
 const CHECKS_ON_REQUEST: readonly RateLimitRule[] = [{ key: 'user', limit: DESIGN_DOC_LIMITS.checksPerMinute, windowSeconds: 60 }]
+
+/** Code coverage: 30 a minute per person (each may ask GitHub for each repository's default branch head). */
+const COVERAGE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: CODE_COVERAGE_LIMITS.requestsPerMinute, windowSeconds: 60 }]
+
+/** BRN-2's code coverage: the link checks' GitHub access and trees, read only while `specs.repo_sync` is on. */
+export function coverageEnv(deps: AppDeps): CoverageEnv {
+  return {
+    db: deps.db,
+    host: githubHost(deps, 'spec_link_check'),
+    trees: sharedTrees,
+    now: deps.now,
+    logger: deps.logger,
+    enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
+    githubConfigured: deps.git.app !== null,
+    metrics: { treeCache: deps.metrics.specsLinkTreeCache },
+  }
+}
 
 /** BRN-3's follow-up of links a push made `missing`: SPC-04's suggestions and SPC-05's comments as the spec agent. */
 export function movedLinksEnv(deps: AppDeps): MovedLinksEnv {
@@ -151,6 +174,16 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
           if (err instanceof GitHubNotFoundError) throw new ApiError('not_found', 'The repository or its default branch is not on GitHub.')
           githubUnavailable(err, deps.now())
         }
+      },
+    },
+
+    'specs.designDocs.coverage': {
+      // GitHub is read: the decision has its own transaction, and the project's rows their own
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: COVERAGE_READS,
+      audit: null,
+      async handle(_ctx, { params }) {
+        return projectCoverage(coverageEnv(deps), params.orgId, params.projectId)
       },
     },
 

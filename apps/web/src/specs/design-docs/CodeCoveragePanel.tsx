@@ -1,0 +1,195 @@
+/**
+ * BRN-2 step 4: the **Code coverage** panel of the project's Design page. For each connected repository: how many of
+ * the files the code index takes (at its default branch head) the documents' code links cover, by how many documents,
+ * two levels of folders with their counts, and the folders nothing covers, by name (`specs.designDocs.coverage`, the
+ * numbers the agent's `get_code_coverage` reads). Read when the page opens and on **Refresh** (it may ask GitHub for each
+ * repository's head; the server keeps the trees). A repository that cannot be read says why beside the others, and the
+ * panel says when coverage is paused (`specs.repo_sync` off) or the project has no repository.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { coveredPercent, type CodeCoverage, type CodeCoverageError, type RepositoryCoverage } from '@nexgile/platform-client'
+import { formatNumber, formatPercent } from '../../format'
+import { SecondaryButton } from '../../pages/page-parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectSettingsPath } from '../paths'
+import { specsProblem } from '../specs-errors'
+
+type State = { status: 'loading' } | { status: 'ready'; coverage: CodeCoverage } | { status: 'error'; error: unknown }
+
+/** The sentence of each reason a repository was not counted. */
+export const COVERAGE_ERROR_KEYS: Record<CodeCoverageError, string> = {
+  paused: 'specs.designDocs.coverage.error.paused',
+  not_supported: 'specs.designDocs.coverage.error.notSupported',
+  github_unavailable: 'specs.designDocs.coverage.error.githubUnavailable',
+  rate_limited: 'specs.designDocs.coverage.error.rateLimited',
+  installation_suspended: 'specs.designDocs.coverage.error.installationSuspended',
+  installation_removed: 'specs.designDocs.coverage.error.installationRemoved',
+  repository_removed: 'specs.designDocs.coverage.error.repositoryRemoved',
+}
+
+const counts = (covered: number, files: number) => ({ covered: formatNumber(covered), files: formatNumber(files), percent: formatPercent(coveredPercent(covered, files)) })
+
+/** A bar of the covered share; the text beside it says the same, so it is hidden from screen readers. */
+function Bar({ covered, files }: { covered: number; files: number }) {
+  const width = files === 0 ? 0 : (covered * 100) / files
+  return (
+    <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-full bg-foreground/10">
+      <div className="h-full rounded-full bg-accent-solid" style={{ width: `${width}%` }} />
+    </div>
+  )
+}
+
+function RepositoryPanel({ repo }: { repo: RepositoryCoverage }) {
+  const { t } = useTranslation()
+  const headingId = `code-coverage-repo-${repo.repositoryId}`
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-md border border-border p-3" data-coverage-repo={repo.fullName}>
+      <h3 id={headingId} className="break-all font-mono text-label font-medium">
+        {repo.fullName}
+      </h3>
+      {repo.error !== null || repo.files === null || repo.covered === null ? (
+        <p className="text-label-sm" data-coverage-error={repo.error ?? ''}>
+          {t(COVERAGE_ERROR_KEYS[repo.error ?? 'github_unavailable'])}
+        </p>
+      ) : (
+        <>
+          <p className="text-label-sm" data-coverage-summary={`${repo.covered}/${repo.files}/${repo.documents}`}>
+            {t('specs.designDocs.coverage.summary', { ...counts(repo.covered, repo.files), documents: formatNumber(repo.documents ?? 0) })}
+          </p>
+          <Bar covered={repo.covered} files={repo.files} />
+          {repo.commitSha && (
+            <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.commit', { branch: repo.defaultBranch ?? 'main', sha: repo.commitSha.slice(0, 7) })}</p>
+          )}
+          {repo.truncated && <p className="text-label-sm">{t('specs.designDocs.coverage.truncated')}</p>}
+          {repo.files === 0 ? (
+            <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.noFiles')}</p>
+          ) : (
+            <>
+              <table className="w-full border-collapse text-left text-label-sm" data-coverage-folders="">
+                <caption className="sr-only">{t('specs.designDocs.coverage.caption', { repository: repo.fullName })}</caption>
+                <thead>
+                  <tr className="border-b border-border text-foreground/70">
+                    <th scope="col" className="py-1 pr-2 font-medium">{t('specs.designDocs.coverage.folder')}</th>
+                    <th scope="col" className="py-1 pr-2 text-right font-medium">{t('specs.designDocs.coverage.covered')}</th>
+                    <th scope="col" className="py-1 pr-2 text-right font-medium">{t('specs.designDocs.coverage.files')}</th>
+                    <th scope="col" className="py-1 text-right font-medium">{t('specs.designDocs.coverage.share')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {repo.rootFiles && repo.rootFiles.files > 0 && (
+                    <tr className="border-b border-border align-top" data-coverage-folder="" data-coverage-counts={`${repo.rootFiles.covered}/${repo.rootFiles.files}`}>
+                      <th scope="row" className="py-1 pr-2 font-normal italic">{t('specs.designDocs.coverage.rootFiles')}</th>
+                      <td className="py-1 pr-2 text-right tabular-nums">{formatNumber(repo.rootFiles.covered)}</td>
+                      <td className="py-1 pr-2 text-right tabular-nums">{formatNumber(repo.rootFiles.files)}</td>
+                      <td className="py-1 text-right tabular-nums">{formatPercent(coveredPercent(repo.rootFiles.covered, repo.rootFiles.files))}</td>
+                    </tr>
+                  )}
+                  {repo.folders.map(f => (
+                    <tr key={f.path} className="border-b border-border align-top" data-coverage-folder={f.path} data-coverage-counts={`${f.covered}/${f.files}`}>
+                      <th scope="row" className={`break-all py-1 pr-2 font-mono ${f.depth === 1 ? 'font-medium' : 'pl-4 font-normal'}`}>
+                        {f.path}
+                      </th>
+                      <td className="py-1 pr-2 text-right tabular-nums">{formatNumber(f.covered)}</td>
+                      <td className="py-1 pr-2 text-right tabular-nums">{formatNumber(f.files)}</td>
+                      <td className="py-1 text-right tabular-nums">{formatPercent(coveredPercent(f.covered, f.files))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {repo.foldersTruncated && <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.foldersTruncated', { shown: formatNumber(repo.folders.length) })}</p>}
+              <h4 className="text-label-sm font-semibold">{t('specs.designDocs.coverage.uncoveredTitle')}</h4>
+              {repo.uncovered.length === 0 ? (
+                <p className="text-label-sm text-foreground/70" data-coverage-uncovered="">{t('specs.designDocs.coverage.uncoveredNone')}</p>
+              ) : (
+                <ul className="flex flex-wrap gap-x-3 gap-y-1 text-label-sm" data-coverage-uncovered={repo.uncovered.join(' ')}>
+                  {repo.uncovered.map(path => (
+                    <li key={path} className="break-all font-mono">
+                      {path}
+                    </li>
+                  ))}
+                  {repo.uncoveredTruncated && <li className="text-foreground/70">{t('specs.designDocs.coverage.uncoveredMore')}</li>}
+                </ul>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+export function CodeCoverageView({ coverage, orgSlug, projectKey }: { coverage: CodeCoverage; orgSlug: string; projectKey: string }) {
+  const { t } = useTranslation()
+  if (coverage.paused) return <p className="text-label-sm" data-coverage-paused="">{t('specs.designDocs.coverage.paused')}</p>
+  if (coverage.repositories.length === 0) {
+    return (
+      <p className="text-label-sm" data-coverage-repos="0">
+        {t('specs.designDocs.coverage.noRepository')}{' '}
+        <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'repositories')} className="underline underline-offset-2">
+          {t('specs.designDocs.coverage.openSettings')}
+        </ShellLink>
+      </p>
+    )
+  }
+  const counted = coverage.repositories.filter(r => r.error === null).length
+  return (
+    <div className="flex flex-col gap-3">
+      {coverage.repositories.map(repo => (
+        <RepositoryPanel key={repo.repositoryId} repo={repo} />
+      ))}
+      {coverage.repositories.length > 1 && counted > 0 && (
+        <p className="text-label-sm font-medium" data-coverage-totals={`${coverage.totals.covered}/${coverage.totals.files}/${coverage.totals.documents}`}>
+          {t('specs.designDocs.coverage.totals', { ...counts(coverage.totals.covered, coverage.totals.files), documents: formatNumber(coverage.totals.documents) })}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; client: Pick<SpecsClient, 'call'> }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<State>({ status: 'loading' })
+  const [refreshing, setRefreshing] = useState(false)
+  const round = useRef(0)
+
+  const load = useCallback(
+    async (quiet: boolean) => {
+      const mine = ++round.current
+      if (quiet) setRefreshing(true)
+      else setState({ status: 'loading' })
+      try {
+        const coverage = await client.call('specs.designDocs.coverage', { params: { orgId, projectId } })
+        if (mine === round.current) setState({ status: 'ready', coverage })
+      } catch (error) {
+        if (mine === round.current) setState({ status: 'error', error })
+      } finally {
+        if (mine === round.current) setRefreshing(false)
+      }
+    },
+    [client, orgId, projectId],
+  )
+  useEffect(() => {
+    void load(false)
+  }, [load])
+
+  return (
+    <section aria-labelledby="code-coverage-title" className="flex flex-col gap-2" data-code-coverage="">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="code-coverage-title" className="text-label-lg font-semibold">
+          {t('specs.designDocs.coverage.title')}
+        </h2>
+        {state.status !== 'loading' && (
+          <SecondaryButton onClick={() => void load(true)} disabled={refreshing} aria-busy={refreshing} data-coverage-refresh="">
+            {refreshing ? t('specs.designDocs.coverage.refreshing') : t('specs.designDocs.coverage.refresh')}
+          </SecondaryButton>
+        )}
+      </div>
+      <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.intro')}</p>
+      {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.coverage.loading')} />}
+      {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
+      {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} />}
+    </section>
+  )
+}

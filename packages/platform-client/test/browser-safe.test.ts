@@ -191,6 +191,11 @@
  * AUTO-1.2: a run's pending calls, the waiting status and the approve and reject routes, which the run page calls,
  * add 1,575 bytes minified and 330 gzip (334,652 and 80,777 on Linux before them, with GRN-2; 336,227 and 81,107 with
  * them), within 330 KB and 80 KB.
+ *
+ * BRN-2.1: code coverage (`specs.designDocs.coverage`, its repository and folder schemas and `coveredPercent`), which
+ * the Design page's Code coverage panel calls, adds 1,444 bytes minified and 382 gzip (337,072 and 81,324 on Linux
+ * before it, with AUTO-1.2 and what came after it; 338,516 and 81,706 with it), past 330 KB. The budgets are now 334 KB
+ * and 81 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -206,7 +211,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 330 * 1024, gzipBytes: 80 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 334 * 1024, gzipBytes: 81 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

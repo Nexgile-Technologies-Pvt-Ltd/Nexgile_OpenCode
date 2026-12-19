@@ -1,0 +1,77 @@
+/**
+ * `get_code_coverage` (BRN-2 step 1): which files of a project's connected repositories its documents' code links
+ * cover, as the Design page's Code coverage panel shows it (`projectCoverage`, specs/design-docs/coverage.ts: the same
+ * numbers), with the page's address. Needs `specs:read` and a role on the project (`specs.project.view`: Viewers and
+ * above), else the project is not found. The reverse engineering skill reads it to scope a run and to write its report.
+ *
+ * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
+ * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
+ */
+import { coveredPercent, type CodeCoverage, type CodeCoverageError } from '@nexgile/platform-client'
+import { projectCoverage } from '../../specs/design-docs/coverage.ts'
+import { coverageEnv } from '../../specs/design-docs/routes.ts'
+import { defineSpecsTool } from './define.ts'
+import { findOne, findVisibleProject, organisationsOf, projectUrl, requireScope } from './lookup.ts'
+
+/** Folder lines in the text answer at most (the structured result has every row). */
+const TEXT_FOLDERS = 100
+
+/** Why a repository was not counted, in the text answer. */
+const NOT_COUNTED: Record<CodeCoverageError, string> = {
+  paused: 'repository sync is switched off for the organisation',
+  not_supported: 'only GitHub repositories are counted',
+  github_unavailable: 'GitHub did not answer; try again later',
+  rate_limited: "GitHub's rate limit was reached; try again later",
+  installation_suspended: 'the GitHub App installation is suspended',
+  installation_removed: 'the GitHub App was uninstalled',
+  repository_removed: 'the repository or its default branch is gone',
+}
+
+/** `text` as a Markdown code span that no backtick in it can close. */
+export function codeSpan(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
+  const fence = '`'.repeat(longest + 1)
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : ''
+  return `${fence}${pad}${text}${pad}${fence}`
+}
+
+const files = (n: number) => `${n} file${n === 1 ? '' : 's'}`
+const documents = (n: number) => `${n} document${n === 1 ? '' : 's'}`
+
+/** The Markdown answer: per repository its counts, the uncovered folders by name and its folders. */
+export function coverageText(projectKey: string, coverage: CodeCoverage): string {
+  if (coverage.paused) return `Code coverage of ${projectKey} is paused: repository sync is switched off for the organisation.`
+  if (coverage.repositories.length === 0) return `${projectKey} has no connected repository, so there is no code to cover.`
+  const out = [`Code coverage of ${projectKey} by its documents' code links (the files the code index takes, at each default branch head):`]
+  for (const r of coverage.repositories) {
+    if (r.error !== null) {
+      out.push(`- ${r.fullName}: not counted: ${NOT_COUNTED[r.error]}.`)
+      continue
+    }
+    const at = r.commitSha ? ` at ${r.commitSha.slice(0, 7)}` : ''
+    out.push(`- ${r.fullName} (${r.defaultBranch ?? 'default branch'}${at}): ${r.covered} of ${files(r.files!)} covered (${coveredPercent(r.covered!, r.files!)}%) by ${documents(r.documents!)}.${r.truncated ? ' GitHub listed only part of the repository: these are the files it listed.' : ''}`)
+    if (r.uncovered.length > 0) out.push(`  Not covered: ${r.uncovered.map(codeSpan).join(', ')}${r.uncoveredTruncated ? ', and more' : ''}.`)
+    if (r.folders.length > 0) {
+      out.push('  Folders (covered of files):')
+      for (const f of r.folders.slice(0, TEXT_FOLDERS)) out.push(`${f.depth === 2 ? '    ' : '  '}- ${codeSpan(f.path)}: ${f.covered} of ${f.files}`)
+      const more = r.folders.length - TEXT_FOLDERS
+      if (more > 0) out.push(`  - ${more} more in the structured result.`)
+      if (r.foldersTruncated) out.push(`  - The repository has more folders than the ${r.folders.length} listed.`)
+    }
+  }
+  out.push(`In all: ${coverage.totals.covered} of ${files(coverage.totals.files)} covered by ${documents(coverage.totals.documents)}.`)
+  return out.join('\n')
+}
+
+export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (deps, input, ctx) => {
+  requireScope(ctx, 'project.view')
+  const orgs = await organisationsOf(deps, ctx, input.organisation)
+  const found = await findOne(deps, ctx, orgs, 'get_code_coverage', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
+  const coverage = await projectCoverage(coverageEnv(deps.app), found.org.id, found.hit.id)
+  const result = {
+    project: { id: found.hit.id, key: found.hit.key, name: found.hit.name },
+    ...coverage,
+    url: `${projectUrl(deps, found.org.slug, found.hit.key)}/design`,
+  }
+  return { result, text: coverageText(found.hit.key, coverage) }
+})

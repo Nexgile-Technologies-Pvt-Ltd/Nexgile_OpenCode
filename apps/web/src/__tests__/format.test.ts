@@ -19,6 +19,7 @@ import {
   formatList,
   formatMoney,
   formatNumber,
+  formatPercent,
   formatRelative,
   listFormat,
   numberFormat,
@@ -110,6 +111,13 @@ describe('formatNumber and formatMoney', () => {
     expect(formatNumber(1234567.5, { locale: 'en' })).toBe('1,234,567.5')
     expect(formatNumber(1234567.5, { locale: 'de' })).toBe('1.234.567,5')
     expect(formatNumber(1234567, { locale: 'en-IN' })).toBe('12,34,567')
+  })
+
+  it('writes a whole percentage as the language does (BRN-2)', () => {
+    expect(formatPercent(35, { locale: 'en' })).toBe('35%')
+    expect(formatPercent(0, { locale: 'en' })).toBe('0%')
+    expect(formatPercent(100, { locale: 'en' })).toBe('100%')
+    expect(formatPercent(35, { locale: 'fr' }).replace(/[\u00a0\u202f]/g, ' ')).toBe('35 %')
   })
 
   it('reads the amount in the currency’s minor unit', () => {

@@ -1965,6 +1965,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designCategories.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Integrations', startingText: '## Systems' } })),
   'specs.designCategories.update': designCategoryFixture((id, ctx) => ({ params: { orgId: A(ctx), categoryId: id }, body: { name: 'Renamed' } })),
   'specs.designCategories.delete': designCategoryFixture((id, ctx) => ({ params: { orgId: A(ctx), categoryId: id } })),
+  // BRN-2: the code coverage of A's project, which has a connected repository
+  'specs.designDocs.coverage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   // SAG-01: agent jobs on A's spec documents.
   'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),

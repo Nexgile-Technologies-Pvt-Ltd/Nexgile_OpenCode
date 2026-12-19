@@ -10,44 +10,11 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import ignore from 'ignore'
-import { fileExtension } from './symbols.ts'
+import { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES, isIndexableFileName } from './file-rules.ts'
+
+export { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES, isAlwaysSkippedDir, isIndexableFileName, isIndexedPath } from './file-rules.ts'
 
 type Ignore = ReturnType<typeof ignore>
-
-/** Folders never indexed, ignored or not (dependencies, VCS data, caches, build output of common tools). */
-export const ALWAYS_SKIPPED_DIRS = new Set([
-  '.git', '.hg', '.svn', '.jj', 'node_modules', 'bower_components', '__pycache__', '.venv', 'venv',
-  '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.next', '.nuxt', '.svelte-kit', '.turbo',
-  '.cache', '.parcel-cache', '.gradle', '.idea', '.terraform', 'Pods', 'DerivedData', '.dart_tool',
-  '.nexgile', '.claude',
-])
-
-/** Text formats worth indexing. Anything else (images, archives, binaries) is skipped. */
-const INDEXED_EXTENSIONS = new Set([
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'vue', 'svelte', 'astro',
-  'py', 'pyi', 'go', 'rs', 'java', 'kt', 'kts', 'cs', 'swift', 'scala', 'dart', 'groovy',
-  'rb', 'rake', 'php', 'c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx', 'm', 'mm',
-  'lua', 'pl', 'pm', 'r', 'jl', 'ex', 'exs', 'erl', 'hrl', 'clj', 'cljs', 'elm', 'hs', 'ml', 'mli',
-  'fs', 'fsx', 'zig', 'nim', 'v', 'sol',
-  'sh', 'bash', 'zsh', 'fish', 'ps1', 'psm1', 'bat', 'cmd',
-  'sql', 'graphql', 'gql', 'proto', 'prisma',
-  'html', 'htm', 'css', 'scss', 'sass', 'less', 'xml', 'xsd', 'svg',
-  'json', 'jsonc', 'json5', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'properties', 'env',
-  'md', 'mdx', 'markdown', 'rst', 'txt', 'adoc', 'tex',
-  'gradle', 'cmake', 'mk', 'tf', 'hcl', 'nix', 'dockerfile',
-])
-
-/** Extensionless files worth indexing. */
-const INDEXED_FILENAMES = new Set([
-  'dockerfile', 'makefile', 'rakefile', 'gemfile', 'procfile', 'justfile', 'cmakelists.txt',
-  'readme', 'license', 'jenkinsfile', 'vagrantfile', 'brewfile',
-])
-
-/** Generated files that would drown real code in search results. */
-const SKIPPED_FILENAMES = new Set([
-  'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'cargo.lock',
-  'poetry.lock', 'composer.lock', 'gemfile.lock', 'go.sum', 'uv.lock', 'pipfile.lock',
-])
 
 export interface WalkLimits {
   /** Stop after this many files (the index reports itself as truncated). */
@@ -60,7 +27,7 @@ export interface WalkLimits {
 
 export const DEFAULT_WALK_LIMITS: WalkLimits = {
   maxFiles: 20_000,
-  maxFileBytes: 512 * 1024,
+  maxFileBytes: INDEXED_FILE_MAX_BYTES,
   maxDirs: 20_000,
 }
 
@@ -76,20 +43,6 @@ export interface WalkResult {
   /** Relative folder paths that were walked ('' is the root). */
   dirs: string[]
   truncated: boolean
-}
-
-/** Whether a file name looks like an indexable text file (before reading it). */
-export function isIndexableFileName(relPath: string): boolean {
-  const base = relPath.slice(relPath.lastIndexOf('/') + 1).toLowerCase()
-  if (SKIPPED_FILENAMES.has(base)) return false
-  if (/\.min\.(js|css)$/.test(base) || /\.(map|snap)$/.test(base)) return false
-  if (INDEXED_FILENAMES.has(base)) return true
-  const ext = fileExtension(base)
-  return INDEXED_EXTENSIONS.has(ext)
-}
-
-export function isAlwaysSkippedDir(name: string): boolean {
-  return ALWAYS_SKIPPED_DIRS.has(name)
 }
 
 interface IgnoreLayer {

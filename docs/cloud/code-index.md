@@ -13,7 +13,10 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   in that folder, so what an agent or a person changes in their working copy is not in the index.
 - The same files the desktop's `#codebase` indexes (`walkIndexableFiles`): text files, without the folders and files
   Git ignores, binaries, lock files and generated folders. At most 20,000 files a repository (breadth first; the status
-  says "Only the first 20,000 files are indexed" past that).
+  says "Only the first 20,000 files are indexed" past that). The rules that need only a path (the folders always
+  skipped, the text formats, the generated files, 512 KB) are `@nexgile/shared/codebase-index/file-rules`; Specs' code
+  coverage (BRN-2, [design-documents.md](../specs/design-documents.md#code-coverage)) counts a repository's files with
+  them.
 - The index is lexical: words, identifiers split at camelCase and snake_case, and symbol names. Indexing never sends
   code anywhere, and no model is involved.
 

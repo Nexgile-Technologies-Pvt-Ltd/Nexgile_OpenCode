@@ -15,6 +15,7 @@ import {
   SPECS_MCP_WRITE_TOOLS,
   SpecsMcpToolError,
 } from '../src/mcp-tools.ts'
+import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
 
 const ITEM = 'NEX-2'
 const DOC = '01900000-0000-7000-8000-000000000001'
@@ -40,6 +41,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   comment_on_document: { document: DOC, quote: { exact: 'old text', prefix: 'the ', suffix: ' here' }, body: 'Is this still true? 🙂' },
   list_test_cases: { project: 'NEX', query: 'checkout', status: 'active', workItem: 'NEX-2', criterion: 'cart:2.3', limit: 20 },
   get_test_case: { project: 'NEX', case: 'TC-12' },
+  get_code_coverage: { organisation: 'acme', project: 'NEX' },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
   propose_document: { type: 'system_design', title: 'Billing service', name: 'billing-service', scope: 'service', markdown: '## Overview\n\nCharges cards.', summary: 'A design document for billing' },
   propose_work_items: { spec: 'sign-in', items: [{ title: 'Lock after five tries', purpose: 'Stop guessing', type: 'feature' }], summary: 'Track the lockout' },
@@ -50,7 +52,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("twenty-six tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, AGT-2.2's five and GRN-2's one), snake_case, each read or write, with a title and a description", () => {
+  test("twenty-seven tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, AGT-2.2's five and GRN-2's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -66,6 +68,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_document_comments',
       'list_test_cases',
       'get_test_case',
+      'get_code_coverage',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
@@ -182,6 +185,46 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(get.safeParse({ case: 'NEX-3', project: 'NEX' }).success).toBe(false)
     expect(get.safeParse({ case: 'TC-0', project: 'NEX' }).success).toBe(false)
     expect(SPECS_MCP_ERROR_CODES).toContain('feature_disabled')
+  })
+
+  test('BRN-2: get_code_coverage takes a project and answers the Code coverage panel\'s numbers', () => {
+    const input = SPECS_MCP_TOOLS.get_code_coverage.input
+    expect(input.safeParse({ project: DOC }).success).toBe(true)
+    expect(input.safeParse({}).success).toBe(false)
+    expect(input.safeParse({ project: 'not a key' }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.get_code_coverage.access).toBe('read')
+    const output = SPECS_MCP_TOOLS.get_code_coverage.output
+    const repository = {
+      repositoryId: DOC,
+      fullName: 'acme/shop',
+      defaultBranch: 'main',
+      commitSha: 'a'.repeat(40),
+      files: 3,
+      covered: 2,
+      rootFiles: { files: 1, covered: 0 },
+      documents: 1,
+      links: 4,
+      folders: [
+        { path: 'src', depth: 1, files: 2, covered: 2 },
+        { path: 'src/a', depth: 2, files: 2, covered: 2 },
+      ],
+      foldersTruncated: false,
+      uncovered: [],
+      uncoveredTruncated: false,
+      truncated: false,
+      error: null,
+    }
+    const answer = { project: { id: DOC, key: 'NEX', name: 'Nexgile' }, repositories: [repository], totals: { files: 3, covered: 2, documents: 1 }, paused: false, url: 'https://app.test/o/acme/specs/NEX/design' }
+    expect(output.safeParse(answer).success).toBe(true)
+    // a repository that could not be read has no counts, and says why
+    const unread = { ...repository, commitSha: null, files: null, covered: null, rootFiles: null, documents: null, folders: [], error: 'rate_limited' }
+    expect(output.safeParse({ ...answer, repositories: [unread] }).success).toBe(true)
+    expect(output.safeParse({ ...answer, repositories: [{ ...repository, error: 'nope' }] }).success).toBe(false)
+    expect(output.safeParse({ ...answer, repositories: [{ ...repository, folders: [{ path: 'a/b/c', depth: 3, files: 1, covered: 0 }] }] }).success).toBe(false)
+    expect(output.safeParse({ ...answer, repositories: [{ ...repository, uncovered: Array.from({ length: CODE_COVERAGE_LIMITS.uncovered + 1 }, (_, i) => `f${i}`) }] }).success).toBe(false)
+    expect(coveredPercent(2, 3)).toBe(66)
+    expect(coveredPercent(995, 1000)).toBe(99)
+    expect(coveredPercent(0, 0)).toBe(0)
   })
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {

@@ -125,6 +125,11 @@ export function formatNumber(n: number, options: Pick<FormatOptions, 'locale'> =
   return numberFormat(options.locale ?? activeLanguage()).format(n)
 }
 
+/** "35%" in the person's language, for a whole percentage (35 gives "35%", "35 %" in French). */
+export function formatPercent(percent: number, options: Pick<FormatOptions, 'locale'> = {}): string {
+  return numberFormat(options.locale ?? activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(percent / 100)
+}
+
 /** The digits after the decimal point of a currency's minor unit (USD 2, JPY 0, KWD 3); 2 for a currency `Intl` refuses. */
 export function currencyDigits(currency: string): number {
   try {

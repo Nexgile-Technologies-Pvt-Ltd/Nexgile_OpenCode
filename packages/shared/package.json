@@ -249,6 +249,7 @@
     "./tools": "./src/tools/index.ts",
     "./mentions": "./src/mentions/index.ts",
     "./codebase-index": "./src/codebase-index/index.ts",
+    "./codebase-index/file-rules": "./src/codebase-index/file-rules.ts",
     "./skills/types": "./src/skills/types.ts",
     "./skills/overrides": "./src/skills/overrides.ts",
     "./skills/skill-list": "./src/skills/skill-list.ts",

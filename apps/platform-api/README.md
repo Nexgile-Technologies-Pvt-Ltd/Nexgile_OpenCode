@@ -539,6 +539,7 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
+| `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones; 30 a minute per person) | `specs.project.view` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -643,13 +644,26 @@ all under `/api/v1/orgs/:orgId`):
   the statuses are still written; anything the comparison cannot tell (not listed, renames to several folders, a
   commit a force push took away) is left `missing` (`specs.links.follow_skipped`). Logs `specs.links.followed` (counts,
   a short commit: never a path). Code links are checked on GitHub only (SPC-09), so `GitLabHostClient` has no compare.
+- **Code coverage** (BRN-2, `design-docs/coverage.ts`): for each connected repository (at most 50), the files the code
+  index takes (`isIndexedPath` of `@nexgile/shared/codebase-index/file-rules`, at most 512 KB, no submodule) in the
+  link checks' tree of its default branch head (cached; the head the cache saw in the last 30 seconds), less the
+  connection's specs and steering folders and the export paths of system design documents bound to it. A file is
+  covered when a code link of a live document (not deleted, not in a deleted spec) resolving into that repository
+  (`documentRepositoryOf`'s rule) names it or a folder above it. The answer has the counts, the documents that cover at
+  least one file, the code links into it, two levels of folders (at most 500 rows, top-level ones first) and the
+  uncovered folders by name (top-level ones with nothing covered, and empty second-level ones of a top-level one that
+  has some; at most 200). A repository GitHub cannot read answers why (`failureOf`'s errors), `not_supported` for one
+  that is not GitHub's, and every one `paused` while `specs.repo_sync` is off (no GitHub call, and the route still
+  answers 200). The Design page's panel and MCP's `get_code_coverage` answer the same `projectCoverage`; logs
+  `specs.coverage.repository_failed` (connection, error, GitHub's status), never a path.
 - **Path picker.** The tree of the link checks, searched with `fuzzyFilter` (`@nexgile/shared/search`): a name that
   starts with the query's last word first, then the shorter name, then the fuzzy rank; the branch head is asked at
   most every 30 seconds per repository. `q` is 1 to 200 characters (400 otherwise); a repository not connected to the
   project is 404; 503 when the GitHub App is not configured or GitHub does not answer.
 - **Limits.** 200 system design documents a project (422 `limit_reached`, `design_documents_per_project`); 256 KB of
-  Markdown each; 500 code links checked a document; link checks on request 6 a minute and path searches 60 a minute
-  per person (one rate-limit rule each: two rules with the same key and window share one bucket).
+  Markdown each; 500 code links checked a document; link checks on request 6 a minute, path searches 60 a minute and
+  code coverage reads 30 a minute per person (one rate-limit rule each: two rules with the same key and window share
+  one bucket).
 - **Audit.** `specs.design_document.created|updated|export_path_changed|deleted` (scope, repository, field names,
   never paths or text); `specs.design_category.created|updated|deleted` (DOC-3: text length, field names, document
   count; never a name or text). A failed rebuild of a document's links logs `specs.links.rebuild_failed` (document id, revision,

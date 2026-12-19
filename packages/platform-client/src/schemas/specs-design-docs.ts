@@ -20,6 +20,7 @@
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories   specs.designCategories.create    specs.project.manage
  * PATCH  /api/v1/orgs/:orgId/design-categories/:categoryId              specs.designCategories.update    specs.project.manage
  * DELETE /api/v1/orgs/:orgId/design-categories/:categoryId              specs.designCategories.delete    specs.project.manage
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage       specs.designDocs.coverage        specs.project.view
  *
  * The check asks for a check of the document's code links against its repository's default branch now (202: a job
  * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
@@ -46,6 +47,14 @@
  * warning and never a refusal), `component` one name's definitions. `#` in a document mentions one: a link to its
  * page in the web app (`…/design/components/<name>`) with `#<name>` as text, which "Mentioned in" lists like an item's.
  * A project's design categories (a name and a starting text, on top of the built-in scopes) are managed by its admins.
+ *
+ * Code coverage (BRN-2) says, for each connected repository, how many of the files the code index takes (text files
+ * outside dependency and generated folders, `@nexgile/shared/codebase-index/file-rules`) at its default branch head are
+ * linked from at least one live document's code links: the file itself, or a folder above it. The project's own
+ * document folders and files are not code and are not counted. Folders are summarised to two levels, and the uncovered
+ * ones are named: each top-level folder with no covered file, and each second-level one with none inside a top-level
+ * folder that has some. It reads GitHub like the path picker, so while `specs.repo_sync` is off it answers `paused`
+ * without counts; the panel of the Design page and the agent's `get_code_coverage` tool give the same answer.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -237,6 +246,88 @@ export const RepositoryPathList = z.strictObject({
   truncated: z.boolean(),
 })
 export type RepositoryPathList = z.infer<typeof RepositoryPathList>
+
+// ---- code coverage (BRN-2) ----
+
+/** Limits of code coverage (the limits catalogue lists them). */
+export const CODE_COVERAGE_LIMITS = {
+  /** Connected repositories in one answer. */
+  repositories: 50,
+  /** Folder rows (two levels) per repository. */
+  folders: 500,
+  /** Uncovered folders named per repository. */
+  uncovered: 200,
+  /** Requests a minute per person (each may ask GitHub for each repository's default branch head). */
+  requestsPerMinute: 30,
+} as const
+
+/**
+ * Why a repository has no counts: `paused` (`specs.repo_sync` is off), `not_supported` (not a GitHub repository), or why
+ * GitHub could not be read, as for a link check.
+ */
+export const CODE_COVERAGE_ERRORS = ['paused', 'not_supported', 'github_unavailable', 'rate_limited', 'installation_suspended', 'installation_removed', 'repository_removed'] as const
+export const CodeCoverageErrorSchema = z.enum(CODE_COVERAGE_ERRORS)
+export type CodeCoverageError = z.infer<typeof CodeCoverageErrorSchema>
+
+const FileCount = z.number().int().min(0)
+
+/** Code files and how many of them the documents' code links cover. */
+export const CoverageCounts = z.strictObject({ files: FileCount, covered: FileCount })
+export type CoverageCounts = z.infer<typeof CoverageCounts>
+
+export const CoverageFolder = z.strictObject({
+  path: z.string().min(1).max(4096),
+  /** 1: a folder at the repository's root; 2: a folder inside one. */
+  depth: z.union([z.literal(1), z.literal(2)]),
+  files: FileCount,
+  covered: FileCount,
+})
+export type CoverageFolder = z.infer<typeof CoverageFolder>
+
+export const RepositoryCoverage = z.strictObject({
+  /** The project's connection (`spec_project_repositories`), as in the links route. */
+  repositoryId: Id,
+  fullName: z.string().min(1).max(256),
+  defaultBranch: z.string().max(255).nullable(),
+  /** The default branch commit counted; null with an error. */
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  /** The repository's code files, and how many are covered; null with an error. */
+  files: FileCount.nullable(),
+  covered: FileCount.nullable(),
+  /** The code files at the repository's root, in no folder; null with an error. */
+  rootFiles: CoverageCounts.nullable(),
+  /** The live documents whose code links cover at least one of its files; null with an error. */
+  documents: FileCount.nullable(),
+  /** The code links of the project's live documents into this repository (whatever they point at). */
+  links: FileCount,
+  /** Two levels of folders with code files, each top-level folder followed by its folders, by name. */
+  folders: z.array(CoverageFolder).max(CODE_COVERAGE_LIMITS.folders),
+  /** There were more folders than listed: the top-level ones are listed first. */
+  foldersTruncated: z.boolean(),
+  /** The uncovered folders by name (see the file comment). */
+  uncovered: z.array(z.string().min(1).max(4096)).max(CODE_COVERAGE_LIMITS.uncovered),
+  uncoveredTruncated: z.boolean(),
+  /** GitHub listed only part of the repository's files (over 100,000): the counts are of those it listed. */
+  truncated: z.boolean(),
+  error: CodeCoverageErrorSchema.nullable(),
+})
+export type RepositoryCoverage = z.infer<typeof RepositoryCoverage>
+
+export const CodeCoverage = z.strictObject({
+  /** The project's connected repositories, in the order they were connected. */
+  repositories: z.array(RepositoryCoverage).max(CODE_COVERAGE_LIMITS.repositories),
+  /** Over the repositories that were counted; `documents` counts each document once. */
+  totals: z.strictObject({ files: FileCount, covered: FileCount, documents: FileCount }),
+  /** True while `specs.repo_sync` is off for the organisation: nothing is counted. */
+  paused: z.boolean(),
+})
+export type CodeCoverage = z.infer<typeof CodeCoverage>
+
+/**
+ * The whole percentage of `covered` in `files`, rounded down, so 100 only when every file is covered; 0 without files.
+ * The panel, the agent's tool and its report show this one.
+ */
+export const coveredPercent = (covered: number, files: number): number => (files <= 0 ? 0 : Math.floor((covered * 100) / files))
 
 // ---- mentions (DOC-4) ----
 
@@ -575,6 +666,15 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     params: CategoryParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.coverage': defineRoute({
+    id: 'specs.designDocs.coverage',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage',
+    params: ProjectParams,
+    response: CodeCoverage,
     auth: 'session',
     scope: 'org',
   }),

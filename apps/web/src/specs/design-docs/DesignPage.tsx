@@ -26,6 +26,7 @@ import { designComponentPath, designDocPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem } from '../specs-errors'
+import { CodeCoveragePanel } from './CodeCoveragePanel'
 import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
 import { LinkAddress } from './LinksPanel'
@@ -240,6 +241,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           <DesignLists orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} items={state.items} client={client} />
         ))}
       {state.status === 'ready' && state.items.length > 0 && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry} />}
+      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
       {creating && (
         <NewDesignDocDialog
           orgId={org.orgId}

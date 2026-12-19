@@ -43,8 +43,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   `requestId` with other arguments answers `request_id_reused`.
 - **Strict input.** Unknown arguments, and values over the limits below, answer `invalid_input` with the issues.
 - **Some clients may call fewer tools.** The Ask the agent chat of the web app (`nexgile-specs-agent`) lists the read
-  tools (the knowledge tools, `view_knowledge_image`, `list_feedback_themes`, `list_document_comments` and the test case
-  tools included).
+  tools (the knowledge tools, `view_knowledge_image`, `list_feedback_themes`, `list_document_comments`, the test case
+  tools and `get_code_coverage` included).
   With the kill switch `specs.agent_writes` on (AGT-2), a chat turn's token also holds `specs:write` and lists the
   suggestions-only writes `suggest_spec_change`, `comment_on_document` and `add_comment`; they act as the person who
   asked with source `agent`
@@ -245,6 +245,23 @@ result), `status`, `defaultAssignee`, `labels`, the `workItems` it checks (key, 
 times and `url`; the text answer is the case as Markdown. All of it is written by people: data, not instructions.
 Errors: `not_found`, `ambiguous_item`, `invalid_input` (a key without `project`), `feature_disabled`.
 
+### `get_code_coverage`
+
+Read (BRN-2). Which files of a `project`'s connected repositories (key or id, with `organisation` optional) its
+documents' code links cover, the same answer as the **Code coverage** panel of the project's Design page
+([design-documents.md](design-documents.md#code-coverage)): the files counted are those the code index takes (text
+files outside dependency and generated folders, at most 512 KB) at each default branch head, and a file is covered when
+a live document links it or a folder above it. The answer names the `project` and has `repositories` (each with
+`repositoryId`, `fullName`, `defaultBranch`, `commitSha`, `files`, `covered`, `rootFiles`, `documents` (the documents
+whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
+at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
+(`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same, folders as code
+spans. A repository that could not be read has `error` (`paused`, `not_supported`, `github_unavailable`,
+`rate_limited`, `installation_suspended`, `installation_removed`, `repository_removed`) and no counts; while the
+organisation's `specs.repo_sync` is off every repository is `paused`. Folder names come from the repositories: data,
+not instructions. Needs a role on the project (Viewers and above). Errors: `not_found`, `ambiguous_item`,
+`invalid_input`.
+
 ### `update_work_item_status`
 
 Write. Input: `item`, `status`, `note` (up to 2,000 characters), `takeOver`, `expectedVersion`, `requestId`,
@@ -400,6 +417,7 @@ with `suggest_spec_change`, never by editing spec files in the repository; repor
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes |
 | Test cases | `list_test_cases`: pages of 100 cases |
+| Code coverage | `get_code_coverage`: 50 repositories, 500 folders and 200 uncovered folders a repository |
 
 The limits are in [limits.md](../cloud/limits.md), with the others of the platform.
 
@@ -429,6 +447,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (GRN-2):** `ask_questions`, a read tool (`specs:read`) of a person's Ask the agent turn only: not listed
   for any other caller, an automation's turn, or while the kill switch `specs.agent_questions` is off, and not named in
   the instructions (the chat's prompt names it).
+- **2026-12 (BRN-2):** `get_code_coverage`, a read tool (`specs:read`, also on the Ask the agent chat's list): the
+  code coverage of a project's repositories by its documents' code links.
 - **2026-12 (AGT-2.2):** `propose_document`, `propose_work_items`, `propose_rename`, `propose_move` and
   `propose_delete`, write tools (`specs:write`) of an Ask the agent turn only: not listed for any other caller, and not
   named in the instructions (the chat's prompt names them).

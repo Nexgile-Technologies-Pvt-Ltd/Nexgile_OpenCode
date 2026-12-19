@@ -224,6 +224,33 @@ best matches, best first: a file or folder whose name starts with the last word 
 The file list is the one the link checks read, and the branch head is asked at most every 30 seconds while someone
 types. Another project's repository answers 404.
 
+## Code coverage
+
+How much of the code the documents already describe, counted from their code links only (BRN-2): never by reading the
+code. `GET …/spec-projects/:projectId/code-coverage` answers it for anyone who can view the project, the Design page
+shows it, and the agent reads the same answer with the MCP tool [`get_code_coverage`](mcp.md#get_code_coverage), so a
+reverse engineering run can leave out what is covered and name what is not.
+
+- **The files counted** are, for each connected repository, the files the [code index](../cloud/code-index.md) takes at
+  its default branch head: text files of a known kind, at most 512 KB, outside dependency, VCS and generated folders
+  (`node_modules`, `.git`, `.nexgile` …), without lock files, minified files and snapshots. The index's own list is
+  kept by each workspace, so the same rules are applied to the branch's file list, the one the link checks read. The
+  project's own documents are not code: files under the repository's specs and steering folders, and the file of each
+  system design document bound to it, are not counted.
+- **A file is covered** when a code link of a live document of the project (any kind; not deleted, not in a deleted
+  spec) names it, or names a folder above it. A line anchor covers the whole file. A link to a path that is not on the
+  branch covers nothing, and a document counts when its links cover at least one file. Links resolve as they always
+  do: a system design document's into its own repository, every other document's into the project's first one.
+- **Folders** are summarised two levels deep (`src`, then `src/billing`), each with its files and covered files, at
+  most 500 rows a repository (the top-level folders first). **Not covered** names each top-level folder with no covered
+  file, and each second-level folder with none inside a top-level folder that has some, at most 200.
+- **When it cannot count.** While the `specs.repo_sync` kill switch is off for the organisation, coverage is paused
+  (nothing is read from GitHub). A repository GitHub cannot read says why (GitHub not answering, its rate limit, the
+  App suspended or uninstalled, the repository or branch gone) beside the others, which are still counted; a
+  repository that is not on GitHub is not counted. A project without a repository has nothing to cover.
+- The branch head is asked at most every 30 seconds and its file list is kept 10 minutes, so a push shows within a
+  minute; a new link shows as soon as its document is saved. 30 reads a minute per person.
+
 ## In the web app
 
 **The Design page** (`/o/<org>/specs/<KEY>/design`, the project's Design tab) lists the system design documents by
@@ -256,13 +283,19 @@ the `##` headings of the low-level template it lacks, at its end in the template
 suggestion in Suggesting); **Add to Affects** picks a system design document and links it at the end of the
 `## Affects` section, which is added when there is none. The spec's own design level is still its setting.
 
+**Code coverage.** Under the lists, the **Code coverage** panel has, for each connected repository, how many of its
+files are covered and by how many documents (the percentage is rounded down, so 100% means every file), a bar, the
+commit counted, a table of folders (the files at the root, each top-level folder and its folders, with covered, files
+and share) and the folders nothing covers, by name. **Refresh** reads it again; the page reads it when it opens.
 ## Limits
 
 - 200 system design documents a project (not counting deleted ones).
 - 256 KB of Markdown each, like product and steering documents.
 - 1,000 links a document; a link over 2,048 characters is not kept.
 - 500 code links checked a document; the rest stay `unchecked`.
-- 6 "Check again" requests and 60 path searches a minute per person (429 `rate_limited` with `Retry-After`).
+- 6 "Check again" requests, 60 path searches and 30 code coverage reads a minute per person (429 `rate_limited` with
+  `Retry-After`).
+- Code coverage: 50 repositories, 500 folders and 200 uncovered folders a repository.
 - A Mermaid fence over 50 KB is not drawn in the editor.
 - A ```` ```component ```` or ```` ```model ```` block: 20,000 characters (a longer one is not read), a name of at most
   64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first
