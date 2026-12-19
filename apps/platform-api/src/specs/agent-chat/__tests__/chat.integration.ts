@@ -29,7 +29,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatProposal, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -1444,6 +1444,58 @@ describe('AGT-2.2: applying what the tools proposed', () => {
       [saved.id, 2],
       [checkout.id, 2],
     ])
+  })
+
+  test("GRN-5.2: a rename applied: the answer's other proposals naming the item name it by its new title (a work item keeps its key); another answer's do not; a rename refused changes no label", async () => {
+    const feature = async (title: string): Promise<AgentChatTarget> => {
+      const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+      const doc = await inA((tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'feature', name, title }))
+      return { type: 'document', id: doc.id, label: title }
+    }
+    const [borrowing, loans, reminders] = [await feature('Borrowing'), await feature('Loans'), await feature('Due-date reminders')]
+    const task = await item('Send reminders')
+    const { chatId, messageId } = await proposed(P.owner, [
+      { kind: 'rename', summary: 'Borrowing becomes Lending', target: borrowing, title: 'Lending 🔧 貸出' },
+      { kind: 'move', summary: 'Reminders go under Lending', target: reminders, to: borrowing },
+      { kind: 'move', summary: 'Loans before Borrowing', target: loans, to: null, before: borrowing },
+      { kind: 'delete', summary: 'Borrowing is merged', target: borrowing },
+      { kind: 'rename', summary: 'Clearer task', target: task.target, title: 'Remind the day before' },
+      { kind: 'move', summary: 'Under itself', target: task.target, to: null },
+      { kind: 'rename', summary: 'Loans as well', target: loans, title: 'Loans' },
+    ])
+    // another answer of the same chat naming Borrowing keeps its words
+    const other = await proposed(P.owner, [{ kind: 'delete', summary: 'Borrowing again', target: borrowing }])
+    const renamed = await apply(P.owner, chatId, messageId, 'p1')
+    expect(renamed.status).toBe(200)
+    const labels = (message: { proposals: AgentChatProposal[] }) =>
+      message.proposals.map((p) => (p.kind === 'move' ? [p.id, p.target.label, p.to?.label ?? null, p.before?.label ?? null] : 'target' in p ? [p.id, p.target.label] : [p.id]))
+    // the answer the apply returns, and the stored one alike
+    for (const message of [renamed.body.message, (await detail(P.owner, chatId)).messages.find((m) => m.id === messageId)!]) {
+      expect(labels(message)).toEqual([
+        ['p1', 'Borrowing'],
+        ['p2', 'Due-date reminders', 'Lending 🔧 貸出', null],
+        ['p3', 'Loans', null, 'Lending 🔧 貸出'],
+        ['p4', 'Lending 🔧 貸出'],
+        ['p5', task.target.label],
+        ['p6', task.target.label, null, null],
+        ['p7', 'Loans'],
+      ])
+    }
+    expect((await detail(P.owner, other.chatId)).messages.at(-1)!.proposals.map((p) => ('target' in p ? p.target.label : null))).toEqual(['Borrowing'])
+    // a work item: its key, then the new title
+    expect((await apply(P.owner, chatId, messageId, 'p5')).status).toBe(200)
+    const after = (await detail(P.owner, chatId)).messages.find((m) => m.id === messageId)!
+    expect(labels(after)[5]).toEqual(['p6', `${task.key} Remind the day before`, null, null])
+    // the delete's dialog names the feature by its new title
+    const asked = await apply(P.owner, chatId, messageId, 'p4')
+    expect([asked.status, asked.body.error.code, asked.body.error.details.target.label]).toEqual([409, 'confirmation_required', 'Lending 🔧 貸出'])
+    // a rename refused (a Viewer's chat) changes nothing, labels included
+    const viewer = await proposed(P.viewer, [
+      { kind: 'rename', summary: 'r', target: loans, title: 'Viewer title' },
+      { kind: 'delete', summary: 'd', target: loans },
+    ])
+    expect((await apply(P.viewer, viewer.chatId, viewer.messageId, 'p1')).status).toBe(403)
+    expect((await detail(P.viewer, viewer.chatId)).messages.at(-1)!.proposals.map((p) => ('target' in p ? p.target.label : null))).toEqual(['Loans', 'Loans'])
   })
 
   test('KB-2: a knowledge file filed and a folder moved on confirm; a cycle is 409 tree_invalid and stays open; a target gone is 404; a Viewer may not; the kill switch', async () => {

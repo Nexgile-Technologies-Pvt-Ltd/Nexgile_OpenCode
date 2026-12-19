@@ -309,7 +309,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   them; someone who lost the right since is refused, with nothing made. The Get started skill proposes its work items
   this way, one proposal per phase.
 - **A new title** for a spec, a project document or a work item: **Rename**.
-- **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.
+- **A move** of a work item under another, or to the top level, or of a feature document under another feature
+  (DOC-2.1), before or after one of the features there: **Move…**.
 - **A deletion** of a spec, a project document, a work item, or a comment the agent made for you: **Delete…** (red).
 - **Test cases** (TST-2): up to 20 cases drafted from a spec's acceptance criteria, or from cases you pasted or attached.
   The card lists each case with the criteria it checks ("Checks 1.1, 2.3"), its preconditions and its steps, each
@@ -352,6 +353,13 @@ project Editor, Admin or Owner can create these test cases", and the route answe
   the button (the proposal was applied in another tab) says "This proposal was already applied." and then shows what
   was made. An answer carries at
   most 30 proposals. An answer that failed or was canceled carries none.
+- A proposal names each item by its title when the agent proposed it. Once a **Rename** of the answer is applied, the
+  answer's other proposals naming that item (a move of it or under it, its deletion, another rename) name it by its new
+  title, on their cards and in their dialogs (GRN-5.2: a reorganisation renames a feature, then moves another under it).
+  A work item keeps its key before the title. Another answer's proposals keep the words they had.
+- A move the tree no longer allows (the feature or knowledge folder would now go under itself or one of its own, or
+  more than five levels deep, after a move made meanwhile) says so: "This move can't be made any more: …. Nothing was
+  moved. Ask the agent again." The proposal keeps its button.
 
 ### The Agent changes box
 

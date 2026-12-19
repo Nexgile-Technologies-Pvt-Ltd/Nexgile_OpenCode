@@ -115,6 +115,8 @@ export function applyProblem(error: unknown): AgentProblem {
     if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
     if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }
   }
+  // GRN-5.2: a feature's (DOC-2.1) or a knowledge folder's (KB-2) move that the tree no longer allows: not "try again"
+  if (code === 'tree_invalid') return { key: 'specs.agent.chat.errors.treeInvalid' }
   // the change's own switch (agent drafting for suggestions, knowledge files for a note), not the chat's
   if (code === 'feature_disabled') return { key: 'specs.agent.chat.errors.applyDisabled' }
   if (code === 'name_taken') return { key: 'specs.agent.chat.errors.nameTaken' }
