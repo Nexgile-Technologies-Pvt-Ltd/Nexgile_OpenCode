@@ -72,6 +72,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
   // TST-1: a test case's notices without the actor's name
   for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+  // TST-3: a test run's notice without the actor's name
+  one('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctx)
   // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
   // and each pause reason
   for (const reason of ['new_person', 'wider_restrictions'] as const) {
@@ -279,6 +281,11 @@ describe('organisation detail', () => {
     expect(assigned.subject).toBe('Dana Owner assigned TC-7 to you')
     expect(assigned.text).toContain('/o/acme/specs/NEX/tests/cases/7')
     expect(renderEmail('specs.test_case.mentioned', SAMPLE_PAYLOADS['specs.test_case.mentioned'], ctxRecording().ctx).subject).toBe('Ben Editor mentioned you on TC-7')
+    // TST-3: the project's key and a link to its tests, never the run's name
+    const run = renderEmail('specs.test_run.assigned', SAMPLE_PAYLOADS['specs.test_run.assigned'], ctxRecording().ctx)
+    expect(run.subject).toBe('Dana Owner gave you tests to run in NEX')
+    expect(run.text).toContain('/o/acme/specs/NEX/tests')
+    expect(renderEmail('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctxRecording().ctx).subject).toBe('Someone gave you tests to run in NEX')
   })
 })
 

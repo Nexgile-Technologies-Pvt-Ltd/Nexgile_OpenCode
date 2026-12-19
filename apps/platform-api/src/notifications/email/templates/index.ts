@@ -295,6 +295,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
+  'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -372,6 +373,24 @@ function testCaseEmail(kind: 'assigned' | 'mentioned', data: NotificationPayload
     heading: subject,
     paragraphs: [{ key: `${P}.specs.test_case.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.test_case.action` }, href: testCasePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** TST-3: the project's tests (`/specs/<KEY>/tests`), where its runs are listed; TST-3.3's run page takes over. */
+export function testRunPath(ctx: RenderContext, data: { projectKey: string; runId: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests`
+}
+
+/** TST-3: executions of a run the recipient was given (never the run's name). */
+function testRunEmail(data: NotificationPayload<'specs.test_run.assigned'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.test_case.someone`)), projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.test_run.assigned.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.test_run.assigned.body`, params }],
+    action: { label: { key: `${P}.specs.test_run.action` }, href: testRunPath(ctx, data) },
     reason: reason(ctx),
   }
 }

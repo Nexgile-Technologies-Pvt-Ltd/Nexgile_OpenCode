@@ -196,6 +196,11 @@
  * the Design page's Code coverage panel calls, adds 1,444 bytes minified and 382 gzip (337,072 and 81,324 on Linux
  * before it, with AUTO-1.2 and what came after it; 338,516 and 81,706 with it), past 330 KB. The budgets are now 334 KB
  * and 81 KB.
+ *
+ * TST-3.1: test runs (the 14 run, execution and case-execution routes, their bodies, answers and filters, the result
+ * rules and five error codes), which the Test runs pages call, add 9,456 bytes minified and about 1,580 gzip (348,103
+ * and 83,299 on Linux with them, after BRN-2.1), past 334 KB and 81 KB. The budgets are now 344 KB and 83 KB, which
+ * leaves room for TST-3.2's evidence target.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -211,7 +216,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 334 * 1024, gzipBytes: 81 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 344 * 1024, gzipBytes: 83 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -100,6 +100,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'specs.project.view.',
   },
   {
+    route: 'specs.testRuns.export',
+    bound: 'exports',
+    reason:
+      'TST-3\'s CSV of one test run\'s executions (case, title, steps, result, tester, comment, times), not OPS-07\'s data ' +
+      'export: what the person already sees on the run page, at most 500 rows (a run holds at most 500 executions), built ' +
+      'in one short transaction and audited (specs.test_run.exported). 10 a minute per person; tests.read.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:

@@ -13,6 +13,29 @@
  * GET    /api/v1/orgs/:orgId/test-cases/:caseId/comments                   specs.testCases.comments  tests.read
  * POST   /api/v1/orgs/:orgId/test-cases/:caseId/comments                   specs.testCases.comment   tests.comment
  * GET    /api/v1/orgs/:orgId/test-cases/:caseId/attachments                specs.testCases.attachments  tests.read
+ * GET    /api/v1/orgs/:orgId/test-cases/:caseId/executions                 specs.testCases.executions   tests.read (the case in every run)
+ *
+ * Test runs (TST-3):
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-runs            specs.testRuns.list       tests.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/test-runs            specs.testRuns.create     tests.write
+ * GET    /api/v1/orgs/:orgId/test-runs/:runId                              specs.testRuns.get        tests.read
+ * PATCH  /api/v1/orgs/:orgId/test-runs/:runId                              specs.testRuns.update     tests.write (a new owner: the owner or tests.manage)
+ * DELETE /api/v1/orgs/:orgId/test-runs/:runId                              specs.testRuns.delete     tests.manage
+ * POST   /api/v1/orgs/:orgId/test-runs/:runId/cases                        specs.testRuns.addCases   tests.write
+ * POST   /api/v1/orgs/:orgId/test-runs/:runId/start                        specs.testRuns.start      tests.write
+ * POST   /api/v1/orgs/:orgId/test-runs/:runId/end                          specs.testRuns.end        tests.write, and the run's owner or tests.manage
+ * GET    /api/v1/orgs/:orgId/test-runs/:runId/executions                   specs.testRuns.executions tests.read
+ * POST   /api/v1/orgs/:orgId/test-runs/:runId/executions/assign            specs.testRuns.assign     tests.write, and the run's owner or tests.manage
+ * GET    /api/v1/orgs/:orgId/test-runs/:runId/export.csv                   specs.testRuns.export     tests.read (every execution, as CSV)
+ * GET    /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.get    tests.read
+ * PATCH  /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.update tests.write (another tester's: the run's owner or tests.manage)
+ *
+ * A run picks Active cases only (422 `cases_not_active` naming the Draft, Deprecated or deleted ones, unless
+ * `skipInactive` leaves them out and the answer names them in `skipped`), at most 500. Each execution copies its case's
+ * title, preconditions and steps. A result other than Pass needs a comment (422 `comment_required`); Untested clears
+ * the comment and deletes the evidence. Ending a run (its owner or a project admin) locks its results: a later change
+ * answers 409 `run_completed`, and ending a run that is not in progress 409 `run_not_in_progress`.
  *
  * A case's files are SPC-17's attachments with target `test_case` (specs-attachments.ts): `specs.attachments.create`
  * with `tests.write`, 20 per case; this list holds the ready ones, oldest first.
@@ -429,8 +452,295 @@ export const TestCriteriaAnswer = z.strictObject({
 })
 export type TestCriteriaAnswer = z.infer<typeof TestCriteriaAnswer>
 
+// ---- test runs (TST-3) ----
+
+/** Draft (made, not started), In progress (started, or a first result recorded), Completed (ended: results locked). */
+export const TEST_RUN_STATUSES = ['draft', 'in_progress', 'completed'] as const
+export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number]
+
+/** An execution's result: Untested (new, or reset) until a tester records one of the five others. */
+export const TEST_RESULTS = ['untested', 'pass', 'fail', 'blocked', 'skipped', 'invalid'] as const
+export type TestResult = (typeof TEST_RESULTS)[number]
+
+/** How a result was recorded: a person in the web app, the agent, an MCP client or a program with a token. */
+export const TEST_RESULT_SOURCES = ['person', 'agent', 'mcp', 'api'] as const
+export type TestResultSource = (typeof TEST_RESULT_SOURCES)[number]
+
+/** How a run's executions are grouped. */
+export const TEST_EXECUTION_GROUPS = ['none', 'result', 'tester'] as const
+export type TestExecutionGroup = (typeof TEST_EXECUTION_GROUPS)[number]
+
+/** An execution's fields as its history names them. */
+export const TEST_EXECUTION_FIELDS = ['created', 'result', 'comment', 'tester', 'evidence'] as const
+export type TestExecutionField = (typeof TEST_EXECUTION_FIELDS)[number]
+
+/** Limits of TST-3 (characters are Unicode code points). */
+export const TEST_RUN_LIMITS = {
+  nameChars: 200,
+  environmentChars: 200,
+  /** Executions of one run (each a case). */
+  executionsPerRun: 500,
+  /** Cases one create or add names, and executions one assignment names. */
+  idsPerRequest: 500,
+  /** A result's comment (Markdown). */
+  commentChars: 10_000,
+  /** Evidence files of one execution (TST-3.2). */
+  evidencePerExecution: 10,
+  pageMax: 100,
+  queryChars: 200,
+} as const
+
+/** Whether a result needs a comment: every one but Pass and Untested. */
+export function resultNeedsComment(result: TestResult): boolean {
+  return result !== 'pass' && result !== 'untested'
+}
+
+/** What `checkTestRunFields` finds wrong (the same shape as a case's). */
+export function checkTestRunFields(input: { name?: string; environment?: string }, prefix = 'body'): TestFieldProblem[] {
+  const out: TestFieldProblem[] = []
+  if (input.name !== undefined) {
+    const p = text(`${prefix}.name`, input.name, { max: TEST_RUN_LIMITS.nameChars, singleLine: true, required: true })
+    if (p) out.push(p)
+  }
+  if (input.environment !== undefined) {
+    const p = text(`${prefix}.environment`, input.environment, { max: TEST_RUN_LIMITS.environmentChars, singleLine: true })
+    if (p) out.push(p)
+  }
+  return out
+}
+
+/** A result's comment: at most 10,000 characters, no control characters but line breaks and tabs. */
+export function checkResultComment(comment: string, field = 'body.comment'): TestFieldProblem | null {
+  return text(field, comment, { max: TEST_RUN_LIMITS.commentChars })
+}
+
+const RunIds = z
+  .array(Id)
+  .max(TEST_RUN_LIMITS.idsPerRequest)
+  .refine((ids) => new Set(ids).size === ids.length, { message: 'must not repeat an id' })
+
+/**
+ * `POST …/test-runs`: a name, an environment, the cases to run (Active ones: 422 `cases_not_active` names the others,
+ * unless `skipInactive` leaves them out) and who tests them (`testerId` for every execution, `testers` per case; a
+ * tester must be a project member who may write tests). The person who makes the run owns it. A new run is Draft.
+ */
+export const CreateTestRunBody = z.strictObject({
+  name: Loose(TEST_RUN_LIMITS.nameChars).default(''),
+  environment: Loose(TEST_RUN_LIMITS.environmentChars).optional(),
+  caseIds: RunIds.default([]),
+  skipInactive: z.boolean().optional(),
+  testerId: Id.nullable().optional(),
+  testers: z
+    .array(z.strictObject({ caseId: Id, testerId: Id.nullable() }))
+    .max(TEST_RUN_LIMITS.idsPerRequest)
+    .optional(),
+})
+export type CreateTestRunBody = z.infer<typeof CreateTestRunBody>
+
+/** `PATCH …/test-runs/:runId`: name, environment or owner, with the `version` they were read at. Not once completed. */
+export const UpdateTestRunBody = z
+  .strictObject({
+    version: z.number().int().min(1),
+    name: Loose(TEST_RUN_LIMITS.nameChars).optional(),
+    environment: Loose(TEST_RUN_LIMITS.environmentChars).optional(),
+    ownerId: Id.optional(),
+  })
+  .refine((b) => Object.keys(b).some((k) => k !== 'version'), { message: 'must change at least one field' })
+export type UpdateTestRunBody = z.infer<typeof UpdateTestRunBody>
+
+/** `POST …/test-runs/:runId/cases`: more Active cases (a case already in the run is left as it is). */
+export const AddTestRunCasesBody = z.strictObject({
+  caseIds: RunIds.min(1),
+  skipInactive: z.boolean().optional(),
+  testerId: Id.nullable().optional(),
+})
+export type AddTestRunCasesBody = z.infer<typeof AddTestRunCasesBody>
+
+/** `POST …/test-runs/:runId/executions/assign`: one tester (or none) for up to 500 executions of the run, all or nothing. */
+export const AssignTestExecutionsBody = z.strictObject({ ids: RunIds.min(1), testerId: Id.nullable() })
+export type AssignTestExecutionsBody = z.infer<typeof AssignTestExecutionsBody>
+
+/** `PATCH …/test-executions/:executionId`: a result (with its comment), a comment, or a tester, with the `version` read. */
+export const UpdateTestExecutionBody = z
+  .strictObject({
+    version: z.number().int().min(1),
+    result: z.enum(TEST_RESULTS).optional(),
+    comment: z.string().max(TEST_RUN_LIMITS.commentChars * 4).optional(),
+    testerId: Id.nullable().optional(),
+    /** When the tester began (the panel opened), kept with the first result to give its duration; the result's time when absent. */
+    startedAt: Timestamp.optional(),
+  })
+  .refine((b) => Object.keys(b).some((k) => k !== 'version' && k !== 'startedAt'), { message: 'must change at least one field' })
+export type UpdateTestExecutionBody = z.infer<typeof UpdateTestExecutionBody>
+
+/** The run list's filters: words of the name, status, owner (`me` or an id), made in a period. Newest first. */
+export const TestRunListQuery = z.strictObject({
+  q: z.string().trim().min(1).max(TEST_RUN_LIMITS.queryChars).optional(),
+  status: z.enum(TEST_RUN_STATUSES).optional(),
+  owner: z.union([Id, z.literal('me')]).optional(),
+  createdAfter: Timestamp.optional(),
+  createdBefore: Timestamp.optional(),
+  limit: z.coerce.number().int().min(1).max(TEST_RUN_LIMITS.pageMax).default(50),
+  cursor: z.string().min(1).max(512).optional(),
+})
+export type TestRunListQuery = z.infer<typeof TestRunListQuery>
+
+/** A run's executions: words of the case's title or its key (`TC-3`), result, tester (`me`, `none` or an id), grouping. By case number. */
+export const TestExecutionListQuery = z.strictObject({
+  q: z.string().trim().min(1).max(TEST_RUN_LIMITS.queryChars).optional(),
+  result: z.enum(TEST_RESULTS).optional(),
+  tester: z.union([Id, z.literal('me'), z.literal('none')]).optional(),
+  groupBy: z.enum(TEST_EXECUTION_GROUPS).default('none'),
+  limit: z.coerce.number().int().min(1).max(TEST_RUN_LIMITS.pageMax).default(100),
+  cursor: z.string().min(1).max(512).optional(),
+})
+export type TestExecutionListQuery = z.infer<typeof TestExecutionListQuery>
+
+/** How many executions of a run have each result, and in all. */
+export const TestResultCounts = z.strictObject({
+  untested: z.number().int().min(0),
+  pass: z.number().int().min(0),
+  fail: z.number().int().min(0),
+  blocked: z.number().int().min(0),
+  skipped: z.number().int().min(0),
+  invalid: z.number().int().min(0),
+  total: z.number().int().min(0),
+})
+export type TestResultCounts = z.infer<typeof TestResultCounts>
+
+export const TestRun = z.strictObject({
+  id: Id,
+  projectId: Id,
+  name: z.string().max(TEST_RUN_LIMITS.nameChars * 4),
+  environment: z.string().max(TEST_RUN_LIMITS.environmentChars * 4),
+  status: z.enum(TEST_RUN_STATUSES),
+  owner: TestPerson.nullable(),
+  counts: TestResultCounts,
+  version: z.number().int().min(1),
+  createdBy: TestPerson.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  startedAt: Timestamp.nullable(),
+  completedAt: Timestamp.nullable(),
+  completedBy: TestPerson.nullable(),
+})
+export type TestRun = z.infer<typeof TestRun>
+
+export const TestRunAnswer = z.strictObject({
+  run: TestRun,
+  /** The caller's `tests.*` actions on the run's project. */
+  allowed: z.array(z.enum(TESTS_ACTIONS)).max(TESTS_ACTIONS.length),
+  /** Whether the caller may end the run, assign its testers and record on anyone's execution: its owner or `tests.manage`. */
+  mayManage: z.boolean(),
+})
+export type TestRunAnswer = z.infer<typeof TestRunAnswer>
+
+/** A case a create or an add left out (`skipInactive`), and why. */
+export const SkippedTestCase = z.strictObject({ caseId: Id, key: z.string().regex(TEST_CASE_KEY_PATTERN).nullable(), reason: z.enum(['draft', 'deprecated', 'deleted']) })
+export type SkippedTestCase = z.infer<typeof SkippedTestCase>
+
+export const CreateTestRunAnswer = TestRunAnswer.extend({ skipped: z.array(SkippedTestCase).max(TEST_RUN_LIMITS.idsPerRequest) })
+export type CreateTestRunAnswer = z.infer<typeof CreateTestRunAnswer>
+
+export const AddTestRunCasesAnswer = TestRunAnswer.extend({
+  added: z.number().int().min(0),
+  /** Cases the run had already. */
+  already: z.number().int().min(0),
+  skipped: z.array(SkippedTestCase).max(TEST_RUN_LIMITS.idsPerRequest),
+})
+export type AddTestRunCasesAnswer = z.infer<typeof AddTestRunCasesAnswer>
+
+export const TestRunPage = z.strictObject({
+  items: z.array(TestRun).max(TEST_RUN_LIMITS.pageMax),
+  nextCursor: z.string().min(1).max(512).nullable(),
+  /** Runs the filters match, on every page. */
+  total: z.number().int().min(0),
+  allowed: z.array(z.enum(TESTS_ACTIONS)).max(TESTS_ACTIONS.length),
+})
+export type TestRunPage = z.infer<typeof TestRunPage>
+
+/** One execution as the run's table lists it. */
+export const TestExecutionSummary = z.strictObject({
+  id: Id,
+  runId: Id,
+  caseId: Id,
+  /** The case's key and title when the execution was made. */
+  caseKey: z.string().regex(TEST_CASE_KEY_PATTERN),
+  caseTitle: z.string().max(TEST_LIMITS.titleChars * 4),
+  /** The case was changed since the execution copied it (its page offers the case as it is now). */
+  caseChanged: z.boolean(),
+  /** The case was deleted since; the copy is what this run checks. */
+  caseDeleted: z.boolean(),
+  tester: TestPerson.nullable(),
+  result: z.enum(TEST_RESULTS),
+  hasComment: z.boolean(),
+  startedAt: Timestamp.nullable(),
+  finishedAt: Timestamp.nullable(),
+  version: z.number().int().min(1),
+})
+export type TestExecutionSummary = z.infer<typeof TestExecutionSummary>
+
+/** An execution with what its panel shows: the case as copied, the comment and who recorded the result. */
+export const TestExecution = TestExecutionSummary.extend({
+  runName: z.string().max(TEST_RUN_LIMITS.nameChars * 4),
+  runStatus: z.enum(TEST_RUN_STATUSES),
+  casePreconditions: z.string().max(TEST_LIMITS.preconditionsChars * 4),
+  caseSteps: z.array(TestStepView).max(TEST_LIMITS.stepsPerCase),
+  comment: z.string().max(TEST_RUN_LIMITS.commentChars * 4),
+  recordedBy: TestPerson.nullable(),
+  recordedSource: z.enum(TEST_RESULT_SOURCES).nullable(),
+})
+export type TestExecution = z.infer<typeof TestExecution>
+
+export const TestExecutionAnswer = z.strictObject({
+  execution: TestExecution,
+  allowed: z.array(z.enum(TESTS_ACTIONS)).max(TESTS_ACTIONS.length),
+  /** Whether the caller may record a result here: `tests.write` on an execution of theirs or nobody's, else the run's owner or `tests.manage`; never once the run is completed. */
+  mayRecord: z.boolean(),
+  /** Whether the caller may change its tester (the run's owner or `tests.manage`). */
+  mayAssign: z.boolean(),
+  /** The next Untested execution of the same tester in the run (by case number, after this one, then from the start); null when there is none. */
+  nextUntestedId: Id.nullable(),
+})
+export type TestExecutionAnswer = z.infer<typeof TestExecutionAnswer>
+
+/** A group of the whole filtered list: a result or a tester's id (null: nobody), and its size. */
+export const TestExecutionGroupCount = z.strictObject({ value: z.string().max(40).nullable(), count: z.number().int().min(0) })
+export type TestExecutionGroupCount = z.infer<typeof TestExecutionGroupCount>
+
+export const TestExecutionPage = z.strictObject({
+  items: z.array(TestExecutionSummary).max(TEST_RUN_LIMITS.pageMax),
+  nextCursor: z.string().min(1).max(512).nullable(),
+  total: z.number().int().min(0),
+  groups: z.array(TestExecutionGroupCount).max(1000),
+  allowed: z.array(z.enum(TESTS_ACTIONS)).max(TESTS_ACTIONS.length),
+  mayManage: z.boolean(),
+})
+export type TestExecutionPage = z.infer<typeof TestExecutionPage>
+
+export const EndTestRunAnswer = TestRunAnswer
+export const AssignTestExecutionsAnswer = z.strictObject({ changed: z.number().int().min(0) })
+export type AssignTestExecutionsAnswer = z.infer<typeof AssignTestExecutionsAnswer>
+
+/** A case in a run (the case page's execution history), newest run first. */
+export const TestCaseExecution = z.strictObject({
+  id: Id,
+  runId: Id,
+  runName: z.string().max(TEST_RUN_LIMITS.nameChars * 4),
+  runStatus: z.enum(TEST_RUN_STATUSES),
+  result: z.enum(TEST_RESULTS),
+  tester: TestPerson.nullable(),
+  finishedAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+})
+export type TestCaseExecution = z.infer<typeof TestCaseExecution>
+export const TestCaseExecutionsPage = z.strictObject({ items: z.array(TestCaseExecution).max(TEST_LIMITS.pageMax), nextCursor: z.string().min(1).max(512).nullable() })
+export type TestCaseExecutionsPage = z.infer<typeof TestCaseExecutionsPage>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const CaseParams = z.strictObject({ orgId: Id, caseId: Id })
+const RunParams = z.strictObject({ orgId: Id, runId: Id })
+const ExecutionParams = z.strictObject({ orgId: Id, executionId: Id })
 
 export const SPECS_TESTS_ROUTES = {
   'specs.testCases.list': defineRoute({
@@ -555,5 +865,154 @@ export const SPECS_TESTS_ROUTES = {
     scopes: ['specs:write'],
     scope: 'org',
     idempotency: 'supported',
+  }),
+  'specs.testCases.executions': defineRoute({
+    id: 'specs.testCases.executions',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-cases/:caseId/executions',
+    params: CaseParams,
+    query: TestPageQuery,
+    response: TestCaseExecutionsPage,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testRuns.list': defineRoute({
+    id: 'specs.testRuns.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-runs',
+    params: ProjectParams,
+    query: TestRunListQuery,
+    response: TestRunPage,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testRuns.create': defineRoute({
+    id: 'specs.testRuns.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-runs',
+    params: ProjectParams,
+    body: CreateTestRunBody,
+    response: CreateTestRunAnswer,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.testRuns.get': defineRoute({
+    id: 'specs.testRuns.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId',
+    params: RunParams,
+    response: TestRunAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testRuns.update': defineRoute({
+    id: 'specs.testRuns.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId',
+    params: RunParams,
+    body: UpdateTestRunBody,
+    response: TestRunAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+  }),
+  'specs.testRuns.delete': defineRoute({
+    id: 'specs.testRuns.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId',
+    params: RunParams,
+    response: z.strictObject({ deleted: z.literal(true) }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.testRuns.addCases': defineRoute({
+    id: 'specs.testRuns.addCases',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/cases',
+    params: RunParams,
+    body: AddTestRunCasesBody,
+    response: AddTestRunCasesAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+  }),
+  'specs.testRuns.start': defineRoute({
+    id: 'specs.testRuns.start',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/start',
+    params: RunParams,
+    response: TestRunAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+  }),
+  'specs.testRuns.end': defineRoute({
+    id: 'specs.testRuns.end',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/end',
+    params: RunParams,
+    response: EndTestRunAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+  }),
+  'specs.testRuns.executions': defineRoute({
+    id: 'specs.testRuns.executions',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/executions',
+    params: RunParams,
+    query: TestExecutionListQuery,
+    response: TestExecutionPage,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testRuns.assign': defineRoute({
+    id: 'specs.testRuns.assign',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/executions/assign',
+    params: RunParams,
+    body: AssignTestExecutionsBody,
+    response: AssignTestExecutionsAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+  }),
+  'specs.testRuns.export': defineRoute({
+    id: 'specs.testRuns.export',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-runs/:runId/export.csv',
+    params: RunParams,
+    response: { kind: 'stream', contentTypes: ['text/csv'] },
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testExecutions.get': defineRoute({
+    id: 'specs.testExecutions.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-executions/:executionId',
+    params: ExecutionParams,
+    response: TestExecutionAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testExecutions.update': defineRoute({
+    id: 'specs.testExecutions.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/test-executions/:executionId',
+    params: ExecutionParams,
+    body: UpdateTestExecutionBody,
+    response: TestExecutionAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
   }),
 } as const

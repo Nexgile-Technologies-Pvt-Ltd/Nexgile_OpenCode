@@ -43,6 +43,7 @@ import {
   SPEC_DOCUMENT_MAX_BYTES,
   SPECS_SEARCH_LIMITS,
   TEST_LIMITS,
+  TEST_RUN_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -185,6 +186,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.templates.*', 'DOC-5'],
   ['specs.orgTemplates.*', 'DOC-5'],
   ['specs.testCases.*', 'TST-1'],
+  ['specs.testCases.executions', 'TST-3'],
+  ['specs.testRuns.*', 'TST-3'],
+  ['specs.testExecutions.*', 'TST-3'],
   ['skills.library.*', 'SAG-03'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
@@ -678,6 +682,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...feedbackRows(c),
       ...automationRows(c),
       ...testCaseRows(),
+      ...testRunRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
         key: 'request',
@@ -955,6 +960,24 @@ function testCaseRows(): Limit[] {
     { what: 'Comments on a test case', key: 'test case', limit: num(t.commentsPerCase), window: '—', over: reached('comments_per_case'), owner: 'TST-1' },
     { what: 'One test case comment', key: 'comment', limit: `${num(t.commentChars)} characters, ${num(t.mentionsPerComment)} mentions`, window: '—', over: '400 `validation_failed` (characters), 422 `too_many_mentions`', owner: 'TST-1' },
     { what: 'Test cases one bulk change names', key: 'request', limit: num(t.bulkIds), window: '—', over: '400 `validation_failed`', owner: 'TST-1' },
+  ]
+}
+
+/** TST-3's test runs: the executions of one run, the fields of a run, a result's comment, and one request's ids. */
+function testRunRows(): Limit[] {
+  const r = TEST_RUN_LIMITS
+  return [
+    { what: 'Executions of a test run (one per test case)', key: 'test run', limit: num(r.executionsPerRun), window: '—', over: '422 `limit_reached` (`details.limit`: `executions_per_run`)', owner: 'TST-3' },
+    {
+      what: "A test run's name and environment",
+      key: 'test run',
+      limit: `${num(r.nameChars)} and ${num(r.environmentChars)} characters`,
+      window: '—',
+      over: '422 `invalid_test_run` naming the field; nothing is stored',
+      owner: 'TST-3',
+    },
+    { what: "A result's comment", key: 'execution', limit: `${num(r.commentChars)} characters`, window: '—', over: '422 `invalid_test_run` (`body.comment`)', owner: 'TST-3' },
+    { what: 'Test cases a run create or add names, executions an assignment names', key: 'request', limit: num(r.idsPerRequest), window: '—', over: '400 `validation_failed`', owner: 'TST-3' },
   ]
 }
 

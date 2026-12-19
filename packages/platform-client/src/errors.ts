@@ -97,6 +97,16 @@ export const ERROR_CODES = {
   // TST-1: tests.
   /** A test case field breaks TST-1's limits (`details.field` such as `body.steps.2.action`, `details.rule`, `details.max`). */
   invalid_test_case: { status: 422, i18nKey: 'specs.tests.errors.invalid' },
+  /** TST-3: a test run's field breaks its limits (`details.field`: `body.name` or `body.environment`, `details.rule`, `details.max`). */
+  invalid_test_run: { status: 422, i18nKey: 'specs.tests.runs.errors.invalid' },
+  /** TST-3: cases a run cannot take: Draft, Deprecated or deleted (`details.cases`: `{ caseId, key, reason }`). */
+  cases_not_active: { status: 422, i18nKey: 'specs.tests.runs.errors.casesNotActive' },
+  /** TST-3: a result other than Pass (and Untested) needs a comment. */
+  comment_required: { status: 422, i18nKey: 'specs.tests.runs.errors.commentRequired' },
+  /** TST-3: the run was ended: its results, cases and details are locked. */
+  run_completed: { status: 409, i18nKey: 'specs.tests.runs.errors.runCompleted' },
+  /** TST-3: only a run in progress can be ended (a draft one is started first; `details.status`). */
+  run_not_in_progress: { status: 409, i18nKey: 'specs.tests.runs.errors.runNotInProgress' },
   /** SAG-04: an automation's action names an agent job kind that cannot be automated, or a target its project does not have (`details.field`). */
   invalid_action: { status: 422, i18nKey: 'specs.automations.errors.invalidAction' },
   /** SAG-04: a webhook run was refused before any connection (scheme, host not allowed, a private address); a run's `errorCode`. */

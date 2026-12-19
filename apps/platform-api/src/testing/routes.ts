@@ -9,10 +9,17 @@
  * deleted one), 403 with a role that lacks the action. Personal API tokens and OAuth tokens work on every route but
  * delete (a person's session only), narrowed by their scopes. Bulk delete also needs `tests.manage`, checked here.
  *
- * Each change writes its own history, activity and audit rows (service.ts), so the routes declare `audit: { none }`.
- * Rate limits: SPC-01's, 600 reads and 120 writes a minute per person; comments also 30 a minute.
+ * TST-3 adds test runs (runs.ts): the run list and create on a project, a run by id (read, change, delete, add cases,
+ * start, end, its executions, assign testers, the CSV export) and an execution by id (read, record a result), plus a
+ * case's executions in every run. Resolvers `test_run` and `test_execution` give the actions; what needs the run's
+ * owner or `tests.manage` besides (`RunRights`) is checked in runs.ts with the caller's actions read here. Deleting a
+ * run is `tests.manage`, a person's session only.
+ *
+ * Each change writes its own history, activity and audit rows (service.ts, runs.ts), so the routes declare
+ * `audit: { none }`; the export records `specs.test_run.exported` itself. Rate limits: SPC-01's, 600 reads and 120
+ * writes a minute per person; comments also 30 a minute; WI-6's 10 exports a minute.
  */
-import { TEST_LIMITS, type SPECS_TESTS_ROUTES } from '@nexgile/platform-client'
+import { TEST_LIMITS, type SPECS_TESTS_ROUTES, type TestsAction } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -23,7 +30,11 @@ import { cut } from '../modules/identity/store.ts'
 import { createSpecsNotifier } from '../notifications/producers.ts'
 import { attachmentsOfTestCase } from '../specs/attachments.ts'
 import { OWN_AUDIT, READS, traceProject, WRITES } from '../specs/http.ts'
-import { allowedTestsActions, testCaseResource, testsProjectResource } from './authz.ts'
+import { EXPORTS } from '../specs/work-items/view-routes.ts'
+import { allowedTestsActions, testCaseResource, testExecutionResource, testRunResource, testsProjectResource } from './authz.ts'
+import { runExportFileName, testRunCsv } from './run-csv.ts'
+import { allExecutions, caseExecutions, executionJson, listExecutions, listRuns, nextUntestedId, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
+import { addTestRunCases, assignTestExecutions, createTestRun, deleteTestRun, endTestRun, mayManageRun, startTestRun, updateTestExecution, updateTestRun, type RunRights } from './runs.ts'
 import { addTestCaseComment, bulkTestCases, createTestCase, deleteTestCase, updateTestCase, type TestsActor, type TestsEnv } from './service.ts'
 import { caseJson, commentJson, criteriaTextOf, criterionCounts, eventJson, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
 
@@ -74,6 +85,54 @@ async function answer(ctx: RequestContext, tx: OrgTx, row: CaseRow) {
 
 const readProject = { action: 'tests.read', orgFrom: 'params.orgId', resource: testsProjectResource } as const
 const readCaseAuthz = { action: 'tests.read', orgFrom: 'params.orgId', resource: testCaseResource } as const
+const readRunAuthz = { action: 'tests.read', orgFrom: 'params.orgId', resource: testRunResource } as const
+const writeRunAuthz = { action: 'tests.write', orgFrom: 'params.orgId', resource: testRunResource } as const
+
+// ---- runs (TST-3) ----
+
+/** The caller's actions on the project, and what `tests.manage` gives in runs.ts. */
+async function rightsOf(ctx: RequestContext, tx: OrgTx, projectId: string): Promise<{ allowed: TestsAction[]; rights: RunRights }> {
+  const allowed = await allowedTestsActions(tx, ctx.principal, projectId)
+  return { allowed, rights: { manage: allowed.includes('tests.manage') } }
+}
+
+/** The live run the route names, with its project on the request span (404 when it went away since `authorize()`). */
+async function locatedRun(ctx: RequestContext, tx: OrgTx, runId: string): Promise<RunRow> {
+  const row = await readRun(tx, runId)
+  if (!row) throw new ApiError('not_found')
+  traceProject(ctx, row.projectId)
+  return row
+}
+
+async function locatedExecution(ctx: RequestContext, tx: OrgTx, executionId: string): Promise<ExecutionRow> {
+  const row = await readExecution(tx, executionId)
+  if (!row) throw new ApiError('not_found')
+  traceProject(ctx, row.projectId)
+  return row
+}
+
+/** A run with the caller's actions and whether they may end it, assign its testers and record on anyone's execution. */
+async function runAnswer(ctx: RequestContext, tx: OrgTx, row: RunRow) {
+  const { allowed, rights } = await rightsOf(ctx, tx, row.projectId)
+  const viewer = viewerOf(ctx)
+  const mayManage = allowed.includes('tests.write') && viewer !== null && mayManageRun(row, { userId: viewer }, rights)
+  return { run: await runAnswerJson(tx, row), allowed, mayManage }
+}
+
+/** An execution with what the caller may do on it, and the next Untested one of its tester. */
+async function executionAnswer(ctx: RequestContext, tx: OrgTx, row: ExecutionRow) {
+  const { allowed, rights } = await rightsOf(ctx, tx, row.projectId)
+  const viewer = viewerOf(ctx)
+  const open = row.runStatus !== 'completed' && allowed.includes('tests.write') && viewer !== null
+  const manage = open && mayManageRun({ ownerId: row.runOwnerId }, { userId: viewer as string }, rights)
+  return {
+    execution: executionJson(row),
+    allowed,
+    mayRecord: manage || (open && (row.testerId === null || row.testerId === viewer)),
+    mayAssign: manage,
+    nextUntestedId: await nextUntestedId(tx, row),
+  }
+}
 
 export function testsHandlers(deps: AppDeps): Handlers<R> {
   return {
@@ -212,6 +271,198 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         await located(ctx, tx, params.caseId)
         const comment = await addTestCaseComment(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.caseId, body)
         return { comment: commentJson(comment) }
+      },
+    },
+
+    'specs.testCases.executions': {
+      authz: readCaseAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const row = await located(ctx, tx, params.caseId)
+        return caseExecutions(tx, row.id, query)
+      },
+    },
+
+    // ---- runs (TST-3) ----
+
+    'specs.testRuns.list': {
+      authz: readProject,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        const page = await listRuns(tx, params.projectId, query, viewerOf(ctx))
+        return { ...page, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
+      },
+    },
+
+    'specs.testRuns.create': {
+      authz: { action: 'tests.write', orgFrom: 'params.orgId', resource: testsProjectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        const { run, skipped } = await createTestRun(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, body)
+        return { ...(await runAnswer(ctx, tx, run)), skipped }
+      },
+    },
+
+    'specs.testRuns.get': {
+      authz: readRunAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        return runAnswer(ctx, tx, await locatedRun(ctx, tx, params.runId))
+      },
+    },
+
+    'specs.testRuns.update': {
+      authz: writeRunAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedRun(ctx, tx, params.runId)
+        const { rights } = await rightsOf(ctx, tx, row.projectId)
+        return runAnswer(ctx, tx, await updateTestRun(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, body, rights))
+      },
+    },
+
+    'specs.testRuns.delete': {
+      authz: { action: 'tests.manage', orgFrom: 'params.orgId', resource: testRunResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        await locatedRun(ctx, tx, params.runId)
+        await deleteTestRun(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.runId)
+        return { deleted: true as const }
+      },
+    },
+
+    'specs.testRuns.addCases': {
+      authz: writeRunAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedRun(ctx, tx, params.runId)
+        const { rights } = await rightsOf(ctx, tx, row.projectId)
+        const out = await addTestRunCases(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, body, rights)
+        return { ...(await runAnswer(ctx, tx, out.run)), added: out.added, already: out.already, skipped: out.skipped }
+      },
+    },
+
+    'specs.testRuns.start': {
+      authz: writeRunAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        await locatedRun(ctx, tx, params.runId)
+        return runAnswer(ctx, tx, await startTestRun(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.runId))
+      },
+    },
+
+    'specs.testRuns.end': {
+      authz: writeRunAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedRun(ctx, tx, params.runId)
+        const { rights } = await rightsOf(ctx, tx, row.projectId)
+        const out = await endTestRun(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, rights)
+        return runAnswer(ctx, tx, out.run)
+      },
+    },
+
+    'specs.testRuns.executions': {
+      authz: readRunAuthz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedRun(ctx, tx, params.runId)
+        const page = await listExecutions(tx, row.id, query, viewerOf(ctx))
+        const answer = await runAnswer(ctx, tx, row)
+        return { ...page, allowed: answer.allowed, mayManage: answer.mayManage && row.status !== 'completed' }
+      },
+    },
+
+    'specs.testRuns.assign': {
+      authz: writeRunAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedRun(ctx, tx, params.runId)
+        const { rights } = await rightsOf(ctx, tx, row.projectId)
+        return assignTestExecutions(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, body, rights)
+      },
+    },
+
+    'specs.testRuns.export': {
+      // a file answer: the decision has its own transaction, and the export reads and records in one of its own
+      authz: { ...readRunAuthz, transaction: 'authz-only' },
+      rateLimit: EXPORTS,
+      audit: { none: 'specs.test_run.exported is recorded by the handler, in the transaction that reads the executions' },
+      async handle(ctx, { params }) {
+        const actor = testsActorOf(ctx)
+        const out = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            // the run may have been deleted since the decision
+            const row = await locatedRun(ctx, tx, params.runId)
+            const executions = await allExecutions(tx, row.id)
+            await deps.auditSink.record(
+              {
+                action: 'specs.test_run.exported',
+                orgId: tx.orgId,
+                actor: { type: actor.source === 'person' ? 'user' : 'api_token', id: actor.userId },
+                target: { type: 'test_run', id: row.id },
+                outcome: 'success',
+                details: { projectId: row.projectId, runId: row.id, rows: executions.length },
+                requestId: ctx.requestId,
+                ip: ctx.clientIp,
+                userAgent: actor.meta?.userAgent ?? null,
+              },
+              tx,
+            )
+            return { csv: testRunCsv(executions), fileName: runExportFileName(row.name) }
+          },
+          { userId: actor.userId, name: 'specs.testRuns.export' },
+        )
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
+        return { body: out.csv, contentType: 'text/csv; charset=utf-8', fileName: out.fileName }
+      },
+    },
+
+    'specs.testExecutions.get': {
+      authz: { action: 'tests.read', orgFrom: 'params.orgId', resource: testExecutionResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        return executionAnswer(ctx, tx, await locatedExecution(ctx, tx, params.executionId))
+      },
+    },
+
+    'specs.testExecutions.update': {
+      authz: { action: 'tests.write', orgFrom: 'params.orgId', resource: testExecutionResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedExecution(ctx, tx, params.executionId)
+        const { rights } = await rightsOf(ctx, tx, row.projectId)
+        return executionAnswer(ctx, tx, await updateTestExecution(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, body, rights))
       },
     },
   }

@@ -11,6 +11,7 @@
  * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
  * - test case types (TST-1, `specs.test_case.*`): `/o/<slug>/specs/<KEY>/tests/cases/<n>` from the payload's `caseKey`
  *   (`TC-<n>`), or the project's test cases;
+ * - test run types (TST-3, `specs.test_run.*`): the project's tests, `/o/<slug>/specs/<KEY>/tests`;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -47,6 +48,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const number = /^TC-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'caseKey') ?? '')?.[1]
     return number ? testCasePath(org.slug, key, Number(number)) : testsPath(org.slug, key)
   }
+  // TST-3: a run's notices open the project's tests (TST-3.3 adds the run page)
+  if (item.type.startsWith('specs.test_run.')) return testsPath(org.slug, key)
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home
   const kind = payloadString(item, 'documentKind')

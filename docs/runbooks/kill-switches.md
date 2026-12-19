@@ -395,15 +395,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.tests
 
-- **When**: the Tests module (TST-1) misbehaves: test case routes endanger the service or the database, case text
-  shows up where it should not, or the module has to be taken away from every organisation at once.
+- **When**: the Tests module (TST-1, TST-3) misbehaves: test case or test run routes endanger the service or the
+  database, case text or results show up where they should not, or the module has to be taken away from every
+  organisation at once.
 - **What people see**: the project's **Tests** tab is hidden; every test case route (`/api/v1/orgs/:orgId/spec-projects/:projectId/test-cases…`,
-  `…/test-criteria` and `/api/v1/orgs/:orgId/test-cases/:caseId…`) answers 403 `feature_disabled`; the MCP tools
-  `list_test_cases` and `get_test_case` refuse with `feature_disabled`; a file cannot be attached to a test case; the
-  requirements page shows no test counts. **Keeps working**: everything else in Specs, work items included. No test
-  case is deleted.
+  `…/test-criteria` and `/api/v1/orgs/:orgId/test-cases/:caseId…`) and every test run route (`…/spec-projects/:projectId/test-runs`,
+  `/api/v1/orgs/:orgId/test-runs/:runId…` and `/api/v1/orgs/:orgId/test-executions/:executionId`) answers 403
+  `feature_disabled`; the MCP tools `list_test_cases` and `get_test_case` refuse with `feature_disabled`; a file cannot
+  be attached to a test case; the requirements page shows no test counts. **Keeps working**: everything else in Specs,
+  work items included. No test case, run or result is deleted.
 - **Command and back on**: `kill specs.tests`, then `set specs.tests --enabled true`; the tab, the routes and the
-  tools come back at once with every case as it was. Runbook: [../specs/tests.md](../specs/tests.md).
+  tools come back at once with every case, run and result as it was. Runbook: [../specs/tests.md](../specs/tests.md).
 
 ### cloud.uploads, cloud.email
 

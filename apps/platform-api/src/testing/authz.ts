@@ -5,10 +5,12 @@
  *
  * - `tests.read`: every role on the project (Viewer, Commenter, Editor, Admin, Owner);
  * - `tests.comment`: Commenter and above;
- * - `tests.write`: Editor and above (create and edit cases; TST-3: runs and results);
- * - `tests.manage`: Admin and Owner (delete cases; TST-3: end anyone's run).
+ * - `tests.write`: Editor and above (create and edit cases; TST-3: make runs, add cases, record results);
+ * - `tests.manage`: Admin and Owner (delete cases and runs; TST-3: end anyone's run, assign testers, record on
+ *   anyone's execution, which a run's owner may do on their own run).
  *
- * The resolvers: `tests_project` (a project's id) and `test_case` (the case's project; a deleted case is not found).
+ * The resolvers: `tests_project` (a project's id), `test_case` (the case's project; a deleted case is not found),
+ * `test_run` (the run's project; a deleted run is not found) and `test_execution` (its run's project, likewise).
  * A caller without a role there, an archived project or an id the organisation does not have gets null (404), so
  * nothing's existence leaks. API token and OAuth scopes only narrow the actions (`specs:read` keeps `tests.read`,
  * `specs:write` `tests.write` and `tests.comment`; no scope keeps `tests.manage`).
@@ -26,8 +28,10 @@ export type { TestsAction }
 
 export const TESTS_PROJECT_RESOURCE = 'tests_project'
 export const TEST_CASE_RESOURCE = 'test_case'
+export const TEST_RUN_RESOURCE = 'test_run'
+export const TEST_EXECUTION_RESOURCE = 'test_execution'
 
-type TestsRowTable = 'test_cases'
+type TestsRowTable = 'test_cases' | 'test_runs' | 'test_executions'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const COMMENTERS: readonly SpecsRole[] = ['owner', 'admin', 'editor', 'commenter']
@@ -82,6 +86,14 @@ async function projectOfRow(tx: OrgTx, table: TestsRowTable, id: string): Promis
     case 'test_cases':
       rows = await tx.named('tests.authz.case')<Row>`select project_id as "projectId" from test_cases where org_id = ${tx.orgId} and id = ${id} and deleted_at is null`
       break
+    case 'test_runs':
+      rows = await tx.named('tests.authz.run')<Row>`select project_id as "projectId" from test_runs where org_id = ${tx.orgId} and id = ${id} and deleted_at is null`
+      break
+    case 'test_executions':
+      rows = await tx.named('tests.authz.execution')<Row>`
+        select e.project_id as "projectId" from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id
+        where e.org_id = ${tx.orgId} and e.id = ${id} and r.deleted_at is null`
+      break
   }
   return rows[0]?.projectId ?? null
 }
@@ -113,6 +125,8 @@ export function testsResolvers(): ResourceGrantResolver[] {
       },
     },
     rowResolver(TEST_CASE_RESOURCE, 'test_cases'),
+    rowResolver(TEST_RUN_RESOURCE, 'test_runs'),
+    rowResolver(TEST_EXECUTION_RESOURCE, 'test_executions'),
   ]
 }
 
@@ -125,3 +139,5 @@ type Params<K extends string> = { params: { orgId: string } & Record<K, string> 
 
 export const testsProjectResource = (i: Params<'projectId'>): ResourceRef => ({ type: TESTS_PROJECT_RESOURCE, id: i.params.projectId, orgId: i.params.orgId })
 export const testCaseResource = (i: Params<'caseId'>): ResourceRef => ({ type: TEST_CASE_RESOURCE, id: i.params.caseId, orgId: i.params.orgId })
+export const testRunResource = (i: Params<'runId'>): ResourceRef => ({ type: TEST_RUN_RESOURCE, id: i.params.runId, orgId: i.params.orgId })
+export const testExecutionResource = (i: Params<'executionId'>): ResourceRef => ({ type: TEST_EXECUTION_RESOURCE, id: i.params.executionId, orgId: i.params.orgId })

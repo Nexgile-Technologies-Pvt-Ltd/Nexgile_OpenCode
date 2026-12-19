@@ -473,6 +473,16 @@ The base tables:
   agent's reason, its status, the tool's answer once approved or the person's note once rejected, who decided and when,
   and when it expires, 7 days on). Rows go with their run; `decided_by` is set to null when that person is deleted.
   Expand only.
+- `0110_specs_test_runs.sql` (TST-3) adds three tables on the tenant convention for test runs
+  ([docs/specs/tests.md](../specs/tests.md#test-runs)): `test_runs` (a project's runs: a name of 1 to 200 characters,
+  an environment of at most 200, status `draft`, `in_progress` or `completed` with checks tying `started_at` and
+  `completed_at` to it, an owner, `version` for 409 `version_conflict`, soft-deleted with `deleted_at`),
+  `test_executions` (one per case of a run, unique run and case: a copy of the case's number, version, title,
+  preconditions and steps taken when it is made, a tester, a result of six with a check that only `untested` has no
+  `finished_at`, a comment of at most 10,000 characters, start and finish times, who recorded it and how) and
+  `test_execution_events` (an execution's history, one row per field a change touched; a comment by its length). It
+  lets `spec_attachments` hold the target `test_execution` (evidence, no document). Everything goes with its project
+  and organisation; a person's ids become null when the person is deleted. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

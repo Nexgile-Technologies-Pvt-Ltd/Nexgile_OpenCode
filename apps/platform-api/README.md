@@ -2083,7 +2083,8 @@ and `test_comments` (migration `0096_specs_tests.sql`); the shapes and limits (`
 
 - `authz.ts`: the resource-only actions `tests.read` (every project role), `tests.comment` (Commenter and up),
   `tests.write` (Editor and up) and `tests.manage` (Admin and Owner), from SPC-01's effective role; the resolvers
-  `tests_project` and `test_case` (a deleted case is not found). Token and OAuth scopes only narrow them.
+  `tests_project`, `test_case` (a deleted case is not found), `test_run` and `test_execution` (TST-3; a deleted run and
+  its executions are not found). Token and OAuth scopes only narrow them.
 - `store.ts` the queries (the list's filters and grouping, offset cursors, the criteria counts), `service.ts` the
   checks and changes (each writes `test_case_events` and its activity and audit row with `recordSpecsEvent` in the
   same transaction), `routes.ts` the handlers. Search indexes a case's key and title (`specs/search/indexer.ts`,
@@ -2120,6 +2121,39 @@ A case's files are SPC-17 attachments with target `test_case` (Attachments above
 files answer 404 and the attachments sweep removes them. `specs.testCases.criteria` answers each criterion's id and
 text (`criteria`, document order, at most 2,000) besides the counts, for the case page's picker; the web app's Tests
 tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests.md#in-the-web-app)).
+
+**Test runs** (TST-3, [docs/specs/tests.md](../../docs/specs/tests.md#test-runs)): `runs.ts` the rules and changes
+(each writes `test_execution_events` and its activity and audit row in the same transaction), `run-store.ts` the
+queries and answers, `run-csv.ts` the export. The resolvers `test_run` and `test_execution` give the project's
+actions (a deleted run, and its executions, are not found); what needs the run's owner or `tests.manage` besides
+(`RunRights`) is checked in `runs.ts`.
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/test-runs?q&status&owner&createdAfter&createdBefore&limit&cursor` | `specs.testRuns.list` | `tests.read` |
+| `POST /spec-projects/:projectId/test-runs` | `specs.testRuns.create` (201, `Idempotency-Key`) | `tests.write` |
+| `GET /test-runs/:runId` | `specs.testRuns.get` | `tests.read` |
+| `PATCH /test-runs/:runId` `{ version, name?, environment?, ownerId? }` | `specs.testRuns.update` | `tests.write`; a new owner: the owner or `tests.manage` |
+| `DELETE /test-runs/:runId` | `specs.testRuns.delete` (session only) | `tests.manage` |
+| `POST /test-runs/:runId/cases` | `specs.testRuns.addCases` | `tests.write`; a `testerId`: the owner or `tests.manage` |
+| `POST /test-runs/:runId/start` | `specs.testRuns.start` | `tests.write` |
+| `POST /test-runs/:runId/end` | `specs.testRuns.end` | `tests.write`, and the owner or `tests.manage` |
+| `GET /test-runs/:runId/executions?q&result&tester&groupBy&limit&cursor` | `specs.testRuns.executions` | `tests.read` |
+| `POST /test-runs/:runId/executions/assign` | `specs.testRuns.assign` | `tests.write`, and the owner or `tests.manage` |
+| `GET /test-runs/:runId/export.csv` | `specs.testRuns.export` (10 a minute) | `tests.read` |
+| `GET /test-executions/:executionId` | `specs.testExecutions.get` | `tests.read` |
+| `PATCH /test-executions/:executionId` `{ version, result?, comment?, testerId?, startedAt? }` | `specs.testExecutions.update` | `tests.write` on an execution of the caller or of nobody; another tester's, or a new tester: the owner or `tests.manage` |
+| `GET /test-cases/:caseId/executions` | `specs.testCases.executions` | `tests.read` |
+
+Limits: 500 executions a run (422 `limit_reached`, `executions_per_run`), names and environments of 200 characters,
+comments of 10,000. Only Active cases (422 `cases_not_active` with `details.cases`, or `skipInactive`); a result other
+than Pass needs a comment (422 `comment_required`); Untested clears the comment and deletes the execution's
+`test_execution` attachments in the same transaction; the first result starts a Draft run; a Completed run answers 409
+`run_completed` to every change, and ending a run not in progress 409 `run_not_in_progress`. Notification (PLT-12):
+`specs.test_run.assigned` to each tester given executions by someone else, once per batch. A member removed from the
+project, or whose new role may not write tests, stops being the tester of their Untested executions in runs not
+completed. Each CSV download writes `specs.test_run.exported` (the number of rows). The `specs.tests` kill switch
+covers every route.
 
 ## Automations
 

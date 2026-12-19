@@ -1,18 +1,30 @@
-/** TST-1: the test case schemas, limits and helpers of `schemas/specs-tests.ts`. */
+/** TST-1 and TST-3: the test case and test run schemas, limits and helpers of `schemas/specs-tests.ts`. */
 import { describe, expect, test } from 'bun:test'
 import {
+  AddTestRunCasesBody,
+  AssignTestExecutionsBody,
   BulkTestCasesBody,
+  checkResultComment,
   checkTestCaseFields,
+  checkTestRunFields,
+  CreateTestRunBody,
   CreateTestCaseBody,
   CreateTestCommentBody,
   criterionRef,
   parseCriterionRef,
+  resultNeedsComment,
   ROUTES,
   TEST_CASE_KEY_PATTERN,
   TEST_LIMITS,
+  TEST_RESULTS,
+  TEST_RUN_LIMITS,
   TestCaseListQuery,
   testCaseKey,
+  TestExecutionListQuery,
+  TestRunListQuery,
   UpdateTestCaseBody,
+  UpdateTestExecutionBody,
+  UpdateTestRunBody,
 } from '../src/index.ts'
 
 const step = { action: 'Open the cart', expected: 'The cart shows 2 items' }
@@ -137,17 +149,102 @@ describe('the route bodies', () => {
   })
 })
 
-describe('SPECS_TESTS_ROUTES', () => {
-  const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.'))
+describe('TST-3: test runs', () => {
+  const id = '01a2273d-97a2-7000-9e62-918f72541c01'
+  const other = '01a2273d-97a2-7000-9e62-918f72541c02'
 
-  test('eleven routes, in ROUTES', () => {
-    expect(ids.sort()).toEqual(['specs.testCases.attachments', 'specs.testCases.bulk', 'specs.testCases.comment', 'specs.testCases.comments', 'specs.testCases.create', 'specs.testCases.criteria', 'specs.testCases.delete', 'specs.testCases.get', 'specs.testCases.history', 'specs.testCases.list', 'specs.testCases.update'])
+  test('a comment is needed for every result but Pass and Untested', () => {
+    expect(TEST_RESULTS.filter(resultNeedsComment)).toEqual(['fail', 'blocked', 'skipped', 'invalid'])
   })
 
-  test('reads take specs:read, writes specs:write, and delete a session only', () => {
+  test("a result's comment: 10,000 characters (code points), line breaks and tabs but no other control character", () => {
+    expect(checkResultComment('Fails on step 2:\n\tthe total is 0')).toBeNull()
+    expect(checkResultComment('😀'.repeat(TEST_RUN_LIMITS.commentChars))).toBeNull()
+    expect(checkResultComment('x'.repeat(TEST_RUN_LIMITS.commentChars + 1))).toEqual({ field: 'body.comment', rule: 'max_chars', max: 10_000 })
+    expect(checkResultComment('bell\u0007')).toEqual({ field: 'body.comment', rule: 'control_characters' })
+  })
+
+  test("a run's name: required, one line, 200 characters; the environment may be empty", () => {
+    expect(checkTestRunFields({ name: 'Release 2.4 — 回归 ✅', environment: '' })).toEqual([])
+    expect(checkTestRunFields({ name: '   ' })).toEqual([{ field: 'body.name', rule: 'required' }])
+    expect(checkTestRunFields({ name: 'a\nb' })).toEqual([{ field: 'body.name', rule: 'single_line' }])
+    expect(checkTestRunFields({ name: 'n'.repeat(201), environment: 'e'.repeat(201) })).toEqual([
+      { field: 'body.name', rule: 'max_chars', max: 200 },
+      { field: 'body.environment', rule: 'max_chars', max: 200 },
+    ])
+  })
+
+  test('create: a missing name reaches the handler as empty; ids at most 500 and never twice', () => {
+    expect(CreateTestRunBody.parse({}).name).toBe('')
+    expect(CreateTestRunBody.parse({ name: 'R' }).caseIds).toEqual([])
+    expect(CreateTestRunBody.safeParse({ name: 'R', caseIds: [id, id] }).success).toBe(false)
+    expect(CreateTestRunBody.safeParse({ name: 'R', caseIds: Array.from({ length: 501 }, (_, i) => `01a2273d-97a2-7000-9e62-${String(i).padStart(12, '0')}`) }).success).toBe(false)
+    expect(CreateTestRunBody.safeParse({ name: 'R', caseIds: [id], skipInactive: true, testerId: null, testers: [{ caseId: id, testerId: other }] }).success).toBe(true)
+    expect(CreateTestRunBody.safeParse({ name: 'R', extra: 1 }).success).toBe(false)
+  })
+
+  test('update, add, assign: their required fields', () => {
+    expect(UpdateTestRunBody.safeParse({ version: 1 }).success).toBe(false)
+    expect(UpdateTestRunBody.safeParse({ version: 1, ownerId: other }).success).toBe(true)
+    expect(AddTestRunCasesBody.safeParse({ caseIds: [] }).success).toBe(false)
+    expect(AssignTestExecutionsBody.safeParse({ ids: [id] }).success).toBe(false)
+    expect(AssignTestExecutionsBody.safeParse({ ids: [id], testerId: null }).success).toBe(true)
+  })
+
+  test('a result: version and a change; startedAt alone is not one', () => {
+    expect(UpdateTestExecutionBody.safeParse({ version: 1, result: 'pass' }).success).toBe(true)
+    expect(UpdateTestExecutionBody.safeParse({ version: 1, startedAt: '2026-12-19T10:00:00.000Z' }).success).toBe(false)
+    expect(UpdateTestExecutionBody.safeParse({ version: 1, result: 'passed' }).success).toBe(false)
+    expect(UpdateTestExecutionBody.safeParse({ version: 1, testerId: null }).success).toBe(true)
+  })
+
+  test('the lists: their filters and defaults', () => {
+    expect(TestRunListQuery.parse({})).toEqual({ limit: 50 })
+    expect(TestRunListQuery.safeParse({ status: 'completed', owner: 'me', createdAfter: '2026-12-01T00:00:00.000Z' }).success).toBe(true)
+    expect(TestRunListQuery.safeParse({ status: 'done' }).success).toBe(false)
+    expect(TestExecutionListQuery.parse({})).toEqual({ groupBy: 'none', limit: 100 })
+    expect(TestExecutionListQuery.safeParse({ tester: 'none', result: 'fail', groupBy: 'tester', q: 'TC-3' }).success).toBe(true)
+    expect(TestExecutionListQuery.safeParse({ groupBy: 'status' }).success).toBe(false)
+  })
+})
+
+describe('SPECS_TESTS_ROUTES', () => {
+  const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.') || id.startsWith('specs.testRuns.') || id.startsWith('specs.testExecutions.'))
+
+  test('twenty-five routes, in ROUTES', () => {
+    expect(ids.sort()).toEqual([
+      'specs.testCases.attachments',
+      'specs.testCases.bulk',
+      'specs.testCases.comment',
+      'specs.testCases.comments',
+      'specs.testCases.create',
+      'specs.testCases.criteria',
+      'specs.testCases.delete',
+      'specs.testCases.executions',
+      'specs.testCases.get',
+      'specs.testCases.history',
+      'specs.testCases.list',
+      'specs.testCases.update',
+      'specs.testExecutions.get',
+      'specs.testExecutions.update',
+      'specs.testRuns.addCases',
+      'specs.testRuns.assign',
+      'specs.testRuns.create',
+      'specs.testRuns.delete',
+      'specs.testRuns.end',
+      'specs.testRuns.executions',
+      'specs.testRuns.export',
+      'specs.testRuns.get',
+      'specs.testRuns.list',
+      'specs.testRuns.start',
+      'specs.testRuns.update',
+    ])
+  })
+
+  test('reads take specs:read, writes specs:write, and the two deletes a session only', () => {
     for (const id of ids) {
       const r = ROUTES[id as keyof typeof ROUTES] as { method: string; auth: string; scopes?: readonly string[] }
-      if (id === 'specs.testCases.delete') expect(r.auth).toBe('session')
+      if (id === 'specs.testCases.delete' || id === 'specs.testRuns.delete') expect(r.auth).toBe('session')
       else expect(r.scopes).toEqual([r.method === 'GET' ? 'specs:read' : 'specs:write'])
     }
   })

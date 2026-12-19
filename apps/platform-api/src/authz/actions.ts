@@ -100,8 +100,8 @@ export const AUTOMATION_RESOURCE_ACTION_NAMES = ['automations.read', 'automation
 
 /**
  * Tests (TST-1): reading a project's test cases (every project role), commenting on them (Commenters and above),
- * writing them (Editors and above) and deleting them (Admins and Owners). Only the `tests_project` and `test_case`
- * resolvers (src/testing/authz.ts) give them, from the person's project role; `specs:read` and `specs:write` narrow a
+ * writing them (Editors and above) and deleting them (Admins and Owners); TST-3's test runs use the same four. Only the
+ * `tests_project`, `test_case`, `test_run` and `test_execution` resolvers (src/testing/authz.ts) give them, from the person's project role; `specs:read` and `specs:write` narrow a
  * token to reading or writing, and `tests.manage` stays with a signed-in person.
  */
 export const TESTS_RESOURCE_ACTION_NAMES = ['tests.read', 'tests.comment', 'tests.write', 'tests.manage'] as const

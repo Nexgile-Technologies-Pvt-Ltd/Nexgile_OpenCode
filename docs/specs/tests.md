@@ -1,4 +1,4 @@
-# Tests: test cases
+# Tests: test cases and test runs
 
 A project's **test cases** (TST-1) say how its requirements are checked: what to do, step by step, and what should
 happen. Each case can name the work items and the acceptance criteria it checks, so a reviewer sees which criteria have
@@ -38,8 +38,8 @@ Rights come from the person's role on the project ([roles.md](roles.md#tests)):
 |---|---|---|
 | `tests.read` | every role (Viewer and above) | See the cases, their history and discussion, and the counts on the requirements page |
 | `tests.comment` | Commenter and above | Comment on a case |
-| `tests.write` | Editor and above | Create and change cases (and, in TST-3, runs and results) |
-| `tests.manage` | Admin and Owner | Delete cases (and, in TST-3, end anyone's run) |
+| `tests.write` | Editor and above | Create and change cases; make runs, add cases to them, start them and record results ([Test runs](#test-runs)) |
+| `tests.manage` | Admin and Owner | Delete cases and runs; end anyone's run, give executions to testers and record on anyone's execution |
 
 A person without a role on the project gets 404, as for anything else of a project they cannot see. A personal API
 token or an OAuth client acts as its person, narrowed by its scopes: `specs:read` reads, `specs:write` also creates,
@@ -135,6 +135,83 @@ reviewer sees the criteria without a test at a glance. Draft and deprecated case
 The page reads `GET /spec-projects/:projectId/test-criteria?specId=` (above); the link and the screen reader's words
 ("2 active test cases check criterion 2.3") come with each count.
 
+## Test runs
+
+A **test run** (TST-3) records what happened when the team checked a set of cases for one release: a name (1 to 200
+characters), an optional **environment** (free text such as "staging, build 2.4.1", at most 200 characters), an
+**owner** (who made it, until someone gives it to another member who may write tests) and one **execution** per case,
+at most 500. A run is **Draft** when made, **In progress** once started (**Start run**, or its first result) and
+**Completed** once its owner or a project admin ends it: its results, cases and details are then locked (409
+`run_completed`).
+
+- **Cases**: a run takes **Active** cases of its project only. Naming a Draft, Deprecated or deleted case (or one of
+  another project) is refused with 422 `cases_not_active`, which lists each with its key and why (`details.cases`);
+  with `skipInactive` they are left out instead, and the answer names them (`skipped`), so **Select all** can say how
+  many Draft cases it skipped. More cases are added while the run is Draft or In progress; a case the run has already
+  keeps its execution, so adding never removes or resets a result.
+- **The copy**: an execution copies its case's title, preconditions and steps when it is made. Editing the case later
+  does not change what the run checked; the execution says **The case changed since** (`caseChanged`: the title,
+  preconditions or steps differ now) or that the case was deleted (`caseDeleted`).
+- **Results**: a new execution is **Untested**; a tester records **Pass**, **Fail**, **Blocked**, **Skipped** or
+  **Invalid**. Every result but Pass needs a comment (Markdown, at most 10,000 characters; 422 `comment_required`
+  without one). Setting a recorded execution back to **Untested** clears its comment, its times and who recorded it,
+  and deletes its evidence files in the same change. Each execution keeps when its first result was recorded (or when
+  the tester began, as the web app sends it) and when its last one was, and who recorded it and how (a person, the
+  agent, an MCP client or the API).
+- **Testers**: each execution has a tester or nobody. A tester must be a member who may write tests. Someone given
+  executions by another person is told once per batch (`specs.test_run.assigned`). A person who leaves the project, or
+  whose new role may no longer write tests, stops being the tester of their Untested executions in runs that are not
+  completed (history entry of source `system`); a recorded result keeps its tester.
+- **Ending**: **End run** answers the counts of each result; ending a run that is not in progress answers 409
+  `run_not_in_progress` (`details.status`).
+- **Export**: the CSV of every execution of the run, whatever the page's filters (UTF-8 with a byte order mark,
+  CRLF): case, title, steps (one line each, `1. action → expected`), result, tester, comment, started, finished (ISO
+  8601, UTC) and the duration in seconds. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return
+  gets a leading `'`, so a spreadsheet shows it as text and never runs it as a formula. The file is named after the
+  run (characters a file system refuses removed). Each download is in the audit log (`specs.test_run.exported`).
+- **Deleting** a run (a project admin, in the web app) removes it from every list with its executions; its evidence
+  files are deleted with it.
+
+Who may do what in a run, besides the project role ([Who may do what](#who-may-do-what)):
+
+| What | Who |
+|---|---|
+| See runs, executions and results; download the CSV | everyone with `tests.read` |
+| Make a run, change its name and environment, add cases, start it | `tests.write` |
+| Record a result on an execution of yours, or of nobody | `tests.write` |
+| Record on another tester's execution, give executions to testers, give the run to someone else, end it | the run's owner (with `tests.write`), or `tests.manage` |
+| Delete a run | `tests.manage`, signed in to the web app |
+
+Every change carries the run's or the execution's `version` (409 `version_conflict` with it as it is now in
+`details.current`). Every change writes an activity and audit entry (`specs.test_run.created`, `.updated`,
+`.started`, `.completed`, `.deleted`, `specs.test_execution.recorded`, `specs.test_executions.assigned`; ids, keys,
+counts, results and field names, never a name, a step or a comment's text).
+
+### Runs in the API
+
+| Route | Right | What it does |
+|---|---|---|
+| `GET /spec-projects/:projectId/test-runs` | `tests.read` | The runs, newest first, with each one's result counts. Filters: `q` (words of the name), `status`, `owner` (an id or `me`), `createdAfter`, `createdBefore`; `limit` up to 100, `cursor`; `total` |
+| `POST /spec-projects/:projectId/test-runs` | `tests.write` | Make a run (201; `Idempotency-Key` supported): `name`, `environment`, `caseIds` (up to 500), `skipInactive`, `testerId` (one for all) and `testers` (`[{caseId, testerId}]`, one per case) |
+| `GET /test-runs/:runId` | `tests.read` | The run with its counts, the caller's `allowed` actions and `mayManage` (may end it, assign and record on anyone's execution) |
+| `PATCH /test-runs/:runId` | `tests.write` (a new owner: the owner or `tests.manage`) | `name`, `environment`, `ownerId`, with `version` |
+| `DELETE /test-runs/:runId` | `tests.manage` | Delete (soft); session only |
+| `POST /test-runs/:runId/cases` | `tests.write` (a `testerId`: the owner or `tests.manage`) | Add cases: `caseIds`, `skipInactive`, `testerId`; answers `added`, `already` and `skipped` |
+| `POST /test-runs/:runId/start` | `tests.write` | Start a Draft run (a run in progress is left as it is) |
+| `POST /test-runs/:runId/end` | the owner or `tests.manage` | End a run in progress; the answer's counts are the run's at the end |
+| `GET /test-runs/:runId/executions` | `tests.read` | The executions by case number. Filters: `q` (words of the title or a key such as `TC-3`), `result`, `tester` (an id, `me` or `none`); `groupBy` `result`, `tester` or `none` (`groups` counts the whole filtered list); `limit` up to 100, `cursor`; `total` |
+| `POST /test-runs/:runId/executions/assign` | the owner or `tests.manage` | `ids` (up to 500 executions of the run) and `testerId` (or null); all or nothing (404 with `details.missing`) |
+| `GET /test-runs/:runId/export.csv` | `tests.read` | The CSV above; 10 a minute per person |
+| `GET /test-executions/:executionId` | `tests.read` | An execution with the case's copy, its comment, `mayRecord`, `mayAssign` and `nextUntestedId` (the next Untested execution of the same tester in the run, by case number, after this one and then from the start) |
+| `PATCH /test-executions/:executionId` | `tests.write` (see the table above) | `result`, `comment`, `testerId`, with `version`; `startedAt` (when the tester began) is kept with the first result |
+| `GET /test-cases/:caseId/executions` | `tests.read` | The case in every run, newest run first (the case page's execution history) |
+
+Refusals: 422 `invalid_test_run` names the field and the rule (`required`, `max_chars`, `control_characters`,
+`single_line`, `not_a_writer` for a tester or owner who may not write tests, `not_in_run` for a tester of a case the
+run does not take, `untested` for a comment with the result Untested); 422 `cases_not_active`, `comment_required`,
+`limit_reached` (`executions_per_run`); 409 `run_completed`, `run_not_in_progress`, `version_conflict`; 403 for a
+change that needs the run's owner or an admin.
+
 ## Search and MCP
 
 Specs search finds a case by its title or its key (`TC-2`), as the person may see it ([search.md](search.md); `in:tests`
@@ -144,5 +221,6 @@ keeps only test cases). Coding agents and Ask the agent read cases with the MCP 
 ## Kill switch
 
 `specs.tests` ([kill-switches.md](../runbooks/kill-switches.md#specstests)): while it is off for an organisation, the
-Tests tab is hidden, every test case route answers 403 `feature_disabled`, the two MCP tools answer
-`feature_disabled`, search finds no test case and no file can be attached to a case. No case is deleted.
+Tests tab is hidden, every test case and test run route answers 403 `feature_disabled`, the two MCP tools answer
+`feature_disabled`, search finds no test case and no file can be attached to a case. No case, run or result is
+deleted.

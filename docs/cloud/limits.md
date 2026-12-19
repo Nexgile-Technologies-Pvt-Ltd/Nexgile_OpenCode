@@ -378,10 +378,24 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testCases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.criteria` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-criteria) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.delete` (DELETE /api/v1/orgs/:orgId/test-cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.executions` (GET /api/v1/orgs/:orgId/test-cases/:caseId/executions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testCases.get` (GET /api/v1/orgs/:orgId/test-cases/:caseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.history` (GET /api/v1/orgs/:orgId/test-cases/:caseId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.update` (PATCH /api/v1/orgs/:orgId/test-cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testExecutions.get` (GET /api/v1/orgs/:orgId/test-executions/:executionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testExecutions.update` (PATCH /api/v1/orgs/:orgId/test-executions/:executionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.addCases` (POST /api/v1/orgs/:orgId/test-runs/:runId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.assign` (POST /api/v1/orgs/:orgId/test-runs/:runId/executions/assign) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.delete` (DELETE /api/v1/orgs/:orgId/test-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.end` (POST /api/v1/orgs/:orgId/test-runs/:runId/end) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.executions` (GET /api/v1/orgs/:orgId/test-runs/:runId/executions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.export` (GET /api/v1/orgs/:orgId/test-runs/:runId/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.get` (GET /api/v1/orgs/:orgId/test-runs/:runId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-runs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.start` (POST /api/v1/orgs/:orgId/test-runs/:runId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.update` (PATCH /api/v1/orgs/:orgId/test-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.themeProposals.accept` (POST /api/v1/orgs/:orgId/theme-proposals/:proposalId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themeProposals.acceptAll` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals/accept-all) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themeProposals.list` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
@@ -800,6 +814,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Comments on a test case | test case | 1,000 | — | 422 `limit_reached` (`details.limit`: `comments_per_case`) | TST-1 |
 | One test case comment | comment | 4,000 characters, 10 mentions | — | 400 `validation_failed` (characters), 422 `too_many_mentions` | TST-1 |
 | Test cases one bulk change names | request | 100 | — | 400 `validation_failed` | TST-1 |
+| Executions of a test run (one per test case) | test run | 500 | — | 422 `limit_reached` (`details.limit`: `executions_per_run`) | TST-3 |
+| A test run's name and environment | test run | 200 and 200 characters | — | 422 `invalid_test_run` naming the field; nothing is stored | TST-3 |
+| A result's comment | execution | 10,000 characters | — | 422 `invalid_test_run` (`body.comment`) | TST-3 |
+| Test cases a run create or add names, executions an assignment names | request | 500 | — | 400 `validation_failed` | TST-3 |
 | A search (`specs.search.query`, the MCP tool `search_specs`) | request | 200 characters, 50 results a page, 10 pages | — | 400 `validation_failed` | SPC-14 |
 | One search statement | request | 3 s | — | 503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`) | SPC-14 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |

@@ -38,6 +38,7 @@ import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
+import { createTestRun, updateTestExecution } from '../src/testing/runs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
@@ -621,6 +622,47 @@ function testCaseFixture(
       const c = await aTestCase(ctx)
       const input = make(c, ctx)
       return { input, ids: c.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/**
+ * TST-3: a run of A's test case (its name and environment A's), started by a Fail with A's comment, and a ready
+ * evidence file of the execution (its row only).
+ */
+async function aTestRun(ctx: TwoOrgContext): Promise<{ projectId: string; caseId: string; runId: string; executionId: string; ids: string[] }> {
+  const c = await aTestCase(ctx)
+  const owner = ctx.members.A.owner.userId
+  const env: TestsEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+  const made = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const { run } = await createTestRun(tx, env, { userId: owner, source: 'person' }, c.projectId, { name: 'A secret run', environment: 'A secret environment', caseIds: [c.caseId], testerId: owner })
+      const [execution] = await tx.named('test.run_execution')<{ id: string }>`select id from test_executions where org_id = ${ctx.orgA.id} and run_id = ${run.id}`
+      if (!execution) throw new Error('isolation: the run has no execution')
+      await updateTestExecution(tx, env, { userId: owner, source: 'person' }, execution.id, { version: 1, result: 'fail', comment: 'A secret result comment' }, { manage: true })
+      return { runId: run.id, executionId: execution.id }
+    },
+    { userId: owner },
+  )
+  const attachmentId = Bun.randomUUIDv7()
+  const name = `a-secret-evidence-${++n}.txt`
+  await ctx.world.t.admin`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, status, created_by, ready_at)
+    values (${attachmentId}, ${ctx.orgA.id}, ${c.projectId}, 'test_execution', ${made.executionId}, null, ${name}, 'text/plain', 64, ${createHash('sha256').update(name).digest('hex')},
+            'ready', ${owner}, now())`
+  return { projectId: c.projectId, caseId: c.caseId, ...made, ids: [...c.ids, made.runId, made.executionId, 'A secret run', 'A secret environment', 'A secret result comment', attachmentId, name] }
+}
+
+/** A fixture of a route that names A's test run, its execution, its case or its project. */
+function testRunFixture(
+  make: (r: Awaited<ReturnType<typeof aTestRun>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aTestRun(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -2122,6 +2164,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.comments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
+  // TST-3: A's runs, executions and results; B's members get 404, nothing of A (no name, environment, step or comment), and nothing is made, changed, ended or exported
+  'specs.testCases.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), caseId: r.caseId } })),
+  'specs.testRuns.list': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, query: { q: 'secret' } })),
+  'specs.testRuns.create': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { name: 'Made by B', caseIds: [r.caseId] } })),
+  'specs.testRuns.get': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testRuns.update': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { version: 2, name: 'Renamed by B' } })),
+  'specs.testRuns.delete': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testRuns.addCases': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { caseIds: [r.caseId] } })),
+  'specs.testRuns.start': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testRuns.end': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testRuns.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, query: { q: 'secret', groupBy: 'tester' } })),
+  'specs.testRuns.assign': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { ids: [r.executionId], testerId: null } })),
+  'specs.testRuns.export': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testExecutions.get': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
+  'specs.testExecutions.update': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId }, body: { version: 2, result: 'pass' } })),
   'specs.feedback.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { limit: '20' } })),
   'specs.feedback.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId } })),
   'specs.feedback.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId }, body: { status: 'declined', updatedAt: new Date(ctx.world.clock.now).toISOString() } })),

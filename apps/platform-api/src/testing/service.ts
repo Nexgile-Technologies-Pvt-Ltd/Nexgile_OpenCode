@@ -47,6 +47,7 @@ import type { SpecsActor } from '../specs/authz.ts'
 import { findItem } from '../specs/work-items/records.ts'
 import { COMMENT_RATE, labelIds } from '../specs/work-items/service.ts'
 import { mayOnTests } from './authz.ts'
+import { releaseUntestedExecutions } from './runs.ts'
 import { caseJson, labelsOf, liveCaseCount, readCase, specOfSlug, takeNumber, textArray, uuidArray, type CaseRow, type CommentRow } from './store.ts'
 
 /** Where a test change writes besides its rows: the audit sink, the clock, the notifier, the comment rate limit. */
@@ -56,7 +57,7 @@ export interface TestsEnv extends SpecsEventContext {
   rateLimits?: Pick<RateLimitStore, 'hit'>
   logger?: Pick<Logger, 'info' | 'warn'>
   /** Tests lower the limits. */
-  limits?: Partial<{ casesPerProject: number }>
+  limits?: Partial<{ casesPerProject: number; executionsPerRun: number }>
 }
 
 /** Who makes a change: a person, or a program acting for one (`source`), with the request for the audit row. */
@@ -515,10 +516,12 @@ export async function addTestCaseComment(tx: OrgTx, env: TestsEnv, actor: TestsA
 /**
  * A person who leaves the project, or whose new role there may no longer write test cases, stops being the default
  * assignee of its cases: SPC-10's unassign-on-leave, for test cases (SPC-01's member routes call it). History source
- * `system`, no notification. Returns how many cases changed.
+ * `system`, no notification. Returns how many cases changed. TST-3: they also stop being the tester of the project's
+ * Untested executions in runs that are not completed (`releaseUntestedExecutions`).
  */
 export async function clearDefaultAssigneeUnlessWriter(tx: OrgTx, env: Pick<TestsEnv, 'now'>, projectId: string, userId: string): Promise<number> {
   if (await mayOnTests(tx, userId, projectId, 'tests.write')) return 0
+  await releaseUntestedExecutions(tx, env, projectId, userId)
   return clearDefaultAssignee(tx, env, projectId, userId)
 }
 
