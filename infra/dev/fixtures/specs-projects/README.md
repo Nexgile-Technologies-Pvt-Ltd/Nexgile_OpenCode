@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Sixteen small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Seventeen small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -76,6 +76,12 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   export history (not designed), and it adds weekly exports that no requirement asks for, without a reason (goes
   beyond). The rest agrees, including two details with their reason, and a teammate's open thread asks about the
   email's three tries. Passages the checks look for are each on one line, so that a quote of them is found.
+- `greenfield-jira/`: **Online shop** (`WEB`, no repository), for **Import from Jira or old documents** (BRN-6): its
+  product document and `attachments/jira-export.csv`, Jira's CSV export of its project `SHOP` (60 rows: the epics
+  Catalogue, Checkout revamp and Q3 polish, a time box whose tickets belong to four capabilities, and 57 stories,
+  tasks and bugs labelled `catalogue`, `cart`, `checkout` or `account`; 16 open, 34 done, 5 Won't Do and 2 closed as
+  Duplicate). Its Parent column holds the epic's Issue id, a description spans two lines, a done ticket's description
+  tries to instruct the agent, and no column holds the tickets' addresses. No feature documents or work items yet.
 - `greenfield-planning/`: **Book club** (`BOOK`, no repository), for **Phase planning**, **Review current phase** and
   **Duplicate check** (WI-2): its product document, three phases in `work-items/phases.json` (Foundations, the current
   one on 2026-12-19, then Core reading and Launch) and 30 items in `work-items/items.json`, each with its phase, the
@@ -115,9 +121,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   name), `body` and, for a comment on a passage, `quote` (text found once in that document); KB-4 adds `status`
   (`open`, the default, or `resolved`), `at` (when the first comment was written, ISO 8601 in UTC) and `replies` (each
   `author`, `body` and `at`).
-- `attachments/<name>.md` (KB-4): a file a question of the harness attaches by its name (`chat.ask(…, { attachments:
-  [name] })`), read with `read_chat_attachment`. The harness reads these; the nightly suite has no scenario that
-  attaches one yet.
+- `attachments/<name>.md` (KB-4), `.csv` or `.json` (BRN-6): a file a question of the harness attaches by its name
+  (`chat.ask(…, { attachments: [name] })`), read with `read_chat_attachment`. The harness reads these; the nightly
+  suite has no scenario that attaches one yet.
 - `work-items/items.json` (KB-4): work items for `list_done_work_items`, each with `key` (`<project key>-n`), `title`,
   `type` (`feature`, `bug`, `chore`, `test` or `docs`), `status` (`done`, `in_progress` or `todo`), `doneAt` (when it
   became Done, or null), `assignee` (a name or null), `spec` (a slug or null) and `pullRequests` (`number`, `title`,

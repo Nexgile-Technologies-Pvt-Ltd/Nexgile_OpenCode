@@ -149,7 +149,7 @@ export function proposalOf(p: AgentChatProposal): SkillRunProposal {
     summary: p.summary,
     // WI-1: each item's description, and the document the items were extracted from
     ...(p.kind === 'work_items'
-      ? { workItems: p.items.map((i) => ({ title: i.title, purpose: i.purpose ?? null, acceptance: i.acceptance ?? [], outOfScope: i.outOfScope ?? null })), source: p.source?.documentId ?? null }
+      ? { workItems: p.items.map((i) => ({ title: i.title, purpose: i.purpose ?? null, acceptance: i.acceptance ?? [], outOfScope: i.outOfScope ?? null, ...(i.link ? { link: { url: i.link.url, title: i.link.title ?? null } } : {}) })), source: p.source?.documentId ?? null }
       : {}),
   }
 }

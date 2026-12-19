@@ -36,7 +36,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_CHAT_LIMITS, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
@@ -296,7 +296,8 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
 
 /**
  * The items of a Propose work items: each title, and (WI-1) the purpose, acceptance and out of scope it will be created
- * with, under a disclosure so a list of twenty stays short.
+ * with, under a disclosure so a list of twenty stays short. BRN-6: an item imported from a ticket shows the ticket it
+ * will link to (its title or address, and its host), opened in a new tab as WI-7's web addresses are.
  */
 function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'work_items' }> }) {
   const { t } = useTranslation()
@@ -310,6 +311,26 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
             {' '}
             {t('specs.agent.chat.proposal.assignee', { name: item.assignee.name })}
           </span>
+        )
+        const host = item.link ? externalUrlHost(item.link.url) : null
+        const ticket = item.link && (
+          // real spaces between the parts (not a flex gap), so that copied text and a screen reader keep the words apart
+          <p className="break-words text-foreground/70" data-proposal-item-link="">
+            {t('specs.agent.chat.proposal.itemLink')}{' '}
+            {host ? (
+              <a href={item.link.url} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-foreground underline underline-offset-2" data-proposal-item-link-url="">
+                {item.link.title ?? item.link.url}
+              </a>
+            ) : (
+              <span className="break-all">{item.link.title ?? item.link.url}</span>
+            )}
+            {host && (
+              <>
+                {' '}
+                <span data-proposal-item-link-host="">({host})</span>
+              </>
+            )}
+          </p>
         )
         return (
           <li key={i} className="min-w-0 break-words" data-proposal-item={i}>
@@ -350,6 +371,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 {assignee}
               </>
             )}
+            {ticket}
           </li>
         )
       })}

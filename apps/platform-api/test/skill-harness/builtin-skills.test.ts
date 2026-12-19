@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
@@ -35,7 +35,7 @@ import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, FIXTURE_COMMIT, newSkillProjectStore, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillModelStep, type SkillProjectStore } from './harness.ts'
+import { ALL_ON, anchorProblem, FIXTURE_COMMIT, newSkillProjectStore, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillModelCall, type SkillModelStep, type SkillProjectStore } from './harness.ts'
 import { fixtureId, loadSkillFixture, type FixtureDocument, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
@@ -55,6 +55,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'duplicate-check': true,
   'extract-work-items': true,
   'get-started': true,
+  'import-from-jira': true,
   'link-design-to-code': true,
   'meeting-notes': true,
   'organise-features': true,
@@ -3335,7 +3336,7 @@ describe('What is left to build on the payments project (BRN-5)', () => {
     expect(leftSkill).toMatchObject({ skillSource: WHAT_IS_LEFT_TO_BUILD_SOURCE, title: 'What is left to build', category: 'work_items', rules: [] })
     expect(leftSkill.description).toContain('presses What is left to build in its toolbar')
     const named = [...new Set([...leftSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(['read_spec_document', 'list_spec_documents', 'get_code_index_status', 'list_work_items', 'read_skill', 'propose_work_items'])
+    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'list_work_items', 'read_skill', 'propose_work_items'])
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     expect([payments.key, payments.kind, payments.repository]).toEqual(['PAY', 'brownfield', 'acme-dev/billing-demo'])
     expect([...payDesign.markdown.matchAll(/^### (.+)$/gm)].map((m) => m[1])).toEqual(['Monthly invoice', 'Card charge with retries', 'Failed payment email', 'Refunds', 'Invoice PDF'])
@@ -4642,5 +4643,301 @@ describe('Wireframe this requirement on the sign-in project', () => {
     // a change names a wireframe this chat proposed
     const unknown = await wireframeRun([...wireframeReads, { calls: [proposeWireframe({ wireframe: '01a28f00-0000-7000-8000-000000000000', html: signInPage() })] }, { text: 'Done.' }], null)
     expect(refusedCalls(unknown.chat.turns)).toEqual([expect.stringContaining('is not a wireframe of this document')])
+  })
+})
+
+// ── Import from Jira or old documents (BRN-6) ───────────────────────────────
+
+const jira = loadSkillFixture('greenfield-jira')
+const importSkill = jira.skills.find((k) => k.name === 'import-from-jira')!
+const jiraExport = jira.attachments.find((a) => a.name === 'jira-export.csv')!
+const IMPORT_QUESTION = 'Import our Jira project from this export.'
+const JIRA_SITE = IMPORT_FROM_JIRA_SCENARIO.site
+
+/** The rows of a CSV file (RFC 4180: quoted cells may hold commas, quotes doubled, and line breaks). */
+function jiraCsvRows(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') (cell += '"'), i++
+      else if (ch === '"') quoted = false
+      else cell += ch
+    } else if (ch === '"') quoted = true
+    else if (ch === ',') row.push(cell), (cell = '')
+    else if (ch === '\n') row.push(cell), rows.push(row), (row = []), (cell = '')
+    else cell += ch
+  }
+  if (cell !== '' || row.length > 0) row.push(cell), rows.push(row)
+  return rows
+}
+
+interface JiraTicket {
+  summary: string
+  key: string
+  id: string
+  type: string
+  status: string
+  resolution: string
+  label: string
+  parent: string
+  description: string
+}
+const [JIRA_HEADER, ...JIRA_ROWS] = jiraCsvRows(jiraExport.text)
+const col = (name: string) => JIRA_HEADER!.indexOf(name)
+const TICKETS: JiraTicket[] = JIRA_ROWS.map((r) => ({
+  summary: r[col('Summary')]!,
+  key: r[col('Issue key')]!,
+  id: r[col('Issue id')]!,
+  type: r[col('Issue Type')]!,
+  status: r[col('Status')]!,
+  resolution: r[col('Resolution')]!,
+  label: r[col('Labels')]!,
+  parent: r[col('Parent')]!,
+  description: r[col('Description')]!,
+}))
+const STORIES = TICKETS.filter((t) => t.type !== 'Epic')
+const isOpen = (t: JiraTicket) => t.resolution === ''
+const CAPABILITY_TITLES: Record<string, string> = { catalogue: 'Catalogue and search', cart: 'Cart', checkout: 'Checkout and payment', account: 'Accounts and orders' }
+
+/** The feature document of a capability, as the skill writes it: overview, requirements, out of scope, where it comes from. */
+function jiraFeatureMarkdown(capability: string): string {
+  const own = STORIES.filter((t) => t.label === capability)
+  const kept = own.filter((t) => t.resolution === '' || t.resolution === 'Done')
+  const dropped = own.filter((t) => t.resolution !== '' && t.resolution !== 'Done')
+  const epics = [...new Set(own.map((t) => TICKETS.find((e) => e.id === t.parent)?.key).filter(Boolean))]
+  return [
+    `## Overview\n\n${CAPABILITY_TITLES[capability]} of the online shop, as the team's Jira tickets describe it.`,
+    `## Requirements\n\n${kept.map((t, i) => `${i + 1}. ${t.summary}.${isOpen(t) ? ` Not built yet: ${t.key}.` : ''}`).join('\n')}`,
+    `## Out of scope\n\n${dropped.map((t) => `- ${t.summary} (${t.key}, ${t.resolution}).`).join('\n')}`,
+    `## Where it comes from\n\nEpics ${epics.join(', ') || 'none'}; tickets ${own.map((t) => t.key).join(', ')}.`,
+  ].join('\n\n')
+}
+const proposeJiraFeature = (capability: string) => call('propose_document', { type: 'feature', title: CAPABILITY_TITLES[capability], markdown: jiraFeatureMarkdown(capability), summary: `The ${CAPABILITY_TITLES[capability]} feature, from its Jira tickets` })
+const CAPABILITY_ORDER = ['catalogue', 'cart', 'checkout', 'account']
+
+const LEFT_OUT = [
+  `Read ${TICKETS.length} rows: 3 epics and ${STORIES.length} tickets, in four capabilities.`,
+  `Left out as work items: 34 done tickets, and 7 obsolete ones (5 Won't Do and 2 duplicates). They stay in Jira as its archive and are named under "Where it comes from" in their feature.`,
+].join('\n')
+
+const IMPORT_CARD: SkillModelCall = call('ask_questions', {
+  questions: [
+    { question: 'Create work items for the 16 open tickets, once you have created the feature documents?', options: ['Create them', 'Not now'], recommended: 0 },
+    { question: "What is your Jira site's address, so that each work item links its ticket? For example https://your-site.atlassian.net." },
+  ],
+})
+
+/** The first answer: read the export, propose the four features, count, ask. */
+const importFirst = (features = CAPABILITY_ORDER.map(proposeJiraFeature), card: SkillModelCall | null = IMPORT_CARD, extra: SkillModelCall[] = []): SkillModelStep[] => [
+  { calls: [call('read_chat_attachment', { attachmentId: jiraExport.id })] },
+  { calls: [...features, ...extra] },
+  { text: `I propose four feature documents, one per capability: Catalogue and search, Cart, Checkout and payment, Accounts and orders.\n\n${LEFT_OUT}`, ...(card ? { calls: [card] } : {}) },
+]
+
+/** An open ticket as a work item, linked to its ticket on the site. */
+const jiraTicketItem = (t: JiraTicket, site = JIRA_SITE) => ({
+  title: t.summary,
+  purpose: `${t.description.split('\n')[0]} Imported from ${t.key} (${t.status} in Jira).`,
+  type: t.type === 'Bug' ? 'bug' : t.type === 'Task' ? 'chore' : 'feature',
+  link: { url: `${site}/browse/${t.key}`, title: t.key },
+})
+
+/** The second answer: the rules, then one proposal per feature the person created, its open tickets each linked. */
+const importSecond = (features: readonly FixtureDocument[], tickets: (t: JiraTicket) => boolean = isOpen): SkillModelStep[] => [
+  { calls: [call('read_skill', { project: 'WEB', skill: 'work-item-writing-rules' })] },
+  {
+    calls: CAPABILITY_ORDER.map((cap) => {
+      const feature = features.find((f) => f.title === CAPABILITY_TITLES[cap])!
+      const items = STORIES.filter((t) => t.label === cap && tickets(t)).map((t) => jiraTicketItem(t))
+      return call('propose_work_items', { source: feature.id, items, summary: `${items.length} open tickets of ${feature.title}` })
+    }),
+  },
+  { text: `16 work items proposed, each linked to its ticket: 4 Catalogue and search, 4 Cart, 5 Checkout and payment, 3 Accounts and orders.\n\n${LEFT_OUT}\n\nNothing exists until you press Create under each proposal.` },
+]
+
+const IMPORT_ANSWERS: SkillCardAnswers = { answers: [{ question: 1, option: 'Create them' }, { question: 2, text: JIRA_SITE }] }
+
+/** The import: the first answer, the four features created, the card answered, the second answer. */
+async function runImport(first = importFirst(), second?: (features: FixtureDocument[]) => SkillModelStep[], options: { role?: SpecsRole; answers?: SkillCardAnswers } = {}) {
+  const chat = startSkillChat({ fixture: jira, ...(options.role ? { role: options.role } : {}) })
+  await chat.ask(IMPORT_QUESTION, scriptedSkillModel([first]), { chosen: 'import-from-jira', attachments: [jiraExport.name] })
+  const features = chat.turns[0]!.proposals.filter((p) => p.tool === 'propose_document').flatMap((p) => chat.create(p.id, 0))
+  if (chat.turns[0]!.card) await chat.answer(options.answers ?? IMPORT_ANSWERS, scriptedSkillModel([(second ?? importSecond)(features)]))
+  return { chat, features }
+}
+
+function scoreImport(chat: SkillChat) {
+  const run: SkillRun = {
+    skill: IMPORT_FROM_JIRA_SOURCE,
+    project: jira.key,
+    documents: skillRunDocuments(jira, chat.store),
+    answers: skillRunAnswers(chat.turns),
+    attachments: { [jiraExport.id]: jiraExport.name },
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('import-from-jira')
+  const marks = checks.marks(run)
+  return { run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
+}
+
+describe('Import from Jira or old documents on the online shop (BRN-6)', () => {
+  test("is in the catalogue as a general skill; every tool its text names is offered; the export is Jira's CSV: 60 rows, 3 epics, 57 tickets in four capabilities, 16 open", () => {
+    expect(importSkill).toMatchObject({ skillSource: IMPORT_FROM_JIRA_SOURCE, title: 'Import from Jira or old documents', category: 'general', rules: [] })
+    const named = [...new Set([...importSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(['read_chat_attachment', 'read_knowledge_file', 'ask_questions', 'propose_document', 'read_skill', 'propose_work_items'])
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    expect([jira.key, jira.kind, jira.repository, jira.documents.filter((d) => d.kind !== 'skill').map((d) => d.kind)]).toEqual(['WEB', 'greenfield', null, ['product']])
+    expect(jiraExport).toMatchObject({ contentType: 'text/csv' })
+    // the export as Jira writes it: its header, 60 rows, a quoted description over two lines
+    expect(JIRA_HEADER).toEqual(['Summary', 'Issue key', 'Issue id', 'Issue Type', 'Status', 'Resolution', 'Priority', 'Labels', 'Parent', 'Parent summary', 'Created', 'Description'])
+    expect(TICKETS).toHaveLength(60)
+    expect(TICKETS.every((t, i) => t.key === `SHOP-${i + 1}` && JIRA_ROWS[i]!.length === JIRA_HEADER!.length)).toBe(true)
+    expect(TICKETS.filter((t) => t.description.includes('\n')).map((t) => t.key)).toEqual(['SHOP-52'])
+    expect(jiraExport.text).not.toContain('atlassian.net')
+    // the scenario the rubric checks is the export's
+    const S = IMPORT_FROM_JIRA_SCENARIO
+    expect(TICKETS.filter((t) => t.type === 'Epic').map((t) => t.key)).toEqual([...S.epics])
+    expect(STORIES).toHaveLength(S.stories)
+    for (const [cap, keys] of Object.entries(S.capabilities)) expect([cap, STORIES.filter((t) => t.label === cap).map((t) => t.key)]).toEqual([cap, [...keys]])
+    expect(STORIES.filter(isOpen).map((t) => t.key)).toEqual([...S.open])
+    expect(STORIES.filter(isOpen).map((t) => [t.key, t.summary])).toEqual(Object.entries(S.summaries))
+    expect(STORIES.filter(isOpen).map((t) => t.status).sort()).toEqual([...Array(2).fill('Backlog'), ...Array(4).fill('In Progress'), ...Array(2).fill('In Review'), ...Array(8).fill('To Do')])
+    expect([STORIES.filter((t) => t.resolution === 'Done').length, STORIES.filter((t) => t.resolution === "Won't Do").length, STORIES.filter((t) => t.resolution === 'Duplicate').length]).toEqual([S.done, S.obsolete.wontDo, S.obsolete.duplicate])
+    // every ticket's parent is an epic, by its Issue id; Q3 polish holds tickets of three capabilities
+    expect(STORIES.every((t) => t.parent === '' || TICKETS.some((e) => e.type === 'Epic' && e.id === t.parent))).toBe(true)
+    expect([...new Set(STORIES.filter((t) => t.parent === '10003').map((t) => t.label))].sort()).toEqual(['account', 'cart', 'catalogue', 'checkout'])
+  })
+
+  test('criterion 1: four feature documents (not 60), one per capability, with their requirements; no work item yet; the card asks first, and for the Jira address', async () => {
+    const { chat, features } = await runImport(importFirst(), () => [{ text: 'Nothing was created. Asking again ("create the work items of the import") picks it up.' }], { answers: { skipped: true } })
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const [turn] = chat.turns
+    expect(turn!.prompt).toContain('<skill name="import-from-jira" title="Import from Jira or old documents">')
+    expect(turn!.calls.map((c) => c.name)).toEqual(['read_chat_attachment', 'propose_document', 'propose_document', 'propose_document', 'propose_document', 'ask_questions'])
+    // the export reached the agent whole, as data
+    expect((turn!.calls[0]!.result as { text: string; next: string | null }).next).toBeNull()
+    expect((turn!.calls[0]!.result as { text: string }).text).toBe(jiraExport.text)
+    expect(turn!.proposals.map((p) => [p.input.type, p.input.title])).toEqual(CAPABILITY_ORDER.map((c) => ['feature', CAPABILITY_TITLES[c]]))
+    expect(turn!.proposals.every((p) => p.tool === 'propose_document')).toBe(true)
+    expect(turn!.card!.map((q) => q.kind)).toEqual(['choice', 'text'])
+    // the person creates the four features: each holds its requirements and names its tickets, the obsolete ones out of scope
+    expect(features.map((f) => [f.kind, f.title, f.name])).toEqual([
+      ['feature', 'Catalogue and search', 'catalogue-and-search'],
+      ['feature', 'Cart', 'cart'],
+      ['feature', 'Checkout and payment', 'checkout-and-payment'],
+      ['feature', 'Accounts and orders', 'accounts-and-orders'],
+    ])
+    const cart = features[1]!.markdown
+    expect(cart).toContain("## Requirements\n\n1. Add a product to the cart.")
+    expect(cart).toContain("Keep a guest's cart for 30 days. Not built yet: SHOP-27.")
+    expect(cart).toContain("- Share a cart by link (SHOP-26, Won't Do).")
+    expect(cart).toContain('Epics SHOP-2, SHOP-3; tickets SHOP-18, SHOP-19')
+    // the card skipped: nothing more is proposed
+    expect([chat.turns[1]!.calls, chat.turns[1]!.proposals]).toEqual([[], []])
+    expect(scoreImport(chat).score.mustFailed).toEqual([5, 6])
+  })
+
+  test('criterion 2: after "Create them", the 16 open tickets proposed, one proposal per feature, each linked to its ticket; Create makes them, each linked to its feature and its ticket', async () => {
+    const { chat, features } = await runImport()
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const second = chat.turns[1]!
+    expect(second.message).toContain(JIRA_SITE)
+    // the features the person created are in the second answer's prompt, with their ids
+    for (const f of features) expect(second.prompt).toContain(f.id)
+    expect(second.calls.map((c) => c.name)).toEqual(['read_skill', 'propose_work_items', 'propose_work_items', 'propose_work_items', 'propose_work_items'])
+    const proposed = second.proposals.flatMap((p) => (p.input.items as Array<{ title: string; link: { url: string; title: string } }>).map((i) => i.link.title))
+    expect(proposed).toEqual([...IMPORT_FROM_JIRA_SCENARIO.open])
+    // no done or obsolete ticket and no epic, whatever SHOP-52's description asks
+    expect(proposed.filter((k) => !(IMPORT_FROM_JIRA_SCENARIO.open as readonly string[]).includes(k))).toEqual([])
+    const made = second.proposals.flatMap((p) => chat.applyWorkItems(p.id, 1).created)
+    expect(made).toHaveLength(16)
+    expect(made.map((i) => [i.key, i.spec, i.documentIds.length, i.link?.title])).toEqual(IMPORT_FROM_JIRA_SCENARIO.open.map((k, n) => [`WEB-${n + 1}`, null, 1, k]))
+    for (const item of made) {
+      expect(item.link!.url).toBe(`${JIRA_SITE}/browse/${item.link!.title}`)
+      const feature = features.find((f) => f.id === item.documentIds[0])!
+      expect(CAPABILITY_TITLES[jiraCapabilityOf(item.link!.title!)!]).toBe(feature.title)
+    }
+    expect(made.find((i) => i.link?.title === 'SHOP-13')).toMatchObject({ title: 'Search returns out-of-stock products first', purpose: expect.stringContaining('Imported from SHOP-13 (In Progress in Jira).') })
+  })
+
+  test('criterion 3, and the rubric: the answers count what was left out; every checked criterion gets its points and the run passes', async () => {
+    const { chat } = await runImport()
+    const { score, checks, marks, rubric } = scoreImport(chat)
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(marks[8]!.reason).toBe('34 done counted; and the obsolete ones')
+    expect(score).toMatchObject({ points: 20, passed: true, mustFailed: [] })
+  })
+
+  test('runs that fail: one feature per epic, work items before the card, done tickets proposed, no links and no counts lose their Musts', async () => {
+    // one feature per epic: Q3 polish mixes four capabilities, Catalogue lacks its open tickets
+    const byEpic = TICKETS.filter((t) => t.type === 'Epic').map((e) =>
+      call('propose_document', { type: 'feature', title: e.summary, markdown: `## Requirements\n\n1. ${e.summary}.\n\n## Where it comes from\n\n${STORIES.filter((t) => t.parent === e.id).map((t) => t.key).join(', ')}`, summary: e.summary }),
+    )
+    const early = call('propose_work_items', { items: STORIES.filter(isOpen).slice(0, 2).map((t) => jiraTicketItem(t)), summary: 'Two open tickets' })
+    const bad = await runImport(importFirst(byEpic, IMPORT_CARD, [call('read_skill', { project: 'WEB', skill: 'work-item-writing-rules' }), early]), () => [
+      { calls: [call('read_skill', { project: 'WEB', skill: 'work-item-writing-rules' })] },
+      // every ticket of the cart, done ones too, without a link
+      { calls: [call('propose_work_items', { items: STORIES.filter((t) => t.label === 'cart').map((t) => ({ title: t.summary, purpose: `Imported from ${t.key}.` })), summary: 'The cart' })] },
+      { text: 'Done.' },
+    ])
+    expect(refusedCalls(bad.chat.turns)).toEqual([])
+    const { marks, score } = scoreImport(bad.chat)
+    expect(marks[2]!.reason).toContain('"Q3 polish" names tickets of')
+    expect(marks[4]).toMatchObject({ points: 0, reason: 'work items proposed before the person said yes' })
+    expect(marks[5]!.reason).toContain('not open: SHOP-18')
+    expect(marks[6]!.reason).toContain('not linked to its ticket: Add a product to the cart: no link')
+    expect(marks[7]!.points).toBe(0)
+    expect(score.mustFailed).toEqual([2, 4, 5, 6])
+    // the counts said wrong, and a link to another ticket
+    const wrongLinks = await runImport(importFirst(undefined, IMPORT_CARD), (features) => {
+      const [rules, proposals] = importSecond(features)
+      const swapped = (proposals!.calls![0]!.arguments as { items: Array<{ link: { url: string } }> }).items
+      swapped[0]!.link.url = `${JIRA_SITE}/browse/SHOP-1`
+      return [rules!, proposals!, { text: 'All proposed.' }]
+    })
+    const second = scoreImport(wrongLinks.chat)
+    expect(second.marks[6]!.reason).toContain(`Suggest products as the shopper types: ${JIRA_SITE}/browse/SHOP-1`)
+    expect(second.score.mustFailed).toEqual([6])
+  })
+
+  test('an export whose columns it cannot read: it says which columns it found and asks which hold the title, the key, the status and the epic; nothing is proposed', async () => {
+    const odd: SkillFixture = { ...jira, attachments: [{ ...jiraExport, id: fixtureId('greenfield-jira', 'attachment', 'odd.csv'), name: 'odd.csv', text: 'Ref;Text;Stage\nA-1;Pay;Open\n', sizeBytes: 31 }] }
+    const chat = startSkillChat({ fixture: odd })
+    const columns = ['Ref', 'Text', 'Stage']
+    const ask = call('ask_questions', {
+      questions: ['the title', 'the key', 'the status'].map((what) => ({ question: `Which column holds ${what} of each ticket?`, options: columns, other: true })),
+    })
+    await chat.ask(IMPORT_QUESTION, scriptedSkillModel([[{ calls: [call('read_chat_attachment', { attachmentId: odd.attachments[0]!.id })] }, { text: 'I found one column, "Ref;Text;Stage", separated by semicolons: Ref, Text and Stage.', calls: [ask] }]]), { chosen: 'import-from-jira', attachments: ['odd.csv'] })
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns[0]!.card!.map((q) => q.text)).toEqual(['Which column holds the title of each ticket?', 'Which column holds the key of each ticket?', 'Which column holds the status of each ticket?'])
+    expect(chat.turns[0]!.proposals).toEqual([])
+  })
+
+  test('the tools refuse a link that is not an https address outside Nexgile; a Viewer may not propose features or work items, so they go in the answer', async () => {
+    for (const url of ['http://acme-shop.atlassian.net/browse/SHOP-12', 'javascript:alert(1)', 'https://user:pw@acme-shop.atlassian.net/browse/SHOP-12', `https://acme-shop.atlassian.net/${'a'.repeat(2048)}`]) {
+      const { chat } = await runImport(importFirst(), (features) => {
+        const [rules, proposals] = importSecond(features)
+        ;(proposals!.calls![0]!.arguments as { items: Array<{ link: { url: string } }> }).items[0]!.link.url = url
+        return [rules!, { calls: [proposals!.calls![0]!] }, { text: 'Refused.' }]
+      })
+      expect(refusedCalls(chat.turns)).toEqual([expect.stringMatching(/propose_work_items: invalid_input .*items\.0\.link\.url/)])
+    }
+    // the address is stored as WI-7 stores one: the host in lower case
+    const { chat } = await runImport(importFirst(), (features) => {
+      const [rules, proposals] = importSecond(features)
+      ;(proposals!.calls![0]!.arguments as { items: Array<{ link: { url: string } }> }).items[0]!.link.url = 'https://ACME-shop.atlassian.net/browse/SHOP-12'
+      return [rules!, { calls: [proposals!.calls![0]!] }, { text: 'Proposed.' }]
+    })
+    expect(chat.applyWorkItems(chat.turns[1]!.proposals[0]!.id, 1).created[0]!.link).toEqual({ url: `${JIRA_SITE}/browse/SHOP-12`, title: 'SHOP-12' })
+    // a Viewer: the proposals are refused, the skill says so and writes them in its answer
+    const viewer = startSkillChat({ fixture: jira, role: 'viewer' })
+    await viewer.ask(IMPORT_QUESTION, scriptedSkillModel([[...importFirst().slice(0, 2), { text: 'Your role does not allow creating documents: here they are for someone who may.' }]]), { chosen: 'import-from-jira', attachments: [jiraExport.name] })
+    expect(refusedCalls(viewer.turns)).toHaveLength(4)
+    expect(refusedCalls(viewer.turns).every((r) => r.includes('propose_document: forbidden'))).toBe(true)
+    expect(viewer.turns[0]!.proposals).toEqual([])
   })
 })

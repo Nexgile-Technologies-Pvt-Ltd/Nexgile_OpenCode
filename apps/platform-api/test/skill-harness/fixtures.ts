@@ -98,12 +98,15 @@ export interface FixtureComment {
   replies: Array<{ author: { id: string; name: string }; body: string; at: string }>
 }
 
-/** KB-4: a file the person attaches to a question (`attachments/<name>`): a text file, read with `read_chat_attachment`. */
+/**
+ * KB-4: a file the person attaches to a question (`attachments/<name>`): a text file, read with `read_chat_attachment`.
+ * BRN-6 adds CSV and JSON files (a Jira export), with their own content types.
+ */
 export interface FixtureAttachment {
   id: string
   /** The file's name, as the chat shows it (`Planning meeting 2026-12-15.md`). */
   name: string
-  contentType: 'text/markdown'
+  contentType: (typeof ATTACHMENT_TYPES)[keyof typeof ATTACHMENT_TYPES]
   sizeBytes: number
   text: string
 }
@@ -229,6 +232,10 @@ export function skillFixtureFolders(dir: string = SKILL_FIXTURES_DIR): string[] 
 const titleOf = (markdown: string, fallback: string) => /^# +(.+?)\s*$/m.exec(markdown)?.[1] ?? fallback
 
 const markdownFiles = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).sort() : [])
+
+/** The files a fixture's `attachments/` may hold, by extension, with the content type the chat stores them with. */
+const ATTACHMENT_TYPES = { '.md': 'text/markdown', '.csv': 'text/csv', '.json': 'application/json' } as const
+const attachmentType = (file: string) => Object.entries(ATTACHMENT_TYPES).find(([ext]) => file.endsWith(ext))?.[1]
 
 const read = (path: string) => readFileSync(path, 'utf8').replace(/\r\n?/g, '\n')
 
@@ -364,9 +371,10 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     return { id: fixtureId(folder, 'knowledge', noteName), name: noteName, markdown: read(join(root, 'knowledge', file)), documentId: fixtureId(folder, 'knowledge-document', noteName) }
   })
   const attachmentsDir = join(root, 'attachments')
-  const attachments = markdownFiles(attachmentsDir).map((file): FixtureAttachment => {
+  const attachmentFiles = existsSync(attachmentsDir) ? readdirSync(attachmentsDir).filter((f) => attachmentType(f) !== undefined).sort() : []
+  const attachments = attachmentFiles.map((file): FixtureAttachment => {
     const text = read(join(attachmentsDir, file))
-    return { id: fixtureId(folder, 'attachment', file), name: file, contentType: 'text/markdown', sizeBytes: Buffer.byteLength(text, 'utf8'), text }
+    return { id: fixtureId(folder, 'attachment', file), name: file, contentType: attachmentType(file)!, sizeBytes: Buffer.byteLength(text, 'utf8'), text }
   })
   const phasesFile = join(root, 'work-items', 'phases.json')
   const day = (v: unknown) => v === null || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v))

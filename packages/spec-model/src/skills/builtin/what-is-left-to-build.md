@@ -15,7 +15,7 @@ This skill is the project's own copy: edit it to judge "built" the way your team
 
 ## 1. The document and its parts
 
-1. The document is the one the chat is on (the person pressed **What is left to build** in its toolbar), or the one the person names: a spec's design (`read_spec_document` with the spec and `design`) or a feature document of the project (`list_spec_documents`, then `read_spec_document` by its id). Read it whole (read on with `offset` while `truncated` is true). When the person names no document, or one of another kind (requirements, a task list), ask which design or feature to use, and stop.
+1. The document is the one the chat is on (the person pressed **What is left to build** in its toolbar), or the one the person names: a spec's design (`read_spec_document` with the spec and `design`) or a feature document of the project (your prompt lists the project's documents with their ids; `read_spec_document` by its id). Read it whole (read on with `offset` while `truncated` is true). When the person names no document, or one of another kind (requirements, a task list), ask which design or feature to use, and stop.
 2. List its parts: each thing it says to build that a person could finish and show on its own (a component, a service, a screen, a data change, a job), usually a heading under its components, interfaces or what it does. The introduction, the testing strategy and open questions are not parts. Note the passage that describes each part.
 
 ## 2. Check that the code can be read

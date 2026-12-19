@@ -6,7 +6,8 @@ steering documents, then a feature tree with a feature document and a design doc
 ([ask-the-agent.md](ask-the-agent.md#choosing-a-skill-in-the-question-box)).
 
 This page walks through a run, then has the check before it starts and where its progress is kept (BRN-1.1), how it
-works with you and what it writes (BRN-1.2), its cost, and how it is tested (BRN-1.3). The skill's text is
+works with you and what it writes (BRN-1.2), its cost, and how it is tested (BRN-1.3). A team that planned its work in
+Jira reads [Coming from Jira](#coming-from-jira) (BRN-6). The skill's text is
 [`reverse-engineering.md`](../../packages/spec-model/src/skills/builtin/reverse-engineering.md): each project has its
 own copy, which Editors and above can change ([skills.md](skills.md#reverse-engineering)).
 
@@ -180,3 +181,28 @@ times more.
   `NEXGILE_E2E_MODEL_PRICES="<input>,<cached input>,<output>"` (USD per million tokens) sets the prices the cost is
   estimated at; without it, the provider's list price when the test was written. The arithmetic is unit tested
   (`apps/web/e2e/support/__tests__/run-numbers.test.ts`).
+
+## Coming from Jira
+
+A team that planned its product in Jira brings the product intent and the work still open, not the tickets one by one
+(BRN-6, the built-in skill [Import from Jira or old documents](skills.md#import-from-jira-or-old-documents)). It works
+with or without code: run Reverse engineering first when the product's repository is connected, so the feature
+documents of the code exist and the import adds to them rather than repeating them.
+
+1. **Export from Jira.** In Jira, filter the project's issues (all of them, done ones too: they tell the agent what the
+   product does), then **Export**, **Export Excel CSV (all fields)**. A JSON export of the issues works too. Keep the
+   columns Summary, Issue key, Issue Type, Status, Resolution, Description, Labels and Parent (or Epic Link).
+2. **Ask.** On the project's **Agent** page, type "/" and choose **Import from Jira or old documents**, attach the file
+   (at most 25 MB) and ask, for example "Import our Jira project from this export." Old documents (a PRD, an old spec)
+   are attached the same way.
+3. **Create the features.** The answer proposes one feature document per product capability, fewer than your epics
+   and stories, each with its requirements, its out of scope (the Won't Do and duplicate tickets) and the keys of the
+   tickets it comes from. Press **Create** on each, then accept or reject its sections in the document.
+4. **Say yes to the work items.** The answer's card asks before any work item is made, and for your Jira site's
+   address when the export holds none (`https://your-site.atlassian.net`). Answer **Create them**.
+5. **Create the work items.** The next answer proposes, for each feature, one work item per ticket that is not done,
+   each showing the ticket it links to. **Create work items** makes them in the backlog, each with its feature in its
+   Context and its ticket as a web address. The answer counts what was left out: done and obsolete tickets stay in
+   Jira as its read-only archive.
+
+Nothing is synchronised with Jira afterwards: close the project in Jira, or keep it read-only, once the import is done.

@@ -100,7 +100,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, Timestamp } from './common.ts'
+import { ExternalUrl, Id, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
@@ -336,6 +336,8 @@ export const AgentChatProposedItem = z.strictObject({
   type: z.enum(WORK_ITEM_TYPES).optional(),
   /** GRN-1.3: the project member the person chose to take it (their name as it was when proposed). */
   assignee: z.strictObject({ id: Id, name: z.string().max(200) }).optional(),
+  /** BRN-6: the ticket it comes from (an imported Jira issue), stored as WI-7 stores a web address; Create links it to the item. */
+  link: z.strictObject({ url: ExternalUrl, title: z.string().max(200).optional() }).optional(),
 })
 export type AgentChatProposedItem = z.infer<typeof AgentChatProposedItem>
 

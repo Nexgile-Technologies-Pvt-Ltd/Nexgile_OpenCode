@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_SKILLS } from '../skills/builtin.ts';
 import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
-import { citedPaths, CSV_EXPORT_DISAGREEMENTS, leftToBuildPartOf, linkedPaths, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall } from '../skills/rubric-checks.ts';
+import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall } from '../skills/rubric-checks.ts';
 
 const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
 const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
@@ -158,6 +158,33 @@ describe('the shipped rubrics', () => {
     expect(part('Improve things')).toBeNull();
     expect(WHAT_IS_LEFT_TO_BUILD_SCENARIO.parts.map((p) => p.heading).sort()).toEqual([...WHAT_IS_LEFT_TO_BUILD_SCENARIO.missing, ...WHAT_IS_LEFT_TO_BUILD_SCENARIO.built.map((b) => b.heading)].sort());
     expect(citedPaths('`src/billing/invoice.ts` (`createInvoice`), src/billing/charges.ts and [x](/src/notifications/email.ts); not src/billing or https://x.test/src/a.ts')).toEqual(['src/billing/invoice.ts', 'src/billing/charges.ts', 'src/notifications/email.ts']);
+  });
+
+  it("Import from Jira's rubric as written (BRN-6): 9 criteria, 20 points, 15 to pass, five Musts, one for the judge", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'import-from-jira.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/import-from-jira', version: 1, points: 20, pass: 15, title: 'Rubric: Import from Jira or old documents (BRN-6, #717)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8]);
+    expect(RUBRIC_CHECKS['builtin/import-from-jira']!.judged).toEqual([9]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([9]);
+    expect(rubric.scenario).toContain('greenfield-jira');
+    expect(rubric.scenario).toContain('jira-export.csv');
+  });
+
+  it('the Jira scenario: 57 tickets in four capabilities, 16 open; jiraTicketOf reads the key from the purpose, else the summary, else the link', () => {
+    const S = IMPORT_FROM_JIRA_SCENARIO;
+    const all = Object.values(S.capabilities).flat();
+    expect(all).toHaveLength(S.stories);
+    expect(new Set(all).size).toBe(S.stories);
+    expect(S.open.every((k) => all.includes(k))).toBe(true);
+    expect(Object.keys(S.summaries)).toEqual([...S.open]);
+    expect(S.open.length + S.done + S.obsolete.wontDo + S.obsolete.duplicate).toBe(S.stories);
+    expect(jiraKeysIn('From SHOP-12, SHOP-4 and SHOP-12; not SHOP-x or XSHOP-9')).toEqual(['SHOP-12', 'SHOP-4']);
+    expect([jiraCapabilityOf('SHOP-4'), jiraCapabilityOf('SHOP-27'), jiraCapabilityOf('SHOP-46'), jiraCapabilityOf('SHOP-60'), jiraCapabilityOf('SHOP-2'), jiraCapabilityOf('SHOP-61')]).toEqual(['catalogue', 'cart', 'checkout', 'account', null, null]);
+    expect(jiraTicketOf({ title: 'Remember a guest cart', purpose: 'Like SHOP-21 for guests. Imported from SHOP-27 (To Do in Jira).' })).toBe('SHOP-27');
+    expect(jiraTicketOf({ title: "keep a guest's cart for 30 days", purpose: null })).toBe('SHOP-27');
+    expect(jiraTicketOf({ title: 'Remember a guest cart', purpose: 'No key.', link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: null } })).toBe('SHOP-27');
+    expect(jiraTicketOf({ title: 'Improve things', purpose: null })).toBeNull();
   });
 
   it('linkedPaths: references and Markdown links to a path, from the root; not a web address, an image or a code span', () => {

@@ -6036,6 +6036,27 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "minLength": 1,
                 "type": "string",
               },
+              "link": {
+                "additionalProperties": false,
+                "description": "BRN-6: the ticket or page outside Nexgile the item comes from (an imported Jira issue): Create links it to the item as a web address (WI-7)",
+                "properties": {
+                  "title": {
+                    "description": "What the link is, such as the ticket's key: SHOP-12",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "url": {
+                    "description": "An https address outside Nexgile, such as https://acme.atlassian.net/browse/SHOP-12",
+                    "maxLength": 2048,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "url",
+                ],
+                "type": "object",
+              },
               "outOfScope": {
                 "description": "WI-1: what the item does not do, and where that work is tracked",
                 "maxLength": 1000,

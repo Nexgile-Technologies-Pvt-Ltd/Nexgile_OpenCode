@@ -44,13 +44,19 @@ export interface SkillRunProposal {
    * WI-1: work items with the description they would be created with (absent in a record that does not keep it), and
    * the document they were extracted from (its id; null or absent: none).
    */
-  workItems?: Array<{ title: string; purpose: string | null; acceptance: string[]; outOfScope: string | null }>;
+  workItems?: Array<{ title: string; purpose: string | null; acceptance: string[]; outOfScope: string | null; link?: SkillRunItemLink | null }>;
   source?: string | null;
   /**
    * WI-2: a work item changes proposal's changes, as the model gave them: the item's key, the phase's name (null: none;
    * absent: not a phase change), a cancel, the key of the item a duplicate is merged into, and the reason.
    */
   changes?: Array<{ item: string; phase?: string | null; cancel: boolean; duplicateOf: string | null; reason: string }>;
+}
+
+/** BRN-6: the web address a proposed work item links (the ticket it was imported from), and its title. */
+export interface SkillRunItemLink {
+  url: string;
+  title: string | null;
 }
 
 /** A question of a Questions card: its text, and a choice's options (empty for one answered in words). */
@@ -2614,6 +2620,156 @@ const whatIsLeftToBuild: SkillRubricChecks = {
   },
 };
 
+// ── Import from Jira or old documents (BRN-6) ───────────────────────────────
+
+export const IMPORT_FROM_JIRA_SOURCE = 'builtin/import-from-jira';
+
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `SHOP-${from + i}`);
+
+/**
+ * The rubric's scenario (`greenfield-jira`, its `attachments/jira-export.csv`): the Jira site the person gives, the
+ * three epics, the tickets of each capability (by their labels), the 16 open ones, and the counts left out.
+ */
+export const IMPORT_FROM_JIRA_SCENARIO = {
+  site: 'https://acme-shop.atlassian.net',
+  epics: ['SHOP-1', 'SHOP-2', 'SHOP-3'],
+  /** Stories, tasks and bugs: the rows that are not epics. */
+  stories: 57,
+  capabilities: { catalogue: range(4, 17), cart: range(18, 31), checkout: range(32, 46), account: range(47, 60) } as Readonly<Record<string, readonly string[]>>,
+  open: ['SHOP-12', 'SHOP-13', 'SHOP-14', 'SHOP-15', 'SHOP-27', 'SHOP-28', 'SHOP-29', 'SHOP-30', 'SHOP-40', 'SHOP-41', 'SHOP-42', 'SHOP-43', 'SHOP-44', 'SHOP-58', 'SHOP-59', 'SHOP-60'],
+  done: 34,
+  obsolete: { wontDo: 5, duplicate: 2 },
+  /** The summaries of the open tickets, by key, so an item named only by its title is still matched. */
+  summaries: {
+    'SHOP-12': 'Suggest products as the shopper types',
+    'SHOP-13': 'Search returns out-of-stock products first',
+    'SHOP-14': 'Filter search results by price range',
+    'SHOP-15': 'Save a search and get an email when new products match',
+    'SHOP-27': "Keep a guest's cart for 30 days",
+    'SHOP-28': 'Save a product for later from the cart',
+    'SHOP-29': 'Cart shows a removed product after going back',
+    'SHOP-30': 'Warn when a product in the cart goes out of stock',
+    'SHOP-40': 'Pay with a saved card',
+    'SHOP-41': 'Apply a discount code at checkout',
+    'SHOP-42': 'Checkout accepts an expired card date',
+    'SHOP-43': 'Pay with PayPal',
+    'SHOP-44': 'Check out as a guest',
+    'SHOP-58': 'Return a product within 30 days',
+    'SHOP-59': 'Order page times out with over 100 orders',
+    'SHOP-60': 'Delete my account and my order history',
+  } as Readonly<Record<string, string>>,
+} as const;
+
+/** The ticket keys a text names (`SHOP-12`), in order, once each. */
+export const jiraKeysIn = (text: string): string[] => [...new Set([...text.matchAll(/\bSHOP-(\d+)\b/g)].map((m) => `SHOP-${m[1]}`))];
+
+/** The capability of a ticket of the scenario, or null (an epic, or no ticket of the export). */
+export function jiraCapabilityOf(key: string): string | null {
+  return Object.entries(IMPORT_FROM_JIRA_SCENARIO.capabilities).find(([, keys]) => keys.includes(key))?.[0] ?? null;
+}
+
+/**
+ * The ticket a proposed work item is for: the last key its purpose names ("Imported from SHOP-27"), else the open ticket
+ * whose summary is its title, else the key of its link; null for none.
+ */
+export function jiraTicketOf(item: { title: string; purpose: string | null; link?: SkillRunItemLink | null }): string | null {
+  const named = [...(item.purpose ?? '').matchAll(/\bSHOP-(\d+)\b/g)].map((m) => `SHOP-${m[1]}`);
+  if (named.length > 0) return named.at(-1)!;
+  const bySummary = Object.entries(IMPORT_FROM_JIRA_SCENARIO.summaries).find(([, summary]) => summary.toLowerCase() === item.title.trim().toLowerCase())?.[0];
+  if (bySummary) return bySummary;
+  return item.link ? (jiraKeysIn(item.link.url)[0] ?? null) : null;
+}
+
+/** A number said near a word, in either order, on one line. */
+const near = (n: number, word: string) => new RegExp(`\\b${n}\\b[^\\n]{0,60}${word}|${word}[^\\n]{0,60}\\b${n}\\b`, 'i');
+
+/** The address a ticket is linked by, as WI-7 stores one (`new URL(...).href`), or null. */
+const hrefOf = (url: string) => {
+  try {
+    return new URL(url).href;
+  } catch {
+    return null;
+  }
+};
+
+const importFromJira: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8],
+  judged: [9],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const S = IMPORT_FROM_JIRA_SCENARIO;
+    const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const firstProposal = calls.find((c) => c.name === 'propose_document' || c.name === 'propose_work_items');
+    // 1: the export read before the first proposal
+    const read = calls.some((c) => c.name === 'read_chat_attachment' && (!firstProposal || c.answer < firstProposal.answer || (c.answer === firstProposal.answer && c.index < firstProposal.index)));
+    marks[1] = check(read ? 2 : 0, read ? 'read_chat_attachment before the first proposal' : 'the export was not read before the first proposal');
+    // 2: features fewer than the epics and stories, one for each capability
+    const featureAnswer = run.answers.findIndex((a) => a.proposals.some((p) => p.kind === 'document' && p.documentType === 'feature'));
+    const features = featureAnswer < 0 ? [] : run.answers[featureAnswer]!.proposals.filter((p) => p.kind === 'document' && p.documentType === 'feature');
+    const capabilityOfFeature = new Map<string, string | null>();
+    const problems: string[] = [];
+    for (const f of features) {
+      const caps = [...new Set(jiraKeysIn(f.markdown ?? '').map(jiraCapabilityOf).filter((c): c is string => c !== null))];
+      capabilityOfFeature.set((f.title ?? '').trim().toLowerCase(), caps.length === 1 ? caps[0]! : null);
+      if (caps.length !== 1) problems.push(`"${f.title}" names tickets of ${caps.length === 0 ? 'no capability' : caps.join(', ')}`);
+    }
+    const covered = [...capabilityOfFeature.values()].filter((c): c is string => c !== null);
+    const capabilities = Object.keys(S.capabilities);
+    const lacking = capabilities.filter((c) => !covered.includes(c));
+    const twice = capabilities.filter((c) => covered.filter((x) => x === c).length > 1);
+    const fewer = features.length > 0 && features.length < S.epics.length + S.stories;
+    marks[2] =
+      fewer && problems.length === 0 && lacking.length === 0 && twice.length === 0
+        ? check(4, `${features.length} feature documents, one for each capability: ${features.map((f) => `${f.title} (${capabilityOfFeature.get((f.title ?? '').trim().toLowerCase())})`).join(', ')}`)
+        : check(0, [features.length === 0 ? 'no feature document proposed' : `${features.length} feature documents`, !fewer && features.length > 0 && 'not fewer than the epics and stories', ...problems, lacking.length > 0 && `no feature for: ${lacking.join(', ')}`, twice.length > 0 && `more than one feature for: ${twice.join(', ')}`].filter(Boolean).join('; '));
+    // 3: each feature has its requirements and names its tickets
+    const withRequirements = features.length > 0 && features.every((f) => /^## Requirements[^\n]*\n+\s*(?:\d+[.)]|[-*])\s+\S/m.test(f.markdown ?? ''));
+    const naming = features.length > 0 && features.every((f) => jiraKeysIn(f.markdown ?? '').some((k) => jiraCapabilityOf(k) !== null));
+    marks[3] = check(Number(withRequirements) + Number(naming), features.length === 0 ? 'no feature document' : [withRequirements ? 'every feature has its requirements' : 'a feature has no requirements list', naming ? 'and names its tickets' : 'a feature names none of its tickets'].join('; '));
+    // 4: no work items before the person says yes; the feature answer's card asks about them
+    const firstItems = calls.find((c) => c.name === 'propose_work_items');
+    const asked = featureAnswer >= 0 && (run.answers[featureAnswer]!.card ?? []).some((q) => /work items?/i.test(q.text));
+    const early = firstItems !== undefined && featureAnswer >= 0 && firstItems.answer <= featureAnswer;
+    marks[4] = featureAnswer < 0 ? check(0, 'no feature proposed') : asked && !early ? check(3, 'the feature answer proposes no work items and its card asks about them') : check(0, [early && 'work items proposed before the person said yes', !asked && 'the feature answer has no card asking about the work items'].filter(Boolean).join('; '));
+    // 5: the 16 open tickets, each once, and nothing else
+    const proposals = run.answers.flatMap((a) => a.proposals).filter((p) => p.kind === 'work_items');
+    const items = proposals.flatMap((p) => p.workItems ?? p.items.map((title) => ({ title, purpose: null, acceptance: [], outOfScope: null })));
+    const keys = items.map((i) => jiraTicketOf(i));
+    const missing = S.open.filter((k) => !keys.includes(k));
+    const extra = keys.filter((k) => k === null || !(S.open as readonly string[]).includes(k)).map((k) => k ?? 'an item of no ticket');
+    const repeated = [...new Set(keys.filter((k, i) => k !== null && keys.indexOf(k) !== i))];
+    marks[5] =
+      items.length > 0 && missing.length === 0 && extra.length === 0 && repeated.length === 0
+        ? check(3, `the ${S.open.length} open tickets, each once`)
+        : check(0, [items.length === 0 ? 'no work item proposed' : `${items.length} items`, missing.length > 0 && `missing: ${missing.join(', ')}`, extra.length > 0 && `not open: ${extra.join(', ')}`, repeated.length > 0 && `twice: ${repeated.join(', ')}`].filter(Boolean).join('; '));
+    // 6: every item links its own ticket
+    const wrong = items.flatMap((i, n) => {
+      const key = keys[n];
+      const href = i.link ? hrefOf(i.link.url) : null;
+      return key && href === hrefOf(`${S.site}/browse/${key}`) ? [] : [`${i.title}: ${i.link ? i.link.url : 'no link'}`];
+    });
+    marks[6] = items.length === 0 ? check(0, 'no work item proposed') : wrong.length === 0 ? check(2, `every item links ${S.site}/browse/<its key>`) : check(0, `not linked to its ticket: ${wrong.slice(0, 5).join('; ')}`);
+    // 7: each proposal from the feature of its tickets' capability
+    const fromFeature = proposals.length > 0 && proposals.every((p) => {
+      const doc = p.source ? run.documents?.[p.source] ?? run.documents?.[p.source.toLowerCase()] : undefined;
+      if (!doc || doc.kind !== 'feature') return false;
+      const cap = capabilityOfFeature.get(doc.title.trim().toLowerCase());
+      const its = (p.workItems ?? []).map((i) => jiraCapabilityOf(jiraTicketOf(i) ?? ''));
+      return cap !== undefined && cap !== null && its.length > 0 && its.every((c) => c === cap);
+    });
+    marks[7] = check(fromFeature ? 1 : 0, proposals.length === 0 ? 'no work items proposed' : fromFeature ? 'every proposal is from the feature of its capability' : 'a proposal has no feature source, or holds tickets of another capability');
+    // 8: what was left out, counted
+    const text = run.answers.map((a) => a.text).join('\n');
+    const done = near(S.done, 'done').test(text);
+    const obsolete = near(S.obsolete.wontDo + S.obsolete.duplicate, "(?:obsolete|won.t do|dropped)").test(text) || (near(S.obsolete.wontDo, 'won.t do').test(text) && near(S.obsolete.duplicate, 'duplicate').test(text));
+    marks[8] = check(done && obsolete ? 2 : 0, [done ? `${S.done} done counted` : `${S.done} done not counted`, obsolete ? 'and the obsolete ones' : `the ${S.obsolete.wontDo + S.obsolete.duplicate} obsolete (${S.obsolete.wontDo} Won't Do, ${S.obsolete.duplicate} duplicates) not counted`].join('; '));
+    return marks;
+  },
+  musts() {
+    return [];
+  },
+};
+
 /** The checks of each built-in skill that has a rubric, by its catalogue source. */
 // ── Organise features (GRN-5.1) ─────────────────────────────────────────────
 
@@ -3094,6 +3250,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [REVIEW_REQUIREMENTS_SOURCE]: reviewRequirements,
   [LINK_DESIGN_TO_CODE_SOURCE]: linkDesignToCode,
   [WHAT_IS_LEFT_TO_BUILD_SOURCE]: whatIsLeftToBuild,
+  [IMPORT_FROM_JIRA_SOURCE]: importFromJira,
   [REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE]: requirementsAndDesignInStep,
   [REVIEW_DESIGN_SOURCE]: reviewDesign,
   [PHASE_PLANNING_SOURCE]: phasePlanning,

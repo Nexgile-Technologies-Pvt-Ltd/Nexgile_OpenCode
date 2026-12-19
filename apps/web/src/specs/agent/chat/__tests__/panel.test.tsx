@@ -167,6 +167,31 @@ describe('an answer that ended', () => {
     expect(textOf(done)).toContain(`${en('specs.agent.chat.proposal.created', { keys: 'SHOP-7' })} ${en('specs.agent.chat.proposal.duplicates_other', { count: 2, keys: 'SHOP-1, SHOP-2' })}`)
   })
 
+  test('BRN-6: an item imported from a ticket shows the ticket it links to, with its host, in a new tab; an item without one shows none', () => {
+    const imported: AgentChatProposal = {
+      id: 'p1',
+      kind: 'work_items',
+      summary: 'Open tickets of the Cart capability',
+      specId: null,
+      items: [
+        { title: 'Keep the cart for 30 days', purpose: 'From SHOP-14.', link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-14', title: 'SHOP-14' } },
+        { title: 'Panier partagé 🛒 <b>vite</b>', link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-15' } },
+        { title: 'Show the cart badge' },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [imported] })] })
+    expect(html.match(/data-proposal-item-link=""/g)).toHaveLength(2)
+    expect(html).toContain('href="https://acme-shop.atlassian.net/browse/SHOP-14" target="_blank" rel="noopener noreferrer nofollow"')
+    expect(textOf(html)).toContain(`${en('specs.agent.chat.proposal.itemLink')} SHOP-14 (acme-shop.atlassian.net)`)
+    // without a title, the address itself; the title stays text
+    expect(textOf(html)).toContain(`${en('specs.agent.chat.proposal.itemLink')} https://acme-shop.atlassian.net/browse/SHOP-15 (acme-shop.atlassian.net)`)
+    expect(html).toContain('Panier partagé 🛒 &lt;b&gt;vite&lt;/b&gt;')
+    // the words are apart in the text itself, not only on screen: tags taken out without a space for each
+    const lines = [...html.matchAll(/<p[^>]*data-proposal-item-link=""[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ''))
+    expect(lines).toEqual([`${en('specs.agent.chat.proposal.itemLink')} SHOP-14 (acme-shop.atlassian.net)`, `${en('specs.agent.chat.proposal.itemLink')} https://acme-shop.atlassian.net/browse/SHOP-15 (acme-shop.atlassian.net)`])
+  })
+
   test('WI-2: work item changes list each item with a link, what happens to it and why; Apply changes; once applied, the keys changed', () => {
     const ref = (n: number, title: string) => ({ id: `01a2273d-97a2-7000-9e62-0000000000${String(n).padStart(2, '0')}`, key: `BOOK-${n}`, title })
     const proposal: AgentChatProposal = {

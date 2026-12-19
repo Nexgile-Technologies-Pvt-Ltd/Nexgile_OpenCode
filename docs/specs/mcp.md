@@ -582,6 +582,13 @@ named with its key in one `invalid_input` (`list_work_items` with `document` lis
 `invalid_input` (a document of another kind), `not_found` (deleted, of another project or organisation, or unknown),
 `feature_disabled` (the kill switch `specs.agent_extract_work_items` is off; the call without `source` still works).
 
+BRN-6 ([skills.md](skills.md#import-from-jira-or-old-documents)): each item may carry `link`, the ticket or page
+outside Nexgile it comes from (an imported Jira issue): `url`, an https address with a host and without a user name or
+password (at most 2,048 characters, as WI-7's web addresses), and an optional one-line `title` of 1 to 200 characters
+(the ticket's key). It is stored normalised (`new URL(...).href`: the host in lower case, the default port dropped), the
+proposal card shows it with its host, and **Create** links it to the item as a web address made by the person
+([work-items.md](work-items.md#the-work-items-tab)). Anything else is `invalid_input` naming `items.N.link.url`.
+
 ### `propose_rename`
 
 Write, Ask the agent turns only (AGT-2.2). Proposes a new `title` for exactly one of `spec` (a slug or id), `document`
@@ -966,6 +973,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (BRN-6):** `propose_work_items`' items take an optional `link` (`url`, `title`): the ticket the item was
+  imported from, linked to it as a web address on **Create**, for the Import from Jira skill.
 - **2026-12 (GRN-1.3):** `propose_work_items` takes an optional `phase` (by name: an existing phase, or one **Create**
   makes) and each item an optional `assignee` (a project member who may take work items, by email or name), for the
   Get started skill's step 6 (version 2).

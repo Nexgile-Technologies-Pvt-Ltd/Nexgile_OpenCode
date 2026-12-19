@@ -138,6 +138,7 @@ describe('create', () => {
       'extract-work-items',
       'get-started',
       'house-style',
+      'import-from-jira',
       'link-design-to-code',
       'meeting-notes',
       'organise-features',

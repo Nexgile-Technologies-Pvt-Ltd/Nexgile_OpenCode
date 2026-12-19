@@ -341,6 +341,10 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   the toolbar of a spec's design or a feature document makes the same kind of proposal without the card: it checks
   the connected repository's code and the work items first, lists what the code already builds with its files, and
   proposes items only for the parts left.
+  **Import from Jira or old documents** (BRN-6, [the skill](skills.md#import-from-jira-or-old-documents), with a Jira
+  export attached) proposes feature documents first, asks on a card, then proposes items for the open tickets only:
+  each item shows the ticket it links to (its key and the site's host), and **Create work items** links it to the
+  item as a web address.
 - **Work item changes** (WI-2, the built-in skills [Phase planning](skills.md#phase-planning) and
   [Duplicate check](skills.md#duplicate-check)): up to 100 items, one row each with its key (a link to the item), its
   title, what happens to it ("goes in Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email

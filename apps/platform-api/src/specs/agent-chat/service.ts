@@ -72,7 +72,7 @@ import type { CommentsEnv } from '../comments.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
-import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
+import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
 import { extractSourceOf, linkedTitles, lockExtraction, titleKey } from '../work-items/extract.ts'
 import { createPhase } from '../work-items/views.ts'
@@ -1144,6 +1144,8 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
               await addContext(tx, input.workItems, { audit: env.audit }, changer, row.id, { kind: 'document', targetId: proposal.source.documentId }, { knowledgeEnabled: false })
               linked.set(titleKey(item.title), keyOf(row))
             }
+            // BRN-6: the ticket it comes from, as a web address of the item (WI-7), added by the person
+            if (item.link) await addLink(tx, input.workItems, changer, row.id, { kind: 'external', url: item.link.url, ...(item.link.title ? { title: item.link.title } : {}) })
             made.push({ id: row.id, key: keyOf(row) })
           }
           const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}) })

@@ -1691,6 +1691,28 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect(ctx.body.links).toEqual([expect.objectContaining({ kind: 'document', targetId: designId })])
   })
 
+  test('BRN-6: Create links each imported item to its ticket, a web address of the item added by the person; an item without a link has none', async () => {
+    const { specId: sid, designId } = await designOf('Imported')
+    const base = extracted(sid, designId, ["Keep a guest's cart for 30 days", 'Pay with a saved card', 'Write the import notes']) as Extract<NewAgentChatProposal, { kind: 'work_items' }>
+    const tickets = [{ url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: 'SHOP-27' }, { url: 'https://acme-shop.atlassian.net/browse/SHOP-40' }]
+    const proposal = { ...base, items: base.items.map((i, n) => (tickets[n] ? { ...i, link: tickets[n] } : i)) }
+    const { chatId, messageId } = await proposed(P.extract, [proposal])
+    expect((await apply(P.extract, chatId, messageId, 'p1')).status).toBe(200)
+    const made = (await appliedOf(P.extract, chatId, 'p1'))!.workItems!
+    expect(made).toHaveLength(3)
+    const links = async (itemId: string) =>
+      (await w.t.admin`select kind, ref, origin, created_by as "createdBy" from work_item_links where item_id = ${itemId} and unlinked_at is null order by created_at`) as Array<{ kind: string; ref: { url: string; title: string | null }; origin: string; createdBy: string }>
+    expect(await links(made[0]!.id)).toEqual([{ kind: 'external', ref: { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: 'SHOP-27' }, origin: 'manual', createdBy: P.extract.userId }])
+    expect(await links(made[1]!.id)).toEqual([{ kind: 'external', ref: { url: 'https://acme-shop.atlassian.net/browse/SHOP-40', title: null }, origin: 'manual', createdBy: P.extract.userId }])
+    expect(await links(made[2]!.id)).toEqual([])
+    // the item's page lists it as a web address; its history names the address
+    const page = await api.call(P.extract, 'GET', `/api/v1/orgs/${A}/work-items/${made[0]!.key}`)
+    expect(page.status).toBe(200)
+    expect(page.body.links).toEqual([expect.objectContaining({ kind: 'external', ref: { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: 'SHOP-27' } })])
+    const history = (await api.call(P.extract, 'GET', `/api/v1/orgs/${A}/work-items/${made[0]!.key}/events`)).body.items.filter((e: { field: string }) => e.field === 'links')
+    expect(history.map((e: { new: unknown }) => e.new)).toEqual([{ kind: 'external', url: 'https://acme-shop.atlassian.net/browse/SHOP-27' }])
+  })
+
   test('WI-1, the duplicate rule on Create: an item linked to the design with the title by now is left out and named; a proposal of only such items creates nothing', async () => {
     const { specId: sid, designId } = await designOf('Discounts')
     const first = await proposed(P.extract, [extracted(sid, designId, ['Accept discount codes', 'Show the discount'])])

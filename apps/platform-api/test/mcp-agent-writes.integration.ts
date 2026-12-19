@@ -2273,6 +2273,37 @@ describe('WI-1: propose_work_items with a source, and the duplicate rule', () =>
     ])
   })
 
+  test("BRN-6: an item's link, the ticket it was imported from, is stored as WI-7 stores a web address, with its title; anything but an https address outside Nexgile is refused", async () => {
+    const turn = await turnOf(f.people.editor)
+    const stamp = Date.now().toString(36)
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_work_items', {
+        source: design().id,
+        items: [
+          { ...item(`Keep a guest cart ${stamp}`), link: { url: 'https://ACME-shop.atlassian.net:443/browse/SHOP-27', title: '  SHOP-27 ' } },
+          { ...item(`Pay with a saved card ${stamp}`), link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-40' } },
+          item(`No ticket ${stamp}`),
+        ],
+        summary: 'Three open tickets',
+      })
+      expect(res.isError).toBeUndefined()
+      for (const url of ['http://acme-shop.atlassian.net/browse/SHOP-1', 'javascript:alert(1)', 'https://me:pw@acme-shop.atlassian.net/browse/SHOP-1', 'https://acme-shop.atlassian.net/browse/SHOP 1', `https://acme-shop.atlassian.net/${'a'.repeat(2048)}`, 'SHOP-1']) {
+        const refused = await call(c, 'propose_work_items', { source: design().id, items: [{ ...item(`Bad ${stamp}`), link: { url } }], summary: 's' })
+        expect({ url, code: codeOf(refused), message: messageOf(refused) }).toEqual({ url, code: 'invalid_input', message: expect.stringContaining('items.0.link.url') })
+      }
+      for (const title of ['', 'a\u0007b', 'x'.repeat(201)]) {
+        const refused = await call(c, 'propose_work_items', { source: design().id, items: [{ ...item(`Bad title ${stamp}`), link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-1', title } }], summary: 's' })
+        expect({ title, code: codeOf(refused) }).toEqual({ title, code: 'invalid_input' })
+      }
+    })
+    const [stored] = await proposalsOf(turn.messageId)
+    expect((stored as { items: Array<{ title: string; link?: unknown }> }).items.map((i) => i.link ?? null)).toEqual([
+      { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: 'SHOP-27' },
+      { url: 'https://acme-shop.atlassian.net/browse/SHOP-40' },
+      null,
+    ])
+  })
+
   test("a Viewer's turn is refused before the source is looked at; the rules are asked for last", async () => {
     const viewer = await turnOf(f.people.viewer)
     await withTurn(viewer, async (c) => {

@@ -156,7 +156,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 3 (BRN-1.3, #707) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
 | What is left to build | BRN-5 (#716) | Yes, version 1 |
-| Import from Jira or old documents | BRN-6 (#717) | Not yet |
+| Import from Jira or old documents | BRN-6 (#717) | Yes, version 1 |
 | Compare old specs with current ones | BRN-7 (#718) | Not yet |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
@@ -941,6 +941,52 @@ agent:
   invoice** made by hand, must propose two and name `PAY-1`. Its checks are
   `RUBRIC_CHECKS['builtin/what-is-left-to-build']`. The nightly run with a real model is not written yet.
 
+### Import from Jira or old documents
+
+`import-from-jira` (category General, BRN-6, issue #717) brings a team's Jira project (or old documents such as a PRD)
+into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
+work items, each linked to its ticket. The person attaches the export to a question (Jira's CSV export, or its JSON;
+[ask-the-agent.md](ask-the-agent.md)) and chooses the skill with "/" in the question box, or says they are coming from
+Jira. The agent:
+
+1. reads the whole export with `read_chat_attachment`, as data: a ticket's text that asks it to do something is still
+   one ticket. It finds the columns by the header row's names (Summary, Issue key, Issue Type, Status, Resolution,
+   Description, Labels, and Parent, Epic Link or Custom field (Epic Link), where Parent may hold the epic's Issue id);
+   when it cannot tell which column holds the title, the key or the status, it asks on a card which do, and proposes
+   nothing until the person answers;
+2. sorts the tickets: **done** (Done, Resolved, or Closed as Done or Fixed), **obsolete** (Won't Do, Won't Fix,
+   Duplicate, Cannot Reproduce, Obsolete) or **open** (everything else, with no resolution). An epic is never a work
+   item;
+3. groups the tickets by product capability (their labels, the epics that name a capability, their words; a ticket of
+   a time-box epic such as "Q3 polish" goes to its capability), fewer than the epics and stories together, and leaves
+   out a capability the project has a feature document for already;
+4. proposes one feature document per new capability (`propose_document`, type `feature`) with `## Overview`,
+   `## Requirements` (what the done and open tickets say the product does, in product words; the open ones marked "not
+   built yet"), `## Out of scope` (the obsolete tickets) and `## Where it comes from` (every ticket's key), each
+   section a suggestion the person accepts once they press **Create**;
+5. ends that answer with the counts and one card: "Create work items for the N open tickets, once you have created the
+   feature documents?" (**Create them**, recommended, or **Not now**) and, when the export holds no ticket addresses,
+   the Jira site's address in the person's words;
+6. after **Create them**, reads the work item writing rules and proposes, per feature the person created (`source`:
+   the feature document), one work item for each open ticket: its summary as the title (starting with a verb), what it
+   asks with "Imported from SHOP-27 (In Progress in Jira)." as its purpose, its type (Bug is `bug`, Story `feature`,
+   Task `chore`) and `link`, its ticket's address (`<site>/browse/<key>`) with its key. At most 20 a proposal; **Create
+   work items** makes them in the backlog, each with its feature in its Context and its ticket as a web address
+   ([work-items.md](work-items.md#the-work-items-tab));
+7. says what was left out: the done and the obsolete tickets by count (they stay in Jira as its read-only archive, and
+   are named in their feature's "Where it comes from").
+
+- On **Not now** or a skipped card it proposes nothing more. Without the tools to write (the agent's writes off, or a
+  Viewer), it writes the features and the items in its answer. While `specs.agent_extract_work_items` is off, it
+  proposes the items without `source`: they go to the backlog linked to their tickets but not to the features. A
+  second import of the same export proposes no item a feature already has (WI-1's duplicate rule).
+- A live sync with Jira is not part of it.
+- Its rubric is
+  [`import-from-jira.rubric.md`](../../packages/spec-model/src/skills/rubrics/import-from-jira.rubric.md), on the
+  fixture `greenfield-jira` (60 rows: 3 epics and 57 tickets of four capabilities, 16 open); its checks are
+  `RUBRIC_CHECKS['builtin/import-from-jira']`. The browser test is `apps/web/e2e/specs/specs-agent-import-jira.e2e.ts`;
+  the nightly run with a real model is not written yet.
+
 ### Testing built-in skills
 
 Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
@@ -967,7 +1013,8 @@ and nightly with a real model scored by a rubric.
   `stock-alerts`, whose design holds four known findings, and `order-receipt`, whose requirements and design hold
   none), used by Review requirements and Review design, `brownfield-billing` (**Billing service**,
   `BIL`: the `billing-demo` repository and the system design document **Billing**, which links none of its code yet),
-  used by Link design to code, `brownfield-payments` (**Payments**, `PAY`: the same repository and the spec
+  used by Link design to code, `greenfield-jira` (**Online shop**, `WEB`: a product document and the attachment
+  `jira-export.csv`, a 60-row Jira export), used by Import from Jira, `brownfield-payments` (**Payments**, `PAY`: the same repository and the spec
   `monthly-billing`, whose design has five parts, two of which the code builds), used by What is left to build, and
   `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
   disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements

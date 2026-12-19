@@ -34,6 +34,9 @@
  * read. An item whose title an item linked to the source already has, or another item of the proposal has, is refused
  * (`invalid_input` naming it), so a second extraction proposes only what is new.
  *
+ * BRN-6 adds each item's `link`, the ticket outside Nexgile it comes from (an imported Jira issue): stored normalised as
+ * WI-7 stores a web address, and linked to the item as one when the person presses Create.
+ *
  * WI-2 adds `propose_work_item_changes`: a phase or a cancel (a merge, with `duplicateOf`) for several items of the
  * project, each at the version it has now, for the planning skills (work-items/planning.ts). A phase earlier than the
  * phase of an item it waits for is refused (`invalid_input` naming the dependencies), as is a change that changes
@@ -44,6 +47,7 @@ import type { OrgTx } from '@nexgile/db'
 import {
   checkTestCaseFields,
   knowledgeNameProblem,
+  normalizeExternalUrl,
   PROJECT_DOC_NAME_PATTERN,
   TEST_BUG_KEY_PATTERN,
   TEST_CASE_KEY_PATTERN,
@@ -271,6 +275,8 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
         ...(i.outOfScope?.trim() ? { outOfScope: i.outOfScope.trim() } : {}),
         ...(i.type ? { type: i.type } : {}),
         ...(i.assignee !== undefined ? { assignee: assignees.get(i.assignee.toLowerCase())! } : {}),
+        // BRN-6: the ticket it comes from, stored as WI-7 stores a web address (the schema refused any other)
+        ...(i.link !== undefined ? { link: { url: normalizeExternalUrl(i.link.url)!, ...(i.link.title ? { title: i.link.title } : {}) } } : {}),
       }
     })
     // WI-1: no two items of one proposal with one title

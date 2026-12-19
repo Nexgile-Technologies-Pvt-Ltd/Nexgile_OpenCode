@@ -14,7 +14,7 @@
  * the snapshot is updated, and the change is listed under "Changes" in docs/specs/mcp.md.
  */
 import { z } from 'zod'
-import { Id, Slug, Timestamp } from './schemas/common.ts'
+import { ExternalUrl, Id, Slug, Timestamp } from './schemas/common.ts'
 import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AGENT_CHAT_PROPOSAL_KINDS } from './schemas/specs-agent-chat.ts'
 import { COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES } from './schemas/specs-comments.ts'
 import { FEEDBACK_KEY_PATTERN, FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FeedbackMetadata, THEME_KEY_PATTERN, THEME_SORTS, THEME_STATUSES, THEME_TYPES, ThemeCounts } from './schemas/specs-feedback.ts'
@@ -977,6 +977,14 @@ const ProposeWorkItemsInput = z.strictObject({
           .refine(oneLine, { message: 'must not contain control characters' })
           .optional()
           .describe("The project member who takes it, as the person chose: their email or their name. Leave it out when the person did not choose one"),
+        link: z
+          .strictObject({
+            url: ExternalUrl.describe('An https address outside Nexgile, such as https://acme.atlassian.net/browse/SHOP-12'),
+            // one line, as WI-7's link title (ExternalLinkTitle), checked without a pattern in the tool's schema
+            title: z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' }).optional().describe("What the link is, such as the ticket's key: SHOP-12"),
+          })
+          .optional()
+          .describe('BRN-6: the ticket or page outside Nexgile the item comes from (an imported Jira issue): Create links it to the item as a web address (WI-7)'),
       }),
     )
     .min(1)

@@ -51,7 +51,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, checkTestCaseFields, FEATURE_TREE_MAX_DEPTH, knowledgeNameProblem, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, checkTestCaseFields, FEATURE_TREE_MAX_DEPTH, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -186,6 +186,8 @@ export interface ExtractedWorkItem {
   type?: 'feature' | 'bug' | 'chore' | 'test' | 'docs'
   /** WI-2: the comments of its discussion made in this chat (`add_comment`, and the notes of a merge), oldest first. */
   comments?: string[]
+  /** BRN-6: the web address it links (WI-7), the ticket it was imported from, as the proposal stored it. */
+  link?: { url: string; title: string | null }
 }
 
 export interface SkillChatOptions {
@@ -443,11 +445,13 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       const described =
         p.tool === 'propose_work_items'
           ? {
-              workItems: (listed as Array<{ title?: unknown; purpose?: unknown; acceptance?: unknown; outOfScope?: unknown }>).map((i) => ({
+              workItems: (listed as Array<{ title?: unknown; purpose?: unknown; acceptance?: unknown; outOfScope?: unknown; link?: { url?: unknown; title?: unknown } }>).map((i) => ({
                 title: String(i.title ?? ''),
                 purpose: typeof i.purpose === 'string' ? i.purpose : null,
                 acceptance: Array.isArray(i.acceptance) ? i.acceptance.map(String) : [],
                 outOfScope: typeof i.outOfScope === 'string' ? i.outOfScope : null,
+                // BRN-6: the ticket it links, as given
+                ...(i.link && typeof i.link.url === 'string' ? { link: { url: i.link.url, title: typeof i.link.title === 'string' ? i.link.title : null } } : {}),
               })),
               source: text('source'),
             }
@@ -989,7 +993,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (!may('workItem.write')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.")
         const spec = str('spec')
         if (spec !== undefined && !specOf(spec)) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
-        // WI-1, as propose.ts: one title once a proposal, the source a spec's design, no item linked to it with the title
+        // WI-1, as propose.ts: one title once a proposal, the source a document items come from, no item linked to it with the title
         const items = input.items as Array<{ title: string }>
         const seen = new Map<string, number>()
         for (const [n, item] of items.entries()) {
@@ -1001,8 +1005,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (source !== undefined) {
           const doc = docs().find((d) => d.id === source)
           if (!doc) throw new Refusal('not_found', `The document ${source} was not found in the project of this chat, or you cannot open it.`)
-          if (doc.kind !== 'design' || !doc.spec) throw new Refusal('invalid_input', "source: work items are extracted from a spec's design, a feature document or a system design document; this document is none of them.")
-          if (spec !== undefined && specOf(spec)!.slug !== doc.spec.slug) throw new Refusal('invalid_input', 'spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.')
+          // as extract.ts: a spec's design, a feature document (BRN-6's imports) or a system design document
+          if (!(doc.kind === 'design' ? doc.spec : doc.kind === 'feature' || doc.kind === 'system_design')) throw new Refusal('invalid_input', "source: work items are extracted from a spec's design, a feature document or a system design document; this document is none of them.")
+          if (spec !== undefined && doc.spec && specOf(spec)!.slug !== doc.spec.slug) throw new Refusal('invalid_input', 'spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.')
           const linked = linkedTitlesOf(source)
           const taken = items.flatMap((item, n) => {
             const key = linked.get(titleKey(item.title))
@@ -1459,7 +1464,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const linked = source ? linkedTitlesOf(source) : new Map<string, string>()
       const created: ExtractedWorkItem[] = []
       const duplicates: string[] = []
-      for (const given of proposal.input.items as Array<{ title: string; purpose?: string; acceptance?: string[]; outOfScope?: string }>) {
+      for (const given of proposal.input.items as Array<{ title: string; purpose?: string; acceptance?: string[]; outOfScope?: string; link?: { url: string; title?: string } }>) {
         const duplicate = linked.get(titleKey(given.title))
         if (duplicate) {
           duplicates.push(duplicate)
@@ -1476,6 +1481,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           purpose: given.purpose?.trim() || null,
           acceptance: given.acceptance ?? [],
           outOfScope: given.outOfScope?.trim() || null,
+          // BRN-6: stored normalised, as the tool and WI-7 store it
+          ...(given.link ? { link: { url: normalizeExternalUrl(given.link.url)!, title: given.link.title?.trim() || null } } : {}),
         }
         workItems.push(item)
         created.push(item)
