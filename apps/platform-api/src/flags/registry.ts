@@ -504,6 +504,16 @@ export const FLAGS = [
     enforcedIn: 'drift/pull-request-job.ts (the drift.pull_request job, per organisation) and drift/drift-check-kind.ts (a queued check before its agent job starts)',
   },
   {
+    key: 'specs.code_drift',
+    description:
+      'Drift on push, the Recommended automation Detect code drift (SYNC-1.2): while off, the entry is not listed, added (404) or updated, no first run starts, and the runs of automations added from it are skipped feature_disabled. The pull request drift check (specs.drift_checks) is not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: "automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)",
+  },
+  {
     key: 'specs.feedback_form',
     description:
       'The public feedback forms (SAG-05): while off, both public form routes answer 403 feature_disabled and the form page says "This form is closed for now". Feedback from members, the API and MCP keeps arriving.',

@@ -2870,7 +2870,7 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `POST /automation-runs/:runId/pending-calls/:callId/approve` | `specs.automations.approveCall` | `automations.read`, then the run-as person or a project Admin or Owner (else 403) |
 | `POST /automation-runs/:runId/pending-calls/:callId/reject` `{ note? }` | `specs.automations.rejectCall` | the same |
 | `GET /spec-projects/:projectId/recommended-automations` | `specs.automations.recommended` (with `canManage`) | `automations.read` |
-| `POST /spec-projects/:projectId/recommended-automations/:entryId/add` `{ repositoryId? }` | `specs.automations.addRecommended` (201, `Idempotency-Key`) | `automations.manage` |
+| `POST /spec-projects/:projectId/recommended-automations/:entryId/add` `{ repositoryId?, firstRun? }` | `specs.automations.addRecommended` (201, `Idempotency-Key`; with `firstRun`, the run it started) | `automations.manage` |
 | `POST /automations/:automationId/recommended-update` `{ version }` | `specs.automations.updateRecommended` | `automations.manage` |
 | `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
@@ -2899,6 +2899,24 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
 test and for trying an entry before its story ships it; a file that does not parse or that the catalogue's checks
 refuse is left out with the warning `automations.dev_recommended_skipped` (the file and why). Staging and production
 never read the folder.
+
+**Detect code drift** (SYNC-1.2, the first entry the app ships: `packages/spec-model/src/automations/recommended/
+detect-code-drift.ts`, its skill `builtin/detect-code-drift.md`): a code push with `linkedFilesOnly`,
+`comment_on_document` Allow and `suggest_spec_change` Deny. An entry may have a `firstRun` (its scope
+`design_documents_with_code_links` and its cost per document) and a `flag`, its own kill switch (`specs.code_drift`).
+The list answers each entry's `firstRun` for the project (`firstRunOf`: the live design and system design documents
+with code links, by the repository their links resolve against, `documentsWithCodeLinksByRepository` in
+`src/specs/design-docs/linking.ts`; the estimate is at most 30 of them times the cost per document; `maxCostUsd` is
+the entry's run limit). Add with `firstRun: true` (400 `body.firstRun` for an entry without one) starts it in Add's
+transaction through `startRun`, as Run now does (the switches, the pauses, the run-as person's access, the limits),
+with the trigger summary `{ type: 'first_run', repositoryId, documents }` and the audit row
+`automations.run_requested` with `first_run: true`; none when the repository has nothing to read. Add's answer has
+`firstRun` (the run, or null). The run's first message says it is the first run (`agent-prompt.ts`), and the agent
+finds the documents with `list_linked_documents` without `paths` (`allCodeLinks`). Add also gives the project the
+entry's built-in skill when it has no live skill of that name (`addSkillCopy`, as **Add built-in skill**: a project
+made before the skill shipped); refused for room or a name, the automation is added all the same. With the entry's
+flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
+skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
 
 **Several triggers and Test** (AUTO-3, `test-runs.ts`, migration `0133`): `automations.triggers` (jsonb, one to five
 triggers, no two the same: `AutomationTriggers`) holds every trigger and `trigger` the first, written together; a row

@@ -34,6 +34,9 @@
  * (`approval_expired`); a deleted chat, Pause all and the 20-call limit. SSK-2.2: a suggestion is kept for a person only
  * once the agent read the team's writing rules in its answer (`rules_not_read` before, nothing kept); the approved call
  * is made as it was approved, though the rules were edited since.
+ * SYNC-1.2: Detect code drift added with its first run: the chat is the person's, its first message says it is the
+ * first run and carries the project's copy of the skill; the agent lists the designs with code links, its comment is the
+ * automation's by name as that person, and suggest_spec_change is refused.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -689,6 +692,83 @@ describe('a run', () => {
 })
 
 // ── what the chat is about ──────────────────────────────────────────────────
+
+describe('Detect code drift (SYNC-1.2)', () => {
+  /** A repository of A connected to the project (the first, so its documents resolve against it). */
+  async function connectRepository(projectId: string): Promise<{ id: string; fullName: string }> {
+    const k = (Date.now() % 1_000_000) * 100 + ++keys
+    const inst = Bun.randomUUIDv7()
+    const id = Bun.randomUUIDv7()
+    const fullName = `drift-${k}/greeting-api`
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+      values (${inst}, ${A}, 'github', ${String(71_000_000 + k)}, ${`drift-${k}`}, 'organization', 'selected', now(), now())`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${id}, ${A}, ${inst}, 'github', ${String(72_000_000 + k)}, ${fullName}, 'main', true, ${`http://127.0.0.1:4110/${fullName}`}, ${`http://127.0.0.1:4110/${fullName}.git`}, now())`
+    await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${id}, now())`
+    return { id, fullName }
+  }
+
+  test('Add with its first run: a chat of the person who added it, whose first message says it is the first run and carries the skill; the agent lists the designs with code links, comments as the automation (Automation "Detect code drift", runs as that person) and may not suggest a change', async () => {
+    const p = await project()
+    const repo = await connectRepository(p.id)
+    // the design links the code it describes (as the materialization stores a link)
+    await w.t.admin`
+      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_path)
+      values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${p.designId}, 0, 'code', '../../../src/session.ts', 'src/session.ts')`
+    await deliver()
+    const added = await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/recommended-automations/detect-code-drift/add`, { repositoryId: repo.id, firstRun: true })
+    expect(added.status).toBe(201)
+    expect(added.body.automation).toMatchObject({ name: 'Detect code drift', enabled: false, action: { skill: 'detect-code-drift' } })
+    expect(added.body.firstRun).toMatchObject({ status: 'queued', triggerSummary: { type: 'first_run', repositoryId: repo.id, documents: 1 }, requestedBy: { userId: P.editor.userId } })
+    const run = await started(added.body.firstRun.id)
+
+    expect((await runRow(run.runId)).permissions.agentTools).toMatchObject({ comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny', list_linked_documents: 'allow', read_spec_document: 'allow' })
+    expect(await chatRow(run.chatId)).toMatchObject({ userId: P.editor.userId, projectId: p.id, title: 'Detect code drift', automationId: added.body.automation.id, runId: run.runId })
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toContain(`This message comes from the automation "Detect code drift" of project ${p.key}`)
+    expect(question!.text).toContain("This is the automation's first run, started when a person added it")
+    expect(question!.text).toContain(`repositoryId: ${repo.id}`)
+    expect(question!.text).not.toContain('Read the record')
+    // the project's copy of the built-in skill, without its front matter
+    expect(question!.text).toContain('## 3. The first run')
+    expect(question!.text).not.toContain('category: design')
+
+    await asAgent(run.turn, async (c) => {
+      const names = await toolNames(c)
+      expect(names).toEqual(expect.arrayContaining(['list_linked_documents', 'get_push_changes', 'read_spec_document', 'comment_on_document']))
+      expect(names).not.toContain('suggest_spec_change')
+      const listed = await tool(c, 'list_linked_documents', { project: p.key, repository: repo.fullName })
+      expect(codeOf(listed)).toBeNull()
+      expect((listed.structuredContent.documents as Array<{ id: string; kind: string }>).map((d) => [d.id, d.kind])).toEqual([[p.designId, 'design']])
+      expect(codeOf(await tool(c, 'read_spec_document', { document: p.designId }))).toBeNull()
+      const denied = await tool(c, 'suggest_spec_change', { document: p.designId, find: 'Sessions end after 15 idle minutes.', replace: 'Sessions end after 30 idle minutes.' })
+      expect(codeOf(denied)).toBe('forbidden')
+      expect(messageOf(denied)).toContain('The automation "Detect code drift" does not allow suggest_spec_change')
+      const made = await tool(c, 'comment_on_document', {
+        document: p.designId,
+        quote: { exact: 'Sessions end after 15 idle minutes.' },
+        body: 'The code ends a session after 30 idle minutes, not 15.\n\nSource: commit 7c2e9a4, src/session.ts',
+      })
+      expect(codeOf(made)).toBeNull()
+    })
+    expect(await commentsOf(p.designId)).toEqual([
+      {
+        source: 'automation',
+        ref: { automationId: added.body.automation.id, automationName: 'Detect code drift', runId: run.runId, agentChatId: run.chatId, agentChatMessageId: run.messageId },
+        author: P.editor.userId,
+        body: 'The code ends a session after 30 idle minutes, not 15.\n\nSource: commit 7c2e9a4, src/session.ts',
+      },
+    ])
+    expect(((await w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${p.designId}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+
+    finish(run.turn, { done: true, costUsd: 0.04 })
+    expect((await ended(run.messageId)).status).toBe('done')
+    await answerCheck(run.runId)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'succeeded', costUsd: 0.04, errorCode: null })
+  })
+})
 
 describe('what the chat is about', () => {
   test("a work item trigger: the chat's context (AGT-1) is the item, which the prompt carries; Run now has none", async () => {

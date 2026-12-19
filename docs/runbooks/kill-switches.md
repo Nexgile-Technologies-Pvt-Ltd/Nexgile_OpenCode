@@ -455,6 +455,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.drift_checks`, then `set specs.drift_checks --enabled true`; the next pull
   request event (or **Re-run** on GitHub) checks again. Runbook: [specs-drift-checks.md](specs-drift-checks.md).
 
+### specs.code_drift
+
+- **When**: drift on push (SYNC-1.2) misbehaves: the **Detect code drift** automations comment wrongly or too much, or
+  their runs cost too much.
+- **What people see**: the Recommended automation **Detect code drift** is not listed on the Automations page (Add and
+  its update answer 404 or `not_offered`), Add starts no first run, and every run of an automation added from it is
+  skipped `feature_disabled` (the run's page says the feature is turned off). **Keeps working**: the automations
+  themselves (people can still edit, turn off or delete them), comments already made, other automations, and the pull
+  request drift check (`specs.drift_checks`).
+- **Command and back on**: `kill specs.code_drift` (or `set specs.code_drift --deny-org <slug>` for one organisation),
+  then `set specs.code_drift --enabled true`; the next push runs again. Docs: [drift-checks.md](../specs/drift-checks.md#drift-on-push).
+
 ### specs.knowledge
 
 - **When**: project knowledge (SAG-02) misbehaves: the converter endangers the service, files show up in search that

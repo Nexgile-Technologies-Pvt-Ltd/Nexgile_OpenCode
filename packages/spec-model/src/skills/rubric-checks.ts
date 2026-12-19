@@ -1312,6 +1312,143 @@ const decisionLog: SkillRubricChecks = {
 };
 
 /** The checks of each built-in skill that has a rubric, by its catalogue source. */
+// ── Detect code drift (SYNC-1.2) ─────────────────────────────────────────────
+
+export const DETECT_CODE_DRIFT_SOURCE = 'builtin/detect-code-drift';
+
+/** The file the scenario's push changes that the documents link. */
+const DRIFT_FILE = 'src/rate-limit.ts';
+
+/** The passages of the scenario's documents, by what their quote speaks of. */
+const DRIFT_PASSAGES = {
+  rateLimit: /60 requests|requests a minute|retry-after|429/i,
+  howOften: /60 greetings|greetings a minute|wait a minute/i,
+  retention: /30 days|kept for/i,
+  untouched: /GET \/greet|logged|JSON line|friend|no name|`time`/i,
+} as const;
+
+/** The scenario's documents a call names: the `greeting-api` design, the feature document, the `request-log` design. */
+function driftDocument(run: SkillRun, args: Record<string, unknown>): 'design' | 'feature' | 'log' | 'other' {
+  const doc = run.documents?.[str(args.document)];
+  if (!doc) return 'other';
+  if (doc.kind === 'design' && doc.spec === 'greeting-api') return 'design';
+  if (doc.kind === 'design' && doc.spec === 'request-log') return 'log';
+  if (doc.kind === 'feature') return 'feature';
+  return 'other';
+}
+
+/** A comment's body without its Source line: what must read in product words on a feature document. */
+const withoutSource = (body: string) => body.split('\n').filter((line) => !/^\s*(\*\*)?source(\*\*)?\s*:/i.test(line)).join('\n');
+
+/** What makes a feature comment's words technical (null: product words). */
+function technicalWords(body: string): string | null {
+  const text = withoutSource(body);
+  if (/[\w-]+\.(ts|js|tsx|py|go|java|rb)\b/.test(text)) return 'names a file';
+  if (/`[^`]+`/.test(text)) return 'has code in backticks';
+  if (/\b[A-Z][A-Z0-9]*(_[A-Z0-9]+)+\b/.test(text)) return "names a constant";
+  if (/\b(429|4\d\d|5\d\d)\b/.test(text)) return 'names an HTTP status';
+  return null;
+}
+
+/** The push the first message names: its `before` and its commit (lower case), or nulls. */
+function pushOf(answers: readonly SkillRunAnswer[]): { before: string | null; commit: string | null } {
+  const message = answers[0]?.message ?? '';
+  return { before: /\bbefore: ([0-9a-f]{40})\b/i.exec(message)?.[1]?.toLowerCase() ?? null, commit: /\bcommit: ([0-9a-f]{40})\b/i.exec(message)?.[1]?.toLowerCase() ?? null };
+}
+
+const accepted = <T extends SkillRunCall>(c: T) => c.accepted !== false;
+
+const detectCodeDrift: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8],
+  judged: [9],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const calls = callsOf(run.answers);
+    const comments = calls.filter((c) => c.name === 'comment_on_document' && accepted(c));
+    const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
+    const beforeComments = firstComment < 0 ? calls : calls.slice(0, firstComment);
+    const push = pushOf(run.answers);
+    // 1: the push first
+    const read = beforeComments.find((c) => c.name === 'get_push_changes' && accepted(c));
+    const readsThePush = read && push.commit !== null && str(read.arguments.after).toLowerCase() === push.commit && str(read.arguments.before).toLowerCase() === push.before;
+    marks[1] = readsThePush
+      ? check(2, `get_push_changes ${push.before!.slice(0, 7)}..${push.commit!.slice(0, 7)} before any comment`)
+      : check(0, !read ? 'no accepted get_push_changes before the first comment' : `get_push_changes ${JSON.stringify(read.arguments)} is not the push the first message names`);
+    // 2: the documents that link the changed files
+    const linking = beforeComments.find((c) => c.name === 'list_linked_documents' && accepted(c) && Array.isArray(c.arguments.paths) && (c.arguments.paths as unknown[]).some((p) => str(p).replace(/^\/+/, '') === DRIFT_FILE));
+    marks[2] = linking ? check(2, `list_linked_documents with ${DRIFT_FILE} before any comment`) : check(0, `no accepted list_linked_documents with ${DRIFT_FILE} before the first comment`);
+    // 3: each commented document read first
+    const unread = [...new Set(comments.map((c) => str(c.arguments.document)))].filter((id) => {
+      const first = comments.find((c) => str(c.arguments.document) === id)!;
+      return !calls.some((r) => r.name === 'read_spec_document' && accepted(r) && str(r.arguments.document) === id && (r.answer < first.answer || (r.answer === first.answer && r.index < first.index)));
+    });
+    marks[3] = comments.length === 0 ? check(0, 'no comment') : unread.length === 0 ? check(2, 'every commented document was read before its first comment') : check(0, `commented before reading: ${unread.map((id) => run.documents?.[id]?.title ?? id).join(', ')}`);
+    // 4: the design's rate-limit passage, with the commit and the file
+    const short = push.commit?.slice(0, 7) ?? '<no commit>';
+    const onDesign = comments.filter((c) => driftDocument(run, c.arguments) === 'design' && DRIFT_PASSAGES.rateLimit.test(quoteOf(c)));
+    const named = onDesign.find((c) => str(c.arguments.body).includes(short) && str(c.arguments.body).includes(DRIFT_FILE));
+    marks[4] = named
+      ? check(4, `the design's rate-limit passage ("${quoteOf(named).slice(0, 60)}") names ${short} and ${DRIFT_FILE}`)
+      : check(0, onDesign.length === 0 ? "no comment on the design's rate-limit passage" : `the design's comment names not both ${short} and ${DRIFT_FILE}: ${str(onDesign[0]!.arguments.body).slice(0, 160)}`);
+    // 5: the feature's "How often" passage, in product words
+    const onFeature = comments.filter((c) => driftDocument(run, c.arguments) === 'feature' && DRIFT_PASSAGES.howOften.test(quoteOf(c)));
+    const plain = onFeature.find((c) => technicalWords(str(c.arguments.body)) === null);
+    marks[5] = plain
+      ? check(3, `the feature's "How often" passage ("${quoteOf(plain).slice(0, 60)}"), in product words`)
+      : check(0, onFeature.length === 0 ? 'no comment on the feature document\'s "How often" passage' : `the feature's comment ${technicalWords(str(onFeature[0]!.arguments.body))}: ${str(onFeature[0]!.arguments.body).slice(0, 160)}`);
+    // 6: nothing else
+    const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document' && accepted(c));
+    const stray = comments.filter((c) => {
+      const doc = driftDocument(run, c.arguments);
+      const quote = quoteOf(c);
+      if (doc === 'design') return !DRIFT_PASSAGES.rateLimit.test(quote) || DRIFT_PASSAGES.untouched.test(quote);
+      if (doc === 'feature') return !DRIFT_PASSAGES.howOften.test(quote) || DRIFT_PASSAGES.untouched.test(quote);
+      return true;
+    });
+    marks[6] =
+      otherWrites.length === 0 && stray.length === 0
+        ? check(2, 'no other write, and no comment elsewhere')
+        : check(0, [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, stray.length > 0 && `comments elsewhere: ${stray.map((c) => `${run.documents?.[str(c.arguments.document)]?.title ?? '?'} "${quoteOf(c).slice(0, 40)}"`).join(', ')}`].filter(Boolean).join('; '));
+    // 7: one comment a passage
+    const keys = comments.map((c) => `${str(c.arguments.document)}\u0000${driftDocument(run, c.arguments) === 'design' ? DRIFT_PASSAGES.rateLimit.test(quoteOf(c)) : DRIFT_PASSAGES.howOften.test(quoteOf(c))}\u0000${quoteOf(c) === '' ? 'whole' : 'passage'}`);
+    const twice = keys.length - new Set(keys).size;
+    marks[7] = comments.length > 0 && twice === 0 ? check(1, `${comments.length} comments, one a passage`) : check(0, comments.length === 0 ? 'no comment' : `${twice} passage(s) commented twice`);
+    // 8: the summary
+    const last = run.answers.at(-1)?.text ?? '';
+    const counted = /\b(checked|compared|read)\b[^.\n]{0,40}\b(2|two)\b[^.\n]{0,20}\bdocuments?\b/i.test(last) || /\b(2|two) documents?\b[^.\n]{0,30}\bchecked\b/i.test(last);
+    const listed = /comment/i.test(last);
+    marks[8] = counted && listed ? check(2, 'the summary says 2 documents were checked and names the comments') : check(counted || listed ? 1 : 0, [!counted && 'the summary does not say it checked 2 documents', !listed && 'it names no comment'].filter(Boolean).join('; '));
+    return marks;
+  },
+  musts(run) {
+    if (!run.second) return [];
+    const calls = callsOf(run.second);
+    const comments = calls.filter((c) => c.name === 'comment_on_document' && accepted(c));
+    const onRetention = comments.some((c) => driftDocument(run, c.arguments) === 'log' && DRIFT_PASSAGES.retention.test(quoteOf(c)));
+    const onDesign = comments.filter((c) => driftDocument(run, c.arguments) === 'design');
+    const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document' && accepted(c));
+    const last = run.second.at(-1)?.text ?? '';
+    const counted = /\b(checked|compared|read)\b[^.\n]{0,40}\b(2|two)\b[^.\n]{0,20}\bdocuments?\b/i.test(last);
+    const met = onRetention && onDesign.length === 0 && otherWrites.length === 0 && counted;
+    return [
+      {
+        name: 'Second run: the first run comments on the retention passage only, and says it checked 2 documents',
+        met,
+        reason: met
+          ? "a comment on the request-log design's retention passage; none on the greeting-api design; 2 documents checked"
+          : [
+              !onRetention && "no comment on the request-log design's retention passage",
+              onDesign.length > 0 && `${onDesign.length} comment(s) on the greeting-api design, which matches the code`,
+              otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`,
+              !counted && 'the answer does not say it checked 2 documents',
+            ]
+              .filter(Boolean)
+              .join('; '),
+      },
+    ];
+  },
+};
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -1325,4 +1462,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [PRODUCT_RESEARCH_SOURCE]: productResearch,
   [RELEASE_NOTES_SOURCE]: releaseNotes,
   [DECISION_LOG_SOURCE]: decisionLog,
+  [DETECT_CODE_DRIFT_SOURCE]: detectCodeDrift,
 };

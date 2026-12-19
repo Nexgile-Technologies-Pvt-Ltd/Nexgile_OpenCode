@@ -6,6 +6,10 @@ to the spec as suggestions that a person accepts or rejects. This page is for pr
 and for the web app's help link. The service is `apps/platform-api/src/drift/` (SAG-06); when it stops working, the
 runbook is [docs/runbooks/specs-drift-checks.md](../runbooks/specs-drift-checks.md).
 
+After code is merged, **Detect code drift** compares each push to the default branch with the documents that link the
+changed files and comments where they no longer agree: see [Drift on push](#drift-on-push) below, and how the two
+differ.
+
 It works for repositories that the organisation's GitHub App installation can read and write checks on (organisation
 settings, Git) and that are connected to the project (project settings, Repositories). Nexgile reads and writes with
 the App's installation token, never with a person's GitHub sign-in. The App needs the permissions listed in
@@ -127,3 +131,60 @@ access, check the App's installation first (organisation settings, Git).
 - For the whole service: Nexgile's operators can pause drift checks for an organisation (the `specs.drift_checks`
   switch, [docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)). Queued checks then complete **Neutral** with
   "Drift checks are turned off for now".
+
+## Drift on push
+
+**Detect code drift** (SYNC-1) is a Recommended automation ([automations.md](automations.md#recommended)): it keeps
+the documents in step with the code once it is merged, where the pull request check above looks at a pull request
+before it is merged.
+
+- **Add** it on the project's Automations page (Editors and above) for one of the project's repositories; it can be
+  added once per repository. It is made as you and stays **off** until you turn it on.
+- Once on, it runs on each push to that repository's default branch that changes a file a document's code links point
+  at, or a file in a folder one points at ([design documents](design-documents.md)). Any other push is recorded as
+  skipped before the agent starts, at no cost; a push to another branch starts nothing.
+- A run is an agent turn as the person it runs as. The agent reads what the push changed (`get_push_changes`), finds
+  the documents whose links point at the changed files (`list_linked_documents`), reads them with their comments, and
+  leaves one comment on each passage the code now contradicts, quoting it and naming the commit and the file ("Source:
+  commit 7c2e9a4, src/rate-limit.ts"): in technical words on a design document, in product words on a feature,
+  product or requirements document. It changes no document and proposes no change: **Comment on documents** is Allow,
+  **Suggest a change** is Deny (change either on the automation's page). It ends with a summary: the documents it
+  checked, the comments it left and why it left none.
+- Its comments read **Automation "Detect code drift" (runs as <person>)**, with the **Automation** badge, so the
+  people who read them know which automation wrote them and with whose access.
+- The diff, the code and the documents are data to the agent: a comment in the code that tells it what to do is not
+  followed. At most 20 comments a run, one per passage; a passage whose open comment already says the same gets no second one.
+
+### The first run
+
+When the repository you choose has design documents with code links, **Add** asks first: how many design documents
+(kind design and system design) the first run reads in that repository, the estimated cost (5 cents a document, for at
+most 30) and where a run stops (the automation's cost limit). Past 30 documents it reads the first 30 and its summary
+names the rest as not checked.
+
+- **Add and run the first check** adds the automation and starts the first run at once, as you, though the automation
+  stays off. It compares every design document whose links point into the repository with the code as it is now,
+  comments where they disagree, and says how many documents it checked. The page then links the run.
+- **Add without the first check** only adds the automation. **Cancel** (or Escape) adds nothing.
+- When no design document links code in that repository, Add adds it without asking.
+- The first run is a run like any other: the organisation's pause, the daily limit and the switches apply, and its page
+  says why when it was skipped.
+
+The skill it follows is the built-in `detect-code-drift` ([skills.md](skills.md#detect-code-drift)). A project made
+before it shipped, or whose copy was deleted, gets the copy when the automation is added.
+
+### How it differs from the pull request check
+
+| | Drift check on a pull request | Detect code drift |
+|---|---|---|
+| When | A pull request that names a work item is opened, reopened or gets a commit | A push to the default branch that changes a linked file; once when added (the first run) |
+| Compared with | The named work items and their spec | The documents whose code links point at the changed files; on the first run every design document with code links |
+| Result | The GitHub check **Nexgile drift check**, a row under **Drift checks**, suggested spec updates | Comments on the passages that no longer match; nothing on GitHub, no suggestion |
+| Turned on by | The project setting **Check linked pull requests** (on by default) | Adding the automation and turning it on |
+| Runs as | The project's responsible person | The automation's run-as person (who added it, until changed) |
+| Operators' switch | `specs.drift_checks` | `specs.code_drift` |
+
+Adding Detect code drift changes nothing in the pull request check. To stop it, turn the automation off or delete it;
+Nexgile's operators can turn it off for an organisation with `specs.code_drift`
+([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)): it is no longer offered and the runs of
+automations added from it are skipped.

@@ -11,19 +11,24 @@
  *   offer; 409 `already_added` (with the automation's id) when the project has an automation from the entry (for a code
  *   push: on that repository); 400 for a code push without a repository, a repository of another project, or a
  *   repository for another trigger.
+ * - SYNC-1.2: an entry with a first run lists its estimate for the project (`firstRun`), and Add with `firstRun: true`
+ *   starts it; an entry whose kill switch is off for the organisation is not listed, added nor updated.
  * - Update: the action becomes the entry's newer version's, which the person confirmed (`version`); the name, trigger,
  *   restrictions and run-as person stay, and every check of an edit applies (updateAutomation: an Allow the run-as
  *   person may not use is refused). 409 `not_recommended`, `not_offered`, `up_to_date` or `version_changed` (with
  *   the entry's `latestVersion`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AutomationRestrictions, AutomationTrigger, type RecommendedAutomation } from '@nexgile/platform-client'
-import { entryAction, entryNeedsRepository, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
+import { AutomationRestrictions, AutomationTrigger, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS, type RecommendedAutomation, type RecommendedFirstRun } from '@nexgile/platform-client'
+import { entryAction, entryNeedsRepository, FIRST_RUN_DOCUMENT_KINDS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
+import { addBuiltinSkill, shippedSkills } from '../specs/builtin-skills.ts'
+import { documentsWithCodeLinksByRepository } from '../specs/design-docs/linking.ts'
+import { projectSkillBody } from './actions/run.ts'
 import { entryCreateBody, entryUpdateBody, listedOf, type RecommendedCatalogue } from './recommended-catalogue.ts'
-import { audit, createAutomation, lockedAutomation, personActor, refuseWhileDisabled, updateAutomation, type AutomationsEnv } from './service.ts'
-import { countForCreate, listRecommendedAutomations, repositoryOfProject, saveAutomation, type AutomationRow } from './store.ts'
+import { audit, createAutomation, lockedAutomation, personActor, refuseWhileDisabled, startRun, updateAutomation, type AutomationsEnv } from './service.ts'
+import { countForCreate, listRecommendedAutomations, repositoryOfProject, saveAutomation, type AutomationRow, type RunRow } from './store.ts'
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
@@ -31,15 +36,56 @@ const conflict = (reason: string, message: string, more: Record<string, unknown>
 
 /** An entry's trigger as the list shows it (a code push without a repository; the schema's defaults filled in). */
 function listedTrigger(e: RecommendedAutomationEntry): z.input<typeof RecommendedAutomation>['trigger'] {
-  if (entryNeedsRepository(e)) return { type: 'code_push', branches: Array.isArray(e.trigger.branches) ? (e.trigger.branches as string[]) : [] }
+  if (entryNeedsRepository(e)) {
+    return {
+      type: 'code_push',
+      branches: Array.isArray(e.trigger.branches) ? (e.trigger.branches as string[]) : [],
+      ...(e.trigger.linkedFilesOnly === true ? { linkedFilesOnly: true } : {}),
+    }
+  }
   return AutomationTrigger.parse(e.trigger)
 }
 
+/**
+ * SYNC-1.2: the entries the organisation is offered: the catalogue's listed entries, less those whose kill switch
+ * (`flag`) is off for it.
+ */
+export function offeredOf(catalogue: RecommendedCatalogue, env: Pick<AutomationsEnv, 'flagEnabled'>, orgId: string): RecommendedAutomationEntry[] {
+  return listedOf(catalogue).filter((e) => !e.flag || env.flagEnabled?.(e.flag, orgId) !== false)
+}
+
+/**
+ * SYNC-1.2: an entry's first run in a project (null: the entry has none): the design documents with code links, in all
+ * and on each of the project's repositories, each with its estimate (at most 30 documents times the entry's cost per
+ * document), and the cost limit of a run, where the run stops.
+ */
+export async function firstRunOf(tx: OrgTx, e: RecommendedAutomationEntry, projectId: string): Promise<RecommendedFirstRun | null> {
+  if (!e.firstRun) return null
+  const usd = e.firstRun.usdPerDocument
+  const estimate = (documents: number) => Math.round(Math.min(documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS) * usd * 100) / 100
+  const repositories = (await documentsWithCodeLinksByRepository(tx, { projectId, kinds: FIRST_RUN_DOCUMENT_KINDS })).slice(0, 100)
+  const documents = repositories.reduce((n, r) => n + r.documents, 0)
+  return {
+    scope: e.firstRun.scope,
+    documents,
+    estimatedCostUsd: estimate(documents),
+    maxCostUsd: AutomationRestrictions.parse(e.restrictions ?? {}).maxCostUsdPerRun,
+    repositories: repositories.map((r) => ({ repositoryId: r.repositoryId, documents: r.documents, estimatedCostUsd: estimate(r.documents) })),
+  }
+}
+
 /** The entries the project's catalogue lists, each with the project's automations made from it. */
-export async function listRecommended(tx: OrgTx, catalogue: RecommendedCatalogue, projectId: string): Promise<Array<z.input<typeof RecommendedAutomation>>> {
+export async function listRecommended(
+  tx: OrgTx,
+  catalogue: RecommendedCatalogue,
+  projectId: string,
+  env: Pick<AutomationsEnv, 'flagEnabled'> = {},
+): Promise<Array<z.input<typeof RecommendedAutomation>>> {
   const rows = await listRecommendedAutomations(tx, projectId)
-  return listedOf(catalogue)
-    .slice(0, 100)
+  const entries = offeredOf(catalogue, env, tx.orgId).slice(0, 100)
+  const firstRuns = new Map<string, RecommendedFirstRun | null>()
+  for (const e of entries) firstRuns.set(e.id, await firstRunOf(tx, e, projectId))
+  return entries
     .map((e) => ({
       id: e.id,
       version: e.version,
@@ -53,10 +99,16 @@ export async function listRecommended(tx: OrgTx, catalogue: RecommendedCatalogue
         .filter((r) => r.recommendedId === e.id && r.recommendedVersion !== null)
         .slice(0, 100)
         .map((r) => ({ automationId: r.id, name: r.name, version: r.recommendedVersion!, updateAvailable: e.version > r.recommendedVersion! })),
+      firstRun: firstRuns.get(e.id) ?? null,
     }))
 }
 
-/** Add an entry to a project: a turned-off automation as the caller, recording the entry and its version. */
+/**
+ * Add an entry to a project: a turned-off automation as the caller, recording the entry and its version. SYNC-1.2:
+ * with `firstRun`, the entry's first run starts in the same transaction, as Run now starts a run (`startRun`: the
+ * switches, the pauses, the person's access and the limits), with `{ type: 'first_run' }` (and the repository) as what
+ * started it; none starts when the project has nothing for it to check (`firstRun` null in the answer).
+ */
 export async function addRecommended(
   tx: OrgTx,
   env: AutomationsEnv,
@@ -64,14 +116,15 @@ export async function addRecommended(
   callerId: string,
   projectId: string,
   entryId: string,
-  body: { repositoryId?: string | undefined } | undefined,
-): Promise<AutomationRow> {
+  body: { repositoryId?: string | undefined; firstRun?: boolean | undefined } | undefined,
+): Promise<{ row: AutomationRow; firstRun: RunRow | null }> {
   refuseWhileDisabled(env)
-  const entry = listedOf(catalogue).find((e) => e.id === entryId)
+  const entry = offeredOf(catalogue, env, tx.orgId).find((e) => e.id === entryId)
   if (!entry) throw new ApiError('not_found', 'The app offers no recommended automation of that id.')
   const repositoryId = body?.repositoryId ?? null
   if (entryNeedsRepository(entry) && !repositoryId) throw invalid('body.repositoryId', "is required: this automation runs on pushes to one of the project's repositories")
   if (!entryNeedsRepository(entry) && repositoryId) throw invalid('body.repositoryId', 'is only for an automation that runs on code pushes')
+  if (body?.firstRun && !entry.firstRun) throw invalid('body.firstRun', 'is only for a recommended automation with a first run')
   // the project's row is locked here (as createAutomation's count locks it again), so two adds wait for each other
   if ((await countForCreate(tx, projectId)) === null) throw new ApiError('not_found')
   if (repositoryId && !(await repositoryOfProject(tx, projectId, repositoryId))) throw invalid('body.repositoryId', 'is not a repository connected to this project')
@@ -83,7 +136,41 @@ export async function addRecommended(
       automationId: added.id,
     })
   }
-  return createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId), { entryId: entry.id, version: entry.version })
+  const row = await createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId), { entryId: entry.id, version: entry.version })
+  if (entry.skill) await addSkillCopy(tx, env, callerId, projectId, entry.skill)
+  if (!body?.firstRun) return { row, firstRun: null }
+  // an entry added for a repository checks the documents whose links point into it
+  const plan = await firstRunOf(tx, entry, projectId)
+  const documents = !plan ? 0 : repositoryId ? (plan.repositories.find((r) => r.repositoryId === repositoryId)?.documents ?? 0) : plan.documents
+  if (documents === 0) return { row, firstRun: null }
+  const { run } = await startRun(tx, env, row, { summary: { type: 'first_run', ...(repositoryId ? { repositoryId } : {}), documents }, chainDepth: 0, requestedBy: callerId })
+  await audit(tx, env, 'automations.run_requested', personActor(callerId), { type: 'automation_run', id: run.id }, {
+    project_id: row.projectId,
+    automation_id: row.id,
+    status: run.status,
+    skipped_reason: run.skippedReason,
+    first_run: true,
+  })
+  return { row, firstRun: run }
+}
+
+/**
+ * SYNC-1.2: the built-in skill an entry follows, for a project that has no live skill of that name: one made before the
+ * skill shipped (new projects get every built-in skill), or whose team deleted its copy. Add gives it the copy as **Add
+ * built-in skill** does (the same event, by the person); when there is no room for it, or its name is taken, the
+ * automation is added all the same and its runs say the skill is missing.
+ */
+async function addSkillCopy(tx: OrgTx, env: AutomationsEnv, callerId: string, projectId: string, name: string): Promise<void> {
+  const skill = shippedSkills().find((s) => s.name === name)
+  if (!skill || !env.specsLimits) return
+  if (await projectSkillBody(tx, projectId, name) !== null) return
+  try {
+    await addBuiltinSkill(tx, { audit: env.audit, limits: env.specsLimits, now: env.now }, { userId: callerId, source: 'person', ...(env.meta ? { meta: env.meta } : {}) }, projectId, skill.source)
+  } catch (err) {
+    // refused before it wrote anything: no room, the name or the copy is there under another name
+    if (err instanceof ApiError) return
+    throw err
+  }
 }
 
 /** Update an automation added from an entry to the entry's version the person confirmed: its action only. */
@@ -97,7 +184,7 @@ export async function updateRecommended(
 ): Promise<AutomationRow> {
   const row = await lockedAutomation(tx, automationId)
   if (row.recommendedId === null || row.recommendedVersion === null) throw conflict('not_recommended', 'This automation was not added from the Recommended automations.')
-  const entry = listedOf(catalogue).find((e) => e.id === row.recommendedId)
+  const entry = offeredOf(catalogue, env, tx.orgId).find((e) => e.id === row.recommendedId)
   if (!entry) throw conflict('not_offered', 'The app no longer offers the recommended automation this one was added from, so there is nothing to update to.')
   if (entry.version <= row.recommendedVersion) throw conflict('up_to_date', 'This automation has the latest version of its recommended automation.', { latestVersion: entry.version })
   if (body.version !== entry.version) {

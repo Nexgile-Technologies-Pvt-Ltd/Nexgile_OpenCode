@@ -335,6 +335,11 @@
  * question box's Queue and Steer and the waiting messages use, add 984 bytes minified and 228 gzip (395,867 and 92,643
  * on Linux before them, with SSK-4; 396,851 and 92,871 with them), past 387 KB by 563 bytes. The budget is now 388 KB
  * minified; 91 KB gzip holds.
+ *
+ * SYNC-1.2 (2026-12-19): a Recommended entry's first run (its estimate in all and per repository, Add's `firstRun` and
+ * its answer, the run it started) and a code push trigger's `linkedFilesOnly` in the list, which the Automations page
+ * reads, add 669 bytes minified and 171 gzip (396,889 and 92,884 on Linux before them, with AGT-9 and CAG-1; 397,558
+ * and 93,055 with them), past 388 KB by 246 bytes. The budget is now 389 KB minified; 91 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -350,7 +355,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 388 * 1024, gzipBytes: 91 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 389 * 1024, gzipBytes: 91 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

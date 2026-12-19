@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Seven small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Eight small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -38,6 +38,12 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   (three areas: the catalogue, the cart and checkout, accounts), the same starter documents, and the knowledge note
   "Old checkout spec", which says guests check out without an account and backorders are allowed (the code refuses
   both).
+- `brownfield-drift/`: **Greeting API** (`GRT`), for **Detect code drift** (SYNC-1.2): the fake GitHub's
+  `hello-world` repository with the files of `repository/` on top (`src/rate-limit.ts`: 60 requests a minute;
+  `src/log.ts`: logs kept 7 days), a product document, the feature `visitor-greetings` (60 greetings a minute, in
+  product words), the spec `greeting-api` whose design's rate-limit passage links `src/rate-limit.ts`, and the spec
+  `request-log` whose design says logs are kept 30 days (which the code contradicts: the first run's drift). Its
+  `pushes.json` holds `raise-rate-limit` (60 to 120) and `readme-only`.
 
 ## Layout
 
@@ -63,6 +69,12 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   became Done, or null), `assignee` (a name or null), `spec` (a slug or null) and `pullRequests` (`number`, `title`,
   `state`: `open`, `draft`, `merged` or `closed`, and `mergedAt`), pull requests only in a project with a repository.
   The harness reads these; the nightly suite does not make them.
+- `features/<name>.md`: a feature document (kind `feature`); its name is the file's name without `.md`.
+- `pushes.json`: pushes the harness answers `get_push_changes` with, each with `name`, `branch`, `before` and `after`
+  (40 hexadecimal characters) and its `files` (`path`, `previousPath` for a rename, `status`, `additions`, `deletions`,
+  `patch`), as the tool answers them.
+- `repository/`: files of the brownfield project's repository as it is now (on top of the fake GitHub's folder), which
+  a first run reads.
 - `tests/cases.json`: test cases, each with `key` (`TC-1`), `title`, `status` (`draft`, `active` or `deprecated`),
   `criteria` (`<spec slug>:<criterion id>`) and `steps` (`action` and `expected`).
 

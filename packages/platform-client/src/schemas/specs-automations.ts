@@ -156,9 +156,38 @@ export const AutomationList = z.strictObject({
  * the project's repository when they add it).
  */
 export const RecommendedTrigger = z.union([
-  z.strictObject({ type: z.literal('code_push'), branches: z.array(BranchGlob).max(AUTOMATION_LIMITS.branches) }),
+  z.strictObject({ type: z.literal('code_push'), branches: z.array(BranchGlob).max(AUTOMATION_LIMITS.branches), linkedFilesOnly: z.boolean().optional() }),
   AutomationTrigger,
 ])
+
+/** SYNC-1.2: what a Recommended entry's first run checks (`design_documents_with_code_links`). */
+export const RECOMMENDED_FIRST_RUN_SCOPES = ['design_documents_with_code_links'] as const
+
+/** SYNC-1.2: the documents a first run checks at most (the rest are named as not checked in its summary). */
+export const RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS = 30
+
+/** SYNC-1.2: a first run's documents and estimate on one of the project's repositories. */
+export const RecommendedFirstRunRepository = z.strictObject({
+  repositoryId: Id,
+  documents: z.number().int().min(0),
+  estimatedCostUsd: z.number().min(0),
+})
+
+/**
+ * SYNC-1.2: the first run **Add** starts once the person confirmed its estimated cost: what it checks in this project
+ * (`documents`: the design documents with code links), the estimate (`documents`, at most 30, times the entry's cost
+ * per document) and the cost limit of a run of the added automation, where the run stops. An entry that runs on code
+ * pushes is added for one repository and its first run checks the documents whose links point into it: `repositories`
+ * gives each repository's count and estimate (the totals above are of the project).
+ */
+export const RecommendedFirstRun = z.strictObject({
+  scope: z.enum(RECOMMENDED_FIRST_RUN_SCOPES),
+  documents: z.number().int().min(0),
+  estimatedCostUsd: z.number().min(0),
+  maxCostUsd: z.number().gt(0),
+  repositories: z.array(RecommendedFirstRunRepository).max(100),
+})
+export type RecommendedFirstRun = z.infer<typeof RecommendedFirstRun>
 
 export const RecommendedAutomation = z.strictObject({
   id: RecommendedEntryId,
@@ -173,6 +202,8 @@ export const RecommendedAutomation = z.strictObject({
   restrictions: AutomationRestrictions,
   /** This project's automations made from it (with whether each has an update). */
   added: z.array(z.strictObject({ automationId: Id, name: z.string(), version: z.number().int().positive(), updateAvailable: z.boolean() })).max(100),
+  /** SYNC-1.2: the first run Add may start, with its estimate for this project (null: the entry has none). */
+  firstRun: RecommendedFirstRun.nullable(),
 })
 export type RecommendedAutomation = z.infer<typeof RecommendedAutomation>
 
@@ -182,8 +213,12 @@ export const RecommendedAutomationList = z.strictObject({
   canManage: z.boolean(),
 })
 
-/** AUTO-2: what Add takes: the project's repository, for an entry that runs on code pushes (only then). */
-export const AddRecommendedBody = z.strictObject({ repositoryId: Id.optional() })
+/**
+ * AUTO-2: what Add takes: the project's repository, for an entry that runs on code pushes (only then). SYNC-1.2:
+ * `firstRun: true` starts the entry's first run at once (only for an entry with one; nothing starts when the project
+ * has nothing for it to check).
+ */
+export const AddRecommendedBody = z.strictObject({ repositoryId: Id.optional(), firstRun: z.boolean().optional() })
 
 /** AUTO-2: update an automation to its entry's version, which the person saw and confirmed. */
 export const UpdateRecommendedBody = z.strictObject({ version: z.number().int().positive() })
@@ -340,6 +375,9 @@ export const AutomationRun = z.strictObject({
   finishedAt: Timestamp.nullable(),
 })
 export type AutomationRun = z.infer<typeof AutomationRun>
+
+/** SYNC-1.2: Add's answer: the automation, and the first run it started (null: none asked, or nothing to check). */
+export const AddRecommendedAnswer = z.strictObject({ automation: Automation, orgPause: AutomationsPause, firstRun: AutomationRun.nullable() })
 
 /**
  * AUTO-1.2: a tool call of an `agent_prompt` run that waited for a person. `arguments` and `reason` (the agent's `note`)
@@ -524,7 +562,7 @@ export const SPECS_AUTOMATIONS_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations/:entryId/add',
     params: RecommendedParams,
     body: AddRecommendedBody.optional(),
-    response: AutomationAnswer,
+    response: AddRecommendedAnswer,
     status: 201,
     auth: 'session',
     scope: 'org',

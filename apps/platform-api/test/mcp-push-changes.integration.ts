@@ -17,6 +17,13 @@
  *   `specs.repo_sync`; input checks; the Ask the agent client's token.
  * - list_linked_documents: file and folder matches, other scripts, the paths no document links; with a repository, only
  *   the documents resolved against it; a deleted spec's documents; each role; input limits.
+ *   SYNC-1.2: without paths, every document with code links (by repository too).
+ * - SYNC-1.2, Detect code drift (the Recommended entry the app ships): the list's first-run estimate (design documents
+ *   with code links, in all and by repository; a spec's design counts, requirements and deleted documents do not); Add
+ *   with `firstRun: true` starts the first run as the person (queued, what started it, an action job, the audit row, the
+ *   answer); none without it, or when the repository has nothing to check; two adds at once and the same
+ *   Idempotency-Key start one; the organisation paused skips it `org_paused`; each role; the kill switch
+ *   `specs.code_drift` hides the entry, refuses Add and the update, and skips Run now and a push `feature_disabled`.
  * - The short cut: a push that changes no linked file is skipped `no_linked_documents` with no action job and no cost;
  *   one that changes a linked file, a file in a linked folder or renames a linked file runs; a file only a deleted
  *   document or another repository's document links is skipped; a forced push, a new branch, 20 commits or a payload
@@ -31,7 +38,8 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { AutomationRun, type OAuthScope } from '@nexgile/platform-client'
+import { AutomationRestrictions, AutomationRun, RecommendedAutomationList, type OAuthScope } from '@nexgile/platform-client'
+import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import { signAppJwt } from '../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { RUN_JOB } from '../src/automations/actions/queue.ts'
@@ -46,6 +54,7 @@ import { createCapturingLogger } from '../src/observability/logger.ts'
 import { materializeInTx, runMaterializedHandlers } from '../src/specs/collab/materialize.ts'
 import { startDesignDocs } from '../src/specs/design-docs/index.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { auditRows } from './helpers/audit-rows.ts'
 import { githubConfigOf } from './helpers/github.ts'
 import { sign, testFixtures } from './helpers/github-world.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
@@ -275,7 +284,8 @@ beforeAll(async () => {
   stopLinks = startDesignDocs({ db: w.t.db, logger: log.logger, now: () => w.clock.now })
   // as main.ts registers them for the worker role
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
-  registerAutomationJobs(registry, () => automationsEnvOf(w.deps))
+  // the test's flags, so that a kill switch turned off here reaches the push job too
+  registerAutomationJobs(registry, () => automationsEnvOf({ ...w.deps, flags }))
   stopTriggers = startAutomationTriggers({ db: w.t.db, logger: log.logger, bus: w.deps.git.bus })
   // the Ask the agent client, whose allow-list keeps its tokens to the read tools
   await w.t.admin`
@@ -394,6 +404,10 @@ describe('get_push_changes', () => {
       expect(JSON.stringify(r)).not.toContain('abcdefghijklmnopqrstuvwxyz0123')
       expect(textOf(r)).toContain(`${REPO} ${before.slice(0, 12)}…${after.slice(0, 12)}: 1 commit, 3 files changed.`)
       expect(textOf(r)).toContain('- added src/billing/limits.ts (+2 −0)')
+      // a model reads the text only (SYNC-1.2): the diffs are in it, masked
+      expect(textOf(r)).toContain('src/todo.ts\n```diff\n')
+      expect(textOf(r)).toContain('+export const MAX_ITEMS = 100')
+      expect(textOf(r)).toContain('[REDACTED]')
     }
   })
 
@@ -437,7 +451,10 @@ describe('get_push_changes', () => {
     expect(r.structuredContent).toMatchObject({ complete: false, diffBytes: 0 })
     expect((r.structuredContent.files as Array<Record<string, unknown>>).every((f) => f.patch === null && f.patchOmitted === 'too_many_files')).toBe(true)
     expect(textOf(r)).toContain('GitHub lists at most 300 files')
-    expect(textOf(r)).toContain('…and 250 more')
+    // every file is listed in the text a model reads (SYNC-1.2), with no diff and no fence
+    expect(textOf(r)).toContain('- added gen/f299.txt (+1 −0) [no diff: too many files]')
+    expect(textOf(r)).not.toContain('…and')
+    expect(textOf(r)).not.toContain('```')
 
     const line = `${'x'.repeat(99)}\n`
     const large = await pushFiles({ 'size/a-small.md': 'small\n', 'size/b-large.md': line.repeat(4200) })
@@ -583,6 +600,32 @@ describe('list_linked_documents', () => {
     }
   })
 
+  test('SYNC-1.2: without paths, every document with code links (match link, no paths); with a repository only those resolved against it; each role, not another organisation or a member without a role', async () => {
+    const all = await callAs(P.viewer, 'list_linked_documents', { project: project.key })
+    expect(codeOf(all)).toBeNull()
+    expect(all.structuredContent).toMatchObject({ repository: null, unlinkedPaths: [], truncated: false })
+    expect((all.structuredContent.documents as Array<{ id: string }>).map((d) => d.id)).toEqual([docs.billing, docs.zeta, docs.requirements])
+    expect(all.structuredContent.documents[0].links).toEqual([
+      { target: 'src/todo.ts', match: 'link', lines: { from: 2, to: 4 }, status: 'unchecked', paths: [], pathCount: 0 },
+      { target: 'package.json', match: 'link', lines: null, status: 'unchecked', paths: [], pathCount: 0 },
+      { target: 'docs/ドキュメント.md', match: 'link', lines: null, status: 'unchecked', paths: [], pathCount: 0 },
+      { target: 'src/billing', match: 'link', lines: null, status: 'unchecked', paths: [], pathCount: 0 },
+    ])
+    expect(textOf(all)).toContain('3 documents of SYN have code links:')
+    expect(textOf(all)).not.toContain('unlinkedPaths')
+    const alpha = await callAs(P.editor, 'list_linked_documents', { project: project.id, repository: REPO })
+    expect((alpha.structuredContent.documents as Array<{ id: string }>).map((d) => d.id)).toEqual([docs.billing, docs.requirements])
+    const beta = await callAs(P.owner, 'list_linked_documents', { project: project.key, repository: conn.beta })
+    expect((beta.structuredContent.documents as Array<{ id: string }>).map((d) => d.id)).toEqual([docs.zeta])
+    expect(textOf(beta)).toContain('1 document of SYN has code links:')
+    expect(((await callAs(P.admin, 'list_linked_documents', { project: project.key })).structuredContent.documents as unknown[]).length).toBe(3)
+    expect(codeOf(await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository: GAMMA }))).toBe('repository_not_connected')
+    expect(codeOf(await callAs(P.outsider, 'list_linked_documents', { project: project.id }))).toBe('not_found')
+    expect(codeOf(await callAs(P.member, 'list_linked_documents', { project: project.key }))).toBe('not_found')
+    // an empty list of paths is still refused: no paths is said by leaving them out
+    expect(codeOf(await callAs(P.editor, 'list_linked_documents', { project: project.key, paths: [] }))).toBe('invalid_input')
+  })
+
   test('each role of the project reads it; another organisation, a member without a role, an archived or unknown project: not_found', async () => {
     for (const who of [P.owner, P.admin, P.editor, P.viewer]) {
       const r = await callAs(who, 'list_linked_documents', { project: project.key, paths: ['src/todo.ts'] })
@@ -702,5 +745,199 @@ describe('a code push trigger with linkedFilesOnly', () => {
     const on = await w.call(P.editor, 'PATCH', `${org()}/automations/${linked.id}`, { trigger: { type: 'code_push', repositoryId: git.alpha, linkedFilesOnly: true } })
     expect(on.status).toBe(200)
     expect(on.body.automation?.trigger ?? on.body.trigger).toMatchObject({ linkedFilesOnly: true })
+  })
+})
+
+// ---- SYNC-1.2: Detect code drift ----
+
+describe('SYNC-1.2: Detect code drift, its first run and its kill switch', () => {
+  const ENTRY = 'detect-code-drift'
+  const MAX_COST = AutomationRestrictions.parse(DETECT_CODE_DRIFT_ENTRY.restrictions ?? {}).maxCostUsdPerRun
+  /** EMP: alpha connected, no document yet, and no built-in skill (as a project made before Detect code drift shipped). */
+  const empty = { id: '', key: 'EMP' }
+  const listOf = (who: Person | null, projectId: string) => app.call(who, 'GET', `${org()}/spec-projects/${projectId}/recommended-automations`)
+  const addOf = (who: Person | null, projectId: string, body?: unknown, headers?: Record<string, string>) =>
+    app.call(who, 'POST', `${org()}/spec-projects/${projectId}/recommended-automations/${ENTRY}/add`, body, headers)
+  const entryIn = async (projectId: string) => ((await listOf(P.viewer, projectId)).body.items as Array<Record<string, any>>).find((e) => e.id === ENTRY)
+  const errorOf = (a: { status: number; body: any }) => [a.status, a.body?.error?.code, a.body?.error?.details?.reason ?? a.body?.error?.details?.[0]?.path]
+  const removeAll = async (projectId: string) => {
+    for (const row of (await w.t.admin`select id from automations where project_id = ${projectId} and recommended_id = ${ENTRY}`) as Array<{ id: string }>) {
+      expect((await app.call(P.owner, 'DELETE', `${org()}/automations/${row.id}`)).status).toBe(200)
+    }
+  }
+
+  beforeAll(async () => {
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const p = await createProject(tx, sctx, owner, { name: 'Empty', key: empty.key, description: 'SYNC-1.2', visibility: 'private' }, { builtinSkills: false })
+        empty.id = p.id
+        await putMember(tx, sctx, owner, p.id, P.editor.userId, 'editor')
+        await putMember(tx, sctx, owner, p.id, P.viewer.userId, 'viewer')
+        await connectRepository(tx, sctx, owner, p.id, { gitRepositoryId: git.alpha })
+      },
+      { userId: P.owner.userId },
+    )
+  })
+
+  test("the list offers it with its trigger and its first run's estimate: SYN's 2 design documents with code links, 1 on each repository (requirements and a deleted design do not count); EMP's none", async () => {
+    const entry = await entryIn(project.id)
+    expect(entry).toMatchObject({ version: DETECT_CODE_DRIFT_ENTRY.version, name: 'Detect code drift', skill: 'detect-code-drift', added: [] })
+    expect(entry!.trigger).toEqual({ type: 'code_push', branches: [], linkedFilesOnly: true })
+    expect(entry!.action.tools).toMatchObject({ comment_on_document: 'allow', suggest_spec_change: 'deny' })
+    expect(entry!.firstRun).toEqual({
+      scope: 'design_documents_with_code_links',
+      documents: 2,
+      estimatedCostUsd: 0.1,
+      maxCostUsd: MAX_COST,
+      repositories: [
+        { repositoryId: git.alpha, documents: 1, estimatedCostUsd: 0.05 },
+        { repositoryId: git.beta, documents: 1, estimatedCostUsd: 0.05 },
+      ],
+    })
+    expect((await entryIn(empty.id))!.firstRun).toEqual({ scope: 'design_documents_with_code_links', documents: 0, estimatedCostUsd: 0, maxCostUsd: MAX_COST, repositories: [] })
+    const none = await callAs(P.viewer, 'list_linked_documents', { project: empty.key, repository: REPO })
+    expect(textOf(none)).toBe(`No document of ${empty.key} has code links into ${REPO}.`)
+    // the answer is what the web app's schema reads
+    const listed = (await listOf(P.editor, project.id)).body
+    expect(() => RecommendedAutomationList.parse(listed)).not.toThrow()
+  })
+
+  test("Add with firstRun on a repository with nothing to check adds the automation and starts nothing, and gives a project without the skill its copy (once); a spec's design with a code link then counts", async () => {
+    // the project's copies of the skill, each with who added it (a person's Add built-in skill event; null: made with the project)
+    const skillCopies = async (projectId: string) =>
+      (await w.t.admin`
+        select d.name, (select a.actor_user_id::text from spec_activity a where a.object_id = d.id::text and a.verb = 'specs.project_document.created' limit 1) as "addedBy"
+        from spec_documents d where d.project_id = ${projectId} and d.kind = 'skill' and d.skill_source = 'builtin/detect-code-drift' and d.deleted_at is null`) as Array<{ name: string; addedBy: string | null }>
+    expect(await skillCopies(empty.id)).toEqual([])
+    expect(await skillCopies(project.id)).toEqual([{ name: 'detect-code-drift', addedBy: null }])
+    const a = await addOf(P.editor, empty.id, { repositoryId: git.alpha, firstRun: true })
+    expect(a.status).toBe(201)
+    expect(a.body.firstRun).toBeNull()
+    expect(a.body.automation).toMatchObject({ enabled: false, recommended: { entryId: ENTRY, version: DETECT_CODE_DRIFT_ENTRY.version } })
+    expect(await runsOf(a.body.automation.id)).toEqual([])
+    // the copy, by the person, as Add built-in skill makes it; a project that has it gets no second
+    expect(await skillCopies(empty.id)).toEqual([{ name: 'detect-code-drift', addedBy: P.editor.userId }])
+    const forSyn = await addOf(P.editor, project.id, { repositoryId: git.alpha })
+    expect(forSyn.status).toBe(201)
+    expect(await skillCopies(project.id)).toEqual([{ name: 'detect-code-drift', addedBy: null }])
+    await removeAll(project.id)
+    // a feature spec's design with a code link: a design document, resolved against the project's first repository
+    const res = await app.call(P.editor, 'POST', `${org()}/spec-projects/${empty.id}/specs`, { name: 'Greeting', type: 'feature' })
+    expect(res.status).toBe(201)
+    const designDoc = (res.body.documents as Array<{ id: string; kind: string }>).find((d) => d.kind === 'design')
+    expect(designDoc).toBeDefined()
+    await write(designDoc!.id, '# Design: Greeting\n\nThe limit is in [todo](../../../src/todo.ts).\n')
+    expect((await entryIn(empty.id))!.firstRun).toMatchObject({ documents: 1, estimatedCostUsd: 0.05, repositories: [{ repositoryId: git.alpha, documents: 1, estimatedCostUsd: 0.05 }] })
+    await removeAll(empty.id)
+  })
+
+  test('Add with firstRun: true starts the first run as the person on the chosen repository: queued, what started it, an action job, the audit row; the answer carries it', async () => {
+    const a = await addOf(P.editor, project.id, { repositoryId: git.beta, firstRun: true })
+    expect(a.status).toBe(201)
+    const auto = a.body.automation
+    expect(auto).toMatchObject({ enabled: false, trigger: { type: 'code_push', repositoryId: git.beta, linkedFilesOnly: true } })
+    const run = AutomationRun.parse(a.body.firstRun)
+    expect(run).toMatchObject({ automationId: auto.id, status: 'queued', skippedReason: null, requestedBy: { userId: P.editor.userId } })
+    expect(run.triggerSummary).toEqual({ type: 'first_run', repositoryId: git.beta, documents: 1 })
+    expect((await runsOf(auto.id)).map((r) => [r.id, r.status, r.summary])).toEqual([[run.id, 'queued', { type: 'first_run', repositoryId: git.beta, documents: 1 }]])
+    expect(await actionJobsOf([run.id])).toEqual([{ runId: run.id }])
+    const [perms] = (await w.t.admin`select effective_permissions->>'runAsUserId' as "runAs" from automation_runs where id = ${run.id}`) as Array<{ runAs: string }>
+    expect(perms!.runAs).toBe(P.editor.userId)
+    const audits = (await auditRows(w.t.admin, A, 'automations.run_requested')).filter((r) => r.target_id === run.id)
+    expect(audits.map((r) => [r.actor_id, r.details])).toEqual([[P.editor.userId, { project_id: project.id, automation_id: auto.id, status: 'queued', skipped_reason: null, first_run: true }]])
+    // the list names the automation; alpha may still be added, beta not
+    expect((await entryIn(project.id))!.added.map((x: { automationId: string }) => x.automationId)).toEqual([auto.id])
+    expect(errorOf(await addOf(P.editor, project.id, { repositoryId: git.beta, firstRun: true }))).toEqual([409, 'conflict', 'already_added'])
+    expect((await runsOf(auto.id)).length).toBe(1)
+    await removeAll(project.id)
+  })
+
+  test('without firstRun, or with false, Add starts nothing; firstRun must be a boolean', async () => {
+    for (const body of [{ repositoryId: git.alpha }, { repositoryId: git.alpha, firstRun: false }]) {
+      const a = await addOf(P.editor, project.id, body)
+      expect(a.status).toBe(201)
+      expect(a.body.firstRun).toBeNull()
+      expect(await runsOf(a.body.automation.id)).toEqual([])
+      await removeAll(project.id)
+    }
+    for (const firstRun of ['yes', 1, null]) expect(errorOf(await addOf(P.editor, project.id, { repositoryId: git.alpha, firstRun }))).toEqual([400, 'validation_failed', 'body.firstRun'])
+    expect((await entryIn(project.id))!.added).toEqual([])
+  })
+
+  test('a Viewer is refused (403), another organisation and a member without a role do not find the project (404), signed out is 401; nothing is added or run', async () => {
+    expect((await addOf(P.viewer, project.id, { repositoryId: git.alpha, firstRun: true })).status).toBe(403)
+    expect((await addOf(P.outsider, project.id, { repositoryId: git.alpha, firstRun: true })).status).toBe(404)
+    expect((await addOf(P.member, project.id, { repositoryId: git.alpha, firstRun: true })).status).toBe(404)
+    expect((await addOf(null, project.id, { repositoryId: git.alpha, firstRun: true })).status).toBe(401)
+    expect((await listOf(P.outsider, project.id)).status).toBe(404)
+    expect((await entryIn(project.id))!.added).toEqual([])
+  })
+
+  test('two adds at once make one automation and one first run; the same Idempotency-Key answers the same automation and run again', async () => {
+    const both = await Promise.all([addOf(P.editor, project.id, { repositoryId: git.alpha, firstRun: true }), addOf(P.admin, project.id, { repositoryId: git.alpha, firstRun: true })])
+    expect(both.map((a) => a.status).sort()).toEqual([201, 409])
+    const won = both.find((a) => a.status === 201)!
+    expect((await runsOf(won.body.automation.id)).length).toBe(1)
+    await removeAll(project.id)
+
+    const headers = { 'idempotency-key': `drift-first-run-${Date.now()}` }
+    const first = await addOf(P.editor, project.id, { repositoryId: git.alpha, firstRun: true }, headers)
+    const again = await addOf(P.editor, project.id, { repositoryId: git.alpha, firstRun: true }, headers)
+    expect([first.status, again.status]).toEqual([201, 201])
+    expect([again.body.automation.id, again.body.firstRun.id]).toEqual([first.body.automation.id, first.body.firstRun.id])
+    expect((await runsOf(first.body.automation.id)).length).toBe(1)
+    await removeAll(project.id)
+  })
+
+  test('the organisation paused: the automation is added and its first run is skipped org_paused, with no action job', async () => {
+    expect((await app.call(P.owner, 'POST', `${org()}/automations/pause`)).status).toBe(200)
+    try {
+      const a = await addOf(P.editor, project.id, { repositoryId: git.alpha, firstRun: true })
+      expect(a.status).toBe(201)
+      expect(a.body.firstRun).toMatchObject({ status: 'skipped', skippedReason: 'org_paused' })
+      expect(await actionJobsOf([a.body.firstRun.id])).toEqual([])
+    } finally {
+      expect((await app.call(P.owner, 'POST', `${org()}/automations/resume`)).status).toBe(200)
+    }
+    await removeAll(project.id)
+  })
+
+  test('the kill switch specs.code_drift off for the organisation: not listed, Add 404, the update not_offered; Run now and a push are skipped feature_disabled; on again, a push runs', async () => {
+    const a = await addOf(P.editor, project.id, { repositoryId: git.alpha })
+    expect(a.status).toBe(201)
+    const auto = a.body.automation
+    const on = await app.call(P.editor, 'POST', `${org()}/automations/${auto.id}/enable`)
+    expect(on.status).toBe(200)
+    expect(errorOf(await app.call(P.editor, 'POST', `${org()}/automations/${auto.id}/recommended-update`, { version: DETECT_CODE_DRIFT_ENTRY.version + 1 }))).toEqual([409, 'conflict', 'up_to_date'])
+    await setFlag('specs.code_drift', { enabled: true, denyOrgs: [A] })
+    try {
+      expect(await entryIn(project.id)).toBeUndefined()
+      expect((await addOf(P.editor, project.id, { repositoryId: git.beta, firstRun: true })).status).toBe(404)
+      expect(errorOf(await app.call(P.editor, 'POST', `${org()}/automations/${auto.id}/recommended-update`, { version: DETECT_CODE_DRIFT_ENTRY.version + 1 }))).toEqual([409, 'conflict', 'not_offered'])
+      const now = await app.call(P.editor, 'POST', `${org()}/automations/${auto.id}/run-now`)
+      expect(now.status).toBe(202)
+      expect(now.body.run).toMatchObject({ status: 'skipped', skippedReason: 'feature_disabled' })
+      await pushAndDeliver({ 'src/todo.ts': `${fixture('src/todo.ts')}\n// drift while off\n` })
+      expect((await runsOf(auto.id)).map((r) => [r.status, r.skippedReason])).toEqual([
+        ['skipped', 'feature_disabled'],
+        ['skipped', 'feature_disabled'],
+      ])
+      // the automation itself stays as it was, and is still on its page
+      expect((await app.call(P.viewer, 'GET', `${org()}/automations/${auto.id}`)).body.automation).toMatchObject({ enabled: true, recommended: { entryId: ENTRY } })
+    } finally {
+      await setFlag('specs.code_drift', null)
+    }
+    const { commit, before } = await pushAndDeliver({ 'src/todo.ts': `${fixture('src/todo.ts')}\n// drift once on\n` })
+    await pushAndDeliver({ [unlinked()]: 'x\n' })
+    const runs = (await runsOf(auto.id)).slice(2)
+    expect(runs.map((r) => [r.status, r.skippedReason])).toEqual([
+      ['queued', null],
+      ['skipped', 'no_linked_documents'],
+    ])
+    expect(runs[0]!.summary).toMatchObject({ type: 'code_push', repositoryId: git.alpha, before, commit })
+    expect(await entryIn(project.id)).toBeDefined()
+    await removeAll(project.id)
   })
 })

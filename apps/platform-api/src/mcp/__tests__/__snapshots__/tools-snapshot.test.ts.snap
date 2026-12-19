@@ -4778,7 +4778,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Find the documents that link files",
     },
-    "description": "The documents of a project whose code links point at the given files, or at folders the files are in: each document with the links that matched and the paths they cover, then the paths no document links. Call it with the paths from get_push_changes to find the documents a change may contradict.",
+    "description": "The documents of a project whose code links point at the given files, or at folders the files are in: each document with the links that matched and the paths they cover, then the paths no document links. Call it with the paths from get_push_changes to find the documents a change may contradict; without paths it lists every document that has code links, with its links.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -4792,7 +4792,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "paths": {
-          "description": "Changed file paths from the repository root (from get_push_changes), 1 to 500",
+          "description": "Changed file paths from the repository root (from get_push_changes), 1 to 500; without them, every document of the project that has code links",
           "items": {
             "maxLength": 1024,
             "minLength": 1,
@@ -4816,7 +4816,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       },
       "required": [
         "project",
-        "paths",
       ],
       "type": "object",
     },
@@ -4891,12 +4890,13 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "enum": [
                         "file",
                         "folder",
+                        "link",
                       ],
                       "type": "string",
                     },
                     "pathCount": {
                       "maximum": 9007199254740991,
-                      "minimum": 1,
+                      "minimum": 0,
                       "type": "integer",
                     },
                     "paths": {

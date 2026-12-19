@@ -234,7 +234,9 @@ On the **Agent** page, a chat an automation started says "Started by the automat
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs up to date (AUTO-2):
 **Detect code drift**, **Requirements and design in step**, **Check design references** and **Triage feedback**, each
 listed once the story that ships its skill has landed (an automation whose skill is not there yet is not listed).
-Every member of the project sees them; Editors and above add them.
+Every member of the project sees them; Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each
+push to the default branch that changes a linked file it comments on the passages the code now contradicts
+([drift-checks.md](drift-checks.md#drift-on-push)).
 
 - **Add** creates the automation as you, **turned off**, with the recommended trigger, instructions, skill, tools and
   restrictions. Look it over, change what you like (its name, trigger, restrictions or tools), then press **Turn on**.
@@ -248,6 +250,18 @@ Every member of the project sees them; Editors and above add them.
   runs as must still be allowed what the new version sets to **Allow**, else the update is refused and nothing
   changes.
 - The catalogue is the same for every organisation; it is not shared or edited between organisations.
+- **A first run** (SYNC-1.2, Detect code drift): an entry may run once when it is added. The list gives its estimate
+  for the project, in all and for each repository (`firstRun`: the design documents with code links, the estimated
+  cost and the cost limit of a run), and Add with `firstRun: true` starts it at once as you, though the automation
+  stays off, the run's trigger being `{ type: 'first_run', repositoryId, documents }`; Add's answer carries the run.
+  None starts when the repository has nothing for it to read. It is a run like Run now's: the organisation's pause,
+  the limits and the switches apply, and the audit row (`automations.run_requested`) says `first_run`.
+- **An entry's skill** is a built-in skill. A project made before that skill shipped, or whose team deleted its copy,
+  gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
+  no room for it, the automation is added all the same and its runs say the skill is missing.
+- **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`. While it is off for the
+  organisation the entry is not listed, Add answers 404, its update `not_offered`, and the runs of automations added
+  from it are skipped as turned off.
 
 ### On the Automations page (AUTO-2.2)
 
@@ -259,6 +273,11 @@ Every member of the project sees them; Editors and above add them.
   pushes has a **Repository** picker of the project's repositories it was not added for yet; with no repository
   connected, or with one automation for each, it says so instead of offering Add. While one Add is on its way, the
   other buttons wait.
+- An entry with a first run (Detect code drift): when the repository chosen has design documents with code links,
+  **Add** first asks "Run a first check when you add it?", with how many documents it reads there, the estimated cost
+  and where a run stops, then **Add and run the first check**, **Add without the first check** or **Cancel** (Escape
+  too). The focus moves to the question, and back to **Add** on Cancel; the repository picker waits while it is asked.
+  After Add, the status adds "Its first check has started." (or "did not start.") with **Open the first check**.
 - After **Add**, the page says "Added "<name>". It is off until you turn it on." with a link to the automation, whose
   page has **Turn on**. The new automation is in the list above, **Off**. A refused Add is said under its entry: an
   entry the project has already links that automation. An entry Nexgile stopped offering while the page was open is

@@ -534,17 +534,23 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   // a new project's copies: each writing-rules skill is tied to its own kind without a rules line; Plan, the guide,
-  // the two Quick Q&A skills (GRN-3), Draft test cases (TST-2.2) and Get started (GRN-1.2), chosen rather than read
-  // before every change, and Run tests (TST-4.3, the test agent's rules) to none
+  // the two Quick Q&A skills (GRN-3), Draft test cases (TST-2.2), Get started (GRN-1.2), Reverse engineering (BRN-1.2),
+  // KB-4's four knowledge skills and Detect code drift (SYNC-1.2), chosen rather than read before every change, and
+  // Run tests (TST-4.3, the test agent's rules) to none
   const copies = await allSkills(team, project.id)
   expect(copies.map((s) => [s.name, s.rules, s.issues])).toEqual([
     ['get-started', [], []],
     ['plan', [], []],
     ['reverse-engineering', [], []],
     ['agent-operating-guide', [], []],
+    ['decision-log', [], []],
+    ['meeting-notes', [], []],
+    ['product-research', [], []],
+    ['release-notes', [], []],
     ['quick-requirements-qa', [], []],
     ['requirements-writing-rules', ['requirements.write'], []],
     ['design-writing-rules', ['design.write'], []],
+    ['detect-code-drift', [], []],
     ['quick-design-qa', [], []],
     ['work-item-writing-rules', ['work_items.write'], []],
     ['draft-test-cases', [], []],

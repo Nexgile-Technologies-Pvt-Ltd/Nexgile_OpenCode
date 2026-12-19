@@ -16,6 +16,7 @@
  * Pure and browser-safe: platform-api checks each entry against `CreateAutomationBody` (its unit test) and adds from
  * it; the web app shows the catalogue the API lists.
  */
+import { DETECT_CODE_DRIFT_ENTRY } from './recommended/detect-code-drift.ts';
 
 /** A tool's setting in an `agent_prompt` automation (`AGENT_PROMPT_TOOL_POLICIES` of platform-client). */
 export type RecommendedToolPolicy = 'allow' | 'confirm' | 'deny';
@@ -42,13 +43,31 @@ export interface RecommendedAutomationEntry {
   readonly tools: Readonly<Record<string, RecommendedToolPolicy>>;
   /** `AutomationRestrictions` an added automation starts with; left out, the defaults. */
   readonly restrictions?: Readonly<Record<string, unknown>>;
+  /**
+   * SYNC-1.2: a run **Add** starts at once when the person confirms its estimated cost: the entry's action with "first
+   * run" as what started it. `scope` says what it checks and what the estimate counts; `usdPerDocument` is the
+   * estimate for one document (at most 10).
+   */
+  readonly firstRun?: Readonly<{ scope: RecommendedFirstRunScope; usdPerDocument: number }>;
+  /**
+   * SYNC-1.2: platform-api's kill switch of the entry (`flags/registry.ts`): while it is off the entry is not listed nor
+   * added, and the runs of automations added from it are skipped `feature_disabled`.
+   */
+  readonly flag?: string;
 }
+
+/** What a first run checks: every design document (`design`, `system_design`) of the project with code links. */
+export const RECOMMENDED_FIRST_RUN_SCOPES = ['design_documents_with_code_links'] as const;
+export type RecommendedFirstRunScope = (typeof RECOMMENDED_FIRST_RUN_SCOPES)[number];
+
+/** The document kinds a first run of scope `design_documents_with_code_links` checks. */
+export const FIRST_RUN_DOCUMENT_KINDS: readonly string[] = ['design', 'system_design'];
 
 /** An entry's id. */
 export const RECOMMENDED_ENTRY_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 /** The entries the app ships, in the order the catalogue lists them. */
-export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [];
+export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [DETECT_CODE_DRIFT_ENTRY];
 
 /** What is wrong with a catalogue as a whole (each entry's fields are checked against the API's schemas). Pure. */
 export function catalogueProblems(entries: readonly RecommendedAutomationEntry[]): string[] {
@@ -63,6 +82,10 @@ export function catalogueProblems(entries: readonly RecommendedAutomationEntry[]
     if (e.description.trim() === '' || [...e.description].length > 1000) problems.push(`${e.id}: the description is empty or longer than 1,000 characters`);
     if (e.skill !== null && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(e.skill)) problems.push(`${e.id}: the skill is not a skill name`);
     if (e.trigger.type === 'code_push' && 'repositoryId' in e.trigger) problems.push(`${e.id}: a code push names no repository (the person picks one when they add it)`);
+    if (e.firstRun && (!(RECOMMENDED_FIRST_RUN_SCOPES as readonly string[]).includes(e.firstRun.scope) || !(e.firstRun.usdPerDocument > 0 && e.firstRun.usdPerDocument <= 10))) {
+      problems.push(`${e.id}: the first run's scope is not known, or its cost per document is not above 0 and at most 10`);
+    }
+    if (e.flag !== undefined && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(e.flag)) problems.push(`${e.id}: the flag is not a flag key`);
   }
   return problems;
 }

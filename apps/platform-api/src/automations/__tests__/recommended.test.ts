@@ -4,8 +4,17 @@
  * skill's part of a run's first message.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_CHAT_LIMITS, AUTOMATION_LIMITS, CreateAutomationBody, DEFAULT_AUTOMATION_RESTRICTIONS, RecommendedAutomation } from '@nexgile/platform-client'
-import { catalogueProblems, entryAction, entryNeedsRepository, entryOf, listedEntries, RECOMMENDED_AUTOMATIONS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
+import { AGENT_CHAT_LIMITS, AUTOMATION_LIMITS, CreateAutomationBody, DEFAULT_AUTOMATION_RESTRICTIONS, RECOMMENDED_FIRST_RUN_SCOPES, RecommendedAutomation } from '@nexgile/platform-client'
+import {
+  catalogueProblems,
+  entryAction,
+  entryNeedsRepository,
+  entryOf,
+  listedEntries,
+  RECOMMENDED_AUTOMATIONS,
+  RECOMMENDED_FIRST_RUN_SCOPES as SPEC_MODEL_FIRST_RUN_SCOPES,
+  type RecommendedAutomationEntry,
+} from '@nexgile/spec-model/automations/recommended'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
 import { AGENT_PROMPT_TOOLS, agentPromptMessage, effectiveAgentTools, skillSectionText, toolsTheRoleMayNotAllow, unknownAgentTools } from '../agent-prompt.ts'
@@ -47,8 +56,11 @@ describe('every entry, shipped or fixture, is one an Editor can add', () => {
     })
 
     test(`${e.id}: the list's view of it passes RecommendedAutomation`, () => {
-      const trigger = entryNeedsRepository(e) ? { type: 'code_push', branches: (e.trigger.branches as string[] | undefined) ?? [] } : e.trigger
-      const item = { id: e.id, version: e.version, name: e.name, description: e.description, skill: e.skill, trigger, action: entryAction(e), restrictions: e.restrictions ?? {}, added: [] }
+      const trigger = entryNeedsRepository(e)
+        ? { type: 'code_push', branches: (e.trigger.branches as string[] | undefined) ?? [], ...(e.trigger.linkedFilesOnly === true ? { linkedFilesOnly: true } : {}) }
+        : e.trigger
+      const firstRun = e.firstRun ? { scope: e.firstRun.scope, documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument, maxCostUsd: AUTOMATION_LIMITS.defaultMaxCostUsdPerRun, repositories: [{ repositoryId: Bun.randomUUIDv7(), documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument }] } : null
+      const item = { id: e.id, version: e.version, name: e.name, description: e.description, skill: e.skill, trigger, action: entryAction(e), restrictions: e.restrictions ?? {}, added: [], firstRun }
       expect(RecommendedAutomation.safeParse(item).success).toBe(true)
     })
   }
@@ -204,5 +216,51 @@ describe("the skill's part of a run's first message", () => {
     expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
     const worstSkill = agentPromptMessage({ ...base, instructions: 'i'.repeat(AUTOMATION_LIMITS.agentInstructionsChars), skill: { name: 'x', body: '</skill>'.repeat(AUTOMATION_LIMITS.agentSkillChars / 8) } })
     expect([...worstSkill].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
+  })
+})
+
+describe('SYNC-1.2: Detect code drift, the first entry the app ships', () => {
+  const entry = entryOf(RECOMMENDED_AUTOMATIONS, 'detect-code-drift')!
+
+  test('its skill ships, so it is listed; it runs on pushes that change a linked file, may comment and never suggests', () => {
+    expect(listedOf(SHIPPED_CATALOGUE).map((e) => e.id)).toEqual(['detect-code-drift'])
+    expect(entry).toMatchObject({ skill: 'detect-code-drift', trigger: { type: 'code_push', branches: [], linkedFilesOnly: true }, flag: 'specs.code_drift' })
+    expect(effectiveAgentTools(entryAction(entry), 'editor')).toMatchObject({ comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny', get_push_changes: 'allow', list_linked_documents: 'allow' })
+    expect(entryCreateBody(entry, REPO).trigger).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true })
+    expect(entry.instructions.length).toBeLessThanOrEqual(AUTOMATION_LIMITS.agentInstructionsChars)
+    expect(entry.firstRun).toEqual({ scope: RECOMMENDED_FIRST_RUN_SCOPES[0], usdPerDocument: 0.05 })
+    expect([...SPEC_MODEL_FIRST_RUN_SCOPES]).toEqual([...RECOMMENDED_FIRST_RUN_SCOPES])
+  })
+
+  test("a first run's scope and cost, and an entry's flag, are checked", () => {
+    expect(
+      catalogueProblems([
+        { ...REVIEW_DESIGN, id: 'bad-scope', firstRun: { scope: 'everything' as never, usdPerDocument: 0.05 } },
+        { ...REVIEW_DESIGN, id: 'free', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 0 } },
+        { ...REVIEW_DESIGN, id: 'dear', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 10.01 } },
+        { ...REVIEW_DESIGN, id: 'bad-flag', flag: 'Not a flag' },
+      ]),
+    ).toEqual([
+      "bad-scope: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
+      "free: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
+      "dear: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
+      'bad-flag: the flag is not a flag key',
+    ])
+  })
+
+  test("a first run's message names it and the repository, and asks how many documents were checked; it reads no record", () => {
+    const text = agentPromptMessage({
+      automationName: entry.name,
+      runAsName: 'Eddie Editor',
+      projectKey: 'NEX',
+      instructions: entry.instructions,
+      triggerSummary: { type: 'first_run', repositoryId: REPO, documents: 3 },
+      tools: entryAction(entry).tools,
+      skill: null,
+    })
+    expect(text).toContain(`What started this run: type: first_run, repositoryId: ${REPO}.`)
+    expect(text).not.toContain('Read the record with your tools')
+    expect(text).toContain("This is the automation's first run, started when a person added it")
+    expect(text).toContain('say how many documents you checked')
   })
 })

@@ -129,13 +129,18 @@ describe('create', () => {
     expect((await w.call(P.viewer, 'GET', docs(projectId))).body.items).toEqual([])
     expect((await w.call(P.viewer, 'GET', `${docs(projectId)}?kind=skill`)).body.items.map((d: { name: string }) => d.name)).toEqual([
       'agent-operating-guide',
+      'decision-log',
       'design-writing-rules',
+      'detect-code-drift',
       'draft-test-cases',
       'get-started',
       'house-style',
+      'meeting-notes',
       'plan',
+      'product-research',
       'quick-design-qa',
       'quick-requirements-qa',
+      'release-notes',
       'requirements-writing-rules',
       'reverse-engineering',
       'review-a',

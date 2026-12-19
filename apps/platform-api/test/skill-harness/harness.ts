@@ -29,8 +29,10 @@
  *   progress, refused to a role that may not suggest), BRN-1.2's `get_code_index_status` (the fixture's repository,
  *   ready or still indexing: `codeIndex`), `read_chat_attachment` (a file of the fixture's `attachments/` a question
  *   attached, KB-4) and `list_done_work_items` (the fixture's work items done in the range, with their pull requests,
- *   at the chat's `now`: KB-4). A note's document (`read_knowledge_file`'s `documentId`) is read and suggested on like
- *   any document (KB-4's decision log, with `suggest_spec_change` `at: 'end'`), and a proposed note's links to
+ *   at the chat's `now`: KB-4), `get_push_changes` (a push of the fixture's `pushes.json`) and `list_linked_documents`
+ *   (the documents' Markdown links into the repository, SYNC-1.2). A note's document (`read_knowledge_file`'s
+ *   `documentId`) is read and suggested on like any document (KB-4's decision log, with `suggest_spec_change`
+ *   `at: 'end'`), and a proposed note's links to
  *   proposed work items are checked as propose.ts does (`agentChatProposalLinkProblem`). The writes are recorded
  *   (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with `chat.apply` is a
  *   knowledge note of the project from then on.
@@ -72,12 +74,14 @@ import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
+import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
 import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureNote, type FixtureSkill, type FixtureSpec, type SkillFixture } from './fixtures.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
@@ -371,6 +375,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
 
   const skillOf = (ref: string): FixtureSkill | undefined => fixture.skills.find((k) => k.name === ref || k.id === ref)
   const isProject = (ref: string) => ref === fixture.key || ref === fixture.projectId
+  const isRepository = (ref: string) => fixture.repository !== null && (ref === fixture.repositoryId || ref.toLowerCase() === fixture.repository.toLowerCase())
   const allNotes = () => [...fixture.knowledge, ...notes]
   const may = (action: SpecsAction) => roleAllowsSpecs(role, action)
   const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
@@ -694,6 +699,46 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         requireRulesRead(turn, 'work_items.write')
         return propose(turn, 'propose_work_items', input, 'work_items')
       }
+      case 'get_push_changes': {
+        // SYNC-1.2: a push of the fixture's `pushes.json`, by its repository (id or owner/name) and its two commits
+        if (!isRepository(str('repository')!)) throw new Refusal('not_found', `The repository ${str('repository')} was not found, or you cannot open it.`)
+        const push = fixture.pushes.find((p) => p.before === str('before')!.toLowerCase() && p.after === str('after')!.toLowerCase())
+        if (!push) throw new Refusal('not_found', `GitHub knows no commit ${str('after')} after ${str('before')} in ${fixture.repository}.`)
+        return {
+          repository: { id: fixture.repositoryId, fullName: fixture.repository },
+          before: push.before,
+          after: push.after,
+          status: 'ahead',
+          commits: 1,
+          files: push.files.map((f) => ({ path: f.path, previousPath: f.previousPath, status: f.status, additions: f.additions, deletions: f.deletions, patch: f.patch, patchOmitted: null })),
+          complete: true,
+          diffBytes: push.files.reduce((n, f) => n + new TextEncoder().encode(f.patch).length, 0),
+        }
+      }
+      case 'list_linked_documents': {
+        // SYNC-1.2: the documents' Markdown links into the repository, grouped as the tool groups them
+        project(str('project'))
+        if (str('repository') !== undefined && !isRepository(str('repository')!)) {
+          throw new Refusal('repository_not_connected', `The repository ${str('repository')} is not connected to ${fixture.key}: get_work_item lists the project's repositories.`)
+        }
+        const links = fixtureLinks(fixture.documents)
+        const paths = Array.isArray(input.paths) ? (input.paths as string[]) : undefined
+        const grouped = paths === undefined ? { ...groupAll(links), unlinkedPaths: [] as string[] } : groupCovering(links, paths)
+        return {
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          repository: str('repository') !== undefined && fixture.repositoryId ? { id: fixture.repositoryId, fullName: fixture.repository } : null,
+          documents: grouped.documents.map(({ link, links: out }) => ({
+            id: link.documentId,
+            kind: link.kind,
+            title: link.title,
+            spec: link.specSlug ? { slug: link.specSlug, title: link.specTitle ?? link.specSlug } : null,
+            url: `https://app.test/documents/${link.documentId}`,
+            links: out,
+          })),
+          unlinkedPaths: grouped.unlinkedPaths,
+          truncated: grouped.truncated,
+        }
+      }
       case 'list_document_comments': {
         // GRN-3.1 and KB-4: the fixture's threads by a person, open (the default) or resolved, with their replies
         const doc = documentOf(str('document')!)
@@ -910,6 +955,41 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     },
   }
   return chat
+}
+
+/**
+ * SYNC-1.2: the code links of the fixture's documents as SPC-09 stores them: each Markdown link to a path of the
+ * repository (`/src/a.ts`, `src/a.ts#L2-L4`), its line anchor apart, in the order `linksCovering` reads them (project
+ * documents first, then by spec, kind and name). A fixture writes its links from the repository's root.
+ */
+export function fixtureLinks(documents: readonly FixtureDocument[]): CoveringLink[] {
+  const links: CoveringLink[] = []
+  const ordered = documents
+    .filter((d) => d.kind !== 'skill')
+    .map((d, i) => ({ d, i }))
+    .sort((a, b) => Number(a.d.spec !== null) - Number(b.d.spec !== null) || (a.d.spec?.slug ?? '').localeCompare(b.d.spec?.slug ?? '') || a.d.kind.localeCompare(b.d.kind) || a.i - b.i)
+  for (const { d } of ordered) {
+    for (const m of d.markdown.matchAll(/\]\(([^)\s]+)\)/g)) {
+      const href = m[1]!
+      if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#')) continue
+      const [path, fragment] = href.split('#', 2) as [string, string | undefined]
+      const target = normaliseRepoPath(decodeURIComponent(path))
+      if (!target) continue
+      const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment ?? '')
+      links.push({
+        documentId: d.id,
+        kind: d.kind,
+        title: d.title,
+        specSlug: d.spec?.slug ?? null,
+        specTitle: d.spec?.title ?? null,
+        target,
+        lineFrom: lines ? Number(lines[1]) : null,
+        lineTo: lines?.[2] ? Number(lines[2]) : null,
+        status: 'unchecked',
+      })
+    }
+  }
+  return links
 }
 
 const NOT_SIMULATED = Symbol('not simulated')

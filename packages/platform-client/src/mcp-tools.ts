@@ -838,7 +838,8 @@ const ListLinkedDocumentsInput = z.strictObject({
     .array(RepoPath)
     .min(1)
     .max(SPECS_MCP_LIMITS.linkingPaths)
-    .describe('Changed file paths from the repository root (from get_push_changes), 1 to 500'),
+    .optional()
+    .describe('Changed file paths from the repository root (from get_push_changes), 1 to 500; without them, every document of the project that has code links'),
 })
 
 // ---- Outputs -------------------------------------------------------------------------------------------------------
@@ -1709,14 +1710,14 @@ const ListLinkedDocumentsOutput = z.strictObject({
             z.strictObject({
               /** The repository path the link points at, from its root. */
               target: z.string().max(DESIGN_EXPORT_PATH_CHARS),
-              /** `file`: a given path is the target; `folder`: given paths are inside it. */
-              match: z.enum(['file', 'folder']),
+              /** `file`: a given path is the target; `folder`: given paths are inside it; `link`: listed without paths (SYNC-1.2). */
+              match: z.enum(['file', 'folder', 'link']),
               /** A line anchor of the link (`#L10-L20`). */
               lines: z.strictObject({ from: z.number().int().min(1), to: z.number().int().min(1).nullable() }).nullable(),
               status: z.enum(DOCUMENT_LINK_STATUSES),
-              /** Given paths the link covers (at most 20); `pathCount` counts them all. */
+              /** Given paths the link covers (at most 20); `pathCount` counts them all (0 without paths). */
               paths: z.array(z.string().max(SPECS_MCP_LIMITS.linkingPathChars)).max(SPECS_MCP_LIMITS.linkingPathsPerLink),
-              pathCount: z.number().int().min(1),
+              pathCount: z.number().int().min(0),
             }),
           )
           .max(SPECS_MCP_LIMITS.linkingLinksPerDocument),
@@ -1989,7 +1990,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'Find the documents that link files',
     description:
-      "The documents of a project whose code links point at the given files, or at folders the files are in: each document with the links that matched and the paths they cover, then the paths no document links. Call it with the paths from get_push_changes to find the documents a change may contradict.",
+      "The documents of a project whose code links point at the given files, or at folders the files are in: each document with the links that matched and the paths they cover, then the paths no document links. Call it with the paths from get_push_changes to find the documents a change may contradict; without paths it lists every document that has code links, with its links.",
     input: ListLinkedDocumentsInput,
     output: ListLinkedDocumentsOutput,
   }),

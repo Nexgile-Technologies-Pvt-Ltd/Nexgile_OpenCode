@@ -174,6 +174,7 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
   const denied = AGENT_PROMPT_TOOLS.filter((t) => m.tools[t] === 'deny')
   const confirm = AGENT_PROMPT_TOOLS.filter((t) => m.tools[t] === 'confirm')
   const who = m.runAsName ? ` as ${oneLine(m.runAsName)}` : ''
+  const firstRun = m.triggerSummary.type === 'first_run'
   const lines = [
     `This message comes from the automation "${oneLine(m.automationName)}" of project ${oneLine(m.projectKey)}, which runs${who}. Nobody reads this conversation while you work, and nobody answers questions in it.`,
     '',
@@ -181,8 +182,19 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
     m.instructions.replace(/\r\n?/g, '\n').trim(),
     ...(m.skill ? skillLines(m.skill) : []),
     '',
-    fired.length > 0 ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.` : 'This run was started by hand or on a schedule.',
+    firstRun
+      ? `What started this run: ${fired.join(', ')}.`
+      : fired.length > 0
+        ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.`
+        : 'This run was started by hand or on a schedule.',
   ]
+  // SYNC-1.2: the first run a person started when they added a Recommended automation: no record, the skill's own scope
+  if (firstRun) {
+    lines.push(
+      '',
+      "This is the automation's first run, started when a person added it: no push or record started it. Do what the instructions and the skill say for the first run (every design document with code links, against the code as it is now), and say how many documents you checked.",
+    )
+  }
   // AUTO-3: a person's Test on a real record; what the run writes is marked "Test run" for the people who read it
   if (m.triggerSummary.test === true) lines.push('', 'This is a Test run: a person started it on this record to try the automation. Work as you would for a real run.')
   if (denied.length > 0) lines.push('', `These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: ${denied.join(', ')}.`)

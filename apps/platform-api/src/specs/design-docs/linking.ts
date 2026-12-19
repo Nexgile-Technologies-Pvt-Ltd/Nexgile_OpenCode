@@ -92,6 +92,52 @@ export async function linksCovering(tx: OrgTx, o: { projectId: string; repositor
     order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position`
 }
 
+/**
+ * SYNC-1.2: every code link of the project's live documents (with a target in the repository), in the order
+ * `linksCovering` gives, at most `limit` links. With `repositoryId`, only documents whose links are resolved against it.
+ * The first run of Detect code drift reads it to check every document with code links.
+ */
+export async function allCodeLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; limit: number }): Promise<CoveringLink[]> {
+  return tx.named('specs.design_docs.all_code_links')<CoveringLink>`
+    select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
+           l.target_path as target, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
+    from spec_document_links l
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
+    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where l.org_id = ${tx.orgId} and l.project_id = ${o.projectId} and l.kind = 'code' and l.target_path is not null
+      and (d.spec_id is null or s.deleted_at is null)
+      and (${o.repositoryId}::uuid is null
+           or coalesce(case when d.kind = 'system_design' then d.repository_id end,
+                       (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1))
+              = ${o.repositoryId}::uuid)
+    order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position
+    limit ${o.limit}`
+}
+
+/**
+ * SYNC-1.2: how many live documents of the project of `kinds` have code links, by the repository their links are
+ * resolved against (a system design: its own; any other document: the project's first connected), for the estimate of
+ * a first run of Detect code drift. Repositories (`repositories.id`) with none are left out.
+ */
+export async function documentsWithCodeLinksByRepository(tx: OrgTx, o: { projectId: string; kinds: readonly string[] }): Promise<Array<{ repositoryId: string; documents: number }>> {
+  return tx.named('specs.design_docs.documents_with_code_links')<{ repositoryId: string; documents: number }>`
+    with linked as (
+      select d.id,
+             coalesce(case when d.kind = 'system_design' then d.repository_id end,
+                      (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1)) as connection_id
+      from spec_documents d
+      left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+        and d.kind in (select jsonb_array_elements_text((${{ kinds: [...o.kinds] }}::jsonb) -> 'kinds'))
+        and exists (select 1 from spec_document_links l where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null)
+    )
+    select r.git_repository_id as "repositoryId", count(*)::int as documents
+    from linked
+    join spec_project_repositories r on r.org_id = ${tx.orgId} and r.project_id = ${o.projectId} and r.id = linked.connection_id
+    group by r.git_repository_id, r.created_at, r.id
+    order by r.created_at, r.id`
+}
+
 /** Whether any live document of the project links one of `paths` (the short cut of `linkedFilesOnly`). */
 export async function anyDocumentLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; paths: readonly string[] }): Promise<boolean> {
   return (await linksCovering(tx, o)).length > 0

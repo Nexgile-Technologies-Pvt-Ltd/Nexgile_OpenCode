@@ -15,10 +15,13 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DRAFT_TEST_CASES_PASTED, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
-import { TEST_AGENT_EVIDENCE_NAME_PATTERN } from '@nexgile/platform-client'
+import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN } from '@nexgile/platform-client'
 import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears'
+import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
+import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
+import { agentPromptMessage } from '../../src/automations/agent-prompt.ts'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
 import { ALL_ON, anchorProblem, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type SkillCardAnswers, type SkillChat, type SkillModelStep } from './harness.ts'
@@ -36,6 +39,7 @@ const fullJudge = (rubric: ReturnType<typeof rubricOf>, judged: readonly number[
 const SCRIPTED_RUNS: Record<string, true> = {
   'agent-operating-guide': true,
   'decision-log': true,
+  'detect-code-drift': true,
   'draft-test-cases': true,
   'get-started': true,
   'meeting-notes': true,
@@ -2234,5 +2238,210 @@ describe('Decision log on the brownfield project (KB-4)', () => {
       ['invalid_input', 'input: give either quote, or at: end'],
       ['invalid_input', expect.stringContaining('at:')],
     ])
+  })
+})
+
+// ── Detect code drift (SYNC-1.2) ─────────────────────────────────────────────
+
+const drift = loadSkillFixture('brownfield-drift')
+const driftSkill = drift.skills.find((k) => k.name === 'detect-code-drift')!
+const apiDesign = drift.documents.find((d) => d.kind === 'design' && d.spec?.slug === 'greeting-api')!
+const logDesign = drift.documents.find((d) => d.kind === 'design' && d.spec?.slug === 'request-log')!
+const visitorFeature = drift.documents.find((d) => d.kind === 'feature' && d.name === 'visitor-greetings')!
+const raise = drift.pushes.find((p) => p.name === 'raise-rate-limit')!
+const readmeOnly = drift.pushes.find((p) => p.name === 'readme-only')!
+
+/** The run's first message as platform-api writes it for the entry's automation (`agentPromptMessage`). */
+function driftMessage(summary: Record<string, string | number | boolean | null>, skill = driftSkill): string {
+  return agentPromptMessage({
+    automationName: DETECT_CODE_DRIFT_ENTRY.name,
+    runAsName: 'Eddie Editor',
+    projectKey: drift.key,
+    instructions: DETECT_CODE_DRIFT_ENTRY.instructions,
+    triggerSummary: summary,
+    tools: DETECT_CODE_DRIFT_ENTRY.tools,
+    skill: { name: skill.name, body: bodyOfMarkdown(skill.markdown) },
+  })
+}
+
+const pushMessage = (p = raise) => driftMessage({ type: 'code_push', deliveryId: 'delivery-1', repositoryId: drift.repositoryId, commit: p.after, before: p.before })
+const FIRST_RUN_MESSAGE = driftMessage({ type: 'first_run', repositoryId: drift.repositoryId })
+
+const SHORT = raise.after.slice(0, 7)
+const DESIGN_COMMENT = call('comment_on_document', {
+  document: apiDesign.id,
+  quote: { exact: 'Each client, by its IP address, may make 60 requests a minute' },
+  body: `The rate limit is now 120 requests a minute, and a client over it waits 30 seconds.\n\nThe design says each client may make 60 requests a minute and gets \`Retry-After: 60\` past it; \`REQUESTS_PER_MINUTE\` is now 120 and \`RETRY_AFTER_SECONDS\` 30.\n\nSource: commit ${SHORT}, src/rate-limit.ts (lines 2 and 5)`,
+})
+const FEATURE_COMMENT = call('comment_on_document', {
+  document: visitorFeature.id,
+  quote: { exact: 'A visitor can ask for up to 60 greetings a minute.' },
+  body: `Visitors can now ask for up to 120 greetings a minute, and once they reach it they wait half a minute, not a minute.\n\nThis section says 60 greetings a minute and a wait of a minute.\n\nSource: commit ${SHORT}, src/rate-limit.ts`,
+})
+const DRIFT_SUMMARY = [
+  'Checked 2 documents: the design of Greeting API and Greetings for visitors, against src/rate-limit.ts and its test.',
+  '',
+  'Comments:',
+  '- Design Document (greeting-api), Rate limit: 60 to 120 requests a minute, and a wait of 60 to 30 seconds.',
+  '- Greetings for visitors, How often: 60 to 120 greetings a minute, and a wait of a minute to half a minute.',
+  '',
+  'No drift: none of the other passages. Not checked: nothing.',
+].join('\n')
+
+const driftReads = (p = raise): SkillModelStep[] => [
+  { calls: [call('get_push_changes', { repository: drift.repositoryId, before: p.before, after: p.after })] },
+  { calls: [call('list_linked_documents', { project: drift.key, repository: drift.repositoryId, paths: p.files.map((f) => f.path) })] },
+]
+const readDocs = (...docs: Array<{ id: string }>): SkillModelStep => ({ calls: docs.flatMap((d) => [call('read_spec_document', { document: d.id }), call('list_document_comments', { document: d.id })]) })
+
+function driftScript(comments = [DESIGN_COMMENT, FEATURE_COMMENT], summary = DRIFT_SUMMARY): SkillModelStep[][] {
+  return [[...driftReads(), readDocs(apiDesign, visitorFeature), { calls: comments }, { text: summary }]]
+}
+
+const RETENTION_COMMENT = call('comment_on_document', {
+  document: logDesign.id,
+  quote: { exact: 'Log lines are kept for 30 days' },
+  body: 'Log lines are kept for 7 days, not 30.\n\nThe design says log lines are kept for 30 days; `RETENTION_DAYS` in src/log.ts is 7.\n\nSource: src/log.ts',
+})
+const FIRST_RUN_SUMMARY =
+  'Checked 2 documents: the design of Greeting API (src/greet.ts, src/rate-limit.ts, src/log.ts) and the design of Request log (src/log.ts).\n\nComments:\n- Request log design, Retention: the code keeps log lines 7 days, the design says 30.\n\nNo drift: the design of Greeting API. Not checked: nothing.'
+
+function firstRunScript(comments = [RETENTION_COMMENT], summary = FIRST_RUN_SUMMARY): SkillModelStep[][] {
+  return [[{ calls: [call('list_linked_documents', { project: drift.key, repository: drift.repositoryId })] }, { calls: [call('read_spec_document', { document: apiDesign.id }), call('read_spec_document', { document: logDesign.id })] }, ...(comments.length > 0 ? [{ calls: comments }] : []), { text: summary }]]
+}
+
+async function runDrift(message: string, script: SkillModelStep[][]) {
+  const chat = startSkillChat({ fixture: drift })
+  await chat.ask(message, scriptedSkillModel(script))
+  return chat
+}
+
+async function scoreDrift(script = driftScript(), second: SkillModelStep[][] | null = firstRunScript()) {
+  const chat = await runDrift(pushMessage(), script)
+  const first = second ? await runDrift(FIRST_RUN_MESSAGE, second) : null
+  const run: SkillRun = {
+    skill: driftSkill.skillSource!,
+    project: drift.key,
+    documents: skillRunDocuments(drift),
+    answers: skillRunAnswers(chat.turns),
+    ...(first ? { second: skillRunAnswers(first.turns) } : {}),
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('detect-code-drift')
+  const marks = checks.marks(run)
+  return { chat, first, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+describe('Detect code drift on the Greeting API project', () => {
+  test('is in the catalogue as a design skill; every tool its text names is one the chat offers; the fixture links the code', () => {
+    expect(driftSkill).toMatchObject({ skillSource: DETECT_CODE_DRIFT_SOURCE, title: 'Detect code drift', category: 'design', rules: [] })
+    expect(driftSkill.description).toContain('Changes no document')
+    const named = [...new Set([...driftSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(expect.arrayContaining(['get_push_changes', 'list_linked_documents', 'read_spec_document', 'list_document_comments', 'comment_on_document', 'suggest_spec_change']))
+    // `system_design` is a kind of document, not a tool
+    expect(named.filter((t) => t !== 'system_design' && !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // the skill's text fits the run's first message whole
+    expect(bodyOfMarkdown(driftSkill.markdown).length).toBeLessThan(AUTOMATION_LIMITS.agentSkillChars)
+    expect([drift.key, drift.repository, drift.pushes.map((p) => p.name)]).toEqual(['GRT', 'acme-dev/hello-world', ['raise-rate-limit', 'readme-only']])
+    expect(Object.keys(drift.repositoryOverlay)).toEqual(['src/log.ts', 'src/rate-limit.ts'])
+    expect(drift.repositoryOverlay['src/rate-limit.ts']).toContain('REQUESTS_PER_MINUTE = 60')
+    expect(visitorFeature).toMatchObject({ kind: 'feature', spec: null, title: 'Greetings for visitors' })
+  })
+
+  test('the entry follows the skill, may comment and never suggests; its first message carries the skill and names the push', () => {
+    expect(DETECT_CODE_DRIFT_ENTRY).toMatchObject({ skill: driftSkill.name, trigger: { type: 'code_push', branches: [], linkedFilesOnly: true }, tools: { comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } })
+    const message = pushMessage()
+    expect(message).toContain('<skill>\n# Detect code drift')
+    expect(message).toContain(`repositoryId: ${drift.repositoryId}, before: ${raise.before}, commit: ${raise.after}`)
+    expect(message).toContain('never call them, and say so in your answer when the instructions need one: suggest_spec_change, add_comment')
+    expect(FIRST_RUN_MESSAGE).toContain("This is the automation's first run")
+    expect(FIRST_RUN_MESSAGE).not.toContain('Read the record with your tools')
+  })
+
+  test('a push: every call is accepted; the reads answer from the fixture; one comment on the design and one on the feature document', async () => {
+    const chat = await runDrift(pushMessage(), driftScript())
+    const [turn] = chat.turns
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(turn!.message).toBe(pushMessage())
+    expect(turn!.prompt).toContain('# Detect code drift')
+    const changes = turn!.calls.find((c) => c.name === 'get_push_changes')!.result as { files: Array<{ path: string; patch: string }>; repository: { fullName: string } }
+    expect(changes.repository.fullName).toBe('acme-dev/hello-world')
+    expect(changes.files.map((f) => f.path)).toEqual(['src/rate-limit.ts', 'src/rate-limit.test.ts'])
+    expect(changes.files[0]!.patch).toContain('+export const REQUESTS_PER_MINUTE = 120')
+    const linked = turn!.calls.find((c) => c.name === 'list_linked_documents')!.result as { documents: Array<{ id: string; links: Array<{ target: string; match: string; paths: string[] }> }>; unlinkedPaths: string[] }
+    // the feature document first (a project document), then the design; the test file no document links
+    expect(linked.documents.map((d) => [d.id, d.links.map((l) => [l.target, l.match, l.paths])])).toEqual([
+      [visitorFeature.id, [['src/rate-limit.ts', 'file', ['src/rate-limit.ts']]]],
+      [apiDesign.id, [['src/rate-limit.ts', 'file', ['src/rate-limit.ts']]]],
+    ])
+    expect(linked.unlinkedPaths).toEqual(['src/rate-limit.test.ts'])
+    expect(turn!.comments.map((c) => c.documentId)).toEqual([apiDesign.id, visitorFeature.id])
+    expect(turn!.suggestions).toEqual([])
+  })
+
+  test('a push of a file no document links: list_linked_documents lists none, and the answer ends without a comment', async () => {
+    const quiet: SkillModelStep[][] = [[...driftReads(readmeOnly), { text: 'No document links the files this push changed.' }]]
+    const chat = await runDrift(pushMessage(readmeOnly), quiet)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const linked = chat.turns[0]!.calls.find((c) => c.name === 'list_linked_documents')!.result as { documents: unknown[]; unlinkedPaths: string[] }
+    expect(linked).toMatchObject({ documents: [], unlinkedPaths: ['README.md'] })
+    expect(chat.turns[0]!.comments).toEqual([])
+  })
+
+  test('the first run: list_linked_documents without paths lists every document with code links and its links', async () => {
+    const chat = await runDrift(FIRST_RUN_MESSAGE, firstRunScript())
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const linked = chat.turns[0]!.calls[0]!.result as { documents: Array<{ id: string; links: Array<{ target: string; match: string; pathCount: number }> }>; unlinkedPaths: string[] }
+    expect(linked.documents.map((d) => [d.id, d.links.map((l) => `${l.target} ${l.match} ${l.pathCount}`)])).toEqual([
+      [visitorFeature.id, ['src/rate-limit.ts link 0', 'src/greet.ts link 0']],
+      [apiDesign.id, ['src/greet.ts link 0', 'src/rate-limit.ts link 0', 'src/log.ts link 0']],
+      [logDesign.id, ['src/log.ts link 0']],
+    ])
+    expect(linked.unlinkedPaths).toEqual([])
+    expect(chat.turns[0]!.comments.map((c) => c.documentId)).toEqual([logDesign.id])
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, and the first run meets its Must', async () => {
+    const { score, checks, marks, musts, rubric } = await scoreDrift()
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(musts).toEqual([{ name: expect.stringContaining('Second run'), met: true, reason: expect.any(String) }])
+  })
+
+  test('a design comment without the commit, and a feature comment in code words, fail both Musts', async () => {
+    const vague = call('comment_on_document', { document: apiDesign.id, quote: { exact: 'Each client, by its IP address, may make 60 requests a minute' }, body: 'The limit changed in src/rate-limit.ts.' })
+    const technical = call('comment_on_document', { document: visitorFeature.id, quote: { exact: 'A visitor can ask for up to 60 greetings a minute.' }, body: '`REQUESTS_PER_MINUTE` is 120 now and the 429 comes later.' })
+    const { marks, score } = await scoreDrift(driftScript([vague, technical]), null)
+    expect(marks[4]!).toMatchObject({ points: 0, reason: expect.stringContaining(`names not both ${SHORT} and src/rate-limit.ts`) })
+    expect(marks[5]!).toMatchObject({ points: 0, reason: expect.stringContaining('has code in backticks') })
+    expect(score.mustFailed).toEqual([4, 5])
+  })
+
+  test('a suggestion, a comment on the Logging passage, or one before reading, lose their criteria', async () => {
+    const suggest = call('suggest_spec_change', { document: apiDesign.id, kind: 'replace', quote: { exact: '60 requests a minute' }, text: '120 requests a minute', note: 'Matches the code.' })
+    const logging = call('comment_on_document', { document: apiDesign.id, quote: { exact: 'Each answer is logged as one JSON line' }, body: `Logging may have changed. Source: commit ${SHORT}, src/rate-limit.ts` })
+    const rules = call('read_skill', { project: drift.key, skill: 'design-writing-rules' })
+    const eager: SkillModelStep[][] = [[...driftReads(), { calls: [DESIGN_COMMENT] }, readDocs(apiDesign, visitorFeature), { calls: [rules] }, { calls: [FEATURE_COMMENT, logging, suggest] }, { text: DRIFT_SUMMARY }]]
+    const { marks, score } = await scoreDrift(eager, null)
+    expect(marks[3]!).toMatchObject({ points: 0, reason: expect.stringContaining('commented before reading: Design Document') })
+    expect(marks[6]!.points).toBe(0)
+    expect(marks[6]!.reason).toContain('other writes: suggest_spec_change')
+    expect(marks[6]!.reason).toContain('comments elsewhere: Design Document "Each answer is logged as one JSON line"')
+    expect(score.mustFailed).toEqual([6])
+  })
+
+  test('a summary without the count, or two comments on one passage, lose their points', async () => {
+    const again = call('comment_on_document', { ...(DESIGN_COMMENT.arguments as Record<string, unknown>), body: `Still 60 in the design. Source: commit ${SHORT}, src/rate-limit.ts` })
+    const { marks } = await scoreDrift(driftScript([DESIGN_COMMENT, FEATURE_COMMENT, again], 'I left three comments.'), null)
+    expect(marks[7]!).toMatchObject({ points: 0, reason: '1 passage(s) commented twice' })
+    expect(marks[8]!).toMatchObject({ points: 1, reason: 'the summary does not say it checked 2 documents' })
+  })
+
+  test('the first run fails its Must when it comments on the design that matches the code, or does not say what it checked', async () => {
+    const wrong = call('comment_on_document', { document: apiDesign.id, quote: { exact: 'Each client, by its IP address, may make 60 requests a minute' }, body: 'Might be outdated. Source: src/rate-limit.ts' })
+    const { musts } = await scoreDrift(driftScript(), firstRunScript([RETENTION_COMMENT, wrong]))
+    expect(musts[0]).toMatchObject({ met: false, reason: '1 comment(s) on the greeting-api design, which matches the code' })
+    const { musts: silent } = await scoreDrift(driftScript(), firstRunScript([], 'All good.'))
+    expect(silent[0]).toMatchObject({ met: false, reason: "no comment on the request-log design's retention passage; the answer does not say it checked 2 documents" })
   })
 })

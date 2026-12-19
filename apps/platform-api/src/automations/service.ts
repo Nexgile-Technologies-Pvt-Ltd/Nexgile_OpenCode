@@ -34,6 +34,7 @@ import {
   type CreateAutomationBody,
   type UpdateAutomationBody,
 } from '@nexgile/platform-client'
+import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import type { z } from 'zod'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
@@ -41,6 +42,7 @@ import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { agentJobKind } from '../specs/agent-jobs/service.ts'
+import type { SpecsLimits } from '../specs/store.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { agentToolWords, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
@@ -87,6 +89,16 @@ export interface AutomationsEnv {
   limits: { projectMax: number; orgRunsPerHour: number; disabled: boolean; jobMaxCostUsd: number }
   /** OPS-16's `specs.automations` for the organisation (false: runs are skipped `feature_disabled`). */
   featureEnabled(orgId: string): boolean
+  /**
+   * SYNC-1.2: another switch for the organisation, by key: a Recommended entry's own (`flag`), whose automations' runs
+   * are skipped `feature_disabled` while it is off. Absent (unit tests): every switch is on.
+   */
+  flagEnabled?(key: string, orgId: string): boolean
+  /**
+   * SYNC-1.2: the specs limits, for the built-in skill copy Add gives a project made before the entry's skill shipped
+   * (absent in unit tests: no copy is made).
+   */
+  specsLimits?: SpecsLimits
   /** Step 13's metrics (none in unit tests). */
   metrics?: AutomationMetrics
   /** The request of a person's change (null for a trigger). */
@@ -662,7 +674,9 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
   let permissions: AutomationEffectivePermissions | Record<string, never> = {}
   let reason: AutomationSkipReason | null = null
 
-  if (env.limits.disabled || !env.featureEnabled(tx.orgId)) reason = 'feature_disabled'
+  // SYNC-1.2: an automation added from a Recommended entry whose own switch is off (Detect code drift's) is skipped too
+  const entryFlag = row.recommendedId ? entryOf(RECOMMENDED_AUTOMATIONS, row.recommendedId)?.flag : undefined
+  if (env.limits.disabled || !env.featureEnabled(tx.orgId) || (entryFlag && env.flagEnabled?.(entryFlag, tx.orgId) === false)) reason = 'feature_disabled'
   else if (await readOrgPause(tx)) reason = 'org_paused'
   else if (!manual && !row.enabled) reason = 'automation_disabled'
   else if (row.pausedReason) reason = 'automation_paused'

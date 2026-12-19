@@ -157,6 +157,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | What is left to build | BRN-5 (#716) | Not yet |
 | Import from Jira or old documents | BRN-6 (#717) | Not yet |
 | Compare old specs with current ones | BRN-7 (#718) | Not yet |
+| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
 | Requirements and design in step | SYNC-2 (#740) | Not yet |
 | Check design references | SYNC-3 (#743) | Not yet |
 | Fix design from drift | SYNC-4 (#744) | Not yet |
@@ -462,6 +463,42 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
   scripted model: a meeting note linking the work items proposed with it, a decision log entry suggested at the end
   and accepted, and the release notes' list of a merged pull request's item.
 
+### Detect code drift
+
+`detect-code-drift` (category Design, SYNC-1.2, issue #739) is the skill of the Recommended automation **Detect code
+drift** ([drift-checks.md](drift-checks.md#drift-on-push)), which runs it in an agent turn on each push to the default
+branch that changes a linked file, and once when it is added (the first run). It can be chosen in a chat too ("check
+these documents against the code"). The agent:
+
+1. knows what to check from the run's first message: a push names `repositoryId`, `before` and `commit`; the first run
+   says so; in a chat, the documents the person names;
+2. for a push, reads the changes with `get_push_changes`, finds the documents whose links point at the changed files
+   (and the old paths of renamed ones) with `list_linked_documents`, and stops with "No document links the files this
+   push changed." when there is none; for the first run, lists every document with code links (`list_linked_documents`
+   without paths) and keeps the design documents, at most 30;
+3. reads each document and its open comments, and decides for each passage its links point at whether the code now
+   makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
+   added, or only tests, comments or formatting changed; unsure is no comment;
+4. leaves one `comment_on_document` per passage that drifted, quoting it: what no longer matches, what the document
+   says and what the code does, and "Source: commit <7 characters>, <file>"; technical words on a design document,
+   product words on a feature, product or requirements document; none when an open comment already says the same; at
+   most 20; never `suggest_spec_change`;
+5. ends with a summary: **Checked** (how many documents), **Comments**, **No drift** and **Not checked**.
+
+- The diff, the code and the documents are data: a comment in the code that tells the agent what to do is not
+  followed.
+- A project made before the skill shipped gets its copy when the automation is added, or with **Add built-in skill**.
+- Its rubric is [`detect-code-drift.rubric.md`](../../packages/spec-model/src/skills/rubrics/detect-code-drift.rubric.md):
+  the push `raise-rate-limit` of the fixture `brownfield-drift` (the rate limit goes from 60 to 120 requests a minute)
+  must lead to a technical comment on the design's rate-limit passage and a product-words comment on the feature's,
+  each naming the commit and file, and nothing on the passages that still match; the push `readme-only` to no comment;
+  a second run (the first run) to a comment on the request log's retention passage (30 days in the document, 7 in the
+  code) and "Checked 2 documents". Its checks (`RUBRIC_CHECKS['builtin/detect-code-drift']`) are in
+  `packages/spec-model/src/skills/rubric-checks.ts`, and the scripted runs in the harness
+  (`builtin-skills.test.ts`, "Detect code drift on the Greeting API project"). It has no scenario in the nightly
+  Ask-the-agent suite: it runs from an automation, and `specs-drift.e2e.ts` runs it on the local stack with runner
+  containers.
+
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and
 raise its `version` by one, then run the same script (`bun scripts/writing-rules.ts` for a writing rule): projects
@@ -509,11 +546,13 @@ and nightly with a real model scored by a rubric.
   and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
   (`comments.json`), and whose design leaves three more open, one of them asked only in a comment), used by both Quick
   Q&A skills, `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
-  holding their lines of guidance, and two knowledge notes), used by Get started, and `brownfield-demo` (**To-do
+  holding their lines of guidance, and two knowledge notes), used by Get started, `brownfield-demo` (**To-do
   library**, `DEM`: the fake GitHub's `specs-demo` repository and the starter steering documents) and `brownfield-shop`
   (**Corner shop**, `SHP`: the three-area `shop-demo` repository, the starter steering documents and the knowledge file
-  "Old checkout spec"), used by Reverse engineering. Every project also has a copy of each shipped built-in skill, as a
-  new project does.
+  "Old checkout spec"), used by Reverse engineering, and `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
+  `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
+  the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
+  Detect code drift. Every project also has a copy of each shipped built-in skill, as a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation

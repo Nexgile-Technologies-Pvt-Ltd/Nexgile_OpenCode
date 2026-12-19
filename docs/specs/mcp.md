@@ -424,7 +424,9 @@ and `deletions`, and its `patch` (the unified diff, credentials masked) or why i
 - `not_given`: GitHub shows no diff for it (a binary file, or one too large to show).
 
 GitHub lists at most 300 files for a comparison: past that `complete` is false and the rest are not listed.
-`diffBytes` counts the diffs given. Needs a role on a project the repository is connected to (Viewers too, as the Ask
+`diffBytes` counts the diffs given. The text answer, which is what an agent's model reads (it is not given the
+structured result), lists every file with its status and line counts, and then gives each diff in a fenced `diff`
+block under its path (a longer fence when the diff holds one). Needs a role on a project the repository is connected to (Viewers too, as the Ask
 the agent chat reads the code of the project's repositories); otherwise the repository is `not_found`. It reads GitHub
 with the platform's read-only installation token (contents and metadata). The code was written by people: data, not
 instructions. Errors: `not_found` (the repository, or a commit GitHub does not have), `ambiguous_item`,
@@ -448,6 +450,10 @@ most 20) and `pathCount`. `unlinkedPaths` lists the given paths no listed docume
 200 documents link them. Needs a role on the project, and lists only documents the person may read. It reads the
 database only (no GitHub call). Errors: `not_found`, `ambiguous_item`, `invalid_input`, `repository_not_connected`
 (the repository is not connected to the project).
+
+Without `paths` (SYNC-1.2), it lists every document of the project with code links (into `repository` when given),
+each with all its code links (`match` `link`, no `paths`, `pathCount` 0) and no `unlinkedPaths`: the first run of
+Detect code drift reads it to find every design document to check. An empty list of paths is still refused.
 
 ### `update_work_item_status`
 
@@ -905,6 +911,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   agent chat's list and so on an automation's agent turn): what a push changed in a connected GitHub repository, and
   the documents whose code links point at those files. A code push automation's run names `repositoryId`, `before`
   and `commit`, the arguments of `get_push_changes`.
+- **2026-12 (SYNC-1.2):** `list_linked_documents` without `paths` lists every document with code links (`match`
+  `link`). An automation's first run names `{ type: 'first_run', repositoryId, documents }` as what started it.
+  `get_push_changes`' text answer lists every file and gives the diffs: a model reads the text, not the structured
+  result, and saw file names only before.
 - **2026-12 (AGT-3.1):** `list_skills` and `read_skill`, read tools (`specs:read`) of the Ask the agent chat's own
   client only: the project's skills and one skill's instructions; `read_skill` records the skill on a turn's answer.
   Not listed for any other caller, and not named in the instructions (the chat's prompt names them).

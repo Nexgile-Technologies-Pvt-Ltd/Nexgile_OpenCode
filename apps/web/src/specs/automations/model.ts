@@ -36,6 +36,7 @@ import {
   AutomationTrigger,
   AutomationTriggers,
   DEFAULT_AUTOMATION_RESTRICTIONS,
+  RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS,
   SecretRef,
   testRecordTypeOf,
   type AgentPromptToolPolicy,
@@ -481,12 +482,20 @@ function isWorkItemStatus(value: unknown): value is (typeof AUTOMATION_WORK_ITEM
 
 /**
  * What started a run, from its summary (ids and short codes only): Run now by a person, a schedule's due time, a
- * push's commit, the end of a document's edits, a status change, or another event of the project.
+ * push's commit, the end of a document's edits, a status change, another event of the project, or (SYNC-1.2) the first
+ * check a person asked for when they added a Recommended automation.
  */
 export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requestedBy'>, locale: string, t: (key: string) => string, deletedName: string): Words {
   const s = run.triggerSummary
   const type = typeof s.type === 'string' ? s.type : ''
   if (type === 'manual') return { key: 'specs.automations.run.firedManual', values: { person: run.requestedBy?.name ?? deletedName } }
+  // SYNC-1.2: the first check of an automation added from a Recommended entry, asked for by the person who added it
+  if (type === 'first_run') {
+    const person = run.requestedBy?.name ?? deletedName
+    return isCount(s.documents) && s.documents > 0
+      ? { key: 'specs.automations.run.firedFirstRun', values: { person, count: s.documents } }
+      : { key: 'specs.automations.run.firedFirstRunNoCount', values: { person } }
+  }
   // AUTO-3: a person's Test on a record of the trigger's type
   if (s.test === true) {
     const recordType = Object.hasOwn(TRIGGER_TYPE_KEYS, type) ? testRecordTypeOf({ type: type as AutomationTriggerType }) : null
@@ -1165,9 +1174,29 @@ export const isSkillName = (name: string): boolean => AgentPromptSkill.safeParse
  */
 export function recommendedTriggerWords(trigger: RecommendedAutomation['trigger'], locale: string, t: (key: string) => string): Words {
   if (trigger.type === 'code_push' && !('repositoryId' in trigger)) {
-    return triggerWords({ type: 'code_push', repositoryId: '', branches: trigger.branches, linkedFilesOnly: false }, locale, t, () => t('specs.automations.recommended.yourRepository'))
+    // SYNC-1.2: Detect code drift runs only for pushes that change a linked file, and says so
+    return triggerWords({ type: 'code_push', repositoryId: '', branches: trigger.branches, linkedFilesOnly: trigger.linkedFilesOnly === true }, locale, t, () => t('specs.automations.recommended.yourRepository'))
   }
   return triggerWords(trigger as AutomationTrigger, locale, t)
+}
+
+/** SYNC-1.2: the first check **Add** may start, for the repository chosen (null: the entry has none, or nothing to check there). */
+export interface FirstRunPlan {
+  /** The design documents with code links it would read (into the repository). */
+  documents: number
+  /** How many of them it reads: at most 30, the rest named in its summary as not checked. */
+  checked: number
+  estimatedCostUsd: number
+  /** Where a run of the automation stops. */
+  maxCostUsd: number
+}
+
+export function firstRunPlan(entry: Pick<RecommendedAutomation, 'firstRun' | 'trigger'>, repositoryId: string | null): FirstRunPlan | null {
+  const f = entry.firstRun
+  if (!f) return null
+  const scoped = entry.trigger.type === 'code_push' ? (f.repositories.find((r) => r.repositoryId === repositoryId) ?? null) : { documents: f.documents, estimatedCostUsd: f.estimatedCostUsd }
+  if (!scoped || scoped.documents === 0) return null
+  return { documents: scoped.documents, checked: Math.min(scoped.documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS), estimatedCostUsd: scoped.estimatedCostUsd, maxCostUsd: f.maxCostUsd }
 }
 
 /** Whether adding the entry asks for one of the project's repositories (its trigger is a code push). */

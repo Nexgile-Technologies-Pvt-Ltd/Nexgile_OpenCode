@@ -29,9 +29,10 @@ export const FIXTURE_REPOSITORY_OWNER = 'acme-dev'
 
 /**
  * A document's kind (BRN-1.2: `feature` and `system_design` only for one the person created in a chat, `SkillChat.create`;
- * KB-4: `knowledge` is a knowledge note's document, `FixtureNote.documentId`, which the tools read and suggest on).
+ * KB-4: `knowledge` is a knowledge note's document, `FixtureNote.documentId`, which the tools read and suggest on;
+ * SYNC-1.2: `feature` also from the fixture's `features/`).
  */
-export type FixtureDocumentKind = 'product' | 'steering' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill' | 'feature' | 'system_design' | 'knowledge'
+export type FixtureDocumentKind = 'product' | 'steering' | 'feature' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill' | 'system_design' | 'knowledge'
 
 export interface FixtureSpec {
   id: string
@@ -40,13 +41,13 @@ export interface FixtureSpec {
   type: 'feature' | 'bugfix'
 }
 
-/** A document of the project: a product, steering or spec document, or a skill (a copy of the catalogue's). */
+/** A document of the project: a product, steering, feature or spec document, or a skill (a copy of the catalogue's). */
 export interface FixtureDocument {
   id: string
   kind: FixtureDocumentKind
   /** Its first `# ` heading (a skill: its title). */
   title: string
-  /** A product, steering document's or skill's name (`tech`, `plan`); null for a spec's document. */
+  /** A product, steering or feature document's or skill's name (`tech`, `plan`); null for a spec's document. */
   name: string | null
   spec: FixtureSpec | null
   markdown: string
@@ -132,6 +133,26 @@ export interface FixtureTestCase {
   steps: Array<{ action: string; expected: string }>
 }
 
+/** SYNC-1.2: a file a push changed, as `get_push_changes` lists it. */
+export interface FixturePushFile {
+  path: string
+  previousPath: string | null
+  status: 'added' | 'removed' | 'modified' | 'renamed'
+  additions: number
+  deletions: number
+  patch: string
+}
+
+/** SYNC-1.2: a push to the project's repository (`pushes.json`), which `get_push_changes` answers for its two commits. */
+export interface FixturePush {
+  /** What the rubric calls it (`raise-rate-limit`). */
+  name: string
+  branch: string
+  before: string
+  after: string
+  files: FixturePushFile[]
+}
+
 export interface SkillFixture {
   /** The folder's name (`brownfield-hello`). */
   folder: string
@@ -148,6 +169,8 @@ export interface SkillFixture {
    * serves its folder of `infra/dev/fixtures/` (a `.fixture` suffix dropped); empty without a repository.
    */
   repositoryFiles: string[]
+  /** The repository's id (`repositories.id`, as a push's run names it), else null. */
+  repositoryId: string | null
   projectId: string
   org: typeof FIXTURE_ORG
   /** Product, steering and spec documents, then the skills, in that order. */
@@ -162,6 +185,10 @@ export interface SkillFixture {
   attachments: FixtureAttachment[]
   /** KB-4: work items with their pull requests (`work-items/items.json`). */
   workItems: FixtureWorkItem[]
+  /** SYNC-1.2: pushes to the repository (`pushes.json`). */
+  pushes: FixturePush[]
+  /** SYNC-1.2: files the repository holds for the project beyond the fake GitHub's copy (`repository/`), by path. */
+  repositoryOverlay: Record<string, string>
 }
 
 /** A UUID (version 7's layout) from the parts: the same parts give the same id. */
@@ -231,9 +258,10 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
       documents.push({ id: fixtureId(folder, d.kind, d.name), kind: d.kind, title: d.title, name: d.name, spec: null, markdown: d.markdown, revision: 1, skillSource: null })
     }
   }
-  for (const docKind of ['product', 'steering'] as const) {
-    for (const file of markdownFiles(join(root, docKind))) {
-      const markdown = read(join(root, docKind, file))
+  // SYNC-1.2: feature documents (`features/<name>.md`) are project documents too
+  for (const [docKind, dir] of [['product', 'product'], ['steering', 'steering'], ['feature', 'features']] as const) {
+    for (const file of markdownFiles(join(root, dir))) {
+      const markdown = read(join(root, dir, file))
       const docName = file.replace(/\.md$/, '')
       documents.push({ id: fixtureId(folder, docKind, docName), kind: docKind, title: titleOf(markdown, docName), name: docName, spec: null, markdown, revision: 1, skillSource: null })
     }
@@ -321,7 +349,53 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     return { id: fixtureId(folder, 'test-case', c.key!), key: c.key!, title: c.title!, status: c.status!, criteria: [...c.criteria!], steps: c.steps!.map((st) => ({ action: st.action, expected: st.expected })) }
   })
   const repositoryFiles = typeof project.repository === 'string' ? filesOf(join(options.dir ?? SKILL_FIXTURES_DIR, '..', project.repository)) : []
-  return { folder, name, key, description, kind, repository, repositoryFiles, starterSet: project.starterSet === true, projectId: fixtureId(folder, 'project'), org: FIXTURE_ORG, documents: [...documents, ...skills], skills, knowledge, testCases, comments, attachments, workItems }
+  const pushesFile = join(root, 'pushes.json')
+  const pushes = (existsSync(pushesFile) ? (JSON.parse(read(pushesFile)) as unknown[]) : []).map((raw, i): FixturePush => {
+    const p = raw as Partial<FixturePush>
+    const sha = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{40}$/.test(v)
+    const ok =
+      repository !== null &&
+      typeof p.name === 'string' &&
+      typeof p.branch === 'string' &&
+      sha(p.before) &&
+      sha(p.after) &&
+      Array.isArray(p.files) &&
+      p.files.every((f) => typeof f.path === 'string' && typeof f.patch === 'string' && ['added', 'removed', 'modified', 'renamed'].includes(f.status) && Number.isInteger(f.additions) && Number.isInteger(f.deletions))
+    if (!ok) throw new Error(`${folder}/pushes.json: push ${i + 1} needs a project with a repository (project.json), a name, branch, before and after (40 hexadecimal characters) and files (path, status, additions, deletions, patch)`)
+    return { name: p.name!, branch: p.branch!, before: p.before!, after: p.after!, files: p.files!.map((f) => ({ ...f, previousPath: f.previousPath ?? null })) }
+  })
+  const repositoryOverlay: Record<string, string> = {}
+  const walk = (dir: string, prefix: string) => {
+    for (const entry of existsSync(dir) ? readdirSync(dir).sort() : []) {
+      const path = join(dir, entry)
+      if (statSync(path).isDirectory()) walk(path, `${prefix}${entry}/`)
+      else repositoryOverlay[`${prefix}${entry}`] = read(path)
+    }
+  }
+  walk(join(root, 'repository'), '')
+  if (repository === null && Object.keys(repositoryOverlay).length > 0) throw new Error(`${folder}/repository: only a brownfield project has repository files`)
+  return {
+    folder,
+    name,
+    key,
+    description,
+    kind,
+    repository,
+    starterSet: project.starterSet === true,
+    repositoryId: repository ? fixtureId(folder, 'repository') : null,
+    projectId: fixtureId(folder, 'project'),
+    org: FIXTURE_ORG,
+    documents: [...documents, ...skills],
+    skills,
+    knowledge,
+    testCases,
+    comments,
+    attachments,
+    workItems,
+    pushes,
+    repositoryFiles,
+    repositoryOverlay,
+  }
 }
 
 /** The files under `root` as a repository holds them: paths from the root with `/`, a `.fixture` suffix dropped, sorted. */
