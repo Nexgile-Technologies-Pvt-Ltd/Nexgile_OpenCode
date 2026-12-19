@@ -178,3 +178,15 @@ export function formatBytes(bytes: number, options: Pick<FormatOptions, 'locale'
 export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle } = {}): string {
   return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: 'conjunction' }).format(items)
 }
+
+/**
+ * Text in lower case as the person's language writes it ("İ" is "i" in Turkish), for filters that compare without
+ * case. A language the browser refuses lowers as the browser's default does, as the formatters fall back to English.
+ */
+export function lowerCase(text: string, locale?: string): string {
+  try {
+    return text.toLocaleLowerCase(locale)
+  } catch {
+    return text.toLocaleLowerCase()
+  }
+}

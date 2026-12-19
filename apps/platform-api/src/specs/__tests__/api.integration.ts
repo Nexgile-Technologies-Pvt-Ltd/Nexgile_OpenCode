@@ -836,6 +836,19 @@ const MATRIX: Record<string, RouteCase> = {
     ok: 201,
     call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge/notes`, { name: `matrix-${nextKey()}.md`, markdown: '# Project note\n' }),
   },
+  // KB-2: folders are read where their files are read and changed by those who change those files: a project's by its
+  // Editors and above, the organisation's by its Owners and Admins (names, levels, limits, the specs.knowledge_folders
+  // switch and the organisation's folder roles: src/knowledge/__tests__/knowledge-folders.integration.ts)
+  'specs.knowledge.org.folders.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/knowledge-folders`) },
+  'specs.knowledge.org.folders.create': { action: 'org.manage', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/knowledge-folders`, { name: `matrix-${nextKey()}` }) },
+  'specs.knowledge.project.folders.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge-folders`) },
+  'specs.knowledge.project.folders.create': {
+    action: 'workItem.write',
+    ok: 201,
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge-folders`, { name: `matrix-${nextKey()}` }),
+  },
+  'specs.knowledge.folders.update': { action: 'workItem.write', ok: 200, call: async (s, who) => api(who, 'PATCH', `${org()}/knowledge-folders/${await aProjectFolder(s)}`, { name: `matrix-${nextKey()}` }) },
+  'specs.knowledge.folders.delete': { action: 'workItem.write', ok: 204, call: async (s, who) => api(who, 'DELETE', `${org()}/knowledge-folders/${await aProjectFolder(s)}`) },
   // EDT-7: a document's shares are its project's Owners' and Admins' (src/specs/__tests__/shares.integration.ts); every
   // member lists the documents shared with them
   'specs.shares.list': { action: 'members.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/shares`) },
@@ -973,6 +986,13 @@ async function anImport(s: Scene): Promise<string> {
 }
 
 /** A completed drift check of the scene's repository whose GitHub write failed (SAG-06), as the write job leaves it; a new head each call. */
+/** KB-2: an empty folder of the scene's project, made for one call (a delete takes it away). */
+async function aProjectFolder(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into knowledge_folders (id, org_id, project_id, name, created_by) values (${id}, ${A}, ${s.projectId}, ${`matrix-folder-${id}`}, ${P.owner.userId})`
+  return id
+}
+
 async function aStaleDriftCheck(s: Scene): Promise<string> {
   const id = Bun.randomUUIDv7()
   const [link] = (await w.t.admin`select git_repository_id from spec_project_repositories where id = ${s.connectionId}`) as Array<{ git_repository_id: string }>
