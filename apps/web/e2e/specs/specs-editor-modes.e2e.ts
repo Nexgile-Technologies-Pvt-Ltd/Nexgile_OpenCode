@@ -28,7 +28,7 @@ import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
-import { caretAtEndOf, collabStatus, dropOnEditor, editorContent, editorSpec, lockDocument, openDocument, pasteHtml, seedDocument, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
+import { caretAtEndOf, collabStatus, documentText, dropOnEditor, editorContent, editorSpec, lockDocument, openDocument, pasteHtml, seedDocument, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -65,14 +65,14 @@ test('AC5: a Viewer changes nothing by typing, pasting, dropping or an update fr
   await expect(collabStatus(viewer)).toHaveAttribute('data-collab-status', 'read-only')
   await expect(viewer.locator('[data-read-only-reason="role"]')).toHaveText(en('specs.editor.readOnly.role'))
 
-  const before = await editorContent(viewer).textContent()
+  const before = await documentText(viewer)
   await editorContent(viewer).locator('p').first().click()
   await viewer.keyboard.type('viewer typed this')
   await viewer.keyboard.press('Enter')
   await viewer.keyboard.press('Backspace')
   await pasteHtml(viewer, '<p>viewer pasted this</p>', 'viewer pasted this')
   await dropOnEditor(viewer, 'viewer dropped this')
-  await holds(() => editorContent(viewer).textContent(), before, 500, "the viewer's document")
+  await holds(() => documentText(viewer), before, 500, "the viewer's document")
 
   const outside = await writeFromOutside(team, target, 'requirements', VIEWER, 'viewer sent this from outside')
   expect(outside).toEqual({ status: 'read-only', sent: true, changed: false, stored: false })
@@ -260,10 +260,10 @@ test('step 3: content this version cannot show is kept, not removed; editing pau
   expect(names.at(-1)).toBe('futureBlock')
   await expect(editorContent(page)).toContainText('so that <benefit>')
   // typing changes nothing
-  const shown = await editorContent(page).textContent()
+  const shown = await documentText(page)
   await editorContent(page).click()
   await page.keyboard.type('typed after the error')
-  expect(await editorContent(page).textContent()).toBe(shown)
+  expect(await documentText(page)).toBe(shown)
   expect(await storedMarkdown(team, documentId)).toBe(original)
 })
 

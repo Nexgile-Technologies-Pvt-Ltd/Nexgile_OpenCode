@@ -125,6 +125,15 @@ export function placeFindings(findings: readonly SpecCheckFinding[], input: Plac
   })
 }
 
+/**
+ * The textblocks of 1-based `lines` (TST-1.3: the acceptance criteria the checks' traceability names), placed as a
+ * finding about the whole line is; null where no block holds the line.
+ */
+export function placeLines(lines: readonly number[], input: PlacementInput): Array<{ from: number; to: number } | null> {
+  const findings = lines.map((line): SpecCheckFinding => ({ code: 'line', source: 'grammar', severity: 'info', file: 'requirements', line, message: '' }))
+  return placeFindings(findings, input).map((p) => (p.from === null || p.to === null ? null : { from: p.from, to: p.to }))
+}
+
 /** Document positions of the characters `at` to `at + length` of a textblock's text (inline atoms count one). */
 function textRange(block: Textblock, at: number, length: number): { from: number; to: number } {
   let from = -1

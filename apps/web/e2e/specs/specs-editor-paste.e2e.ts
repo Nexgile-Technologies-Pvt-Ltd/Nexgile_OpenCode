@@ -15,7 +15,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { expect, test } from './support/specs-fixtures.ts'
-import { caretAtEndOf, editorContent, editorMarkdown, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { caretAtEndOf, documentText, editorContent, editorMarkdown, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 
@@ -175,11 +175,11 @@ test('corner cases: blocks mid-paragraph, inline code, Markdown from VS Code, pa
   expect(await editorMarkdown(page, 'requirements')).toContain('```python\nfirst_line = 1\nlast_line = 2\n# not a heading\n- not a list\n```')
 
   // a Markdown paste over 256 KB is refused, nothing changes
-  const shown = await editorContent(page).textContent()
+  const shown = await documentText(page)
   await caretAtEndOf(page, 'Paste')
   await paste(page, { 'text/plain': '- item\n'.repeat(40_000) })
   await expect(page.locator('[data-paste-refused]')).toHaveText(en('specs.editor.pasteTooLarge'))
-  expect(await editorContent(page).textContent()).toBe(shown)
+  expect(await documentText(page)).toBe(shown)
 
   await untilStored(team, documentId, stored => stored.includes('# not a heading'), 'the code block paste')
   const before = await storedMarkdown(team, documentId)

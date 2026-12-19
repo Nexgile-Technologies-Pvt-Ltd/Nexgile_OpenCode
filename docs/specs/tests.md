@@ -114,6 +114,27 @@ Every change writes an activity and audit entry (`specs.test_case.created`, `.up
 `specs.test_cases.bulk_updated`; ids, the key, field names and statuses, never the text), which automations can
 follow ([automations.md](automations.md)).
 
+## On the requirements page
+
+Each acceptance criterion of a spec's `requirements.md` (or `bugfix.md`) shows, after its text, how many **Active**
+test cases check it: **1 test**, **2 tests**, a link to the project's test cases of that criterion
+(`<project>/tests?criterion=<spec>:<criterion id>`); a criterion that no Active case checks shows **No test**, so a
+reviewer sees the criteria without a test at a glance. Draft and deprecated cases, and deleted ones, do not count.
+
+- The counts are not part of the document: its Markdown, the repository and an export are unchanged, and typing
+  around them (at the end of a criterion, a new criterion, in Suggesting) leaves them after their criterion. A new
+  criterion shows **No test** as soon as the checks have read it (a fraction of a second after the typing stops); the
+  checks find the criteria, so their ids are the ones the test cases link to (`2.3`, a bugfix's `E1`).
+- They follow the cases without a reload: a case made Active, deprecated, deleted or changed in bulk anywhere in the
+  project updates the counts of an open page within a second (the project's event stream), and they are read again
+  when the window gets the focus back.
+- Everyone with a role on the project sees them (`tests.read`). A document shared with someone outside the project
+  shows none, and none shows while the kill switch `specs.tests` is off. A count that cannot be read (offline, the
+  server busy) is simply not shown, or keeps the last one read; the document is never held up by it.
+
+The page reads `GET /spec-projects/:projectId/test-criteria?specId=` (above); the link and the screen reader's words
+("2 active test cases check criterion 2.3") come with each count.
+
 ## Search and MCP
 
 Specs search finds a case by its title or its key (`TC-2`), as the person may see it ([search.md](search.md); `in:tests`

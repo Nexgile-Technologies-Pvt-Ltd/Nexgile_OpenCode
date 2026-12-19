@@ -10,6 +10,8 @@
  *   unavailable" with Retry, and the failure is reported with ids and the error's name only. Editing never waits.
  * - The server's checks (`specs.checks.get`, or `specs.document.checks` for a product or steering document) are read
  *   at most every 30 s for the one check the browser cannot run: ART-23's credential check (`SPEC_SECRET`).
+ * - TST-1.3: the acceptance criteria the run's traceability finds in the open document are placed on their lines too,
+ *   for their test counts (`tests/criterion-tests.ts`), in the same transaction as the underlines.
  */
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -19,7 +21,8 @@ import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecks
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
-import { placeFindings } from './placement'
+import { placeFindings, placeLines } from './placement'
+import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
 import { checksStore, type ShownFinding } from './store'
 import { ChecksFailed, type ChecksClient } from './worker-client'
 
@@ -138,8 +141,14 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     )
   }
 
+  // TST-1.3: the criteria's places, for their test counts, on an editor that shows them
+  const withCriteria = (tr: Transaction, anchors: readonly CriterionAnchor[] | null, doc: ProseMirrorNode | null): Transaction => {
+    if (!criterionTestsKey.getState(editor.state)) return tr
+    return anchors && doc ? setCriterionAnchors(tr, anchors, doc) : clearCriterionAnchors(tr)
+  }
+
   const unavailable = (error: unknown) => {
-    dispatch(clearCheckMarks)
+    dispatch((tr) => withCriteria(clearCheckMarks(tr), null, null))
     checksStore.update(target.documentId, { status: 'unavailable', failure: error instanceof ChecksFailed ? error.reason : 'threw', findings: [], omitted: 0, traceability: null })
     deps.report(error)
   }
@@ -175,7 +184,10 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const placed = placeFindings(own, { doc, ...serialized })
     const ownShown = shown(placed, t, 'f-', (i) => placed[i]!.from !== null && placed[i]!.to !== null && placed[i]!.from! < placed[i]!.to!)
     const marks: CheckMark[] = ownShown.flatMap((f, i) => (f.underlined ? [{ id: f.id, from: placed[i]!.from!, to: placed[i]!.to!, severity: f.severity, code: f.code, text: f.text }] : []))
-    dispatch((tr) => setCheckMarks(tr, marks, doc))
+    const criteria = (result.traceability?.criteria ?? []).filter((c) => c.file === target.kind)
+    const places = placeLines(criteria.map((c) => c.line), { doc, ...serialized })
+    const anchors: CriterionAnchor[] = criteria.flatMap((c, i) => (places[i] ? [{ id: c.id, pos: places[i]!.to }] : []))
+    dispatch((tr) => withCriteria(setCheckMarks(tr, marks, doc), anchors, doc))
     checksStore.update(target.documentId, {
       status: 'ready',
       failure: null,

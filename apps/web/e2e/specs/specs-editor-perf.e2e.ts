@@ -23,7 +23,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { expect, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
-import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, p95, remoteCarets, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, collabStatus, documentText, editorContent, editorSpec, openDocument, p95, remoteCarets, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -131,7 +131,7 @@ test('AC16: a 512 KB document opens synced and drawn (times logged; its target i
   await opens(page, browserName, team, target, 3)
 
   // a 300 KB paste: refused, nothing changes
-  const shown = await editorContent(page).textContent()
+  const shown = await documentText(page)
   await caretAtEndOf(page, 'A large document for the performance checks.')
   const paste = (text: string) => page.evaluate((text) => {
     const data = new DataTransfer()
@@ -143,11 +143,11 @@ test('AC16: a 512 KB document opens synced and drawn (times logged; its target i
   }, text)
   await paste('x'.repeat(300 * 1024))
   await expect(page.locator('[data-paste-refused]')).toHaveText(en('specs.editor.pasteTooLarge'))
-  expect(await editorContent(page).textContent()).toBe(shown)
+  expect(await documentText(page)).toBe(shown)
   // a small paste that would take the document past 512 KB: refused too
   await paste('y'.repeat(512 * 1024 - Buffer.byteLength(markdown) + 10))
   await expect(page.locator('[data-paste-refused]')).toBeVisible()
-  expect(await editorContent(page).textContent()).toBe(shown)
+  expect(await documentText(page)).toBe(shown)
   // SPC-02 stores the Markdown 2 s after a change: 3 s unchanged
   await holds(() => storedMarkdown(team, documentId), markdown, 3_000, 'the stored Markdown')
 })

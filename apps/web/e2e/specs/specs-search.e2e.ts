@@ -27,7 +27,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { editorContent, editorSpec, openDocument, seedDocument, caretAtEndOf } from './support/spec-editor.ts'
+import { documentText, editorContent, editorSpec, openDocument, seedDocument, caretAtEndOf } from './support/spec-editor.ts'
 
 const OUTSIDER = 'member@acme.test'
 /** Paragraphs before the requirement, so it starts below the fold. */
@@ -105,11 +105,11 @@ test('AC1, AC7, AC14: a word typed in the editor is found within 5 s; the box op
   expect(found!.url).toBe(`${specsPaths.spec(team.orgSlug, 'SR', target.spec.slug, 'requirements')}?block=${CRITERIA_BLOCK}`)
 
   // the shortcut from inside the editor: the cursor goes to the box and the document gets no "F"
-  const text = await editorContent(page).textContent()
+  const text = await documentText(page)
   await expect(editorContent(page)).toBeFocused()
   await pressSearchShortcut(page)
   await expect(searchBox(page)).toBeFocused()
-  expect(await editorContent(page).textContent()).toBe(text)
+  expect(await documentText(page)).toBe(text)
 
   await searchBox(page).fill('lockout')
   const option = options(page).first()

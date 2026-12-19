@@ -48,6 +48,7 @@ import { InsertEarsHost } from '../checks/InsertEarsMenu'
 import { DesignDocsHost } from '../design-docs/DesignDocsHost'
 import { ShareDialogHost } from '../shares/ShareDialog'
 import { useSpecChecks } from '../checks/useSpecChecks'
+import { useCriterionTests } from '../tests/useCriterionTests'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
@@ -84,6 +85,8 @@ export interface SpecDocumentEditorProps {
   user: { id: string; name: string }
   /** The organisation's slug, for links out of the document (SPC-10's work item chips); without it they are not shown. */
   orgSlug?: string
+  /** The project's key, for links to the project's pages (TST-1.3's test counts); without it they are not shown. */
+  projectKey?: string
   /**
    * The server changed what this person may do here (a role change, access lost or given): the page reads the
    * project's `allowed` again, so the modes follow the new role and not only the socket's read-only.
@@ -97,7 +100,7 @@ export interface SpecDocumentEditorProps {
 const SELECTION_TEXT_MAX = 20_000
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, onRightsChanged, shared = false, agentLabel } = props
+  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const flagOn = useFlag('specs.coediting', orgId)
@@ -208,6 +211,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }, [editor, contentReady])
   // a shared document is not checked: the checks read its spec and project (EDT-7)
   useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
+  // TST-1.3: each acceptance criterion's count of Active test cases (the checks place the criteria); not on a shared one
+  useCriterionTests(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId: specId ?? undefined, orgSlug, projectKey, kind: documentInfo.kind })
 
   const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
