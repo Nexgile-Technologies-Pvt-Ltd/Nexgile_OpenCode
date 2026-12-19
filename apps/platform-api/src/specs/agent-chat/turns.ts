@@ -171,6 +171,7 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
     select d.id, d.kind, d.title, s.title as "specName", char_length(d.markdown) as chars
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      and d.kind <> 'knowledge'
     order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
     limit ${PROMPT_DOCUMENTS_MAX}`
   // text only for what the prompt can carry: the context document first, then the others in order

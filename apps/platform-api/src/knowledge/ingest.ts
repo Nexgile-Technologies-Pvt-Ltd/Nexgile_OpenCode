@@ -106,15 +106,19 @@ async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<
   return rows[0] ?? null
 }
 
-/** Locks the file and answers whether it is still `processing` at `version`. */
+/**
+ * Locks the file and answers whether it is still `processing` at `version`, and not a note written in the editor
+ * (KB-3: once a note has a document, `knowledge.document_index` indexes it from the document, so a conversion of its
+ * last stored version, still running when the note was first opened, must not replace that text).
+ */
 async function stillProcessing(tx: OrgTx, fileId: string, version: number): Promise<boolean> {
-  const rows = await tx.named('knowledge.ingest.lock')<{ status: string; currentVersion: number }>`
-    select status, current_version as "currentVersion" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
-  return rows[0]?.status === 'processing' && rows[0].currentVersion === version
+  const rows = await tx.named('knowledge.ingest.lock')<{ status: string; currentVersion: number; documentId: string | null }>`
+    select status, current_version as "currentVersion", document_id as "documentId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
+  return rows[0]?.status === 'processing' && rows[0].currentVersion === version && rows[0].documentId === null
 }
 
 /** The whole stream, refused past `max` bytes (`too_large`). */
-async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array> {
+export async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array> {
   const parts: Uint8Array[] = []
   let total = 0
   const reader = stream.getReader()

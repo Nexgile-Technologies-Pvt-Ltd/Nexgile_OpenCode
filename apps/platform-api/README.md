@@ -207,13 +207,16 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
    connected and turns the write connections of those it is off for read-only (`feature_disabled`); once it is on
    again, the room reads their rights and they write again. A write ticket used after it turned off joins read-only.
 9. The project event stream (`events.ts`): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/events`
-   (`specs.events.stream`, `specs.project.view`, 30 new streams a minute per person) is Server-Sent Events, one event
+   (`specs.events.stream`, `specs.document.read` on the `spec_project_events` resolver, which every role that views a
+   project has; 30 new streams a minute per person) is Server-Sent Events, one event
    `{ id, type, verb, objectType, objectId, documentId?, at }` per `spec_activity` row of the project (ids and types,
    never the row's data; `type` is the row's `event_type` or `<objectType>.changed`). `recordSpecsEvent` notifies
    `spec_activity` in the change's transaction; each stream also reads every 5 s and sends a heartbeat comment every
    25 s. A reconnect with `Last-Event-ID` (or `?lastEventId=`) gets every event after it. Each read checks the
    person's access again: a stream ends when they lose the project, and events of documents they cannot read are
    left out. At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
+   KB-3: the organisation's knowledge project streams too, to every member (its notes' comments, versions and
+   changes reach everyone who has the note open), while its other project routes answer 404.
 
 | Close code | Why | The provider |
 |---|---|---|
@@ -1948,6 +1951,30 @@ anyone else gets 404, signed out 401.
   (default on) answers 403 `feature_disabled`; downloads are untouched. The web app draws PDF with pdf.js, an image
   from a `blob:` address, Markdown as elements and HTML in WEB-13's isolated frame on the frames origin
   ([docs/specs/knowledge.md](../../docs/specs/knowledge.md#previews)).
+- **Notes in the editor** (KB-3, `documents.ts`, migrations `0105_knowledge_documents.sql` and
+  `0106_knowledge_documents_indexes.sql`). A note's text is a spec document of kind `knowledge`
+  (`knowledge_files.document_id`), edited, commented on, suggested in and versioned through SPC-02 to SPC-06's
+  document routes and its live room, with the rights of its project: a project's note lives in the project; an
+  organisation's note in the organisation's knowledge project (`spec_projects.kind` `org_knowledge`, one per
+  organisation, made with its first note by `specs/org-knowledge-project.ts`), which gives only
+  `ORG_KNOWLEDGE_ACTIONS` (`specs/authz.ts`: every member reads, Owners and Admins write) and that no project route,
+  list, count, limit or search reaches (404; its `KB…` key is given up to a project that asks for it). **New note**
+  makes the document in the same transaction (version `auto`, audit `specs.knowledge.note_document_created`), while
+  the kill switch `specs.knowledge_documents` (default on) is on; a note's name that has a document answers 409
+  `name_taken` with `details.fileId`. `POST /knowledge/:fileId/document` (`specs.knowledge.document`, `knowledge.read`,
+  the changes' rate limit, `Idempotency-Key`) answers the note's `KnowledgeNoteDocument`, and makes the document of a
+  note written before KB-3 first: the current version's bytes unchanged (NUL left out), one version `import`, audit
+  `migrated: true`, the file row locked and read again so concurrent opens make one; 409 `conflict` with
+  `details.reason` `not_a_note`, `not_stored`, `too_large` or `changed`; 403 `feature_disabled` while the switch is
+  off. `GET /documents/:documentId/knowledge-note` (`specs.knowledge.note`, `specs.document.read`) answers the note of
+  a knowledge document (404 for another document). Each revision the room stores, and each new document, queues
+  `knowledge.document_index` `{ fileId }` (`queue.ts`: one per `INDEX_BUCKET_MS`, 5 s of the database's clock, run at
+  the bucket's end; 3 attempts), which secret-checks the document's Markdown (`refused`, one `file_refused` audit row
+  per new finding) or replaces the note's chunks with it (`ready`); it waits like ingest while `specs.knowledge` is
+  off, and ingest leaves a note with a document alone. Knowledge documents stay out of SPC-14's index, DOC-4's mention
+  targets, WI-3's Context and the chats' prompt documents (`search_knowledge` and `read_knowledge_file` find them), and
+  hold no pasted images. Rename sets the document's title (200 characters), a move answers 409 `note_is_document`,
+  delete deletes the document (soft; SPC-01's purge). Comment emails link to `/o/<slug>/specs/knowledge/<documentId>`.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
@@ -1958,8 +1985,9 @@ anyone else gets 404, signed out 401.
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
 - **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
   `knowledge_search_seconds{route}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
-  `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated` and
-  `knowledge.purge_finished`, with ids only (never a file name or text); alerts in
+  `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated`,
+  `knowledge.purge_finished`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
+  `knowledge.note_document_created`, with ids only (never a file name or text); alerts in
   `infra/observability/alerts/specs-knowledge.yaml` ([runbook](../../docs/runbooks/specs-knowledge.md)).
 - **Scripts.** `scripts/knowledge-bench.ts` measures the search over a seeded throwaway organisation (p50, p95,
   with `--explain` the plan of one query). `scripts/knowledge-rollback.ts` counts the knowledge objects of every
@@ -1972,7 +2000,9 @@ anyone else gets 404, signed out 401.
 type, the timeout, the memory cap, the child's environment), `extract-service.test.ts`, `knowledge-class.test.ts`,
 `alerts.test.ts`, and against PostgreSQL `knowledge.integration.ts` (ingest, versions, refusals, purge),
 `knowledge-routes.integration.ts` (routes, permissions, search, limits, the kill switch),
-`knowledge-links.integration.ts` and `knowledge-rollback.integration.ts`; the MCP tools in `test/mcp.integration.ts`, the agent snippets in
+`knowledge-links.integration.ts`, `knowledge-rollback.integration.ts` and `knowledge-documents.integration.ts` (KB-3:
+co-editing through the live room, rights of each role, the organisation's knowledge project, old notes opened, the
+secret check, the kill switches); the MCP tools in `test/mcp.integration.ts`, the agent snippets in
 `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and the isolation fixtures in `test/isolation-fixtures.ts`.
 
 ## Search

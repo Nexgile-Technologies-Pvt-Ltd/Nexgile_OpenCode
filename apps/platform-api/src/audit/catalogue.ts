@@ -2055,6 +2055,12 @@ export const AUDIT_ACTIONS = {
     description: 'The ingest job could not convert a version: it took too long, its text or memory was over the limit, or the converter could not read it. The file stays downloadable.',
     sample: { version: 1, reason: 'timeout' },
   },
+  'specs.knowledge.note_document_created': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), document_id: Uuid, migrated: z.boolean(), size_bytes: Bytes }),
+    description: "KB-3: a note's text became a document of the Specs editor (`document_id`), at New note, or (`migrated`) the first time a note written before KB-3 was opened, its text unchanged. Never its name or text.",
+    sample: { project_id: null, document_id: '01a2273d-97a2-7000-9e62-918f72541c91', migrated: true, size_bytes: 2_048 },
+  },
   'specs.knowledge.link_added': {
     targetType: 'knowledge_link',
     details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),

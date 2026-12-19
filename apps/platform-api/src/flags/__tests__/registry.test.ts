@@ -59,6 +59,8 @@ describe('the registry', () => {
       'specs.knowledge.links.document.create': 'specs.knowledge',
       // KB-1.3: the inline preview's bytes (the download link is not behind it)
       'specs.knowledge.preview': 'specs.knowledge_previews',
+      // KB-3: making a note's document on its first open (a note that has one opens through its document's routes)
+      'specs.knowledge.document': 'specs.knowledge_documents',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',

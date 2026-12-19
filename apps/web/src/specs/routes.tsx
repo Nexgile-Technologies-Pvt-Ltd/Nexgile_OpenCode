@@ -30,6 +30,7 @@ import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
 import SpecPage from './editor/SpecPage'
 import SharedDocumentPage from './shares/SharedDocumentPage'
+import KnowledgeNotePage from './knowledge/KnowledgeNotePage'
 import SpecsHomePage from './pages/SpecsHomePage'
 import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
@@ -81,6 +82,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'sharedDocument':
       return <SharedDocumentPage key={route.documentId} documentId={route.documentId} />
+    case 'knowledgeNote':
+      return <KnowledgeNotePage key={route.documentId} documentId={route.documentId} />
     case 'project':
       return <ProjectHomePage key={route.key} projectKey={route.key} />
     case 'settings':

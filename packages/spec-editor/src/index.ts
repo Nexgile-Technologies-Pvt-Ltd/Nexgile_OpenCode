@@ -8,6 +8,7 @@
 
 export {
   SPEC_DOCUMENT_KINDS,
+  KNOWLEDGE_DOCUMENT_MAX_BYTES,
   SPECS_MAX_DOCUMENT_BYTES,
   SpecDocTooLarge,
   assertSpecDocSize,

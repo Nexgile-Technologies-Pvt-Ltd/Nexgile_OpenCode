@@ -8,7 +8,8 @@ alerts: [SpecsKnowledgeIngestFailing, SpecsKnowledgeExtractUnavailable, SpecsKno
 Status: Proposed with SAG-02 (#418). Alerts: `SpecsKnowledgeIngestFailing`, `SpecsKnowledgeExtractUnavailable` and
 `SpecsKnowledgeJobsDead` (all ticket), in `infra/observability/alerts/specs-knowledge.yaml`. Kill switch:
 `specs.knowledge` ([kill-switches.md](kill-switches.md#specsknowledge)); the inline previews alone:
-`specs.knowledge_previews` ([kill-switches.md](kill-switches.md#specsknowledge_previews)).
+`specs.knowledge_previews` ([kill-switches.md](kill-switches.md#specsknowledge_previews)); notes opening in the editor
+alone: `specs.knowledge_documents` ([kill-switches.md](kill-switches.md#specsknowledge_documents)).
 
 ## What it means
 
@@ -19,6 +20,14 @@ job (PLT-02, 3 attempts) converts the file to Markdown, checks the text for secr
 and marks it `ready`, when search finds it. The conversion runs where `KNOWLEDGE_EXTRACT_MODE` says: `process` (a
 child process of platform-api with no credentials in its environment) or `service` (the extract service,
 `extract-service.ts`, at `KNOWLEDGE_EXTRACT_URL`, with no database, storage key or route out).
+
+KB-3: a note written in the editor is a spec document of kind `knowledge` (`knowledge_files.document_id`). Its text is
+not converted by `knowledge.ingest`: each new revision the editor stores queues `knowledge.document_index` (once per
+5-second bucket of the database's clock, 3 attempts), which checks the document's Markdown for secrets and replaces the
+note's chunks with it (`knowledge.document_indexed`, with the status and the number of chunks). While `specs.knowledge`
+is off it waits and looks again every 10 minutes (`knowledge.document_index_waiting`). A note written before KB-3 gets
+its document the first time it is opened (`knowledge.note_document_created`, audit
+`specs.knowledge.note_document_created` with `migrated: true`).
 
 A file ends in one of these states; only the first two are outages:
 
@@ -130,6 +139,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   shows the count. A second run finds nothing and does nothing.
 - **`knowledge.ingest`**: the file stays Processing. Read `last_error`; once the cause is fixed, queue it the same way
   (`kind = 'knowledge.ingest'`), or let a person press Retry after the file is marked failed.
+- **`knowledge.document_index`** (KB-3, a note of the editor stays Processing or keeps text it no longer has): read
+  `last_error`; once the cause is fixed, queue it the same way (`kind = 'knowledge.document_index'`). The note's next
+  edit queues a new one too. The job reads the document as it is when it runs, so a second run does no harm.
 
 It is over when the failed share stays under 20% for an hour, the extract service's errors under 5% for 30 minutes,
 no knowledge job is dead, and the files people reported are Ready (or Refused for a secret).

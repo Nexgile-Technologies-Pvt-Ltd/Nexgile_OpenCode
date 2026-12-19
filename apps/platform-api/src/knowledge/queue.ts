@@ -4,13 +4,19 @@
  * - `knowledge.ingest` `{ fileId, version }`: convert, check and index one version (`ingest.ts`); dedupe key
  *   `knowledge-ingest:<fileId>:<version>` (a retry by a person and a wait while the kill switch is off add a suffix);
  *   3 attempts, so PLT-02's backoff retries a crash;
- * - `knowledge.purge` `{ fileId }`: after a delete, the file's objects and then its rows.
+ * - `knowledge.purge` `{ fileId }`: after a delete, the file's objects and then its rows;
+ * - KB-3's `knowledge.document_index` `{ fileId }`: a note's chunks from its document's Markdown (`documents.ts`), at
+ *   most once per INDEX_BUCKET_MS: dedupe key `knowledge-doc-index:<fileId>:<bucket>`, run at the bucket's end, so the
+ *   run reads every edit of its bucket.
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
 
 export const INGEST_JOB = 'knowledge.ingest'
 export const PURGE_JOB = 'knowledge.purge'
 export const INGEST_MAX_ATTEMPTS = 3
+export const DOCUMENT_INDEX_JOB = 'knowledge.document_index'
+/** KB-3: a note's document is indexed at most once per this many milliseconds while people type. */
+export const INDEX_BUCKET_MS = 5_000
 
 /** Enqueues only inside the change's transaction, so it never opens a connection of its own. */
 const IN_TX = createJobQueue(
@@ -40,4 +46,20 @@ export async function enqueueIngest(tx: OrgTx | (Tx & { orgId?: string }), input
 
 export async function enqueuePurge(tx: OrgTx, fileId: string): Promise<void> {
   await IN_TX.enqueue({ kind: PURGE_JOB, orgId: tx.orgId, payload: { fileId }, dedupeKey: `knowledge-purge:${fileId}` }, tx)
+}
+
+/** KB-3: queues the indexing of a note's document (`now`: when the change happened, in milliseconds). */
+export async function enqueueDocumentIndex(tx: OrgTx | (Tx & { orgId?: string }), input: { orgId: string; fileId: string; now: number; suffix?: string }): Promise<void> {
+  const bucket = Math.floor(input.now / INDEX_BUCKET_MS)
+  await IN_TX.enqueue(
+    {
+      kind: DOCUMENT_INDEX_JOB,
+      orgId: input.orgId,
+      payload: { fileId: input.fileId },
+      dedupeKey: `knowledge-doc-index:${input.fileId}:${bucket}${input.suffix ? `:${input.suffix}` : ''}`,
+      maxAttempts: INGEST_MAX_ATTEMPTS,
+      runAt: new Date((bucket + 1) * INDEX_BUCKET_MS),
+    },
+    tx,
+  )
 }

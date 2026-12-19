@@ -265,6 +265,7 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       select d.id, d.kind, d.title, d.name, d.export_path as "exportPath", s.slug as "specSlug", s.title as "specTitle"
       from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+        and d.kind <> 'knowledge'
         and (d.title ilike ${like} or s.title ilike ${like} or d.name ilike ${like} or s.slug ilike ${like})
       order by (d.title ilike ${prefix} or s.title ilike ${prefix}) desc, length(coalesce(s.title, d.title)), d.id
       limit ${take}`

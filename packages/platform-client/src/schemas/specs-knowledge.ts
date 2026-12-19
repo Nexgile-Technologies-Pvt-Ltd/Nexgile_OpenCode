@@ -15,6 +15,15 @@
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download  specs.knowledge.download            knowledge.read (302 to a 5-minute link, as an attachment)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/document                    specs.knowledge.document            knowledge.read (a note's document, made on first open; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/documents/:documentId/knowledge-note          specs.knowledge.note                specs.document.read (the note a knowledge document holds)
+ *
+ * KB-3: a note is written in the Specs editor, together, with comments, suggestions and versions: its text is a spec
+ * document of kind `knowledge` (`documentId`), in the note's project, or for an organisation note in the
+ * organisation's knowledge project, a project nobody sees (no list, search or project route shows it). New note makes
+ * the document at once; a note written before KB-3 gets it the first time it is opened, with its text unchanged and
+ * its history starting there. Every new revision of the document is checked for secrets and indexed again, so
+ * `search_knowledge` and `read_knowledge_file` find the text as it is now.
  *
  * Links (step 8): a file linked to a work item or a spec document comes first in that document's agent snippets and is
  * named in the item's brief ("Reference files"). Listing needs read access to the target; adding and removing need
@@ -36,6 +45,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 
 /**
@@ -147,6 +157,11 @@ export const KnowledgeFile = z.strictObject({
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  /**
+   * KB-3: a note's document in the Specs editor (`specs.knowledge.document`), where its text lives and is edited; null
+   * for a file, and for a note written before KB-3 that nobody has opened since.
+   */
+  documentId: Id.nullable(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -286,6 +301,31 @@ export type KnowledgeLinkBody = z.infer<typeof KnowledgeLinkBody>
 export const KnowledgeLinkResult = z.strictObject({ link: KnowledgeLink })
 export const KnowledgeLinkList = z.strictObject({ links: z.array(KnowledgeLink).max(KNOWLEDGE_LINKS_PER_TARGET) })
 export type KnowledgeLinkList = z.infer<typeof KnowledgeLinkList>
+
+/** KB-3: the title of a note's document, its name cut to the 200 characters a document's title holds. */
+export const KNOWLEDGE_NOTE_TITLE_MAX_CHARS = 200
+
+/**
+ * KB-3: a note and its document, for the note's page in the editor. `allowed` is what the person may do on the
+ * document (their role on its project: an organisation note's are read for every member, and edit, comment, suggest
+ * and version for Owners and Admins); `manage` whether they may rename, move or delete the note (`knowledge.manage`).
+ */
+export const KnowledgeNoteDocument = z.strictObject({
+  file: KnowledgeFile,
+  document: z.strictObject({
+    id: Id,
+    kind: z.literal('knowledge'),
+    title: z.string().min(1).max(KNOWLEDGE_NOTE_TITLE_MAX_CHARS),
+    lock: SpecDocumentLockSchema,
+    /** The project the document lives in: the note's, or the organisation's knowledge project. */
+    projectId: Id,
+  }),
+  /** The note's project, or null for one of the organisation's own notes. */
+  project: z.strictObject({ id: Id, key: z.string().regex(SPEC_PROJECT_KEY_PATTERN), name: z.string().max(200) }).nullable(),
+  allowed: z.array(SpecsActionSchema).max(50),
+  manage: z.boolean(),
+})
+export type KnowledgeNoteDocument = z.infer<typeof KnowledgeNoteDocument>
 
 const OrgParams = z.strictObject({ orgId: Id })
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
@@ -438,6 +478,32 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/preview',
     params: VersionParams,
     response: { kind: 'stream', contentTypes: [KNOWLEDGE_PREVIEW_MEDIA_TYPE] },
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * KB-3: the note's document, made the first time a note written before KB-3 is opened (its text unchanged; the first
+   * version of its history is `import`). Anyone who reads the note may open it; 409 `conflict` for a file (reason
+   * `not_a_note`) or a note whose text was not stored (`not_stored`); 403 `feature_disabled` while
+   * `specs.knowledge_documents` is off (for a note that has no document yet).
+   */
+  'specs.knowledge.document': defineRoute({
+    id: 'specs.knowledge.document',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/document',
+    params: FileParams,
+    response: KnowledgeNoteDocument,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** KB-3: the note a knowledge document holds (404 for another document, or one the person cannot read). */
+  'specs.knowledge.note': defineRoute({
+    id: 'specs.knowledge.note',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/knowledge-note',
+    params: DocumentLinkParams,
+    response: KnowledgeNoteDocument,
     auth: 'session',
     scope: 'org',
   }),

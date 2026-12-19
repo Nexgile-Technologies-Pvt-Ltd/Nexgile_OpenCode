@@ -458,6 +458,15 @@ The base tables:
   set to null when the category is deleted). `spec_document_mentions.target_kind` also takes `component`. Expand only.
 - `0103_specs_design_registry_indexes.sql` (DOC-3, outside a transaction) builds the index of
   `spec_documents.design_category_id` concurrently, for the foreign key and the categories' document counts.
+- `0105_knowledge_documents.sql` (KB-3) lets `spec_documents.kind` be `knowledge` (a note's text as a project-level
+  document), adds `knowledge_files.document_id` (that document, null for an uploaded file and for a note not opened
+  since KB-3; a foreign key `(org_id, document_id)` that sets it to null when the document goes, at most one note per
+  document, notes only) and `spec_projects.kind` (`project`, or `org_knowledge` for the one project per organisation
+  that holds the organisation's own notes and that no list shows). The two checks it replaces only widen, and
+  `spec_project_created_with_owner()` (0012) now asks an owner of a `project` only. Expand only.
+- `0106_knowledge_documents_indexes.sql` (KB-3, no transaction) builds two unique indexes concurrently: one
+  `org_knowledge` project per organisation (`spec_projects (org_id) where kind = 'org_knowledge'`) and one note per
+  document (`knowledge_files (org_id, document_id) where document_id is not null`). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

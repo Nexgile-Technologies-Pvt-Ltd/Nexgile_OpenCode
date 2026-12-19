@@ -22,13 +22,73 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
   like any file's text, and search finds the new words within a few seconds. A new version of an image keeps its
   description.
-- **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML.
+- **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML. The note then opens in the
+  Specs editor, where people write it together ([Notes in the editor](#notes-in-the-editor)).
 - A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute.
 - A file with a name the project (or the organisation) already has becomes a new version of that file. Search reads only
   the newest version. Earlier versions stay downloadable: open **versions** on the row. A file keeps 20 versions; past
   that the oldest go, except version 1 and the current one.
 - A project holds up to 1,000 files, and so does the organisation's own list. All of an organisation's knowledge
   files together, every version counted, hold up to 5 GB.
+
+## Notes in the editor
+
+A note is written in the same editor as a requirements document (KB-3): **Open** on the note's row opens it at
+`/o/<organisation>/specs/knowledge/<id>`. Several people type in it at once and see each other's cursors; they comment
+on it (with @-mentions), suggest changes, and name, compare and restore its versions in **History**, as in any spec
+document ([editing.md](editing.md), [comments.md](comments.md), [versions.md](versions.md)).
+
+- **Who does what.** A project's note follows the project's roles: Editors and above write it, Commenters comment,
+  Viewers read ([roles.md](roles.md)). An organisation's note is read by every member of the organisation and written,
+  commented on and versioned by its Owners and Admins, the people who manage the organisation's files. Everyone who
+  can see the note can open it, and sees a new comment, a named or restored version at once, as on a spec document.
+- **Search and agents.** What is typed is checked for secrets and indexed for the knowledge search a few seconds after
+  the editor saves it (about 5 seconds; **Processing** while it is checked). `search_knowledge` finds the note and
+  `read_knowledge_file` reads it whole, as it is now, in chats, drafts and coding agents ([What agents can
+  see](#what-agents-can-see)). A secret typed into a note makes it **Refused**: it leaves the search until the secret is
+  taken out of the text. Notes are not part of the Specs search (`Ctrl K`), which searches the specs of projects.
+- **Changes on the row.** **Rename** changes the note's title in the editor. A note in the editor does not move
+  between a project and the organisation (its comments and versions stay where they are): copy its text into a new
+  note there. **New note** with the name of a note in the editor is refused: open that note instead. **Delete** deletes
+  the note with its comments and versions.
+- **Notes written before the editor.** Such a note becomes a note of the editor the first time anyone who can see it
+  opens it. Its text is kept exactly as it was stored, byte for byte (a NUL character, which a document cannot hold, is
+  left out), and its history in the editor starts there with one version, **Imported**. The versions it had as a file
+  stay downloadable from the row of a note written before the editor; a note of the editor shows when it was last
+  changed instead, and its history is in the editor.
+- A note holds text only: pictures pasted into it are left out. Link to a knowledge image instead. It holds at most
+  200 KB, as at New note: a paste that would take it past that is refused, and once it is full the editor says "This
+  note reached its size limit (200 KB)" and keeps no more of what is typed.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| Only notes open in the editor | The file was uploaded, not written as a note. | Download it or preview it. |
+| This note's text was not stored, so it can't open | The note's text never reached the storage. | Write it again as a new note. |
+| This note is larger than 200 KB, so it can't open in the editor | Only a note changed outside the app can be. | Download it. |
+| This note changed while it was opening | Someone saved a new version as it opened. | Open it again. |
+| A note with this name is written in the editor already | **New note** with the name of a note in the editor. | Open the note from the list, or choose another name. |
+| A note written in the editor stays where it is | A move of a note of the editor. | Copy its text into a new note in the other place. |
+| Opening notes in the editor is turned off for now | An operator turned it off (`specs.knowledge_documents`). New notes are saved as notes of the list, as before; notes already opened in the editor still open. | Try again later. |
+
+### Where an organisation's notes live (the decision of KB-3, step 1)
+
+Every spec document belongs to a project, and the editor's rights, comments, versions, suggestions, live editing,
+purge and audit all start from a document's project. An organisation's own notes belong to no project of people, so
+they live in a **hidden project of the organisation** (`spec_projects.kind` `org_knowledge`), one per organisation,
+made with its first note in the editor:
+
+- it has no members and no owner; its visibility is the organisation's, so every member reads its documents, and the
+  organisation's Owners and Admins (who are Admins of every project) write them. It gives only the actions on its
+  documents (read, edit, suggest, comment and decide suggestions, moderate comments, name and restore versions),
+  never an action of a project;
+- no project list, count or limit, Specs search, mention or project route shows it: its routes answer 404 to everyone,
+  an Owner too. Its key (`KB` and four characters) is given up to a project that asks for it;
+- a project's notes live in that project, next to its specs.
+
+The alternatives were a document with no project (every check, job and table of the editor reads the project, and
+row-level security keys on it) and a visible "Organisation" project (it would show in lists, take a project of the
+plan's limit and need members). The hidden project keeps the editor unchanged and puts the rule in one place
+(`apps/platform-api/src/specs/authz.ts`).
 
 ## Previews
 
@@ -38,7 +98,7 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - **PDF**: one page at a time, with **Previous page** and **Next page**. The words can be selected and copied. The
   PDF's own links are not shown as links.
 - **Images** (PNG, JPEG, GIF, WebP): the image, with its description (or its name) as the text a screen reader reads.
-- **Markdown and notes**: drawn as text with headings, lists, tables and links, the way an agent's answer is drawn.
+- **Markdown and notes** (a note written before the editor): drawn as text with headings, lists, tables and links, the way an agent's answer is drawn.
   HTML in a Markdown file shows as text; an image in it shows as its alt text, and nothing is loaded from the
   internet.
 - **HTML**: in a separate frame on the frames site, as a plain page. Its scripts do not run, its forms do not send,
@@ -93,7 +153,7 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
 | Refused: line N looks like a secret (an image) | The image's description holds something shaped like a key or token. | Edit the description: the image is checked again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
-| Knowledge files are turned off for now | An operator turned them off (`specs.knowledge`). Files can still be listed, downloaded and deleted; agents and searches find nothing. | Try again later. |
+| Knowledge files are turned off for now | An operator turned them off (`specs.knowledge`). Files can still be listed, downloaded and deleted; agents and searches find nothing; notes in the editor still open, and what is typed in them is indexed when it is back on. | Try again later. |
 
 ## Deleting
 

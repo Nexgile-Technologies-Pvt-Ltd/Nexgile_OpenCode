@@ -23,6 +23,7 @@ import { ApiError } from '../http/errors.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts } from './templates.ts'
 
 /** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
@@ -137,9 +138,12 @@ export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
   // One project creation of the organisation at a time, so the count below is exact.
   await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
+  // KB-3: the organisation's knowledge project is not a project of the limit
   const [{ count }] = (await tx.named('specs.project.count')<{ count: number }>`
-    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null`) as [{ count: number }]
+    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null and kind = 'project'`) as [{ count: number }]
   if (count >= ctx.limits.maxProjectsPerOrg) throw limitReached(ctx, 'projects_per_org', ctx.limits.maxProjectsPerOrg)
+  // KB-3: a key the knowledge project has (nobody sees it) is given to this project
+  await freeKeyForProject(tx, input.key)
   const id = Bun.randomUUIDv7()
   const at = new Date(ctx.now())
   const rows = await tx.named('specs.project.insert')<SpecProjectRow>`
@@ -327,11 +331,12 @@ export interface CreatedSpec {
   documents: SpecDocumentRow[]
 }
 
-/** The documents that count against `maxDocumentsPerProject`: not deleted, and not of a deleted spec. */
+/** The documents that count against `maxDocumentsPerProject`: not deleted, not of a deleted spec, and not a knowledge note (KB-3: notes count as knowledge files). */
 export function liveDocumentCount(tx: OrgTx, projectId: string) {
   return tx.fragment`
     select count(*)::int from spec_documents d left join specs s on s.id = d.spec_id
-    where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
+    where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      and d.kind <> 'knowledge'`
 }
 
 /** The live slugs of a project, for `suggestedSlug`. */
@@ -538,6 +543,7 @@ export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   if (input.key !== undefined && input.key !== project.key) {
     if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
     if (project.nextItemNumber > 1) throw new ApiError('key_locked')
+    await freeKeyForProject(tx, input.key)
     const used = await tx.named('specs.project.key_used')`select 1 from spec_projects where org_id = ${tx.orgId} and key = ${input.key}`
     if (used.length > 0) throw keyTaken(input.key)
     key = input.key
@@ -614,7 +620,7 @@ export async function restoreProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   const nowMs = ctx.now()
   if (project.archivedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')
   const [{ count }] = (await tx.named('specs.project.count')<{ count: number }>`
-    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null`) as [{ count: number }]
+    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null and kind = 'project'`) as [{ count: number }]
   if (count >= ctx.limits.maxProjectsPerOrg) throw limitReached(ctx, 'projects_per_org', ctx.limits.maxProjectsPerOrg)
   const [{ specs }] = (await tx.named('specs.project.live_specs_restore')<{ specs: number }>`
     select count(*)::int as specs from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null`) as [{ specs: number }]

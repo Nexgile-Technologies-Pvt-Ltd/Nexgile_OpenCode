@@ -29,12 +29,17 @@ export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug:
 
 /**
  * A spec document's page, `/o/<slug>/specs/<KEY>/s/<spec>/<kind>` (WEB-15's link for `specs.*` types, SPC-16 step 9);
- * the project's page for a document without a spec (steering).
+ * a knowledge note's page, `/o/<slug>/specs/knowledge/<documentId>` (KB-3); the project's page for another document
+ * without a spec (steering).
  */
-export function specsDocumentPath(ctx: RenderContext, data: { projectKey: string; specSlug: string | null; documentKind: string }): string {
+export function specsDocumentPath(ctx: RenderContext, data: { projectKey: string; specSlug: string | null; documentKind: string; documentId?: string }): string {
+  if (data.documentKind === 'knowledge' && data.documentId) return `${orgPath(ctx)}/specs/knowledge/${enc(data.documentId)}`
   const project = `${orgPath(ctx)}/specs/${enc(data.projectKey)}`
   return data.specSlug ? `${project}/s/${enc(data.specSlug)}/${enc(data.documentKind)}` : project
 }
+
+/** Whether a document's link can open one comment thread: a spec's document, or a knowledge note (KB-3). */
+const threadLinkable = (data: { specSlug: string | null; documentKind: string; documentId?: string }) => data.specSlug !== null || (data.documentKind === 'knowledge' && Boolean(data.documentId))
 
 /** The subject of a thread type: with the thread's title, or without it (no title, or `minimal` detail). */
 function threadSubject(type: ThreadType, data: NotificationPayload<ThreadType>, ctx: RenderContext): Msg {
@@ -398,7 +403,7 @@ function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: Notifica
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.comment.${kind}.body` }],
-    action: { label: { key: `${P}.specs.comment.action` }, href: data.specSlug ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
+    action: { label: { key: `${P}.specs.comment.action` }, href: threadLinkable(data) ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }
 }

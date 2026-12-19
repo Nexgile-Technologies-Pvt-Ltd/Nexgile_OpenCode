@@ -120,6 +120,7 @@ import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
@@ -477,6 +478,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
     const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
     deps.lifecycle.onShutdown('specs.search', async () => stopSearchIndex())
+    // KB-3: each new revision of a knowledge note's document queues its indexing for the knowledge search
+    const stopKnowledgeNotes = startKnowledgeNotes({ db, logger })
+    deps.lifecycle.onShutdown('knowledge.notes', async () => stopKnowledgeNotes())
     // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
     const stopWorkItems = startWorkItems(workItemsEnv(deps))
     deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
@@ -570,6 +574,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       auditSink: deps.auditSink,
       metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds },
     })
+    // KB-3: a note written in the editor is checked and indexed from its document
+    registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {
       logger.warn('Knowledge files are converted in a child process of platform-api, which shares its network: set KNOWLEDGE_EXTRACT_MODE=service with the extract service', {
         event: 'knowledge.extract_unisolated',

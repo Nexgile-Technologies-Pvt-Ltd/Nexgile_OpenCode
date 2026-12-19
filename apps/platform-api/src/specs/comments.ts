@@ -56,7 +56,7 @@ import type { Logger } from '../observability/logger.ts'
 import type { Counter } from '../observability/metrics.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { attachmentsOfComments } from './attachments.ts'
-import { allowedSpecsActions, documentAccess, findLiveProject, specsResolver } from './authz.ts'
+import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
@@ -530,7 +530,8 @@ async function lockThread(tx: OrgTx, id: string): Promise<ThreadRow & { specId: 
 /** The author, or someone with `specs.comment.moderate` on the project (403 otherwise). */
 async function checkAuthorOrModerator(tx: OrgTx, actor: CommentActor, authorId: string | null, projectId: string): Promise<void> {
   if (authorId !== null && authorId === actor.userId) return
-  const project = await findLiveProject(tx, projectId)
+  // KB-3: the project of a document, the organisation's knowledge project too
+  const project = await findLiveDocumentProject(tx, projectId)
   const allowed = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
   if (!allowed.includes('comment.moderate')) throw new ApiError('forbidden')
 }

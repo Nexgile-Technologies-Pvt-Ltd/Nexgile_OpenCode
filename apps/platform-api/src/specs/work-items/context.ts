@@ -443,6 +443,7 @@ async function documentTargets(tx: OrgTx, projectId: string, s: TargetSearch): P
     select d.id, d.title, d.kind as "docKind", d.name as "docName", d.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle"
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      and d.kind <> 'knowledge'
       and (${s.ids ? uuidArray(s.ids) : null}::uuid[] is null or d.id = any(${s.ids ? uuidArray(s.ids) : null}::uuid[]))
       and (${like}::text is null or d.title ilike ${like} or s.title ilike ${like} or s.slug ilike ${like} or d.name ilike ${like})
     order by d.updated_at desc, d.id desc

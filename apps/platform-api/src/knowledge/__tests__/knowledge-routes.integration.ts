@@ -7,7 +7,8 @@
  *   ends `ready`, and the REST search finds a phrase of its second section first, with its heading path. One
  *   `specs.knowledge.file_added` activity event, audit rows without a name.
  * - Notes, versions (download of version 1 after version 2, as an attachment), rename, move, delete with the purge
- *   (the objects are gone from the store), retry of a failed file.
+ *   (the objects are gone from the store), retry of a failed file. A new note is a document of the editor (KB-3:
+ *   knowledge-documents.integration.ts tests that part), indexed by its own job.
  * - The permission matrix: a Viewer reads, searches and downloads but gets 403 on upload, rename, delete and retry;
  *   an Editor of the project cannot add organisation files; an organisation member without a role on the project gets
  *   404 on it; a search from project A never returns project B's files.
@@ -33,9 +34,10 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { processExtractor } from '../extractor.ts'
+import { createDocumentIndexHandler } from '../documents.ts'
 import { createIngestHandler } from '../ingest.ts'
 import { createPurgeHandler } from '../purge.ts'
-import { INGEST_JOB, PURGE_JOB } from '../queue.ts'
+import { DOCUMENT_INDEX_JOB, INGEST_JOB, PURGE_JOB } from '../queue.ts'
 
 setDefaultTimeout(60_000)
 
@@ -131,14 +133,16 @@ const ingest = createIngestHandler(() => ({
   enabled: () => true,
   auditSink: w.deps.auditSink,
 }))
+// KB-3: a new note is a document of the editor, indexed from it
+const indexNote = createDocumentIndexHandler(() => ({ enabled: () => true, auditSink: w.deps.auditSink }))
 const jobCtx = () => ({ orgId: A, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) })
 
-/** Runs every queued ingest job of the file (as PLT-02's worker would), oldest first. */
+/** Runs every queued ingest (or KB-3 note indexing) job of the file (as PLT-02's worker would), oldest first. */
 async function runIngest(fileId: string): Promise<string[]> {
-  const jobs = (await w.t.admin`select id, payload from jobs where kind = ${INGEST_JOB} and status = 'queued' and payload->>'fileId' = ${fileId} order by created_at`) as Array<{ id: string; payload: Record<string, unknown> }>
+  const jobs = (await w.t.admin`select id, kind, payload from jobs where kind in (${INGEST_JOB}, ${DOCUMENT_INDEX_JOB}) and status = 'queued' and payload->>'fileId' = ${fileId} order by created_at`) as Array<{ id: string; kind: string; payload: Record<string, unknown> }>
   const out: string[] = []
   for (const j of jobs) {
-    out.push(await ingest(j.payload, jobCtx()))
+    out.push(j.kind === DOCUMENT_INDEX_JOB ? await indexNote(j.payload, jobCtx()) : await ingest(j.payload, jobCtx()))
     await w.t.admin`update jobs set status = 'done' where id = ${j.id}`
   }
   return out

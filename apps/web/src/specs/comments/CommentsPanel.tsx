@@ -157,8 +157,9 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const store = useMemo(() => deps.store ?? commentStoreFor(client, ctx.orgId, ctx.documentId), [client, ctx.documentId, ctx.orgId, deps.store])
   useSyncExternalStore(store.subscribe, store.version, store.version)
   const drafts = useMemo(() => deps.drafts ?? sessionDrafts(), [deps.drafts])
-  // EDT-7: on a shared document the project's members are not the person's to read (and cannot be mentioned)
-  const people: readonly MentionCandidate[] = useMentionPeople(client, ctx.orgId, ctx.shared ? null : ctx.projectId)
+  // EDT-7: on a shared document the project's members are not the person's to read (and cannot be mentioned); KB-3: a
+  // knowledge note says whom its comments mention
+  const people: readonly MentionCandidate[] = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId }))
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)

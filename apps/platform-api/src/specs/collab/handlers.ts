@@ -4,14 +4,16 @@
  * when the caller may also edit the document and it is not locked. 60 requests a minute per person.
  *
  * `GET /api/v1/orgs/:orgId/spec-projects/:projectId/events` (step 11): the project event stream (`events.ts`), for
- * everyone who can view the project; 30 new streams a minute per person.
+ * everyone who can read the project's documents (on a project of people, everyone who can view it); 30 new streams a
+ * minute per person. KB-3: also of the organisation's knowledge project, whose notes every member reads, so a comment
+ * or a version on a note reaches the others at once (its other project routes answer 404).
  */
 import type { SPECS_COLLAB_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { actorOf, projectResource, sharedDocumentResource } from '../http.ts'
+import { actorOf, projectEventsResource, sharedDocumentResource } from '../http.ts'
 import { ProjectEventStreams } from './events.ts'
 import { issueTicket } from './tickets.ts'
 
@@ -59,7 +61,7 @@ export function collabHandlers(deps: AppDeps): Handlers<typeof SPECS_COLLAB_ROUT
 
     'specs.events.stream': {
       // an SSE route: the decision has its own transaction, the stream reads in its own (bind-routes)
-      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectEventsResource, transaction: 'authz-only' },
       rateLimit: EVENT_STREAMS,
       audit: null,
       async handle(ctx, { params, query }) {

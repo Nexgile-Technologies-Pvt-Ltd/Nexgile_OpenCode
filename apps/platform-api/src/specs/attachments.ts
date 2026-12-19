@@ -92,7 +92,7 @@ import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram, MetricsRegistry } from '../observability/metrics.ts'
 import { recordSpecsEvent, type SpecsEventSource } from './activity.ts'
 import { htmlNetworkReaches, inspectAttachment, VIDEO_HEAD_BYTES, type InspectVerdict } from './attachment-inspect.ts'
-import { allowedSpecsActions, findLiveProject, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
+import { allowedSpecsActions, findLiveDocumentProject, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
 import { findItem, itemResource, requireItem } from './work-items/records.ts'
 import { mayOnTests } from '../testing/authz.ts'
@@ -978,7 +978,8 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
           let may: boolean
           if (a.targetType === 'test_case') may = await mayOnTests(tx, actor.userId, a.projectId, 'tests.write')
           else {
-            const project = await findLiveProject(tx, a.projectId)
+            // KB-3: the project of a document, the organisation's knowledge project too
+            const project = await findLiveDocumentProject(tx, a.projectId)
             const allowed = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
             const moderates: SpecsAction | null = a.targetType === 'comment' ? 'comment.moderate' : a.targetType === 'work_item' ? 'workItem.write' : null
             may = moderates !== null && allowed.includes(moderates)

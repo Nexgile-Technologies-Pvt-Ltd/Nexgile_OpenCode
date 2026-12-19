@@ -44,6 +44,26 @@ export interface SpecDocumentContext {
    * what the share gives on this document, and the project's own routes answer 404.
    */
   shared?: boolean
+  /**
+   * KB-3: whom a comment may @-mention on a document opened as `shared` that is not shared with the person (a knowledge
+   * note): its project's members, or the organisation's members for one of the organisation's own notes. Without it,
+   * the project's members, and nobody on a shared document.
+   */
+  mentionPeople?: MentionPeopleFrom
+  /**
+   * KB-3: the project's event stream answers this person although the document is opened as `shared` (a knowledge
+   * note, whose project, or the organisation's knowledge project, streams to everyone who reads it): comments,
+   * versions and restores of others show at once instead of when read again.
+   */
+  projectEvents?: boolean
+}
+
+/** Where the people a comment may mention come from (KB-3). */
+export type MentionPeopleFrom = { projectId: string } | { org: true }
+
+/** The project whose event stream the document's panels follow: none on a document only shared with the person. */
+export function eventsProjectOf(ctx: Pick<SpecDocumentContext, 'shared' | 'projectEvents' | 'projectId'>): string | null {
+  return ctx.shared && !ctx.projectEvents ? null : ctx.projectId
 }
 
 export interface SpecSidePanel {

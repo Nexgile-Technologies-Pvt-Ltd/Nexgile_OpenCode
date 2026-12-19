@@ -140,6 +140,8 @@ interface Scene {
   knowledgeLinkId: string | null
   /** DOC-3: a design category of the project, when asked for one. */
   categoryId: string | null
+  /** KB-3: the document of a second note of the project, written in the editor, with the note. */
+  knowledgeDocumentId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -214,6 +216,7 @@ async function scene(
         prototypeId: null as string | null,
         knowledgeFileId: null as string | null,
         knowledgeLinkId: null as string | null,
+        knowledgeDocumentId: null as string | null,
       }
     },
     { userId: P.owner.userId },
@@ -243,7 +246,7 @@ async function scene(
       prototypeId: await readyAttachment(made.projectId, 'document', made.designId, 'text/html', new TextEncoder().encode('<!doctype html><button>Pay</button>\n')),
     }
   }
-  if (opts.knowledge) result = { ...result, knowledgeFileId: await knowledgeNote(made.projectId, opts.knowledge === 'failed') }
+  if (opts.knowledge) result = { ...result, knowledgeFileId: await knowledgeNote(made.projectId, opts.knowledge === 'failed'), knowledgeDocumentId: await knowledgeDocument(made.projectId) }
   if (opts.knowledge === 'linked') {
     const linkId = Bun.randomUUIDv7()
     await w.t.admin`insert into knowledge_links (id, org_id, file_id, target_type, target_id, created_by) values (${linkId}, ${A}, ${result.knowledgeFileId}, 'document', ${made.designId}, ${P.owner.userId})`
@@ -267,6 +270,18 @@ async function knowledgeNote(projectId: string, failed: boolean): Promise<string
   })
   if (failed) await w.t.admin`update knowledge_files set status = 'failed', failed_reason = 'convert_error' where id = ${file.id}`
   return file.id
+}
+
+/** KB-3: the document of the owner's note in the project written in the editor (`specs.knowledge_documents` on). */
+async function knowledgeDocument(projectId: string): Promise<string> {
+  const file = await createNote(w.t.db, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: P.owner.userId }, {
+    orgId: A,
+    projectId,
+    name: `matrix-${nextKey()}.md`,
+    markdown: '# Matrix\n\nA note written in the editor.\n',
+    documents: true,
+  })
+  return file.documentId!
 }
 
 /** SAG-02: an upload request for one small Markdown file with a new name. */
@@ -426,7 +441,7 @@ const MATRIX: Record<string, RouteCase> = {
   // SPC-02: any reader gets a ticket (`access` says whether it may write; src/specs/collab/__tests__/collab.integration.ts)
   'specs.collab.ticket': { action: 'document.read', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.documentIds[0]}/collab-ticket`) },
   // the project event stream (its events, resume and limit: src/specs/collab/__tests__/collab.integration.ts)
-  'specs.events.stream': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/events`) },
+  'specs.events.stream': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/events`) },
   // SPC-04 (the rest of the suggestion cases: src/specs/__tests__/suggestions.integration.ts)
   'specs.suggestions.create': {
     action: 'document.suggest',
@@ -749,6 +764,10 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.knowledge.download': { action: 'project.view', ok: 302, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/download`) },
   // KB-1.3: the bytes of a version to show inline (its types, sizes and switch: knowledge-routes.integration.ts)
   'specs.knowledge.preview': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/preview`) },
+  // KB-3: opening a note in the editor takes reading it (the first open makes its document); the note of a knowledge
+  // document is read as the document (knowledge-documents.integration.ts)
+  'specs.knowledge.document': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/document`) },
+  'specs.knowledge.note': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.knowledgeDocumentId}/knowledge-note`) },
   // SAG-02 M3's links (src/knowledge/__tests__/knowledge-links.integration.ts): reading a target's links takes reading
   // the target; adding or removing one takes writing it (an item's workItem.write, a document's document.edit).
   'specs.knowledge.links.workItem.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/knowledge-links`) },
@@ -1352,7 +1371,8 @@ describe('deleting and restoring', () => {
     expect(page2.body.items[0].id).not.toBe(page1.body.items[0].id)
     // the limit: an organisation already at its live project limit cannot get one back (422 limit_reached)
     const spare = await scene()
-    const [{ live }] = (await w.t.admin`select count(*)::int as live from spec_projects where org_id = ${A} and archived_at is null`) as Array<{ live: number }>
+    // (KB-3: the organisation's knowledge project, made by the matrix's organisation notes, is not one of the limit)
+    const [{ live }] = (await w.t.admin`select count(*)::int as live from spec_projects where org_id = ${A} and archived_at is null and kind = 'project'`) as Array<{ live: number }>
     const limited = w.app({ config: { specs: { ...WORLD_LIMITS, maxProjectsPerOrg: live } } })
     const full = await api(P.owner, 'POST', `${org()}/spec-projects/${first.projectId}/restore`, undefined, undefined, limited)
     expect(full.status).toBe(422)

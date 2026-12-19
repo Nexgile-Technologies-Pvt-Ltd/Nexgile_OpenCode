@@ -69,6 +69,21 @@ describe('specsNotificationLink', () => {
     expect(link('specs.test_case.assigned', { ...tc, projectKey: '../NEX' })).toBe('/o/acme-dev/specs')
   })
 
+  test('KB-3: a knowledge note opens its own page by its document id, a comment with its thread; without a usable id, Specs home', () => {
+    const DOC = '0195d8a4-6c1e-7a00-8000-00000000ab01'
+    // an organisation note's project key is that of a project nobody sees: never used
+    const NOTE = { projectKey: 'KBX7Q2', specSlug: null, documentKind: 'knowledge', documentId: DOC, threadId: 'c0ffee-1' }
+    for (const type of COMMENT_TYPES) expect(link(type, NOTE)).toBe(`/o/acme-dev/specs/knowledge/${DOC}?thread=c0ffee-1`)
+    for (const type of DOCUMENT_TYPES) expect(link(type, NOTE)).toBe(`/o/acme-dev/specs/knowledge/${DOC}`)
+    expect(link('specs.comment.mentioned', { ...NOTE, threadId: 'x" onclick=1' })).toBe(`/o/acme-dev/specs/knowledge/${DOC}`)
+    expect(link('specs.comment.mentioned', { ...NOTE, threadId: undefined })).toBe(`/o/acme-dev/specs/knowledge/${DOC}`)
+    expect(link('specs.comment.mentioned', { ...NOTE, documentId: undefined })).toBe('/o/acme-dev/specs')
+    expect(link('specs.comment.mentioned', { ...NOTE, documentId: '../../evil' })).toBe('/o/acme-dev/specs')
+    expect(link('specs.comment.mentioned', { ...NOTE, documentId: 42 })).toBe('/o/acme-dev/specs')
+    registerSpecsNotificationLinks()
+    expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: NOTE }), ORG)).toBe(`/o/acme-dev/specs/knowledge/${DOC}?thread=c0ffee-1`)
+  })
+
   test('a payload URL is never used', () => {
     expect(link('specs.comment.mentioned', { url: 'https://evil.example/x', href: '//evil.example' })).toBe('/o/acme-dev/specs')
   })

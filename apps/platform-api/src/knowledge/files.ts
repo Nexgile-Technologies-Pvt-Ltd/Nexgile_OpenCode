@@ -28,7 +28,8 @@ import type { SpecsRequestMeta } from '../specs/activity.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
-import { enqueueIngest, enqueuePurge } from './queue.ts'
+import { createNoteDocument, noteDocumentTitle } from './documents.ts'
+import { enqueueDocumentIndex, enqueueIngest, enqueuePurge } from './queue.ts'
 
 export interface KnowledgeActor {
   userId: string
@@ -58,6 +59,8 @@ export interface FileRow {
   updatedAt: Date
   contentType: KnowledgeContentType
   sizeBytes: number
+  /** KB-3: the note's document in the Specs editor. */
+  documentId: string | null
 }
 
 const iso = (d: Date) => d.toISOString()
@@ -86,6 +89,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     createdBy: r.createdBy,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
+    documentId: r.documentId,
   }
 }
 
@@ -98,7 +102,8 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
   const found = await tx.named('knowledge.files.get')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
-      f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes"
+      f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
+      f.document_id as "documentId"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted'`
   return found[0] ?? null
@@ -136,11 +141,12 @@ interface NameRow {
   id: string
   kind: 'file' | 'note'
   currentVersion: number
+  documentId: string | null
 }
 
 async function liveByName(tx: OrgTx, projectId: string | null, name: string): Promise<NameRow | null> {
   const rows = await tx.named('knowledge.files.by_name')<NameRow>`
-    select id, kind, current_version as "currentVersion" from knowledge_files
+    select id, kind, current_version as "currentVersion", document_id as "documentId" from knowledge_files
     where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and name = ${name} and status <> 'deleted'
     for update`
   return rows[0] ?? null
@@ -258,13 +264,18 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
  * A note written in the web app (`text/markdown`, at most 200 KB), stored by the server through PLT-17's server
  * upload: the object row, the file row, its version and the ingest job are written in one transaction
  * (`finishServerUpload`'s `onInsert`), so a refusal (a limit, a name taken by a file) leaves nothing behind.
+ *
+ * KB-3: with `documents` (`specs.knowledge_documents` on), a new note is a document of the Specs editor from the start
+ * (`createNoteDocument`, in the same transaction): its text is indexed from the document, not by the ingest job. A
+ * name a note with a document has answers 409 `name_taken` (it is edited in the editor, not written again); a note
+ * written before KB-3 still gets a new version.
  */
 export async function createNote(
   db: Pick<Db, 'withOrg'>,
   ctx: KnowledgeContext,
   objects: Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload'>,
   actor: KnowledgeActor,
-  input: { orgId: string; projectId: string | null; name: string; markdown: string },
+  input: { orgId: string; projectId: string | null; name: string; markdown: string; documents?: boolean; now?: () => Date },
   /** AGT-2.2: refuse a name a live file or note has (409 `name_taken`) instead of writing its next version. */
   opts: { onlyNew?: boolean } = {},
 ): Promise<KnowledgeFile> {
@@ -282,13 +293,28 @@ export async function createNote(
         await lockKnowledge(tx)
         const existing = await liveByName(tx, input.projectId, input.name)
         if (existing && opts.onlyNew) throw new ApiError('name_taken', 'A knowledge file or note of this name exists.')
+        // KB-3: a note written in the editor is not written again: it is opened
+        if (existing?.documentId) throw new ApiError('name_taken', 'A note of this name is written in the editor: open it there.', { details: { fileId: existing.id } })
         checkLimits(ctx, await usageOf(tx, input.projectId), { newFiles: existing ? 0 : 1, addBytes: bytes.byteLength })
         const { fileId, version } = await nextVersion(tx, actor, input.projectId, input.name, 'note', existing)
         await tx.named('knowledge.notes.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.id} and org_id = ${tx.orgId}`
         await insertVersion(tx, { fileId, version, objectId: object.id, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256, uploadedBy: actor.userId })
         // The object is ready already (the server wrote it), so the file goes straight to the ingest job.
         await tx.named('knowledge.notes.processing')`update knowledge_files set status = 'processing', updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
-        await enqueueIngest(tx, { orgId: tx.orgId, fileId, version })
+        if (input.documents && !existing) {
+          // KB-3: the document's indexing replaces the ingest job's conversion
+          await createNoteDocument(tx, ctx.audit, { userId: actor.userId, ...actor.meta }, {
+            fileId,
+            projectId: input.projectId,
+            name: input.name,
+            markdown: input.markdown,
+            createdBy: actor.userId,
+            versionKind: 'auto',
+            now: input.now?.() ?? new Date(),
+          })
+        } else {
+          await enqueueIngest(tx, { orgId: tx.orgId, fileId, version })
+        }
         await recordAdded(tx, ctx, actor, { fileId, projectId: input.projectId, version, kind: 'note', sizeBytes: bytes.byteLength, contentType: 'text/markdown' })
         file = fileJson(await requireFile(tx, fileId))
       },
@@ -326,7 +352,8 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
-      f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes"
+      f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
+      f.document_id as "documentId"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted'
       and (${q.query ?? null}::text is null or f.name ilike ${likePattern(q.query ?? '')})
@@ -398,6 +425,8 @@ export async function updateFile(
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.description', message: 'only an image takes a description' }] })
   }
   if (!moved && !renamed && !described) return fileJson(file)
+  // KB-3: a note's document lives in its project, with its comments and versions: it does not move
+  if (moved && file.documentId) throw new ApiError('conflict', 'A note written in the editor stays where it is: copy its text into a new note there.', { details: { reason: 'note_is_document' } })
   if (moved) {
     await lockKnowledge(tx)
     checkLimits(ctx, await usageOf(tx, projectId), { newFiles: 1, addBytes: 0 })
@@ -407,6 +436,11 @@ export async function updateFile(
   await tx.named('knowledge.files.update')`
     update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   if (moved) await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
+  // KB-3: the document's title is the note's name
+  if (renamed && file.documentId) {
+    await tx.named('knowledge.documents.rename')`
+      update spec_documents set title = ${noteDocumentTitle(name)}, updated_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
+  }
   // KB-1: the image's text changed; its chunks stay searchable until the conversion replaces them
   const reconvert = (described || renamed) && isKnowledgeImageType(file.contentType) && (file.status === 'ready' || file.status === 'refused')
   if (reconvert) {
@@ -438,7 +472,8 @@ export async function updateFile(
 
 /**
  * Step 3's `DELETE`: in one transaction the file is `deleted` (its name freed), its chunks and links are removed, so
- * it leaves search at once, and `knowledge.purge` is queued to delete its stored versions.
+ * it leaves search at once, and `knowledge.purge` is queued to delete its stored versions. A note's document (KB-3) is
+ * deleted with it: open editors lose it at their next rights check.
  */
 export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId: string | null; versions: number }> {
   const file = await requireFile(tx, fileId, { lock: true })
@@ -446,6 +481,8 @@ export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId
     update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
+  // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
+  if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`
   await enqueuePurge(tx, fileId)
   return { projectId: file.projectId, versions: versions[0]?.n ?? 0 }
@@ -462,7 +499,9 @@ export async function retryFile(tx: OrgTx, fileId: string, now: number): Promise
   if (ready[0]?.state !== 'ready') throw new ApiError('conflict', 'This version was not stored; upload the file again.', { details: { reason: 'not_stored' } })
   await tx.named('knowledge.retry')`
     update knowledge_files set status = 'processing', failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
-  await enqueueIngest(tx, { orgId: tx.orgId, fileId, version: file.currentVersion, suffix: `retry-${now}` })
+  // KB-3: a note written in the editor is indexed from its document
+  if (file.documentId) await enqueueDocumentIndex(tx, { orgId: tx.orgId, fileId, now, suffix: 'retry' })
+  else await enqueueIngest(tx, { orgId: tx.orgId, fileId, version: file.currentVersion, suffix: `retry-${now}` })
   return fileJson(await requireFile(tx, fileId))
 }
 

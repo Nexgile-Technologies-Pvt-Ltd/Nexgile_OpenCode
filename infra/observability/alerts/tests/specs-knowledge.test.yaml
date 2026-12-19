@@ -107,7 +107,24 @@ tests:
           - exp_labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
             exp_annotations:
               title: Knowledge jobs dead
-              summary: 'A knowledge.ingest or knowledge.purge job failed its last attempt in the last hour.'
-              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing. The job_dead lines of the worker name the job and the error.'
+              summary: 'A knowledge.ingest, knowledge.purge or knowledge.document_index job failed its last attempt in the last hour.'
+              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit. The job_dead lines of the worker name the job and the error.'
               runbook_url: docs/runbooks/specs-knowledge.md#dead-jobs
       - { eval_time: 100m, alertname: SpecsKnowledgeJobsDead, exp_alerts: [] }
+
+  # KB-3: a note's indexing job dies once: the same ticket.
+  - interval: 1m
+    input_series:
+      - series: 'jobs_dead_total{job="nexgile-platform-api",instance="a",kind="knowledge.document_index"}'
+        values: '0x20 1x100'
+    alert_rule_test:
+      - { eval_time: 15m, alertname: SpecsKnowledgeJobsDead, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: SpecsKnowledgeJobsDead
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
+            exp_annotations:
+              title: Knowledge jobs dead
+              summary: 'A knowledge.ingest, knowledge.purge or knowledge.document_index job failed its last attempt in the last hour.'
+              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit. The job_dead lines of the worker name the job and the error.'
+              runbook_url: docs/runbooks/specs-knowledge.md#dead-jobs

@@ -16,7 +16,7 @@ if (typeof window !== 'undefined') {
     id: 'checks',
     titleKey: 'specs.productDocs.checks.title',
     component: ({ ctx }) => createElement(ChecksPanel, { ctx }),
-    visible: (ctx) => CHECKED_KINDS.includes(ctx.kind),
+    visible: (ctx) => (CHECKED_KINDS as readonly string[]).includes(ctx.kind),
   })
   const removeToolbar = registerSpecDocumentAction({
     id: 'insert-ears',

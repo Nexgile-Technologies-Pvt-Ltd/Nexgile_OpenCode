@@ -17,6 +17,8 @@
  *   how much of it reaches a chat (`SteeringPromptNotice`).
  * - A document shared with the person (EDT-7, `shared`): `allowed` is what the share gives; only the panels and
  *   actions made for it show, and nothing of the project is read (its checks, links, members and events answer 404).
+ * - A knowledge note (KB-3, kind `knowledge`, opened as `shared`): at most 200 KB, and text only: images are not
+ *   uploaded into it (a pasted image is left out, a dropped file ignored).
  */
 import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
@@ -41,7 +43,7 @@ import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, ne
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
-import { useSuggestModeController, type SpecDocumentContext, type SpecEditorMode } from './registries'
+import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
 import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
@@ -94,13 +96,17 @@ export interface SpecDocumentEditorProps {
   onRightsChanged?: () => void
   /** EDT-7: the document is shared with this person (see the header). */
   shared?: boolean
+  /** KB-3: whom comments may mention on a `shared` document that is a knowledge note (`SpecDocumentContext`). */
+  mentionPeople?: MentionPeopleFrom
+  /** KB-3: the project's event stream answers although `shared` (a knowledge note; `SpecDocumentContext`). */
+  projectEvents?: boolean
 }
 
 /** The largest selection handed to actions as text. */
 const SELECTION_TEXT_MAX = 20_000
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel } = props
+  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel, mentionPeople, projectEvents = false } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const flagOn = useFlag('specs.coediting', orgId)
@@ -198,6 +204,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     mode,
     locked: facts.locked,
     ...(shared ? { shared: true } : {}),
+    ...(mentionPeople ? { mentionPeople } : {}),
+    ...(projectEvents ? { projectEvents: true } : {}),
   }
   // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
   useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, editor, selection })
@@ -260,7 +268,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             </Notice>
           </div>
         )}
-        <RestoreNotice client={platform} orgId={orgId} projectId={shared ? null : projectId} documentId={documentInfo.id} userId={user.id} />
+        <RestoreNotice client={platform} orgId={orgId} projectId={shared && !projectEvents ? null : projectId} documentId={documentInfo.id} userId={user.id} />
         {view.kind !== 'live' && (
           <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
         )}
@@ -435,8 +443,9 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         provider,
         user: { name: user.name, color: '#4b5563' },
         documentId: ctx.documentId,
-        // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's
-        attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: key => callbacks.current.onRefused(key), frames: () => ensureWebFrames({ crash: webCrashReporter }) },
+        // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's.
+        // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out.
+        ...(kind === 'knowledge' ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string) => callbacks.current.onRefused(key), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
         onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? (kind === 'skill' ? 'specs.skills.usePanel' : 'specs.productDocs.frontMatter.usePanel') : pasteRefusalKey(kind)),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
         onInvalidContent: error => {
@@ -500,10 +509,11 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
 
   // Comment highlights and markers, Ctrl+Alt+M and a `?thread=` link, in every mode (SPC-05)
   const allowedKey = ctx.allowed.join(',')
+  const eventsProject = eventsProjectOf(ctx)
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: ctx.shared ? null : ctx.projectId, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
-  }, [allowedKey, ctx.documentId, ctx.orgId, ctx.projectId, ctx.shared, editor, kind, t])
+    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
+  }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, t])
 
   // `#<heading>` of an Ask the agent citation: the document opens at that heading once its text arrives (SAG-09)
   useEffect(() => {

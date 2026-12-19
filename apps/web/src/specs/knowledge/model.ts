@@ -125,6 +125,15 @@ export function sizeWords(bytes: number, locale: string): string {
   return `${numberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)} ${units[unit]}`
 }
 
+/** KB-3: why a note did not open in the editor, or did not move (409 `conflict`, `details.reason`). */
+const NOTE_CONFLICTS: Readonly<Record<string, string>> = {
+  not_a_note: 'specs.knowledge.errors.notANote',
+  not_stored: 'specs.knowledge.errors.noteNotStored',
+  too_large: 'specs.knowledge.errors.noteTooLarge',
+  changed: 'specs.knowledge.errors.noteChanged',
+  note_is_document: 'specs.knowledge.errors.noteIsDocument',
+}
+
 /** The sentence of a failed knowledge call: SAG-02's own codes first, then the Specs pages' words. */
 export function knowledgeProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
@@ -135,6 +144,12 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   if (code === 'payload_too_large') return { key: detailNumber(error, 'maxBytes') === KNOWLEDGE_IMAGE_MAX_BYTES ? 'specs.knowledge.errors.imageTooLarge' : 'specs.knowledge.errors.tooLarge' }
   if (code === 'unsupported_media_type') return { key: 'specs.knowledge.errors.unsupportedType' }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
-  if (code === 'feature_disabled') return { key: 'specs.knowledge.errors.disabled' }
+  if (code === 'feature_disabled') return { key: detailString(error, 'flag') === 'specs.knowledge_documents' ? 'specs.knowledge.errors.documentsDisabled' : 'specs.knowledge.errors.disabled' }
+  // KB-3: notes written in the editor
+  if (code === 'name_taken' && detailString(error, 'fileId')) return { key: 'specs.knowledge.errors.noteInEditor' }
+  if (code === 'conflict') {
+    const reason = detailString(error, 'reason')
+    if (reason && Object.hasOwn(NOTE_CONFLICTS, reason)) return { key: NOTE_CONFLICTS[reason]! }
+  }
   return specsProblem(error)
 }

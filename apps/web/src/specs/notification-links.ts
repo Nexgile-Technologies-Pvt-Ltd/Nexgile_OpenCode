@@ -3,6 +3,9 @@
  * ids in the item's payload, each checked and percent-encoded, never a URL taken from the payload:
  *
  * - comment types (SPC-05): the document with its thread open, `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>?thread=<id>`;
+ * - a knowledge note (KB-3, document kind `knowledge`): the note's page, `/o/<slug>/specs/knowledge/<documentId>`, with
+ *   a comment's thread open; without a usable document id, Specs home (an organisation note's project key is that of
+ *   a project nobody sees);
  * - suggestion, review and phase types (SPC-04, SPC-07), and any other type naming a spec: the document
  *   `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>`, or the spec without a document kind;
  * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
@@ -20,12 +23,19 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, isAutomationId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, projectPath, specPath, specsHomePath, testCasePath, testsPath, workItemPath } from './paths'
+import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, knowledgeNotePath, projectPath, specPath, specsHomePath, testCasePath, testsPath, workItemPath } from './paths'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
+  // KB-3: a knowledge note is opened by its document's id
+  if (payloadString(item, 'documentKind') === 'knowledge') {
+    const documentId = payloadString(item, 'documentId')
+    if (!documentId || !isDocumentId(documentId)) return specsHomePath(org.slug)
+    const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
+    return knowledgeNotePath(org.slug, documentId, thread && THREAD_ID.test(thread) ? thread : null)
+  }
   const key = payloadString(item, 'projectKey')
   if (!key || !isProjectKey(key)) return specsHomePath(org.slug)
   const home = projectPath(org.slug, key)

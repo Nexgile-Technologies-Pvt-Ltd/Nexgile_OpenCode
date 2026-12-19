@@ -61,7 +61,7 @@ async function refusal(p: Promise<unknown>): Promise<{ code: string; status: num
 const workspaceRow = (o: Record<string, unknown> = {}) => ({ id: WS, name: 'Dana', state: 'running', role: 'editor', orgRole: 'member', repositories: [REPO], lastRun: null, lastActive: new Date('2026-12-01T00:00:00Z'), ...o })
 
 const liveProject: Rows = {
-  'specs.authz.project': [{ id: PROJECT, visibility: 'private' }],
+  'specs.authz.project': [{ id: PROJECT, visibility: 'private', kind: 'project' }],
   'handoff.options.repositories': [{ id: REPO, fullName: 'acme/app', defaultBranch: 'main' }],
 }
 
@@ -158,7 +158,7 @@ describe('refusals', () => {
   })
 
   test('a project with no connected repository: 403 run_as_no_access without asking for workspaces', async () => {
-    const s = stubEnv({ 'specs.authz.project': [{ id: PROJECT, visibility: 'private' }], 'handoff.options.repositories': [] })
+    const s = stubEnv({ 'specs.authz.project': [{ id: PROJECT, visibility: 'private', kind: 'project' }], 'handoff.options.repositories': [] })
     expect((await refusal(startCloudTaskWith(s.env, input()))).code).toBe('run_as_no_access')
     expect(s.asked).not.toContain('handoff.options.workspaces')
   })

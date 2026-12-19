@@ -9,7 +9,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import type { SpecDocumentContext } from '../editor/registries'
+import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectHistoryPath, projectOfPath } from '../paths'
 import { SecondaryButton } from '../../pages/page-parts'
 import { comparePairFor, historyGroups, historyRights } from './history-model'
@@ -33,14 +33,16 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
   const [said, setSaid] = useState('')
   const rights = historyRights(ctx.allowed, false)
 
+  // EDT-7: a document shared with the person has no project events for them (404); the list is read when opened.
+  // KB-3: a knowledge note has them (`projectEvents`)
+  const eventsProject = eventsProjectOf(ctx)
   useEffect(() => {
     store.start()
-    // EDT-7: a document shared with the person has no project events for them (404); the list is read when opened
-    if (ctx.shared) return
-    return onProjectEvent(ctx.orgId, ctx.projectId, (event) => {
+    if (eventsProject === null) return
+    return onProjectEvent(ctx.orgId, eventsProject, (event) => {
       if (event.documentId === ctx.documentId) store.refreshSoon()
     })
-  }, [store, ctx.orgId, ctx.projectId, ctx.documentId, ctx.shared])
+  }, [store, ctx.orgId, eventsProject, ctx.documentId])
 
   const groups = historyGroups(snapshot.items, { namedOnly: snapshot.namedOnly })
 

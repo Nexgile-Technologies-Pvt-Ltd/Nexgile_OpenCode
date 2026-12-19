@@ -44,7 +44,7 @@ function fakeTx(world: World, orgId = ORG) {
       case 'knowledge.authz.org_role':
         return world.orgRole ? [{ role: world.orgRole }] : []
       case 'specs.authz.project':
-        return [{ id: PROJECT, visibility: world.visibility }]
+        return [{ id: PROJECT, visibility: world.visibility, kind: 'project' }]
       case 'specs.authz.role':
         return world.orgRole ? [{ orgRole: world.orgRole, projectRole: world.projectRole }] : []
       case 'knowledge.object_version':

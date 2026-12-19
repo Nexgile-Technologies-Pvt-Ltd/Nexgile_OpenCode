@@ -12,7 +12,8 @@
  *   it, so there is no gap. A new stream starts after the newest row.
  * - A heartbeat comment every 25 s; at most 5 open streams per person and project on an instance (the 6th answers
  *   429 `limit_reached`); the route answers 401 signed out and 404 for a project of another organisation or one the
- *   person cannot see (the route's `specs.project.view`).
+ *   person cannot see (the route's `specs.document.read`, which every role that views a project has). KB-3: the
+ *   organisation's knowledge project streams too, to every member (they all read its notes).
  * - Each read checks the person's access again: a stream whose person lost the project ends, and events of documents
  *   they cannot read (a deleted spec's) are left out.
  */
@@ -21,7 +22,7 @@ import { SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgil
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
-import { allowedSpecsActions, documentAccess, findLiveProject } from '../authz.ts'
+import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
 
 export const EVENTS_POLL_MS = 5000
 export const EVENTS_HEARTBEAT_MS = 25_000
@@ -123,7 +124,7 @@ export class ProjectEventStreams {
   }
 
   /**
-   * A new stream for `userId` (the route checked `specs.project.view`). `after` is `Last-Event-ID` or `?lastEventId=`;
+   * A new stream for `userId` (the route checked `specs.document.read`). `after` is `Last-Event-ID` or `?lastEventId=`;
    * without it the stream starts after the project's newest row. Throws `TooManyEventStreams`.
    */
   async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null }): Promise<ReadableStream<Uint8Array>> {
@@ -250,9 +251,11 @@ export class ProjectEventStreams {
     const out = await this.deps.db.withOrg(
       stream.orgId,
       async (tx) => {
-        const project = await findLiveProject(tx, stream.projectId)
+        // the route's own check (`document.read`, which on a project of people is everyone who can view it), so the
+        // organisation's knowledge project of KB-3 streams to everyone who reads its notes
+        const project = await findLiveDocumentProject(tx, stream.projectId)
         const allowed = project ? (await allowedSpecsActions(tx, { userId: stream.userId }, project)).allowed : []
-        if (!allowed.includes('project.view')) return null
+        if (!allowed.includes('document.read')) return null
         const rows = await tx.named('specs.events.read')<ActivityEventRow>`
           select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at
           from spec_activity a

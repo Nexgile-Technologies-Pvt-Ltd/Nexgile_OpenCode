@@ -1,13 +1,15 @@
 /**
  * Writing a comment (SPC-05 step 5): `CommentComposer` is the text box of a new thread, a reply or an edit, with
- * `MentionPicker`, the list that opens when `@` is typed: the project's members whose name has a word starting with
- * what follows the `@`. Arrow keys move in it, Enter or Tab picks (the body gets `@[Name](user:<id>)`), Escape closes
+ * `MentionPicker`, the list that opens when `@` is typed: the project's members (KB-3: the organisation's members on
+ * one of the organisation's own knowledge notes) whose name has a word starting with what follows the `@`. Arrow keys move in it, Enter or Tab picks (the body gets `@[Name](user:<id>)`), Escape closes
  * it. Ctrl+Enter (Cmd+Enter on macOS) sends. The draft is kept per thread in `sessionStorage` until it is sent.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import type { MentionPeopleFrom } from '../editor/registries'
+import { loadOrgPeople } from '../org-people'
 import { charactersLeft, insertMention, mentionCandidates, mentionQuery, type DraftStore, type MentionCandidate } from './model'
 
 export interface MentionPickerProps {
@@ -50,20 +52,29 @@ export function MentionPicker({ id, candidates, active, onPick }: MentionPickerP
 
 const people = new Map<string, Promise<MentionCandidate[]>>()
 
-/** The project's members as people to mention (read once per project for the page's life); none without a project. */
-export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string | null): readonly MentionCandidate[] {
+/**
+ * The people to mention (read once per project, or once for the organisation, for the page's life): a project's
+ * members, or the organisation's members (KB-3); none for null.
+ */
+export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, from: MentionPeopleFrom | null): readonly MentionCandidate[] {
   const [list, setList] = useState<readonly MentionCandidate[]>([])
+  const projectId = from && 'projectId' in from ? from.projectId : null
+  const wholeOrg = from !== null && 'org' in from
   useEffect(() => {
-    if (projectId === null) {
+    if (projectId === null && !wholeOrg) {
       setList([])
       return
     }
     let alive = true
-    const key = `${orgId}:${projectId}`
+    const key = projectId === null ? `${orgId}:org` : `${orgId}:${projectId}`
     let pending = people.get(key)
     if (!pending) {
       pending = (async () => {
         const out: MentionCandidate[] = []
+        if (projectId === null) {
+          for (const m of (await loadOrgPeople(client, orgId)).people) if (m.displayName) out.push({ userId: m.userId, name: m.displayName })
+          return out
+        }
         let cursor: string | undefined
         do {
           const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
@@ -83,7 +94,7 @@ export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: st
     return () => {
       alive = false
     }
-  }, [client, orgId, projectId])
+  }, [client, orgId, projectId, wholeOrg])
   return list
 }
 

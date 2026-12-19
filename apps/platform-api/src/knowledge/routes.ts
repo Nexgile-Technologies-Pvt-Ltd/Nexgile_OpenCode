@@ -10,6 +10,11 @@
  * Links (step 8, links.ts): the work item and document routes check the target as SPC-10's and SPC-01's own routes do
  * (`specs.project.view` or `specs.document.read` to list, `specs.workItem.write` or `specs.document.edit` to add);
  * removing a link checks `knowledge.read` on its file, then the write right on its target.
+ *
+ * KB-3: `specs.knowledge.document` opens a note in the Specs editor (anyone who reads the note; it makes the document of
+ * a note written before KB-3, behind `specs.knowledge_documents`); `specs.knowledge.note` answers the note a knowledge
+ * document holds, for the note's page (`specs.document.read` on the document). New note makes the document at once
+ * while `specs.knowledge_documents` is on.
  */
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, knowledgePreviewKind, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -23,6 +28,7 @@ import { actorOf, documentResource, traceProject } from '../specs/http.ts'
 import { findItem, itemResource, requireItem } from '../specs/work-items/records.ts'
 import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_LINK_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt } from './authz.ts'
 import { createNote, createUploads, deleteFile, fileDetail, listFiles, previewObject, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { noteOfDocument, openNoteDocument } from './documents.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
 
@@ -68,6 +74,10 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   const checkSpecs = specsCheckOf(deps)
   // SPC-10's brief names the files linked to an item ("Reference files").
   registerKnowledgeBriefSection()
+
+  // KB-3: New note makes a document of the Specs editor while specs.knowledge_documents is on
+  const documentsOn = (orgId: string, userId: string) => deps.flags.isEnabled('specs.knowledge_documents', { orgId, userId })
+  const clock = () => new Date(deps.now())
 
   const logAdded = (ctx: RequestContext, projectId: string | null, files: Array<{ id: string; currentVersion: number }>) => {
     for (const f of files) ctx.log.info('Knowledge file added', { event: 'knowledge.file_added', file_id: f.id, project_id: projectId, version: f.currentVersion })
@@ -121,7 +131,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: UPLOADS,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        const file = await createNote(deps.db, context(ctx), deps.objects, knowledgeActor(ctx), { orgId: params.orgId, projectId: null, name: body.name, markdown: body.markdown })
+        const actor = knowledgeActor(ctx)
+        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: null, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock })
         logAdded(ctx, null, [file])
         return { file }
       },
@@ -133,7 +144,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        const file = await createNote(deps.db, context(ctx), deps.objects, knowledgeActor(ctx), { orgId: params.orgId, projectId: params.projectId, name: body.name, markdown: body.markdown })
+        const actor = knowledgeActor(ctx)
+        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: params.projectId, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock })
         logAdded(ctx, params.projectId, [file])
         return { file }
       },
@@ -241,6 +253,32 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         ctx.responseHeaders.set('Content-Length', String(found.sizeBytes))
         return { contentType: KNOWLEDGE_PREVIEW_MEDIA_TYPE, body, fileName: found.name }
+      },
+    },
+
+    'specs.knowledge.document': {
+      // KB-3: may make the document (its own transactions: the note's bytes are read between them)
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
+      rateLimit: CHANGES,
+      audit: { none: 'writes specs.knowledge.note_document_created in the transaction that makes the document (none when it exists)' },
+      async handle(ctx, { params }) {
+        const actor = knowledgeActor(ctx)
+        const opened = await openNoteDocument(deps.db, deps.objects, deps.auditSink, actor, { orgId: params.orgId, fileId: params.fileId, now: clock })
+        if (opened.created) ctx.log.info('Knowledge note opened in the editor for the first time', { event: 'knowledge.note_document_created', file_id: params.fileId, document_id: opened.documentId })
+        const note = await deps.db.withOrg(params.orgId, (tx) => noteOfDocument(tx, actor, opened.documentId), { name: 'knowledge.documents.view' })
+        if (!note) throw new ApiError('not_found')
+        return note
+      },
+    },
+
+    'specs.knowledge.note': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const note = await noteOfDocument(orgScope(ctx).tx, knowledgeActor(ctx), params.documentId)
+        if (!note) throw new ApiError('not_found')
+        return note
       },
     },
 

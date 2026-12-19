@@ -24,7 +24,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
     <ProjectFrame orgSlug={org.slug} project={project} current="knowledge">
       <section className="flex flex-col gap-4" data-project-knowledge="">
         <p className="text-label-sm text-foreground/70">{t('specs.knowledge.intro')}</p>
-        <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} />
+        <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} />
       </section>
     </ProjectFrame>
   )

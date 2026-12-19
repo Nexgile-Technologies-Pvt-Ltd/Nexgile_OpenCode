@@ -320,6 +320,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of specs.knowledge.preview (each request, per organisation and person)',
   },
   {
+    key: 'specs.knowledge_documents',
+    description:
+      "Knowledge notes in the Specs editor (KB-3): while off, New note writes a plain note (as before KB-3) and a note that has no document yet cannot be opened in the editor (403 feature_disabled). Notes that have a document keep being edited, commented on and indexed.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: { routes: ['specs.knowledge.document'] },
+    enforcedIn: 'the route gate of specs.knowledge.document, and knowledge/files.ts createNote (each New note, per organisation and person)',
+  },
+  {
     key: 'specs.agent_job_tools',
     description:
       "Specs read tools in agent jobs (KB-1.2): while off, Draft and Refine jobs run without the Specs MCP tools, with only the five knowledge passages and the documents in their prompt (as before KB-1.2). specs.mcp off does the same; a job that already runs keeps its tools until it ends (its token lives at most 15 minutes).",

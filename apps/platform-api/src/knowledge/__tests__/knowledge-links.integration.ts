@@ -18,10 +18,11 @@ import { KnowledgeLinkList, KnowledgeLinkResult } from '@nexgile/platform-client
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { createDocumentIndexHandler } from '../documents.ts'
 import { processExtractor } from '../extractor.ts'
 import { createIngestHandler } from '../ingest.ts'
 import { listLinks } from '../links.ts'
-import { INGEST_JOB } from '../queue.ts'
+import { DOCUMENT_INDEX_JOB, INGEST_JOB } from '../queue.ts'
 
 setDefaultTimeout(60_000)
 
@@ -78,15 +79,20 @@ beforeEach(() => {
   w.clock.now += 3_601_000
 })
 
-/** A note through the route, converted by the ingest job. */
+// KB-3: a note made through the route is a document of the editor, indexed by its own job
+const indexNote = createDocumentIndexHandler(() => ({ enabled: () => true, auditSink: w.deps.auditSink }))
+
+/** A note through the route, indexed (KB-3's document job, or the ingest job of a note without a document). */
 async function note(where: 'org' | string, name: string, markdown: string, who = P.owner): Promise<string> {
   const path = where === 'org' ? `${org()}/knowledge/notes` : `${org()}/spec-projects/${where}/knowledge/notes`
   const res = await w.call(who, 'POST', path, { name, markdown })
   expect(res.status).toBe(201)
   const fileId = res.body.file.id as string
-  const jobs = (await w.t.admin`select id, payload from jobs where kind = ${INGEST_JOB} and status = 'queued' and payload->>'fileId' = ${fileId}`) as Array<{ id: string; payload: Record<string, unknown> }>
+  const jobs = (await w.t.admin`select id, kind, payload from jobs where kind in (${INGEST_JOB}, ${DOCUMENT_INDEX_JOB}) and status = 'queued' and payload->>'fileId' = ${fileId}`) as Array<{ id: string; kind: string; payload: Record<string, unknown> }>
   for (const j of jobs) {
-    await ingest(j.payload, { orgId: A, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) })
+    const ctx = { orgId: A, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) }
+    if (j.kind === DOCUMENT_INDEX_JOB) await indexNote(j.payload, ctx)
+    else await ingest(j.payload, ctx)
     await w.t.admin`update jobs set status = 'done' where id = ${j.id}`
   }
   return fileId

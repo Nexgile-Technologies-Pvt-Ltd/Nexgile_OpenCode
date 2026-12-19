@@ -24,6 +24,14 @@
  * - Non-person sources (an agent, an automation, an MCP client, an API token) act as their person, and their
  *   scopes can only narrow the actions.
  * - A document whose `lock` is `approved` refuses `document.edit` to everyone (SPC-07).
+ * - KB-3: the organisation's knowledge project (`spec_projects.kind` `org_knowledge`, which holds the documents of the
+ *   organisation's own knowledge notes) gives only the actions on its documents (`ORG_KNOWLEDGE_ACTIONS`): every
+ *   member reads them (its visibility is the organisation's), owners and admins edit, comment on and version them, as
+ *   `knowledge.manage` lets them manage the organisation's files. It is not a project of people: `findLiveProject`,
+ *   `findAnyProject` and the `spec_project*` resolvers do not find it, so its project routes answer 404 to everyone,
+ *   and no project list, search or count shows it (`viewableProjectCondition`). Only a document's own resolvers
+ *   (`findLiveDocumentProject`) reach it, and `spec_project_events`, the project event stream's, which needs
+ *   `document.read` (the same people as `project.view` on a project of people).
  *
  * Later issues register their own object types with `registerSpecsResolver` (`spec_suggestion` SPC-04,
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
@@ -183,14 +191,36 @@ export function combineRoles(orgRole: OrgRole | null, projectRole: SpecsRole | n
  * project, anyone else the organisation-wide ones and those they are a member of.
  */
 export function viewableProjectCondition(tx: OrgTx, orgRole: OrgRole) {
-  if (orgRole === 'owner' || orgRole === 'admin') return tx.fragment`true`
-  return tx.fragment`(p.visibility = 'organisation' or pm.role is not null)`
+  // KB-3: the organisation's knowledge project is never listed
+  if (orgRole === 'owner' || orgRole === 'admin') return tx.fragment`p.kind = 'project'`
+  return tx.fragment`(p.kind = 'project' and (p.visibility = 'organisation' or pm.role is not null))`
 }
+
+/** A project of people (`project`), or the organisation's knowledge project of KB-3 (`org_knowledge`). */
+export type SpecProjectKind = 'project' | 'org_knowledge'
+
+/**
+ * KB-3: the most anyone may do in the organisation's knowledge project: read, comment on, suggest in, edit and version
+ * its documents (the organisation's notes), and nothing of a project. Its role decides within this set: owners and
+ * admins (its admins) have all of it, other members (its viewers, as an organisation-wide project's) read.
+ */
+export const ORG_KNOWLEDGE_ACTIONS: ReadonlySet<SpecsAction> = new Set<SpecsAction>([
+  'document.read',
+  'document.edit',
+  'document.suggest',
+  'document.comment',
+  'suggestion.decide',
+  'comment.moderate',
+  'version.name',
+  'version.restore',
+])
 
 export interface SpecsProjectRef {
   id: string
   orgId: string
   visibility: 'private' | 'organisation'
+  /** Absent: a project of people. */
+  kind?: SpecProjectKind
 }
 
 /**
@@ -253,25 +283,37 @@ export interface SpecsTargetInfo {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** A live (not archived) project of the transaction's organisation, or null. */
+/**
+ * A live (not archived) project of the transaction's organisation, or null. KB-3: the organisation's knowledge project
+ * is not one (null), so nothing of a project (its routes, knowledge files, feedback, automations, chats) reaches it.
+ */
 export async function findLiveProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
+  const project = await findLiveDocumentProject(tx, projectId)
+  return project && project.kind === 'project' ? project : null
+}
+
+/**
+ * KB-3: the live project a document lives in, of either kind (the organisation's knowledge project too), or null:
+ * what the resolvers of a document and of its content (comments, suggestions, versions, attachments) read.
+ */
+export async function findLiveDocumentProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   if (!UUID.test(projectId)) return null
-  const rows = await tx.named('specs.authz.project')<{ id: string; visibility: 'private' | 'organisation' }>`
-    select id, visibility from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
+  const rows = await tx.named('specs.authz.project')<{ id: string; visibility: 'private' | 'organisation'; kind: SpecProjectKind }>`
+    select id, visibility, kind from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   const row = rows[0]
-  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility } : null
+  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility, kind: row.kind } : null
 }
 
 /**
  * SPJ-2: a project of the transaction's organisation, archived or live (not purged yet), or null. Whether an archived
- * one's 30 days are over is the restore's own check (404 then).
+ * one's 30 days are over is the restore's own check (404 then). Never the organisation's knowledge project (KB-3).
  */
 export async function findAnyProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   if (!UUID.test(projectId)) return null
   const rows = await tx.named('specs.authz.any_project')<{ id: string; visibility: 'private' | 'organisation' }>`
-    select id, visibility from spec_projects where id = ${projectId} and org_id = ${tx.orgId}`
+    select id, visibility from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and kind = 'project'`
   const row = rows[0]
-  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility } : null
+  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility, kind: 'project' } : null
 }
 
 type FindProject = (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | null>
@@ -281,7 +323,7 @@ type FindProject = (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | n
  * organisation owner or admin), and a share's of `info.sharedDocumentId` (EDT-7). Null when they have neither (or the
  * project is not there for `findProject`): the object answers 404.
  */
-async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, findProject: FindProject = findLiveProject): Promise<SpecsAction[] | null> {
+async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, findProject: FindProject = findLiveDocumentProject): Promise<SpecsAction[] | null> {
   const project = await findProject(tx, info.projectId)
   if (!project) return null
   const { role, orgRole, shareRole } = info.sharedDocumentId
@@ -291,11 +333,14 @@ async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, 
   const actions = new Set<SpecsAction>(role ? specsActionsOf(role, orgRole) : [])
   if (shareRole) for (const a of actionsOfShareRole(shareRole)) actions.add(a)
   if (info.locked) actions.delete('document.edit')
+  // KB-3: the organisation's knowledge project has documents only
+  if (project.kind === 'org_knowledge') for (const a of [...actions]) if (!ORG_KNOWLEDGE_ACTIONS.has(a)) actions.delete(a)
+  if (actions.size === 0) return null
   return [...actions].sort()
 }
 
 /** The actions `principal` has on the object `find` locates, or null (404) when there is none or no role on it. */
-async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTargetInfo | null, findProject: FindProject = findLiveProject): Promise<ReadonlySet<Action> | null> {
+async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTargetInfo | null, findProject: FindProject = findLiveDocumentProject): Promise<ReadonlySet<Action> | null> {
   if (!info) return null
   const userId = memberIdOf(principal)
   if (!userId) return null
@@ -355,8 +400,12 @@ export function registerSpecsResolver(
  */
 export function specsCoreResolvers(): ResourceGrantResolver[] {
   return [
-    specsResolver('spec_project', async (_tx, id) => ({ projectId: id })),
+    // KB-3: a project of people only (the organisation's knowledge project answers 404)
+    specsResolver('spec_project', async (_tx, id) => ({ projectId: id }), UUID, findLiveProject),
     specsResolver('spec_project_any', async (_tx, id) => ({ projectId: id }), UUID, findAnyProject),
+    // KB-3: the project event stream's project, which may be the organisation's knowledge project: everyone who reads
+    // its notes (`document.read`) hears their comments, versions and changes at once, like a project's documents
+    specsResolver('spec_project_events', async (_tx, id) => ({ projectId: id }), UUID, findLiveDocumentProject),
     specsResolver(
       'spec_project_key',
       async (tx, key) => {
@@ -364,6 +413,7 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
         return rows[0] ? { projectId: rows[0].id } : null
       },
       SPEC_PROJECT_KEY_PATTERN,
+      findLiveProject,
     ),
     // A soft-deleted spec still resolves (its restore route needs it); the handlers answer 404 for everything else.
     specsResolver('spec', async (tx, id) => {
@@ -498,10 +548,13 @@ export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check'> }):
   return (tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, via)
 }
 
-/** The actions `actor` has on a project (for `allowed` in the project's answer), sorted; empty when none. */
+/**
+ * The actions `actor` has on a project (for `allowed` in the project's answer), sorted; empty when none. On the
+ * organisation's knowledge project (KB-3), only those of `ORG_KNOWLEDGE_ACTIONS`.
+ */
 export async function allowedSpecsActions(tx: OrgTx, actor: Pick<SpecsActor, 'userId' | 'scopes'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; allowed: SpecsAction[] }> {
   const { role, orgRole } = await effectiveAccess(tx, actor, project)
   if (!role) return { role: null, allowed: [] }
-  const allowed = specsActionsOf(role, orgRole).filter((a) => !actor.scopes || actor.scopes.includes(specsAction(a)))
+  const allowed = specsActionsOf(role, orgRole).filter((a) => (!actor.scopes || actor.scopes.includes(specsAction(a))) && (project.kind !== 'org_knowledge' || ORG_KNOWLEDGE_ACTIONS.has(a)))
   return { role, allowed }
 }

@@ -328,7 +328,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What people see**: adding a file or a note and Retry answer 403 `feature_disabled` ("This feature is turned off
   for now."); files waiting for conversion stay Processing (the ingest job looks again every 10 minutes and logs
   `knowledge.ingest_waiting`). **Keeps working**: the file lists, search over the files already ready, downloads,
-  renaming, moving and deleting, so people can still remove a file; deleted files are still purged.
+  renaming, moving and deleting, so people can still remove a file; deleted files are still purged. Notes in the
+  Specs editor (KB-3) still open and are written, commented on and versioned; what is typed meanwhile reaches the
+  search once it is on again (`knowledge.document_index` waits, as the ingest job does).
 - **Command and back on**: `kill specs.knowledge`, then `set specs.knowledge --enabled true`; waiting files are
   converted at the job's next look, within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md).
 
@@ -354,6 +356,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   `feature_disabled`. **Keeps working**: the file lists, uploads, search, downloads and the agents' reads.
 - **Command and back on**: `kill specs.knowledge_previews`, then `set specs.knowledge_previews --enabled true`.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.knowledge_documents
+
+- **When**: notes in the Specs editor (KB-3) misbehave: opening a note written before KB-3 fails or makes wrong
+  documents, or new notes should stop becoming documents while a fault is found.
+- **What people see**: **Open** on a note that has no document yet says "Opening notes in the editor is turned off for
+  now…"; the route (`POST .../knowledge/:fileId/document`) answers 403 `feature_disabled`. **New note** saves the note
+  as before KB-3 (converted by `knowledge.ingest`, no document). **Keeps working**: notes that have a document open,
+  are edited, commented on and indexed as before (their text lives only in the document); the lists, search, previews
+  and agents' reads.
+- **Command and back on**: `kill specs.knowledge_documents`, then `set specs.knowledge_documents --enabled true`. Notes
+  written meanwhile get their document on their first open. Runbook: [specs-knowledge.md](specs-knowledge.md).
 
 ### specs.feedback_form
 

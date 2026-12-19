@@ -14,6 +14,8 @@
  *   'skills-library/<skillId>'           a skill of the library: its versions with their scan reports, review and
  *                                        installs
  *   'shared/<documentId>'                a document shared with the person (EDT-7), opened without its project
+ *   'knowledge/<documentId>'             a knowledge note in the editor (KB-3), by its document's id: a project's
+ *                                        note or one of the organisation's own
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), design-categories (DOC-3)
@@ -73,6 +75,8 @@ export type SpecsRoute =
   | { page: 'librarySkill'; skillId: string }
   /** A document shared with the person (EDT-7), by its id (a UUID). */
   | { page: 'sharedDocument'; documentId: string }
+  /** KB-3: a knowledge note in the editor, by its document's id (a UUID). */
+  | { page: 'knowledgeNote'; documentId: string }
   | { page: 'project'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
@@ -140,6 +144,8 @@ const NOT_FOUND: SpecsRoute = { page: 'notFound' }
 const SKILLS_LIBRARY_SEGMENT = 'skills-library'
 /** A shared document's part of the address (EDT-7); lower case, so never a project key either. */
 const SHARED_SEGMENT = 'shared'
+/** A knowledge note's part of the address (KB-3); lower case, so never a project key either. */
+const KNOWLEDGE_SEGMENT = 'knowledge'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -166,6 +172,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
   }
   if (first === SHARED_SEGMENT) return second !== undefined && third === undefined && UUID.test(second) ? { page: 'sharedDocument', documentId: second.toLowerCase() } : NOT_FOUND
+  if (first === KNOWLEDGE_SEGMENT) return second !== undefined && third === undefined && UUID.test(second) ? { page: 'knowledgeNote', documentId: second.toLowerCase() } : NOT_FOUND
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
@@ -259,6 +266,17 @@ export function librarySkillPath(orgSlug: string, skillId: string): string {
 export function sharedDocumentPath(orgSlug: string, documentId: string, threadId?: string | null): string {
   const base = `${specsHomePath(orgSlug)}/${SHARED_SEGMENT}/${enc(documentId)}`
   return threadId ? `${base}?thread=${enc(threadId)}` : base
+}
+
+/** KB-3: a knowledge note in the editor, with a comment thread open when given (SPC-05's `?thread=`). */
+export function knowledgeNotePath(orgSlug: string, documentId: string, threadId?: string | null): string {
+  const base = `${specsHomePath(orgSlug)}/${KNOWLEDGE_SEGMENT}/${enc(documentId)}`
+  return threadId ? `${base}?thread=${enc(threadId)}` : base
+}
+
+/** Whether `value` can be a document's id (a UUID). */
+export function isDocumentId(value: string): boolean {
+  return UUID.test(value)
 }
 
 export function myWorkPath(orgSlug: string): string {

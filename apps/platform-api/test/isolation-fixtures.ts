@@ -31,6 +31,7 @@ import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { AiSettingsService } from '../src/modules/ai-settings/service.ts'
+import { createNoteDocument } from '../src/knowledge/documents.ts'
 import { createUploads } from '../src/knowledge/files.ts'
 import { createLink } from '../src/knowledge/links.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
@@ -1165,6 +1166,31 @@ function knowledgeFixture(make: (f: { projectId: string; fileId: string }, orgId
   }
 }
 
+/** KB-3: a note of A's project written in the editor (its document's title and text are secrets of A). */
+async function aKnowledgeNote(ctx: TwoOrgContext): Promise<{ fileId: string; documentId: string; ids: string[] }> {
+  const f = await aKnowledgeFile(ctx)
+  const owner = ctx.members.A.owner.userId
+  const doc = await ctx.world.t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      await tx.named('test.knowledge.as_note')`update knowledge_files set kind = 'note' where id = ${f.fileId} and org_id = ${tx.orgId}`
+      return createNoteDocument(tx, undefined, { userId: owner }, { fileId: f.fileId, projectId: f.projectId, name: `a-secret-note-${++n}`, markdown: '# A secret note', createdBy: owner, versionKind: 'auto', now: new Date(ctx.world.clock.now) })
+    },
+    { userId: owner },
+  )
+  return { fileId: f.fileId, documentId: doc.documentId, ids: [...f.ids, doc.documentId] }
+}
+
+/** A fixture of a route that names A's note written in the editor. */
+function knowledgeNoteFixture(make: (n: { fileId: string; documentId: string }, orgId: string) => { params: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const note = await aKnowledgeNote(ctx)
+      return { input: make(note, A(ctx)), ids: note.ids, mixed: make(note, B(ctx)) }
+    },
+  }
+}
+
 /** SAG-02 step 8: a knowledge file of A's project linked to a work item and to a document of that project. */
 async function aKnowledgeLink(ctx: TwoOrgContext): Promise<{ key: string; documentId: string; fileId: string; itemLinkId: string; documentLinkId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -2033,6 +2059,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
+  'specs.knowledge.document': knowledgeNoteFixture((note, orgId) => ({ params: { orgId, fileId: note.fileId } })),
+  'specs.knowledge.note': knowledgeNoteFixture((note, orgId) => ({ params: { orgId, documentId: note.documentId } })),
   'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),
   'specs.knowledge.links.workItem.create': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key }, body: { fileId: l.fileId } })),
   'specs.knowledge.links.document.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, documentId: l.documentId } })),

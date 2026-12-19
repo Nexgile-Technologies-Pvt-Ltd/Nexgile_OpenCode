@@ -24,7 +24,9 @@ export const SpecCheckFinding = z.strictObject({
   code: z.string().max(64),
   source: z.enum(SPEC_CHECK_SOURCES),
   severity: z.enum(['error', 'warning', 'info']),
-  file: SpecDocumentKindSchema,
+  // the checks run on a spec's documents and the project's steering, product and system design documents, never on a
+  // knowledge note (KB-3)
+  file: SpecDocumentKindSchema.exclude(['knowledge']),
   line: z.number().int().min(1),
   message: z.string().max(4000),
   messageKey: z.string().max(128).optional(),

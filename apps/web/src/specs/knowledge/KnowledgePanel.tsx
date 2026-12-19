@@ -12,6 +12,10 @@
  *   change files describe it, change it or take it away inline (an empty text takes it away);
  * - each file's versions, newest first, with a download link per version (SAG-02's 302 to a 5-minute link);
  * - KB-1.3: Preview, for a Ready PDF, image, Markdown or HTML file, shows it under its row (KnowledgePreview.tsx);
+ * - KB-3: a note opens in the Specs editor (**Open**, for everyone who reads it), where people write it together; a
+ *   note written before KB-3 gets its document on the first open (`specs.knowledge.document`). A note that has a
+ *   document shows when it was last changed instead of a size and version, and no Preview or versions: its history is
+ *   in the editor;
  * - on a project's page, the search over its and the organisation's files, with the heading path and the snippet of
  *   each hit.
  *
@@ -24,7 +28,9 @@ import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { knowledgeNotePath } from '../paths'
+import { navigateShell } from '../../shell/router'
 import { loadOrgPeople } from '../org-people'
 import type { SpecsProblem } from '../specs-errors'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
@@ -90,7 +96,16 @@ export interface FileRowProps {
   onCancelDelete(): void
   /** DOC-4: the file a mention leads to (`?file=<id>` in the address), marked and scrolled into view. */
   highlighted?: boolean
+  /** KB-3: the organisation's slug, for a note's page in the editor; without it a note has no Open. */
+  orgSlug?: string
+  /** KB-3: opens a note that has no document yet (its document is made first). */
+  onOpen?(): void
+  /** KB-3: that open is on its way. */
+  opening?: boolean
 }
+
+/** KB-3's Open as a link: the look of a primary button. */
+const OPEN_LINK = 'inline-flex items-center justify-center rounded-md bg-accent-solid px-4 py-1.5 text-label font-medium text-on-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
 /** The description of an image (KB-1): what it shows, at most 2,000 characters; empty takes it away. */
 export function DescriptionForm(p: { name: string; initial: string | null; busy: boolean; error: string | null; onSave(text: string): void; onCancel(): void }) {
@@ -152,7 +167,9 @@ export function FileRow(p: FileRowProps) {
   const when = formatShortDateTime(p.file.updatedAt, p.locale) ?? ''
   // KB-1.3: the preview opens under the row; it is read again when the file gets a new version
   const [previewing, setPreviewing] = useState(false)
-  const preview = previewOffered(p.file)
+  // KB-3: a note written in the editor is read there, with its history
+  const inEditor = p.file.kind === 'note' && p.file.documentId !== null
+  const preview = previewOffered(p.file) && !inEditor
   return (
     <li
       className={`flex flex-col gap-2 px-3 py-3 ${p.highlighted ? 'bg-accent/10' : ''}`}
@@ -166,7 +183,7 @@ export function FileRow(p: FileRowProps) {
         {p.file.kind === 'note' && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.note')}</span>}
       </div>
       <p className="text-label-sm text-foreground/70" data-knowledge-meta="">
-        {t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
+        {inEditor ? t('specs.knowledge.noteMeta', { person: p.addedBy, when }) : t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
       </p>
       {reason && (
         <p className="text-label-sm text-destructive" data-knowledge-reason="">
@@ -192,6 +209,16 @@ export function FileRow(p: FileRowProps) {
         />
       )}
       <div className="flex flex-wrap items-center gap-2">
+        {p.file.kind === 'note' && p.orgSlug && p.file.documentId !== null && (
+          <ShellLink href={knowledgeNotePath(p.orgSlug, p.file.documentId)} className={OPEN_LINK} aria-label={t('specs.knowledge.openOf', { name: p.file.name })} data-knowledge-open="">
+            {t('specs.knowledge.open')}
+          </ShellLink>
+        )}
+        {p.file.kind === 'note' && p.orgSlug && p.file.documentId === null && p.onOpen && (
+          <PrimaryButton onClick={() => p.onOpen?.()} disabled={p.busy || p.opening} aria-label={t('specs.knowledge.openOf', { name: p.file.name })} data-knowledge-open="">
+            {p.opening ? t('specs.knowledge.opening') : t('specs.knowledge.open')}
+          </PrimaryButton>
+        )}
         {image && p.canManage && !p.describing && (
           <SecondaryButton onClick={() => p.onDescribe?.()} disabled={p.busy} aria-label={t(p.file.description ? 'specs.knowledge.describe.editOf' : 'specs.knowledge.describe.addOf', { name: p.file.name })} data-knowledge-describe="">
             {t(p.file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.describe.add')}
@@ -208,9 +235,11 @@ export function FileRow(p: FileRowProps) {
             {t(previewing ? 'specs.knowledge.preview.hide' : 'specs.knowledge.preview.show')}
           </SecondaryButton>
         )}
-        <SecondaryButton onClick={p.onToggleVersions} aria-expanded={p.expanded} aria-controls={`${id}-versions`} data-knowledge-versions-toggle="">
-          {t('specs.knowledge.versions.show', { count: p.file.currentVersion })}
-        </SecondaryButton>
+        {!inEditor && (
+          <SecondaryButton onClick={p.onToggleVersions} aria-expanded={p.expanded} aria-controls={`${id}-versions`} data-knowledge-versions-toggle="">
+            {t('specs.knowledge.versions.show', { count: p.file.currentVersion })}
+          </SecondaryButton>
+        )}
         {p.canManage && p.file.status === 'failed' && (
           <SecondaryButton onClick={p.onRetry} disabled={p.busy} data-knowledge-retry="">
             {t('specs.knowledge.retry')}
@@ -244,7 +273,7 @@ export function FileRow(p: FileRowProps) {
           />
         </div>
       )}
-      {p.expanded && (
+      {p.expanded && !inEditor && (
         <div id={`${id}-versions`} data-knowledge-versions="">
           {p.versions === null ? (
             <p className="text-label-sm text-foreground/70">{t('specs.knowledge.loading')}</p>
@@ -310,6 +339,8 @@ export interface KnowledgePanelProps {
   client: KnowledgeClient
   /** The upload's hashing and PUT (a test passes its own). */
   uploadDeps?: Omit<KnowledgeUploadDeps, 'client'>
+  /** KB-3: the organisation's slug, for the notes' pages in the editor (Open). */
+  orgSlug?: string
 }
 
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
@@ -324,7 +355,7 @@ function merged(rows: readonly KnowledgeFile[], changed: readonly KnowledgeFile[
   return [...byId.values()].sort(byName)
 }
 
-export function KnowledgePanel({ scope, canManage, client, uploadDeps }: KnowledgePanelProps) {
+export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }: KnowledgePanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -337,6 +368,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
   const [expanded, setExpanded] = useState<{ fileId: string; versions: KnowledgeVersion[] | null } | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [busyFile, setBusyFile] = useState<string | null>(null)
+  const [openingFile, setOpeningFile] = useState<string | null>(null)
   const [describing, setDescribing] = useState<{ fileId: string; error: string | null } | null>(null)
   const [dragging, setDragging] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
@@ -463,6 +495,22 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
     } catch (error) {
       setExpanded(null)
       setActionProblem(knowledgeProblem(error))
+    }
+  }
+
+  /** KB-3: a note written before KB-3 gets its document, then its page opens (once: a second press waits). */
+  async function open(file: KnowledgeFile) {
+    if (openingFile || !orgSlug) return
+    setOpeningFile(file.id)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.document', { params: { orgId, fileId: file.id } })
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      navigateShell(knowledgeNotePath(orgSlug, answer.document.id))
+    } catch (error) {
+      setActionProblem(knowledgeProblem(error))
+    } finally {
+      setOpeningFile(null)
     }
   }
 
@@ -678,6 +726,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
                 file={file}
                 highlighted={file.id === mentionedFile}
                 orgId={orgId}
+                {...(orgSlug ? { orgSlug } : {})}
+                onOpen={() => void open(file)}
+                opening={openingFile === file.id}
                 canManage={canManage}
                 locale={locale}
                 addedBy={addedBy(file)}

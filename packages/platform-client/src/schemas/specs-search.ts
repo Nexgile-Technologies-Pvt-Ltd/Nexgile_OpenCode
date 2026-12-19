@@ -31,7 +31,8 @@ export const SPECS_SEARCH_OBJECT_TYPES = ['document', 'comment', 'work_item', 't
 export type SpecsSearchObjectType = (typeof SPECS_SEARCH_OBJECT_TYPES)[number]
 export const SpecsSearchObjectTypeSchema = z.enum(SPECS_SEARCH_OBJECT_TYPES)
 
-export const SPECS_SEARCH_DOCUMENT_KINDS = SpecDocumentKindSchema.options
+/** The kinds Specs search finds: a knowledge note (KB-3) is found by the knowledge search, not this one. */
+export const SPECS_SEARCH_DOCUMENT_KINDS = SpecDocumentKindSchema.exclude(['knowledge']).options
 export type SpecsSearchDocumentKind = (typeof SPECS_SEARCH_DOCUMENT_KINDS)[number]
 
 export const SPECS_SEARCH_LIMITS = {

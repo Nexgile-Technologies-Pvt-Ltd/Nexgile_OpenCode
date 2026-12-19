@@ -113,4 +113,13 @@ describe('paste limits', () => {
     expect(messages[statusLine('too-large', null, 0, 'design').key]).toBe('This document reached its size limit (512 KB)')
     expect([isProjectDocKind('steering'), isProjectDocKind('product'), isProjectDocKind('system_design'), isProjectDocKind(null)]).toEqual([true, true, false, false])
   })
+
+  test('a knowledge note stops at 200 KB, and says 200 KB (KB-3)', () => {
+    const limit = 200 * 1024
+    expect(pasteRefusal('a'.repeat(1000), limit - 1000, limit)).toBeNull()
+    expect(pasteRefusal('a'.repeat(1001), limit - 1000, limit)).toBe('pasteTooLarge')
+    expect(messages[pasteRefusalKey('knowledge')]).toBe('That paste is too large. A note can hold at most 200 KB.')
+    expect(messages[statusLine('too-large', null, 0, 'knowledge').key]).toBe('This note reached its size limit (200 KB)')
+    expect(statusLine('too-large', null, 0, 'knowledge').tone).toBe('danger')
+  })
 })

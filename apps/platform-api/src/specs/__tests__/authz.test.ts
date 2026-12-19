@@ -136,6 +136,8 @@ interface World {
   archived?: boolean
   lock?: 'none' | 'approved'
   specDeleted?: boolean
+  /** KB-3: the organisation's knowledge project (`org_knowledge`) instead of a project of people. */
+  kind?: 'project' | 'org_knowledge'
 }
 
 /** A transaction that answers each query of the specs resolvers and of `decide()` by its name. */
@@ -148,9 +150,9 @@ function fakeTx(w: World, queries: string[] = []): OrgTx {
       case 'specs.authz.role':
         return w.orgRole ? [{ orgRole: w.orgRole, projectRole: w.projectRole }] : []
       case 'specs.authz.project':
-        return w.archived ? [] : [{ id: PROJECT, visibility: w.visibility }]
+        return w.archived ? [] : [{ id: PROJECT, visibility: w.visibility, kind: w.kind ?? 'project' }]
       case 'specs.authz.any_project':
-        return [{ id: PROJECT, visibility: w.visibility }]
+        return (w.kind ?? 'project') === 'project' ? [{ id: PROJECT, visibility: w.visibility }] : []
       case 'specs.authz.project_key':
         return w.archived ? [] : [{ id: PROJECT }]
       case 'specs.authz.spec':
@@ -184,6 +186,7 @@ describe('the spec_project, spec_project_key, spec and spec_document resolvers',
         const want = roleAllowsSpecs(role, action)
         for (const resource of [
           { type: 'spec_project', id: PROJECT },
+          { type: 'spec_project_events', id: PROJECT },
           { type: 'spec_project_key', id: 'NEX' },
           { type: 'spec', id: SPEC },
           { type: 'spec_document', id: DOC },
@@ -194,6 +197,26 @@ describe('the spec_project, spec_project_key, spec and spec_document resolvers',
         }
       }
     }
+  })
+
+  test("KB-3: the organisation's knowledge project answers 404 as a project, while its event stream and its documents give only the note actions", async () => {
+    const hidden = (orgRole: OrgRole, projectRole: SpecsRole | null): World => ({ orgRole, projectRole, visibility: 'organisation', kind: 'org_knowledge' })
+    for (const type of ['spec_project', 'spec_project_any']) {
+      expect(await decideOn(hidden('owner', 'admin'), 'project.view', { type, id: PROJECT })).toMatchObject({ allow: false, status: 404 })
+    }
+    // every member reads (and so hears the event stream); owners and admins (project role admin) write
+    for (const orgRole of ['owner', 'admin', 'editor', 'viewer'] as const) {
+      const role = orgRole === 'owner' || orgRole === 'admin' ? 'admin' : null
+      expect((await decideOn(hidden(orgRole, role), 'document.read', { type: 'spec_project_events', id: PROJECT })).allow).toBe(true)
+      expect((await decideOn(hidden(orgRole, role), 'document.read', { type: 'spec_document', id: DOC })).allow).toBe(true)
+      expect((await decideOn(hidden(orgRole, role), 'document.edit', { type: 'spec_document', id: DOC })).allow).toBe(role === 'admin')
+      // no project action, even for its admins
+      for (const action of ['project.view', 'project.manage', 'spec.create', 'members.manage'] as const) {
+        expect(await decideOn(hidden(orgRole, role), action, { type: 'spec_project_events', id: PROJECT })).toMatchObject({ allow: false, status: 403 })
+      }
+    }
+    // not a member of the organisation: nothing
+    expect(await decideOn(hidden(null as unknown as OrgRole, null), 'document.read', { type: 'spec_project_events', id: PROJECT })).toMatchObject({ allow: false, status: 404 })
   })
 
   test('not a member of the organisation: 404 before any resolver query', async () => {
@@ -308,12 +331,12 @@ describe('authorizeSpecs (code that is not a route)', () => {
 })
 
 describe('registering resolvers', () => {
-  test('the core types (SPJ-2 adds spec_project_any, EDT-7 spec_document_shared, DOC-3 spec_design_category); registerSpecsResolvers twice changes nothing; another type of a later issue registers once', () => {
+  test('the core types (SPJ-2 adds spec_project_any, EDT-7 spec_document_shared, DOC-3 spec_design_category, KB-3 spec_project_events); registerSpecsResolvers twice changes nothing; another type of a later issue registers once', () => {
     const r = new ResourceGrantRegistry()
     registerSpecsResolvers(r)
     registerSpecsResolvers(r)
-    expect(r.types()).toEqual(['spec', 'spec_design_category', 'spec_document', 'spec_document_shared', 'spec_project', 'spec_project_any', 'spec_project_key'])
-    expect(specsCoreResolvers().map((x) => x.type)).toEqual(['spec_project', 'spec_project_any', 'spec_project_key', 'spec', 'spec_document', 'spec_document_shared', 'spec_design_category'])
+    expect(r.types()).toEqual(['spec', 'spec_design_category', 'spec_document', 'spec_document_shared', 'spec_project', 'spec_project_any', 'spec_project_events', 'spec_project_key'])
+    expect(specsCoreResolvers().map((x) => x.type)).toEqual(['spec_project', 'spec_project_any', 'spec_project_events', 'spec_project_key', 'spec', 'spec_document', 'spec_document_shared', 'spec_design_category'])
     registerSpecsResolver('spec_comment', async () => PROJECT, r)
     expect(() => registerSpecsResolver('spec_comment', async () => PROJECT, r)).toThrow('already registered')
   })

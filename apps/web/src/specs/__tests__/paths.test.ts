@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, testCasePath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, testCasePath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -144,6 +144,18 @@ describe('paths', () => {
     expect(projectOfPath('/o/acme-dev/specs/NEX')).toEqual({ orgSlug: 'acme-dev', key: 'NEX' })
     expect(projectOfPath('/o/acme%20dev/specs/NEX/product/tech')).toEqual({ orgSlug: 'acme dev', key: 'NEX' })
     for (const elsewhere of ['/o/acme-dev/specs', '/o/acme-dev/specs/new', '/o/acme-dev/settings/members', '/specs/NEX']) expect(projectOfPath(elsewhere)).toBeNull()
+  })
+
+  test('KB-3: a knowledge note by its document id, lower-cased; anything else under knowledge/ is not found; the path is encoded', () => {
+    const id = '0195D8A4-6C1E-7A00-8000-00000000AB01'
+    expect(matchSpecsRoute(`knowledge/${id}`)).toEqual({ page: 'knowledgeNote', documentId: id.toLowerCase() })
+    for (const rest of ['knowledge', 'knowledge/', 'knowledge/not-a-uuid', `knowledge/${id}/x`, `knowledge/${id.slice(1)}`, 'knowledge/..%2Fx']) expect({ rest, route: matchSpecsRoute(rest) }).toEqual({ rest, route: { page: 'notFound' } })
+    // a project's knowledge page stays the project's (an upper-case key is never the lower-case segment)
+    expect(matchSpecsRoute('KNOW')).toEqual({ page: 'project', key: 'KNOW' })
+    expect(knowledgeNotePath('acme-dev', id.toLowerCase())).toBe(`/o/acme-dev/specs/knowledge/${id.toLowerCase()}`)
+    expect(knowledgeNotePath('a/b', '../x', 'a&b=c')).toBe('/o/a%2Fb/specs/knowledge/..%2Fx?thread=a%26b%3Dc')
+    expect(knowledgeNotePath('acme-dev', id, null)).toBe(`/o/acme-dev/specs/knowledge/${id}`)
+    expect([isDocumentId(id), isDocumentId('x'), isDocumentId(`${id}/`), isDocumentId('')]).toEqual([true, false, false, false])
   })
 
   test('a thread needs a document; every part is encoded', () => {

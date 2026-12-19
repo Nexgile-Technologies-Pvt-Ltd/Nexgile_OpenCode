@@ -17,6 +17,8 @@ import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, knowledgeDownloadPath, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
 import { canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { noteFileName } from '../KnowledgeNotePage'
+import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
 import { checkPick, KnowledgePickError, uploadKnowledgeFiles, type PickedFile } from '../upload'
 
@@ -41,6 +43,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     createdBy: '00000000-0000-4000-8000-0000000000b1',
     createdAt: '2026-12-03T10:00:00.000Z',
     updatedAt: '2026-12-03T11:00:00.000Z',
+    documentId: null,
     ...overrides,
   }
 }
@@ -304,6 +307,69 @@ describe('the parts of the page', () => {
     const page = orgSettingsRegistry.page('knowledge')!
     expect([page.titleKey, page.order, page.action, page.minRole]).toEqual(['specs.knowledge.org.title', 200, undefined, undefined])
     expect(en(page.titleKey)).toBe('Knowledge')
+  })
+})
+
+describe('notes in the editor (KB-3)', () => {
+  test("a note's panels follow its project's event stream although it opens as shared; a shared document's do not", () => {
+    expect(eventsProjectOf({ projectId: 'p1', shared: true, projectEvents: true })).toBe('p1')
+    expect(eventsProjectOf({ projectId: 'p1', shared: true })).toBeNull()
+    expect(eventsProjectOf({ projectId: 'p1' })).toBe('p1')
+    expect(eventsProjectOf({ projectId: 'p1', projectEvents: true })).toBe('p1')
+  })
+
+  const DOC = '00000000-0000-4000-8000-000000000d01'
+  const note = (overrides: Partial<KnowledgeFile> = {}) => file({ name: 'runbook.md', kind: 'note', contentType: 'text/markdown', sizeBytes: 900, ...overrides })
+
+  test("a note with a document: Open is a link to its page, named for the note; when it was last changed instead of size and version; no Preview or versions", () => {
+    const html = render(<FileRow {...rowProps({ file: note({ documentId: DOC }), orgSlug: 'acme-dev' })} />)
+    expect(html).toContain(`href="/o/acme-dev/specs/knowledge/${DOC}"`)
+    expect(html).toContain('aria-label="Open runbook.md in the editor"')
+    expect(textOf(html)).toContain('Open')
+    expect(html).not.toContain('data-knowledge-versions-toggle')
+    expect(html).not.toContain('data-knowledge-preview-toggle')
+    const meta = textOf(html.slice(html.indexOf('data-knowledge-meta')))
+    expect(meta).toContain('Ann Editor')
+    expect(meta).not.toContain('version 2')
+    expect(meta).not.toContain('900 B')
+    // a viewer opens it too (reading is enough); without the organisation's slug there is nowhere to go
+    expect(render(<FileRow {...rowProps({ file: note({ documentId: DOC }), orgSlug: 'acme-dev', canManage: false })} />)).toContain('data-knowledge-open=""')
+    expect(render(<FileRow {...rowProps({ file: note({ documentId: DOC }) })} />)).not.toContain('data-knowledge-open')
+  })
+
+  test('a note written before KB-3: Open is a button (its document is made first), disabled with Opening… while on its way; a file has none', () => {
+    const none = () => undefined
+    const before = render(<FileRow {...rowProps({ file: note(), orgSlug: 'acme-dev', onOpen: none })} />)
+    expect(before).toMatch(/<button[^>]*data-knowledge-open=""/)
+    expect(before).toContain('data-knowledge-versions-toggle')
+    const opening = render(<FileRow {...rowProps({ file: note(), orgSlug: 'acme-dev', onOpen: none, opening: true })} />)
+    expect(opening).toMatch(/<button[^>]*disabled=""[^>]*data-knowledge-open=""|<button[^>]*data-knowledge-open=""[^>]*disabled=""/)
+    expect(textOf(opening)).toContain('Opening…')
+    expect(render(<FileRow {...rowProps({ file: file(), orgSlug: 'acme-dev', onOpen: none })} />)).not.toContain('data-knowledge-open')
+    expect(render(<FileRow {...rowProps({ file: note(), orgSlug: 'acme-dev' })} />)).not.toContain('data-knowledge-open')
+    // names are text, never HTML
+    expect(render(<FileRow {...rowProps({ file: note({ name: `${SCRIPT}.md`, documentId: DOC }), orgSlug: 'acme-dev' })} />)).not.toContain('<script>')
+  })
+
+  test("each refusal of an open, a move or a new note has its own sentence; the switch names notes in the editor", () => {
+    const words = (code: 'name_taken' | 'feature_disabled', details?: Record<string, unknown>, status = 409) => en(knowledgeProblem(new PlatformApiError({ status, code, message: 'x', ...(details ? { details } : {}) })).key)
+    const keys = new Set<string>()
+    for (const reason of ['not_a_note', 'not_stored', 'too_large', 'changed', 'note_is_document']) {
+      const key = knowledgeProblem(new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason } })).key
+      expect(key).toStartWith('specs.knowledge.errors.')
+      expect(en(key)).not.toBe(key)
+      keys.add(key)
+    }
+    expect(keys.size).toBe(5)
+    expect(words('name_taken', { fileId: FILE })).toContain('editor')
+    expect(words('feature_disabled', { flag: 'specs.knowledge_documents' }, 403)).not.toBe(words('feature_disabled', { flag: 'specs.knowledge' }, 403))
+    // another conflict, or a name taken by a file, keeps the Specs pages' words
+    expect(knowledgeProblem(new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason: 'toString' } })).key).not.toStartWith('specs.knowledge.errors.note')
+    expect(knowledgeProblem(new PlatformApiError({ status: 409, code: 'name_taken', message: 'x' })).key).not.toBe('specs.knowledge.errors.noteInEditor')
+  })
+
+  test("the note's file name for Download: its name, with .md when it has none", () => {
+    expect([noteFileName('runbook.md'), noteFileName('Notes.MARKDOWN'), noteFileName('Glossary'), noteFileName('a.txt')]).toEqual(['runbook.md', 'Notes.MARKDOWN', 'Glossary.md', 'a.txt.md'])
   })
 })
 
