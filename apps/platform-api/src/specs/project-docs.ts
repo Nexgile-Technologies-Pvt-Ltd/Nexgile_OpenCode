@@ -29,6 +29,8 @@
  *   sections (`newFeatureMarkdown`). A feature exports to its own folder (`.nexgile/features/<name>.md`), so its name
  *   is unique among the project's features only (0012's index), at most `MAX_FEATURES_PER_PROJECT` of them. Their
  *   events are `specs.project_document.*` with kind `feature`; the specs that change a feature are features.ts.
+ *   DOC-2.1: a new feature goes last at the top of the feature tree, and a deleted one's sub-features move up to its
+ *   parent (feature-tree.ts).
  */
 import { sqlState, type OrgTx, type SpecDocumentRow } from '@nexgile/db'
 import { type DesignScopeName, type ProjectDocKindName, type ProjectDocumentSummary, type ProjectLevelDocKind, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
@@ -54,6 +56,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { firstPlace, liftChildren } from './feature-tree.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { assertDesignExportPath, designRoots, exportPathOf, exportPathTaken, exportPathTakenError, type DesignRoots } from './design-docs/export-path.ts'
 import { categoryForDocument } from './design-docs/categories.ts'
@@ -406,6 +409,10 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     throw err
   }
   if (!doc) throw nameTaken(input.name, input.kind)
+  // DOC-2.1: a new feature goes last at the top of the feature tree
+  if (input.kind === 'feature') {
+    await tx.named('specs.project_docs.feature_place')`update spec_documents set position = ${await firstPlace(tx, projectId)} where org_id = ${tx.orgId} and id = ${doc.id}`
+  }
   if (place) {
     await documentAtPath(tx, projectId, place.exportPath, doc.id)
     // DOC-3: a category's starting text may hold design blocks and links: the registry and the links know them at once
@@ -558,6 +565,8 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   refuseProtectedSkill(doc.skillSource)
   const at = new Date(ctx.now())
   await tx.named('specs.project_docs.delete')`update spec_documents set deleted_at = ${at}, updated_at = ${at} where id = ${documentId} and org_id = ${tx.orgId}`
+  // DOC-2.1: a deleted feature's sub-features move up to its parent
+  if (doc.kind === 'feature') await liftChildren(tx, documentId)
   const design = doc.kind === 'system_design'
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,

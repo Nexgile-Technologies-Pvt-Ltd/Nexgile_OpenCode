@@ -150,5 +150,15 @@ describe('the confirmation', () => {
     const move = confirmCopy({ id: 'p2', kind: 'move', summary: 's', target: item, to: parent, applied: null } as ConfirmedProposal, en)
     expect(move).toEqual({ title: 'Move “AGT-7 Lock after five tries”?', description: 'It goes under AGT-2 Sign-in.', confirm: 'Move', busy: 'Moving…', danger: false })
     expect(confirmCopy({ id: 'p3', kind: 'move', summary: 's', target: item, to: null, applied: null } as ConfirmedProposal, en).description).toBe('It goes to the top level.')
+    // DOC-2.1: a feature before or after one of the features there
+    const feature = (label: string) => ({ type: 'document' as const, id: ID, label })
+    const nested = { id: 'p4', kind: 'move', summary: 's', target: feature('Saved cards'), to: feature('Checkout'), before: feature('Payments'), applied: null } as ConfirmedProposal
+    expect(proposalLine(nested, en)).toBe('Move Saved cards under Checkout, just before Payments')
+    expect(confirmCopy(nested, en).description).toBe('It goes under Checkout. It goes just before Payments.')
+    const top = { id: 'p5', kind: 'move', summary: 's', target: feature('Search'), to: null, after: feature('Checkout'), applied: null } as ConfirmedProposal
+    expect(proposalLine(top, en)).toBe('Move Search to the top level, just after Checkout')
+    expect(confirmCopy(top, en).description).toBe('It goes to the top level. It goes just after Checkout.')
+    expect(proposalLine({ ...nested, before: undefined, after: feature('Payments') } as ConfirmedProposal, en)).toBe('Move Saved cards under Checkout, just after Payments')
+    expect(proposalLine({ ...top, after: undefined, before: feature('Checkout') } as ConfirmedProposal, en)).toBe('Move Search to the top level, just before Checkout')
   })
 })

@@ -548,6 +548,16 @@ The base tables:
   Ask the agent answer, the revision of each skill its turn read (`{ "<skill id>": <revision> }`, ids and revisions
   only, at most 32,000 characters, checked), which the turn's writes of a kind with skill rules wait for. The check is
   added `not valid` and validated afterwards. Expand only.
+- `0125_specs_feature_tree.sql` (DOC-2.1) adds the feature tree to `spec_documents`: `parent_id` (a feature of the
+  same organisation, by the composite foreign key `(org_id, parent_id)`, `on delete set null (parent_id)` so a purged
+  parent leaves its children at the top; the API keeps it within the project and refuses cycles and more than five
+  levels) and `position` (`text collate "C"`, an order key of `@nexgile/spec-model/order-key`). Checks: only a feature
+  document (`kind = 'feature'`, no spec) has a parent, never itself; only a feature has a position, at most 64
+  characters of `0-9a-z` not ending in `0`. The foreign key and checks are added `not valid` and validated. Existing
+  features get keys in the order of their titles, three characters at most. Expand only.
+- `0126_specs_feature_tree_index.sql` (DOC-2.1, no transaction) builds `spec_documents_parent_idx` on `(org_id,
+  parent_id) where parent_id is not null` concurrently: a feature's children, for the foreign key and for moving a
+  deleted feature's children up. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

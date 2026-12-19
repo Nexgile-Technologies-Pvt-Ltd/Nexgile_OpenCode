@@ -4885,7 +4885,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Propose a move",
     },
-    "description": "Propose moving a work item of this chat's project under another work item, or to the top level. The person confirms in a dialog before anything moves. Answers the proposal id.",
+    "description": "Propose moving a work item of this chat's project under another work item, or a feature document under another feature (at most 5 levels; with before or after to place it among the features there), or either to the top level. The person confirms in a dialog before anything moves. Answers the proposal id.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -4893,8 +4893,26 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "properties": {
+        "after": {
+          "description": "With feature only: put it just after this feature, which sits under the same parent",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "before": {
+          "description": "With feature only: put it just before this feature, which sits under the same parent",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
+        "feature": {
+          "description": "A feature document of the project to move in its feature tree (the document's id)",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string",
+        },
         "item": {
-          "description": "The work item to move (documents get parents with DOC-2)",
+          "description": "The work item to move",
           "maxLength": 100,
           "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
           "type": "string",
@@ -4902,16 +4920,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "parent": {
           "anyOf": [
             {
-              "description": "A work item key such as NEX-12, or its id",
               "maxLength": 100,
-              "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
               "type": "string",
             },
             {
               "type": "null",
             },
           ],
-          "description": "The work item it goes under, or null for the top level",
+          "description": "Where it goes: with item, the work item it goes under (a key such as NEX-12, or its id); with feature, the feature document it goes under (its id); null for the top level",
         },
         "requestId": {
           "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
@@ -4928,7 +4944,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
       },
       "required": [
-        "item",
         "parent",
         "summary",
       ],

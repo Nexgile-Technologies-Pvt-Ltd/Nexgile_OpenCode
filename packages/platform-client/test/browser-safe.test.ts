@@ -260,6 +260,12 @@
  * `rules_unknown` issue, the `rules_not_read` tool error and the `specs.skill_rules` flag, which the Skills tab and a
  * skill's Writing rules section use, add 245 bytes minified and 99 gzip (372,647 and 87,935 on Linux before them, with
  * EDT-8; 372,892 and 88,034 with them), past 364 KB by 156 bytes. The minified budget is now 366 KB.
+ *
+ * DOC-2.1 (2026-12-19): the feature tree's schemas and routes (`FeatureTree`, `MoveFeatureBody`, `FeaturePlace`,
+ * `specs.features.tree` and `specs.features.move`), the `tree_invalid` error, and `propose_move` of a feature document
+ * (`feature`, `before`, `after`), which the Features page and the chat's proposal card use, add 1,567 bytes minified
+ * and 363 gzip (372,892 and 88,034 on Linux before them, with SSK-2.2; 374,459 and 88,397 with them), past 86 KB by
+ * 333 bytes. The gzip budget is now 87 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -275,7 +281,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 366 * 1024, gzipBytes: 86 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 366 * 1024, gzipBytes: 87 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

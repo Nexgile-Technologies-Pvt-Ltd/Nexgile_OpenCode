@@ -803,7 +803,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- propose_document: a new spec (feature or bugfix), product, steering or system design document, or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).',
       '- propose_work_items: new work items, in a spec or in the backlog.',
       '- propose_rename: a new title for a spec, a product, steering or system design document, or a work item.',
-      '- propose_move: a work item under another parent work item, or to the top level.',
+      '- propose_move: a work item under another parent work item, or a feature document under another feature (at most 5 levels, before or after a feature there), or either to the top level.',
       '- propose_delete: a spec, a product, steering or system design document, a work item, or a comment you made. The person confirms before anything is deleted.',
       ...(input.testCasesAvailable === true ? [AGENT_CHAT_TEST_CASES_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',

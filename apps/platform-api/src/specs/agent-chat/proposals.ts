@@ -12,9 +12,9 @@
  *   spec (its first document) or the project document with its starter text, then the agent's Markdown becomes one
  *   whole-block suggestion per top-level section at the document's end, source `agent` with the chat and answer as
  *   reference, so it is reviewed like any agent text; a knowledge note is created with the text as it is. A `rename`
- *   sets the title; a `move` sets a work item's parent; a `delete` deletes a spec or a project document (restorable 30
- *   days), a work item, or a comment the person's agent made. `move` and `delete` need `confirm: true`
- *   (service.ts, 409 `confirmation_required`). TST-2's `test_cases` makes Draft test cases (`createProposedTestCases`).
+ *   sets the title; a `move` sets a work item's parent, or a feature document's place in the feature tree (DOC-2.1);
+ *   a `delete` deletes a spec or a project document (restorable 30 days), a work item, or a comment the person's agent
+ *   made. `move` and `delete` need `confirm: true` (service.ts, 409 `confirmation_required`). TST-2's `test_cases` makes Draft test cases (`createProposedTestCases`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, criterionRef, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
@@ -25,6 +25,7 @@ import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsAction, SpecsActor, SpecsCheck, SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
+import { moveFeature } from '../feature-tree.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
@@ -127,6 +128,13 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
   }
 }
 
+/** DOC-2.1: true for a live feature document (the only document a move takes). */
+export async function isFeatureDocument(tx: OrgTx, id: string): Promise<boolean> {
+  const rows = await tx.named('specs.agent_chat.target_feature')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and id = ${id} and kind = 'feature' and spec_id is null and deleted_at is null`
+  return rows.length > 0
+}
+
 /** The right a proposal's change needs, and on what: what its route checks. */
 export function rightOf(kind: 'rename' | 'move' | 'delete', target: Pick<AgentChatTarget, 'type' | 'id'>, projectId: string): { action: SpecsAction; on: SpecsTarget } | null {
   const t: AgentChatTargetType = target.type
@@ -136,7 +144,8 @@ export function rightOf(kind: 'rename' | 'move' | 'delete', target: Pick<AgentCh
     if (t === 'work_item') return { action: 'workItem.write', on: { projectId } }
     return null
   }
-  if (kind === 'move') return t === 'work_item' ? { action: 'workItem.write', on: { projectId } } : null
+  // DOC-2.1: a feature document moves in the feature tree (the route's right); applying refuses any other document
+  if (kind === 'move') return t === 'work_item' ? { action: 'workItem.write', on: { projectId } } : t === 'document' ? { action: 'document.edit', on: { projectId, documentId: target.id } } : null
   if (t === 'spec') return { action: 'spec.delete', on: { projectId, specId: target.id } }
   if (t === 'document') return { action: 'spec.delete', on: { projectId, documentId: target.id } }
   if (t === 'work_item') return { action: 'workItem.delete', on: { projectId } }
@@ -252,6 +261,12 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
     if (target.type === 'spec') await updateSpec(tx, s.specs, person, target.id, { title: proposal.title })
     else if (target.type === 'document') await updateProjectDoc(tx, s.specs, person, target.id, { title: proposal.title })
     else await updateWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId), { title: proposal.title })
+    return
+  }
+  if (proposal.kind === 'move' && target.type === 'document') {
+    if (!(await isFeatureDocument(tx, target.id))) throw new ApiError('conflict', 'Only a feature document moves.', { details: { reason: 'unsupported_target' } })
+    const body = { parentId: proposal.to?.id ?? null, ...(proposal.before ? { before: proposal.before.id } : {}), ...(proposal.after ? { after: proposal.after.id } : {}) }
+    await moveFeature(tx, s.specs, person, target.id, body)
     return
   }
   if (proposal.kind === 'move') {

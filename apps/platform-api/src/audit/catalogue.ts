@@ -1273,6 +1273,13 @@ export const AUDIT_ACTIONS = {
     description: "A product or steering document's, a project skill's or a feature document's name (its file or folder name in a repository) or title changed.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'product', fields: ['title'] },
   },
+  // DOC-2.1: a feature's place in the feature tree (its level, whether it is at the top, whether the siblings' keys were spread again).
+  'specs.project_document.moved': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: z.literal('feature'), level: z.number().int().min(1).max(5), top: z.boolean(), spread: z.boolean() }),
+    description: 'A feature document was moved in the feature tree: the level it is at now, whether it is at the top, and whether its siblings got new order keys.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'feature', level: 2, top: false, spread: false },
+  },
   'specs.project_document.deleted': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),

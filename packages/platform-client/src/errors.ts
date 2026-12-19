@@ -147,6 +147,9 @@ export const ERROR_CODES = {
   // SSK-2: the writing-rules skills every project has.
   /** A project's writing-rules skill can be edited and renamed but not deleted (`details.source`). */
   skill_protected: { status: 409, i18nKey: 'specs.skills.errors.protected' },
+  // DOC-2.1: the feature tree.
+  /** A feature cannot go there: `details.reason` `cycle`, `too_deep` (`details.max`) or `not_sibling`. */
+  tree_invalid: { status: 409, i18nKey: 'specs.features.errors.treeInvalid' },
   /** SSK-3.1: the project has a live copy of this built-in skill already (`details.source`). */
   skill_present: { status: 409, i18nKey: 'specs.skills.errors.present' },
   /** SSK-3.1: the copy holds the version offered, or its team kept it (`details.version`: the shipped one). */

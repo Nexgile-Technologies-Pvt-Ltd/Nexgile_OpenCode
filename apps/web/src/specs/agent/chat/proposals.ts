@@ -61,8 +61,14 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       return t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
     case 'rename':
       return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })
-    case 'move':
-      return p.to ? t('specs.agent.chat.proposal.move', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveTop', { label: p.target.label })
+    case 'move': {
+      // DOC-2.1: a feature goes before or after one of the features there
+      const sibling = p.before ?? p.after
+      if (!sibling) return p.to ? t('specs.agent.chat.proposal.move', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveTop', { label: p.target.label })
+      const values = { label: p.target.label, sibling: sibling.label, ...(p.to ? { to: p.to.label } : {}) }
+      if (p.before) return p.to ? t('specs.agent.chat.proposal.moveBefore', values) : t('specs.agent.chat.proposal.moveTopBefore', values)
+      return p.to ? t('specs.agent.chat.proposal.moveAfter', values) : t('specs.agent.chat.proposal.moveTopAfter', values)
+    }
     case 'delete':
       return t('specs.agent.chat.proposal.delete', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label })
     case 'test_cases':
@@ -155,7 +161,12 @@ export function confirmCopy(p: ConfirmedProposal, t: T): { title: string; descri
   if (p.kind === 'move') {
     return {
       title: t('specs.agent.chat.confirm.moveTitle', { label: p.target.label }),
-      description: p.to ? t('specs.agent.chat.confirm.moveUnder', { to: p.to.label }) : t('specs.agent.chat.confirm.moveTop'),
+      description: [
+        p.to ? t('specs.agent.chat.confirm.moveUnder', { to: p.to.label }) : t('specs.agent.chat.confirm.moveTop'),
+        p.before ? t('specs.agent.chat.confirm.moveBefore', { sibling: p.before.label }) : p.after ? t('specs.agent.chat.confirm.moveAfter', { sibling: p.after.label }) : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
       confirm: t('specs.agent.chat.confirm.move'),
       busy: t('specs.agent.chat.confirm.moving'),
       danger: false,

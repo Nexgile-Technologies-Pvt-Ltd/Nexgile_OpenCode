@@ -382,11 +382,16 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     id: ProposalId,
-    /** AGT-2: a work item under another parent (`to`), or at the top (`to: null`); documents once DOC-2 gives them parents. */
+    /**
+     * AGT-2: a work item under another parent (`to`), or at the top (`to: null`). DOC-2.1: a feature document under
+     * another feature or at the top, before or after one of the features there (`before`, `after`; neither: last).
+     */
     kind: z.literal('move'),
     summary: z.string().max(300),
     target: AgentChatTarget,
     to: AgentChatTarget.nullable(),
+    before: AgentChatTarget.optional(),
+    after: AgentChatTarget.optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({

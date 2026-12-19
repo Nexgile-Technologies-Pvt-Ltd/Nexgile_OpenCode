@@ -452,7 +452,7 @@ function builtinCopyFixture(make: (skill: { id: string; projectId: string }, ctx
 }
 
 /** DOC-1: a feature document of A's project that A's spec changes (their ids), with the feature's name. */
-async function aFeature(ctx: TwoOrgContext): Promise<{ id: string; specId: string; ids: string[] }> {
+async function aFeature(ctx: TwoOrgContext): Promise<{ id: string; specId: string; projectId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
@@ -465,10 +465,10 @@ async function aFeature(ctx: TwoOrgContext): Promise<{ id: string; specId: strin
     },
     { userId: owner },
   )
-  return { id: doc.id, specId: p.specId, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
+  return { id: doc.id, specId: p.specId, projectId: p.projectId, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
 }
 
-function featureFixture(make: (feature: { id: string; specId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function featureFixture(make: (feature: { id: string; specId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const f = await aFeature(ctx)
@@ -2103,6 +2103,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.ofSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId } })),
   'specs.features.setForSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId }, body: { documentIds: [f.id] } })),
   'specs.features.changes': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
+  'specs.features.tree': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.features.move': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { parentId: null } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
   'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

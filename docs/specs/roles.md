@@ -38,7 +38,7 @@ Creating a project is an organisation action: organisation owners, admins and ed
 | `document.read` | yes | yes | yes | yes | yes | Read a spec and its documents (JSON and Markdown) |
 | `document.comment` | yes | yes | yes | yes |  | Comment on a document (SPC-05) |
 | `document.suggest` | yes | yes | yes | yes |  | Suggest a change to a document (SPC-04) |
-| `document.edit` | yes | yes | yes |  |  | Edit a document and rename a spec; refused to everyone on an approved document (SPC-07); rename and delete a project skill (SSK-1); rename a feature and change the features a spec changes (DOC-1) |
+| `document.edit` | yes | yes | yes |  |  | Edit a document and rename a spec; refused to everyone on an approved document (SPC-07); rename and delete a project skill (SSK-1); rename a feature and change the features a spec changes (DOC-1); move a feature in the feature tree (DOC-2) |
 | `suggestion.decide` | yes | yes | yes |  |  | Accept or reject a suggestion (SPC-04) |
 | `comment.moderate` | yes | yes | yes |  |  | Resolve or delete other people's comments (SPC-05) |
 | `spec.create` | yes | yes | yes |  |  | Create a spec, a project document, a skill (SSK-1: also an upload of skills) or a feature (DOC-1) |

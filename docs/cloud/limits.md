@@ -270,8 +270,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.exports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.features.changes` (GET /api/v1/orgs/:orgId/documents/:documentId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
+| `specs.features.move` (PATCH /api/v1/orgs/:orgId/documents/:documentId/position) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-2 |
 | `specs.features.ofSpec` (GET /api/v1/orgs/:orgId/specs/:specId/features) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
 | `specs.features.setForSpec` (PUT /api/v1/orgs/:orgId/specs/:specId/features) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
+| `specs.features.tree` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/features/tree) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-2 |
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.addAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.completeAttachment` (POST /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |

@@ -118,6 +118,27 @@ in the last 30 days still holds is `name_reserved`.
 Once a feature has been exported, its name is its file name in the repository: Rename then changes its title only, and
 a new name is refused.
 
+## The feature tree
+
+Features can sit under other features: "Saved cards" under "Checkout", "Card token" under "Saved cards", and so on,
+five levels at most. Each feature keeps its place among the features beside it, for everyone in the project, until
+someone moves it.
+
+- A new feature goes last at the top level.
+- A feature cannot go under itself or under one of its own sub-features, and a move that would take it or its
+  sub-features past five levels is refused. The answer says why: "The feature cannot go there."
+- When a feature is deleted, its sub-features move up to where it was: under its parent (or at the top level), in
+  its place among the features there, in their order.
+- Moving a feature changes neither its text nor when it was last edited.
+- Under each feature are the specs that change it, open ones first, and each feature and spec says how many comment
+  threads hold a comment you have not read yet. A thread counts until you open it, and again when someone else
+  answers.
+- The agent can propose a move in the chat ("put Saved cards under Checkout"). Nothing moves until you confirm it, and
+  it is refused if the tree changed since in a way that no longer allows it.
+- **Copy project** keeps the tree of the features it copies.
+
+The features a project had before the tree came were put in the order of their titles.
+
 ## Renaming and deleting
 
 **Rename** changes the title, and the name while the feature has never been exported. **Delete** (Admins and Owners)
@@ -132,7 +153,7 @@ reserved for 30 days.
 | Comment and suggest on a feature | yes | yes | yes | |
 | Edit a feature, accept its suggestions | yes | yes | | |
 | New feature; link a spec to features (New spec, Edit in the header) | yes | yes | | |
-| Rename a feature | yes | yes | | |
+| Rename a feature; move it in the feature tree | yes | yes | | |
 | Delete a feature | yes | | | |
 
 The server checks each of these; the page only hides what a person may not do. Another organisation's people never see
@@ -147,4 +168,6 @@ the project's features.
 | A feature's text | 256 KB |
 | A name | 64 characters: lower-case letters, digits and dashes, starting with a letter or digit |
 | A title | 200 characters |
+| Levels of the feature tree | 5 |
+| Specs listed under a feature in the tree | 50 (with the whole number) |
 | Specs listed in a feature's Changes tab | 1,000 |

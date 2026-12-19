@@ -362,6 +362,16 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(move.safeParse({ item: ITEM, summary: 'S' }).success).toBe(false)
     expect(move.safeParse({ item: ITEM, parent: 'NEX-1', summary: 'S' }).success).toBe(true)
     expect(move.safeParse({ item: ITEM, parent: 'not a key', summary: 'S' }).success).toBe(false)
+    // DOC-2.1: a feature document in the feature tree, before or after a feature there
+    expect(move.safeParse({ feature: DOC, parent: null, summary: 'S' }).success).toBe(true)
+    expect(move.safeParse({ feature: DOC, parent: DOC, before: DOC, summary: 'S' }).success).toBe(true)
+    expect(move.safeParse({ feature: DOC, parent: null, after: DOC, summary: 'S' }).success).toBe(true)
+    expect(move.safeParse({ feature: DOC, parent: 'NEX-1', summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ feature: DOC, item: ITEM, parent: null, summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ feature: DOC, parent: null, before: DOC, after: DOC, summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ item: ITEM, parent: null, before: DOC, summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ feature: 'checkout', parent: null, summary: 'S' }).success).toBe(false)
+    expect(move.safeParse({ parent: null, summary: 'S' }).success).toBe(false)
     const del = SPECS_MCP_TOOLS.propose_delete.input
     expect(del.safeParse({ summary: 'S' }).success).toBe(false)
     expect(del.safeParse({ spec: 'sign-in', comment: DOC, summary: 'S' }).success).toBe(false)

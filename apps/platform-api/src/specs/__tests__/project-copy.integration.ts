@@ -273,6 +273,32 @@ describe('Copy project', () => {
     expect(await one<Record<string, unknown>>(w.t.admin`select settings, drift_checks as "driftChecks" from spec_projects where id = ${projectId}`)).toEqual({ settings: { prSync: { moveItems: true, doneOnMerge: true, commentOnPr: false } }, driftChecks: 'linked_prs' })
   })
 
+  test('DOC-2.1: the features part keeps the feature tree: each copy under the copy of its parent, in the same order', async () => {
+    const source = await aSource()
+    const featureOf = async (projectId: string, name: string) => one<{ id: string }>(w.t.admin`select id from spec_documents where project_id = ${projectId} and kind = 'feature' and name = ${name} and deleted_at is null`)
+    const [checkout, refunds] = [await featureOf(source.projectId, 'checkout'), await featureOf(source.projectId, 'refunds')]
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const saved = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, owner, source.projectId, { kind: 'feature', name: 'saved-cards', title: 'Saved cards' }), { userId: P.owner.userId })
+    // Refunds and Saved cards under Checkout, Saved cards first
+    expect((await call(P.owner, 'PATCH', `${org()}/documents/${refunds.id}/position`, { parentId: checkout.id })).status).toBe(200)
+    expect((await call(P.owner, 'PATCH', `${org()}/documents/${saved.id}/position`, { parentId: checkout.id, before: refunds.id })).status).toBe(200)
+    const tree = async (projectId: string) => ((await call(P.owner, 'GET', `${org()}/spec-projects/${projectId}/features/tree`)).body.items as Array<{ name: string; level: number }>).map((f) => `${f.name}@${f.level}`)
+    expect(await tree(source.projectId)).toEqual(['checkout@1', 'saved-cards@2', 'refunds@2'])
+    const res = await copy(source, P.owner, ['features'])
+    expect([res.status, res.body.copy?.counts]).toEqual([201, [{ part: 'features', copied: 3, skipped: 0 }]])
+    const projectId = res.body.project.id as string
+    expect(await tree(projectId)).toEqual(['checkout@1', 'saved-cards@2', 'refunds@2'])
+    // the copies' parents are the copies, never the source's features
+    const parents = (await w.t.admin`select c.name, p.project_id as "parentProject" from spec_documents c join spec_documents p on p.id = c.parent_id where c.project_id = ${projectId}`) as Array<{ name: string; parentProject: string }>
+    expect(parents.map((r) => [r.name, r.parentProject === projectId]).sort()).toEqual([['refunds', true], ['saved-cards', true]])
+    // and the copy's tree moves on its own
+    const copyCheckout = await featureOf(projectId, 'checkout')
+    const copyRefunds = await featureOf(projectId, 'refunds')
+    expect((await call(P.owner, 'PATCH', `${org()}/documents/${copyRefunds.id}/position`, { parentId: null, before: copyCheckout.id })).status).toBe(200)
+    expect(await tree(projectId)).toEqual(['refunds@1', 'checkout@1', 'saved-cards@2'])
+    expect(await tree(source.projectId)).toEqual(['checkout@1', 'saved-cards@2', 'refunds@2'])
+  })
+
   test('rights: any member of the project who may create projects copies it; an organisation viewer 403, someone outside the project or the organisation 404, signed out 401; nothing is made', async () => {
     const source = await aSource()
     const projects = async () => (await one<{ n: number }>(w.t.admin`select count(*)::int as n from spec_projects where org_id = ${A}`)).n

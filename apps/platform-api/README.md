@@ -608,6 +608,8 @@ live editing (SPC-02), so versions, suggestions, comments and search work as on 
 | `GET /specs/:specId/features` | `specs.features.ofSpec` | `specs.document.read` |
 | `PUT /specs/:specId/features` `{ documentIds }` | `specs.features.setForSpec` | `specs.document.edit` |
 | `GET /documents/:documentId/changes` | `specs.features.changes` | `specs.document.read` |
+| `GET /spec-projects/:projectId/features/tree` | `specs.features.tree` | `specs.document.read` |
+| `PATCH /documents/:documentId/position` `{ parentId, before?, after? }` | `specs.features.move` | `specs.document.edit` |
 
 - **Create** writes the starter text (`newFeatureMarkdown`: the title as a heading and the sections Overview,
   Terminology, Requirements, Behaviour and rules, and Out of scope, each with a line of guidance; no front matter).
@@ -693,6 +695,50 @@ create route per role and other organisation).
 Tests: `src/specs/repo-sync/__tests__/layout.test.ts`, `import.test.ts` and `apply.integration.ts` (export, import
 back to the same document, a new one in another project with its heading's title, a reserved name), the web app's
 `src/specs/features/__tests__/features.test.tsx` and `e2e/specs/specs-features.e2e.ts`.
+
+**The feature tree (DOC-2.1, `src/specs/feature-tree.ts`, migrations `0125_specs_feature_tree.sql` and
+`0126_specs_feature_tree_index.sql`).** A feature sits under another feature of its project (`spec_documents.parent_id`)
+at an order key among its siblings (`position`: the fractional keys of `@nexgile/spec-model/order-key` that work
+items use, compared as bytes). Only a feature has either (two checks).
+
+- **The tree** (`specs.features.tree`): every live feature of the project, depth first and siblings by key (one
+  without a key last, by title), each with `parentId`, `position`, `level` (1 to 5), `updatedAt`, the person's
+  `unreadThreads` (open comment threads of the feature where someone else wrote a comment, not deleted, since the
+  person last opened the thread: `spec_comment_reads`, as the comments panel counts them), and the live specs linked
+  to it (`specs`: open ones first, then by title; at most 50, with `specCount` the whole number), each with its type,
+  `state` (`open` or `finished`, as the Changes list says), `finishedAt` and its own `unreadThreads` (the threads of
+  its documents). A feature whose stored parent is not live is shown at the top. The route answers the tree on its own
+  rather than through the documents list, which keeps its shape for every other kind.
+- **A move** (`specs.features.move`) names the new parent (`null`: the top) and at most one of `before` and `after`,
+  a feature under that parent (neither: last). It runs under the project's row lock, so two moves at once cannot make a
+  cycle between them. 404 for a document or parent that is not a live feature of the project (another project's, a
+  deleted one, a steering or spec document); 409 `conflict` (`details.reason: 'not_feature'`) for a document that is
+  not a feature; 409 `tree_invalid` with `details.reason` `cycle` (under itself or one of its own sub-features),
+  `too_deep` (the feature and its sub-features would pass 5 levels; `details.max`) or `not_sibling` (`before`/`after`
+  is not under that parent). 400 for both `before` and `after`. The new key lies between its neighbours'; when they
+  have none, are out of order or the key would pass 48 characters, the siblings' keys are spread again. A move to where
+  the feature is changes nothing and records nothing. A move changes neither the text nor `updated_at` (the Recently
+  edited view is about edits). Answer: `{ id, parentId, position, level }`.
+- **New, deleted and copied.** A new feature goes last at the top. When a feature is deleted its sub-features move up
+  to where it was (under its parent, in their order, between its key and the next sibling's; the siblings' keys are
+  spread again when there is no room), so no live feature is left under a deleted one; its deleted sub-features move
+  up too. Copy project's `features` part keeps the tree (each copy under its parent's copy, with its key). Features
+  made before 0125 got keys in the order of their titles.
+- **The agent.** AGT-2's `propose_move` takes `feature` (the document's id) instead of `item`, `parent` (a feature's
+  id or null) and `before` or `after`; the tool checks the move against the tree as it is (cycle, depth, siblings) and
+  the person's `specs.document.edit`, and applying it (after the confirmation) moves the feature through the same code,
+  so a tree changed since is 409 `tree_invalid` and the proposal stays open.
+- **Audit and activity.** `specs.project_document.moved` (`project_id`, `kind: 'feature'`, `level`, `top`, `spread`:
+  ids and numbers, never a name or title), which the project's event stream passes to every open page.
+- **Limits.** The routes' rate limits (600 tree reads and 120 moves a minute a person, `docs/cloud/limits.md`); 5
+  levels; a key of at most 64 characters (the column's check).
+
+Tests: `src/specs/__tests__/feature-tree.test.ts` (the order, the arrangement with an orphan and a cycle, the keys a
+move writes and when they spread), `feature-tree.integration.ts` (nesting, reordering and lifting; a move to where it
+is; cycles, depth, siblings, 400s and 404s; two moves at once; a deleted parent; unread threads per person on a feature
+and on its specs; rights per role and another organisation), `project-copy.integration.ts` (the copy keeps the
+tree), `test/mcp-agent-writes.integration.ts` and `agent-chat/__tests__/chat.integration.ts` (`propose_move` of a
+feature, and applying it), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
 ## System design documents
 

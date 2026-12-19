@@ -43,13 +43,17 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.document.changed', objectType: 'document', data: { spec_id: SPEC } }))).toBe('Alice changed a document of Dark mode toggle')
   })
 
-  test('product and steering documents (SPC-08), named by kind', () => {
+  test('product, steering and feature documents (SPC-08, DOC-1), named by kind', () => {
     const doc = (verb: string, kind: unknown) => say(entry({ verb, objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', kind } }))
     expect(doc('specs.project_document.created', 'steering')).toBe('Alice added a steering document')
     expect(doc('specs.project_document.created', 'product')).toBe('Alice added a product document')
     expect(doc('specs.project_document.renamed', 'product')).toBe('Alice renamed a product document')
     expect(doc('specs.project_document.deleted', 'steering')).toBe('Alice deleted a steering document')
     expect(doc('specs.steering.front_matter_changed', 'steering')).toBe('Alice changed when agents read a steering document')
+    // DOC-1 and DOC-2.1: features, and a move in the feature tree
+    expect(doc('specs.project_document.created', 'feature')).toBe('Alice added a feature')
+    expect(doc('specs.project_document.moved', 'feature')).toBe('Alice moved a feature')
+    expect(doc('specs.project_document.moved', undefined)).toBe('Alice made a change')
     // a kind that is not one is a plain change
     expect(doc('specs.project_document.created', 'system_design')).toBe('Alice made a change')
     expect(doc('specs.project_document.created', 'toString')).toBe('Alice made a change')

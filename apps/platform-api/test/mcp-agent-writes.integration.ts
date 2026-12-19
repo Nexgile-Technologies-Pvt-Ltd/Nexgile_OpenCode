@@ -785,6 +785,80 @@ describe('AGT-2.2: the proposal tools', () => {
     expect(stored.map((p) => [p.kind, p.target?.id])).toEqual([['rename', rules[0]!.id]])
   })
 
+  test('DOC-2.1: propose_move of a feature document: under another feature, before or after one there, or at the top; what cannot hold now is refused and stores nothing', async () => {
+    const feature = async (title: string, parentId: string | null = null) => {
+      const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+      const id = await f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'feature', name, title }).then((d) => d.id), f.people.owner.userId)
+      if (parentId) await w.t.admin`update spec_documents set parent_id = ${parentId} where id = ${id}`
+      return id
+    }
+    const checkout = await feature('Checkout')
+    const saved = await feature('Saved cards')
+    const payments = await feature('Payments', checkout)
+    const token = await feature('Card token', payments)
+    const product = await productDoc('Not a feature')
+    const otherFeature = await f.inA(
+      (tx) => createProjectDoc(tx, f.ctx, f.people.owner, other.projectId, { kind: 'feature', name: `elsewhere-${Date.now().toString(36)}`, title: 'Elsewhere' }).then((d) => d.id),
+      f.people.owner.userId,
+    )
+    const turn = await turnOf(f.people.editor)
+    const before = await shapes()
+    await withTurn(turn, async (c) => {
+      for (const args of [
+        { feature: saved, parent: checkout, before: payments, summary: 'Saved cards belong to checkout' },
+        { feature: saved, parent: checkout, after: payments, summary: 'After payments' },
+        { feature: payments, parent: null, summary: 'Payments on its own' },
+      ]) {
+        const res = await call(c, 'propose_move', args)
+        expect(res.isError ? res.structuredContent : null).toBeNull()
+        expect(res.content.map((x) => x.text ?? '').join('')).toContain('confirm it in a dialog')
+      }
+      const refused: Array<[Record<string, unknown>, string, RegExp?]> = [
+        // under itself or one of its own sub-features
+        [{ feature: checkout, parent: checkout, summary: 's' }, 'invalid_input', /cannot go under itself/],
+        [{ feature: checkout, parent: token, summary: 's' }, 'invalid_input', /one of its own sub-features/],
+        // before/after under another parent
+        [{ feature: saved, parent: null, before: token, summary: 's' }, 'invalid_input', /^before: .*not under the same parent/],
+        [{ feature: saved, parent: checkout, after: checkout, summary: 's' }, 'invalid_input', /^after: /],
+        // a document that is not a feature, as the one to move or as the parent
+        [{ feature: product, parent: null, summary: 's' }, 'invalid_input', /not a feature document/],
+        [{ feature: saved, parent: product, summary: 's' }, 'not_found'],
+        [{ feature: saved, parent: requirementsId, summary: 's' }, 'not_found'],
+        // another project's feature, one that is not there, another organisation's document
+        [{ feature: otherFeature, parent: null, summary: 's' }, 'not_found'],
+        [{ feature: saved, parent: otherFeature, summary: 's' }, 'not_found'],
+        [{ feature: Bun.randomUUIDv7(), parent: null, summary: 's' }, 'not_found'],
+        [{ feature: inB.documentId, parent: null, summary: 's' }, 'not_found'],
+        // a key is a work item's, not a feature's; before goes with a feature only
+        [{ feature: saved, parent: items.keys[0]!, summary: 's' }, 'invalid_input'],
+        [{ item: items.keys[0]!, parent: null, before: saved, summary: 's' }, 'invalid_input'],
+        [{ feature: saved, item: items.keys[0]!, parent: null, summary: 's' }, 'invalid_input'],
+      ]
+      for (const [args, code, message] of refused) {
+        const res = await call(c, 'propose_move', args)
+        expect({ args, code: codeOf(res) }).toEqual({ args, code })
+        if (message) expect(messageOf(res)).toMatch(message)
+      }
+    })
+    // a sixth level: Saved cards, with Leaf under it, under Deep (the fourth level) would reach six
+    await w.t.admin`update spec_documents set parent_id = ${saved} where id = ${(await feature('Leaf'))}`
+    const deep = await feature('Deep', token)
+    await w.t.admin`update spec_documents set parent_id = ${deep} where id = ${(await feature('Deeper'))}`
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_move', { feature: saved, parent: deep, summary: 's' })
+      expect([codeOf(res), messageOf(res)]).toEqual(['invalid_input', expect.stringContaining('more than 5 levels')])
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => p.kind)).toEqual(['move', 'move', 'move'])
+    expect(stored[0]).toMatchObject({ target: { type: 'document', id: saved, label: 'Saved cards' }, to: { type: 'document', id: checkout, label: 'Checkout' }, before: { type: 'document', id: payments, label: 'Payments' } })
+    expect(stored[0]!.after).toBeUndefined()
+    expect(stored[1]).toMatchObject({ after: { id: payments } })
+    expect(stored[2]).toMatchObject({ target: { id: payments }, to: null })
+    // nothing moved: the proposals are applied only when the person confirms
+    expect(((await w.t.admin`select parent_id as p from spec_documents where id = ${saved}`) as Array<{ p: string | null }>)[0]!.p).toBeNull()
+    expect(await shapes()).toMatchObject({ suggestions: before.suggestions, comments: before.comments })
+  })
+
   test('a requestId retried in the turn stores the proposal once; 30 proposals an answer, then limit_reached', async () => {
     const turn = await turnOf(f.people.owner)
     await withTurn(turn, async (c) => {

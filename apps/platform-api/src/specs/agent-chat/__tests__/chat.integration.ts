@@ -1225,6 +1225,48 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     for (const id of ['p1', 'p5']) expect((await apply(P.owner, chatId, messageId, id, true)).body.error.code).toBe('proposal_applied')
   })
 
+  test('DOC-2.1: a feature moved on confirm, before a feature there; a move the tree no longer allows is 409 tree_invalid and stays open; only a feature moves; a Viewer may not', async () => {
+    const feature = async (title: string): Promise<AgentChatTarget> => {
+      const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+      const doc = await inA((tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'feature', name, title }))
+      return { type: 'document', id: doc.id, label: title }
+    }
+    const [checkout, payments, saved, search] = [await feature('Checkout'), await feature('Payments'), await feature('Saved cards'), await feature('Search')]
+    await w.t.admin`update spec_documents set parent_id = ${checkout.id} where id = ${payments.id}`
+    const place = async (id: string) => ((await w.t.admin`select parent_id as "parentId", position from spec_documents where id = ${id}`) as Array<{ parentId: string | null; position: string }>)[0]!
+    const { chatId, messageId } = await proposed(P.editor, [
+      { kind: 'move', summary: 'Saved cards belong to checkout', target: saved, to: checkout, before: payments },
+      // Checkout under Search, then Search under Checkout: the second no longer holds once the first is applied
+      { kind: 'move', summary: 'm', target: checkout, to: search },
+      { kind: 'move', summary: 'm', target: search, to: checkout },
+      // a product document has no place in the tree
+      { kind: 'move', summary: 'm', target: await productDoc('Not a feature'), to: null },
+    ])
+    expect((await apply(P.editor, chatId, messageId, 'p1')).body.error.code).toBe('confirmation_required')
+    expect((await place(saved.id)).parentId).toBeNull()
+    expect((await apply(P.editor, chatId, messageId, 'p1', true)).status).toBe(200)
+    const [s, p] = [await place(saved.id), await place(payments.id)]
+    expect(s.parentId).toBe(checkout.id)
+    expect(s.position < p.position).toBe(true)
+    expect(await appliedOf(P.editor, chatId, 'p1')).toMatchObject({ at: expect.any(String) })
+    expect((await apply(P.editor, chatId, messageId, 'p2', true)).status).toBe(200)
+    const cycle = await apply(P.editor, chatId, messageId, 'p3', true)
+    expect([cycle.status, cycle.body.error.code, cycle.body.error.details.reason]).toEqual([409, 'tree_invalid', 'cycle'])
+    expect(await appliedOf(P.editor, chatId, 'p3')).toBeNull()
+    expect((await place(search.id)).parentId).toBeNull()
+    const notFeature = await apply(P.editor, chatId, messageId, 'p4', true)
+    expect([notFeature.status, notFeature.body.error.code]).toEqual([409, 'conflict'])
+    // a Viewer's chat proposed it; the Viewer may not move features
+    const viewer = await proposed(P.viewer, [{ kind: 'move', summary: 'm', target: search, to: null }])
+    expect((await apply(P.viewer, viewer.chatId, viewer.messageId, 'p1', true)).status).toBe(403)
+    // the moves are recorded in the project's activity, ids only
+    const moved = (await w.t.admin`select object_id as "objectId", data from spec_activity where project_id = ${projectId} and verb = 'specs.project_document.moved' and object_id in (${saved.id}, ${checkout.id}) order by id`) as Array<{ objectId: string; data: Record<string, unknown> }>
+    expect(moved.map((m) => [m.objectId, m.data.level])).toEqual([
+      [saved.id, 2],
+      [checkout.id, 2],
+    ])
+  })
+
   test("the agent's comment: deleted on confirm, leaving \"Comment deleted\"; another person's comment cannot be named", async () => {
     let commentId = ''
     const { chatId, messageId } = await proposed(P.editor, [], {

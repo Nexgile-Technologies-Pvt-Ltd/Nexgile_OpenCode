@@ -662,12 +662,28 @@ const ProposeRenameInput = z
   })
   .refine(exactlyOne(['spec', 'document', 'item']), { message: 'give exactly one of spec, document and item' })
 
-const ProposeMoveInput = z.strictObject({
-  item: ItemRef.describe('The work item to move (documents get parents with DOC-2)'),
-  parent: ItemRef.nullable().describe('The work item it goes under, or null for the top level'),
-  summary: ProposalSummary,
-  requestId: RequestId.optional(),
-})
+/** AGT-2: a work item under another work item; DOC-2.1: a feature document in the project's feature tree. */
+const ProposeMoveInput = z
+  .strictObject({
+    item: ItemRef.optional().describe('The work item to move'),
+    feature: Id.optional().describe("A feature document of the project to move in its feature tree (the document's id)"),
+    parent: z
+      .string()
+      .max(SPECS_MCP_LIMITS.refChars)
+      .nullable()
+      .describe('Where it goes: with item, the work item it goes under (a key such as NEX-12, or its id); with feature, the feature document it goes under (its id); null for the top level'),
+    before: Id.optional().describe('With feature only: put it just before this feature, which sits under the same parent'),
+    after: Id.optional().describe('With feature only: put it just after this feature, which sits under the same parent'),
+    summary: ProposalSummary,
+    requestId: RequestId.optional(),
+  })
+  .refine(exactlyOne(['item', 'feature']), { message: 'give exactly one of item and feature' })
+  .refine((v) => v.before === undefined || v.after === undefined, { message: 'give at most one of before and after' })
+  .refine((v) => v.item === undefined || (v.before === undefined && v.after === undefined), { message: 'before and after go with feature only' })
+  .refine((v) => v.parent === null || (v.item !== undefined ? WORK_ITEM_REF_PATTERN.test(v.parent) : Id.safeParse(v.parent).success), {
+    message: 'is not a work item key such as NEX-12 or an item id (with item), or a feature document id (with feature)',
+    path: ['parent'],
+  })
 
 const ProposeDeleteInput = z
   .strictObject({
@@ -1433,7 +1449,8 @@ export const SPECS_MCP_TOOLS = {
     access: 'write',
     chatOnly: true,
     title: 'Propose a move',
-    description: "Propose moving a work item of this chat's project under another work item, or to the top level. The person confirms in a dialog before anything moves. Answers the proposal id.",
+    description:
+      "Propose moving a work item of this chat's project under another work item, or a feature document under another feature (at most 5 levels; with before or after to place it among the features there), or either to the top level. The person confirms in a dialog before anything moves. Answers the proposal id.",
     input: ProposeMoveInput,
     output: ProposalOutput,
   }),

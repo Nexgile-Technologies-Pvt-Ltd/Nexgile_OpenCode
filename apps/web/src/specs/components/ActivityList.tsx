@@ -44,6 +44,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
   'specs.project_document.deleted': 'specs.project.activity.projectDocDeleted',
+  // DOC-2.1: a feature moved in the feature tree
+  'specs.project_document.moved': 'specs.project.activity.projectDocMoved',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
   // SPC-07: approvals (named by the phase's file)
   'specs.phase.approval_added': 'specs.project.activity.phaseApprovalAdded',
@@ -73,6 +75,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
   product: 'specs.project.activity.aProductDoc',
   steering: 'specs.project.activity.aSteeringDoc',
+  feature: 'specs.project.activity.aFeatureDoc',
 }
 
 const SOURCE_KEYS: Readonly<Record<string, string>> = {
@@ -100,7 +103,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   }
   const phase = entry.data.phase
   if (typeof phase === 'string' && Object.hasOwn(SPEC_DOC_FILE_NAMES, phase)) values.file = SPEC_DOC_FILE_NAMES[phase as SpecDocKind]
-  // a product or steering document (SPC-08), named by its kind
+  // a product, steering or feature document (SPC-08, DOC-1), named by its kind
   const aboutDocument = entry.verb.startsWith('specs.project_document.') || entry.verb === 'specs.steering.front_matter_changed'
   const docKey = typeof entry.data.kind === 'string' && Object.hasOwn(PROJECT_DOC_KEYS, entry.data.kind) ? PROJECT_DOC_KEYS[entry.data.kind] : undefined
   if (aboutDocument && docKey) values.document = t(docKey)

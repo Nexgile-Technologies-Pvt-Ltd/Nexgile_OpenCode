@@ -10,6 +10,9 @@
  * but a turn's token (they are not even listed then: `chatOnly`), and like every write of a turn while
  * `specs.agent_writes` is off or once the answer ended (agent-turn.ts).
  *
+ * DOC-2.1: `propose_move` also moves a feature document in the project's feature tree (`feature`, `parent`, `before`
+ * or `after`).
+ *
  * TST-2 adds `propose_test_cases`: Draft test cases a person creates with **Create drafts**. Unlike the others it is
  * not refused for a role that may not apply it (a Commenter's or Viewer's chat drafts them too, for someone who may);
  * its answer then tells the agent to say so.
@@ -27,7 +30,8 @@ import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
-import { addTurnProposal, findProposalTarget, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
+import { addTurnProposal, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
+import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
@@ -231,10 +235,49 @@ export const proposeRenameTool = defineSpecsTool('propose_rename', async (deps, 
   })
 })
 
+/**
+ * DOC-2.1: a feature document under another feature of the project (or at the top), before or after one of the
+ * features there: each must be a live feature of the chat's project, and the move must hold in the tree as it is now
+ * (`planFeatureMove`: no cycle, at most five levels, `before`/`after` under the same parent); applying checks it again.
+ */
+async function proposeFeatureMove(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, place: TurnPlace, input: { feature: string; parent: string | null; before?: string | undefined; after?: string | undefined; summary: string }): Promise<NewAgentChatProposal> {
+  const what = `The feature document ${input.feature}`
+  const target = await checkedTarget(deps, ctx, tx, place, 'move', { type: 'document', id: input.feature }, what)
+  const feature = async (id: string, label: string) => {
+    const found = await findProposalTarget(tx, place.projectId, ctx.principal.userId, { type: 'document', id })
+    if (!found || !(await isFeatureDocument(tx, found.id))) throw notInProject(`${label} ${id}`)
+    return found
+  }
+  if (!(await isFeatureDocument(tx, target.id))) throw new McpToolFailure('invalid_input', `feature: ${input.feature} is not a feature document; only work items and feature documents move.`)
+  const to = input.parent === null ? null : await feature(input.parent, 'parent: the feature document')
+  const before = input.before === undefined ? undefined : await feature(input.before, 'before: the feature document')
+  const after = input.after === undefined ? undefined : await feature(input.after, 'after: the feature document')
+  try {
+    await planFeatureMove(tx, target.id, { parentId: to?.id ?? null, ...(before ? { before: before.id } : {}), ...(after ? { after: after.id } : {}) }, { lock: false })
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'tree_invalid') {
+      const reason = (err.details as { reason?: string } | undefined)?.reason
+      const why =
+        reason === 'cycle'
+          ? `${input.parent} is ${input.feature} itself or one of its own sub-features; a feature cannot go under itself.`
+          : reason === 'too_deep'
+            ? 'there the feature and its sub-features would be more than 5 levels deep.'
+            : `${input.before ?? input.after} is not under the same parent as where the feature goes.`
+      throw new McpToolFailure('invalid_input', `${reason === 'not_sibling' ? (input.before !== undefined ? 'before' : 'after') : 'parent'}: ${why}`)
+    }
+    throw err
+  }
+  return { kind: 'move', summary: input.summary, target, to, ...(before ? { before } : {}), ...(after ? { after } : {}) }
+}
+
 export const proposeMoveTool = defineSpecsTool('propose_move', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_move')
+  if (input.feature !== undefined) {
+    const feature = input.feature
+    return propose(deps, ctx, 'propose_move', place, (tx) => proposeFeatureMove(deps, ctx, tx, place, { ...input, feature }))
+  }
   return propose(deps, ctx, 'propose_move', place, async (tx) => {
-    const target = await checkedTarget(deps, ctx, tx, place, 'move', { type: 'work_item', ref: input.item }, `The work item ${input.item}`)
+    const target = await checkedTarget(deps, ctx, tx, place, 'move', { type: 'work_item', ref: input.item! }, `The work item ${input.item}`)
     let to = null
     if (input.parent !== null) {
       to = await findProposalTarget(tx, place.projectId, ctx.principal.userId, { type: 'work_item', ref: input.parent })

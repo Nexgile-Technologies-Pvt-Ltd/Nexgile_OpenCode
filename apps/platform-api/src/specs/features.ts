@@ -22,7 +22,8 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
-import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
+import { featureTree, moveFeature } from './feature-tree.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 const featureNotFound = () => new ApiError('not_found', 'A feature document was not found in this project.')
@@ -223,6 +224,29 @@ export function featureHandlers(deps: AppDeps): Handlers<R> {
         const { projectId, items } = await featureChanges(orgScope(ctx).tx, params.documentId)
         traceProject(ctx, projectId)
         return { items }
+      },
+    },
+
+    // DOC-2.1: the feature tree (feature-tree.ts)
+    'specs.features.tree': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        return { items: await featureTree(tx, params.projectId, actorOf(ctx).userId) }
+      },
+    },
+
+    'specs.features.move': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, place } = await moveFeature(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.documentId, body)
+        traceProject(ctx, projectId)
+        return place
       },
     },
   }

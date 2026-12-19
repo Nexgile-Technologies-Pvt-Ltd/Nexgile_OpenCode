@@ -1,0 +1,365 @@
+/**
+ * DOC-2.1: the feature tree. A feature document (DOC-1) sits under another feature of its project
+ * (`spec_documents.parent_id`, migration 0125) at an order key among its siblings (`position`, the fractional keys of
+ * `@nexgile/spec-model/order-key` that work items use). The Features page and the editor's navigator show it
+ * (DOC-2.2).
+ *
+ * - The tree (`featureTree`, `GET …/spec-projects/:projectId/features/tree`): every live feature of the project, depth
+ *   first and siblings by position (a feature without one last, by title), each with its level, the person's unread
+ *   comment threads on it, and the live specs linked to it, open ones first. A feature whose stored parent is not live
+ *   (only a fault leaves one) is shown at the top.
+ * - A move (`moveFeature`, `PATCH …/documents/:documentId/position`) names the new parent (null: the top) and the
+ *   sibling to go before or after (neither: last). Under the project's row lock, so two moves at once cannot make a
+ *   cycle between them: 404 for a parent that is not a live feature of the project; 409 `tree_invalid` with
+ *   `details.reason` `cycle` (under itself or one of its own sub-features), `too_deep` (the feature and its
+ *   sub-features would pass {@link FEATURE_TREE_MAX_DEPTH} levels) or `not_sibling` (`before`/`after` is not one of
+ *   the parent's other features). The new key lies between its neighbours' (`keyBetween`); when they have none, are
+ *   out of order or the key grows past {@link SPREAD_AFTER_CHARS} characters, the siblings' keys are spread again
+ *   (`spreadKeys`). A move to where the feature already is changes nothing. It changes neither the text nor
+ *   `updated_at` (the Recently edited view is about edits), and records `specs.project_document.moved` (ids, the level
+ *   and whether keys were spread), which the project's event stream passes to every open page.
+ * - A new feature goes last at the top (`firstPlace`); a deleted feature's sub-features move up to where it was, under
+ *   its parent and in their order (`liftChildren`, project-docs.ts), so no live feature is left under a deleted one.
+ * - Unread threads: open comment threads of the document where someone else wrote a comment (not deleted) since the
+ *   person last opened the thread (`spec_comment_reads`), as the comments panel counts them; a spec's are those of its
+ *   documents.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { FEATURE_TREE_MAX_DEPTH, FEATURE_TREE_SPECS_MAX, type FeaturePlace, type FeatureTreeInvalidReason, type FeatureTreeNode, type FeatureTreeSpec, type MoveFeatureBody } from '@nexgile/platform-client'
+import { specFinished, type FinishItemStatus } from '@nexgile/spec-model/features'
+import { isOrderKey, keyBetween, spreadKeys } from '@nexgile/spec-model/order-key'
+import { ApiError } from '../http/errors.ts'
+import { eventActor, recordSpecsEvent } from './activity.ts'
+import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+
+/** A key longer than this spreads the siblings' keys again (the column holds 64). */
+export const SPREAD_AFTER_CHARS = 48
+
+export interface TreeFeatureRow {
+  id: string
+  name: string
+  title: string
+  parentId: string | null
+  position: string | null
+  updatedAt: Date
+}
+
+export interface ArrangedFeature extends TreeFeatureRow {
+  /** The parent as the tree shows it: null when the stored one is not a live feature. */
+  treeParentId: string | null
+  level: number
+}
+
+/** Siblings in their order: by key (none last), then title, name and id. */
+export function compareSiblings(a: Pick<TreeFeatureRow, 'position' | 'title' | 'name' | 'id'>, b: Pick<TreeFeatureRow, 'position' | 'title' | 'name' | 'id'>): number {
+  if (a.position !== b.position) {
+    if (a.position === null) return 1
+    if (b.position === null) return -1
+    return a.position < b.position ? -1 : 1
+  }
+  const ta = a.title.toLowerCase()
+  const tb = b.title.toLowerCase()
+  if (ta !== tb) return ta < tb ? -1 : 1
+  if (a.name !== b.name) return a.name < b.name ? -1 : 1
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
+
+/**
+ * The live features in tree order (depth first, siblings by `compareSiblings`) with their level. Pure. A stored parent
+ * that is not among them counts as none; rows caught in a cycle (which the move refuses, so only a fault makes one)
+ * are put at the top rather than left out.
+ */
+export function arrangeFeatures(rows: readonly TreeFeatureRow[]): ArrangedFeature[] {
+  const ids = new Set(rows.map((r) => r.id))
+  const parentOf = (r: TreeFeatureRow) => (r.parentId !== null && r.parentId !== r.id && ids.has(r.parentId) ? r.parentId : null)
+  const children = new Map<string | null, TreeFeatureRow[]>()
+  for (const r of rows) {
+    const p = parentOf(r)
+    children.set(p, [...(children.get(p) ?? []), r])
+  }
+  for (const list of children.values()) list.sort(compareSiblings)
+  const out: ArrangedFeature[] = []
+  const seen = new Set<string>()
+  const walk = (r: TreeFeatureRow, treeParentId: string | null, level: number) => {
+    if (seen.has(r.id)) return
+    seen.add(r.id)
+    out.push({ ...r, treeParentId, level: Math.min(level, FEATURE_TREE_MAX_DEPTH) })
+    for (const c of children.get(r.id) ?? []) walk(c, r.id, level + 1)
+  }
+  for (const r of children.get(null) ?? []) walk(r, null, 1)
+  for (const r of [...rows].sort(compareSiblings)) if (!seen.has(r.id)) walk(r, null, 1)
+  return out
+}
+
+async function liveFeatures(tx: OrgTx, projectId: string): Promise<TreeFeatureRow[]> {
+  return tx.named('specs.feature_tree.features')<TreeFeatureRow>`
+    select id, name, title, parent_id as "parentId", position, updated_at as "updatedAt"
+    from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null`
+}
+
+interface UnreadRow {
+  documentId: string
+  specId: string | null
+  threads: number
+}
+
+/** Per document of the project: the open threads with a comment someone else wrote since the person last opened it. */
+async function unreadThreads(tx: OrgTx, projectId: string, userId: string): Promise<UnreadRow[]> {
+  return tx.named('specs.feature_tree.unread')<UnreadRow>`
+    select t.document_id as "documentId", d.spec_id as "specId", count(distinct t.id)::int as threads
+    from spec_comment_threads t
+    join spec_documents d on d.org_id = t.org_id and d.id = t.document_id and d.deleted_at is null
+    join spec_comments c on c.org_id = t.org_id and c.thread_id = t.id and c.deleted_at is null and c.author_user_id is distinct from ${userId}::uuid
+    left join spec_comment_reads r on r.org_id = t.org_id and r.thread_id = t.id and r.user_id = ${userId}::uuid
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'open'
+      and c.created_at > coalesce(r.last_read_at, '-infinity'::timestamptz)
+    group by t.document_id, d.spec_id`
+}
+
+interface LinkedSpecRow {
+  documentId: string
+  id: string
+  slug: string
+  title: string
+  type: FeatureTreeSpec['type']
+  workflow: Parameters<typeof specFinished>[0]
+  finishedAt: Date | null
+  updatedAt: Date
+  statuses: FinishItemStatus[]
+}
+
+async function linkedSpecs(tx: OrgTx, projectId: string): Promise<LinkedSpecRow[]> {
+  return tx.named('specs.feature_tree.specs')<LinkedSpecRow>`
+    select l.document_id as "documentId", s.id, s.slug, s.title, s.type, s.workflow, s.finished_at as "finishedAt", s.updated_at as "updatedAt",
+           coalesce(w.statuses, '{}') as statuses
+    from spec_feature_links l
+    join specs s on s.org_id = l.org_id and s.id = l.spec_id and s.deleted_at is null
+    left join lateral (select array_agg(distinct i.status) as statuses from work_items i where i.org_id = s.org_id and i.spec_id = s.id) w on true
+    where l.org_id = ${tx.orgId} and l.project_id = ${projectId}`
+}
+
+/** The project's feature tree for `userId` (the route checked that they may read the project's documents). */
+export async function featureTree(tx: OrgTx, projectId: string, userId: string): Promise<FeatureTreeNode[]> {
+  const arranged = arrangeFeatures(await liveFeatures(tx, projectId))
+  if (arranged.length === 0) return []
+  const unread = await unreadThreads(tx, projectId, userId)
+  const unreadOfDoc = new Map<string, number>()
+  const unreadOfSpec = new Map<string, number>()
+  for (const u of unread) {
+    unreadOfDoc.set(u.documentId, u.threads)
+    if (u.specId) unreadOfSpec.set(u.specId, (unreadOfSpec.get(u.specId) ?? 0) + u.threads)
+  }
+  const specsOf = new Map<string, FeatureTreeSpec[]>()
+  for (const s of await linkedSpecs(tx, projectId)) {
+    const spec: FeatureTreeSpec = {
+      id: s.id,
+      slug: s.slug,
+      title: s.title,
+      type: s.type,
+      state: specFinished(s.workflow, s.statuses.map((status) => ({ status }))) ? 'finished' : 'open',
+      finishedAt: s.finishedAt ? s.finishedAt.toISOString() : null,
+      updatedAt: s.updatedAt.toISOString(),
+      unreadThreads: unreadOfSpec.get(s.id) ?? 0,
+    }
+    specsOf.set(s.documentId, [...(specsOf.get(s.documentId) ?? []), spec])
+  }
+  const specOrder = (a: FeatureTreeSpec, b: FeatureTreeSpec) => {
+    if (a.state !== b.state) return a.state === 'open' ? -1 : 1
+    const ta = a.title.toLowerCase()
+    const tb = b.title.toLowerCase()
+    if (ta !== tb) return ta < tb ? -1 : 1
+    return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0
+  }
+  return arranged.map((f) => {
+    const specs = [...(specsOf.get(f.id) ?? [])].sort(specOrder)
+    return {
+      id: f.id,
+      name: f.name,
+      title: f.title,
+      parentId: f.treeParentId,
+      position: f.position ?? '',
+      level: f.level,
+      updatedAt: f.updatedAt.toISOString(),
+      unreadThreads: unreadOfDoc.get(f.id) ?? 0,
+      specs: specs.slice(0, FEATURE_TREE_SPECS_MAX),
+      specCount: specs.length,
+    }
+  })
+}
+
+const treeInvalid = (reason: FeatureTreeInvalidReason, message: string, details: Record<string, unknown> = {}) => new ApiError('tree_invalid', message, { details: { reason, ...details } })
+
+/** How many levels a feature and its sub-features take (1 for one without sub-features). */
+function heightOf(id: string, arranged: readonly ArrangedFeature[]): number {
+  let height = 1
+  for (const f of arranged) if (f.treeParentId === id) height = Math.max(height, 1 + heightOf(f.id, arranged))
+  return height
+}
+
+/** True when `candidate` is `id` or one of its sub-features. */
+function isWithin(candidate: string, id: string, arranged: readonly ArrangedFeature[]): boolean {
+  const byId = new Map(arranged.map((f) => [f.id, f]))
+  for (let at: string | null = candidate, steps = 0; at !== null && steps <= arranged.length; steps++) {
+    if (at === id) return true
+    at = byId.get(at)?.treeParentId ?? null
+  }
+  return false
+}
+
+/** The keys `order` gets: only the moved feature's when there is room between its neighbours, else all of them spread again. */
+export function placeIn(order: readonly Pick<TreeFeatureRow, 'id' | 'position'>[], movedId: string): { keys: Map<string, string>; spread: boolean } {
+  const at = order.findIndex((f) => f.id === movedId)
+  const prev = at > 0 ? order[at - 1]!.position : null
+  const next = at < order.length - 1 ? order[at + 1]!.position : null
+  const known = (key: string | null) => key === null || isOrderKey(key)
+  const roomy = (at === 0 || prev !== null) && (at === order.length - 1 || next !== null) && known(prev) && known(next) && (prev === null || next === null || prev < next)
+  if (roomy) {
+    const key = keyBetween(prev, next)
+    if (key.length <= SPREAD_AFTER_CHARS) return { keys: new Map([[movedId, key]]), spread: false }
+  }
+  const spread = spreadKeys(order.length)
+  return { keys: new Map(order.map((f, i) => [f.id, spread[i]!])), spread: true }
+}
+
+interface PlannedMove {
+  projectId: string
+  me: ArrangedFeature
+  parentId: string | null
+  level: number
+  /** The new siblings in order, the feature among them. */
+  order: ArrangedFeature[]
+  /** True when the feature is there already. */
+  unchanged: boolean
+}
+
+/**
+ * Where a move puts a live feature, checked against the project's tree as it is (404, 409 `conflict` `not_feature`, 409
+ * `tree_invalid`: see the file's comment). With `lock`, under the project's row lock (the move itself); without, a
+ * check that the move holds now (AGT-2's `propose_move`, which the move checks again when it is applied).
+ */
+export async function planFeatureMove(tx: OrgTx, documentId: string, body: MoveFeatureBody, opts: { lock: boolean }): Promise<PlannedMove> {
+  const [doc] = await tx.named('specs.feature_tree.document')<{ projectId: string; kind: string; specId: string | null }>`
+    select project_id as "projectId", kind, spec_id as "specId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null`
+  if (!doc) throw new ApiError('not_found')
+  if (doc.kind !== 'feature' || doc.specId !== null) throw new ApiError('conflict', 'Only a feature document has a place in the feature tree.', { details: { reason: 'not_feature' } })
+  if (opts.lock && !(await getProject(tx, doc.projectId, { forUpdate: true }))) throw new ApiError('not_found')
+  const arranged = arrangeFeatures(await liveFeatures(tx, doc.projectId))
+  const me = arranged.find((f) => f.id === documentId)
+  if (!me) throw new ApiError('not_found')
+  const parentId = body.parentId === null ? null : body.parentId.toLowerCase()
+  let parentLevel = 0
+  if (parentId !== null) {
+    const parent = arranged.find((f) => f.id === parentId)
+    if (!parent) throw new ApiError('not_found', 'The feature to put it under was not found in this project.')
+    if (isWithin(parentId, documentId, arranged)) throw treeInvalid('cycle', 'A feature cannot go under itself or one of its own sub-features.')
+    parentLevel = parent.level
+  }
+  const height = heightOf(documentId, arranged)
+  if (parentLevel + height > FEATURE_TREE_MAX_DEPTH) {
+    throw treeInvalid('too_deep', `Features go at most ${FEATURE_TREE_MAX_DEPTH} levels deep; there it would reach ${parentLevel + height}.`, { max: FEATURE_TREE_MAX_DEPTH })
+  }
+  const siblings = arranged.filter((f) => f.treeParentId === parentId && f.id !== documentId).sort(compareSiblings)
+  const anchor = body.before ?? body.after
+  let at = siblings.length
+  if (anchor !== undefined) {
+    const i = siblings.findIndex((f) => f.id === anchor.toLowerCase())
+    if (i < 0) throw treeInvalid('not_sibling', `${body.before !== undefined ? 'before' : 'after'} must be another feature under the same parent.`)
+    at = body.before !== undefined ? i : i + 1
+  }
+  const order = [...siblings.slice(0, at), me, ...siblings.slice(at)]
+  let unchanged = false
+  if (me.treeParentId === parentId && me.parentId === parentId && me.position !== null) {
+    const now = arranged.filter((f) => f.treeParentId === parentId).sort(compareSiblings).map((f) => f.id)
+    unchanged = now.join() === order.map((f) => f.id).join()
+  }
+  return { projectId: doc.projectId, me, parentId, level: parentLevel + 1, order, unchanged }
+}
+
+/**
+ * Moves a live feature (see the file's comment): under `parentId` (null: the top), before or after one of its new
+ * siblings, else last. Answers its place.
+ */
+export async function moveFeature(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, body: MoveFeatureBody): Promise<{ projectId: string; place: FeaturePlace }> {
+  const { projectId, me, parentId, level, order, unchanged } = await planFeatureMove(tx, documentId, body, { lock: true })
+  // where it already is: nothing changes
+  if (unchanged) return { projectId, place: { id: documentId, parentId, position: me.position!, level } }
+  const { keys, spread } = placeIn(order, documentId)
+  for (const [id, key] of keys) {
+    if (id === documentId) {
+      await tx.named('specs.feature_tree.move')`
+        update spec_documents set parent_id = ${parentId}, position = ${key} where org_id = ${tx.orgId} and id = ${id}`
+    } else if (order.find((f) => f.id === id)?.position !== key) {
+      await tx.named('specs.feature_tree.respread')`update spec_documents set position = ${key} where org_id = ${tx.orgId} and id = ${id}`
+    }
+  }
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.project_document.moved',
+    objectType: 'spec_document',
+    objectId: documentId,
+    documentId,
+    ...eventActor(actor),
+    data: { project_id: projectId, kind: 'feature', level, top: parentId === null, spread },
+    meta: actor.meta,
+  })
+  await touchProject(tx, projectId, new Date(ctx.now()))
+  return { projectId, place: { id: documentId, parentId, position: keys.get(documentId)!, level } }
+}
+
+/** A new feature's key: after the last one at the top (the caller holds the project's lock). */
+export async function firstPlace(tx: OrgTx, projectId: string): Promise<string> {
+  const [last] = await tx.named('specs.feature_tree.last')<{ position: string | null }>`
+    select max(position) as position from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and parent_id is null`
+  const after = last?.position && isOrderKey(last.position) ? last.position : null
+  const key = keyBetween(after, null)
+  return key.length <= SPREAD_AFTER_CHARS ? key : keyBetween(null, null)
+}
+
+/**
+ * `n` keys in order strictly between `a` and `b` (null: the start, the end), spread by halving so they stay short, or
+ * null when `a` and `b` are not keys in order or a key would pass {@link SPREAD_AFTER_CHARS} characters.
+ */
+export function keysBetween(a: string | null, b: string | null, n: number): string[] | null {
+  if ((a !== null && !isOrderKey(a)) || (b !== null && !isOrderKey(b)) || (a !== null && b !== null && a >= b)) return null
+  if (n <= 0) return []
+  const mid = Math.floor((n - 1) / 2)
+  const key = keyBetween(a, b)
+  if (key.length > SPREAD_AFTER_CHARS) return null
+  const before = keysBetween(a, key, mid)
+  const after = keysBetween(key, b, n - mid - 1)
+  return before && after ? [...before, key, ...after] : null
+}
+
+/**
+ * A deleted feature's sub-features move up to where it was: under its parent (null: the top), in their order, between
+ * the deleted feature's key and the next sibling's (the siblings' keys are spread again when there is no room). Its
+ * deleted sub-features move up too, keeping their keys. The caller holds the project's lock (`requireProjectDoc`).
+ */
+export async function liftChildren(tx: OrgTx, documentId: string): Promise<number> {
+  const [doc] = await tx.named('specs.feature_tree.lifted')<Pick<TreeFeatureRow, 'id' | 'name' | 'title' | 'parentId' | 'position'> & { projectId: string }>`
+    select id, name, title, parent_id as "parentId", position, project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  if (!doc) return 0
+  const children = await tx.named('specs.feature_tree.children')<Pick<TreeFeatureRow, 'id' | 'name' | 'title' | 'position'> & { live: boolean }>`
+    select id, name, title, position, deleted_at is null as live from spec_documents where org_id = ${tx.orgId} and parent_id = ${documentId}`
+  if (children.length === 0) return 0
+  await tx.named('specs.feature_tree.lift')`update spec_documents set parent_id = ${doc.parentId} where org_id = ${tx.orgId} and parent_id = ${documentId}`
+  const live = children.filter((c) => c.live).sort(compareSiblings)
+  if (live.length === 0) return children.length
+  const siblings = (await liveFeatures(tx, doc.projectId)).filter((f) => f.parentId === doc.parentId && f.id !== documentId && !live.some((c) => c.id === f.id)).sort(compareSiblings)
+  const at = siblings.findIndex((f) => compareSiblings(f, doc) > 0)
+  const next = at < 0 ? siblings.length : at
+  const prevKey = next > 0 ? siblings[next - 1]!.position : null
+  const nextKey = next < siblings.length ? siblings[next]!.position : null
+  const roomy = (next === 0 || prevKey !== null) && (next === siblings.length || nextKey !== null)
+  const fitted = roomy ? keysBetween(prevKey, nextKey, live.length) : null
+  const order = [...siblings.slice(0, next), ...live, ...siblings.slice(next)]
+  const spread = fitted ? null : spreadKeys(order.length)
+  const keys = fitted ? new Map(live.map((c, i) => [c.id, fitted[i]!])) : new Map(order.map((f, i) => [f.id, spread![i]!]))
+  for (const f of order) {
+    const key = keys.get(f.id)
+    if (key !== undefined && key !== f.position) await tx.named('specs.feature_tree.lift_place')`update spec_documents set position = ${key} where org_id = ${tx.orgId} and id = ${f.id}`
+  }
+  return children.length
+}
