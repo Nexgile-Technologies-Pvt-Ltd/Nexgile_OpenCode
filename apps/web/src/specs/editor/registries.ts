@@ -7,6 +7,8 @@
  *   (`'selection'`), for SAG-01, SAG-08 and SAG-09.
  * - `registerSuggestModeController`: what Suggesting does (SPC-04). Until one is registered, Suggesting is shown
  *   disabled with "Coming soon".
+ * - `registerSpecDocumentBar`: a bar above the document, in the editor's area (EDT-2's review bar of suggestions). It
+ *   draws nothing while it has nothing to show (its component answers null).
  * - `showSpecSidePanel`: an action opens its panel's tab (SAG-01's Draft with agent opens the job panel).
  * - EDT-7: on a document shared with the person (`ctx.shared`), only the panels and actions registered with
  *   `shared: true` show. They read nothing of the project (its members, its events, its other documents), which
@@ -91,6 +93,15 @@ export interface SpecDocumentAction {
   run(ctx: SpecDocumentContext): void | Promise<void>
 }
 
+/** EDT-2: a bar above the document. */
+export interface SpecDocumentBar {
+  id: string
+  component: (props: { ctx: SpecDocumentContext }) => unknown
+  visible(ctx: SpecDocumentContext): boolean
+  /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
+  shared?: boolean
+}
+
 /** What Suggesting is turned on with. */
 export interface SuggestModeContext {
   orgId: string
@@ -145,6 +156,7 @@ class Registry<T extends { id: string }> {
 
 export const sidePanels = new Registry<SpecSidePanel>('Side panel')
 export const documentActions = new Registry<SpecDocumentAction>('Document action')
+export const documentBars = new Registry<SpecDocumentBar>('Document bar')
 
 let suggestController: SuggestModeController | null = null
 const suggestListeners = new Set<() => void>()
@@ -156,6 +168,11 @@ export function registerSpecSidePanel(panel: SpecSidePanel): () => void {
 export function registerSpecDocumentAction(action: SpecDocumentAction): () => void {
   if (action.placement !== 'toolbar' && action.placement !== 'selection') throw new Error(`Document action "${action.id}" needs placement toolbar or selection`)
   return documentActions.register(action)
+}
+
+/** EDT-2: a bar above the document, in registration order. */
+export function registerSpecDocumentBar(bar: SpecDocumentBar): () => void {
+  return documentBars.register(bar)
 }
 
 /** SPC-04 registers what Suggesting does; a second controller throws. */
@@ -211,6 +228,10 @@ export function useSpecSidePanels(): readonly SpecSidePanel[] {
 
 export function useSpecDocumentActions(): readonly SpecDocumentAction[] {
   return useSyncExternalStore(documentActions.subscribe, documentActions.list, documentActions.list)
+}
+
+export function useSpecDocumentBars(): readonly SpecDocumentBar[] {
+  return useSyncExternalStore(documentBars.subscribe, documentBars.list, documentBars.list)
 }
 
 export function useSuggestModeController(): SuggestModeController | null {

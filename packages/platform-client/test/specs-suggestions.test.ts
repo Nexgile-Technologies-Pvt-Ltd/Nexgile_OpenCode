@@ -8,6 +8,8 @@ import {
   DecideSuggestionsResult,
   ERROR_CODES,
   ListSuggestionsQuery,
+  PendingDocumentsQuery,
+  PendingSuggestionsDocuments,
   RegisterSuggestionBody,
   ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
@@ -18,7 +20,7 @@ import {
 const ID = '01a2273d-97a2-7000-9e62-0000000000d1'
 
 describe('suggestion routes', () => {
-  test('eight organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
+  test('nine organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
     expect(Object.keys(SPECS_SUGGESTIONS_ROUTES)).toEqual([
       'specs.suggestions.create',
       'specs.suggestions.register',
@@ -28,6 +30,7 @@ describe('suggestion routes', () => {
       'specs.suggestions.reject',
       'specs.suggestions.decide',
       'specs.suggestions.withdraw',
+      'specs.suggestions.pendingDocuments',
     ])
     for (const r of Object.values(SPECS_SUGGESTIONS_ROUTES)) {
       expect(ROUTES[r.id]).toBe(r as never)
@@ -47,6 +50,28 @@ describe('suggestion routes', () => {
       document_locked: ERROR_CODES.document_locked.status,
       suggestions_paused: ERROR_CODES.suggestions_paused.status,
     }).toEqual({ anchor_not_found: 409, anchor_ambiguous: 409, already_decided: 409, suggestion_outdated: 409, suggestion_id_taken: 409, document_locked: 409, suggestions_paused: 429 })
+  })
+})
+
+describe("EDT-2: the review bar's Next document", () => {
+  test('GET …/spec-projects/:projectId/pending-suggestions', () => {
+    const r = SPECS_SUGGESTIONS_ROUTES['specs.suggestions.pendingDocuments']
+    expect({ method: r.method, path: r.path }).toEqual({ method: 'GET', path: '/api/v1/orgs/:orgId/spec-projects/:projectId/pending-suggestions' })
+  })
+
+  test('the filter: a source, an author, an agent chat or a drift check by id, the document open now; at most 50', () => {
+    expect(PendingDocumentsQuery.parse({})).toEqual({ limit: 50 })
+    expect(PendingDocumentsQuery.parse({ source: 'agent', author: ID, chat: ID, drift: ID, after: ID, limit: '3' })).toEqual({ source: 'agent', author: ID, chat: ID, drift: ID, after: ID, limit: 3 })
+    for (const bad of [{ source: 'robot' }, { author: 'ann' }, { chat: 'not-an-id' }, { drift: '' }, { after: '../x' }, { limit: '0' }, { limit: '51' }, { status: 'decided' }]) {
+      expect({ bad, ok: PendingDocumentsQuery.safeParse(bad).success }).toEqual({ bad, ok: false })
+    }
+  })
+
+  test('each document with its spec, kind, name, title, lock and count; at most 50 and the total', () => {
+    const doc = { documentId: ID, specId: ID, specSlug: 'sign-in', specName: 'Sign-in', kind: 'design', name: null, title: 'Design', locked: false, pending: 3 }
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [doc], total: 1 }).success).toBe(true)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [{ ...doc, pending: 0 }], total: 1 }).success).toBe(false)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: Array.from({ length: 51 }, () => doc), total: 51 }).success).toBe(false)
   })
 })
 

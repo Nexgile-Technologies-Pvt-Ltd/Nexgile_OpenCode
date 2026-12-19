@@ -9,6 +9,7 @@
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/reject             specs.suggestions.reject     specs.suggestion.decide
  * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/decide     specs.suggestions.decide     specs.suggestion.decide (bulk)
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw           specs.suggestions.withdraw   the author
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/pending-suggestions specs.suggestions.pendingDocuments  specs.project.view (EDT-2)
  *
  * A suggestion is marks in the document (`suggestionInsert` and `suggestionDelete`, both with the suggestion's id)
  * plus this record. `create` is for everyone who may only suggest and for programs (agents, automations, MCP
@@ -21,6 +22,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { SpecDocumentKindSchema } from './specs.ts'
 
 export const SUGGESTION_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api'] as const
 export type SuggestionSource = (typeof SUGGESTION_SOURCES)[number]
@@ -48,6 +50,8 @@ export const SUGGESTION_LIMITS = {
   bulkMax: 500,
   quoteExact: 4000,
   quoteContext: 64,
+  /** EDT-2: documents one answer of `pendingDocuments` lists at most (the review bar's Next document needs the first). */
+  pendingDocumentsMax: 50,
 } as const
 
 /** Where a suggestion goes, as the text: `exact` with the text just before and after it. */
@@ -199,8 +203,51 @@ export const ListSuggestionsQuery = z.strictObject({
   order: z.enum(['asc', 'desc']).optional(),
 })
 
+/**
+ * EDT-2: the review bar's **Next document**. The project's documents with pending suggestions under the bar's filter
+ * (`source`, `author`, an agent chat's `chat` from EDT-1's Agent changes box, a drift check's `drift` from SAG-06), in
+ * order: the project's order (its specs oldest first, each one's requirements or bugfix, design and tasks; then the
+ * product, steering and feature documents, system designs, skills and knowledge notes by name), or with `chat` the
+ * chat's (the first it changed first, as its Agent changes box lists them). With `after` (the document open now) the
+ * list starts at the one after it and wraps around, and leaves it out.
+ */
+export const PendingDocumentsQuery = z.strictObject({
+  source: z.enum(SUGGESTION_SOURCES).optional(),
+  author: Id.optional(),
+  chat: Id.optional(),
+  drift: Id.optional(),
+  after: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(SUGGESTION_LIMITS.pendingDocumentsMax).default(SUGGESTION_LIMITS.pendingDocumentsMax),
+})
+export type PendingDocumentsQuery = z.input<typeof PendingDocumentsQuery>
+
+export const PendingSuggestionsDocument = z.strictObject({
+  documentId: Id,
+  /** The spec, its slug and name, for the link; null for a project document (product, steering, system design, …). */
+  specId: Id.nullable(),
+  specSlug: z.string().max(200).nullable(),
+  specName: z.string().max(200).nullable(),
+  kind: SpecDocumentKindSchema,
+  /** A project document's name (its file); null for a spec's document. */
+  name: z.string().max(64).nullable(),
+  title: z.string().max(200),
+  /** Approved (SPC-07): deciding there reopens its phase first. */
+  locked: z.boolean(),
+  /** Its pending suggestions under the filter. */
+  pending: z.number().int().min(1),
+})
+export type PendingSuggestionsDocument = z.infer<typeof PendingSuggestionsDocument>
+
+export const PendingSuggestionsDocuments = z.strictObject({
+  documents: z.array(PendingSuggestionsDocument).max(SUGGESTION_LIMITS.pendingDocumentsMax),
+  /** Every document with pending suggestions under the filter (`after` left out), also those past `limit`. */
+  total: z.number().int().min(0),
+})
+export type PendingSuggestionsDocuments = z.infer<typeof PendingSuggestionsDocuments>
+
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 const SuggestionParams = z.strictObject({ orgId: Id, suggestionId: Id })
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 
 export const SPECS_SUGGESTIONS_ROUTES = {
   'specs.suggestions.create': defineRoute({
@@ -281,6 +328,16 @@ export const SPECS_SUGGESTIONS_ROUTES = {
     path: '/api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw',
     params: SuggestionParams,
     response: Suggestion,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.pendingDocuments': defineRoute({
+    id: 'specs.suggestions.pendingDocuments',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/pending-suggestions',
+    params: ProjectParams,
+    query: PendingDocumentsQuery,
+    response: PendingSuggestionsDocuments,
     auth: 'session',
     scope: 'org',
   }),

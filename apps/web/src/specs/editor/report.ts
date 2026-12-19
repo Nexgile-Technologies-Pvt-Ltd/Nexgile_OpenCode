@@ -1,7 +1,7 @@
 /**
  * The spec editor's unexpected failures, reported to WEB-01's `CrashReporter` (SPC-03, Observability): a content error
  * from a newer schema, an editor that could not be created or drawn (`open`), ticket requests still failing after 5 tries, an offline copy that cannot be opened, a
- * registered panel or action that throws, the checks unavailable (SPC-08: `threw`, `start`, `timeout`). The report names what failed, the error's name and the ids; never the
+ * registered panel, action or bar (EDT-2) that throws, the checks unavailable (SPC-08: `threw`, `start`, `timeout`). The report names what failed, the error's name and the ids; never the
  * document's text or the error's message (which could quote it).
  *
  * Development and test builds also keep the reports in `window.__nexgileSpecEditorReports`, so end-to-end tests can
@@ -12,7 +12,7 @@ import { webCrashReporter } from '../../host/shell-host'
 
 export const SPEC_EDITOR_REPORTS_GLOBAL = '__nexgileSpecEditorReports'
 
-export type EditorProblem = 'contentError' | 'open' | 'ticket' | 'offlineCopy' | 'panel' | 'action' | 'checks'
+export type EditorProblem = 'contentError' | 'open' | 'ticket' | 'offlineCopy' | 'panel' | 'action' | 'bar' | 'checks'
 
 export interface EditorReport {
   message: string
@@ -27,7 +27,7 @@ export function editorReportOf(error: unknown, what: EditorProblem, id: string):
   return {
     message: `Spec editor ${what}: ${typeof code === 'string' && /^[a-z_]{1,64}$/.test(code) ? code : name}`,
     tags: { area: 'specs.editor', what },
-    extra: what === 'panel' || what === 'action' ? { registeredId: id } : { documentId: id },
+    extra: what === 'panel' || what === 'action' || what === 'bar' ? { registeredId: id } : { documentId: id },
   }
 }
 

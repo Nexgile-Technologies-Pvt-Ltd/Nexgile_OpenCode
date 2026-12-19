@@ -50,6 +50,53 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - If a decision could not be applied, the panel says "This change could not be applied. Try again." with **Retry**.
   Nothing was changed: all the suggestions of that decision are still pending.
 
+## The review bar
+
+A bar above the document steps through its pending suggestions one at a time (EDT-2). It shows while the document has
+pending suggestions, or when the address names a filter, and stays at the top of the page as you scroll.
+
+- **1 / 9** says which suggestion is shown and how many there are; screen readers hear "Suggestion 2 of 9, by Spec
+  agent, replaces “…” with “…”." at each step (each text cut to 120 characters).
+- **Next** and **Previous** move to the next and previous suggestion in document order, outline it in the accent
+  colour and scroll it to the middle of the view. They stop at either end; **Next document** follows.
+- **Accept** and **Reject** decide the suggestion shown and move to the next one, saying what happened ("Accepted.
+  Suggestion 2 of 8, …"). They are for project Editors and above; Commenters and Viewers step through and filter only.
+  On an approved document they ask first, naming the file, as the panel does.
+- **Author** and **Source** are the panel's filters: a filter chosen in one is chosen in the other, and it stays in
+  the address (`?author=`, `?source=`), so a reload, a link or Back keeps it. A chat's or a drift check's filter
+  (`?chat=`, `?drift=`) shows with **Show all**. When the author or source chosen has nothing pending left in the
+  document, the panel lists every suggestion again, while the bar keeps the filter: it says none is left here, and
+  **Next document** goes on with it.
+- Placing the caret in a suggestion makes it the one the bar shows, also one you have just typed in Suggesting mode.
+- **Next document** opens the next document of the project with pending suggestions under the same filters, with the
+  bar on its first suggestion and the focus in the bar. Documents go in the project's order (its specs oldest first,
+  each one's documents in workflow order: requirements or bugfix, design, tasks; then the project's own documents),
+  or, with a chat's filter, in the order the chat changed them. It starts again at the first after the last, and says
+  "No other document has suggestions to review." when there is none. A document opened from a share link (someone
+  outside the project) has no Next document.
+- If someone else decided the suggestion first (in another tab, or another person at the same moment), the bar says
+  "Someone already decided this suggestion." and shows the next one; nothing is decided twice. A decision that could
+  not be applied says so with **Retry**.
+
+### Keys
+
+| Action | Windows and Linux | macOS |
+|---|---|---|
+| Next suggestion | Alt+] | ⌥] |
+| Previous suggestion | Alt+[ | ⌥[ |
+| Accept the suggestion shown | Alt+Enter | ⌥↩ |
+| Reject the suggestion shown | Alt+Backspace | ⌥⌫ |
+
+- The keys work while the focus is in the bar or in the document. In the document, Accept and Reject act only when
+  the caret or selection is in the suggestion the bar shows; elsewhere the editor's own meaning of the key stays
+  (⌥⌫ deletes a word on a Mac).
+- On a Mac, ⌥] and ⌥[ type ‘ and “. In a document you can type in, they move only from inside the suggestion shown;
+  from the bar, and in a document open for viewing, they always move.
+- The keys are the physical keys right of P, so they work on keyboard layouts where [ and ] are elsewhere; AltGr is
+  not Alt.
+- Each button's tooltip and `aria-keyshortcuts` name its key. The keys and the browsers that keep keys for
+  themselves are in [supported-browsers.md](../cloud/supported-browsers.md#keyboard-shortcuts-the-browser-keeps).
+
 ## From an agent chat
 
 The suggestions and comments an **Ask the agent** chat makes in the project's documents carry the chat on their badge.

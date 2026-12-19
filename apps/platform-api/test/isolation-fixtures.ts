@@ -378,7 +378,7 @@ function sharedFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: 
 }
 
 /** SPC-04: a suggestion A's owner registered on A's document (its id), with the project's ids. */
-async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const noop = { inc() {} }
   const env: SuggestionsEnv = {
@@ -393,7 +393,7 @@ async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; ids: strin
     kind: 'insert',
     anchor: { quote: { exact: 'A secret suggestion' } },
   })
-  return { id: row.id, ids: [...p.ids, row.id, 'A secret suggestion'] }
+  return { id: row.id, projectId: p.projectId, ids: [...p.ids, row.id, 'A secret suggestion'] }
 }
 
 /** A fixture of a route that names A's suggestion in its path. */
@@ -2073,6 +2073,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.suggestions.reject': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
   'specs.suggestions.decide': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { decision: 'reject' } })),
   'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
+  // EDT-2: A's project, where A's owner suggested in a document
+  'specs.suggestions.pendingDocuments': {
+    setup: async (ctx) => {
+      const s = await aSuggestion(ctx)
+      const input = { params: { orgId: A(ctx), projectId: s.projectId } }
+      return { input, ids: s.ids, mixed: underB(ctx, input) }
+    },
+  },
   // SPC-05: A's document and a thread on it.
   'specs.comments.listThreads': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { status: 'all' } })),
   'specs.comments.createThread': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { anchor: { type: 'document' }, body: 'B was here' } })),

@@ -1,7 +1,7 @@
 /**
  * One spec document, edited live (SPC-03 steps 3 to 9): the mode picker, the status line, presence, banners, the
  * collaborative editor on SPC-15's schema bound to SPC-02's provider, the selection menu, the outline and the side
- * panel.
+ * panel; above the document, the bars registered for it (EDT-2's review bar).
  *
  * - The browser never decides rights: the modes mirror the project's `allowed`, the document's `lock`, the ticket's
  *   `access`, the socket's `read-only` reasons and OPS-16's `specs.coediting` (`modes.ts`). A role change or a lock
@@ -34,6 +34,7 @@ import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
+import { DocumentBars } from './DocumentBars'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
@@ -282,6 +283,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           </div>
         )}
         <div className={view.kind === 'live' ? 'contents' : 'hidden'} data-live-editor-area="">
+        {/* EDT-2: the review bar of suggestions (registered by the suggestions module) */}
+        <DocumentBars ctx={ctx} />
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
         {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
         {collab.provider && collab.doc ? (

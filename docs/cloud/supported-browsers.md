@@ -72,6 +72,18 @@ project, with the focus in its question box, and closes it again when the focus 
 browser, so it was not used; no browser of the policy table keeps Alt+J (Firefox's menu keys are Alt+F, E, V, S, B, T and
 H), and ⌥J, which types ∆ on a Mac, is taken before the editor sees it. `apps/web/e2e/shortcuts.e2e.ts` tests it.
 
+The spec editor's review bar (EDT-2, [docs/specs/suggestions.md](../specs/suggestions.md#keys)) steps through a
+document's suggestions with **Alt+]** and **Alt+[** (next and previous), **Alt+Enter** (accept) and **Alt+Backspace**
+(reject); on a Mac **⌥]**, **⌥[**, **⌥↩** and **⌥⌫**. They work while the focus is in the bar or the document
+(`apps/web/src/specs/suggestions/review-model.ts`, `reviewKeyOf`). Firefox's menu keys are Alt with a letter, and in
+Chrome and Edge Alt+Enter acts only in the address bar; whether a browser keeps any of the four on the page is for the
+manual check below, which they were added to (only Chromium ran them so far). Two keys already mean something in a text, so
+in the document the bar takes them only where that meaning would not be wanted: Accept and Reject act only with the
+caret in the suggestion shown (elsewhere ⌥⌫ still deletes a word), and on a Mac, where ⌥] and ⌥[ type ‘ and “, those two
+move only from inside the suggestion shown while the document can be typed in. The brackets are matched by the physical
+key (`code`), so other layouts work, and AltGr (Ctrl+Alt) is not taken. `apps/web/e2e/specs/specs-review-bar.e2e.ts`
+tests them.
+
 ### Manual check, once per browser in the policy table
 
 Playwright sends keys straight to the page, so it cannot see what the browser keeps. Before each release, open a workspace,
@@ -85,6 +97,10 @@ When the browser takes a key, change `WEB_HOTKEY_DEFAULTS` and this table.
 | Ctrl+K / ⌘K (search) | not yet checked | not yet checked | not yet checked | not yet checked |
 | Ctrl+, / ⌘, (Settings) | not yet checked | not yet checked | not yet checked | not yet checked |
 | Alt+J / ⌥J (the agent, on a Specs project's page and in the spec editor) | not yet checked | not yet checked | not yet checked | not yet checked |
+| Alt+] / ⌥] (next suggestion, in the spec editor's review bar) | not yet checked | not yet checked | not yet checked | not yet checked |
+| Alt+[ / ⌥[ (previous suggestion) | not yet checked | not yet checked | not yet checked | not yet checked |
+| Alt+Enter / ⌥↩ (accept the suggestion shown) | not yet checked | not yet checked | not yet checked | not yet checked |
+| Alt+Backspace / ⌥⌫ (reject the suggestion shown) | not yet checked | not yet checked | not yet checked | not yet checked |
 
 ## Manual checks before each release
 

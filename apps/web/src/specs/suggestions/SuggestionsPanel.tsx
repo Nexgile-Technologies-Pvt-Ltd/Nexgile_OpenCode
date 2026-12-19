@@ -16,6 +16,11 @@
  *
  * On an approved document (SPC-07) each decision asks first, naming the file: deciding reopens its phase and every
  * later approved one, which the server does before the decision for people who may reopen (others get 403).
+ *
+ * EDT-2: the filters (author, source, and the address's chat and drift check) are the review bar's too
+ * (`review-state.ts`): a change in one shows in the other and in the address. When the author or source chosen has
+ * nothing pending here any more, the panel lists every suggestion again (SPC-04's `keptFilter`) while the filter stays
+ * chosen in the store, so the bar says none is left here and its Next document goes on with it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,10 +30,8 @@ import { suggestionsIn } from '@nexgile/spec-editor'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { useShellSearch } from '../../shell/router'
 import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
-import { driftFilterOf } from '../drift/model'
 import { suggestionErrorKey } from './errors'
 import { suggestionColour } from './marks-view'
 import {
@@ -37,7 +40,6 @@ import {
   bulkLabel,
   bulkOutcome,
   changedIds,
-  chatFilterOf,
   chatLinkOf,
   decidedWords,
   driftCheckName,
@@ -46,7 +48,6 @@ import {
   inDocumentOrder,
   keptFilter,
   matches,
-  NO_FILTER,
   ofAgentChat,
   ofDriftCheck,
   shortText,
@@ -56,6 +57,7 @@ import {
   type PanelFilter,
 } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
+import { useReviewStore, type ReviewStore } from './review-state'
 import { useSession } from '../../shell/session'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { askPath } from '../paths'
@@ -383,6 +385,8 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
 /** A suggestion as its marks are in the document now: where it starts, and its texts as they are. */
 export interface MarksOf {
   from: number
+  /** Where its last mark ends (EDT-2: the review bar follows a caret placed in it). */
+  to: number
   kind: Suggestion['kind']
   inserted: string
   deleted: string
@@ -392,7 +396,7 @@ export interface MarksOf {
  * The suggestions in the editor's document, read again when the document changes. Their texts come from the marks:
  * a writer's record is filled only after the next Markdown copy, and someone may have typed in a suggestion since.
  */
-function useMarksInDocument(editor: Editor | null): ReadonlyMap<string, MarksOf> {
+export function useMarksInDocument(editor: Editor | null): ReadonlyMap<string, MarksOf> {
   const [marks, setMarks] = useState<ReadonlyMap<string, MarksOf>>(new Map())
   useEffect(() => {
     if (!editor) {
@@ -402,7 +406,7 @@ function useMarksInDocument(editor: Editor | null): ReadonlyMap<string, MarksOf>
     let last = ''
     const read = () => {
       const next = new Map<string, MarksOf>()
-      for (const [id, s] of suggestionsIn(editor.state.doc)) next.set(id, { from: s.from, kind: s.kind, inserted: s.inserted, deleted: s.deleted })
+      for (const [id, s] of suggestionsIn(editor.state.doc)) next.set(id, { from: s.from, to: s.to, kind: s.kind, inserted: s.inserted, deleted: s.deleted })
       const key = JSON.stringify([...next])
       if (key === last) return
       last = key
@@ -442,6 +446,8 @@ export function showSuggestion(editor: Editor | null, id: string): boolean {
 export interface SuggestionsPanelDeps {
   client: Pick<PlatformClient, 'call'>
   records?: SuggestionRecords
+  /** EDT-2: the filters shared with the review bar (the page's store of the document by default). */
+  review?: ReviewStore
 }
 
 export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: SuggestionsPanelDeps }) {
@@ -454,9 +460,11 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const positions = useMemo(() => new Map([...marks].map(([id, m]) => [id, m.from])), [marks])
   const [loaded, setLoaded] = useState(false)
   const [decided, setDecided] = useState<Suggestion[]>([])
-  const [filter, setFilter] = useState<PanelFilter>(NO_FILTER)
-  const [driftId, setDriftId] = useState<string | null>(() => (typeof window === 'undefined' ? null : driftFilterOf(window.location.search)))
-  const [chatId, setChatId] = useState<string | null>(() => (typeof window === 'undefined' ? null : chatFilterOf(window.location.search)))
+  // EDT-2: shared with the review bar and the address
+  const review = useReviewStore(ctx.documentId, deps.review)
+  const filter: PanelFilter = useMemo(() => ({ author: review.filters.author, source: review.filters.source }), [review.filters.author, review.filters.source])
+  const driftId = review.filters.drift
+  const chatId = review.filters.chat
   // AGT-2.4: the Agent page of this document's project (ProjectFrame names it), for a suggestion's chat
   const { session } = useSession()
   const me = session?.user.id ?? null
@@ -464,18 +472,12 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const askPage = project && project.projectId === ctx.projectId && !ctx.shared ? askPath(project.orgSlug, project.projectKey) : null
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
-  const [confirming, setConfirming] = useState<Decision | null>(null)
-  // EDT-1.2: a chat's link to this document while it is open (the agent drawer beside it) names the chat in the query
-  const search = useShellSearch()
-  const searched = useRef(search)
-  useEffect(() => {
-    if (search === searched.current) return
-    searched.current = search
-    const next = chatFilterOf(search)
-    if (next === null) return
-    setChatId(next)
-    setConfirming(null)
-  }, [search])
+  // a bulk decision waiting for its confirmation, under the filters it counted: a change of them (here, in the review
+  // bar, or a chat's link followed while the document is open, EDT-1.2) drops it
+  const filtersKey = `${review.filters.author}|${review.filters.source}|${chatId}|${driftId}`
+  const [asked, setAsked] = useState<{ decision: Decision; under: string } | null>(null)
+  const confirming = asked !== null && asked.under === filtersKey ? asked.decision : null
+  const setConfirming = useCallback((decision: Decision | null) => setAsked(decision === null ? null : { decision, under: filtersKey }), [filtersKey])
   const [reopening, setReopening] = useState<{ id: string; decision: Decision } | null>(null)
   const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
@@ -535,6 +537,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   // at most 500 records: sorted on each render
   const pending = inDocumentOrder(records.list(), positions).map((r) => withMarks(r, marks.get(r.id)))
   const options = filterOptions(pending, t)
+  // an author or source with nothing pending here any more shows every suggestion (the store keeps it for the bar)
   const shownFilter = keptFilter(filter, options)
   const inDocument = useMemo(() => new Set(positions.keys()), [positions])
   const driftRecord = driftId === null ? undefined : pending.find((r) => ofDriftCheck(r, driftId))
@@ -582,7 +585,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         setOutcome(bulkOutcome(result, decision))
       })
     },
-    [chatId, client, ctx.documentId, ctx.orgId, driftId, run, shownFilter],
+    [chatId, client, ctx.documentId, ctx.orgId, driftId, run, setConfirming, shownFilter],
   )
 
   return (
@@ -604,26 +607,20 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       error={error?.key ?? null}
       outcome={outcome}
       onFilter={(f) => {
-        setFilter(f)
+        review.store.set({ author: f.author, source: f.source }, f.author === null ? null : (options.authors.find((a) => a.id === f.author)?.name ?? null))
         setConfirming(null)
       }}
       drift={drift}
       onClearDrift={() => {
-        setDriftId(null)
+        // the address no longer names the drift check (the store writes it), so a reload shows everything too
+        review.store.set({ drift: null })
         setConfirming(null)
-        // the address no longer names the drift check, so a reload shows everything too
-        const url = new URL(window.location.href)
-        url.searchParams.delete('drift')
-        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
       }}
       chat={chatId === null ? null : { id: chatId }}
       chatHref={(record) => chatLinkOf(record, me, askPage)}
       onClearChat={() => {
-        setChatId(null)
+        review.store.set({ chat: null })
         setConfirming(null)
-        const url = new URL(window.location.href)
-        url.searchParams.delete('chat')
-        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
       }}
       onShow={(id) => void showSuggestion(ctx.editor, id)}
       onDecide={decideOne}

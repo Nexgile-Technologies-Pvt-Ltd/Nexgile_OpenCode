@@ -333,6 +333,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 | `POST /suggestions/:suggestionId/accept`, `…/reject` `{ note? }` | `specs.suggestions.accept`, `.reject` | `specs.suggestion.decide` |
 | `POST /documents/:documentId/suggestions/decide` `{ decision, ids?, authorUserId?, source? }` | `specs.suggestions.decide` | `specs.suggestion.decide` |
 | `POST /suggestions/:suggestionId/withdraw` | `specs.suggestions.withdraw` | the author |
+| `GET /spec-projects/:projectId/pending-suggestions?author=&source=&chat=&drift=&after=&limit=` | `specs.suggestions.pendingDocuments` | `specs.project.view` |
 
 - **Anchors.** `{ quote: { exact, prefix?, suffix? } }` (at most 4,000, 64 and 64 characters) or `{ relative: { start,
   end }, quote? }` (Yjs relative positions, from `yjsAdapter.anchorAt`). Relative positions are tried first, then the
@@ -358,6 +359,17 @@ automation, the MCP client and version, the token's id and name) come from the a
   `outdated` or `changed_after_proposal`: a bulk accept leaves a program's suggestion alone when its marked text is
   no longer what it proposed (SHA-256 of the inserted text, `after_sha256`), because someone typed in it; it can still
   be accepted on its own.
+- **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
+  project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
+  chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
+  title, whether it is approved and its `pending` count. In the project's order: its live specs oldest first, each
+  one's documents in workflow order (requirements, bugfix, design, tasks), then the project's own documents by kind
+  and name; with `chat`, in the order the chat first changed them (its first suggestion or comment there). `after` (a
+  document id) starts the list at the document after it, wrapping around, and leaves it out; an id that is not one of
+  the project's documents is ignored. `limit` is 1 to 50 (default 50); `total` counts every matching document, also
+  those past `limit`. Deleted documents and documents of deleted specs are left out. Every member of the project may
+  read it (it names nothing they cannot open); a person outside the project gets 404, as for the project itself, and a
+  share of one document does not reach it. 600 a minute per person (`docs/cloud/limits.md`).
 - **Failures.** When the change cannot be stored the record stays pending, nothing is half applied, and the route
   answers 503 `unavailable` (`specs_suggestions_apply_failures_total`, log `specs.suggestion.apply_failed` with the
   suggestion ids, the document id and the error name). The panel shows `specs.suggestions.errors.notApplied` with

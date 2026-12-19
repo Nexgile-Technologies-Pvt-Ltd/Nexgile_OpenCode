@@ -27,6 +27,10 @@
  *   source (or, for EDT-1's chat changes, an Ask the agent chat), in one server change, all or none. A bulk accept leaves out a program's suggestion whose marked text is no
  *   longer the text it proposed (`skipped`, `changed_after_proposal`; it can be accepted on its own), and ones whose
  *   text is gone (`outdated`).
+ * - `pendingDocuments` (`GET …/spec-projects/:projectId/pending-suggestions`, `specs.project.view`; EDT-2's review bar,
+ *   **Next document**): the project's documents with pending suggestions under the bar's filter (a source, an author,
+ *   an agent chat, a drift check), with their counts, in the project's order or the chat's, starting after the
+ *   document open now and wrapping around.
  * - Notifications (PLT-12 through `SpecsNotifier`, in the decision's transaction, ids only): the author is told of a
  *   decision by someone else (`specs.suggestion.decided`, one per author and decision call); the people who may decide
  *   are told of an agent's or automation's suggestions at most once per document in 10 minutes
@@ -52,6 +56,7 @@ import {
   type SuggestionAnchorInput,
   type SuggestionKindName,
   type SuggestionSource,
+  type PendingSuggestionsDocument,
   type SuggestionSourceRef,
   type SuggestionStatus,
 } from '@nexgile/platform-client'
@@ -84,7 +89,7 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } 
 import { specsResolver } from './authz.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './collab/index.ts'
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
-import { actorOf, documentResource, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import type { SpecsChangeActor } from './store.ts'
 
 /** The caller of a suggestion change: a person, or a program acting for one, with what to show on its badge. */
@@ -790,6 +795,80 @@ export async function listSuggestions(tx: OrgTx, documentId: string, query: List
   return { items, nextCursor: more && last ? encodeSuggestionCursor(last) : null }
 }
 
+/** EDT-2: the review bar's filter, and the document open now. */
+export interface PendingDocumentsInput {
+  source?: SuggestionSource | undefined
+  author?: string | undefined
+  chat?: string | undefined
+  drift?: string | undefined
+  after?: string | undefined
+  limit: number
+}
+
+/** The project's order of documents: a spec's in workflow order, then the project's own as its tabs show them. */
+const KIND_ORDER = `{requirements,bugfix,design,tasks,product,steering,feature,system_design,skill,knowledge}`
+const NO_ID = '00000000-0000-0000-0000-000000000000'
+
+/**
+ * EDT-2: the project's documents with pending suggestions under the filter, with their counts. In the project's order
+ * (its live specs oldest first, each one's documents in workflow order; then its own documents by kind and name), or
+ * with `chat` in the chat's (the first it changed first, as EDT-1's Agent changes box lists them). With `after`, the
+ * list starts at the document after that one and wraps around, and leaves it out; `total` counts them all. Deleted
+ * documents and specs, and other projects' documents, are left out.
+ */
+export async function pendingDocuments(tx: OrgTx, projectId: string, input: PendingDocumentsInput): Promise<{ documents: PendingSuggestionsDocument[]; total: number }> {
+  const chat = input.chat?.toLowerCase() ?? null
+  const after = input.after ?? null
+  // the order's key, the same six columns either way (row comparison needs no nulls)
+  const key = chat
+    ? tx.fragment`0 as k1, coalesce(cf.first_at, 'infinity'::timestamptz) as k2, ${NO_ID}::uuid as k3, 0 as k4, ''::text as k5`
+    : tx.fragment`(case when d.spec_id is null then 1 else 0 end) as k1, coalesce(sp.created_at, '-infinity'::timestamptz) as k2,
+        coalesce(sp.id, ${NO_ID}::uuid) as k3, coalesce(array_position(${KIND_ORDER}::text[], d.kind), 99) as k4, coalesce(d.name, '') collate "C" as k5`
+  const chatFirst = chat
+    ? tx.fragment`left join (
+        select x.document_id, min(x.at) as first_at from (
+          select s.document_id, s.created_at as at from spec_suggestions s
+          where s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}
+          union all
+          select t.document_id, c.created_at from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
+          where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chat} and c.deleted_at is null
+        ) x group by x.document_id
+      ) cf on cf.document_id = d.id`
+    : tx.fragment``
+  const rows = await tx.named('specs.suggestions.pending_documents')<Omit<PendingSuggestionsDocument, 'pending'> & { pending: number | string; total: number | string }>`
+    with pend as (
+      select s.document_id, count(*) as pending
+      from spec_suggestions s
+      where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.status = 'pending'
+        and (${input.source ?? null}::text is null or s.source = ${input.source ?? null}::text)
+        and (${input.author ?? null}::uuid is null or s.author_user_id = ${input.author ?? null}::uuid)
+        and (${chat}::text is null or (s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}::text))
+        and (${input.drift?.toLowerCase() ?? null}::text is null or (s.source = 'automation' and s.source_ref->>'driftCheckId' = ${input.drift?.toLowerCase() ?? null}::text))
+      group by s.document_id
+    ), keyed as (
+      select d.id as "documentId", d.spec_id as "specId", sp.slug as "specSlug", sp.title as "specName", d.kind, d.name, d.title,
+             d.lock = 'approved' as locked, pend.pending, ${key}, d.id as k6
+      from spec_documents d
+      left join specs sp on sp.id = d.spec_id and sp.org_id = d.org_id
+      left join pend on pend.document_id = d.id
+      ${chatFirst}
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null
+        and (d.spec_id is null or (sp.id is not null and sp.deleted_at is null))
+        and (pend.document_id is not null or d.id = ${after}::uuid)
+    ), cur as (
+      select k1, k2, k3, k4, k5, k6 from keyed where k6 = ${after}::uuid
+    )
+    select keyed."documentId", keyed."specId", keyed."specSlug", keyed."specName", keyed.kind, keyed.name, keyed.title, keyed.locked,
+           keyed.pending, count(*) over () as total
+    from keyed left join cur on true
+    where keyed.pending is not null and keyed.k6 is distinct from ${after}::uuid
+    order by case when cur.k6 is null then 0 when (keyed.k1, keyed.k2, keyed.k3, keyed.k4, keyed.k5, keyed.k6) > (cur.k1, cur.k2, cur.k3, cur.k4, cur.k5, cur.k6) then 0 else 1 end,
+             keyed.k1, keyed.k2, keyed.k3, keyed.k4, keyed.k5, keyed.k6
+    limit ${input.limit}`
+  const total = rows[0] ? Number(rows[0].total) : 0
+  return { documents: rows.map(({ total: _total, ...r }) => ({ ...r, pending: Number(r.pending) })), total }
+}
+
 export async function getSuggestion(tx: OrgTx, id: string): Promise<SuggestionRow | null> {
   return readRow(tx, id)
 }
@@ -1266,6 +1345,16 @@ export function suggestionHandlers(deps: AppDeps): Handlers<R> {
         const row = await withdrawSuggestion(env(), suggestionActorOf(ctx), params.orgId, params.suggestionId)
         traceProject(ctx, row.projectId)
         return suggestionJson(row)
+      },
+    },
+
+    'specs.suggestions.pendingDocuments': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        traceProject(ctx, params.projectId)
+        return pendingDocuments(orgScope(ctx).tx, params.projectId, query)
       },
     },
   }
