@@ -444,6 +444,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.agent_chat_queue --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#queued-and-steered-messages).
 
+### specs.agent_plan_first
+
+- **When**: Ask the agent's **Plan first** (GRN-7) misbehaves: plans that write anyway, turns that keep failing on
+  their read-only token, or answers that never offer the options card.
+- **What people see**: the **Plan first** checkbox goes away from the question box; a question sent with `planOnly`
+  answers 403 `feature_disabled` with `details.flag` `specs.agent_plan_first`. A Plan first question waiting for its
+  turn is not asked ("Not asked: Ask the agent, Queue and Steer, or Plan first were turned off.") and can be removed.
+  A Plan first answer being written finishes as one (its token reads only). **Keeps working**: asking, the cards
+  (answering a plan's card still runs the turn that carries the pick out), skills, and the chat's history.
+- **Command and back on**: `kill specs.agent_plan_first` (or `set specs.agent_plan_first --deny-org <slug>` for one
+  organisation), then `set specs.agent_plan_first --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#plan-first).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

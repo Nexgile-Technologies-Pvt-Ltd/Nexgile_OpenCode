@@ -130,7 +130,12 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     const modules = SPECS_MCP_TOOL_NAMES.map((name) => defineSpecsTool(name, async () => ({ result: {} as never, text: name })))
     let questionsOn = true
     let workflowsOn = true
-    const deps = { app: { flags: { isEnabled: (key: string) => (key !== 'specs.agent_questions' || questionsOn) && (key !== 'specs.agent_workflows' || workflowsOn) } } } as unknown as McpToolDeps
+    // GRN-7: whether the turn is a Plan first one (its answer's plan_only)
+    let planOnly = false
+    const deps = {
+      app: { flags: { isEnabled: (key: string) => (key !== 'specs.agent_questions' || questionsOn) && (key !== 'specs.agent_workflows' || workflowsOn) } },
+      store: { turnPlanOnly: async () => planOnly },
+    } as unknown as McpToolDeps
     const listed = async (clientId: string, scopes: string[] = ['specs:read', 'specs:write'], refused = 'update_work_item_status', turn = true) => {
       const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
       const ctx: McpToolContext = {
@@ -162,6 +167,20 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     const reader = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment')
     expect(reader.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
     expect(reader.forbidden.structuredContent?.code).toBe('forbidden')
+    // GRN-7: in a Plan first turn the same token lists the same tools, and a write tool of the chat says why it is refused;
+    // a tool the chat's client never has and a call without a turn stay forbidden (another client's write needs specs:write
+    // at the route: route.ts answers its 403 challenge before any tool runs)
+    planOnly = true
+    try {
+      const planner = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment')
+      expect(planner.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+      expect(planner.forbidden.structuredContent?.code).toBe('insufficient_scope')
+      for (const tool of CHAT_WRITES) expect([tool, (await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], tool)).forbidden.structuredContent?.code]).toEqual([tool, 'insufficient_scope'])
+      expect((await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'update_work_item_status')).forbidden.structuredContent?.code).toBe('forbidden')
+      expect((await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment', false)).forbidden.structuredContent?.code).toBe('forbidden')
+    } finally {
+      planOnly = false
+    }
     const other = await listed('client-1', undefined, undefined, false)
     expect(other.names.sort()).toEqual(SPECS_MCP_TOOL_NAMES.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(t)).sort())
     // AGT-4.2: the chat's file tool is never another client's either, with or without a turn

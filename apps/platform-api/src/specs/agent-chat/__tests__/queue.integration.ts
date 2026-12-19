@@ -49,7 +49,7 @@ let A = ''
 let projectId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer', Person>
-const flags = { chat: true, queue: true, attachments: true }
+const flags = { chat: true, queue: true, attachments: true, planFirst: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 
 /** Texts that must never be in a log line, an audit row or a job. */
@@ -149,7 +149,8 @@ beforeAll(async () => {
     ...agentChatEnvOf(api.deps),
     config: cfg,
     now: () => Date.now(),
-    flagEnabled: (key) => (key === 'specs.agent_chat_queue' ? flags.queue : key === 'specs.agent_chat_attachments' ? flags.attachments : key === 'specs.agent_chat' ? flags.chat : true),
+    flagEnabled: (key) =>
+      key === 'specs.agent_chat_queue' ? flags.queue : key === 'specs.agent_chat_attachments' ? flags.attachments : key === 'specs.agent_chat' ? flags.chat : key === 'specs.agent_plan_first' ? flags.planFirst : true,
     startTurn: (t) => held.start(env, t),
     stopTurn: (t) => held.stop(env, t),
     steerTurn: (t) => held.steer(env, t),
@@ -174,6 +175,7 @@ beforeEach(() => {
   flags.chat = true
   flags.queue = true
   flags.attachments = true
+  flags.planFirst = true
   cfg.orgDailyCostUsd = 1000
   cfg.chatTurnsPerPersonPerDay = 1000
   steerAnswer = () => ({ steered: true })
@@ -537,6 +539,32 @@ describe('when it cannot start, Remove, and the kill switch', () => {
     const next = await sent(P.owner, chatId, 'switch back on')
     ;(await turnOf(next.answer.id)).done()
     await endedAnswer(next.answer.id)
+  })
+
+  test('GRN-7: a Plan first question waits as one and its turn reads only; with specs.agent_plan_first off by then it fails feature_disabled and the next one starts', async () => {
+    const { chatId, turn } = await streamingChat()
+    const plan = await sent(P.owner, chatId, 'Plan the admin pages.', { delivery: 'queue', planOnly: true })
+    expect(plan.question).toMatchObject({ status: 'queued', planOnly: true })
+    turn.done()
+    const answer = await answerAfter(chatId, plan.question.id)
+    expect(answer.planOnly).toBe(true)
+    const req = (await turnOf(answer.id)).req
+    expect(req.prompt).toContain('## Plan first')
+    const [row] = (await w.t.admin`select t.scopes from oauth_tokens t where t.agent_chat_message_id = ${answer.id}`) as Array<{ scopes: string[] }>
+    expect(row!.scopes).toEqual(['specs:read'])
+    // the switch goes off while a Plan first question waits: it is failed, and the plain one after it starts
+    const off = await sent(P.owner, chatId, 'Plan the reports.', { delivery: 'queue', planOnly: true })
+    const plain = await sent(P.owner, chatId, 'Just list the reports.', { delivery: 'queue' })
+    flags.planFirst = false
+    const refused = await send(P.owner, chatId, 'Plan the exports.', { delivery: 'queue', planOnly: true })
+    expect(refused.status).toBe(403)
+    expect(refused.body.error).toMatchObject({ code: 'feature_disabled', details: { flag: 'specs.agent_plan_first' } })
+    ;(await turnOf(answer.id)).done()
+    expect(await until(() => statusOf(off.question.id), (m) => m.status === 'failed', 10_000, 'the Plan first message to fail')).toMatchObject({ errorCode: 'feature_disabled' })
+    const next = await answerAfter(chatId, plain.question.id)
+    expect(next.planOnly).toBeUndefined()
+    ;(await turnOf(next.id)).done()
+    await endedAnswer(next.id)
   })
 
   test('the kill switch specs.agent_chat stops the answer: a waiting message is failed with feature_disabled, not started', async () => {

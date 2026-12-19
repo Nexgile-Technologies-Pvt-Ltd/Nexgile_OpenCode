@@ -1260,7 +1260,7 @@ the same as a chat that is not there, to project members, admins and other organ
 | `POST /spec-projects/:projectId/agent-chats` `{ context?, model? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read; AGT-7's `model` `{ connection, model }` or null (below) |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
-| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId?, delivery? }` | `specs.agentChats.send` (202 `{ messageId, question, answer, delivered }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; AGT-9's `delivery` `queue` or `steer` while an answer streams (below; `delivered` `started`, `queued` or `steered`); a body of 512 KiB |
+| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId?, delivery?, planOnly? }` | `specs.agentChats.send` (202 `{ messageId, question, answer, delivered }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; AGT-9's `delivery` `queue` or `steer` while an answer streams (below; `delivered` `started`, `queued` or `steered`); GRN-7's `planOnly` (below), not with `answers` or a steer; a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId/queued/:messageId` | `specs.agentChats.removeQueued` (204) | AGT-9; 60 a minute with the other chat changes; a message of the chat sent with `delivery` that waits or was not asked; 409 `not_queued` once it started; its files go back to the chat's unsent files |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
@@ -1440,6 +1440,19 @@ the same as a chat that is not there, to project members, admins and other organ
   is still ending ("still running") is made again for up to 8 s. **Remove** deletes a waiting or not-asked message
   (its files' `message_id` set back to null); not audited, as the chat's other changes. Waiting messages are left out
   of `lastMessage`, `needsInput`, the prompt's conversation and shared copies; the Markdown download marks them.
+- **Plan first** (GRN-7, migration `0143_agent_chat_plan_first.sql`): `planOnly: true` with a question (queued too;
+  400 with `answers` or a steer) behind the kill switch `specs.agent_plan_first` (403 `feature_disabled` with
+  `details.flag`) stores `plan_only` on the question and its answer (`planOnly: true` on both messages, absent on
+  others; in the person's export). Its turn (turns.ts `prepare`) writes nothing: the token holds `specs:read` alone
+  whatever `specs.agent_writes` says, the instructions describe no write tool, and a `## Plan first` section after the
+  question's skills (`agentChatPlanFirstLines`, shared) says to offer two or three options and end with one Questions
+  card ("Which option should I carry out?"), or a numbered list without the cards or the tools; with no chosen skill
+  it carries the project's Plan skill (`skill_source` `builtin/plan`, read as the person), which the answer records as
+  used. A write tool of the chat called with that token answers the tool error `insufficient_scope` (mcp/tools/index.ts,
+  read from the answer's `plan_only` only then) instead of `forbidden`. The answers to that answer's card start a turn
+  with the usual scopes and a `## Carry out the plan` section (`agentChatCarryOutPlanLines`; `## The plan`, change
+  nothing, for a skip). A Plan first question that waits starts as one, and fails `feature_disabled` when the switch
+  went off meanwhile.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's

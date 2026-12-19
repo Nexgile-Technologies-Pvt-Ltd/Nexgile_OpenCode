@@ -183,7 +183,8 @@ export interface AgentChatEnv {
       | 'specs.knowledge_folders'
       | 'specs.agent_chat_queue'
       | 'specs.knowledge_documents'
-      | 'specs.feedback_agent',
+      | 'specs.feedback_agent'
+      | 'specs.agent_plan_first',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -316,6 +317,11 @@ export interface SendOptions {
   skillId?: string | undefined
   /** AGT-9: while an answer streams, wait for it (`queue`) or go into it (`steer`, text only); queue.ts. */
   delivery?: AgentChatDelivery | undefined
+  /**
+   * GRN-7: Plan first: the turn reads only (a `specs:read` token whatever the skill) and ends with options and a
+   * Questions card (turns.ts); with a question only, behind `specs.agent_plan_first`.
+   */
+  planOnly?: boolean | undefined
 }
 
 /** SAG-01: 429 `rate_limited` once the person asked for their answers of the day (`waiting`: AGT-9's queued ones too). */
@@ -372,11 +378,12 @@ export async function turnRoom(
 }
 
 /** Stores a turn's answer `streaming` and, with a runner, its watchdog (in the transaction of `turnRoom`). */
-export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number): Promise<void> {
-  // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts)
+export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number, planOnly = false): Promise<void> {
+  // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts); GRN-7:
+  // a Plan first answer says so, for its MCP calls (mcp/store.ts) and for the turn that carries out the pick
   await tx.named('specs.agent_chat.insert_answer')`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
-    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${new Date(nowMs)})`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, plan_only, created_at)
+    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${planOnly}, ${new Date(nowMs)})`
   if (env.startTurn) {
     // ends the answer `lost` if the instance that holds the turn goes away before it ends it
     await IN_TX.enqueue(
@@ -454,10 +461,16 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_skills' } })
       }
       const skillIds = opts.skillId !== undefined ? [(await requireReadableSkill(tx, reader, opts.skillId)).id] : []
+      // GRN-7: Plan first is a question's, behind its own kill switch (the answers to its card carry the pick out)
+      const planOnly = opts.planOnly === true
+      if (planOnly && opts.answers) throw invalid('body.planOnly', 'plan with a question, not with answers')
+      if (planOnly && !env.flagEnabled('specs.agent_plan_first', { orgId, userId: actor.userId })) {
+        throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_plan_first' } })
+      }
       if (chat.streaming) {
         // AGT-9: while an answer streams, a message waits for it or goes into it; without a delivery, as before
         if (!opts.delivery || opts.answers) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
-        const waiting = await storeWaiting(env, tx, { userId: actor.userId, chat, delivery: opts.delivery, text: typed, context, references, attachments, skillIds })
+        const waiting = await storeWaiting(env, tx, { userId: actor.userId, chat, delivery: opts.delivery, text: typed, context, references, attachments, skillIds, planOnly })
         return { kind: 'waiting', delivery: opts.delivery, ...waiting }
       }
       // GRN-2: answers go to the card that is the chat's last message, once (the chat's lock orders the sends: the
@@ -477,11 +490,11 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const at = new Date(nowMs)
       try {
         await tx.named('specs.agent_chat.insert_question')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, skill_ids, created_at, finished_at)
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, skill_ids, plan_only, created_at, finished_at)
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
                   ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb,
-                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${at}, ${at})`
-        await storeAnswer(env, tx, chatId, answerId, caps, nowMs)
+                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${planOnly}, ${at}, ${at})`
+        await storeAnswer(env, tx, chatId, answerId, caps, nowMs, planOnly)
       } catch (err) {
         // the partial unique index: one streaming answer per chat (the chat's lock above orders sends of this chat)
         if (sqlState(err) === '23505') throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')

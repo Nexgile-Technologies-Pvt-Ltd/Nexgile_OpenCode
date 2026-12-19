@@ -194,7 +194,10 @@ together and the agent reads it from the project's list. The agent:
   the reply. When the person's role may not suggest or propose, it writes the changes in its answer for someone who
   may.
 - It has no `rules` line: it is not tied to any kind of writing. GRN-7 (#690) makes **Plan first** a switch of the
-  agent box (a read-only turn whatever the skill); this skill is its text.
+  agent box (a read-only turn whatever the skill; [ask-the-agent.md](ask-the-agent.md#plan-first)); this skill is its
+  text: a Plan first question without a chosen skill carries the project's copy (found by its source `builtin/plan`, so
+  a renamed copy still is), and its answer records it as used. The turn after the card is told to carry out the pick
+  only (or, skipped, to change nothing) whether or not the skill is still there.
 - Its rubric for the run with a real model is
   [`plan.rubric.md`](../../packages/spec-model/src/skills/rubrics/plan.rubric.md): on the `brownfield-hello` project,
   "We want greetings in Spanish too", the recommended option picked, and a second chat whose card is skipped.

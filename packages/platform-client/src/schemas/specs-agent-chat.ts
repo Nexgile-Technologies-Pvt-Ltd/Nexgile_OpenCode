@@ -897,6 +897,11 @@ export const AgentChatMessage = z.strictObject({
    * made it. Absent otherwise (and on questions).
    */
   modelFallback: z.literal(true).optional(),
+  /**
+   * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
+   * (the answers to a plan's card are not: their turn may write).
+   */
+  planOnly: z.literal(true).optional(),
   /** AGT-9: on a person's message sent while an answer streamed, how it was to reach the agent. Absent on any other. */
   delivery: z.enum(AGENT_CHAT_DELIVERIES).optional(),
   /** AGT-9: a steer the agent read in that answer's turn. Absent otherwise. */
@@ -1030,6 +1035,12 @@ export const SendAgentChatMessageBody = z
     /** AGT-3: a skill of the chat's project whose instructions the turn follows (the "/" menu). */
     skillId: Id.optional(),
     /**
+     * GRN-7: **Plan first**: the question's turn reads only (its token holds `specs:read`, whatever the skill), and its
+     * answer ends with options and a question card. The answers to that card run a turn that may write. With a question
+     * only (not with answers, not a steer); 403 `feature_disabled` while `specs.agent_plan_first` is off.
+     */
+    planOnly: z.boolean().optional(),
+    /**
      * AGT-9: while an answer streams, `queue` (wait for it) or `steer` (into it; text only). Absent: 409
      * `turn_in_progress` while one streams. Nothing streaming: the question starts as usual.
      */
@@ -1041,9 +1052,11 @@ export const SendAgentChatMessageBody = z
     if (body.answers !== undefined && body.attachmentIds !== undefined) ctx.addIssue({ code: 'custom', path: ['attachmentIds'], message: 'send files with a question, not with answers' })
     if (body.answers !== undefined && body.skillId !== undefined) ctx.addIssue({ code: 'custom', path: ['skillId'], message: 'choose a skill with a question, not with answers' })
     if (body.answers !== undefined && body.delivery !== undefined) ctx.addIssue({ code: 'custom', path: ['delivery'], message: 'answers go to their card, not into an answer that streams' })
+    if (body.answers !== undefined && body.planOnly === true) ctx.addIssue({ code: 'custom', path: ['planOnly'], message: 'plan with a question, not with answers' })
     if (body.delivery === 'steer') {
-      for (const key of ['context', 'references', 'attachmentIds', 'skillId'] as const) {
-        if (body[key] !== undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'a steer is text only' })
+      // GRN-7: nor Plan first (a steer goes into a turn that runs); `planOnly: false` asks for no plan, so it may come
+      for (const key of ['context', 'references', 'attachmentIds', 'skillId', 'planOnly'] as const) {
+        if (body[key] !== undefined && body[key] !== false) ctx.addIssue({ code: 'custom', path: [key], message: 'a steer is text only' })
       }
     }
   })

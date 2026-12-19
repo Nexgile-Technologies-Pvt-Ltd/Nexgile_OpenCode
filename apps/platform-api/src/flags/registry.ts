@@ -338,6 +338,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/models.ts (the list, a chat\'s model, and the turn in turns.ts)',
   },
   {
+    key: 'specs.agent_plan_first',
+    description:
+      "Plan first in Ask the agent (GRN-7): while off, the question box has no Plan first switch, and a question sent with planOnly answers 403 feature_disabled (rather than being answered with writes the person did not want). Questions sent with it before keep their read-only answers; an answer to their cards still carries out the pick.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/service.ts (the send), specs/agent-chat/queue.ts (a waiting question when it starts)',
+  },
+  {
     key: 'specs.agent_web_search',
     description:
       "Web search of the Ask the agent chat (AGT-8, ADR 0017): while off, search_web and read_web_page are not listed and answer feature_disabled, and a turn's prompt tells the agent web search is turned off here, so it says it cannot search. Organisation owners and admins also turn it off for their organisation (settings/specs-web-search).",

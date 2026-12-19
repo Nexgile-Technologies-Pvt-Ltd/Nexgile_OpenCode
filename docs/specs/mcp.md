@@ -116,6 +116,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `unavailable` | The service is briefly unavailable: try again |
 | `feature_disabled` | The feature is turned off for now in the organisation (`details.flag`, for example `specs.tests`) |
 | `rules_not_read` | In an Ask the agent answer: the team's rules for this kind of writing were not read in this answer, as they are now; read the skills named in `details.skills` with `read_skill`, then make the change again (SSK-2.2) |
+| `insufficient_scope` | In an Ask the agent answer sent with **Plan first** (GRN-7): the turn's token reads only, so a write tool of the chat changes nothing; end the answer with the options and ask which one to carry out (the turn that carries out the pick may write). Not the HTTP 403 challenge of a client's own token without `specs:write` (above) |
 
 Protocol faults (a body that is not JSON-RPC, an unknown tool) are JSON-RPC errors, and so is a server failure, with the
 request id to quote to support.
@@ -1100,6 +1101,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (GRN-7):** the tool error code `insufficient_scope`: a write tool of the Ask the agent chat called in a
+  Plan first turn (its token holds `specs:read` alone) answers it with why, instead of `forbidden`. No tool's name,
+  description or schema changed.
 - **2026-12 (BRN-6):** `propose_work_items`' items take an optional `link` (`url`, `title`): the ticket the item was
   imported from, linked to it as a web address on **Create**, for the Import from Jira skill.
 - **2026-12 (FB-3):** `get_feedback_item` and `get_feedback_theme`, read tools of every client (`specs:read`): one

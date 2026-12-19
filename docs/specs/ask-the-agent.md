@@ -490,6 +490,38 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
 - Operators can turn the cards off (the `specs.agent_questions` switch): the agent then asks in its answer's text, as
   before, and cards asked earlier can still be answered or skipped.
 
+## Plan first
+
+**Plan first** is a checkbox beside the question box's buttons (GRN-7). Check it before you ask for a change that
+touches requirements, design and work items together, when you want to agree on the shape of the change before
+anything is written:
+
+- **The answer reads only.** The agent reads what the change touches, then offers two or three options, each a whole
+  way to make the change, says what each changes in the requirements (by criterion number), the design (by section)
+  and the work items, with its cost and risk, and recommends one. It changes nothing: it makes no suggestion, comment
+  or proposal, whatever a skill or an earlier message of the chat says. Your question shows **Plan first**.
+- **Its answer ends with a card**, "Which option should I carry out?", with the options, the recommended one marked
+  and **Another answer** for an option changed in your own words ([When the agent asks](#when-the-agent-asks)).
+  Without the cards (turned off), the options end as a numbered list: uncheck **Plan first** and name the option in
+  your next question.
+- **Picking an option carries it out.** **Submit answers** starts the next answer, which may write: it reads the
+  team's writing rules, then suggests and proposes the changes of that option only, as any answer does ([What the
+  agent may change](#what-the-agent-may-change)); you still accept each suggestion and press **Create** on each
+  proposal. **Skip all** is not a pick: the agent changes nothing and says so.
+- **The project's Plan skill says how to plan.** Unless you chose a skill for the question, the answer follows the
+  project's **Plan** skill (its copy of the built-in one: edit it to plan the way your team does, [skills.md](skills.md#plan));
+  the answer names it under "Used skill". With a skill you chose, the agent plans what that skill would do, as options,
+  and writes nothing either.
+- **Remembered per chat.** The checkbox stays as you left it in each chat, and a chat opened again (or after a reload)
+  shows it as its last question was sent. A new chat starts with it unchecked; checked before the first question, it
+  goes with the chat that question starts. A question that waits for the answer being written (**Queue**) can be Plan
+  first; **Steer** cannot (it goes into the answer being written).
+- **How it holds.** The answer's access to the project reads only (a token with `specs:read` alone, whatever the
+  skill), so a change the agent tries anyway is refused (`insufficient_scope`) and nothing is written. Viewers may plan
+  too; carrying an option out needs the role to suggest and propose, as always.
+- Operators can turn Plan first off (the `specs.agent_plan_first` switch): the checkbox goes away, a question sent with
+  it is refused, and a Plan first question still waiting for its turn is not asked.
+
 ## Skills
 
 A project's [skills](skills.md) are instructions its team wrote for a kind of work: how to review a requirements

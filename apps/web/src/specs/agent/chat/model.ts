@@ -149,9 +149,10 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
 }
 
 /** AGT-9: why a message that waited for an answer could not start (its `errorCode`), or null for any other message. */
-export function waitingProblemKey(message: Pick<AgentChatMessage, 'role' | 'status' | 'errorCode'>): string | null {
+export function waitingProblemKey(message: Pick<AgentChatMessage, 'role' | 'status' | 'errorCode' | 'planOnly'>): string | null {
   if (message.role !== 'person' || message.status !== 'failed') return null
-  if (message.errorCode === 'feature_disabled') return 'specs.agent.chat.queue.failed.featureDisabled'
+  // GRN-7: a Plan first question also waits for its own switch
+  if (message.errorCode === 'feature_disabled') return message.planOnly ? 'specs.agent.chat.queue.failed.featureDisabledPlan' : 'specs.agent.chat.queue.failed.featureDisabled'
   if (message.errorCode === 'limit_reached') return 'specs.agent.chat.queue.failed.limitReached'
   return 'specs.agent.chat.queue.failed.runnerUnavailable'
 }

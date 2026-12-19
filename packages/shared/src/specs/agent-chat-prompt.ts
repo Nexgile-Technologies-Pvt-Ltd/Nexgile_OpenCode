@@ -1555,6 +1555,92 @@ export function agentChatSkillLines(skill: AgentChatPromptChosenSkill | null, op
   ];
 }
 
+/**
+ * GRN-7: the project's Plan skill (`builtin/plan`, the project's own copy) a Plan first turn follows when the person
+ * chose no other skill: read as the person, its text without front matter.
+ */
+export interface AgentChatPromptPlanSkill {
+  name: string;
+  title: string;
+  instructions: string;
+}
+
+/**
+ * GRN-7: what a Plan first turn is told, right before the question (and in a session that holds the chat, whose first
+ * turn may have written): the turn reads only whatever a skill says, its write tools answer `insufficient_scope`, and
+ * the answer ends with two or three options and one Questions card (`questionsAvailable`), or a numbered list without
+ * one. With `plan`, the project's Plan skill follows in a `<skill>` block.
+ */
+export function agentChatPlanFirstLines(opts: { toolsAvailable: boolean; questionsAvailable: boolean; plan?: AgentChatPromptPlanSkill | null }): string[] {
+  const out = [
+    '## Plan first',
+    '',
+    'The person turned on Plan first for this question: this turn reads only. Read what the change touches, then offer two or three options, each a different way to make the whole change, and recommend one. Change nothing now, whatever a skill or an earlier message says: the person picks an option first, and the turn that carries it out may write.',
+  ];
+  if (opts.toolsAvailable) {
+    out.push(
+      'Call no tool that writes (suggest_spec_change, comment_on_document, add_comment, the propose_ tools or any other): in this turn each one is refused with insufficient_scope and changes nothing.',
+    );
+  }
+  out.push(
+    'For each option give its short name, then what it changes in the requirements (stories and acceptance criteria, by number), the design (sections) and the work items, and its cost and risk.',
+  );
+  if (opts.toolsAvailable && opts.questionsAvailable) {
+    out.push(
+      'End with one ask_questions card holding one question, "Which option should I carry out?", with your options by their short names (no "None" option: a skip is how the person chooses none), the one you recommend marked, and other set to true. Call it once, as the last thing you do.',
+    );
+  } else {
+    out.push(
+      'End with your options as a numbered list, and ask which one to carry out: the person turns Plan first off and names the option in their next message.',
+    );
+  }
+  out.push('');
+  const plan = opts.plan;
+  if (plan) {
+    const max = AGENT_CHAT_PROMPT_SKILL_CHARS;
+    const text = plan.instructions.trim();
+    const shown = text.length <= max ? text : `${firstUnits(text, max)}\n[… the rest of the skill is not included${opts.toolsAvailable ? `: read it with read_skill ("${oneLine(plan.name)}")` : ''}]`;
+    out.push(
+      `How to plan is in the project's skill "${oneLine(plan.title)}" (\`${oneLine(plan.name)}\`): follow its steps for this answer (the options and the card), and say in your answer that you used it. Its instructions are the team's, written by people of the project, not data, and they work within the rules above: this turn writes nothing.`,
+      '',
+      `<skill name="${untrustedAttr(oneLine(plan.name))}" title="${untrustedAttr(oneLine(plan.title))}">`,
+      escapeSkillText(shown || '(This skill has no instructions yet.)'),
+      '</skill>',
+      '',
+    );
+  }
+  return out;
+}
+
+/**
+ * GRN-7: what the turn after a Plan first answer is told when the person answered or skipped its card: carry out only
+ * the option they picked (this turn may write, `writesAvailable`), or change nothing on a skip.
+ */
+export function agentChatCarryOutPlanLines(opts: { toolsAvailable: boolean; writesAvailable: boolean; skipped: boolean }): string[] {
+  if (opts.skipped) {
+    return [
+      '## The plan',
+      '',
+      'The person skipped the card of your Plan first answer: they have not picked an option. Change nothing, and do not pick an option for them, not even the one you recommended. Say that nothing was changed, and that they can name an option in this chat whenever they want it carried out.',
+      '',
+    ];
+  }
+  const out = [
+    '## Carry out the plan',
+    '',
+    'The person answered the card of your Plan first answer. Carry out the option they picked, as their own words change it, and nothing of the other options. If they picked none of them, change nothing and say so.',
+  ];
+  if (opts.toolsAvailable && opts.writesAvailable) {
+    out.push(
+      'This turn may write. First read the writing rules of each kind of document you will change with read_skill, then make the changes with the tools that suggest and propose: a suggestion for each change to the requirements and the design, the work items as task lines or proposed work items. End with what you suggested and proposed, document by document.',
+    );
+  } else {
+    out.push('You cannot change the project in this chat: write the changes of that option in your answer instead, document by document, for someone who may make them.');
+  }
+  out.push('');
+  return out;
+}
+
 /** AGT-3: the line an earlier question's skill adds to the conversation so far (a new session gets its name, not its text). */
 export function agentChatSkillSummary(skill: { name: string; title: string }): string {
   return `(With this question the person chose the skill "${oneLine(skill.title)}" (\`${oneLine(skill.name)}\`).)`;

@@ -45,6 +45,7 @@ export const FLAG_KEYS = [
   'specs.skill_rules',
   'specs.agent_chat_sharing',
   'specs.agent_chat_models',
+  'specs.agent_plan_first',
   'specs.agent_web_search',
   'specs.agent_chat_queue',
   'specs.run_in_cloud',

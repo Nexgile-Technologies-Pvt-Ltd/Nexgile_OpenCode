@@ -41,8 +41,10 @@ import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_PROMPT_SOURCE_CHARS,
   AGENT_CHAT_STEER_NOTE,
+  agentChatCarryOutPlanLines,
   agentChatContextLines,
   agentChatHeadingSlugs,
+  agentChatPlanFirstLines,
   agentChatReferenceLines,
   agentChatReferenceSummary,
   agentChatSkillSummary,
@@ -67,7 +69,7 @@ import { promptContextOf, sameContext, type ContextReader, type LoadedContext, t
 import { questionAttachments } from './attachments.ts'
 import { promptReferencesOf, referenceLabelsOf } from './references.ts'
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
-import { promptChosenSkill, promptSkillsOf, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
+import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
@@ -308,16 +310,17 @@ type Prepared =
 async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
   const tools = deps.toolFlag('specs.mcp', { orgId: turn.orgId, userId: turn.userId })
   const knowledge = tools && deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId })
-  const writes = tools && deps.toolFlag('specs.agent_writes', { orgId: turn.orgId, userId: turn.userId })
+  // GRN-7: a Plan first question's turn writes nothing, whatever these switches say (read with the question below)
+  const writesOn = tools && deps.toolFlag('specs.agent_writes', { orgId: turn.orgId, userId: turn.userId })
   const questionsOn = tools && deps.toolFlag('specs.agent_questions', { orgId: turn.orgId, userId: turn.userId })
   // TST-2: Draft test cases while their kill switch and TST-1's are on
-  const testCases = writes && deps.toolFlag('specs.agent_test_cases', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId })
+  const testCasesOn = writesOn && deps.toolFlag('specs.agent_test_cases', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId })
   // WI-2: work item changes while their kill switch is on (the tool is not listed otherwise)
-  const itemChanges = writes && deps.toolFlag('specs.agent_work_item_changes', { orgId: turn.orgId, userId: turn.userId })
+  const itemChangesOn = writesOn && deps.toolFlag('specs.agent_work_item_changes', { orgId: turn.orgId, userId: turn.userId })
   // UX-1: wireframes while their kill switch is on (the tool is not listed otherwise)
-  const wireframes = writes && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
+  const wireframesOn = writesOn && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
   // FB-3: the feedback writes while their kill switch is on
-  const feedbackAvailable = writes && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
+  const feedbackOn = writesOn && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
   const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
   return env.db.withOrg(
@@ -346,6 +349,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const all = (await readMessages(tx, chat.id)).filter((m) => m.role === 'agent' || m.status === 'done')
       const question = all.find((m) => m.id === turn.questionId)
       if (!question) return { kind: 'gone', detail: 'question_gone' }
+      // GRN-7: a Plan first question's turn reads only (its token too: `specs:read`), whatever the skill
+      const planOnly = question.planOnly
+      const writes = writesOn && !planOnly
+      const testCases = testCasesOn && !planOnly
+      const itemChanges = itemChangesOn && !planOnly
+      const wireframes = wireframesOn && !planOnly
+      const feedbackAvailable = feedbackOn && !planOnly
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
       const asked = question.context === undefined ? chat.context : question.context
@@ -382,6 +392,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const skillsOn = env.flagEnabled('specs.agent_chat_skills', { orgId: turn.orgId, userId: turn.userId })
       const chosenId = skillsOn ? (question.skillIds[0] ?? null) : null
       const chosen = chosenId ? await readableSkill(tx, reader, chosenId) : null
+      // GRN-7: a Plan first turn without a skill of its own follows the project's Plan skill (its copy, as the person reads it)
+      const planSkill = planOnly && skillsOn && chosenId === null && allowed.includes('document.read') ? await readablePlanSkill(tx, reader) : null
       const skills = skillsOn && allowed.includes('document.read') ? promptSkillsOf(await skillFactsOf(tx, project.id)) : []
       // SSK-2.2: the skills tied to each kind of writing, and the whole text of those tied to the kind of the document
       // the question is about (read again as the person), unless a kill switch is off
@@ -449,6 +461,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
       // GRN-2: a person's turn may ask; an automation's run is read by nobody (its first message says to comment instead)
       const questions = questionsOn && chat.automationMessageId !== turn.messageId
+      // GRN-7: a Plan first turn ends with options and a card; the answers to that card carry the pick out (or, skipped,
+      // change nothing)
+      const planLines = (withTools: boolean) =>
+        planOnly ? agentChatPlanFirstLines({ toolsAvailable: withTools, questionsAvailable: questions, plan: planSkill ? { name: planSkill.name, title: planSkill.title, instructions: skillInstructionsOf(planSkill.markdown) } : null }) : []
+      const planned = question.answers ? all.find((m) => m.id === question.answers?.messageId && m.role === 'agent') : undefined
+      const carryOutLines = (withTools: boolean) =>
+        question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: question.answers.skipped }) : []
       // AGT-8: a person's turn searches the web while the kill switch and the organisation's setting are on (an
       // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
@@ -462,8 +481,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         itemChanges,
         wireframes,
         messages,
-        skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
-        followUpSkill: followUpLines,
+        skill: (withTools) => [...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
+        followUpSkill: [...followUpLines, ...planLines(true), ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
@@ -496,7 +515,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ownerUserId: facts.ownerUserId,
         repositoryIds: facts.repositoryIds,
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
-        chosenSkillId: chosen?.id ?? null,
+        chosenSkillId: chosen?.id ?? planSkill?.id ?? null,
         skillReads,
       }
     },

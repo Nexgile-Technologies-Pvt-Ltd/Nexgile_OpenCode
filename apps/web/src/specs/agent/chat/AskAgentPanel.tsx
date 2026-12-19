@@ -33,6 +33,9 @@
  * starts with, among the models the organisation's shared connections offer the project's agent (Default first). An
  * answer names the model it was made with, and says when the chat's model was no longer allowed and the default
  * answered. Hidden while `specs.agent_chat_models` is off.
+ * GRN-7: **Plan first** beside the question box's buttons: while it is checked, each question makes the agent read only,
+ * offer options and ask which one to carry out (a question sent so is marked "Plan first"); picking an option on its
+ * card lets the next answer write. Remembered per chat (store.ts). Hidden while `specs.agent_plan_first` is off.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -142,6 +145,8 @@ export interface AskAgentViewProps {
   queueOn?: boolean
   /** AGT-9: Remove on a message that waits for the answer, or one that could not start. */
   onRemoveQueued?(messageId: string): void
+  /** GRN-7: the **Plan first** switch; absent while `specs.agent_plan_first` is off. */
+  onPlanFirst?(on: boolean): void
 }
 
 /** AGT-7: what the Model picker needs. */
@@ -658,6 +663,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
             {t('specs.agent.chat.queue.steered')}
           </span>
         )}
+        {message.planOnly && (
+          <span className="text-label-sm text-foreground/70" data-chat-plan-first="">
+            {t('specs.agent.chat.planFirst.sent')}
+          </span>
+        )}
         <p className="whitespace-pre-wrap break-words text-label-sm">
           {!answers
             ? message.text
@@ -1046,6 +1056,11 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
             {offer && !tooLong && <span data-chat-skill-hint="">{` ${t('specs.agent.chat.skills.hint')}`}</span>}
           </p>
+          {props.onPlanFirst && state.planFirst && (
+            <p id={`${hintId}-plan`} className="text-label-sm text-foreground/70" data-chat-plan-first-hint="">
+              {t('specs.agent.chat.planFirst.hint')}
+            </p>
+          )}
           {queue.on && (
             <p id={`${ids.hintId}-queue`} className="text-label-sm text-foreground/70" data-chat-queue-hint="">
               {queue.full
@@ -1094,6 +1109,20 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                   data-chat-file-input=""
                 />
               </>
+            )}
+            {props.onPlanFirst && (
+              <label htmlFor={`${questionId}-plan`} className="flex h-7 items-center gap-1.5 text-label-sm text-foreground/80">
+                <input
+                  id={`${questionId}-plan`}
+                  type="checkbox"
+                  checked={state.planFirst === true}
+                  onChange={(e) => props.onPlanFirst?.(e.target.checked)}
+                  className="size-4 accent-[var(--color-accent)]"
+                  {...(state.planFirst ? { 'aria-describedby': `${hintId}-plan` } : {})}
+                  data-chat-plan-first-switch=""
+                />
+                {t('specs.agent.chat.planFirst.label')}
+              </label>
             )}
             {props.models && props.onChooseModel && (
               <div className="ml-auto min-w-0 max-w-full">
@@ -1323,6 +1352,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const filesOn = useFlag('specs.agent_chat_attachments', pick?.orgId ?? null) && !!pick
   // AGT-9: Queue and Steer while an answer streams
   const queueOn = useFlag('specs.agent_chat_queue', readiness?.orgId ?? pick?.orgId ?? share?.orgId ?? null)
+  // GRN-7: the Plan first switch while its kill switch is on
+  const planOn = useFlag('specs.agent_plan_first', readiness?.orgId ?? pick?.orgId ?? share?.orgId ?? null)
   // AGT-6: Share, for a person whose role may comment, while sharing is on
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
@@ -1488,6 +1519,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           })
         }
         queueOn={queueOn}
+        {...(planOn ? { onPlanFirst: store.setPlanFirst } : {})}
         onRemoveQueued={(messageId) =>
           void store.removeQueued(messageId).then(() => {
             // the message (and its button) went away

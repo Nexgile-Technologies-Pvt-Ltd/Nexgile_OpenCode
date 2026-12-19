@@ -28,10 +28,13 @@
  * FB-3 added the read tools `get_feedback_item` and `get_feedback_theme`, for every client, and the project agent's
  * feedback writes `triage_feedback`, `update_feedback_theme` and `merge_feedback_themes` (agent-only, and not listed
  * while `specs.feedback_agent` is off; feedback-writes.ts).
+ * GRN-7: in a Plan first turn (its token reads only), a write tool the chat's client would have with `specs:write`
+ * answers `insufficient_scope` with why, rather than `forbidden`.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { automationHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
+import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -203,10 +206,21 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                   : feedbackOff(name)
                     ? FEEDBACK_AGENT_OFF
                     : null
+  // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
+  const turn = ctx.agentTurn
+  const readsOnly = async (name: string) =>
+    turn && !turn.automation && !ctx.principal.scopes.includes('specs:write') && isSpecsMcpToolName(name) && SPECS_MCP_TOOLS[name].access === 'write' && clientMayCall(ctx.principal.clientId, name) && (await deps.store.turnPlanOnly?.(turn)) === true
+      ? PLAN_FIRST_READS_ONLY
+      : null
   installToolCalls(
     server,
     modules.map((m) => m.name),
     ctx,
     switchedOff,
+    readsOnly,
   )
 }
+
+/** GRN-7: what a write tool called in a Plan first turn answers (`insufficient_scope`). */
+export const PLAN_FIRST_READS_ONLY =
+  'Plan first is on: this turn reads only, so nothing was changed. Do not write now: end your answer with the options and ask which one to carry out (ask_questions). The turn that carries out the option the person picks may write.'

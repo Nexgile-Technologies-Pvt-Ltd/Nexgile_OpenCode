@@ -1051,6 +1051,174 @@ describe('GRN-2: the agent asks', () => {
   })
 })
 
+// ── GRN-7: Plan first ───────────────────────────────────────────────────────
+
+describe('GRN-7: Plan first', () => {
+  const PICK = 'Which option should I carry out?'
+  const planSkillId = async () => ((await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = 'builtin/plan' and deleted_at is null`) as Array<{ id: string }>)[0]!.id
+  const counts = async () => ({
+    comments: Number(((await w.t.admin`select count(*)::int as n from spec_comments where org_id = ${A}`) as Array<{ n: number }>)[0]!.n),
+    suggestions: Number(((await w.t.admin`select count(*)::int as n from spec_suggestions where org_id = ${A}`) as Array<{ n: number }>)[0]!.n),
+  })
+  type ToolAnswer = { isError?: boolean; structuredContent?: Record<string, unknown> }
+
+  test('with writes on, a Plan first turn gets a read-only token and the Plan first section with the Plan skill; each write tool answers insufficient_scope and changes nothing; the card works; picking an option runs a turn that may write', async () => {
+    flags.writes = true
+    const tokens = new Map<string, string>()
+    const releases = new Map<string, (text: string) => void>()
+    const chatId = await newChat(P.editor, { context: { documentId: docId } })
+    script = (t) => {
+      if (t.req.chatId !== chatId) return defaultScript(t)
+      tokens.set(t.req.messageId, t.req.mcp!.token)
+      releases.set(t.req.messageId, (text) => t.push({ kind: 'done', text, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 1 } }))
+    }
+    const before = await counts()
+    const s = await sent(P.editor, chatId, 'Add a recovery code to the sign-in spec.', api, { planOnly: true })
+    expect(s.question.planOnly).toBe(true)
+    expect(s.answer.planOnly).toBe(true)
+    const token = (await until(() => tokens.get(s.messageId), Boolean, 5000, 'the token'))!
+    const req = requests.find((r) => r.messageId === s.messageId)!
+    // the prompt: no write tools described, the Plan first section after the question's skills, the project's Plan skill in it
+    expect(req.prompt).not.toContain('## What you may change')
+    expect(req.prompt).toContain('## Plan first')
+    expect(req.prompt).toContain('each one is refused with insufficient_scope')
+    expect(req.prompt).toContain(`one question, "${PICK}"`)
+    expect(req.prompt).toContain('<skill name="plan" title="Plan">')
+    expect(req.prompt).toContain("How to plan is in the project's skill \"Plan\"")
+    expect(req.prompt.indexOf('## Plan first')).toBeLessThan(req.prompt.indexOf('## The question'))
+    expect(req.followUp).toContain('## Plan first')
+    // without the tools: the options as a numbered list
+    expect(req.promptWithoutTools).toContain('## Plan first')
+    expect(req.promptWithoutTools).toContain('End with your options as a numbered list')
+    expect(req.promptWithoutTools).not.toContain('insufficient_scope')
+    // the token reads only, bound to the turn
+    const [bound] = (await w.t.admin`select t.scopes, t.agent_chat_id as chat from oauth_tokens t where t.agent_chat_message_id = ${s.messageId}`) as Array<{ scopes: string[]; chat: string }>
+    expect(bound).toEqual({ scopes: ['specs:read'], chat: chatId })
+    const client = await mcpClient(token)
+    try {
+      const tools = (await client.listTools()).tools.map((x) => x.name)
+      expect(tools).toContain('ask_questions')
+      for (const name of ['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'propose_work_items']) expect(tools).not.toContain(name)
+      // a model that calls a write tool anyway (a session that listed them in an earlier turn) is told why
+      for (const [name, args] of [
+        ['suggest_spec_change', { document: docId, kind: 'replace', quote: { exact: 'after the password' }, text: 'after the password or a recovery code', note: 'Option A' }],
+        ['comment_on_document', { document: docId, body: 'Recovery codes?' }],
+        ['propose_work_items', { specId: null, summary: 'Recovery codes', items: [{ title: 'Recovery codes', purpose: 'Sign in without the phone.', type: 'feature' }] }],
+      ] as const) {
+        const res = (await client.callTool({ name, arguments: args })) as ToolAnswer
+        expect({ name, isError: res.isError, code: res.structuredContent?.code }).toEqual({ name, isError: true, code: 'insufficient_scope' })
+        expect(String(res.structuredContent?.message)).toContain('Plan first is on: this turn reads only')
+      }
+      // a tool the client never has stays forbidden, and a read tool works
+      const decide = (await client.callTool({ name: 'update_work_item_status', arguments: { item: 'AGT-1', status: 'done' } }).catch((err: Error) => ({ isError: true, structuredContent: { code: err.message } }))) as ToolAnswer
+      expect(decide.isError).toBe(true)
+      expect(decide.structuredContent?.code).not.toBe('insufficient_scope')
+      const read = (await client.callTool({ name: 'read_spec_document', arguments: { document: docId } })) as ToolAnswer
+      expect(read.isError).not.toBe(true)
+      const asked = (await client.callTool({ name: 'ask_questions', arguments: { questions: [{ question: PICK, options: ['A: a recovery code', 'B: a second phone'], recommended: 0, other: true }] } })) as ToolAnswer
+      expect(asked.structuredContent).toEqual({ asked: 1 })
+    } finally {
+      await client.close()
+      releases.get(s.messageId)!('Two options.')
+    }
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
+    expect(await counts()).toEqual(before)
+    // the refusals are audited as denied calls of the tool
+    const refused = (await w.t.admin`select details->>'code' as code from audit_events where action = 'mcp.tool_called' and details->>'tool' = 'suggest_spec_change' and details->>'code' = 'insufficient_scope' and actor_id = ${P.editor.userId}`) as Array<{ code: string }>
+    expect(refused.length).toBeGreaterThan(0)
+    const got = await api.call(P.editor, 'GET', chatPath(chatId))
+    const [question, answer] = got.body.messages as AgentChatMessage[]
+    expect([question!.planOnly, answer!.planOnly]).toEqual([true, true])
+    expect((answer!.skills ?? []).map((k) => k.id)).toEqual([await planSkillId()])
+    expect(got.body.chat.needsInput).toBe(true)
+    expect(await tokenOutcome(token)).toBe('revoked')
+
+    // the pick: a turn that may write, told to carry out only that option
+    const res = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] } })
+    expect(res.status).toBe(202)
+    expect(res.body.question.planOnly).toBeUndefined()
+    expect(res.body.answer.planOnly).toBeUndefined()
+    const next = (await until(() => requests.find((r) => r.messageId === res.body.messageId), Boolean, 5000, 'the runner call of the pick'))!
+    for (const prompt of [next.prompt, next.followUp]) {
+      expect(prompt).toContain('## Carry out the plan')
+      expect(prompt).toContain('This turn may write.')
+      expect(prompt).not.toContain('## Plan first')
+    }
+    expect(next.prompt).toContain('## What you may change')
+    const writeToken = (await until(() => tokens.get(res.body.messageId), Boolean, 5000, 'the second token'))!
+    const [second] = (await w.t.admin`select t.scopes from oauth_tokens t where t.agent_chat_message_id = ${res.body.messageId}`) as Array<{ scopes: string[] }>
+    expect(second!.scopes).toEqual(['specs:read', 'specs:write'])
+    const writer = await mcpClient(writeToken)
+    try {
+      const made = (await writer.callTool({ name: 'comment_on_document', arguments: { document: docId, body: 'Option A: a recovery code.' } })) as ToolAnswer
+      expect(made.isError ? made.structuredContent : null).toBeNull()
+    } finally {
+      await writer.close()
+      releases.get(res.body.messageId)!('Carried out option A.')
+    }
+    expect(await ended(res.body.messageId)).toMatchObject({ status: 'done' })
+    expect((await counts()).comments).toBe(before.comments + 1)
+  })
+
+  test("a skip of the plan's card changes nothing: the next turn is told so; a Plan first question with a chosen skill keeps that skill (no Plan skill), and without the card the options end as a list", async () => {
+    flags.writes = true
+    const chatId = await newChat(P.editor)
+    const releases = new Map<string, () => void>()
+    script = (t) => {
+      if (t.req.chatId !== chatId) return defaultScript(t)
+      releases.set(t.req.messageId, () => t.push({ kind: 'done', text: 'Options.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 } }))
+    }
+    const s = await sent(P.editor, chatId, 'Plan the password reset.', api, { planOnly: true })
+    await until(() => releases.get(s.messageId), Boolean, 5000, 'the turn')
+    await w.t.admin`update spec_agent_chat_messages set questions = ${JSON.stringify([{ id: 'q1', kind: 'choice', text: PICK, options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommended: 'a', other: true }])}::text::jsonb where id = ${s.messageId}`
+    releases.get(s.messageId)!()
+    await ended(s.messageId)
+    const skip = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, skipped: true } })
+    expect(skip.status).toBe(202)
+    const next = (await until(() => requests.find((r) => r.messageId === skip.body.messageId), Boolean, 5000, 'the runner call of the skip'))!
+    expect(next.followUp).toContain('## The plan')
+    expect(next.followUp).toContain('The person skipped the card of your Plan first answer')
+    expect(next.followUp).not.toContain('## Carry out the plan')
+    await until(() => releases.get(skip.body.messageId), Boolean, 5000, 'the skip turn')
+    releases.get(skip.body.messageId)!()
+    await ended(skip.body.messageId)
+
+    // a chosen skill stays the turn's skill: the Plan first section comes after it, without the Plan skill's text
+    const [draft] = (await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = 'builtin/draft-test-cases' and deleted_at is null`) as Array<{ id: string }>
+    flags.questions = false
+    const chosen = await sent(P.editor, chatId, 'Plan the test cases of sign-in.', api, { planOnly: true, skillId: draft!.id })
+    const req = (await until(() => requests.find((r) => r.messageId === chosen.messageId), Boolean, 5000, 'the runner call'))!
+    expect(req.prompt).toContain('## The skill the person chose')
+    expect(req.prompt).not.toContain('<skill name="plan"')
+    expect(req.prompt.indexOf('## The skill the person chose')).toBeLessThan(req.prompt.indexOf('## Plan first'))
+    // GRN-2's card is off: the options end as a numbered list
+    expect(req.prompt).toContain('End with your options as a numbered list')
+    expect(req.prompt).not.toContain(`one question, "${PICK}"`)
+    await until(() => releases.get(chosen.messageId), Boolean, 5000, 'the chosen turn')
+    releases.get(chosen.messageId)!()
+    await ended(chosen.messageId)
+    const got = await api.call(P.editor, 'GET', chatPath(chatId))
+    expect((got.body.messages.at(-1).skills ?? []).map((k: { id: string }) => k.id)).toEqual([draft!.id])
+  })
+
+  test('a question without Plan first in the same chat writes as before, and a Plan first question in a chat that wrote gets the section in its follow-up', async () => {
+    flags.writes = true
+    const chatId = await newChat(P.editor)
+    const first = await sent(P.editor, chatId, 'Tighten requirement 1.')
+    await ended(first.messageId)
+    const firstReq = requests.find((r) => r.messageId === first.messageId)!
+    expect(firstReq.prompt).toContain('## What you may change')
+    expect(firstReq.prompt).not.toContain('## Plan first')
+    const plan = await sent(P.editor, chatId, 'Now plan the recovery codes.', api, { planOnly: true })
+    const req = (await until(() => requests.find((r) => r.messageId === plan.messageId), Boolean, 5000, 'the runner call'))!
+    expect(req.followUp).toContain('## Plan first')
+    expect(req.followUp).toContain('whatever a skill or an earlier message says')
+    await ended(plan.messageId)
+    const [scopes] = (await w.t.admin`select t.scopes from oauth_tokens t where t.agent_chat_message_id = ${plan.messageId}`) as Array<{ scopes: string[] }>
+    expect(scopes!.scopes).toEqual(['specs:read'])
+  })
+})
+
 describe('AGT-8: the web in the prompt', () => {
   const setting = async (enabled: boolean | null) => {
     if (enabled === null) await w.t.admin`update organizations set settings = settings #- '{specs,webSearch}' where id = ${A}`

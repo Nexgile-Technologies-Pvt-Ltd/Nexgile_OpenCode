@@ -7,6 +7,7 @@
  * - input that does not match the tool's strict schema answers the tool error `invalid_input` with the issues (the
  *   SDK answers a text-only error);
  * - a tool the client's allow-list leaves out (client-tools.ts) answers `forbidden`, an unknown tool a JSON-RPC error;
+ *   GRN-7: a write tool of the chat's client called in a Plan first turn (a token that reads only) `insufficient_scope`;
  * - in an automation's turn (AUTO-1), a tool its run does not allow now answers `forbidden` with the reason, and a call
  *   of a tool set to Confirm is kept for a person (`holdCall`, AUTO-1.2) and answers `needs_person`;
  * - a call that takes longer than 15 seconds answers `timeout`;
@@ -296,7 +297,13 @@ export async function callRegisteredTool(server: McpServer, name: string, args: 
  * tools are registered; a server with no tool registered has no `tools/call`. `switchedOff` names a tool the caller
  * would have but for a kill switch: it answers `feature_disabled` with that sentence (GRN-1.1).
  */
-export function installToolCalls(server: McpServer, known: readonly string[], ctx?: McpToolContext, switchedOff?: (name: string) => string | null): void {
+export function installToolCalls(
+  server: McpServer,
+  known: readonly string[],
+  ctx?: McpToolContext,
+  switchedOff?: (name: string) => string | null,
+  readsOnly?: (name: string) => Promise<string | null>,
+): void {
   const calls = callsOf(server)
   if (calls.size === 0) return
   server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -309,6 +316,12 @@ export function installToolCalls(server: McpServer, known: readonly string[], ct
       if (off !== null) {
         await ctx?.recordCall?.({ tool: name, code: 'feature_disabled', durationMs: 0, input: request.params.arguments, scope: newCallScope() })
         return toolError('feature_disabled', off)
+      }
+      // GRN-7: a write tool called in a Plan first turn (its token reads only) answers `insufficient_scope` with why
+      const planned = refusal ? null : ((await readsOnly?.(name)) ?? null)
+      if (planned !== null) {
+        await ctx?.recordCall?.({ tool: name, code: 'insufficient_scope', durationMs: 0, input: request.params.arguments, scope: newCallScope() })
+        return toolError('insufficient_scope', planned)
       }
       await ctx?.recordCall?.({ tool: name, code: 'forbidden', durationMs: 0, input: request.params.arguments, scope: refusal ? automationRefusalScope(ctx?.agentTurn ?? null) : newCallScope() })
       return toolError('forbidden', refusal ?? `This client may not call ${name}.`)

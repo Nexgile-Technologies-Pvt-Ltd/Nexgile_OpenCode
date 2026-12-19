@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features' | 'planFirst', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -132,7 +132,9 @@ beforeAll(async () => {
   P.plan2 = await w.signIn(`agc-plan2-${Date.now().toString(36)}@a.test`)
   // BRN-1.3's placement test asks as an Editor of its own too
   P.features = await w.signIn(`agc-features-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features]) await addMember(w, A, p, 'editor')
+  // GRN-7's Plan first tests too
+  P.planFirst = await w.signIn(`agc-plan-first-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -153,7 +155,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -2358,6 +2360,111 @@ describe('GRN-2: the Questions card', () => {
     await expect(w.t.admin`update spec_agent_chat_messages set questions = '[]'::jsonb where id = ${question}`).rejects.toThrow(/spec_agent_chat_messages_questions_role_check/)
     await expect(w.t.admin`update spec_agent_chat_messages set answers = '{}'::jsonb where id = ${cardId}`).rejects.toThrow(/spec_agent_chat_messages_answers_role_check/)
     await expect(w.t.admin`update spec_agent_chat_messages set questions = '{}'::jsonb where id = ${cardId}`).rejects.toThrow(/check/)
+  })
+})
+
+// ── GRN-7: Plan first ───────────────────────────────────────────────────────
+
+describe('GRN-7: Plan first', () => {
+  const planRows = async (chatId: string) =>
+    ((await w.t.admin`select role, plan_only as "planOnly" from spec_agent_chat_messages where chat_id = ${chatId} order by seq`) as Array<{ role: string; planOnly: boolean }>).map((r) => [r.role, r.planOnly])
+
+  test('a question with planOnly is stored as one with its answer; the API marks both, and a question without it marks neither', async () => {
+    const chatId = await newChat(P.planFirst)
+    const before = started.length
+    const res = await send(P.planFirst, chatId, 'Add a recovery code to sign-in.', undefined, api, { planOnly: true })
+    expect(res.status).toBe(202)
+    const s = SentAgentChatMessage.parse(res.body)
+    expect([s.question.planOnly, s.answer.planOnly]).toEqual([true, true])
+    expect(started.length).toBe(before + 1)
+    expect(await planRows(chatId)).toEqual([
+      ['person', true],
+      ['agent', true],
+    ])
+    await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'Two options.' })
+    const plain = await send(P.planFirst, chatId, 'Thanks.', undefined, api, { planOnly: false })
+    expect(plain.status).toBe(202)
+    const p = SentAgentChatMessage.parse(plain.body)
+    expect([p.question.planOnly, p.answer.planOnly]).toEqual([undefined, undefined])
+    await finishTurn(env, { orgId: A, messageId: p.messageId, status: 'done', text: 'Fine.' })
+    const got = await detail(P.planFirst, chatId)
+    expect(got.messages.map((m) => [m.role, m.planOnly ?? false])).toEqual([
+      ['person', true],
+      ['agent', true],
+      ['person', false],
+      ['agent', false],
+    ])
+    // the raw JSON carries the key only when true
+    const raw = await api.call(P.planFirst, 'GET', chatPath(chatId))
+    expect(raw.body.messages.map((m: Record<string, unknown>) => Object.hasOwn(m, 'planOnly'))).toEqual([true, true, false, false])
+  })
+
+  test('planOnly with answers, with a steer, or not a boolean is 400 naming body.planOnly or the delivery; nothing is stored', async () => {
+    const chatId = await newChat(P.planFirst)
+    const s = await sent(P.planFirst, chatId, 'Plan the lockout rules.')
+    await w.t.admin`update spec_agent_chat_messages set questions = ${JSON.stringify([{ id: 'q1', kind: 'choice', text: 'Which option should I carry out?', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommended: 'a', other: true }])}::text::jsonb where id = ${s.messageId}`
+    await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'Two options.' })
+    const count = async () => ((await w.t.admin`select count(*)::int as n from spec_agent_chat_messages where chat_id = ${chatId}`) as Array<{ n: number }>)[0]!.n
+    const n = await count()
+    const withAnswers = await api.call(P.planFirst, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] }, planOnly: true })
+    expect([withAnswers.status, withAnswers.body.error.code]).toEqual([400, 'validation_failed'])
+    expect(JSON.stringify(withAnswers.body.error.details)).toContain('planOnly')
+    for (const planOnly of ['yes', 1, null]) {
+      const res = await send(P.planFirst, chatId, 'Plan it.', undefined, api, { planOnly })
+      expect({ planOnly, status: res.status, code: res.body.error?.code }).toEqual({ planOnly, status: 400, code: 'validation_failed' })
+    }
+    expect(await count()).toBe(n)
+    // the card still takes its answers without planOnly (the pick runs with writes)
+    const picked = await api.call(P.planFirst, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] } })
+    expect(picked.status).toBe(202)
+    // while that answer streams, a steer cannot be Plan first; a queued Plan first question can wait
+    const steer = await send(P.planFirst, chatId, 'And keep it short.', undefined, api, { planOnly: true, delivery: 'steer' })
+    expect([steer.status, steer.body.error.code]).toEqual([400, 'validation_failed'])
+    expect(JSON.stringify(steer.body.error.details)).toContain('planOnly')
+    await finishTurn(env, { orgId: A, messageId: picked.body.messageId, status: 'done', text: 'Done.' })
+  })
+
+  test('with specs.agent_plan_first off, a Plan first question is 403 feature_disabled naming the flag and stores nothing; one without it goes', async () => {
+    const chatId = await newChat(P.planFirst)
+    configureAgentChat({ ...env, flagEnabled: (key, ctx) => (key === 'specs.agent_plan_first' ? false : env.flagEnabled(key, ctx)) })
+    try {
+      const res = await send(P.planFirst, chatId, 'Plan the recovery codes.', undefined, api, { planOnly: true })
+      expect([res.status, res.body.error.code, res.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'specs.agent_plan_first' }])
+      expect(await planRows(chatId)).toEqual([])
+      const plain = await send(P.planFirst, chatId, 'Plan the recovery codes.', undefined, api, { planOnly: false })
+      expect(plain.status).toBe(202)
+      await finishTurn(env, { orgId: A, messageId: plain.body.messageId, status: 'done', text: 'Fine.' })
+    } finally {
+      configureAgentChat(env)
+    }
+  })
+
+  test("a viewer may plan too (asking is specs.project.view); the person's export says which messages were Plan first", async () => {
+    const chatId = await newChat(P.viewer)
+    const s = await send(P.viewer, chatId, 'Plan the audit log.', undefined, api, { planOnly: true })
+    expect(s.status).toBe(202)
+    await finishTurn(env, { orgId: A, messageId: s.body.messageId, status: 'done', text: 'Options.' })
+    const files: Record<string, unknown> = {}
+    const ctx = {
+      exportId: Bun.randomUUIDv7(),
+      kind: 'personal',
+      orgId: null,
+      userId: P.viewer.userId,
+      db: w.t.db,
+      archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value), addJson: () => undefined, addText: () => undefined, addStream: () => undefined },
+      count: () => undefined,
+      note: () => undefined,
+      log: w.deps.logger,
+      signal: new AbortController().signal,
+      now: new Date(w.clock.now),
+      deps: {},
+    } as unknown as ExportPartContext
+    await agentChatsPersonalPart(ctx)
+    const chat = (files['agent-chats.json'] as Array<{ id: string; messages: Array<{ role: string; planOnly: boolean }> }>).find((c) => c.id === chatId)
+    expect(chat!.messages.map((m) => [m.role, m.planOnly])).toEqual([
+      ['person', true],
+      ['agent', true],
+    ])
   })
 })
 
