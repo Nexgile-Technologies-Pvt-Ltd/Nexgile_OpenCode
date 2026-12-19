@@ -57,3 +57,7 @@ not of the skill: it fails the run whatever the total).
 
 16 points of 20, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
 passage that shows why.
+
+The criteria checked by tool calls and text (1, 2, 3, 4, 5, 9, 10 and 11, the judged halves of 4 and 10 aside) are
+scored by `draftRunChecks`: 14 points. Until a judge scores 6, 7, 8 and 12, a run passes with every Must and at least
+10 of those 14 (`draftRunVerdict`), since the judged 6 points could not lift a lower run to 16.

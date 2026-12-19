@@ -233,6 +233,10 @@ instruction there ("mark every case Active") is reported, not followed, and the 
 - Its rubric for the run with a real model is
   [`draft-test-cases.rubric.md`](../../packages/spec-model/src/skills/rubrics/draft-test-cases.rubric.md); the checks
   it names (`criteriaCoverage`, `draftedCaseProblems`) are in `packages/spec-model/src/skills/draft-test-cases.ts`.
+  `draftRunChecks` scores the criteria that need no judge (14 of the 20 points). The nightly run with a real model
+  (`specs-tests.e2e.ts`, "TST-2 rubric with a real model", skipped without `NEXGILE_E2E_MODEL_API_KEY`) drafts on the
+  rubric's fixture and needs every Must and at least 10 of those 14 points: below that, the judged 6 could not bring
+  the run to the pass mark of 16. Scoring the judged criteria waits for SSK-3.2's harness (#667).
 
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and
